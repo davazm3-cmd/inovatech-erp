@@ -558,33 +558,27 @@ export function registrarOperaciones({read, command, config}) {
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
       WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, id])).rows[0];
     if (!up) throw new ApiError(404, 'NO_ENCONTRADO');
-    // La demanda vigente del trabajo es la del ÚLTIMO evento completo que lo incluye: corregir producto o cantidad de una orden
-    // devuelta congela una demanda nueva (035) y la anterior deja de aplicar entera, también los artículos que ya no lleva.
-    // Con material entregado (040) esa demanda es lo que el evento reserva más lo que cubre el material por resolver
-    // (material_coverage); un evento de material adicional solo vuelve a reservar parte de esa misma demanda.
-    const materiales = (await c.query(`WITH ultimo AS (
-        SELECT e.id FROM business_events e
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-        WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.type='orden_enviada' AND d->>'work_id'=$3::text
-          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional' ORDER BY e.sequence DESC LIMIT 1),
-      partes AS (
-        SELECT (l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node,(l->>'quantity')::numeric AS q
-        FROM business_events e JOIN ultimo u ON u.id=e.id
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END
-          || CASE WHEN jsonb_typeof(d->'material_coverage')='array' THEN d->'material_coverage' ELSE '[]'::jsonb END) l
-        WHERE e.laboratory_id=$1 AND d->>'work_id'=$3::text),
-      snap AS (SELECT sku_id,max(route_node) AS route_node,sum(q)::numeric(14,4)::text AS snapshot_qty FROM partes GROUP BY sku_id),
+    // La demanda vigente del trabajo (055, inventory_work_demand): la del ÚLTIMO evento completo que lo incluye, con la
+    // resolución autorizada aplicada (la misma que se reserva), más lo que cubre el material entregado por resolver (040,
+    // material_coverage). Corregir producto o cantidad de una orden devuelta congela una demanda nueva (035) y la anterior deja
+    // de aplicar entera; un evento de material adicional solo vuelve a reservar parte de esa misma demanda. El nodo de ruta de
+    // cada artículo es el de la receta congelada en ese evento (inventory_work_demand_event).
+    const materiales = (await c.query(`WITH demanda AS (SELECT d.sku_id,d.quantity FROM inventory_work_demand($1,$2::uuid) d WHERE d.sku_id IS NOT NULL),
+      nodos AS (SELECT l->>'sku_id' AS sku,max(l->>'route_node') AS route_node FROM inventory_work_demand_event($1,$2::uuid) ev
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ev.work_demand->'lines')='array' THEN ev.work_demand->'lines' ELSE '[]'::jsonb END
+          || CASE WHEN jsonb_typeof(ev.work_demand->'material_coverage')='array' THEN ev.work_demand->'material_coverage' ELSE '[]'::jsonb END) l GROUP BY 1),
+      snap AS (SELECT d.sku_id,max(n.route_node) AS route_node,sum(d.quantity)::numeric(14,4)::text AS snapshot_qty FROM demanda d
+        LEFT JOIN nodos n ON n.sku=d.sku_id::text GROUP BY d.sku_id),
       res AS (SELECT r.sku_id,
           (array_agg(r.id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS id,
           (array_agg(r.warehouse_id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS warehouse_id,
           sum(r.quantity) AS quantity,sum(r.fulfilled) AS fulfilled,
           CASE WHEN bool_or(r.status='faltante') THEN 'faltante' WHEN bool_or(r.status='reservada') THEN 'reservada' ELSE 'surtida' END AS status
-        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$3::uuid AND r.status<>'cancelada' GROUP BY r.sku_id),
-      mv AS (SELECT m.sku_id,m.movement_type,m.quantity,m.id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.work_id=$3::uuid AND m.movement_type IN ('surtido','devolucion')),
-      co AS (SELECT sku_id,quantity FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=$3::uuid),
-      ch AS MATERIALIZED (SELECT sku_id,kind,quantity,unit_cost FROM inventory_material_charges($1,$5::text,$3::uuid)),
-      cu AS (SELECT sku_id,sum(assigned) AS asignado,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$3::uuid
+        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$2::uuid AND r.status<>'cancelada' GROUP BY r.sku_id),
+      mv AS (SELECT m.sku_id,m.movement_type,m.quantity,m.id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.work_id=$2::uuid AND m.movement_type IN ('surtido','devolucion')),
+      co AS (SELECT sku_id,quantity FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=$2::uuid),
+      ch AS MATERIALIZED (SELECT sku_id,kind,quantity,unit_cost FROM inventory_material_charges($1,$4::text,$2::uuid)),
+      cu AS (SELECT sku_id,sum(assigned) AS asignado,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$2::uuid
         GROUP BY sku_id),
       keys AS (SELECT sku_id FROM snap UNION SELECT sku_id FROM res UNION SELECT sku_id FROM mv UNION SELECT sku_id FROM co UNION SELECT sku_id FROM cu)
       SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,snap.route_node,snap.snapshot_qty,
@@ -596,15 +590,15 @@ export function registrarOperaciones({read, command, config}) {
         coalesce(cu.asignado,0)::numeric(14,4)::text AS asignado,coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
         coalesce((SELECT sum(x.quantity) FROM ch x WHERE x.sku_id=k.sku_id),0)::numeric(14,4)::text AS neto,
         ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE x.sku_id=k.sku_id)' : 'NULL::text'} AS costo,
-        (snap.route_node IS NOT NULL AND snap.route_node=$4) AS current_node,
+        (snap.route_node IS NOT NULL AND snap.route_node=$3) AS current_node,
         ml.estimated::text AS estimated,ml.consumed::text AS real,ml.accepted::text AS accepted,ml.accepted_effective::text AS accepted_effective,
         ml.duplicated::text AS duplicated,ml.pending::text AS por_consumir,ml.excess::text AS excess,
         ml.open_unit,(SELECT count(*) FROM inventory_demand_differences d JOIN works dw ON (dw.laboratory_id,dw.id)=(d.laboratory_id,d.work_id)
-          WHERE d.laboratory_id=$1 AND d.work_id=$3::uuid AND d.sku_id=k.sku_id AND d.status='en_revision' AND d.work_revision=dw.work_revision)::int AS in_review
+          WHERE d.laboratory_id=$1 AND d.work_id=$2::uuid AND d.sku_id=k.sku_id AND d.status='en_revision' AND d.work_revision=dw.work_revision)::int AS in_review
       FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN snap ON snap.sku_id=k.sku_id LEFT JOIN res ON res.sku_id=k.sku_id
       LEFT JOIN cu ON cu.sku_id=k.sku_id LEFT JOIN warehouses w ON (w.laboratory_id,w.id)=($1,res.warehouse_id)
-      CROSS JOIN LATERAL inventory_material_line($1,$3::uuid,k.sku_id) ml ORDER BY s.code`,
-    [config.labId, up.order_id, up.work_id, up.node_code, metodo])).rows;
+      CROSS JOIN LATERAL inventory_material_line($1,$2::uuid,k.sku_id) ml ORDER BY s.code`,
+    [config.labId, up.work_id, up.node_code, metodo])).rows;
     // Custodia del trabajo: lo entregado y aún asignado, por lote, para consumir desde ella o devolverlo.
     const custodia = (await c.query(`SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,k.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,k.unit,
         sum(k.assigned)::numeric(14,4)::text AS assigned FROM inventory_delivery_custody k JOIN skus s ON (s.laboratory_id,s.id)=(k.laboratory_id,k.sku_id)

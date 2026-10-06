@@ -117,16 +117,13 @@ export async function registrar({app, pool, config}) {
       FROM order_deliveries d JOIN users u ON (u.laboratory_id,u.id)=(d.laboratory_id,d.actor_id) WHERE d.laboratory_id=$1 AND d.order_id=$2 ORDER BY d.delivered_at`, [config.labId, id])).rows;
     const reservations = (await c.query(`SELECT sr.id,s.code AS sku_code,s.display_name AS sku_name,sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status,sr.work_id
       FROM stock_reservations sr JOIN skus s ON (s.laboratory_id,s.id)=(sr.laboratory_id,sr.sku_id) WHERE sr.laboratory_id=$1 AND sr.order_id=$2 ORDER BY s.code`, [config.labId, id])).rows;
-    // D1: demanda congelada de cada trabajo vigente (su último evento completo). Antes de aprobar no compromete existencia.
-    const demand = (await c.query(`SELECT w.id AS work_id,w.position,s.code AS sku_code,s.display_name AS sku_name,l->>'quantity' AS quantity,l->>'unit' AS unit
-      FROM works w CROSS JOIN LATERAL (SELECT e.content FROM business_events e WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id AND e.type='orden_enviada'
-          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
-          AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-            WHERE d->>'work_id'=w.id::text) ORDER BY e.sequence DESC LIMIT 1) ev
-      CROSS JOIN LATERAL jsonb_array_elements(ev.content->'demand') d
-      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END) l
-      JOIN skus s ON (s.laboratory_id,s.id)=(w.laboratory_id,(l->>'sku_id')::uuid)
-      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND d->>'work_id'=w.id::text ORDER BY w.position,s.code`, [config.labId, id])).rows;
+    // D1: demanda vigente de cada trabajo (055, inventory_work_demand: la misma que se reserva, con la resolución autorizada
+    // aplicada). Solo sus líneas; lo que cubre material entregado por resolver no se reserva. Antes de aprobar no compromete
+    // existencia.
+    const demand = (await c.query(`SELECT w.id AS work_id,w.position,s.code AS sku_code,s.display_name AS sku_name,d.quantity::text AS quantity,d.unit
+      FROM works w CROSS JOIN LATERAL inventory_work_demand(w.laboratory_id,w.id) d
+      JOIN skus s ON (s.laboratory_id,s.id)=(w.laboratory_id,d.sku_id)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND d.kind='linea' ORDER BY w.position,s.code`, [config.labId, id])).rows;
     const counts = (await c.query(`SELECT (SELECT count(*) FROM order_notes WHERE laboratory_id=$1 AND order_id=$2 AND status<>'archivada')::int AS notes,
       (SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND withdrawn_at IS NULL)::int AS files`, [config.labId, id])).rows[0];
     const cancelacion = row.cancelled_at ? (await c.query(`SELECT u.display_name AS actor FROM order_admin oa JOIN users u ON (u.laboratory_id,u.id)=(oa.laboratory_id,oa.cancelled_by)
