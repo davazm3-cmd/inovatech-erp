@@ -2986,6 +2986,22 @@ Las migraciones se reescribieron por última vez antes de la primera subida; des
   - las citas de `synthetic-v1` (`src/dental-contract.js:11`) ahora dicen `sin-detalles-v1`;
   - la 044 ya no existe.
 
+**Primera subida (2026-10-06).** Con el OK de David:
+
+- el repositorio privado `davazm3-cmd/inovatech-erp` tiene `main` y `dev` en el estado limpio;
+- la base de trabajo se recreó desde cero;
+- las citas de la SPEC se actualizaron.
+
+La primera corrida de CI encontró dos cosas que en la Mac no se veían:
+
+- **Prueba inestable (R3-G3):** buscaba la cantidad cruda `1e5` en la respuesta, y esos caracteres pueden salir por azar
+  dentro de un UUID o del token de estado (hexadecimales). Ahora la busca como cadena JSON.
+- **Lista del tablero lenta.** `inventory_estimated_quantity` recorría todos los `orden_enviada` del laboratorio por cada
+  reserva. Con ~700 eventos la lista tardaba 5.4 s en la Mac y pasaba de 10 s (`statement_timeout`) en el ejecutor de
+  GitHub; en producción habría crecido con el historial. La migración 053 la limita a los eventos de la orden del
+  trabajo, con un índice por orden: 0.1 s con los mismos datos. La misma búsqueda en `inventarios/diferencias.js` se
+  limitó igual.
+
 Sigue:
 
 - documentos de entrada (README) y registro consolidado de estado y decisiones;
