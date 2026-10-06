@@ -197,12 +197,14 @@ export async function registrar({app, pool, config}) {
   const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
     entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], evidencia: []};
   read('/api/v1/produccion/eventos', LEER, async (c, req) => {
-    const q = parse(z.strictObject({tipo: z.enum(Object.keys(FEED_TIPOS)).optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
+    // `tipo` admite uno o varios grupos separados por coma (p. ej. «calidad,entrega,excepcion»): la unión de sus eventos.
+    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(6));
+    const q = parse(z.strictObject({tipo: grupos.optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
       cursor: cursorParam, limit: limitParam(200, 50)}), req.query ?? {});
-    const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo, q: q.q, unit: q.unit_id});
+    const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo ? [...q.tipo].sort().join(',') : undefined, q: q.q, unit: q.unit_id});
     const after = codec.decode(q.cursor, [AT, ID]);
-    const tipos = q.tipo ? FEED_TIPOS[q.tipo] : null;
-    const incluirEvidencias = !q.tipo || q.tipo === 'evidencia';
+    const tipos = q.tipo ? q.tipo.flatMap(g => FEED_TIPOS[g]) : null;
+    const incluirEvidencias = !q.tipo || q.tipo.includes('evidencia');
     const rows = (await c.query(`WITH feed AS (
         SELECT e.id,e.at,e.type,pu.id AS unit_id,pu.code AS unit_code,oa.folio,h.patient_reference,cv.display_name AS work_name,
           fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,u.display_name AS actor,sm.display_name AS technician,e.data

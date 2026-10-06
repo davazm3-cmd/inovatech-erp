@@ -78,6 +78,15 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
   assert.equal(otro.body.code, 'CURSOR_INCOMPATIBLE');
   const calidad = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=50');
   assert.ok(calidad.body.items.every(e => ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'].includes(e.type)));
+  // Varios tipos a la vez (como pide el Historial: «Decisión» = calidad, entrega y excepción): la unión de sus eventos.
+  const decisiones = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,entrega,excepcion&limit=200');
+  assert.equal(decisiones.status, 200, JSON.stringify(decisiones.body));
+  const DECISION = ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado', 'lista', 'entregada', 'excepcion', 'cancelada'];
+  assert.ok(decisiones.body.items.every(e => DECISION.includes(e.type)), JSON.stringify([...new Set(decisiones.body.items.map(e => e.type))]));
+  assert.ok(decisiones.body.items.some(e => ['lista', 'entregada'].includes(e.type)), 'incluye entregas');
+  const sql = (await owner.query(`SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND type=ANY($2::text[])`, [config.labId, DECISION])).rows[0].n;
+  assert.equal(decisiones.body.items.length, Math.min(sql, 200), 'devuelve la unión completa de esos eventos');
+  assert.equal((await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,otro')).status, 400);
   const busqueda = await http.get(S.coordinador, '/api/v1/produccion/eventos?q=OT-0001&limit=50');
   assert.ok(busqueda.body.items.every(e => e.folio.includes('OT-0001') || e.unit_code.includes('OT-0001')));
   assert.equal((await http.get(S.recepcion, '/api/v1/produccion/eventos')).status, 200);

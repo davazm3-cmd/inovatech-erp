@@ -344,7 +344,7 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
               <div className="max-w-3xl space-y-3" key={categoria.id}>
                 {activeId === 'usuarios' && <ManualPaymentGrants />}
                 {categoria.sections.map((section) => (
-                  <Seccion key={section.id} section={section} onNavigateModule={(m) => navegar(() => onNavigateModule?.(m))} />
+                  <Seccion key={section.id} section={section} onNavigateModule={(...destino) => navegar(() => onNavigateModule?.(...destino))} />
                 ))}
               </div>
 
