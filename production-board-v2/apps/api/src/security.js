@@ -13,8 +13,8 @@ export function equalSecret(a,b) {
 // ── Segundo factor (AUD-18, SEG-07; David 2026-10-06) ────────────────────────────────────────────────────────────────
 // Obligatorio para Administración y para quien vea dinero o costos. El proveedor de identidad pide el segundo factor y lo
 // declara en el token (amr, RFC 8176, o un acr configurado); la API lo comprueba al abrir la sesión y lo guarda en ella.
-// Política: config.segundoFactor = {exigir, acr: [...], amr: [...]}. Sin configuración: se exige en producción y no en
-// desarrollo (la pila local y las pruebas entran con contraseña).
+// Política: config.segundoFactor = {exigir, acr: [...], amr: [...]}. En producción se exige siempre (decisión de David; no
+// se apaga por configuración). En desarrollo, apagado salvo exigir:true (la pila local y las pruebas entran con contraseña).
 export const PERMISOS_SEGUNDO_FACTOR=Object.freeze([
  // Administración: accesos y configuración del laboratorio.
  'configuracion.usuarios','configuracion.gestionar',
@@ -27,7 +27,7 @@ export const PERMISOS_SEGUNDO_FACTOR=Object.freeze([
 export const AMR_SEGUNDO_FACTOR=Object.freeze(['mfa','otp','hwk','swk','sms','tel','sc','fpt','face','iris','retina','vbm']);
 export function politicaSegundoFactor(config) {
  const p=config.segundoFactor??{};
- return {exigir:p.exigir??config.environment==='produccion',acr:[...(p.acr??[])],amr:[...(p.amr??AMR_SEGUNDO_FACTOR)]};
+ return {exigir:config.environment==='produccion'||p.exigir===true,acr:[...(p.acr??[])],amr:[...(p.amr??AMR_SEGUNDO_FACTOR)]};
 }
 export function segundoFactorPresente(claims,politica) {
  const amr=Array.isArray(claims?.amr)?claims.amr:[];
