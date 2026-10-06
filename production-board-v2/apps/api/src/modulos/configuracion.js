@@ -56,6 +56,65 @@ export const CATALOGOS = Object.freeze({
 });
 
 const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
+
+// ── Importes en la bitácora (AUD-03, David 2026-10-06; H-07, SEG-01, REQ-11) ─────────────────────────────────────────
+// La bitácora muestra cada importe solo a quien ya lo ve en su módulo: quién, qué y cuándo siguen visibles con
+// auditoria.leer, pero las claves de dinero o costo de `data` se retiran, en cualquier nivel (objetos y listas), si quien
+// lee no tiene el permiso del módulo. La entrada lo dice en `data.importes_ocultos` (sin el valor). Las reglas nombran
+// las claves que cada módulo escribe hoy con audit(); la última es una red para módulos futuros.
+const PAGOS_Y_COSTOS = 'requiere «Pagos y costos»';
+const CLAVE_COSTO = /(^|_)(cost|costs|costo|costos)(_|$)/;
+const SIN_IMPORTE = new Set(['without_cost', 'con_importe', 'amount_source']);
+const DINERO_GENERICO = new Set(['amount', 'importe', 'importes', 'monto', 'montos', 'precio', 'price', 'unit_price', 'saldo', 'balance', 'tarifa', 'pagado']);
+const IMPORTES_BITACORA = Object.freeze([
+  // Nómina y destajo: con «Pagos y costos» (nomina.leer), DEC-5.
+  {aplica: e => e.module === 'nomina' || e.module === 'destajo', permisos: ['nomina.leer'], requiere: PAGOS_Y_COSTOS,
+    clave: k => DINERO_GENERICO.has(k) || k === 'total'},
+  // Costos y precios de compra (inventario y compras): con el permiso de costos. Equipos tiene su propia regla.
+  {aplica: e => e.module !== 'equipos', permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS, clave: k => CLAVE_COSTO.test(k)},
+  // Finanzas (cobranza, pagos, notas, CxP): con la lectura de Finanzas.
+  {aplica: e => e.module === 'finanzas', permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas',
+    clave: k => DINERO_GENERICO.has(k) || ['applied', 'unapplied', 'promise_amount', 'total'].includes(k)},
+  // Caja de Logística: con el permiso de caja (o la lectura de Finanzas), como /logistica/caja.
+  {aplica: e => e.module === 'logistica', permisos: ['logistica.caja', 'finanzas.leer'], requiere: 'requiere la Caja de Logística',
+    clave: k => DINERO_GENERICO.has(k) || ['declarado', 'contado', 'diferencia'].includes(k)},
+  // Importes de las órdenes (aprobación, cancelación con nota de crédito): con la economía de las órdenes.
+  {aplica: e => e.module === 'ordenes' || e.module === 'produccion', permisos: ECONOMIA, requiere: 'requiere ver la economía de las órdenes',
+    clave: k => DINERO_GENERICO.has(k)},
+  // Precios de lista (Configuración › Precios): con economía, como la lectura de precios.
+  {aplica: e => e.module === 'configuracion' && e.entity === 'lista_precios', permisos: ECONOMIA, requiere: 'requiere ver la economía de las órdenes',
+    clave: k => ['antes', 'despues', 'price', 'precio'].includes(k)},
+  // Equipos: importes con finanzas.leer o finanzas.activos (como el módulo).
+  {aplica: e => e.module === 'equipos', permisos: ['finanzas.leer', 'finanzas.activos'], requiere: 'requiere ver los importes de Equipos',
+    clave: k => DINERO_GENERICO.has(k) || CLAVE_COSTO.test(k)},
+  // Red para módulos sin regla propia: cualquier importe con la lectura de Finanzas.
+  {aplica: e => !['nomina', 'destajo', 'finanzas', 'logistica', 'ordenes', 'produccion', 'equipos'].includes(e.module),
+    permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas', clave: k => DINERO_GENERICO.has(k)},
+]);
+function retirarClaves(valor, esOculta, ocultas) {
+  if (Array.isArray(valor)) return valor.map(v => retirarClaves(v, esOculta, ocultas));
+  if (!valor || typeof valor !== 'object') return valor;
+  const out = {};
+  for (const [k, v] of Object.entries(valor)) {
+    if (!SIN_IMPORTE.has(k) && esOculta(k)) {ocultas.add(k); continue;}
+    out[k] = retirarClaves(v, esOculta, ocultas);
+  }
+  return out;
+}
+// Proyección de una entrada para quien lee: data sin los importes que no ve; `importes_ocultos` dice qué falta y por qué.
+export function proyectarBitacora(entrada, auth) {
+  const reglas = IMPORTES_BITACORA.filter(r => r.aplica(entrada) && !puede(auth, r.permisos));
+  if (!reglas.length || !entrada.data || typeof entrada.data !== 'object') return entrada;
+  const ocultas = new Set(), motivos = new Set();
+  const esOculta = k => {
+    const r = reglas.find(x => x.clave(k));
+    if (r) motivos.add(r.requiere);
+    return Boolean(r);
+  };
+  const data = retirarClaves(entrada.data, esOculta, ocultas);
+  if (ocultas.size) data.importes_ocultos = `${[...ocultas].sort().join(', ')}: ${[...motivos].join('; ')}`;
+  return {...entrada, data};
+}
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 const nulo = max => z.string().trim().max(max).nullable().optional().default(null).transform(v => (v === '' ? null : v));
 const correoNulo = max => nulo(max).refine(v => v === null || EMAIL.test(v), 'correo inválido');
@@ -487,7 +546,7 @@ export async function registrar({app, pool, config}) {
     accion: z.string().regex(/^[a-z_]{1,60}$/).optional(), actor: uuid.optional(), entidad_id: uuid.optional(),
     desde: z.iso.date().optional(), hasta: z.iso.date().optional(), cursor: cursorParam, limit: limitParam(100, 50)})
     .refine(v => !v.desde || !v.hasta || v.desde <= v.hasta, 'rango de fechas invertido');
-  read('/api/v1/configuracion/auditoria', AUDITORIA, async (c, req) => {
+  read('/api/v1/configuracion/auditoria', AUDITORIA, async (c, req, auth) => {
     const q = parse(auditoriaQuery, req.query ?? {});
     const filtros = {modulo: q.modulo, entidad: q.entidad, accion: q.accion, actor: q.actor, entidad_id: q.entidad_id, desde: q.desde, hasta: q.hasta};
     const codec = cursorFor({route: 'cfg-auditoria', ...filtros});
@@ -504,6 +563,8 @@ export async function registrar({app, pool, config}) {
     [lab, q.modulo ?? null, q.entidad ?? null, q.accion ?? null, q.actor ?? null, q.entidad_id ?? null, q.desde ?? null, q.hasta ?? null,
       config.laboratoryTimezone, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
     const result = page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']);
+    // AUD-03: cada importe solo para quien ya lo ve en su módulo (en todas las páginas).
+    result.items = result.items.map(e => proyectarBitacora(e, auth));
     // Opciones de filtro solo en la primera página (valores presentes en el registro).
     if (!q.cursor) {
       const op = (await c.query(`SELECT coalesce((SELECT json_agg(DISTINCT module) FROM audit_entries WHERE laboratory_id=$1),'[]'::json) AS modulos,
