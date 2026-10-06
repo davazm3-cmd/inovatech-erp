@@ -254,7 +254,8 @@ export function registrarConteos({read, command, config}) {
     },
   });
 
-  // Almacén móvil: conteo rápido de un lote (código capturado a mano) que se registra y envía en un solo paso.
+  // Almacén móvil: conteo rápido de un lote (código capturado a mano) que se registra y envía en un solo paso. Con «Conteo
+  // ciego» se guarda como ciego; como se envía en el mismo paso, el resultado (esperado y diferencia) se ve después de contar.
   command('/api/v1/inventario/conteos/movil', {
     name: 'conteoMovil', permissions: AJUSTAR,
     schema: z.strictObject({lot_id: uuid, warehouse_id: uuid, counted_qty: quantity, note: optionalText(500)}),
@@ -272,12 +273,12 @@ export function registrarConteos({read, command, config}) {
       const saldo = (await c.query('SELECT coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)::text AS q',
         [config.labId, lot.sku_id, lot.id, w.id])).rows[0].q;
       const id = randomUUID();
-      const k = (await c.query(`INSERT INTO inventory_counts(laboratory_id,id,warehouse_id,scope,blind,notes,created_by,operation_id) VALUES($1,$2,$3,'movil',false,$4,$5,$6)
-        RETURNING ${folio('CC', 'number')} AS folio`, [config.labId, id, w.id, body.note, auth.user_id, key])).rows[0];
+      // INV-11 (David, 2026-10-06): el conteo móvil sigue el ajuste «Conteo ciego», como el de Inventarios.
+      const k = (await c.query(`INSERT INTO inventory_counts(laboratory_id,id,warehouse_id,scope,blind,notes,created_by,operation_id) VALUES($1,$2,$3,'movil',$7,$4,$5,$6)
+        RETURNING ${folio('CC', 'number')} AS folio`, [config.labId, id, w.id, body.note, auth.user_id, key, ajustes.conteo_ciego])).rows[0];
       await c.query(`INSERT INTO inventory_count_lines(laboratory_id,count_id,line,warehouse_id,sku_id,lot_id,unit,expected_qty,counted_qty,book_qty_at_count,counted_by,counted_at,note)
         VALUES($1,$2,1,$3,$4,$5,$6,$7::numeric,$8::numeric,$7::numeric,$9,clock_timestamp(),$10)`, [config.labId, id, w.id, lot.sku_id, lot.id, lot.unit, saldo, body.counted_qty, auth.user_id, body.note]);
       const r = await enviar(c, config, {id, folio: k.folio, warehouse_id: w.id}, auth, key);
-      void ajustes;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'conteo', entityId: id, action: 'conteo_movil',
         data: {folio: k.folio, lot_id: lot.id, warehouse: w.code, counted: body.counted_qty, system: saldo, status: r.status}});
       return {status: 201, result: {operation_id: key, count_id: id, folio: k.folio, ...r}};
