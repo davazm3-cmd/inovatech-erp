@@ -63,11 +63,12 @@ test('economía: importes solo con ordenes.economia o finanzas.leer y cuadrados 
   const sin = await http.get(S.recepcion, '/api/v1/dentistas/resumen');
   assert.equal(sin.body.economia.visible, false);
   assert.ok(!('saldo' in sin.body.economia));
-  assert.ok(sin.body.top_doctores.every(t => !('facturado_anio' in t)));
+  // PRU-12: cada lista trae elementos; si no, «ninguno lleva importes» no probaría nada.
+  assert.ok(sin.body.top_doctores.length > 0 && sin.body.top_doctores.every(t => !('facturado_anio' in t)));
   const lista = await http.get(S.recepcion, '/api/v1/dentistas/clientes');
-  assert.ok(lista.body.items.every(i => i.economia.visible === false && !('saldo' in i.economia)));
+  assert.ok(lista.body.items.length > 0 && lista.body.items.every(i => i.economia.visible === false && !('saldo' in i.economia)));
   const docs = await http.get(S.recepcion, '/api/v1/dentistas/doctores');
-  assert.ok(docs.body.items.every(i => i.economia.visible === false && !('facturado_anio' in i.economia)));
+  assert.ok(docs.body.items.length > 0 && docs.body.items.every(i => i.economia.visible === false && !('facturado_anio' in i.economia)));
   assert.equal((await http.get(S.recepcion, '/api/v1/dentistas/estado-cuenta')).status, 403);
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/estado-cuenta/clientes/${await clientePorCodigo('CLN-001')}`)).status, 403);
 
@@ -257,7 +258,7 @@ test('contactos y portal: responsable financiero protegido y visibilidad aplicad
   try {
     const p1 = await http.get(S.direccion, `/api/v1/dentistas/clientes/${cl2}/portal`);
     assert.equal(p1.body.ve.historial, false);
-    assert.ok(p1.body.ordenes.every(o => o.estado_general !== 'entregada'), 'sin «historial» no se proyectan entregadas');
+    assert.ok(p1.body.ordenes.length > 0 && p1.body.ordenes.every(o => o.estado_general !== 'entregada'), 'sin «historial» no se proyectan entregadas');
     assert.equal(p1.body.cuenta, null, 'sin «estado_cuenta» no hay economía aunque quien consulta tenga permiso');
     assert.equal(p1.body.tipos, null);
     assert.deepEqual(p1.body.alertas, []);
@@ -480,7 +481,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(h.filtrados, sqlN);
   assert.equal(h.items[0].order_id, orderId, 'la orden recién capturada aparece primero');
   assert.equal(h.items[0].estado_general, 'en-revision');
-  assert.ok(h.items.every(i => i.cliente_id === cl1 && !('patient_reference' in i) && !('paciente' in i)));
+  assert.ok(h.items.length > 0 && h.items.every(i => i.cliente_id === cl1 && !('patient_reference' in i) && !('paciente' in i)));
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl1}`)).body.ordenes.activas, antes + 1);
   const entregadas = (await http.get(S.recepcion, '/api/v1/dentistas/historial?estado=entregada&limit=100')).body;
   assert.ok(entregadas.items.length && entregadas.items.every(i => i.estado_general === 'entregada'));
@@ -498,7 +499,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(est.ordenes.total, tot.n);
   assert.equal(est.entrega.entregadas, tot.e);
   assert.equal(est.economia.visible, false);
-  assert.ok(est.top_doctores.every(t => !('facturado' in t)));
+  assert.ok(est.top_doctores.length > 0 && est.top_doctores.every(t => !('facturado' in t)));
   const estCon = (await http.get(S.direccion, `/api/v1/dentistas/estadisticas?periodo=todo&cliente=${cl1}`)).body;
   assert.equal(estCon.economia.visible, true);
   assert.deepEqual(estCon.top_clientes, [], 'con filtro de cliente no hay ranking de clientes');
@@ -521,5 +522,5 @@ test('resumen y directorios: conteos coherentes con la base y búsqueda sin acen
   const pag = (await http.get(S.recepcion, '/api/v1/dentistas/doctores?limit=2')).body;
   assert.equal(pag.items.length, 2);
   const pag2 = (await http.get(S.recepcion, `/api/v1/dentistas/doctores?limit=2&cursor=${pag.next_cursor}`)).body;
-  assert.ok(pag2.items.every(i => !pag.items.some(j => j.id === i.id)));
+  assert.ok(pag2.items.length > 0 && pag2.items.every(i => !pag.items.some(j => j.id === i.id)));
 });

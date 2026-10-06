@@ -536,7 +536,7 @@ test('recibir directamente en cuarentena: entra en evaluación ligado a su recep
   assert.equal(await utilizable(cuarentena, 'SKU-COLORANTE'), '0');
   const sku = await skuDe('SKU-COLORANTE');
   const eleg = (await http.get(S.almacen, `/api/v1/inventario/lotes-elegibles?sku_id=${sku.id}&warehouse_id=${cuarentena}`)).body;
-  assert.ok(eleg.lots.every(l => !l.eligible), 'ningún consumo ni surtido lo toma');
+  assert.ok(eleg.lots.length > 0 && eleg.lots.every(l => !l.eligible), 'ningún consumo ni surtido lo toma');
   const fila = (await listado(S.calidad, 'abiertos')).quarantine.find(x => x.id === it.id);
   assert.deepEqual([fila.origin, fila.entered_by.includes('Almac'), fila.return_folio, fila.transfer_folio], ['recepcion', true, null, null]);
   // Sin almacén de destino (no hay origen al que volver) no se libera: la evaluación no se registra.

@@ -93,7 +93,7 @@ test('D1: la orden en revisión congela su demanda sin reservar; al aprobarla na
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const rs = await reservasDe(orderId);
   assert.deepEqual(rs.map(x => [x.code, x.quantity]).sort(), demandaDe(ev));
-  assert.ok(rs.every(x => x.source_event_id === ev.id), 'la reserva sigue ligada al evento de su demanda');
+  assert.ok(rs.length > 0 && rs.every(x => x.source_event_id === ev.id), 'la reserva sigue ligada al evento de su demanda');
   assert.deepEqual([r.body.reservations.lineas, r.body.reservations.reservadas + r.body.reservations.faltantes, r.body.reservations.en_curso], [rs.length, rs.length, 0]);
   d = await detalle(orderId);
   assert.ok(['reservado', 'incompleto'].includes(d.materials_status), d.materials_status);

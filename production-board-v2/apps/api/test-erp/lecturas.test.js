@@ -47,7 +47,7 @@ test('unidades: último evento, evidencias, técnico y trabajos por incorporar c
   assert.ok(enFlujo.length > 0);
   assert.ok(enFlujo.every(u => u.last_event && u.last_event.type && u.last_event.at));
   assert.ok(r.body.items.every(u => typeof u.evidence_count === 'number'));
-  assert.ok(r.body.pending.every(w => w.catalog_item_id && w.position >= 1), 'los trabajos por incorporar traen su variante para ubicar su ruta');
+  assert.ok(r.body.pending.length > 0 && r.body.pending.every(w => w.catalog_item_id && w.position >= 1), 'los trabajos por incorporar traen su variante para ubicar su ruta');
   assert.ok(!('amount_share' in r.body.items[0]), 'sin economía no hay importe por UP');
   const conEconomia = await http.get(S.direccion, '/api/v1/produccion/unidades');
   assert.ok(conEconomia.body.items.some(u => u.amount_share !== undefined));
@@ -77,7 +77,8 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
   assert.equal(otro.status, 400);
   assert.equal(otro.body.code, 'CURSOR_INCOMPATIBLE');
   const calidad = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=50');
-  assert.ok(calidad.body.items.every(e => ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'].includes(e.type)));
+  assert.equal(calidad.status, 200);
+  assert.ok(calidad.body.items.length > 0 && calidad.body.items.every(e => ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'].includes(e.type)));
   // Varios tipos a la vez (como pide el Historial: «Decisión» = calidad, entrega y excepción): la unión de sus eventos.
   const decisiones = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,entrega,excepcion&limit=200');
   assert.equal(decisiones.status, 200, JSON.stringify(decisiones.body));
@@ -87,8 +88,13 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
   const sql = (await owner.query(`SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND type=ANY($2::text[])`, [config.labId, DECISION])).rows[0].n;
   assert.equal(decisiones.body.items.length, Math.min(sql, 200), 'devuelve la unión completa de esos eventos');
   assert.equal((await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,otro')).status, 400);
-  const busqueda = await http.get(S.coordinador, '/api/v1/produccion/eventos?q=OT-0001&limit=50');
-  assert.ok(busqueda.body.items.every(e => e.folio.includes('OT-0001') || e.unit_code.includes('OT-0001')));
+  // PRU-12: se busca un folio que SÍ tiene eventos (el del evento más reciente; OT-0001 de la semilla no tiene ninguno, y la
+  // búsqueda vacía pasaba por «todo lo devuelto coincide»). Una búsqueda rota, sin resultados, ahora falla.
+  const folio = p1.body.items[0].folio;
+  const busqueda = await http.get(S.coordinador, `/api/v1/produccion/eventos?q=${encodeURIComponent(folio)}&limit=50`);
+  assert.equal(busqueda.status, 200);
+  assert.ok(busqueda.body.items.some(e => e.folio === folio), `la búsqueda devuelve eventos del folio buscado (${folio})`);
+  assert.ok(busqueda.body.items.every(e => e.folio.includes(folio) || e.unit_code.includes(folio)));
   assert.equal((await http.get(S.recepcion, '/api/v1/produccion/eventos')).status, 200);
   const sinPermiso = await sesion('a0000000-0000-4000-8000-000000000005');
   assert.equal((await http.get(sinPermiso, '/api/v1/produccion/eventos')).status, 200, 'almacén tiene produccion.leer');
@@ -124,7 +130,7 @@ test('catálogos técnicos y usuarios activos: lectura para cualquier usuario in
   assert.equal((await http.get(S.tecnico, '/api/v1/catalogos-tecnicos/NO-VALIDO')).status, 400);
   const users = await http.get(S.recepcion, '/api/v1/usuarios-activos');
   assert.equal(users.status, 200);
-  assert.ok(users.body.items.every(u => u.id && u.display_name && Object.keys(u).length === 2), 'solo id y nombre');
+  assert.ok(users.body.items.length > 0 && users.body.items.every(u => u.id && u.display_name && Object.keys(u).length === 2), 'solo id y nombre');
   // Un dentista externo (sin permisos de laboratorio) no lee catálogos internos.
   const dentista = (await owner.query("SELECT u.id FROM users u JOIN user_identities i ON (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id) WHERE i.subject='11111111-1111-4111-8111-111111111111'")).rows[0];
   if (dentista) {
@@ -151,9 +157,15 @@ test('avisos: el filtro por tipo admite cada módulo que emite avisos (inventari
   // Los módulos de la base y los de los emisores conocidos que la semilla quizá no produjo.
   const deLaBase = (await owner.query('SELECT DISTINCT module FROM notifications WHERE laboratory_id=$1', [config.labId])).rows.map(r => r.module);
   const modulos = [...new Set([...deLaBase, 'orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema'])];
+  // PRU-12: los módulos que Administración ve sin filtro (según la audiencia de cada aviso) deben devolver avisos con el
+  // filtro; si no, un filtro roto pasaría por «todos son del módulo».
+  const sinFiltro = await http.get(S.admin, '/api/v1/avisos?limit=100');
+  const visibles = new Set(sinFiltro.body.items.map(n => n.module));
+  assert.ok(visibles.size > 0, 'Administración ve avisos de la semilla');
   for (const m of modulos) {
     const r = await http.get(S.admin, `/api/v1/avisos?tipo=${m}&limit=100`);
     assert.equal(r.status, 200, `${m}: ${JSON.stringify(r.body)}`);
+    if (visibles.has(m)) assert.ok(r.body.items.length > 0, `${m}: Administración ve avisos del módulo sin filtro`);
     assert.ok(r.body.items.every(n => n.module === m), m);
   }
   assert.equal((await http.get(S.admin, '/api/v1/avisos?tipo=otro')).status, 400);

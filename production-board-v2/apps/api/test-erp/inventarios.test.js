@@ -286,7 +286,7 @@ test('merma y baja: motivo del catálogo, referencias estructuradas y nunca sald
   assert.ok(lista.items.some(i => i.id === r.body.loss_id && i.value !== null && i.station === 'Producción'));
   assert.ok(lista.by_reason.some(x => x.key === 'manipulacion'));
   const sinCostos = (await http.get(S.tecnico, '/api/v1/inventario/mermas')).body;
-  assert.ok(sinCostos.items.every(i => i.value === null) && sinCostos.total.valor === null);
+  assert.ok(sinCostos.items.length > 0 && sinCostos.items.every(i => i.value === null) && sinCostos.total.valor === null);
 });
 
 test('consumo por UP: aplica a la reserva del trabajo, exige lote elegible y cobertura; devolución acotada', async () => {
@@ -299,7 +299,7 @@ test('consumo por UP: aplica a la reserva del trabajo, exige lote elegible y cob
     lines: [{lot_id: lotZ, quantity: '1'}, {lot_id: lotC, quantity: '0.2'}], station_id: CAT.estacion, staff_id: CAT.personal, note: 'Fresado (prueba)'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.deepEqual(r.body.lines.map(l => l.applied_to_reservation).sort(), ['0.2000', '1.0000']);
-  assert.ok(r.body.reservations.every(x => x.status === 'surtida'));
+  assert.ok(r.body.reservations.length === 2 && r.body.reservations.every(x => x.status === 'surtida'), JSON.stringify(r.body.reservations));
   const z = await reservaDe(o.workId, 'SKU-ZIR-DISCO');
   assert.deepEqual([z.status, z.f], ['surtida', '1.0000']);
   assert.equal(await saldo(lotZ, W.principal), '2.0000');
@@ -778,13 +778,13 @@ test('valor e informes: método de costeo configurable, totales exactos y econom
   const tec = (await http.get(S.tecnico, '/api/v1/inventario/reportes')).body;
   assert.equal(tec.costo_por_orden, null);
   assert.equal(tec.valor, null);
-  assert.ok(tec.consumo_por_articulo.every(x => !('valor' in x)));
+  assert.ok(tec.consumo_por_articulo.length > 0 && tec.consumo_por_articulo.every(x => !('valor' in x)));
   const dir = (await http.get(S.direccion, '/api/v1/inventario/reportes')).body;
   assert.equal(dir.economy_visible, true);
   assert.ok(Array.isArray(dir.costo_por_orden));
   const res = (await http.get(S.tecnico, '/api/v1/inventario/resumen')).body;
   assert.equal(res.totals.valor_apto, null);
-  assert.ok(res.by_state.every(s => s.valor === null));
+  assert.ok(res.by_state.length > 0 && res.by_state.every(s => s.valor === null));
 });
 
 test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus movimientos', async () => {
@@ -797,7 +797,7 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
   assert.deepEqual([d.kardex[0].warehouse_code, d.kardex[0].saldo_anterior, d.kardex[0].saldo_posterior], ['PRODUCCION', '15.0000', '12.5000']);
   assert.equal(d.kardex.at(-1).saldo_anterior, '0.0000');
   assert.equal(d.kardex.length, 4);
-  assert.ok(d.positions.every(p => p.state === 'disponible'));
+  assert.ok(d.positions.length > 0 && d.positions.every(p => p.state === 'disponible'), JSON.stringify(d.positions));
   const desc = (await owner.query(`SELECT count(*)::int AS n FROM stock_balances b WHERE b.laboratory_id=$1 AND b.on_hand<>(SELECT coalesce(sum(m.quantity),0) FROM stock_movements m
     WHERE (m.laboratory_id,m.sku_id,m.lot_id,m.warehouse_id)=(b.laboratory_id,b.sku_id,b.lot_id,b.warehouse_id))`, [lab])).rows[0].n;
   assert.equal(desc, 0);
@@ -831,13 +831,13 @@ test('lecturas del módulo: 200 con inventario.leer (con o sin costos), 403 sin 
   const p1 = (await http.get(S.tecnico, '/api/v1/inventario/kardex?limit=2')).body;
   assert.ok(p1.next_cursor);
   const p2 = (await http.get(S.tecnico, `/api/v1/inventario/kardex?limit=2&cursor=${p1.next_cursor}`)).body;
-  assert.ok(p2.items.every(i => !p1.items.some(j => j.id === i.id)));
+  assert.ok(p2.items.length > 0 && p2.items.every(i => !p1.items.some(j => j.id === i.id)));
   const otro = await http.get(S.tecnico, `/api/v1/inventario/kardex?limit=2&tipo=consumo&cursor=${p1.next_cursor}`);
   assert.deepEqual([otro.status, otro.body.code], [400, 'CURSOR_INCOMPATIBLE']);
   const e1 = (await http.get(S.tecnico, '/api/v1/inventario/existencias?limit=3')).body;
   const e2 = (await http.get(S.tecnico, `/api/v1/inventario/existencias?limit=3&cursor=${e1.next_cursor}`)).body;
   assert.equal(e1.total, e2.total);
-  assert.ok(e2.items.every(i => !e1.items.some(j => j.lot.id === i.lot.id && j.warehouse.id === i.warehouse.id)));
+  assert.ok(e2.items.length > 0 && e2.items.every(i => !e1.items.some(j => j.lot.id === i.lot.id && j.warehouse.id === i.warehouse.id)));
 });
 
 test('comandos restantes: ubicaciones, OC manual/cancelada/cerrada, cancelaciones y referencias inactivas', async () => {

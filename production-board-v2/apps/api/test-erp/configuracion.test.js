@@ -359,7 +359,7 @@ test('Auditoría: consulta filtrable con cursor, solo con auditoria.leer', async
   assert.ok(r.body.items.every(x => x.module === 'configuracion' && x.actor_name));
   const next = await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=configuracion&limit=2&cursor=${r.body.next_cursor}`);
   assert.equal(next.status, 200);
-  assert.ok(next.body.items.every(x => !r.body.items.some(y => y.id === x.id)));
+  assert.ok(next.body.items.length > 0 && next.body.items.every(x => !r.body.items.some(y => y.id === x.id)));
   assert.equal(next.body.opciones, undefined, 'las opciones solo viajan en la primera página');
   assert.equal((await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=calidad&limit=2&cursor=${r.body.next_cursor}`)).body.code, 'CURSOR_INCOMPATIBLE');
   r = await http.get(S.direccion, `/api/v1/configuracion/auditoria?accion=usuario_invitado&actor=${USERS.admin}`);
