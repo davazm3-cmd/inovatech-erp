@@ -1,8 +1,8 @@
 # ERP · Decisiones de negocio pendientes
 
 **Proyecto:** LAB INOVATECH · `production-board-v2` (perfil `erp`), árbol integrado al 2026-10-03.
-**Tipo de documento:** documento de trabajo para decidir. **Ninguna decisión de este documento está aprobada.** Cada
-recomendación es una propuesta del análisis y va rotulada *(recomendación, no aprobada)*.
+**Tipo de documento:** documento de trabajo para decidir. Lo aprobado lleva «Decidida por David» con su fecha. Lo demás
+son propuestas del análisis, rotuladas *(recomendación, no aprobada)*.
 **Método:** lectura de código, migraciones, semillas, pruebas y documentos. No se levantaron servicios ni se ejecutaron
 pruebas para este documento; las pruebas se citan por nombre.
 
@@ -12,6 +12,9 @@ pruebas para este documento; las pruebas se citan por nombre.
 > - Pasan a defecto: DES-08 (b), INV-03 e INT-20.
 > - Pasan a implementación: CFG-01, la parte administrativa de ORD-02, el aviso de FIN-01 y LOG-17.
 > - Ninguna decisión se aprobó: las fichas siguen siendo preguntas abiertas.
+>
+> **Actualización del 2026-10-06 (auditoría técnica):** David decidió las 20 preguntas que dejó la auditoría (§4.13,
+> AUD-01 a AUD-20). Tocan DEC-1, DEC-3, DEC-5, TRV-04, FIN-04, FIN-12, DES-04, DES-13 e INV-09.
 
 ---
 
@@ -93,11 +96,11 @@ integridad de datos, permisos, fabricación y pagos:
 
 | # | Decisión | Fichas | Por qué primero |
 |---|---|---|---|
-| DEC-1 | Qué significa cada tipo de paso de una ruta *(Captura de orden, 2026-10-05: Sigue abierta; define el ciclo de prueba en producción (la salida y el regreso físico de la prueba). DEC-CAP-47, decidida por David el 2026-10-05, no la cierra: fija quién responde una prueba y que terminar o entregar con una prueba abierta pide confirmar con motivo. Fichas: DEC-CAP-47; R-142; R-143.)* | RUT-01 a RUT-05, RUT-07 | Hoy se pagan, consumen y estiman pasos que pueden no ocurrir. Hay que distinguir opcional, condicional, bifurcación, ejecución paralela con sincronización, tiempo de máquina y lote |
+| DEC-1 | Qué significa cada tipo de paso de una ruta *(Captura de orden, 2026-10-05: Sigue abierta; define el ciclo de prueba en producción (la salida y el regreso físico de la prueba). DEC-CAP-47, decidida por David el 2026-10-05, no la cierra: fija quién responde una prueba y que terminar o entregar con una prueba abierta pide confirmar con motivo. Fichas: DEC-CAP-47; R-142; R-143.)* *(Auditoría, 2026-10-06, AUD-12: sigue abierta; se decide antes de F4/F5.)* | RUT-01 a RUT-05, RUT-07 | Hoy se pagan, consumen y estiman pasos que pueden no ocurrir. Hay que distinguir opcional, condicional, bifurcación, ejecución paralela con sincronización, tiempo de máquina y lote |
 | DEC-2 | Datos del paciente: detalle clínico, archivos clínicos y nombre en exportaciones. **Resuelta para el laboratorio por David el 2026-10-04:** el laboratorio ve exactamente lo mismo que el dentista (SPEC de Captura de orden, R-24) *(Captura de orden, 2026-10-05: **Resuelta para el laboratorio por David el 2026-10-04:** el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (R-24). La lectura del portal la decidió David el 2026-10-05 (DEC-CAP-65): la clínica lee el detalle clínico y las instrucciones de las órdenes que alcanza (R-21, R-36). Fichas: DEC-CAP-45, DEC-CAP-65; R-24.)* *(Segunda ronda, 2026-10-05: David decidió CLI-03, CLI-04, CLI-05 y la exportación de TRV-05: el laboratorio reclasifica archivos con motivo; se registran impresiones y descargas; el nombre del paciente se ve en pantalla para quien fabrica o entrega y el CSV con nombre exige `ordenes.exportar_pacientes`; retención y disociación siguen pendientes de criterio legal.)* | CLI-01 a CLI-05, exportación de TRV-05 | Fabricación sin datos en el sistema; CSV con nombres de paciente para cualquier lector de órdenes |
-| DEC-3 | Qué visitas de destajo se pagan y quién las declara *(Captura de orden, 2026-10-05: Sigue abierta; destajo de UP canceladas y de repeticiones. Fichas: DEC-CAP-37, DEC-CAP-54.)* *(D27, 2026-10-05: el destajo de los pasos hechos de una UP cancelada se paga normal; sigue abierta la parte de las repeticiones.)* | DES-03, DES-07, DES-08 (a), CAL-01 | Las repeticiones se pagan completas aunque el error sea propio |
+| DEC-3 | Qué visitas de destajo se pagan y quién las declara *(Captura de orden, 2026-10-05: Sigue abierta; destajo de UP canceladas y de repeticiones. Fichas: DEC-CAP-37, DEC-CAP-54.)* *(D27, 2026-10-05: el destajo de los pasos hechos de una UP cancelada se paga normal; sigue abierta la parte de las repeticiones.)* *(Auditoría, 2026-10-06, AUD-12: sigue abierta para las repeticiones; AUD-08 decidió las correcciones de destajo y nómina.)* | DES-03, DES-07, DES-08 (a), CAL-01 | Las repeticiones se pagan completas aunque el error sea propio |
 | DEC-4 | Qué hace un equipo bloqueado | EQU-01 a EQU-04 | Se trabaja con equipos fuera de servicio sin aviso; un bloqueo por estación pararía todo |
-| DEC-5 | Quién ve remuneración y costos internos. **Decidida por David el 2026-10-05:** se habilita desde la configuración del laboratorio; de fábrica solo la recepcionista; el administrador del laboratorio la reasigna a cualquier usuario (detalle en DES-01). **Construida el mismo día:** rol «Pagos y costos» (ERP-PENDIENTES §11.23) | DES-01, INT-02, TRV-01 (a) | ACC-03 los dejó sin definir; el técnico no ve lo suyo |
+| DEC-5 | Quién ve remuneración y costos internos. **Decidida por David el 2026-10-05:** se habilita desde la configuración del laboratorio; de fábrica solo la recepcionista; el administrador del laboratorio la reasigna a cualquier usuario (detalle en DES-01). **Construida el mismo día:** rol «Pagos y costos» (ERP-PENDIENTES §11.23) *(2026-10-06, AUD-03: Almacén no ve costos de compra, y la bitácora de auditoría muestra importes solo a quien los ve en su módulo.)* | DES-01, INT-02, TRV-01 (a) | ACC-03 los dejó sin definir; el técnico no ve lo suyo |
 
 Las decisiones posteriores, la configuración y los opcionales están en `docs/ERP-PENDIENTES.md` §1.2.
 
@@ -528,6 +531,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** configuración del proveedor; automatizar = Código.
 - **Filas:** «Usuarios…» (:207), «Correo de acceso y 2FA» (:226); exclusiones E-03 y E-11.
 - **Captura de orden (SPEC §15.4, 2026-10-05):** Siguen abiertas; ahora hay usuarios externos. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada). Fichas: DEC-CAP-39; R-17.
+- **Decidida por David (2026-10-06), AUD-18:** alta por invitación vinculada al aceptar, segundo factor para Administración y para quien vea dinero o costos, bloqueo por intentos, y recuperar el acceso desactiva la cuenta anterior. El proveedor lo opera David hasta D9 y D10.
 
 **TRV-05 [M] · Datos personales: retención, disociación y exportación**
 - **Pregunta:** ¿Cuánto tiempo se conservan las órdenes y los datos del paciente? ¿Se disocia el nombre del paciente al
@@ -939,6 +943,7 @@ minimizar el nombre del paciente (CLI-05).
   Redondear el total, solo si el laboratorio lo exige.
 - **Cambio:** modo = Configuración; por total = Código.
 - **Filas:** :175.
+- **En parte decidida por David (2026-10-06), AUD-16:** el importe a pagar siempre va en centavos; «Sin redondeo» deja de ofrecerse para pagar. Por línea o por total sigue abierta.
 
 **DES-05 [M] · Unidades de pago**
 - **Pregunta:** ¿Se paga por la cantidad del trabajo de la UP o por las piezas que registra cada técnico?
@@ -1020,7 +1025,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|
 | DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
 | DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
-| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? | `nomina.politica` = sin segregación; métodos transferencia y efectivo (`semillas/050_destajo.js:64`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
+| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. | `nomina.politica` = sin segregación; métodos transferencia y efectivo (`semillas/050_destajo.js:64`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
 
 **Otras (Destajo)**
 
@@ -1164,7 +1169,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
 | INV-08 [C] | ¿Qué es un SKU crítico? | Los puntos de reorden que Inventarios marca como críticos (`critico_pct_minimo` 50 %), más la regla `skus_reorden` de Inteligencia con severidad «advertencia» (`semillas/096_inteligencia_f2.js:26-28`). El campo «skus-criticos» del prototipo no se usa (informe Inteligencia §7.3) | Abasto | Cargar mínimos y máximos reales por artículo y almacén | «Reorden y compras» (:356), «Hoy: alertas…» (:380) |
-| INV-09 [C] | ¿Valores de caducidad, reorden, conteos y compras? | Caducidad: ventana 90 días, crítico 30. Reorden: 30 días de historial, crítico 50 %. Conteos: aprobación sí, aprobador distinto no, tolerancia 0 %, conteo ciego no. Compras: aprobación sí, aprobador distinto no, tolerancia de recepción 0 % (`semillas/055_inventarios.js:307-310`) | Control interno | Activar «aprobador distinto» si hay personal; tolerancias reales | :340, :355, :356 |
+| INV-09 [C] | ¿Valores de caducidad, reorden, conteos y compras? **Conteos decididos por David (2026-10-06), AUD-09:** permiso propio fuera de Almacén y aprobador distinto. | Caducidad: ventana 90 días, crítico 30. Reorden: 30 días de historial, crítico 50 %. Conteos: aprobación sí, aprobador distinto no, tolerancia 0 %, conteo ciego no. Compras: aprobación sí, aprobador distinto no, tolerancia de recepción 0 % (`semillas/055_inventarios.js:307-310`) | Control interno | Activar «aprobador distinto» si hay personal; tolerancias reales | :340, :355, :356 |
 
 **Otras (Inventarios)**
 
@@ -1216,6 +1221,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + migración.
 - **Filas:** «Pagos» (:313).
 - **Captura de orden (SPEC §15.4, 2026-10-05):** La necesitan las canceladas con pagos. Fichas: DEC-CAP-10.
+- **En parte decidida por David (2026-10-06), AUD-07:** el anticipo que el sistema aplicó a una orden cancelada antes de producción vuelve a ser saldo a favor. Devolver dinero sigue abierto aquí.
 
 **FIN-05 [M] · Otros métodos de cobro**
 - **Pregunta:** ¿Se mantienen solo efectivo y transferencia en esta fase? ¿Cheque, depósito o tarjeta se registran de
@@ -1308,7 +1314,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|---|
 | FIN-06 [O] | ¿El comprobante de pago es obligatorio? | Opcional; archivo de la entidad «pago» (`modulos/finanzas.js:95`) | Control interno | Obligatorio para transferencias | Código | :313 |
 | FIN-07 [O] | ¿Qué fórmula usa el DSO? | (saldo al cierre ÷ cargos del periodo) × días del periodo (`apps/api/src/dominio/inteligencia-kpis.js:108-109`) | Indicador | Confirmarla, o usar saldo promedio | Código | «Producción, Calidad, Clientes, Finanzas» (:374) |
-| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
+| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? **Decidida por David (2026-10-06), AUD-14 (b):** conciliación a tres vías con tolerancia configurable sin valor de fábrica. | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
 
 ### 4.8 Logística
 
@@ -2698,6 +2704,232 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-107 [O] | ¿El plan de pruebas puede marcar que una prueba espera a la anterior? | Las secciones de la SPEC difieren: sin orden impuesto (R-138 y R-139) o con la marca «espera a la anterior» (propuesta de R-138, V-232) | Pruebas | **Aprobada por David (2026-10-05).** Las dos cumplen DP27; mientras tanto, sin espera obligatoria | Código | R-138 | Diferencia entre borradores |
 | DEC-CAP-108 [O] | Exocad: ¿qué se libera antes de pasar las dos pruebas? | Las secciones de la SPEC difieren: todo espera a las dos pruebas (R-157); coronas y cofias sueltas tras la primera (R-157); «pendiente de verificación» visible (R-157); puentes posteriores con aviso (V-303) | Alcance de la exportación | **Aprobada por David (2026-10-05).** Mientras tanto, nada se presenta como terminado y las estructuras no se exportan (R-154 y R-157) | Código | R-157 | Diferencia entre borradores |
 | DEC-CAP-109 [O] | Calculadora de verificación (`calc-spec.mjs`): ¿se rehace para probar la forma, además del dinero? | Arma un trabajo por **tipo**, no por UP; usa las categorías de Vértice en lugar de las clases de la SPEC; cobra la zirconia de fija dentro de Implantes; modela CASO-003 y CASO-028 como forma (b) con material en $0; usa cantidad 1 sin arcada en los servicios por arcada; las sondas S-38 a S-41 se calcularon a mano | Verificación: el 70/70 de dinero no prueba R-29, R-45/§5.7, C9 ni el alcance de R-96 | **Aprobada por David (2026-10-05). Hecha el mismo día:** calc-spec v2, con 79 trabajos (uno por UP), total 70/70 y sondas 44/44. Rehacerla con un trabajo por UP, las clases de §5.5, los materiales dados de alta en Implantes, la forma (a) de CASO-003 y CASO-028, la arcada como dato faltante y las sondas S-38 a S-41; el total no debe cambiar | Código (de verificación, no del sistema) | R-29, R-45, R-96, R-104; §7.10 | Revisión del cálculo |
+
+---
+
+### 4.13 Decisiones de la auditoría técnica (2026-10-06)
+
+La auditoría técnica independiente del 2026-10-06 dejó 20 preguntas para David. El mismo día, David:
+- fijó la AUD-01 y la parte de Almacén de la AUD-03;
+- en las demás aceptó la sugerencia del auditor.
+
+Cada ficha dice qué pasaba antes, qué se decidió, qué hallazgo cierra y qué fichas de este registro toca. Lo decidido
+todavía no está construido: va en la hoja de ruta de la auditoría, por etapas, en
+`../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/`, fuera del repositorio.
+
+**AUD-01 [M] · Cantidad de un trabajo**
+- **Antes:**
+  - la captura actual y la corrección aceptaban cualquier decimal;
+  - una cantidad con decimales mandaba la demanda a cuarentena (`SNAPSHOT_INCONSISTENTE`) y la orden se aprobaba sin
+    reservar material (hallazgo H-04).
+- **Decidida por David (2026-10-06):**
+  - como máximo dos decimales; lo demás se rechaza con 422;
+  - los dos decimales son el tope técnico del formato;
+  - la captura nueva de la SPEC sigue pidiendo enteros mayores que cero (V-176 y V-181); David lo confirmó al cruzarla
+    con la SPEC.
+- **Construir:** etapa 2. Un solo validador para la captura y la corrección, y la demanda congelada normalizada a
+  `numeric(14,4)`.
+
+**AUD-02 [M] · Reverso de un pago cuyo efectivo ya se concilió**
+- **Antes:** el reverso procedía y la custodia de Caja quedaba «conciliada» contra un pago anulado, sin forma de
+  corregirla (H-16).
+- **Decidida por David (2026-10-06):**
+  - mientras el efectivo esté conciliado, el reverso se rechaza con un aviso;
+  - Finanzas primero usa «Reabrir conciliación», con motivo y registro en la bitácora, y la custodia vuelve a «recibido»;
+  - después se reversa el pago;
+  - conciliar bloquea la cuenta del cliente, como los demás comandos de dinero.
+- **Construir:** etapa 5, con una migración nueva, porque la guarda de 028 prohíbe salir de «conciliado».
+
+**AUD-03 [M] · Costos de compra y bitácora de auditoría (DEC-5)**
+- **Antes:**
+  - Almacén veía costos de compra;
+  - la bitácora de auditoría mostraba a Dirección y Administración los montos de nómina, los costos de artículos y los
+    precios de compra (H-07, H-74).
+- **Decidida por David (2026-10-06):**
+  - **Almacén no ve costos de compra.** El precio de una OC lo captura quien tiene permiso de costos;
+  - la bitácora muestra cada importe solo a quien ya lo ve en su módulo: los montos de nómina y destajo, con «Pagos y
+    costos»; los costos y precios de compra, con permiso de costos;
+  - quién, qué y cuándo siguen visibles con `auditoria.leer`.
+- **Toca:** DEC-5 y D6 de Inventarios.
+- **Construir:** etapa 3.
+
+**AUD-04 [M] · Orden terminada que vuelve a producción**
+- **Antes:** si un técnico regresaba una unidad lista, la orden dejaba de estar «Terminada» y se podía cancelar, contra
+  R-192 (H-35).
+- **Decidida por David (2026-10-06):**
+  - una orden que llegó alguna vez a «Terminada» nunca se cancela, aunque vuelva a producción, y la base lo refuerza;
+  - regresar una unidad lista o terminada exige supervisión de producción (`produccion.supervisar`) y motivo;
+  - rehacerla es un retrabajo de Calidad (SPEC §9.6).
+- **Construir:** etapa 5.
+
+**AUD-05 [M] · Unidad empacada o en ruta**
+- **Antes:** Producción regresaba una unidad que estaba en un bulto sellado o en ruta, sin avisar a Logística (H-36).
+- **Decidida por David (2026-10-06):**
+  - mientras la unidad esté empacada o en ruta, manda Logística: el regreso se rechaza, igual que ya hace la cancelación;
+  - Logística abre el bulto o recibe la devolución antes.
+- **Construir:** etapa 5.
+
+**AUD-06 [M] · Orden devuelta**
+- **Antes:** una orden devuelta se aprobaba sin corregir y se devolvía dos veces (H-37).
+- **Decidida por David (2026-10-06):**
+  - aprobar y devolver solo desde «En revisión»;
+  - si el laboratorio devolvió por error, Administración la regresa a revisión, con motivo (T19 de la SPEC);
+  - se ajusta la prueba que hoy da por bueno aprobar una devuelta (`flujo.test.js:202-213`).
+- **Construir:** etapa 5.
+
+**AUD-07 [M] · Anticipo en una orden cancelada antes de producción**
+- **Antes:** el anticipo que el sistema aplicó al aprobar quedaba atado a la orden cancelada; no salía la nota automática
+  de D28 y no había forma de desaplicarlo (H-38).
+- **Decidida por David (2026-10-06):**
+  - solo para el anticipo que aplicó el sistema: al cancelar se desaplica y vuelve a ser saldo a favor del cliente, y
+    después sale la nota automática por el total del cargo;
+  - un pago aplicado por una persona sigue como hoy: decide Finanzas (D28);
+  - devolver dinero sigue siendo manual (FIN-04).
+- **Nota:** con DEC-CAP-36 (cargo al pasar a producción) el caso desaparece, porque antes de producción no hay cargo.
+- **Toca:** FIN-04 (parcial) y R-194 de la SPEC.
+- **Construir:** etapa 5.
+
+**AUD-08 [M] · Correcciones de destajo y nómina**
+- **Antes:** un periodo aprobado no se reabría ni se anulaba, un pago no se reversaba y un periodo abierto con fechas
+  equivocadas no se cancelaba. Los adelantos y las correcciones de ubicación pagaban destajo. Que no se pague dos veces
+  solo lo cuidaba el código (H-27).
+- **Decidida por David (2026-10-06):**
+  - bonos y penalizaciones se siguen sumando;
+  - un periodo aprobado no se edita: se corrige con un ajuste, con motivo, en el periodo siguiente;
+  - un pago equivocado se reversa con motivo y lo autoriza otra persona;
+  - un periodo abierto sin pagos se puede cancelar;
+  - los adelantos y las correcciones de ubicación no generan destajo;
+  - una regla en la base impide liquidar dos veces la misma participación, con su prueba.
+- **Toca:** DEC-3 (la repetición sigue abierta).
+- **Construir:** etapa 3.
+
+**AUD-09 [M] · Separación de funciones (cuatro ojos)**
+- **Antes:**
+  - quien tenía «Pagos y costos» ajustaba, aprobaba y pagaba la nómina, incluso a su favor;
+  - Almacén contaba, aprobaba sus propios conteos y podía apagar el aprobador distinto;
+  - el administrador se podía conceder la facultad de pago manual (H-41, H-42, H-101).
+- **Decidida por David (2026-10-06):**
+  - **nómina:** nadie registra un ajuste a su propia ficha; quien aprueba un periodo con ajustes no es quien los registró,
+    y quien paga no es quien aprobó;
+  - **conteos:** la política lleva un permiso propio, fuera de Almacén, como ya pasa en compras, y el ajuste de un conteo
+    lo aprueba otra persona;
+  - **facultades:** nadie se concede a sí mismo la facultad de pago manual, igual que con los roles;
+  - cada regla viene encendida. Si el laboratorio no tiene dos personas, apagarla pide motivo y queda en la bitácora.
+- **Toca:** DES-13, INV-09 (conteos) y DEC-INV-12.
+- **Construir:** etapa 5.
+
+**AUD-10 [O] · No conformidades de una orden cancelada**
+- **Antes:** al cancelar, los retrabajos se cancelaban y las no conformidades seguían abiertas (H-98).
+- **Decidida por David (2026-10-06):** se cierran solas con el motivo «orden cancelada», sin borrarse, y Calidad puede
+  reabrir una.
+- **Construir:** etapa 5.
+
+**AUD-11 [M] · Componentes de implante que manda la clínica**
+- **Antes:** la receta de un trabajo de implante reservaba componentes del laboratorio aunque la clínica los mandara, y el
+  menor consumo salía como diferencia (H-99).
+- **Decidida por David (2026-10-06):**
+  - se confirma el [I] de R-134: lo que manda la clínica no entra a Inventarios en ninguna forma;
+  - una marca en la orden, por tipo de componente («la clínica envía los componentes»), hace que la receta no los
+    reserve;
+  - no se custodia nada.
+- **Construir:** con la captura (elementos enviados, R-134).
+
+**AUD-12 [M] · Estado de DEC-1, DEC-3 y TRV-04**
+- **Antes:** la SPEC los daba por «ya creados, no son decisiones abiertas»; este registro y el código los tienen abiertos
+  (H-40).
+- **Decidida por David (2026-10-06):**
+  - siguen abiertas, y la SPEC lleva una nota con la redacción correcta;
+  - DEC-1 y DEC-3 se deciden antes de F4/F5;
+  - TRV-04 queda resuelta con AUD-18.
+
+**AUD-13 [O] · Permiso para cancelar**
+- **Antes:** el ERP usaba `ordenes.cancelar` (Coordinación y Administración, D2 a); la SPEC proponía `ordenes.gestionar`,
+  también para Recepción, como interpretación (H-94).
+- **Decidida por David (2026-10-06):**
+  - se queda `ordenes.cancelar`, propio, solo para Coordinación y Administración; Recepción no cancela;
+  - se corrigen en la SPEC el permiso de L9, el «hoy» de R-191 y el código de una orden entregada (`ORDEN_ENTREGADA`).
+
+**AUD-14 [M] · Devolución por excedente y facturas de proveedor**
+- **Antes:**
+  - una devolución por excedente no contaba en la reposición siguiente (H-95);
+  - CxP aceptaba la factura de una OC sin recepción y por cualquier importe, y se podía cancelar una OC con factura
+    (H-96, H-102).
+- **Decidida por David (2026-10-06):**
+  - **(a)** devolver como excedente registra en el mismo paso una diferencia aceptada «no fue necesario» (D20) por esa
+    cantidad;
+  - **(b)** conciliación a tres vías:
+    - la factura se registra siempre y se compara con lo recibido y con la OC;
+    - lo que exceda lo recibido o la OC, más la tolerancia, no se paga sin autorización de otra persona, con motivo;
+    - la tolerancia es configurable y viene vacía: mientras no se fije, toda diferencia pide autorización;
+    - una OC con factura vigente no se cancela.
+- **Toca:** FIN-12 y el cuestionario del laboratorio (FIN-22).
+- **Construir:** etapa 5.
+
+**AUD-15 [O] · Folios**
+- **Antes:**
+  - los folios internos dejaban huecos;
+  - los de Calidad tomaban el año en UTC y no reiniciaban por año;
+  - «NC-» se usaba en Calidad y en las notas de crédito (H-56, H-90).
+- **Decidida por David (2026-10-06):**
+  - se aceptan los huecos en folios internos, que no son fiscales, y se documenta;
+  - en Calidad, el año se toma en la hora del laboratorio y la numeración reinicia cada año;
+  - las notas de crédito de CxC llevan un prefijo propio.
+- **Construir:** etapa 5.
+
+**AUD-16 [M] · Redondeo de destajo y rendimiento de un disco**
+- **Antes:**
+  - con «exacto», la nómina registraba pagos con fracciones de centavo;
+  - el rendimiento tenía dos fuentes: la receta para reservar y el perfil del artículo para costo y capacidad (H-89,
+    H-91).
+- **Decidida por David (2026-10-06):**
+  - el importe a pagar siempre va en centavos, y «Sin redondeo» deja de ofrecerse para pagar;
+  - en el rendimiento manda la receta (como ya dice D7): el perfil del artículo es un valor sugerido al crear recetas y el
+    sistema avisa si difieren.
+- **Toca:** DES-04 (parcial) y D7 de Inventarios.
+- **Construir:** etapa 5.
+
+**AUD-17 [M] · Respaldos de producción**
+- **Antes:** sin punto de recuperación, sin tiempo de restauración, sin restauración probada y sin responsable (H-31).
+- **Decidida por David (2026-10-06):**
+  - se pierden como máximo 15 minutos de datos, con recuperación a un instante (PITR) del servicio de base de datos;
+  - respaldos diarios guardados 30 días y uno mensual guardado 12 meses, en otra región;
+  - se restaura en 4 horas o menos, en horario laboral;
+  - hay un procedimiento de desastre escrito y un simulacro antes de producción y luego cada 3 meses;
+  - el responsable es David o quien designe;
+  - el servicio de pago requiere la autorización de David (D9 y D10).
+- **Construir:** etapa 4 (`ERP-PRODUCCION.md` §4 y §5).
+
+**AUD-18 [M] · Identidad y accesos**
+- **Antes:** una instalación real no podía dar de alta a más personal; el alta y el vínculo eran manuales; no había
+  segundo factor ni bloqueo por intentos, y al recuperar el acceso la cuenta anterior seguía sirviendo (H-03, H-84, H-54).
+- **Decidida por David (2026-10-06):**
+  - **alta por invitación:** Administración invita desde Configuración, la persona entra con su cuenta del proveedor de
+    identidad y el sistema la vincula al aceptar, con sus roles y en la bitácora. La API no guarda credenciales
+    administrativas del proveedor;
+  - segundo factor obligatorio para Administración y para quien vea dinero o costos;
+  - bloqueo por intentos fallidos en el proveedor;
+  - recuperar el acceso desactiva la cuenta anterior y queda en la bitácora;
+  - el proveedor lo opera David hasta D9 y D10.
+- **Toca:** TRV-04, E-11 y DEC-CAP-39 (que ya lo pedía en el portal).
+- **Construir:** etapa 4.
+
+**AUD-19 [O] · Recuadros de «datos que da el laboratorio»**
+- **Antes:** la lista inicial tenía recuadro; unas 14 pantallas vacías de una instalación nueva no lo tenían (H-48).
+- **Decidida por David (2026-10-06):**
+  - regla general: toda pantalla que en una instalación nueva aparezca vacía y pida datos que solo da el laboratorio
+    lleva el recuadro;
+  - el aviso genérico «aún no ha configurado» se reemplaza;
+  - una prueba con instalación nueva lo vigila.
+- **Construir:** etapa 6.
+
+**AUD-20 [O] · «Tiempo de ciclo» oficial**
+- **Antes:** el tablero lo calculaba por unidad, en el navegador; Inteligencia, por orden; mismo nombre y cifras
+  distintas (H-122).
+- **Decidida por David (2026-10-06):**
+  - el oficial es por orden, del envío a la entrega completa;
+  - el del tablero se llama «Tiempo de ciclo por unidad»;
+  - los dos se calculan en el servidor, y los montos que suma el tablero también.
+- **Construir:** mantenimiento.
 
 ---
 

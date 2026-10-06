@@ -71,7 +71,11 @@ El «sub» del administrador lo da el proveedor OIDC (en Keycloak: Usuarios › 
   `npm run vincular-identidad -- --usuario <id del usuario> --subject <sub nuevo>`. No concede permisos.
 - **Auditoría de Inventarios** (solo lectura): `node apps/api/src/auditar-inventario.js`.
 - **Respaldos:** los del servicio de PostgreSQL elegido. `npm run erp:respaldo` y `erp:restaurar` son solo para la pila
-  local de desarrollo.
+  local de desarrollo. Objetivos que decidió David el 2026-10-06 (AUD-17):
+  - se pierden como máximo 15 minutos de datos, con recuperación a un instante (PITR);
+  - respaldos diarios guardados 30 días y uno mensual guardado 12 meses, en otra región;
+  - se restaura en 4 horas o menos, en horario laboral;
+  - responsable: David o quien designe.
 
 ## 5. Pendiente antes de salir a producción
 
@@ -79,5 +83,7 @@ El «sub» del administrador lo da el proveedor OIDC (en Keycloak: Usuarios › 
 - Definir cómo se crean los dos roles en la base administrada. Las migraciones crean `innovatech_api` si el dueño puede
   crear roles; si no, lo crea antes quien administra la base.
 - Montar el proxy https que sirve la web y reenvía `/api` y `/auth`.
+- Escribir el procedimiento de desastre (roles, permisos de la base, marcador, `migrar` y auditoría de Inventarios) y
+  hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
 - Probar la instalación de punta a punta en ese entorno. En local ya lo prueban `test-aislado/instalar.test.js` y
   `tests/instalacion.e2e.mjs`.

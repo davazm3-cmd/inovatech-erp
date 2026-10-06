@@ -235,7 +235,8 @@ Pasos:
   - precios a la vista solo para quien ve dinero;
   - chat R-238 a R-240;
   - historia y avisos R-213 a R-216 (§9.8 y §9.9).
-- **Cuentas:** por TRV-04, según lo que encuentre F0.
+- **Cuentas:** por TRV-04, según lo que encuentre F0. TRV-04 la resolvió David el 2026-10-06 (AUD-18): alta por
+  invitación y segundo factor para Administración y para quien ve dinero o costos.
 - **Pruebas:** CA-213 a CA-216, CA-238 a CA-240 y recorridos de navegador.
 
 ### F9 · Validaciones globales, límites, ayuda y asistente

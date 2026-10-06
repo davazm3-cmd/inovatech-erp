@@ -17,6 +17,27 @@ algunas citas del «Inovatech hoy». Se corrigieron sin cambiar ninguna regla:
 
 Los demás números de línea citados son del 2026-10-05 y pueden haberse movido unas líneas.
 
+**Decisiones de David del 2026-10-06, tras la auditoría técnica.** Cambian o precisan estas reglas. El detalle está en
+`production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` §4.13 (AUD-01 a AUD-20).
+
+- **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen solo Coordinación y Administración (L9); Recepción no
+  cancela. Una orden entregada responde 409 `ORDEN_ENTREGADA`; una terminada, `ORDEN_TERMINADA` (V-348).
+- **Orden terminada (AUD-04):** una orden que llegó alguna vez a Terminada no se cancela, aunque vuelva a producción por un
+  regreso (R-192). Regresar una unidad lista o terminada exige supervisión de producción y motivo; rehacerla es retrabajo
+  (§9.6).
+- **Orden devuelta (AUD-06):** se confirma R-187 y §9.6. Aprobar y devolver solo desde «En revisión»; si el laboratorio
+  devolvió por error, la regresa a revisión Administración, con motivo (T19).
+- **Anticipo (AUD-07):** mientras el cargo nazca al aprobar (hasta construir DEC-CAP-36), el anticipo que el sistema
+  aplicó a una orden que se cancela antes de producción se desaplica y vuelve a ser saldo a favor, y sale la nota
+  «orden cancelada» (R-194). Un pago aplicado por una persona sigue el camino de R-194.
+- **Componentes de la clínica (AUD-11):** se confirma la [I] de R-134. Una marca por tipo de componente (análogo, transfer,
+  tornillo) hace que la receta no los reserve.
+- **DEC-1, DEC-3 y TRV-04 (AUD-12):** siguen abiertas. Esta SPEC decía que ya no lo eran (§12 y §15).
+- **Identidad (AUD-18):** el alta del personal es por invitación. También entran con segundo factor, en el laboratorio,
+  Administración y quien ve dinero o costos (DEC-CAP-39 ya lo pedía en el portal).
+- **Cantidad (AUD-01):** la captura actual del ERP acepta como máximo dos decimales, como tope técnico. Esta SPEC sigue
+  pidiendo cantidades enteras mayores que cero (V-176 y V-181); David lo confirmó al cruzar las dos reglas.
+
 ## Cómo leer este documento
 
 **Qué es.** La especificación funcional del módulo de captura de orden de Inovatech: qué debe hacer el sistema, con qué
@@ -489,7 +510,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | L6 | Fijar el % de urgencia, poner descuentos o ajustes por línea o recotizar (no hay precio manual por línea: DEC-CAP-86; lo que falte se resuelve en el catálogo) | `ordenes.revisar` y además `ordenes.economia` o `finanzas.leer` (decisión de David, 2026-10-05, DEC-CAP-101) | Administración | Solo antes del paso a producción | R-120 |
 | L7 | Cambiar fecha compromiso, prioridad o sede después de aceptar | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; el de la fecha compromiso sale de la lista del sistema, más texto (R-236) | R-127 y R-236 |
 | L8 | Cambio administrativo de la fecha de recepción o de la fecha deseada | `ordenes.gestionar` u `ordenes.revisar` | Administración, Coordinación, Recepción | Con motivo; nueva versión de la cabecera | R-127 |
-| L9 | Cancelar | `ordenes.gestionar` [I]; quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración, Recepción, Coordinación [I] | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
+| L9 | Cancelar | `ordenes.cancelar` (Decisión de David, 2026-10-06, AUD-13); quién cancela en cada estado lo decidió David (DEC-CAP-37, tabla de R-192) | Administración y Coordinación (AUD-13; Recepción no cancela) | Motivo de catálogo y aviso a la clínica; también en producción; nunca terminada (ni un trabajo suelto de ella: V-348) ni entregada; la cancelada no cuenta para finanzas | R-192 y R-195 |
 | L10 | Descancelar, reabrir o corregir un estado | Adición `ordenes.administrar`: la tiene el administrador del laboratorio o quien él designe en roles para administrar órdenes (DEC-CAP-101) | Administración | Con motivo y solo mientras la orden no esté terminada; reabrir la revisión, solo antes de pasar a producción (DEC-CAP-71) | R-197 y R-198 |
 | L11 | Archivar en su propia vista | `ordenes.leer` [I]; la vista es de cada usuario, igual que en la clínica (decisión de David, 2026-10-05, DEC-CAP-69) | Todos | En cualquier momento; no cambia estado ni dinero | R-201 |
 | L12 | Iniciar una repetición | `ordenes.crear` y el contexto de captura del cliente de la orden original (decisión de David, 2026-10-05, DEC-CAP-101) | Recepción | Liga la orden y el trabajo originales; motivo de catálogo | R-202 |
@@ -2850,7 +2871,8 @@ usuario con un contexto del laboratorio y otro de una clínica no suma sus facul
 acceso externo exige conexión segura con cookies seguras y la vigencia de sesión configurada. Quien ve dinero (el
 administrador de la clínica y el dentista independiente) entra con segundo factor (DEC-CAP-39); hasta conectar la
 captura con TRV-04, ya creada en su módulo (§14.0), las cuentas se crean a mano en Keycloak con un procedimiento
-documentado.
+documentado. *(Decisión de David, 2026-10-06, AUD-18: el alta es por invitación, y en el laboratorio también entran
+con segundo factor Administración y quien ve dinero o costos.)*
 
 - **Origen:** Decisión de David (2026-10-04: pedidos desde el portal, con acceso externo; E-10 sustituida; DEC-CAP-39:
   segundo factor para quien ve dinero y alta manual documentada mientras TRV-04 siga abierta; TRV-04 ya está creada y se
@@ -5585,8 +5607,9 @@ laboratorio y, si lo cobra, es una línea del catálogo (R-70, R-78).
   propósito»). Corrige H-51 (el motor todavía sabría cobrarlos:
   `packages/shared/src/domain/orders/computeOrderCost.ts:122`), RL-126 y RL-133 (nombres que se cruzan: «Modelo Estudio»
   frente a «Modelo impreso»). Decisión de David (C4). Decisión de David (2026-10-04): «El laboratorio nunca va a custodiar material de clientes» (`production-board-v2/docs/ERP-PENDIENTES.md` §11.14; cierra D24).
-- **Marca:** [O]; que un componente de la clínica nunca se registre como material del trabajo es [I], lectura de esa
-  decisión · **Cumple:** C4.
+- **Marca:** [O]. Que un componente de la clínica nunca se registre como material del trabajo era [I]; lo confirmó David
+  el 2026-10-06 (AUD-11), con una marca en la orden, por tipo de componente, para que la receta no los reserve ·
+  **Cumple:** C4.
 
 ##### R-135 · Corrección de elementos y avisos de lo que falta
 
@@ -6784,7 +6807,8 @@ propias, de solo alta (§5.3, `order_state_changes`).
   consecuencia) [O]; no copia VEVI-F06 (confirmaciones nativas sin deshacer ni explicación) ni VEVI-F09 (Trabajos › 2.3:
   «Vaciar papelera» borra para siempre) [O]. Producción de LABDEN: 40 canceladas, 30 con importe (radiografía §8.3,
   PV-32).
-- **Inovatech hoy:** no borra órdenes y no tiene cancelación (inovatech-modelo-H12).
+- **Inovatech hoy:** no borra órdenes y cancela desde D2 (a), con `ordenes.cancelar` (Coordinación y Administración); en
+  producción, desde D27, y con el cargo de D28 (corregido el 2026-10-06, AUD-13).
 - **Modelo:** §5.3 (`order_state_changes`, `order_admin.cancelled_*`).
 - **Marca:** [O], también el vínculo con la solicitud de la clínica (DEC-CAP-37); [I] solo la columna `side` ·
   **Cumple:** C12, C16, C17 · **Decisiones:** DP7, DP19, DP25, DEC-CAP-37.
@@ -6809,6 +6833,10 @@ ningún camino: ni la cancela el laboratorio, ni la retira la clínica, ni se pi
 solicitud de cancelación, ni se cancela un trabajo suelto de esa orden. El servidor lo rechaza con 409 `ORDEN_TERMINADA`
 (V-348). Una solicitud de cancelación que seguía abierta cuando la orden terminó ya no se puede aplicar: el laboratorio
 solo la rechaza, con motivo [I].
+
+**Decisión de David (2026-10-06, AUD-04):** la regla vale para toda orden que llegó alguna vez a Terminada, aunque un
+regreso la devuelva a producción. Regresar una unidad lista o terminada exige supervisión de producción y motivo, y
+rehacerla es retrabajo (§9.6). Para una orden entregada, el servidor responde 409 `ORDEN_ENTREGADA` (AUD-13).
 
 Lo demás que la tabla no permite se rechaza (409 `TRANSICION_INVALIDA`, V-265). Si el laboratorio acepta una solicitud de
 cancelación de la clínica,
@@ -6865,6 +6893,9 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
 - **D28, opción 3 (decisión de David del 2026-10-05):** esta regla vale para la orden que no llegó a producción. Si ya
   tenía unidades en producción, el cargo no cambia y Finanzas decide la nota de crédito (D27). Construida en el ERP
   (`ERP-PENDIENTES.md` §11.24).
+- **Anticipo aplicado por el sistema (decisión de David del 2026-10-06, AUD-07):** mientras el cargo nazca al aprobar, el
+  anticipo que el sistema aplicó se desaplica al cancelar antes de producción y vuelve a ser saldo a favor; después sale
+  la nota «orden cancelada». Un pago aplicado por una persona sigue el camino de arriba.
 - Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada; R-197) vuelve su última
   cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar.
 - **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. LABDEN le deja un saldo de 1,300.
@@ -10492,6 +10523,7 @@ las decisiones DP1 a DP31 tienen al menos una regla. Quedan estos puntos para re
    terminada NO se cancela», por ningún camino (R-192, R-174 y R-195; CA-192 y CA-186). CLI-03, CLI-04, CLI-05, TRV-05 (salvo la retención y la
    disociación, pendientes de criterio legal) y ORD-02 dejan de ser dependencias abiertas. DEC-1, DEC-3, TRV-04, D1 y D2
    ya están creadas en sus módulos: se investigan al construir el módulo de Órdenes (§14.0) y no bloquean la SPEC.
+   *(Corrección del 2026-10-06, AUD-12, decisión de David: DEC-1, DEC-3 y TRV-04 siguen abiertas. DEC-1 y DEC-3 se deciden antes de F4/F5; TRV-04 la resolvió AUD-18.)*
 
 ## 13. Lo que NO se copia de LABDEN ni de Vevidental
 
@@ -11766,6 +11798,8 @@ decide el dueño de cada una. La regla que toca cada una dice qué hace la captu
 | Destajo | DES-14 | Qué prioridad da bono | R-131; §14.3 |
 | Calidad | CAL-01 | Estación de origen del defecto | R-206 |
 
+*(Corrección del 2026-10-06, AUD-12, decisión de David: DEC-1, DEC-3 y TRV-04 siguen abiertas. DEC-1 y DEC-3 se deciden antes de F4/F5; TRV-04 la resolvió AUD-18.)*
+
 **Ya creadas en sus módulos: no son decisiones abiertas.** Al construir el módulo de Órdenes, investigar en el código y la documentación de cada módulo cómo quedaron DEC-1 (rutas y ciclo de prueba en Producción), DEC-3 (destajo), TRV-04 (cuentas en Keycloak), D1 y D2 (reservas de Inventarios), para conectar la captura con ellos; no bloquean la SPEC. Las tocan R-17 (TRV-04), R-142 y R-143
 (DEC-1), R-193 y R-195 (DEC-3), y R-178, R-197 y R-198 (D1 y D2). Lo que la captura pide a Inventarios al reabrir la
 revisión y el esquema nuevo del evento (DEC-CAP-88) siguen siendo pedidos de §14.12.
@@ -12471,10 +12505,10 @@ Nada de esto se edita hoy. Es lo que se anota, al insertar las fichas (§15.5), 
 | DEC-2 (CLI-01 a CLI-05) | **Resuelta para el laboratorio por David el 2026-10-04:** el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (R-24). La lectura del portal la decidió David el 2026-10-05 (DEC-CAP-65): la clínica lee el detalle clínico y las instrucciones de las órdenes que alcanza (R-21, R-36). CLI-03, CLI-04 y CLI-05 las decidió David el 2026-10-05 (filas siguientes) | DEC-CAP-45, DEC-CAP-65; R-24 |
 | CLI-03 (archivos clínicos) | **Resuelta para la captura por David el 2026-10-05 (sí).** DEC-CAP-42 (aprobada el 2026-10-05) decidió que hay archivos internos, que nunca salen al portal, y comerciales, que solo ve quien ve dinero (R-147). El laboratorio puede reclasificar un archivo, viejo o nuevo, para que salga al portal (de interno o comercial a compartido) o al revés, con motivo de 1 a 500 caracteres; queda en un registro de solo alta, `attachment_visibility_changes` [I], con quién y cuándo, y con el permiso `ordenes.gestionar` [I]. La clínica nunca reclasifica | DEC-CAP-42; R-147 |
 | CLI-04 (registro de lecturas) | **Decidida por David el 2026-10-05.** Se registran las impresiones y las descargas del detalle clínico, de la hoja de producción y de los archivos: quién, cuándo, qué orden y qué salió. No se registra cada vez que alguien abre la pantalla. Tabla de solo alta [I], que se consulta desde la historia de la orden [I]. La exportación a exocad ya se registra (R-150) | R-189 |
-| DEC-1 (RUT-04) | Ya creada en Producción (rutas y ciclo de prueba): al construir el módulo de Órdenes se investiga cómo quedó, para conectar la captura (§14.0); no bloquea la SPEC. DEC-CAP-47, decidida por David el 2026-10-05, fija quién responde una prueba y que terminar o entregar con una prueba abierta pide confirmar con motivo | DEC-CAP-47; R-142; R-143 |
-| DEC-3 | Ya creada en Destajo (destajo de UP canceladas y de repeticiones): se investiga al construir el módulo de Órdenes (§14.0); no bloquea la SPEC | DEC-CAP-37, DEC-CAP-54 |
+| DEC-1 (RUT-04) | Ya creada en Producción (rutas y ciclo de prueba): al construir el módulo de Órdenes se investiga cómo quedó, para conectar la captura (§14.0); no bloquea la SPEC. DEC-CAP-47, decidida por David el 2026-10-05, fija quién responde una prueba y que terminar o entregar con una prueba abierta pide confirmar con motivo *(2026-10-06: sigue abierta, AUD-12.)* | DEC-CAP-47; R-142; R-143 |
+| DEC-3 | Ya creada en Destajo (destajo de UP canceladas y de repeticiones): se investiga al construir el módulo de Órdenes (§14.0); no bloquea la SPEC *(2026-10-06: sigue abierta, AUD-12.)* | DEC-CAP-37, DEC-CAP-54 |
 | DES-14 | Relacionada: urgencia por trabajo | DEC-CAP-17; R-131 |
-| TRV-04 y E-11 | TRV-04 (cuentas en Keycloak) ya está creada en su módulo: al construir el módulo de Órdenes se investiga cómo quedó, para conectar la captura (§14.0); no bloquea la SPEC. E-11 sigue abierta. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada) | DEC-CAP-39; R-17 |
+| TRV-04 y E-11 | TRV-04 (cuentas en Keycloak) ya está creada en su módulo: al construir el módulo de Órdenes se investiga cómo quedó, para conectar la captura (§14.0); no bloquea la SPEC. E-11 sigue abierta. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada) *(2026-10-06: TRV-04 la resolvió AUD-18: alta por invitación y segundo factor.)* | DEC-CAP-39; R-17 |
 | TRV-05 y CLI-05 | **Decididas por David el 2026-10-05: se aprueban sus recomendaciones.** El nombre del paciente se ve en pantalla para quien fabrica o entrega; exportar listados (CSV) con el nombre del paciente exige un permiso explícito, `ordenes.exportar_pacientes` [I nombre]; la retención y la disociación quedan pendientes de criterio legal y no se fija plazo. La exportación a exocad la fijó DEC-CAP-45 (aprobada el 2026-10-05): quién exporta, el registro de cada exportación y si el archivo lleva el nombre del paciente o el folio | DEC-CAP-45; R-34 |
 | INT-17 | Un solo calendario por laboratorio sirve a ambas (DEC-CAP-56, aprobada el 2026-10-05) | DEC-CAP-56 |
 | CFG-02 y E-12 | Sin cambio; si entra la carga masiva, sigue R-59 | — |

@@ -29,6 +29,13 @@ construido está en `ERP-PENDIENTES.md` §11. Lo aprobado y aún sin construir e
 - D27 (2026-10-05): cancelar una orden en producción, opción 1, construida el mismo día (§11.22, migración 052). Una orden
   terminada NO se cancela (David, 2026-10-05).
 - D28 (2026-10-05): el cargo al cancelar, opción 3 («según el avance»), construida el mismo día (§11.24).
+- Decisiones del 2026-10-06, tras la auditoría técnica (`ERP-DECISIONES-PENDIENTES.md` §4.13), aún sin construir:
+  - AUD-01: la cantidad de un trabajo admite como máximo dos decimales;
+  - AUD-03: Almacén no ve costos de compra;
+  - AUD-09: la política de conteos lleva un permiso propio fuera de Almacén, y el ajuste lo aprueba otra persona;
+  - AUD-11: una marca en la orden hace que la receta no reserve los componentes de implante que manda la clínica;
+  - AUD-14 (a): la devolución por excedente registra «no fue necesario» (D20) y no vuelve a reponerse;
+  - AUD-16: en el rendimiento de un disco manda la receta; el perfil del artículo es un valor sugerido.
 
 Cada decisión indica:
 - cómo funciona hoy, con un ejemplo;
@@ -221,6 +228,8 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
     - el detalle del lote o del artículo responde «Conteo ciego en curso».
   - El conteo desde el celular no tiene periodo abierto (INV-11): para ese hueco se recomendó al laboratorio encender
     «Aprobador distinto».
+- (d) **Costos de compra y conteos (decididos por David el 2026-10-06):** Almacén no ve costos de compra (AUD-03). La
+  política de conteos lleva un permiso propio fuera de Almacén, y el ajuste de un conteo lo aprueba otra persona (AUD-09).
 - **Bloquea:** no bloquea. Es control interno.
 
 ### D20 · Consumo distinto de lo estimado en la receta — decidida (2026-10-04)
