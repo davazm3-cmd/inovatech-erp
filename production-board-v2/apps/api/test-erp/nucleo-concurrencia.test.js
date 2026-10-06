@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {emptyDental} from '../../../shared/dental-model.mjs';
@@ -23,7 +23,7 @@ const S = {};
 const runtime = new pg.Pool({...config.db, max: 8});
 const L = config.labId;
 const V = {fija: 'fija · EJEMPLO SINTÉTICO', removible: 'removible · EJEMPLO SINTÉTICO', implante: 'implante · EJEMPLO SINTÉTICO'};
-let admin, plain, sku;
+let admin, admin2, plain, sku;
 const headers = u => ({cookie: `innovatech_session=${u.token}`, origin: config.origin, 'x-csrf-token': u.csrf});
 const waitFor = async (fn, what, timeout = 4000) => {const t0 = Date.now(); for (;;) {const v = await fn(); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('timeout esperando ' + what); await new Promise(r => setTimeout(r, 20));}};
 const gate = () => {let open, reached; const opened = new Promise(r => {open = r;}), arrived = new Promise(r => {reached = r;}); return {opened, arrived, reach: () => reached(), open: () => open()};};
@@ -66,6 +66,7 @@ before(async () => {
   http = cliente(app);
   for (const u of ['recepcion', 'coordinador', 'admin']) S[u] = await sesion(u);
   admin = await sesion('almacen');      // autoriza resoluciones (inventario.resolver, alcance laboratorio)
+  admin2 = await sesion('almacen');     // otra sesión del mismo usuario para las carreras (TRX-04)
   plain = S.recepcion;                  // captura órdenes; sin inventario.resolver
   sku = Object.fromEntries((await owner.query('SELECT code,id,unit FROM skus WHERE laboratory_id=$1', [L])).rows.map(r => [r.code, r]));
 });
@@ -121,9 +122,28 @@ test('CI05 dos autorizaciones concurrentes con el mismo estado leído: una gana,
   const ev = await createEvent([work('fija')]); await ready(ev);
   const payload = q => ({event_id: ev.id, authorized_demand: [{work_id: ev.byCategory.fija.work_id, lines: [{sku_id: sku['SKU-ZIR-DISCO'].id, quantity: q, unit: 'disco'}]}], reason: 'concurrente ' + q});
   const token = await tokenOf(ev.id);
-  const [r1, r2] = await Promise.all([authorize(admin, randomUUID(), payload('1'), token), authorize(admin, randomUUID(), payload('3'), token)]);
-  assert.deepEqual([r1.statusCode, r2.statusCode].sort(), [200, 409], r1.body + r2.body);
-  const lost = [r1, r2].find(r => r.statusCode === 409); assert.equal(lost.json().code, 'ESTADO_CAMBIADO');
+  // TRX-04: cada autorización con su propia sesión (con la misma, la segunda esperaba en `sessions` y corría en serie, ya con
+  // el estado nuevo). El propietario retiene la fila del evento para fijar el orden de llegada; las dos autorizaciones deben
+  // esperar ESA fila dentro de authorize_and_resume_v2 (FOR UPDATE antes de comparar el token): la primera, bloqueada por el
+  // propietario; la segunda, por la primera.
+  const EN_EVENTO = {sentencia: /^SELECT \* FROM public\.authorize_and_resume_v2\(/, tabla: 'business_events'};
+  const c = await owner.connect();
+  let p1, p2;
+  try {
+    await c.query('BEGIN');
+    const duenio = (await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+    await c.query('SELECT 1 FROM business_events WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [L, ev.id]);
+    p1 = authorize(admin, randomUUID(), payload('1'), token);
+    const [w1] = await esperarBloqueadas(e => e.por.includes(duenio), {que: 'primera autorización esperando el evento retenido'});
+    afirmarEsperaEn(w1, EN_EVENTO, 'la primera autorización');
+    p2 = authorize(admin2, randomUUID(), payload('3'), token);
+    const [w2] = await esperarBloqueadas(e => e.pid !== w1.pid && e.por.includes(w1.pid), {que: 'segunda autorización bloqueada por la primera'});
+    afirmarEsperaEn(w2, EN_EVENTO, 'la segunda autorización');
+  } finally {await c.query('COMMIT'); c.release();}
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.statusCode, 200, r1.body);
+  assert.equal(r2.statusCode, 409, r2.body);
+  assert.equal(r2.json().code, 'ESTADO_CAMBIADO', 'la segunda leyó el mismo estado y lo encuentra cambiado bajo el bloqueo');
   assert.deepEqual((await resolutions(ev.id)).map(x => x.version), [1]); assert.equal((await audits(ev.id)).length, 1);
   await ready(ev);
   assert.equal((await authorize(admin, randomUUID(), payload('3'))).statusCode, 200);

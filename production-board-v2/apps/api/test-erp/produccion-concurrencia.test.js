@@ -1,14 +1,16 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 
 // Avances simultáneos de una misma unidad de producción, sobre PostgreSQL real. Dos operaciones distintas que vieron la misma
 // revisión: una avanza y la otra recibe el conflicto de revisión (nunca «inexistente» ni un segundo avance). El reintento de una
 // misma operación (misma clave) devuelve el mismo acuse con un solo efecto. La fila de la unidad se retiene en una transacción
 // de la prueba para fijar el orden de llegada: la primera en esperar es la primera en seguir.
-// Las dos operaciones distintas usan dos sesiones: dos peticiones de una misma sesión ya se ordenan antes de llegar a la
-// unidad (cada petición actualiza last_seen_at de su sesión, y la que llega después espera a que termine la primera).
+// Cada petición concurrente usa su propia sesión (TRX-04): dos peticiones de una misma sesión ya se ordenan antes de llegar a
+// la unidad (cada petición actualiza last_seen_at de su sesión, y la que llega después espera a que termine la primera). El
+// reintento de la misma operación usa dos sesiones del MISMO usuario, porque la clave de operación es por usuario. Cada prueba
+// afirma en qué candado espera cada petición.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -17,6 +19,7 @@ before(async () => {
   http = cliente(app);
   for (const u of ['recepcion', 'coordinador', 'tecnico']) S[u] = await sesion(u);
   S.coordinador2 = await sesion('coordinador');
+  S.tecnico2 = await sesion('tecnico');
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -34,27 +37,26 @@ async function unidadNueva() {
 }
 const avance = (who, u, extra = {}, key = randomUUID()) =>
   http.post(who, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision, ...extra}, {key});
-// Espera (hasta 3 s) a que n sesiones de esta base esperen un lock de transacción o de tupla.
-async function esperarBloqueo(n) {
-  for (let i = 0; i < 120; i++) {
-    const k = (await owner.query(`SELECT count(DISTINCT l.pid)::int AS k FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid
-      WHERE NOT l.granted AND l.locktype IN ('transactionid','tuple') AND a.datname=current_database()`)).rows[0].k;
-    if (k >= n) return;
-    await new Promise(res => setTimeout(res, 25));
-  }
-  assert.fail(`no quedaron ${n} sesiones esperando`);
-}
-// Con la fila de la UP retenida: lanza `primero`, espera a que quede esperando, lanza `segundo` y suelta.
-async function enOrden(unitId, primero, segundo) {
+// Dónde esperan: el avance, en la fila de la UP (unidadParaActualizar); el reintento de la MISMA operación, al reservar su
+// clave (INSERT INTO operations) en el bloqueo de intención de esa clave (intent_key_lock, que toma el disparador de operations).
+const EN_UNIDAD = {sentencia: /^SELECT 1 FROM production_units WHERE .*FOR UPDATE/, tabla: 'production_units'};
+const EN_CLAVE_OPERACION = {sentencia: /^INSERT INTO operations\(/, tabla: 'advisory'};
+// Con la fila de la UP retenida por el propietario: lanza `primero` y espera a que quede esperando esa fila, bloqueado por el
+// propietario; lanza `segundo` y espera a que quede bloqueado por la primera petición en `esperaSegundo` (nunca en su sesión);
+// después suelta la fila.
+async function enOrden(unitId, primero, segundo, esperaSegundo) {
   const c = await owner.connect();
   let a, b;
   try {
     await c.query('BEGIN');
+    const duenio = (await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
     await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, unitId]);
     a = primero();
-    await esperarBloqueo(1);
+    const [p] = await esperarBloqueadas(e => e.por.includes(duenio), {que: 'primera petición esperando la UP retenida'});
+    afirmarEsperaEn(p, EN_UNIDAD, 'la primera petición');
     b = segundo();
-    await esperarBloqueo(2);
+    const [s] = await esperarBloqueadas(e => e.pid !== p.pid && e.por.includes(p.pid), {que: 'segunda petición bloqueada por la primera'});
+    afirmarEsperaEn(s, esperaSegundo);
   } finally {await c.query('COMMIT'); c.release();}
   return Promise.all([a, b]);
 }
@@ -72,7 +74,7 @@ test('dos avances distintos de la misma UP a la vez: uno avanza y el otro recibe
   const responsable = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).rows[0].id;
   const participacion = {responsable_staff_id: responsable, completitud: 'completa', tiempo_min: 20};
   const antes = await huella(u);
-  const [a, b] = await enOrden(u.unitId, () => avance(S.coordinador, u, {participacion}), () => avance(S.coordinador2, u, {participacion}));
+  const [a, b] = await enOrden(u.unitId, () => avance(S.coordinador, u, {participacion}), () => avance(S.coordinador2, u, {participacion}), EN_UNIDAD);
   assert.equal(a.status, 200, JSON.stringify(a.body));
   assert.deepEqual([b.status, b.body.code], [409, 'REVISION_CAMBIO'], `la segunda operación vio la misma revisión: ${JSON.stringify(b.body)}`);
   const despues = await huella(u);
@@ -88,7 +90,8 @@ test('reintento de la misma operación (misma clave) mientras la primera espera:
   const u = await unidadNueva();
   const antes = await huella(u);
   const key = randomUUID();
-  const [a, b] = await enOrden(u.unitId, () => avance(S.tecnico, u, {}, key), () => avance(S.tecnico, u, {}, key));
+  // Dos sesiones del mismo técnico: el reintento espera la clave de la primera, que espera la UP retenida.
+  const [a, b] = await enOrden(u.unitId, () => avance(S.tecnico, u, {}, key), () => avance(S.tecnico2, u, {}, key), EN_CLAVE_OPERACION);
   assert.equal(a.status, 200, JSON.stringify(a.body));
   assert.deepEqual([b.status, b.body], [a.status, a.body], 'el reintento reproduce el acuse guardado');
   const despues = await huella(u);

@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 
 // Módulo Inventarios (026) sobre PostgreSQL real: permisos por rol, comandos con sus rechazos, idempotencia y las
@@ -20,6 +20,7 @@ before(async () => {
   http = cliente(app);
   runtime = new pg.Pool(config.db);
   for (const u of ['admin', 'almacen', 'tecnico', 'direccion', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
+  S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
   // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
@@ -1064,16 +1065,34 @@ test('DEF-INV-01: dos devoluciones simultáneas de lo mismo hacia almacenes dist
   await reservar(o.eventId);
   const res = await reservaDe(o.workId, 'SKU-ZIR-DISCO');
   assert.equal(res.q, '20.0000');
+  // TRX-04: cada devolución lleva su propia sesión de Almacén (con la misma, la segunda esperaba en `sessions` y corría en
+  // serie). El propietario retiene la fila del trabajo para que las dos se solapen de verdad: las dos deben esperar ESA fila
+  // (el trabajo serializa sus devoluciones), la primera bloqueada por el propietario y la segunda por la primera.
+  const EN_TRABAJO = {sentencia: /^SELECT 1 FROM works WHERE .*FOR UPDATE/, tabla: 'works'};
+  const devolver = (s, wh, i) => http.post(s, '/api/v1/inventario/devoluciones', {unit_id: o.unitId, lot_id: lot, warehouse_id: wh, quantity: '1',
+    note: `Carrera ${i + 1} (prueba)`});
   const resultados = [];
   for (let i = 0; i < 20; i++) {
     const s = await http.post(S.almacen, '/api/v1/inventario/surtidos', {contract_version: '1', order_id: o.orderId, warehouse_id: W.principal,
       lines: [{reservation_id: res.id, lot_id: lot, quantity: '1'}]});
     assert.equal(s.status, 201, JSON.stringify(s.body));
-    const par = await Promise.all([W.principal, W.produccion].map(wh => http.post(S.almacen, '/api/v1/inventario/devoluciones',
-      {unit_id: o.unitId, lot_id: lot, warehouse_id: wh, quantity: '1', note: `Carrera ${i + 1} (prueba)`})));
-    resultados.push(par.map(x => (x.status === 201 ? 'ok' : x.body.code)).sort().join(','));
+    const c = await owner.connect();
+    let a, b;
+    try {
+      await c.query('BEGIN');
+      const duenio = (await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
+      await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, o.workId]);
+      a = devolver(S.almacen, W.principal, i);
+      const [wa] = await esperarBloqueadas(e => e.por.includes(duenio), {que: 'primera devolución esperando el trabajo retenido'});
+      afirmarEsperaEn(wa, EN_TRABAJO, 'la primera devolución');
+      b = devolver(S.almacen2, W.produccion, i);
+      const [wb] = await esperarBloqueadas(e => e.pid !== wa.pid && e.por.includes(wa.pid), {que: 'segunda devolución bloqueada por la primera'});
+      afirmarEsperaEn(wb, EN_TRABAJO, 'la segunda devolución');
+    } finally {await c.query('COMMIT'); c.release();}
+    const par = await Promise.all([a, b]);
+    resultados.push(par.map(x => (x.status === 201 ? 'ok' : x.body.code)).join(','));
   }
-  assert.deepEqual([...new Set(resultados)], ['DEVOLUCION_EXCEDE,ok'], 'en cada carrera aplica exactamente una devolución');
+  assert.deepEqual([...new Set(resultados)], ['ok,DEVOLUCION_EXCEDE'], 'en cada carrera aplica exactamente una devolución: la primera en tomar el trabajo');
   const neto = (await owner.query(`SELECT (-coalesce(sum(quantity),0))::numeric(14,4)::text AS n FROM stock_movements WHERE laboratory_id=$1 AND work_id=$2 AND lot_id=$3
     AND movement_type IN ('surtido','devolucion')`, [lab, o.workId, lot])).rows[0].n;
   assert.equal(neto, '0.0000', 'lo devuelto nunca supera lo entregado: 0 excesos');
