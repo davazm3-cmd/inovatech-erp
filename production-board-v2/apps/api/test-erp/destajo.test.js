@@ -327,15 +327,16 @@ test('corrección con motivo: versiones append-only, anulación y restauración;
   assert.equal(h.body.participacion.archivos, 1);
   assert.equal((await http.get(S.finanzas, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).body.items.length, 1);
   assert.equal((await http.get(S.tecnico, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).status, 403);
-  // Descarga: quien lee destajo recibe exactamente los bytes subidos (re-autorizado; sin URL de almacenamiento); sin permiso, 403.
+  // Descarga: quien lee destajo recibe exactamente los bytes subidos (re-autorizado; sin URL de almacenamiento); sin permiso sobre
+  // la entidad dueña, 404 como si no existiera (un 403 revelaría que el archivo existe; ERP-DISENO §3).
   const archivo = ok.body.attachment_id ?? ok.body.id ?? (await http.get(S.finanzas, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).body.items[0].id;
   const bajada = await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.finanzas.token}`}});
   assert.equal(bajada.statusCode, 200);
   assert.ok(Buffer.compare(bajada.rawPayload, png) === 0, 'el contenido descargado es idéntico al subido');
   assert.match(String(bajada.headers['content-disposition']), /evidencia\.png/);
-  assert.equal((await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.tecnico.token}`}})).statusCode, 403);
+  assert.equal((await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.tecnico.token}`}})).statusCode, 404);
   // Retiro: exige motivo y el permiso de registrar destajo; deja la versión «evidencia» y el archivo ya no se descarga (410).
-  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 403, 'finanzas solo lee destajo');
+  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 404, 'finanzas solo lee destajo: sin revelar el archivo');
   assert.equal((await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: ''})).status, 400, 'el motivo es obligatorio');
   const retiro = await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: 'Foto de otra UP (prueba)'});
   assert.equal(retiro.status, 200, JSON.stringify(retiro.body));

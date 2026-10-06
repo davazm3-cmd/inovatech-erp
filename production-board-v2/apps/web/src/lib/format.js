@@ -1,5 +1,6 @@
+// Un dato faltante se muestra como «—»: nunca como $0.00, que se confundiría con un saldo o importe en cero.
 export const formatCurrency = (amount, { currency = 'MXN', locale = 'es-MX', ...options } = {}) =>
-	Number(amount || 0).toLocaleString(locale, { style: 'currency', currency, ...options });
+	amount === null || amount === undefined || amount === '' ? '—' : Number(amount).toLocaleString(locale, { style: 'currency', currency, ...options });
 
 export const formatNumber = (value, { locale, ...options } = {}) =>
 	Number(value || 0).toLocaleString(locale, options);

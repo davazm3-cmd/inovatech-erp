@@ -7,7 +7,7 @@ import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
 import {validateWorkDetails} from '../dental-contract.js';
 import {demandSnapshot} from '../inventory.js';
-import {receiptFrom, revision, shortText, fail, audit, notify} from '../comun.js';
+import {receiptFrom, revision, shortText, fail, audit, notify, preautorizar} from '../comun.js';
 import {eventoOrden} from '../dominio/ordenes.js';
 import {bloquearClaves} from '../dominio/inventarios.js';
 import {bloquearCustodias, anotar, moverCustodia, reponerNecesidad} from '../dominio/custodia.js';
@@ -334,7 +334,8 @@ export async function registrar({app, pool, config}) {
       material_pending: material.pendiente}};
   }
 
-  app.patch('/api/v1/orders/:id', (req, reply) => {
+  app.patch('/api/v1/orders/:id', async (req, reply) => {
+    await preautorizar(pool, config, req);
     const {id} = parse(z.strictObject({id: uuid}), req.params ?? {});
     const body = parse(cuerpo, req.body), key = parse(uuid, req.headers['idempotency-key']);
     if (req.headers['x-order-context'] && req.headers['x-order-context'] !== body.context_id) throw new ApiError(403, 'NO_AUTORIZADO');

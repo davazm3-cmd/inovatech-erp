@@ -99,6 +99,22 @@ test('D15: una merma se corrige devolviendo la cantidad al lote y al almacén, a
   assert.deepEqual(await auditoria(), []);
 });
 
+test('D15: la merma del remanente de una unidad abierta no se corrige aquí (devolvería una fracción como existencia normal)', async () => {
+  const {lot_id: lot} = await recibir('SKU-ZIR-DISCO', '1');
+  const r = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lot, from_warehouse_id: PRINCIPAL, to_warehouse_id: await almacen('PRODUCCION'),
+    machine: 'Fresadora (prueba D15)'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const c = await http.post(S.almacen, `/api/v1/inventario/unidades-abiertas/${r.body.open_unit_id}/cierre`, {expected_revision: '1', reason_code: 'remanente', note: null});
+  assert.equal(c.status, 200, JSON.stringify(c.body));
+  const mov = (await owner.query('SELECT movement_id FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2', [lab, r.body.open_unit_id])).rows[0].movement_id;
+  const v = await vista(mov);
+  assert.deepEqual([v.status, v.body.kind, v.body.correctable], [200, 'merma', false], JSON.stringify(v.body));
+  assert.match(v.body.reason, /Unidades y rendimiento/);
+  const x = await corregir(mov, '0.5');
+  assert.deepEqual([x.status, x.body.code], [409, 'CAPTURA_NO_CORREGIBLE'], JSON.stringify(x.body));
+  assert.deepEqual(await auditoria(), []);
+});
+
 test('D15: un traspaso se corrige regresando la cantidad del destino al origen (dos contramovimientos), desde cualquiera de sus movimientos', async () => {
   const rec = await recibir('SKU-COLORANTE', '10');
   const prod = await almacen('PRODUCCION');

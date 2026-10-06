@@ -3,8 +3,8 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {commandRunner} from '../commands.js';
-import {readRoute, commandRoute, receiptFrom, requireAny, labScope, shortText, fail, audit, requireSettings, isoText} from '../comun.js';
-import {entidadArchivo, TIPOS, extension} from '../dominio/archivos.js';
+import {readRoute, commandRoute, receiptFrom, requireAny, labScope, shortText, fail, audit, requireSettings, isoText, preautorizar} from '../comun.js';
+import {entidadArchivo, permisosArchivo, TIPOS, extension} from '../dominio/archivos.js';
 
 // Archivos adjuntos de cualquier entidad registrada (órdenes, clientes, dentistas, equipos…). Metadatos y contenido en
 // PostgreSQL; subida binaria (application/octet-stream) con metadatos en la consulta; descarga re-autorizada.
@@ -33,7 +33,8 @@ export async function registrar({app, pool, config}) {
   // Sin límite propio: el lector hereda el del servidor (256 KiB) y solo la ruta de subida lo amplía a MAX_BYTES.
   app.addContentTypeParser('application/octet-stream', {parseAs: 'buffer'}, (req, body, done) => done(null, body));
 
-  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES}, (req, reply) => {
+  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES}, async (req, reply) => {
+    await preautorizar(pool, config, req, () => permisosArchivo('subir'));
     const m = parse(meta, req.query ?? {});
     const key = parse(uuid, req.headers['idempotency-key']);
     const content = req.body;
@@ -70,6 +71,7 @@ export async function registrar({app, pool, config}) {
   });
 
   read('/api/v1/archivos', null, async (c, req, auth) => {
+    requireAny(auth, ...permisosArchivo('leer'));
     const q = parse(listQuery, req.query ?? {});
     requireAny(auth, ...definicion(q.entidad).leer);
     const rows = (await c.query(`SELECT a.id,a.file_name,a.media_type,a.byte_size::text AS byte_size,a.sha256,a.visibility,a.category,
@@ -82,11 +84,12 @@ export async function registrar({app, pool, config}) {
   });
 
   read('/api/v1/archivos/:id/contenido', null, async (c, req, auth, reply) => {
+    requireAny(auth, ...permisosArchivo('leer'));
     const id = parse(uuid, req.params.id);
     const row = (await c.query(`SELECT a.entity,a.file_name,a.media_type,a.visibility,a.withdrawn_at,x.content FROM attachments a
       JOIN attachment_contents x ON (x.laboratory_id,x.attachment_id)=(a.laboratory_id,a.id) WHERE a.laboratory_id=$1 AND a.id=$2`, [config.labId, id])).rows[0];
-    if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
-    requireAny(auth, ...definicion(row.entity).leer);
+    // Sin permiso sobre la entidad dueña, igual que si no existiera: no se revela su existencia.
+    if (!row || !definicion(row.entity).leer.some(p => labScope(auth, p))) throw new ApiError(404, 'NO_ENCONTRADO');
     if (row.visibility === 'comercial' && !verEconomia(auth)) throw new ApiError(404, 'NO_ENCONTRADO');
     if (row.withdrawn_at) throw new ApiError(410, 'ARCHIVO_RETIRADO');
     const inline = req.query?.ver === '1' && SAFE_INLINE.has(row.media_type);
@@ -97,13 +100,12 @@ export async function registrar({app, pool, config}) {
   });
 
   command('/api/v1/archivos/:id/retiro', {
-    name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,
+    name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: () => permisosArchivo('retirar'),
     schema: z.strictObject({reason: shortText(500)}),
     receipt: receiptFrom({operation_id: z.string(), attachment_id: z.string(), withdrawn: z.boolean()}),
     authorize: async ({client: c, auth, params}) => {
       const row = (await c.query('SELECT entity FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
-      if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
-      requireAny(auth, ...definicion(row.entity).retirar);
+      if (!row || !definicion(row.entity).retirar.some(p => labScope(auth, p))) throw new ApiError(404, 'NO_ENCONTRADO');
     },
     execute: async ({client: c, auth, key, params, body}) => {
       const row = (await c.query('SELECT entity,entity_id,file_name,withdrawn_at FROM attachments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];

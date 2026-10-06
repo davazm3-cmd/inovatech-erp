@@ -432,7 +432,8 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
   const fileId = up.body.attachment_id;
   const lista = (await http.get(S.recepcion, `/api/v1/dentistas/archivos?entidad=cliente&entidad_id=${id}`)).body;
   assert.deepEqual(lista.items.map(a => [a.id, a.categoria_label, a.entidad_nombre !== null]), [[fileId, 'Contrato', true]]);
-  assert.equal((await http.raw(S.tecnico, {url: `/api/v1/archivos/${fileId}/contenido`})).status, 403);
+  // Sin permiso sobre la entidad dueña, 404 como si no existiera: un 403 revelaría que el archivo existe (ERP-DISENO §3).
+  assert.equal((await http.raw(S.tecnico, {url: `/api/v1/archivos/${fileId}/contenido`})).status, 404);
   const down = await http.raw(S.direccion, {url: `/api/v1/archivos/${fileId}/contenido`});
   assert.equal(down.status, 200);
   assert.match(String(down.body), /%PDF-1\.4/);

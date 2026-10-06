@@ -6,6 +6,7 @@ import {
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { useApiQuery } from '@/lib/useApi';
+import { scaled, toText } from '@/lib/decimal4';
 import { CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useInvCommand, useInvQuery } from './useInventario';
 import PosicionSelect from './PosicionSelect';
@@ -20,15 +21,19 @@ export const porConsumir = (m) => Math.max(0, Number(m.por_consumir ?? 0));
 // · exceso: la parte que llevaría el real por encima del estimado (pide un motivo del catálogo, E5-2);
 // · cubierto: la parte que cubriría material que una diferencia aceptada declaró no consumido (pide la constancia de quien
 //   consume; la línea queda con cobertura duplicada, D25).
-const excesoDe = (m, total) => {
-  const est = Number(m?.estimated ?? 0), real = Number(m?.real ?? 0);
-  return Math.max(0, real + total - est) - Math.max(0, real - est);
+// Aritmética exacta (enteros escalados a 4 decimales, como numeric(14,4) del servidor); `total` ya viene escalado.
+const E = (texto) => scaled(String(texto ?? '0'));
+const max0 = (v) => (v > 0n ? v : 0n);
+export const excesoDe = (m, total) => {
+  const est = E(m?.estimated), real = E(m?.real);
+  return max0(real + total - est) - max0(real - est);
 };
 const duplicadaCon = (m, real) => {
-  const est = Number(m?.estimated ?? 0), acc = Number(m?.accepted ?? 0);
-  return acc - Math.min(acc, Math.max(0, est - real));
+  const est = E(m?.estimated), acc = E(m?.accepted), resto = max0(est - real);
+  return acc - (acc < resto ? acc : resto);
 };
-const cubiertoDe = (m, total) => duplicadaCon(m, Number(m?.real ?? 0) + total) - duplicadaCon(m, Number(m?.real ?? 0));
+export const cubiertoDe = (m, total) => duplicadaCon(m, E(m?.real) + total) - duplicadaCon(m, E(m?.real));
+export const totalEscalado = (cantidades) => cantidades.reduce((acc, q) => acc + E(q.trim()), 0n);
 
 // Registro de consumo de material por unidad de producción (UP): lote, cantidad y confirmación humana (040). Se registra lo
 // que realmente se usó: el estimado de la receta es una referencia, no una cantidad obligatoria (D20), y lo que lo supere
@@ -104,12 +109,12 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
   const materiales = detalle.data?.materials ?? [];
   const porArticulo = [...new Set(validas.map((l) => l.sku_id || l.pos.split('|')[1]))].map((skuId) => {
     const m = materiales.find((x) => x.sku_id === skuId);
-    const total = validas.filter((l) => (l.sku_id || l.pos.split('|')[1]) === skuId).reduce((acc, l) => acc + Number(l.quantity), 0);
+    const total = totalEscalado(validas.filter((l) => (l.sku_id || l.pos.split('|')[1]) === skuId).map((l) => l.quantity));
     return { skuId, code: m?.sku_code ?? articulos.find((a) => a.id === skuId)?.code ?? '', unit: m?.unit ?? '', exceso: excesoDe(m, total),
       cubierto: cubiertoDe(m, total), aceptado: m?.accepted ?? '0' };
   });
-  const excesos = porArticulo.filter((x) => x.exceso > 0.00001);
-  const cubiertos = porArticulo.filter((x) => x.cubierto > 0.00001);
+  const excesos = porArticulo.filter((x) => x.exceso > 0n);
+  const cubiertos = porArticulo.filter((x) => x.cubierto > 0n);
   const listo = unitId && origen && (origen === 'custodia' || warehouse) && validas.length === lineas.length && validas.length > 0
     && (!excesos.length || motivoExceso) && (!cubiertos.length || constancia);
 
@@ -219,7 +224,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           {excesos.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2.5" data-testid="inv-consumo-exceso">
               <p className="text-[11px] text-amber-800">
-                Supera lo estimado: {excesos.map((x) => `${x.code} ${fmtQty(x.exceso.toFixed(4), x.unit)}`).join(', ')}. Elija el motivo (queda registrado con el consumo).
+                Supera lo estimado: {excesos.map((x) => `${x.code} ${fmtQty(toText(x.exceso), x.unit)}`).join(', ')}. Elija el motivo (queda registrado con el consumo).
               </p>
               <CampoSelect label="Motivo del consumo superior" value={motivoExceso} onChange={setMotivoExceso} testId="inv-consumo-motivo-exceso"
                 options={(cat?.motivos_consumo_adicional ?? []).filter((x) => x.active).map((x) => ({ value: x.code, label: x.label }))} />
@@ -228,7 +233,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           {cubiertos.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-orange-200 bg-orange-50 p-2.5" data-testid="inv-consumo-cobertura">
               <p className="text-[11px] text-orange-800">
-                Cubre material que una diferencia aceptada declaró no consumido: {cubiertos.map((x) => `${x.code} ${fmtQty(x.cubierto.toFixed(4), x.unit)} (aceptado ${fmtQty(x.aceptado, x.unit)})`).join(', ')}.
+                Cubre material que una diferencia aceptada declaró no consumido: {cubiertos.map((x) => `${x.code} ${fmtQty(toText(x.cubierto), x.unit)} (aceptado ${fmtQty(x.aceptado, x.unit)})`).join(', ')}.
                 Si se registra, la diferencia queda como historia y la línea con cobertura duplicada hasta que se decida qué hacer con la aceptación (D25). El costo es el real.
               </p>
               <label className="flex items-start gap-2 text-[11px] text-orange-900">
