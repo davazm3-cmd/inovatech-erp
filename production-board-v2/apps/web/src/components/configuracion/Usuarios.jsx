@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
+import { Copy, KeyRound, Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -67,12 +67,52 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
   );
 }
 
+// ── Enlace de invitación (AUD-18): se muestra una sola vez ────────────────────────────────────────────────────────────
+// El servidor guarda solo la huella del código: si se cierra este recuadro sin copiarlo, se genera otro desde la lista.
+function EnlaceInvitacion({ resultado, persona }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!resultado?.enlace) {
+    return (
+      <Aviso tono="ambar" role="alert">
+        La invitación quedó registrada, pero el enlace no se pudo mostrar (la respuesta se repitió o se perdió). Genera un enlace nuevo
+        desde la lista de invitaciones: el anterior no se puede recuperar.
+      </Aviso>
+    );
+  }
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(resultado.enlace); setCopiado(true); toast.success('Enlace copiado'); }
+    catch { toast.error('No se pudo copiar: selecciona el enlace y cópialo a mano.'); }
+  };
+  return (
+    <div className="space-y-2" data-testid="enlace-invitacion">
+      <Aviso tono="ambar" icon={KeyRound}>
+        <strong>Se muestra una sola vez.</strong> Copia este enlace y entrégalo a {persona} por un medio confiable (en persona o por un
+        mensaje directo). Sirve una sola vez y vence el {fechaHora(resultado.vence_en)}. Al abrirlo, la persona entra con su cuenta del
+        proveedor de identidad y queda dada de alta con los roles de la invitación.
+      </Aviso>
+      <Campo label="Enlace de invitación" htmlFor="inv-enlace">
+        <div className="flex gap-2">
+          <Input id="inv-enlace" readOnly value={resultado.enlace} onFocus={(e) => e.target.select()} className="h-8 font-mono text-[11px]" />
+          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={copiar}>
+            <Copy className="h-3.5 w-3.5" />{copiado ? 'Copiado' : 'Copiar'}
+          </Button>
+        </div>
+      </Campo>
+      <p className="text-[11px] text-muted-foreground">
+        Si la persona no puede abrir el enlace, puede escribir este código en la página «Aceptar la invitación» (/auth/invitacion):
+        <span className="ml-1 select-all break-all font-mono text-foreground">{resultado.codigo}</span>
+      </p>
+    </div>
+  );
+}
+
 // ── Invitar usuario ─────────────────────────────────────────────────────────────────────────────────────────────────
 function InvitarDialog({ roles, onClose, onDone }) {
   const { enviarComando } = useCommand();
   const [form, setForm] = useState({ email: '', display_name: '', role_ids: [] });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  const [resultado, setResultado] = useState(null);
   const errores = {
     email: form.email && !EMAIL.test(form.email.trim()) ? 'Escribe un correo válido (nombre@dominio).' : null,
     display_name: form.display_name.trim().length > 160 ? 'Máximo 160 caracteres.' : null,
@@ -81,9 +121,10 @@ function InvitarDialog({ roles, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
-      toast.success('Invitación registrada', { description: `${form.email.trim()} · pendiente de vincular su cuenta` });
+      const r = await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
+      toast.success('Invitación registrada', { description: `${form.email.trim()} · copia el enlace y entrégalo a la persona` });
       avisarCambio();
+      setResultado(r ?? {});
       onDone();
     } catch (e) { setError(mensajeError(e)); } finally { setOcupado(false); }
   };
@@ -91,34 +132,90 @@ function InvitarDialog({ roles, onClose, onDone }) {
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base">Invitar usuario</DialogTitle>
-          <DialogDescription className="text-xs">Registra la intención de dar acceso a una persona.</DialogDescription>
+          <DialogTitle className="text-base">{resultado ? 'Invitación registrada' : 'Invitar usuario'}</DialogTitle>
+          <DialogDescription className="text-xs">{resultado ? form.email.trim() : 'Da de alta a una persona del laboratorio con su cuenta del proveedor de identidad.'}</DialogDescription>
         </DialogHeader>
-        <Aviso tono="ambar">
-          Este entorno no envía correos ni crea cuentas. Paso manual del propietario: crear la cuenta en el proveedor de identidad (Keycloak,
-          reino <span className="font-mono">innovatech-local</span>), vincularla a un usuario del laboratorio y marcar la invitación como vinculada.
-          Después, asigna los roles desde esta pantalla.
-        </Aviso>
-        {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Campo label="Correo" htmlFor="inv-email" error={errores.email}>
-            <Input id="inv-email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} maxLength={255} className="h-8 text-xs" placeholder="persona@example.invalid" />
-          </Campo>
-          <Campo label="Nombre" htmlFor="inv-nombre" error={errores.display_name}>
-            <Input id="inv-nombre" value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} maxLength={160} className="h-8 text-xs" />
-          </Campo>
-        </div>
-        <Campo label="Roles propuestos" hint="Solo se registran; los permisos se conceden al asignar roles a la cuenta vinculada.">
-          <Fichas ariaLabel="Roles propuestos" valor={form.role_ids} onChange={(v) => setForm((f) => ({ ...f, role_ids: v }))}
-            opciones={roles.map((r) => ({ value: r.id, label: r.label, disabled: !r.asignable, title: r.asignable ? undefined : 'Incluye permisos que solo concede el propietario' }))} />
-        </Campo>
+        {resultado ? <EnlaceInvitacion resultado={resultado} persona={form.display_name.trim()} /> : (
+          <>
+            <Aviso tono="ambar">
+              Este sistema no envía correos. Al registrar la invitación se genera un enlace de un solo uso que vence en 72 horas y se muestra
+              una sola vez: cópialo y entrégalo a la persona. Ella lo abre, entra con su cuenta del proveedor de identidad y queda dada de alta
+              con los roles que elijas aquí; el alta queda en la auditoría.
+            </Aviso>
+            {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo label="Correo" htmlFor="inv-email" error={errores.email}>
+                <Input id="inv-email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} maxLength={255} className="h-8 text-xs" placeholder="persona@example.invalid" />
+              </Campo>
+              <Campo label="Nombre" htmlFor="inv-nombre" error={errores.display_name}>
+                <Input id="inv-nombre" value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} maxLength={160} className="h-8 text-xs" />
+              </Campo>
+            </div>
+            <Campo label="Roles" hint="Se asignan al aceptar la invitación. Los roles con permisos que solo concede el propietario no se pueden proponer.">
+              <Fichas ariaLabel="Roles propuestos" valor={form.role_ids} onChange={(v) => setForm((f) => ({ ...f, role_ids: v }))}
+                opciones={roles.map((r) => ({ value: r.id, label: r.label, disabled: !r.asignable, title: r.asignable ? undefined : 'Incluye permisos que solo concede el propietario' }))} />
+            </Campo>
+          </>
+        )}
         <DialogFooter className="gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
-          <Button size="sm" className="gap-1.5" onClick={enviar} disabled={ocupado || !valido}><Send className="h-3.5 w-3.5" />{ocupado ? 'Registrando…' : 'Registrar invitación'}</Button>
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <>
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
+              <Button size="sm" className="gap-1.5" onClick={enviar} disabled={ocupado || !valido}><Send className="h-3.5 w-3.5" />{ocupado ? 'Registrando…' : 'Registrar invitación'}</Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+// Enlace nuevo para una invitación pendiente: el anterior deja de servir.
+function NuevoEnlaceDialog({ invitacion, onClose, onDone }) {
+  const { enviarComando } = useCommand();
+  const [ocupado, setOcupado] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const generar = async () => {
+    setOcupado(true);
+    try {
+      const r = await enviarComando(`/configuracion/invitaciones/${invitacion.id}/codigo`, {});
+      setResultado(r ?? {});
+      toast.success('Enlace nuevo generado', { description: invitacion.email });
+      onDone();
+    } catch (e) { toast.error(mensajeError(e)); } finally { setOcupado(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-base">Enlace nuevo de invitación</DialogTitle>
+          <DialogDescription className="text-xs">{invitacion.display_name} · {invitacion.email}</DialogDescription>
+        </DialogHeader>
+        {resultado ? <EnlaceInvitacion resultado={resultado} persona={invitacion.display_name} /> : (
+          <p className="text-xs text-foreground/80">
+            Se genera un enlace nuevo de un solo uso (vence en 72 horas) y el anterior deja de servir. Úsalo si el enlace venció, se perdió o se
+            entregó a quien no era.
+          </p>
+        )}
+        <DialogFooter className="gap-2">
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <>
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
+              <Button size="sm" className="gap-1.5" onClick={generar} disabled={ocupado}><KeyRound className="h-3.5 w-3.5" />{ocupado ? 'Generando…' : 'Generar enlace nuevo'}</Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function estadoCodigo(r) {
+  if (r.status === 'vinculada') return <span className="text-[11px] text-muted-foreground">{r.linked_user ? `Cuenta de ${r.linked_user}` : 'Vinculada'}{r.linked_at ? ` · ${fechaHora(r.linked_at)}` : ''}</span>;
+  if (r.status !== 'pendiente') return <span className="text-[11px] text-muted-foreground">—</span>;
+  if (!r.code_expires_at) return <span className="text-[11px] text-amber-700">Sin enlace: genera uno</span>;
+  if (!r.codigo_vigente) return <span className="text-[11px] text-amber-700">Enlace vencido · {fechaHora(r.code_expires_at)}</span>;
+  return <span className="text-[11px] text-muted-foreground">Vence {fechaHora(r.code_expires_at)}</span>;
 }
 
 function Invitaciones({ puedeGestionar, version }) {
@@ -126,6 +223,7 @@ function Invitaciones({ puedeGestionar, version }) {
   const [estado, setEstado] = useState('pendiente');
   const query = useApiQuery(`/configuracion/invitaciones?estado=${estado}`);
   const [cancelar, setCancelar] = useState(null);
+  const [enlace, setEnlace] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => { if (version) query.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmar = async () => {
@@ -158,18 +256,24 @@ function Invitaciones({ puedeGestionar, version }) {
               { key: 'email', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.email}</p></div>) },
               { key: 'roles', label: 'Roles propuestos', render: (r) => <span className="text-foreground/80">{r.roles.map((x) => x.label).join(', ') || '—'}</span> },
               { key: 'status', label: 'Estado', render: (r) => <EstadoPill estado={r.status} /> },
+              { key: 'codigo', label: 'Enlace', render: estadoCodigo },
               { key: 'invited_by', label: 'Registrada', render: (r) => <span className="text-[11px] text-muted-foreground">{fechaHora(r.created_at)} · {r.invited_by}</span> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => r.status === 'pendiente' && (
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar}
-                  title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!puedeGestionar}
+                    title={puedeGestionar ? 'El enlace anterior deja de servir' : 'Requiere administrar accesos'} onClick={() => setEnlace(r)}>Enlace nuevo</Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar}
+                    title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
+                </div>
               ) },
             ]}
           />
         )}
       </Consulta>
       <Confirmar abierto={Boolean(cancelar)} titulo="Cancelar invitación" accion="Cancelar invitación" destructiva ocupado={ocupado}
-        descripcion={<p>La invitación de {cancelar?.email} quedará cancelada (no se borra: queda en el historial).</p>}
+        descripcion={<p>La invitación de {cancelar?.email} quedará cancelada y su enlace dejará de servir (no se borra: queda en el historial).</p>}
         onConfirmar={confirmar} onCancelar={() => setCancelar(null)} />
+      {enlace && <NuevoEnlaceDialog invitacion={enlace} onClose={() => setEnlace(null)} onDone={() => { avisarCambio(); query.reload(); }} />}
     </div>
   );
 }
@@ -286,7 +390,7 @@ export function UsuariosView() {
           onDone={() => { setDlgRoles(null); lista.recargar(); roles.reload(); }} />
       )}
       {dlgInvitar && roles.data && (
-        <InvitarDialog roles={roles.data.items} onClose={() => setDlgInvitar(false)} onDone={() => { setDlgInvitar(false); setVersion((v) => v + 1); invitaciones.reload(); }} />
+        <InvitarDialog roles={roles.data.items} onClose={() => setDlgInvitar(false)} onDone={() => { setVersion((v) => v + 1); invitaciones.reload(); }} />
       )}
       <Confirmar
         abierto={Boolean(dlgEstado)}

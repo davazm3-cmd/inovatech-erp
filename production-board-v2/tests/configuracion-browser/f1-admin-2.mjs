@@ -10,18 +10,23 @@ try {
   const usuarios = page.getByRole('region', { name: 'Usuarios del laboratorio' });
   await usuarios.getByText('Ana García · Admin SINTÉTICA').first().waitFor();
 
-  // 1. Invitación registrada (sin correo ni cuenta) y cancelación.
+  // 1. Invitación registrada (sin correo): el enlace de un solo uso se muestra una vez; la base guarda solo su huella. Cancelación.
   await usuarios.getByRole('button', { name: 'Invitar usuario' }).click();
   const dlg = page.getByRole('dialog');
-  await dlg.getByText('Este entorno no envía correos ni crea cuentas').waitFor();
+  await dlg.getByText('Este sistema no envía correos').waitFor();
   const email = `persona-${sufijo}@example.invalid`;
   await dlg.getByLabel('Correo').fill(email);
   await dlg.getByLabel('Nombre').fill(`Persona invitada ${sufijo} · SINTÉTICA`);
   await dlg.getByRole('group', { name: 'Roles propuestos' }).getByRole('button', { name: 'Calidad', exact: true }).click();
   await dlg.getByRole('button', { name: 'Registrar invitación' }).click();
   await page.locator('[data-sonner-toast]').getByText('Invitación registrada').first().waitFor();
+  await dlg.getByText('Se muestra una sola vez.').waitFor();
+  const enlace = await dlg.getByLabel('Enlace de invitación').inputValue();
+  assert.match(enlace, /\/auth\/invitacion#[A-Za-z0-9_-]{43}$/);
   assert.equal(sql(`SELECT i.status||' | '||r.label FROM user_invitations i JOIN roles r ON r.id=ANY(i.proposed_role_ids) WHERE i.email='${email}'`), 'pendiente | Calidad');
-  ok(`invitación registrada en BD (pendiente, rol propuesto Calidad): ${email}`);
+  assert.equal(sql(`SELECT code_hash=encode(sha256(convert_to('${enlace.split('#')[1]}','UTF8')),'hex') FROM user_invitations WHERE email='${email}'`), 't');
+  ok(`invitación registrada en BD (pendiente, rol propuesto Calidad, solo la huella del código): ${email}`);
+  await dlg.getByRole('button', { name: 'Listo' }).click();
   const fila = usuarios.getByRole('row').filter({ hasText: email });
   await fila.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar invitación' }).click();
