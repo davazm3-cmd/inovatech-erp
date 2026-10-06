@@ -1,7 +1,17 @@
 import {createApp} from './app.js';
 import {cargarConfig} from './config.js';
-const config=cargarConfig();
-const app=await createApp(config,{dispatcher:true});
-await app.listen({host:config.apiHost,port:config.apiPort});
-console.log(`Innovatech API (${config.environment}): http://${config.apiHost}:${config.apiPort}`);
-for(const signal of ['SIGINT','SIGTERM']) process.once(signal,async()=>{await app.close();process.exit(0);});
+// Arranque de la API. Registro de operación en stdout (una línea JSON por petición y por rechazo de seguridad, H-18).
+// Si la base no tiene la versión de esquema de este código (H-29) o falta configuración, no se queda escuchando: deja una
+// línea `arranque_fallido` con el motivo y termina con código 1.
+let app;
+try {
+  const config = cargarConfig();
+  app = await createApp(config, {dispatcher: true, registro: true});
+  await app.listen({host: config.apiHost, port: config.apiPort});
+  console.log(`Innovatech API (${config.environment}): http://${config.apiHost}:${config.apiPort}`);
+} catch (e) {
+  console.error(JSON.stringify({momento: new Date().toISOString(), nivel: 'error', evento: 'arranque_fallido', mensaje: String(e?.message ?? e).slice(0, 600)}));
+  await app?.close().catch(() => {});
+  process.exit(1);
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {await app.close(); process.exit(0);});

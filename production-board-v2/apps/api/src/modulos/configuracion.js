@@ -1,9 +1,10 @@
 import {randomUUID, createHash} from 'node:crypto';
 import {z} from 'zod';
-import {ApiError} from '../security.js';
+import {ApiError, secret, digest} from '../security.js';
 import {parse, uuid} from '../contracts.js';
+import {commandRunner} from '../commands.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fail, audit, guarded, isoText, atText,
-  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings} from '../comun.js';
+  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
@@ -132,7 +133,8 @@ const DB = {
 
 // Errores de las funciones controladas de 020 (RAISE EXCEPTION con el código al inicio del mensaje).
 const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERMISO_PROTEGIDO: 403, ROL_NO_ADMINISTRABLE: 403,
-  USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422};
+  USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422,
+  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409};
 async function controlada(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' ? /^([A-Z_]+): ?([\s\S]*)$/.exec(String(e.message)) : null;
@@ -215,12 +217,15 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // ── Invitaciones: registran la intención; NO crean cuenta, identidad ni permisos. Crear la identidad en el proveedor
-  //    (Keycloak) y vincularla a `users` es un paso manual del propietario; después se asignan roles desde aquí. ──────
+  // ── Invitaciones (AUD-18, H-03): Administración invita y el sistema da un CÓDIGO de un solo uso (vence a las 72 h) que
+  //    Administración entrega a mano (no hay correo autorizado). La persona abre /auth/invitacion#<código>, entra con su
+  //    cuenta del proveedor de identidad y el callback la vincula con accept_user_invitation (057): usuario, identidad,
+  //    roles de la invitación, invitación «vinculada» y bitácora. La base guarda solo la huella del código. ──────────────
   read('/api/v1/configuracion/invitaciones', ACCESOS_LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['pendiente', 'cancelada', 'vinculada', 'todas']).optional().default('pendiente')}), req.query ?? {});
     const items = (await c.query(`SELECT i.id,i.email,i.display_name,i.status,${isoText('i.created_at')} AS created_at,${isoText('i.cancelled_at')} AS cancelled_at,
-        inv.display_name AS invited_by,can.display_name AS cancelled_by,i.linked_user_id,lu.display_name AS linked_user,
+        inv.display_name AS invited_by,can.display_name AS cancelled_by,i.linked_user_id,lu.display_name AS linked_user,${isoText('i.linked_at')} AS linked_at,
+        ${isoText('i.code_expires_at')} AS code_expires_at,coalesce(i.status='pendiente' AND i.code_expires_at>clock_timestamp(),false) AS codigo_vigente,
         coalesce((SELECT json_agg(json_build_object('id',r.id,'label',r.label) ORDER BY r.label) FROM roles r
           WHERE r.laboratory_id=i.laboratory_id AND r.id=ANY(i.proposed_role_ids)),'[]'::json) AS roles
       FROM user_invitations i JOIN users inv ON (inv.laboratory_id,inv.id)=(i.laboratory_id,i.invited_by)
@@ -228,15 +233,45 @@ export async function registrar({app, pool, config}) {
       LEFT JOIN users lu ON (lu.laboratory_id,lu.id)=(i.laboratory_id,i.linked_user_id)
       WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 200`, [lab, q.estado])).rows;
     const politica = (await currentSettings(c, config, 'accesos.politica'))?.payload ?? null;
-    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS)};
+    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
+      vigencia_codigo_horas: '72'};
   });
 
-  command('/api/v1/configuracion/invitaciones', {
-    name: 'invitarUsuario', permissions: ACCESOS,
+  // Comandos que entregan un código: el código viaja SOLO en la respuesta de la ejecución que lo generó. El resultado
+  // guardado de la operación (el que se reproduce si se repite la clave de idempotencia) no lo contiene y la base solo
+  // guarda su huella; una repetición o una respuesta perdida no lo vuelven a mostrar: se genera uno nuevo.
+  const runCommand = commandRunner(pool, config);
+  const invitacionReceipt = receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string(), vence_en: z.string()});
+  function comandoConCodigo(path, {name, schema, params: paramsSchema = z.strictObject({}), execute}) {
+    app.post(path, async (req, reply) => {
+      await preautorizar(pool, config, req, ACCESOS);
+      const params = parse(paramsSchema, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
+      let entregado = null;
+      return runCommand({req, reply, name, key, body: {params, body},
+        receipt: r => {
+          const base = invitacionReceipt(r);
+          return entregado && !base.code && base.invitation_id === entregado.invitation_id ? {...base, codigo: entregado.codigo, enlace: entregado.enlace} : base;
+        },
+        authorize: async ({auth}) => requireAny(auth, ...ACCESOS),
+        execute: async ctx => {
+          const codigo = secret();
+          const out = await execute({...ctx, params, body, huella: digest(codigo)});
+          entregado = {invitation_id: out.result.invitation_id, codigo, enlace: `${config.origin}/auth/invitacion#${codigo}`};
+          return out;
+        },
+      });
+    });
+  }
+  const emitirCodigo = async (c, auth, key, invitationId, huella) => {
+    const r = (await controlada(() => c.query('SELECT vence_en FROM admin_issue_invitation_code($1,$2,$3,$4)', [auth.user_id, key, invitationId, huella]))).rows[0];
+    return new Date(r.vence_en).toISOString();
+  };
+
+  comandoConCodigo('/api/v1/configuracion/invitaciones', {
+    name: 'invitarUsuario',
     schema: z.strictObject({email: z.string().trim().max(255).regex(EMAIL), display_name: shortText(160), role_ids: z.array(uuid).max(20).optional().default([])})
       .refine(v => unicos(v.role_ids), 'roles repetidos'),
-    receipt: receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string()}),
-    execute: async ({client: c, auth, key, body}) => {
+    execute: async ({client: c, auth, key, body, huella}) => {
       // Política de acceso del laboratorio (configuración versionada): sin versión vigente no se invita.
       const politica = (await requireSettings(c, config, 'accesos.politica')).payload;
       if (politica.invitar_usuarios !== true) fail(409, 'INVITACIONES_DESHABILITADAS', 'la política de acceso no permite invitar usuarios');
@@ -253,7 +288,18 @@ export async function registrar({app, pool, config}) {
           [lab, id, body.email, body.display_name, body.role_ids, auth.user_id, key]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'invitacion', entityId: id, action: 'usuario_invitado',
         data: {roles_propuestos: String(body.role_ids.length)}});
-      return {status: 201, result: {operation_id: key, invitation_id: id, status: 'pendiente'}};
+      const vence = await emitirCodigo(c, auth, key, id, huella);
+      return {status: 201, result: {operation_id: key, invitation_id: id, status: 'pendiente', vence_en: vence}};
+    },
+  });
+
+  // Código nuevo para una invitación pendiente (el anterior deja de servir): respuesta perdida, código vencido o entregado
+  // a quien no era.
+  comandoConCodigo('/api/v1/configuracion/invitaciones/:id/codigo', {
+    name: 'renovarCodigoInvitacion', params: idParam, schema: z.strictObject({}),
+    execute: async ({client: c, auth, key, params, huella}) => {
+      const vence = await emitirCodigo(c, auth, key, params.id, huella);
+      return {status: 200, result: {operation_id: key, invitation_id: params.id, status: 'pendiente', vence_en: vence}};
     },
   });
 

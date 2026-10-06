@@ -33,8 +33,10 @@ export async function registrar({app, pool, config}) {
   // Sin límite propio: el lector hereda el del servidor (256 KiB) y solo la ruta de subida lo amplía a MAX_BYTES.
   app.addContentTypeParser('application/octet-stream', {parseAs: 'buffer'}, (req, body, done) => done(null, body));
 
-  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES}, async (req, reply) => {
-    await preautorizar(pool, config, req, () => permisosArchivo('subir'));
+  // H-32 (SEG-04): sesión, permiso y CSRF ANTES de leer el cuerpo (gancho onRequest de la ruta): una petición sin sesión
+  // o de otro origen recibe 401/403 sin que el servidor reciba ni guarde en memoria hasta 60 MiB. El límite de frecuencia
+  // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
+  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES, onRequest: async req => preautorizar(pool, config, req, () => permisosArchivo('subir'))}, async (req, reply) => {
     const m = parse(meta, req.query ?? {});
     const key = parse(uuid, req.headers['idempotency-key']);
     const content = req.body;
@@ -95,7 +97,7 @@ export async function registrar({app, pool, config}) {
     const inline = req.query?.ver === '1' && SAFE_INLINE.has(row.media_type);
     reply.header('Content-Type', SAFE_INLINE.has(row.media_type) ? row.media_type : 'application/octet-stream')
       .header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.file_name)}`)
-      .header('Content-Security-Policy', "default-src 'none'; sandbox");
+      .header('Content-Security-Policy', "default-src 'none'; sandbox; frame-ancestors 'none'");
     return reply.send(row.content);
   });
 
