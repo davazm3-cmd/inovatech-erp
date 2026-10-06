@@ -144,16 +144,12 @@ prueba() { node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs "$@"; }
 #    eventos que crean las pruebas).
 prueba --caso api --sin-servidores -- npm run erp:test
 
-# 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite:
+# 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
+for t in tests/erp-*.e2e.mjs; do
+  prueba --caso "$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)" --web 3022 --api 3122 -- \
+    node --test --test-concurrency=1 "$t" || break
+done
 prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs     # 18 recorridos
-prueba --caso nucleo   -- npm run erp:e2e                                                        # núcleo (13)
-prueba --caso finanzas -- node --test tests/erp-finanzas.e2e.mjs                                 # Finanzas (9)
-prueba --caso cierre   -- node --test --test-concurrency=1 tests/erp-cierre.e2e.mjs              # cierre fase 3 (10)
-prueba --caso bloque_a -- node --test --test-concurrency=1 tests/erp-bloque-a.e2e.mjs            # bloque A: permisos y aviso de crédito (3)
-prueba --caso bloques  -- node --test --test-concurrency=1 tests/erp-bloques.e2e.mjs             # bloques B a G (11)
-prueba --caso material -- node --test --test-concurrency=1 tests/erp-material.e2e.mjs            # material entregado, cuarentena, evaluación y baja (4)
-prueba --caso custodia --web 3025 --api 3125 -- node --test --test-concurrency=1 tests/erp-custodia.e2e.mjs   # surtido a custodia, consumo de lo entregado y devolución (1)
-prueba --caso compras --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-compras.e2e.mjs     # compra manual con aprobación obligatoria (1)
 # Recorridos de módulo: cada uno con su propia base (algunos registran datos que otro espera crear, p. ej. el pronóstico
 # de la próxima semana en Inteligencia y en Estimaciones; compartir la base los haría depender del orden). La única
 # pareja es Logística: «acciones» continúa por diseño el envío que el primer recorrido deja en ruta, en la misma base.
@@ -177,23 +173,16 @@ revisión con corrección, incorporación, cambio de datos, trazabilidad, surtid
 estación, participación desde el avance, salud del dato y evidencia de Destajo con descarga byte a byte). Se niega a
 correr fuera de una base `innovatech_erp_local_test_*`.
 
-### Regresión de los perfiles heredados (h021)
+### Migrador y frontera de privilegios (clúster desechable)
 
-La suite `apps/api/test` (contratos de alta v1/v2, OIDC, surtido, resoluciones, privilegios) usa puertos fijos del
-perfil h021 (PostgreSQL 55435, OIDC 58083), que la API comprueba como guarda de destino. Para no depender de que esos
-puertos estén libres en el Mac (otra sesión puede estar usándolos), se ejecuta en un **espacio de red aislado**:
-PostgreSQL, Keycloak y un contenedor Node comparten la red del servicio `red` de `dev/compose.h021-aislado.yml`, sin
-publicar puertos en el Mac, así que 127.0.0.1:55435/58083 dentro de ese espacio son de esta verificación y la guarda se
-cumple sin modificarla. Los datos viven en tmpfs y el proyecto se baja al terminar (no quedan contenedores ni
-volúmenes):
+`apps/api/test-aislado` (identidad de la base, historial del migrador y privilegios del runtime) crea a propósito un rol
+global en el clúster, así que nunca corre contra `labden-erp-*`. Se ejecuta en el clúster desechable de
+`dev/compose.erp-aislado.yml` (PostgreSQL en tmpfs, sin puertos publicados en el Mac); al terminar se baja el proyecto y
+no quedan contenedores, volúmenes ni el rol:
 
 ```sh
-node dev/regresion-h021-aislada.mjs     # crea la base de regresión, migra, siembra y ejecuta npm run test:api
+npm run test:db-isolation
 ```
-
-Resultado de referencia: 261 pruebas, 259 aprobadas, 0 fallos, 2 omitidas (opt-in), igual que la línea base previa al
-backend del tablero. Las pruebas de navegador heredadas de `npm test` (`tests/*-browser.test.mjs`, OIDC real) siguen
-siendo opt-in: requieren su propia pila heredada con puertos fijos y un navegador en el Mac.
 
 ## 6. Problemas frecuentes
 

@@ -46,7 +46,7 @@ Prohibido en el consumidor: consultar `recipes` o `recipe_lines`, invocar `deman
 
   Después delega en `authorize_and_resume` (014) la validación de snapshot y demanda, la versión, la auditoría, la vinculación y la reanudación.
 - **Función 014.** Ya no es ejecutable por el runtime ni por `PUBLIC`. El owner no queda restringido.
-- **Contrato 1 retirado.** Solo se reproduce, por replay de `runCommand`, una operación terminal existente del mismo actor, con permiso vigente y sin ejecutar nada. Una petición nueva con contrato 1 responde `409 CONTRATO_RETIRADO` sin dejar filas.
+- **Contrato 1 retirado** (decisión de David, 2026-10-06). El cuerpo solo admite `contract_version: '2'`: uno con `'1'` responde `400 DATOS_INVALIDOS` sin dejar filas, y ya no se reproducen operaciones del contrato 1.
 - **Respuestas.** Toda respuesta (directa, replay y `GET /api/v1/inventario/resoluciones/operaciones/:operationId`) se proyecta con `projectResolutionReceipt`: mensajes de catálogo, sin `previous.last_error` ni `result.message` crudos. Los resultados almacenados no se reescriben.
 - **Aceptación.** No publica ni procesa el evento.
 - **Intención desconocida (incremento IV).** Una intención sin resultado se cierra con `POST /api/v1/inventario/resoluciones/operaciones/:operationId/cerrar` (ver `inventory-cuarentena.contract.md` §9).
@@ -138,8 +138,7 @@ sola vez».
 
 **No cambia el contrato de `surtirMaterial`:**
 - la solicitud, el acuse, las reglas H1, los rechazos, la recuperación y el cierre son los mismos;
-- el movimiento `surtido` sigue siendo una salida del almacén por lote y la reserva avanza igual;
-- los perfiles anteriores (h021) no cambian en nada.
+- el movimiento `surtido` sigue siendo una salida del almacén por lote y la reserva avanza igual.
 
 **En el perfil `erp`, además:**
 - **Custodia:** en la misma transacción, cada movimiento de surtido crea su custodia en `inventory_delivery_custody`, con

@@ -206,7 +206,7 @@ Evidencia citada:
 | Aviso de entorno sintético | Enlace «Entrar a Órdenes» | — | — | E2E (visible en todas las capturas) | verificado |
 | Barra ejecutiva (KPI) | Series de ejemplo | `/produccion/unidades`, `/produccion/historial`, `/produccion/estructura` | production_units, production_unit_events, settings | E2E:t1/t4 + validación operacional 32/32 | verificado |
 | Barrido de la interfaz completa por rol (solo lectura) | — | Todas las lecturas de cada pestaña | — | `tests/erp-barrido.mjs` con los 9 roles: admin-lab 9 módulos / 105 pestañas y dirección 9 / 103 (desde DEC-5, sin Nómina ni valuación); Recepción 4 / 21, con Finanzas solo en Nómina y valuación; sin errores de página ni de consola y sin respuestas de error de la API (ningún perfil pide datos que no puede ver) | verificado |
-| Perfiles heredados (h021/h022) intactos | — | Los módulos del tablero (`src/modulos/*`) solo se registran en el perfil `erp`; `/auth/login` emite una sola cookie si no hay `return_to` | — | Suite heredada `npm run test:api` (perfil h021, base de regresión nueva): 261 / 259 aprobadas / 0 fallos / 2 omitidas, igual que la línea base | verificado |
+| Perfiles heredados (h021/h022) retirados (2026-10-06) | — | Un solo perfil (`erp`): `APP_PROFILE` distinto de `erp` detiene el arranque; el alta exige el contrato 2 (400 `CONTRATO_CLIENTE_REQUERIDO`) y las rutas de captura, el contexto elegido (400 `CONTEXTO_REQUERIDO`) | — | API: `nucleo-alta.test.js` «contrato 2 obligatorio: sin contract_version o sin contexto se rechaza; la clave de otro comando no se reproduce»; `nucleo-resoluciones.test.js` «una resolución con el contrato 1 (sin expected_state_token) se rechaza al validar y no deja operación» | verificado |
 
 ## Órdenes de trabajo
 

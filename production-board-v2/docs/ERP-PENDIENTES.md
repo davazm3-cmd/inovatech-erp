@@ -2896,3 +2896,49 @@ deja saldo) con D27 (en producción decide Finanzas). Sin migración.
   - `erp-reservas.e2e.mjs`: OT-0005 cancelada desde la interfaz, con la nota en el aviso y en la base.
 - **Prueba para David:** P-007.
 
+
+## 12. Limpieza antes de subir el repositorio (2026-10-05 y 2026-10-06)
+
+David decidió el 2026-10-05 subir el proyecto a un repositorio nuevo, privado y limpio. Antes de subirlo se quita lo que
+está mal o ya no sirve. Lo hecho hasta aquí, en `dev`:
+
+- **Defectos (L4):** once defectos de la API y de la interfaz, corregidos y con su prueba:
+  - destajo;
+  - orden de respuestas 401 → 403 → 400 → 404;
+  - archivos sin revelar su existencia;
+  - mermas de una unidad abierta;
+  - D20 exacto en el consumo;
+  - costos de Equipos sin duplicar;
+  - navegación de Inventarios, entre otros.
+- **Perfiles heredados retirados (L5):** solo queda el perfil `erp`.
+  - Las ~250 pruebas del núcleo heredado (alta, lectura clínica O-2, recepción, surtido, resoluciones, concurrencia y
+    privilegios) se portaron a `apps/api/test-erp`.
+  - El migrador y la frontera de privilegios corren en un clúster desechable (`npm run test:db-isolation`).
+  - Las pruebas de navegador de Cuarentena, Recepción, Surtido, concesión de pagos y lectura clínica se reescribieron
+    como `tests/erp-*.e2e.mjs`. Al reescribirlas aparecieron cuatro defectos de pantalla, ya corregidos.
+- **Contratos retirados:**
+  - Alta sin cliente (contrato 1 de órdenes): 400 `CONTRATO_CLIENTE_REQUERIDO`.
+  - Rutas de captura sin contexto: 400 `CONTEXTO_REQUERIDO`.
+  - Clave de otro comando usada para un alta: 409 `OPERACION_REUTILIZADA`.
+  - Contrato 1 de resoluciones de cuarentena (decisión de David): 400 `DATOS_INVALIDOS`.
+- **Maqueta retirada:** `/captura-dental-preview`, por decisión de David; el odontograma real es la fase F2 de la SPEC de
+  captura. El editor dental de la captura real se queda (`components/dental`).
+- **CI de verificación:** `.github/workflows/ci.yml`.
+  - Corre lint, build, `npm test`, la API con el arnés, el clúster desechable, gitleaks y que ninguna migración existente
+    cambie.
+  - Las pruebas de navegador son manuales.
+  - No despliega ni escribe en nada fuera del ejecutor.
+- **Decisión nueva:** INV-11, el conteo ciego en el conteo móvil (`docs/ERP-DECISIONES-PENDIENTES.md`).
+- **Verificación al cierre de L5:**
+  - API 532/532 en el arnés aislado;
+  - `npm test` 50/50 (ya sin omitidas: las 25 eran de los perfiles heredados);
+  - lint y build;
+  - navegador: cada suite reescrita y las que pasan por la captura.
+
+Sigue (L2/L3):
+
+- Quitar del esquema y del código la marca «solo sintético». Las migraciones se reescriben por última vez y después
+  quedan inmutables.
+- Configuración por entorno (desarrollo o producción).
+- Instalación real con «Administración» y los 9 roles propuestos.
+- Documentos de entrada (README) y subida, con el OK de David.

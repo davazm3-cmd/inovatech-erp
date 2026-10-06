@@ -81,7 +81,7 @@ versionados con motivo.
 ```
 Navegador (React/Vite :3020) ──/api, /auth──▶ API Fastify (:3120, monolito modular)
                                                 │  sesión OIDC (cookie HttpOnly) + CSRF + Idempotency-Key
-                                                ├─ módulos núcleo existentes (alta v1/v2, surtido, recepción, cuarentena…)
+                                                ├─ módulos núcleo existentes (alta de órdenes, surtido, recepción, cuarentena…)
                                                 ├─ módulos del tablero: src/modulos/<modulo>.js (registro automático,
                                                 │   solo en el perfil erp): ajustes, archivos, avisos, tablero-ordenes,
                                                 │   produccion, calidad, rutas, destajo, inventarios, equipos, logistica,
@@ -101,9 +101,10 @@ Navegador (React/Vite :3020) ──/api, /auth──▶ API Fastify (:3120, mono
 - **Tiempo:** `timestamptz` del servidor; fecha de negocio en la zona del laboratorio (`America/Mexico_City`).
 - **Permisos:** códigos `modulo.accion` con alcance laboratorio, concedidos por roles; protegidos los de administración
   de accesos. Pagos manuales: concesión `payments.manual.record` por contexto interno (H02.2).
-- **Perfiles:** los módulos del tablero (`src/modulos/*.js`) y las semillas de módulos solo se registran en el perfil
-  `erp`; los perfiles heredados (h021, h021-review, h022) conservan su contrato (suite heredada 259/261, 2 omitidas por
-  opt-in, igual que la línea base). Las migraciones son una sola historia para todos los perfiles.
+- **Perfiles:** hay un solo perfil, `erp`. Los perfiles heredados del alta local (h021, h021-review, h022), su alta sin
+  cliente (contrato 1 de órdenes), el contrato 1 de resoluciones y sus pruebas se retiraron el 2026-10-06, antes de subir
+  el repositorio; sus escenarios vigentes se portaron a `apps/api/test-erp` y a `tests/erp-*.e2e.mjs`. Las menciones a
+  «h021 259/261» en las verificaciones fechadas de abajo describen ese periodo.
 
 ## 4. Modelo de datos (migraciones nuevas)
 

@@ -115,8 +115,9 @@ Cada módulo trabaja en su **copia** del proyecto, con su base y sus puertos:
 - Variables: `APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=<tu base> ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
   ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=labden-erp-dev`.
 - Node 22: `PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"`.
-- API: `node apps/api/src/server.js` con esas variables. Web: `npm run dev --prefix apps/web` con `APP_PROFILE=erp`
-  y `ERP_WEB_PORT/ERP_API_PORT` (Vite hace de proxy de `/api` y `/auth`).
+- API: `node apps/api/src/server.js` con esas variables. Web: `npm run dev --prefix apps/web` con
+  `ERP_WEB_PORT/ERP_API_PORT` (Vite hace de proxy de `/api` y `/auth`). Mejor aún: el arnés `dev/erp/entorno-prueba.mjs`
+  crea la base de prueba y arranca API y web con esos puertos (`docs/ERP-LOCAL-MAC.md` §5).
 - Login en el navegador: `http://127.0.0.1:<web>/` → «Iniciar sesión» → Keycloak → usuario sintético.
 - Pruebas API: `node --test --test-concurrency=1 apps/api/test-erp/<modulo>.test.js` con las variables de arriba
   (la base debe estar migrada y sembrada; las pruebas crean sus propios datos y no dependen del orden).
