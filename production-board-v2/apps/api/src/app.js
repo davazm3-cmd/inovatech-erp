@@ -17,6 +17,7 @@ import {createDispatcher} from './dispatcher.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
+import {vigilarConexiones} from './conexiones.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -30,7 +31,7 @@ async function registerModules(app,pool,config,options) {
  }
 }
 export async function createApp(config,options={}) {
- const pool=new pg.Pool(config.db);
+ const pool=vigilarConexiones(new pg.Pool(config.db));
  try {config=await resolverLaboratorio(pool,config);} catch(e) {await pool.end();throw e;}
  const app=Fastify({logger:false,bodyLimit:256*1024});
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
