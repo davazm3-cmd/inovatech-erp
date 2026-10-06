@@ -1,0 +1,364 @@
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {parse, uuid} from '../contracts.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
+  cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
+import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad} from '../dominio/flujo.js';
+import {ambito} from '../ajustes/index.js';
+import {estadoMaterialesSql} from '../dominio/inventarios.js';
+
+// Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
+// calculan con HECHOS persistidos (eventos de la UP) y con estándares de configuración versionada; nada se simula.
+const LEER = ['produccion.leer', 'ordenes.leer'];
+const OPERAR = ['produccion.operar'];
+const idParam = z.strictObject({id: uuid});
+const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
+
+// Medición del flujo de cada UP con sus eventos (base de la Eficiencia de Flujo MEDIDA; docs/ERP-ESTIMACIONES.md §2).
+// Visita = paso por un nodo que termina en «salida» (completar o adelantar), la misma definición que Inteligencia
+// (VISITAS_SQL) y Salud del dato («salidas con inicio registrado»). Tiene inicio si entre su entrada previa y su salida
+// alguien registró «Iniciar en estación». Por UP: visitas, visitas con inicio, segundos de proceso = Σ (salida − inicio)
+// de las visitas con inicio, y segundos de ciclo = entrega − incorporación (solo entregadas). Los pasos que terminan en
+// regreso o en la entrega no son visitas: su tiempo cuenta en el ciclo y no en el proceso. Texto decimal de numeric.
+const MEDICION_FLUJO_SQL = `(SELECT json_build_object('visits',count(*)::int,'visits_started',count(v.inicio_at)::int,
+    'process_seconds',coalesce(sum(extract(epoch FROM v.at-v.inicio_at)),0)::text,
+    'cycle_seconds',CASE WHEN pu.delivered_at IS NOT NULL THEN extract(epoch FROM pu.delivered_at-pu.created_at)::text END)
+  FROM (SELECT s.at,(SELECT i.at FROM production_unit_events i WHERE i.laboratory_id=s.laboratory_id AND i.unit_id=s.unit_id AND i.type='inicio'
+      AND i.seq<s.seq AND i.seq>coalesce((SELECT max(e.seq) FROM production_unit_events e WHERE e.laboratory_id=s.laboratory_id AND e.unit_id=s.unit_id
+        AND e.type='entrada' AND e.seq<s.seq),0) ORDER BY i.seq DESC LIMIT 1) AS inicio_at
+    FROM production_unit_events s WHERE s.laboratory_id=pu.laboratory_id AND s.unit_id=pu.id AND s.type='salida') v)`;
+
+const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
+  cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,oa.priority,si.code AS site_code,
+  pu.work_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
+  pl.code AS line_code,pr.code AS route_code,pu.route_version,pu.node_ordinal,n.node_code,n.label AS node_label,n.node_type,n.estimated_minutes,
+  (SELECT count(*) FROM route_nodes x WHERE x.laboratory_id=pu.laboratory_id AND x.route_id=pu.route_id AND x.version=pu.route_version)::int AS nodes_total,
+  s.code AS station_code,s.label AS station_label,s.kind AS station_kind,${isoText('pu.entered_at')} AS entered_at,${isoText('pu.started_at')} AS started_at,
+  ${isoText('pu.created_at')} AS created_at,${isoText('o.submitted_at')} AS submitted_at,oa.committed_due_date::text AS committed_due_date,
+  pu.status,pu.quality_status,${isoText('pu.delivered_at')} AS delivered_at,pu.revision::text AS revision,
+  (pu.delivered_at AT TIME ZONE $3)::date::text AS delivered_day,${MEDICION_FLUJO_SQL} AS flow_measure,
+  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='regreso')::int AS returns_count,
+  (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks_total,
+  (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id AND r.status<>'completado')::int AS reworks_open,
+  (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id)::int AS ncs_total,
+  (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id AND x.status<>'cerrada')::int AS ncs_open,
+  (SELECT json_build_object('attempt',qi.attempt,'outcome',qi.outcome,'at',${isoText('qi.at')}) FROM quality_inspections qi
+    WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id ORDER BY qi.attempt DESC LIMIT 1) AS last_inspection,
+  ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status,
+  (SELECT count(*) FROM attachments a WHERE a.laboratory_id=pu.laboratory_id AND a.entity='unidad' AND a.entity_id=pu.id AND a.withdrawn_at IS NULL)::int AS evidence_count,
+  (SELECT json_build_object('type',e.type,'at',${isoText('e.at')},'actor',eu.display_name,'station',coalesce(ets.code,efs.code),'cause',e.cause)
+    FROM production_unit_events e JOIN users eu ON (eu.laboratory_id,eu.id)=(e.laboratory_id,e.actor_id)
+    LEFT JOIN stations ets ON (ets.laboratory_id,ets.id)=(e.laboratory_id,e.to_station_id) LEFT JOIN stations efs ON (efs.laboratory_id,efs.id)=(e.laboratory_id,e.from_station_id)
+    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1) AS last_event,
+  (SELECT sm.display_name FROM production_unit_events e JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
+    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1) AS last_technician,
+  pli.line_amount::text AS amount_share
+ FROM production_units pu
+ JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+ JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+ JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+ JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+ LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+ LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
+ JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+ JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+ JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
+ JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+ JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
+ JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(pu.laboratory_id,pu.route_id)
+ JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)
+ JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+ LEFT JOIN order_price_lines pli ON (pli.laboratory_id,pli.order_id,pli.work_id)=(pu.laboratory_id,pu.order_id,pu.work_id)`;
+
+const unitReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(), unit_code: z.string(), station: z.string(), status: z.string(), revision: z.string(),
+  rework_code: z.string().nullable()});
+
+async function receiptOf(c, config, unitId, key, extra = {}) {
+  const u = (await c.query(`SELECT pu.code,s.code AS station,pu.status,pu.revision::text AS revision FROM production_units pu
+    JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id) WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, unitId])).rows[0];
+  return {operation_id: key, unit_id: unitId, unit_code: u.code, station: u.station, status: u.status, revision: u.revision, rework_code: null, ...extra};
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+
+  read('/api/v1/produccion/estructura', LEER, async (c, req, auth) => {
+    const stations = (await c.query(`SELECT s.id,s.code,s.label,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,u.display_name AS responsible,s.responsible_user_id
+      FROM stations s LEFT JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.responsible_user_id) WHERE s.laboratory_id=$1 ORDER BY s.ordinal,s.code`, [config.labId])).rows;
+    const lines = (await c.query('SELECT id,code,label,active FROM production_lines WHERE laboratory_id=$1 ORDER BY code', [config.labId])).rows;
+    const routes = (await c.query(`SELECT r.id,r.code,r.name,r.variant,r.active,r.revision::text AS revision,pl.code AS line_code,
+      (SELECT json_agg(json_build_object('version',v.version,'status',v.status,'notes',v.notes,'created_at',${isoText('v.created_at')},'published_at',${isoText('v.published_at')},
+        'created_by',cu.display_name) ORDER BY v.version) FROM route_versions v JOIN users cu ON (cu.laboratory_id,cu.id)=(v.laboratory_id,v.created_by)
+        WHERE v.laboratory_id=r.laboratory_id AND v.route_id=r.id) AS versions
+      FROM production_routes r JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id) WHERE r.laboratory_id=$1 ORDER BY r.code`, [config.labId])).rows;
+    const nodes = (await c.query(`SELECT n.route_id,n.version,n.ordinal,n.node_code,n.label,n.node_type,n.estimated_minutes,s.code AS station_code
+      FROM route_nodes n JOIN stations s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE n.laboratory_id=$1 ORDER BY n.route_id,n.version,n.ordinal`, [config.labId])).rows;
+    for (const r of routes) r.nodes = nodes.filter(n => n.route_id === r.id).map(({route_id, ...n}) => n);
+    const routing = (await c.query(`SELECT r.catalog_item_id,cv.display_name,ci.category,pl.code AS line_code,pr.code AS route_code,r.route_id
+      FROM catalog_item_routing r JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(r.laboratory_id,r.catalog_item_id)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
+      JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id) JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(r.laboratory_id,r.route_id)
+      WHERE r.laboratory_id=$1 ORDER BY cv.display_name`, [config.labId])).rows;
+    const settings = {};
+    // laboratorio.operacion: el inicio de semana agrupa el mapa de calor semanal (como en Inteligencia).
+    for (const scope of ['produccion.plazos', 'produccion.capacidad', 'produccion.restricciones', 'produccion.tablero', 'produccion.acciones_restriccion',
+      'laboratorio.operacion']) {
+      settings[scope] = (await currentSettings(c, config, scope))?.payload ?? null;
+    }
+    // Costos de referencia: información económica, solo con los permisos de lectura de su ámbito.
+    const costos = ambito('produccion.costos');
+    settings['produccion.costos'] = costos.leer.some(p => labScope(auth, p)) ? (await currentSettings(c, config, 'produccion.costos'))?.payload ?? null : undefined;
+    return {stations, lines, routes, routing, settings, costs_visible: settings['produccion.costos'] !== undefined};
+  });
+
+  read('/api/v1/produccion/unidades', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
+    const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
+    const items = (await c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista') OR (pu.status='entregada' AND pu.delivered_at>clock_timestamp()-make_interval(days=>$2)))
+      ORDER BY pu.unit_number`, [config.labId, q.dias_entregadas, config.laboratoryTimezone])).rows;
+    const economia = ECONOMIA.some(p => labScope(auth, p));
+    if (!economia) for (const it of items) delete it.amount_share;
+    // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
+    const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,oa.priority,h.patient_reference,d.display_name AS dentist_name,
+      cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
+      oa.committed_due_date::text AS committed_due_date
+      FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+      LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      JOIN works w ON (w.laboratory_id,w.order_id)=(o.laboratory_id,o.id)
+      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+      WHERE o.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND o.contract_version=2 AND w.retired_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)
+      ORDER BY o.submitted_at`, [config.labId])).rows;
+    const today = await labToday(c, config);
+    // Procesadas hoy por estación: salidas de la estación y, en Entrega, las entregas (su cierre).
+    const processedToday = (await c.query(`SELECT s.code,count(*)::int AS n FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
+      WHERE e.laboratory_id=$1 AND e.type IN ('salida','entregada') AND (e.at AT TIME ZONE $2)::date=$3::date GROUP BY s.code`, [config.labId, config.laboratoryTimezone, today])).rows;
+    return {now, today, items, pending, processed_today: Object.fromEntries(processedToday.map(r => [r.code, r.n])), economy_visible: economia};
+  });
+
+  read('/api/v1/produccion/unidades/:id/eventos', LEER, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    if (!(await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
+    const items = (await c.query(`SELECT e.seq,e.type,${isoText('e.at')} AS at,fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,
+      u.display_name AS actor,sm.display_name AS technician,e.data
+      FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+      LEFT JOIN stations fs ON (fs.laboratory_id,fs.id)=(e.laboratory_id,e.from_station_id) LEFT JOIN stations ts ON (ts.laboratory_id,ts.id)=(e.laboratory_id,e.to_station_id)
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
+      WHERE e.laboratory_id=$1 AND e.unit_id=$2 ORDER BY e.seq`, [config.labId, id])).rows;
+    return {items};
+  });
+
+  // Agregados diarios para analítica (rendimiento, plazos, retrabajo). Fechas en la zona del laboratorio.
+  read('/api/v1/produccion/historial', LEER, async (c, req) => {
+    const q = parse(z.strictObject({dias: z.coerce.number().int().min(1).max(365).optional().default(30)}), req.query ?? {});
+    const tz = config.laboratoryTimezone;
+    const days = (await c.query(`WITH d AS (SELECT generate_series((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1),(clock_timestamp() AT TIME ZONE $2)::date,'1 day')::date AS day)
+      SELECT d.day::text AS day,
+       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='entregada' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS delivered,
+       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='creada' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS created,
+       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='lista' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS completed,
+       (SELECT count(*) FROM reworks r WHERE r.laboratory_id=$1 AND (r.created_at AT TIME ZONE $2)::date=d.day)::int AS reworks,
+       (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $2)::date=d.day)::int AS nonconformities,
+       (SELECT round(avg(extract(epoch FROM pu.delivered_at-pu.created_at)/86400)::numeric,2)::text FROM production_units pu
+         WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS lead_time_days,
+       (SELECT count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=oa.committed_due_date)::int FROM production_units pu
+         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+         WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS delivered_on_time
+      FROM d ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
+    const stationFlow = (await c.query(`SELECT s.code,(e.at AT TIME ZONE $2)::date::text AS day,e.type,count(*)::int AS n FROM production_unit_events e
+      JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,coalesce(e.from_station_id,e.to_station_id))
+      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>clock_timestamp()-make_interval(days=>$3)
+      GROUP BY s.code,day,e.type ORDER BY day`, [config.labId, tz, q.dias])).rows;
+    // Tiempo real por estación (salida − entrada del mismo paso), en horas.
+    const stationTimes = (await c.query(`SELECT s.code,round(avg(extract(epoch FROM sal.at-ent.at)/3600)::numeric,2)::text AS avg_hours,count(*)::int AS samples
+      FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
+        AND e.type='entrada' AND e.seq<sal.seq ORDER BY e.seq DESC LIMIT 1) ent ON true
+      JOIN stations s ON (s.laboratory_id,s.id)=(sal.laboratory_id,sal.from_station_id)
+      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>clock_timestamp()-make_interval(days=>$2) GROUP BY s.code`, [config.labId, q.dias])).rows;
+    // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas todavía a esa hora.
+    const wip = (await c.query(`WITH d AS (SELECT generate_series((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1),(clock_timestamp() AT TIME ZONE $2)::date,'1 day')::date AS day)
+      SELECT d.day::text AS day,(SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1
+        AND pu.created_at<((d.day+1)::timestamp AT TIME ZONE $2) AND (pu.delivered_at IS NULL OR pu.delivered_at>=((d.day+1)::timestamp AT TIME ZONE $2)))::int AS wip
+      FROM d ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
+    const wipByDay = Object.fromEntries(wip.map(r => [r.day, r.wip]));
+    for (const d of days) d.wip_close = wipByDay[d.day] ?? 0;
+    const todayHourly = (await c.query(`SELECT extract(hour FROM e.at AT TIME ZONE $2)::int AS hour,count(*)::int AS n FROM production_unit_events e
+      WHERE e.laboratory_id=$1 AND e.type='entregada' AND (e.at AT TIME ZONE $2)::date=(clock_timestamp() AT TIME ZONE $2)::date GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
+    return {days, station_flow: stationFlow, station_times: stationTimes, today_hourly: todayHourly};
+  });
+
+  // Registro de eventos de todas las UP (auditoría del flujo) + evidencias adjuntas, con cursor estable.
+  const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
+    entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], evidencia: []};
+  read('/api/v1/produccion/eventos', LEER, async (c, req) => {
+    const q = parse(z.strictObject({tipo: z.enum(Object.keys(FEED_TIPOS)).optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
+      cursor: cursorParam, limit: limitParam(200, 50)}), req.query ?? {});
+    const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo, q: q.q, unit: q.unit_id});
+    const after = codec.decode(q.cursor, [AT, ID]);
+    const tipos = q.tipo ? FEED_TIPOS[q.tipo] : null;
+    const incluirEvidencias = !q.tipo || q.tipo === 'evidencia';
+    const rows = (await c.query(`WITH feed AS (
+        SELECT e.id,e.at,e.type,pu.id AS unit_id,pu.code AS unit_code,oa.folio,h.patient_reference,cv.display_name AS work_name,
+          fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,u.display_name AS actor,sm.display_name AS technician,e.data
+        FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+        JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+        JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+        JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+        JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+        LEFT JOIN stations fs ON (fs.laboratory_id,fs.id)=(e.laboratory_id,e.from_station_id) LEFT JOIN stations ts ON (ts.laboratory_id,ts.id)=(e.laboratory_id,e.to_station_id)
+        LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
+        WHERE e.laboratory_id=$1 AND ($2::text[] IS NULL OR e.type=ANY($2::text[])) AND ($3::uuid IS NULL OR e.unit_id=$3)
+        UNION ALL
+        SELECT a.id,a.uploaded_at,'evidencia',pu.id,pu.code,oa.folio,h.patient_reference,cv.display_name,NULL,s.code,NULL,NULL,a.file_name,u.display_name,NULL,
+          jsonb_build_object('attachment_id',a.id,'file_name',a.file_name)
+        FROM attachments a JOIN production_units pu ON (pu.laboratory_id,pu.id)=(a.laboratory_id,a.entity_id)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+        JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+        JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+        JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+        JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+        JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.uploaded_by)
+        WHERE a.laboratory_id=$1 AND a.entity='unidad' AND a.withdrawn_at IS NULL AND $4::boolean AND ($3::uuid IS NULL OR a.entity_id=$3))
+      SELECT f.*,${isoText('f.at')} AS at_iso,${atText('f.at')} AS k_at FROM feed f
+      WHERE ($5::text IS NULL OR f.unit_code ILIKE $5 OR f.folio ILIKE $5 OR f.patient_reference ILIKE $5 OR f.work_name ILIKE $5 OR f.actor ILIKE $5)
+        AND ($6::timestamptz IS NULL OR (f.at,f.id)<($6::timestamptz,$7::uuid))
+      ORDER BY f.at DESC,f.id DESC LIMIT $8`,
+      [config.labId, tipos, q.unit_id ?? null, incluirEvidencias, q.q ? `%${q.q}%` : null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
+    const out = page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']);
+    out.items = out.items.map(({at, at_iso, ...r}) => ({...r, at: at_iso}));
+    const resumen = (await c.query(`SELECT count(*)::int AS total,count(DISTINCT unit_id)::int AS unidades,count(DISTINCT actor_id)::int AS usuarios,
+      count(*) FILTER (WHERE at>clock_timestamp()-interval '24 hours')::int AS ultimas_24h FROM production_unit_events WHERE laboratory_id=$1`, [config.labId])).rows[0];
+    return {...out, resumen};
+  });
+
+  // Trazabilidad de material por UP: movimientos de inventario (surtido, consumo, devolución, merma) del trabajo de la UP y el
+  // consumo desde la custodia de producción (no mueve el almacén: el surtido ya entregó ese material al trabajo).
+  read('/api/v1/produccion/trazabilidad', LEER, async (c, req) => {
+    const q = parse(z.strictObject({unit_id: uuid.optional(), q: z.string().trim().max(80).optional()}), req.query ?? {});
+    const items = (await c.query(`WITH m AS (
+        SELECT id,laboratory_id,work_id,sku_id,lot_id,movement_type,quantity,unit,created_at,actor_id,reason FROM stock_movements
+        WHERE laboratory_id=$1 AND movement_type IN ('surtido','consumo','devolucion','merma')
+        UNION ALL
+        SELECT id,laboratory_id,work_id,sku_id,lot_id,'consumo_custodia',-quantity,unit,created_at,created_by,note FROM inventory_consumptions
+        WHERE laboratory_id=$1 AND movement_id IS NULL
+        UNION ALL
+        -- D15 (051): lo corregido de un consumo deja de ser consumo (regresa al almacén o a la custodia).
+        SELECT cc.id,cc.laboratory_id,co.work_id,co.sku_id,co.lot_id,'consumo_corregido',cc.quantity,co.unit,cc.created_at,cc.created_by,cc.reason
+        FROM inventory_capture_corrections cc JOIN inventory_consumptions co ON (co.laboratory_id,co.id)=(cc.laboratory_id,cc.consumption_id)
+        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')
+      SELECT m.id,pu.id AS unit_id,pu.code AS unit_code,oa.folio,cv.display_name AS work_name,sk.code AS sku_code,sk.display_name AS sku_name,
+      l.code AS lot_code,l.expires_at::text AS lot_expires,m.movement_type,(-m.quantity)::text AS quantity,m.unit,${isoText('m.created_at')} AS created_at,u.display_name AS actor,m.reason
+      FROM m JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(m.laboratory_id,m.work_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+      JOIN skus sk ON (sk.laboratory_id,sk.id)=(m.laboratory_id,m.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(m.laboratory_id,m.actor_id)
+      WHERE ($2::uuid IS NULL OR pu.id=$2)
+        AND ($3::text IS NULL OR pu.code ILIKE $3 OR oa.folio ILIKE $3 OR sk.code ILIKE $3 OR sk.display_name ILIKE $3 OR l.code ILIKE $3)
+      ORDER BY m.created_at DESC LIMIT 500`, [config.labId, q.unit_id ?? null, q.q ? `%${q.q}%` : null])).rows;
+    // Reservas pendientes de surtir (demanda congelada de la orden) para ver lo que falta por UP.
+    const pendientes = (await c.query(`SELECT pu.id AS unit_id,pu.code AS unit_code,oa.folio,sk.code AS sku_code,sk.display_name AS sku_name,
+      sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status
+      FROM stock_reservations sr JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(sr.laboratory_id,sr.work_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
+      WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND pu.status IN ('en_flujo','lista') AND ($2::uuid IS NULL OR pu.id=$2)
+      ORDER BY pu.unit_number,sk.code LIMIT 500`, [config.labId, q.unit_id ?? null])).rows;
+    return {items, pendientes};
+  });
+
+  read('/api/v1/produccion/personal', LEER, async (c) => {
+    const items = (await c.query(`SELECT sm.id,sm.employee_code,sm.display_name,sm.position,sm.operational_roles,sm.specialties,sm.active,si.code AS site_code
+      FROM staff_members sm LEFT JOIN sites si ON (si.laboratory_id,si.id)=(sm.laboratory_id,sm.site_id) WHERE sm.laboratory_id=$1 ORDER BY sm.display_name`, [config.labId])).rows;
+    return {items};
+  });
+
+  const participacion = z.strictObject({
+    responsable_staff_id: uuid, colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: z.string().regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/)})).max(10).optional().default([]),
+    complejidad: z.enum(['simple', 'media', 'alta']).optional(), evidencia: z.boolean().optional().default(false),
+    completitud: z.enum(['completa', 'parcial']).optional().default('completa'), tiempo_min: z.number().int().min(0).max(10000).optional(),
+  }).refine(v => v.colaboradores.reduce((a, x) => a + Number(x.porcentaje), 0) <= 100, 'la suma de porcentajes de colaboradores no puede exceder 100');
+
+  async function validarPersonal(c, ids) {
+    const unique = [...new Set(ids.filter(Boolean))];
+    if (!unique.length) return;
+    const n = (await c.query('SELECT count(*)::int AS n FROM staff_members WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND active', [config.labId, unique])).rows[0].n;
+    if (n !== unique.length) fail(422, 'DATOS_INVALIDOS', 'personal inexistente o inactivo');
+  }
+
+  command('/api/v1/produccion/unidades/:id/avance', {
+    name: 'avanzarUnidad', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000)}),
+    // Declarar una participación pagable es registrar destajo: exige `destajo.registrar` además de operar el flujo,
+    // igual que el registro en Destajo (ACC-07: permiso explícito por acción). Se comprueba antes de reservar la
+    // operación, así el rechazo no avanza la UP ni escribe participación, eventos ni registro de operación.
+    authorize: async ({auth, body}) => {
+      if (body.participacion && !labScope(auth, 'destajo.registrar')) {
+        throw new ApiError(403, 'NO_AUTORIZADO', 'NO_AUTORIZADO: declarar una participación de destajo exige destajo.registrar');
+      }
+    },
+    receipt: unitReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      await validarPersonal(c, [body.technician_staff_id, body.participacion?.responsable_staff_id, ...(body.participacion?.colaboradores ?? []).map(x => x.staff_id)]);
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
+      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.responsable_staff_id ?? null,
+        participacion: body.participacion ?? null, nota: body.nota});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_avanzada',
+        data: {from: r.from.station_code, to: r.to.station_code}});
+      return {status: 200, result: await receiptOf(c, config, params.id, key)};
+    },
+  });
+
+  command('/api/v1/produccion/unidades/:id/adelanto', {
+    name: 'moverUnidad', params: idParam, permissions: ['produccion.supervisar'],
+    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500)}),
+    receipt: unitReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
+      const r = await adelantarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, motivo: body.motivo});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_adelantada',
+        data: {from: r.from.station_code, to: r.to.station_code, motivo: body.motivo}});
+      return {status: 200, result: await receiptOf(c, config, params.id, key)};
+    },
+  });
+
+  command('/api/v1/produccion/unidades/:id/regreso', {
+    name: 'regresarUnidad', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200),
+      tipo: z.enum(['retorno-operativo', 'retrabajo', 'correccion-ubicacion', 'movimiento-excepcional']), causa: shortText(500), nota: optionalText(2000)}),
+    receipt: unitReceipt,
+    authorize: async ({auth, body}) => {
+      if (body.tipo === 'movimiento-excepcional' && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
+    },
+    execute: async ({client: c, auth, key, params, body}) => {
+      const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
+      if (tablero && tablero.permitir_devolucion === false && !labScope(auth, 'produccion.supervisar')) fail(409, 'DEVOLUCION_DESHABILITADA', 'la configuración del tablero no permite devoluciones');
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
+      const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_regresada',
+        data: {from: r.from.station_code, to: r.to.station_code, tipo: body.tipo, causa: body.causa}});
+      return {status: 200, result: await receiptOf(c, config, params.id, key, {rework_code: r.rework?.code ?? null})};
+    },
+  });
+
+  command('/api/v1/produccion/unidades/:id/inicio', {
+    name: 'iniciarUnidad', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: unitReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
+      await iniciarUnidad(c, config, {unit, auth, operation: key});
+      return {status: 200, result: await receiptOf(c, config, params.id, key)};
+    },
+  });
+}

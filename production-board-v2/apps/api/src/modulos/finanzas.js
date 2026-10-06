@@ -1,0 +1,660 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {parse, uuid} from '../contracts.js';
+import {customerContext} from '../customer-access.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, guarded, audit, notify, isoDate,
+  labToday, currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
+import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
+import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
+  comprobarSaldos, clienteExiste, validarAplicaciones, insertarAplicaciones, estadoPago, tramosAging} from '../dominio/finanzas.js';
+
+// Finanzas (fase 1): resumen, cuentas por cobrar, antigüedad de saldos, estados de cuenta, pagos (registrar, aplicar,
+// reversar), notas de crédito y de cargo y cobranza. Reutiliza 024 (cargos, notas, pagos y aplicaciones) y 029 (casos y
+// gestiones de cobranza). Permisos (alcance laboratorio, evaluados en servidor en cada lectura y comando):
+//  · leer todo: finanzas.leer (economía interna);
+//  · registrar un pago manual: finanzas.leer + un contexto INTERNO propio con la concesión payments.manual.record
+//    (ACC-04/H02.2); solo efectivo o transferencia; el contexto de recepción (lab_staff) limita al cliente del contexto;
+//  · aplicar el remanente de un pago: finanzas.cobranza · reversar un pago: finanzas.reversar (motivo obligatorio);
+//  · notas de crédito y de cargo (documentos internos, sin efecto fiscal): finanzas.facturar;
+//  · casos y gestiones de cobranza: finanzas.cobranza.
+// Sin facturación fiscal: finanzas.facturar no autoriza CFDI, timbrado ni datos fiscales (no existen en este sistema).
+// Fase 2 en módulos aparte: compras y cuentas por pagar (finanzas-cxp.js, migración 034) y análisis de solo lectura
+// (finanzas-analisis.js: rentabilidad, valuación de inventario y activos). Aquí solo se agregan sus contadores.
+const LEER = ['finanzas.leer'];
+const INTERNOS = new Set(['lab_admin', 'lab_staff', 'technician']);
+const PAGO_MANUAL = 'payments.manual.record';
+const idParam = z.strictObject({id: uuid});
+const clienteParam = z.strictObject({customerId: uuid});
+// Importe con hasta 2 decimales (numeric(14,2)): nunca se redondea en silencio un tercer decimal.
+const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
+const importe = z.string().max(15).regex(MONEY2).refine(v => /[1-9]/.test(v), 'importe no positivo');
+const aplicaciones = z.array(z.strictObject({charge_id: uuid, amount: importe})).max(100)
+  .refine(v => new Set(v.map(a => a.charge_id)).size === v.length, 'cargo repetido en las aplicaciones');
+const busqueda = z.string().trim().max(120).optional();
+const NIVEL_PRIORIDAD = {alta: 0, media: 1, baja: 2};
+
+// Contextos internos propios con la concesión de pago manual (solo presentación; el comando vuelve a validarlos).
+async function contextosDePago(c, config, auth) {
+  return (await c.query(`SELECT oc.id AS context_id,oc.kind,oc.customer_id,cu.display_name AS customer_name FROM order_contexts oc
+    JOIN order_context_grants g ON (g.laboratory_id,g.context_id,g.permission)=(oc.laboratory_id,oc.id,$3)
+    LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(oc.laboratory_id,oc.customer_id)
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.active AND oc.kind IN ('lab_admin','lab_staff','technician')
+      AND (oc.customer_id IS NULL OR cu.active) ORDER BY (oc.kind='lab_admin') DESC,cu.display_name NULLS FIRST,oc.id`,
+  [config.labId, auth.user_id, PAGO_MANUAL])).rows;
+}
+const puede = auth => ({aplicar: labScope(auth, 'finanzas.cobranza'), reversar: labScope(auth, 'finanzas.reversar'),
+  notas: labScope(auth, 'finanzas.facturar'), cobranza: labScope(auth, 'finanzas.cobranza'), configurar: labScope(auth, 'finanzas.configurar'),
+  comprobantes: labScope(auth, 'finanzas.cobranza'),
+  // Fase 2: cuentas por pagar, activos y lectura de costos de otros módulos (solo presentación; el servidor vuelve a evaluar).
+  cxp: labScope(auth, 'finanzas.cxp'), reversar_cxp: labScope(auth, 'finanzas.cxp') && labScope(auth, 'finanzas.reversar'),
+  activos: labScope(auth, 'finanzas.activos'), costos_inventario: labScope(auth, 'inventario.costos'), nomina: labScope(auth, 'nomina.leer'),
+  equipos: labScope(auth, 'equipos.leer')});
+
+async function limitesAging(c, config) {
+  return (await currentSettings(c, config, 'finanzas.aging'))?.payload?.limites_dias ?? null;
+}
+
+// Antigüedad de saldos a la fecha del laboratorio: tramo por cargo según días vencidos; por cliente y por tramo.
+async function aging(c, config, today, limites) {
+  const tramos = tramosAging(limites);
+  const cargos = (await c.query(`WITH ${SALDOS_CTE}
+    SELECT s.id,s.folio,s.kind,s.concept,s.customer_id,s.balance::text AS balance,s.due_date::text AS due_date,
+      ${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo,oa.folio AS order_folio
+    FROM saldos s LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.balance>0 ORDER BY s.due_date,s.charge_number`,
+  [config.labId, today, limites])).rows;
+  const porTramo = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
+    SELECT tramo,sum(balance)::text AS monto,count(*)::int AS cargos,count(DISTINCT customer_id)::int AS clientes FROM t GROUP BY tramo`,
+  [config.labId, today, limites])).rows;
+  const porCliente = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
+    SELECT t.customer_id,cu.display_name AS name,cu.kind,cp.code,t.tramo,sum(t.balance)::text AS monto,
+      (SELECT sum(x.balance) FROM t x WHERE x.customer_id=t.customer_id)::text AS total,
+      (SELECT coalesce(sum(x.balance),0) FROM t x WHERE x.customer_id=t.customer_id AND x.tramo>0)::text AS vencido
+    FROM t JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,t.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,t.customer_id)
+    GROUP BY t.customer_id,cu.display_name,cu.kind,cp.code,t.tramo ORDER BY cu.display_name,t.tramo`, [config.labId, today, limites])).rows;
+  const total = (await c.query(`WITH ${SALDOS_CTE} SELECT coalesce(sum(balance),0)::text AS t FROM saldos WHERE balance>0`, [config.labId])).rows[0].t;
+  const clientes = new Map();
+  for (const r of porCliente) {
+    if (!clientes.has(r.customer_id)) clientes.set(r.customer_id, {customer_id: r.customer_id, name: r.name, kind: r.kind, code: r.code, total: r.total,
+      vencido: r.vencido, por_tramo: tramos.map(() => '0.00'), cargos: []});
+    clientes.get(r.customer_id).por_tramo[r.tramo] = r.monto;
+  }
+  for (const x of cargos) clientes.get(x.customer_id)?.cargos.push({id: x.id, folio: x.folio, kind: x.kind, concept: x.concept, order_folio: x.order_folio,
+    balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo});
+  const agregados = new Map(porTramo.map(r => [r.tramo, r]));
+  return {corte: today, limites_dias: limites, total, tramos: tramos.map(t => ({...t, monto: agregados.get(t.indice)?.monto ?? '0.00',
+    cargos: agregados.get(t.indice)?.cargos ?? 0, clientes: agregados.get(t.indice)?.clientes ?? 0})),
+  clientes: [...clientes.values()].sort((a, b) => b.vencido.localeCompare(a.vencido, 'en', {numeric: true}) || a.name.localeCompare(b.name))};
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+
+  // Comprobantes de pago (archivo comercial): se adjuntan al pago ya registrado; la descarga se vuelve a autorizar.
+  registrarEntidadArchivo('pago', {modulo: 'finanzas', leer: ['finanzas.leer'], subir: ['finanzas.cobranza'], retirar: ['finanzas.reversar'],
+    existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM payments WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
+  });
+
+  // ── Lecturas ────────────────────────────────────────────────────────────────────────────────────────────────────
+  // Contadores de pestañas y del panel lateral (todo derivado del estado vigente) y facultades del actor.
+  read('/api/v1/finanzas/contadores', LEER, async (c, req, auth) => {
+    const today = await labToday(c, config);
+    const r = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE},
+      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date) AS vencido FROM saldos WHERE balance>0 GROUP BY customer_id),
+      ult AS (SELECT DISTINCT ON (a.case_id) a.case_id,a.next_action_date FROM collection_activities a WHERE a.laboratory_id=$1 ORDER BY a.case_id,a.created_at DESC,a.id DESC)
+      SELECT (SELECT count(*) FROM cxc)::int AS cuentas_con_saldo,
+        (SELECT count(*) FROM cxc WHERE vencido>0)::int AS cuentas_vencidas,
+        (SELECT count(*) FROM saldos WHERE balance>0)::int AS cargos_abiertos,
+        (SELECT count(*) FROM saldos WHERE balance>0 AND due_date<$2::date)::int AS cargos_vencidos,
+        (SELECT coalesce(sum(saldo),0) FROM cxc)::text AS saldo_total,
+        (SELECT coalesce(sum(vencido),0) FROM cxc)::text AS vencido_total,
+        (SELECT count(*) FROM pagos WHERE unapplied>0)::int AS pagos_con_remanente,
+        (SELECT coalesce(sum(unapplied),0) FROM pagos)::text AS anticipos_total,
+        (SELECT count(*) FROM collection_cases cc JOIN cxc ON cxc.customer_id=cc.customer_id WHERE cc.laboratory_id=$1)::int AS casos_activos,
+        (SELECT count(*) FROM cxc WHERE vencido>0 AND NOT EXISTS(SELECT 1 FROM collection_cases cc WHERE cc.laboratory_id=$1 AND cc.customer_id=cxc.customer_id))::int AS vencidas_sin_caso,
+        (SELECT count(*) FROM collection_cases cc JOIN ult ON ult.case_id=cc.id JOIN cxc ON cxc.customer_id=cc.customer_id
+          WHERE cc.laboratory_id=$1 AND ult.next_action_date<=$2::date)::int AS acciones_pendientes,
+        (SELECT count(*) FROM charge_credits x WHERE x.laboratory_id=$1)::int AS notas_credito,
+        (SELECT count(*) FROM charges ch WHERE ch.laboratory_id=$1 AND ch.kind='nota_cargo')::int AS notas_cargo`, [config.labId, today])).rows[0];
+    // Fase 2: cuentas por pagar (034) y efectivo de Logística entregado por mensajeros y aún no recibido en Caja.
+    const cxp = (await c.query(`WITH ${FACTURAS_CTE}, ${RECEPCIONES_CTE}
+      SELECT (SELECT coalesce(sum(balance),0.00) FROM facturas WHERE balance>0)::text AS saldo,
+        (SELECT coalesce(sum(balance),0.00) FROM facturas WHERE balance>0 AND due_date<$2::date)::text AS vencido,
+        (SELECT count(*) FROM facturas WHERE balance>0)::int AS facturas_abiertas,
+        (SELECT count(*) FROM facturas WHERE balance>0 AND due_date<$2::date)::int AS facturas_vencidas,
+        (SELECT count(*) FROM facturas WHERE balance>0 AND due_date BETWEEN $2::date AND $2::date+7)::int AS vencen_7_dias,
+        (SELECT count(*) FROM recepciones WHERE invoice_id IS NULL)::int AS recepciones_sin_factura`, [config.labId, today])).rows[0];
+    const efectivo = (await c.query(`SELECT coalesce(sum(amount),0.00)::text AS monto,count(*)::int AS registros FROM logistics_cash_custody
+      WHERE laboratory_id=$1 AND status='entregado'`, [config.labId])).rows[0];
+    const limites = await limitesAging(c, config);
+    let agingResumen = null;
+    if (limites) agingResumen = (await aging(c, config, today, limites)).tramos.map(t => ({indice: t.indice, etiqueta: t.etiqueta, monto: t.monto, clientes: t.clientes}));
+    return {hoy: today, ...r, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging'],
+      puede: puede(auth), contextos_pago: await contextosDePago(c, config, auth), cxp, efectivo_por_recibir: efectivo};
+  });
+
+  // Resumen: saldos, vencido, pagos del mes en curso, cuentas con saldo, tendencia de 6 meses y pagos recientes.
+  read('/api/v1/finanzas/resumen', LEER, async (c) => {
+    const today = await labToday(c, config);
+    const k = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE}
+      SELECT (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0)::text AS saldo_total,
+        (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0 AND due_date<$2::date)::text AS vencido_total,
+        (SELECT count(DISTINCT customer_id) FROM saldos WHERE balance>0)::int AS cuentas_con_saldo,
+        (SELECT count(DISTINCT customer_id) FROM saldos WHERE balance>0 AND due_date<$2::date)::int AS cuentas_vencidas,
+        (SELECT coalesce(sum(unapplied),0) FROM pagos)::text AS anticipos_total,
+        (SELECT coalesce(sum(amount),0) FROM pagos WHERE reversed_at IS NULL AND received_on>=date_trunc('month',$2::date)::date AND received_on<=$2::date)::text AS pagos_mes,
+        (SELECT count(*) FROM pagos WHERE reversed_at IS NULL AND received_on>=date_trunc('month',$2::date)::date AND received_on<=$2::date)::int AS pagos_mes_n,
+        date_trunc('month',$2::date)::date::text AS mes_desde,
+        CASE WHEN (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0)>0
+          THEN round(100*(SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0 AND due_date<$2::date)/(SELECT sum(balance) FROM saldos WHERE balance>0))::int END AS pct_vencido`,
+    [config.labId, today])).rows[0];
+    // Movimientos netos de la cuenta por fecha de negocio (misma definición que el estado de cuenta).
+    const tendencia = (await c.query(`WITH mov AS (
+        SELECT ch.issued_on AS fecha,ch.amount AS cargos,0::numeric AS creditos,0::numeric AS pagos FROM charges ch WHERE ch.laboratory_id=$1
+        UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,0,x.amount,0 FROM charge_credits x WHERE x.laboratory_id=$1
+        UNION ALL SELECT p.received_on,0,0,p.amount FROM payments p WHERE p.laboratory_id=$1
+        UNION ALL SELECT (p.reversed_at AT TIME ZONE $3)::date,0,0,-p.amount FROM payments p WHERE p.laboratory_id=$1 AND p.reversed_at IS NOT NULL),
+      meses AS (SELECT generate_series(date_trunc('month',$2::date)-interval '5 months',date_trunc('month',$2::date),interval '1 month')::date AS mes)
+      SELECT to_char(m.mes,'YYYY-MM') AS mes,
+        (SELECT coalesce(sum(cargos),0) FROM mov WHERE fecha>=m.mes AND fecha<(m.mes+interval '1 month')::date)::text AS cargos,
+        (SELECT coalesce(sum(creditos),0) FROM mov WHERE fecha>=m.mes AND fecha<(m.mes+interval '1 month')::date)::text AS notas_credito,
+        (SELECT coalesce(sum(pagos),0) FROM mov WHERE fecha>=m.mes AND fecha<(m.mes+interval '1 month')::date)::text AS pagos,
+        (SELECT coalesce(sum(cargos-creditos-pagos),0) FROM mov WHERE fecha<(m.mes+interval '1 month')::date AND fecha<=$2::date)::text AS saldo_cierre
+      FROM meses m ORDER BY m.mes`, [config.labId, today, config.laboratoryTimezone])).rows;
+    const recientes = (await c.query(`WITH ${PAGOS_CTE} SELECT p.id,p.folio,p.received_on::text AS received_on,cu.display_name AS customer_name,p.method,
+      p.amount::text AS amount,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id)
+      ORDER BY p.created_at DESC,p.id DESC LIMIT 5`, [config.labId])).rows;
+    const limites = await limitesAging(c, config);
+    const agingResumen = limites ? (await aging(c, config, today, limites)).tramos : null;
+    return {hoy: today, ...k, tendencia, recientes, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging']};
+  });
+
+  // Cuentas (clientes responsables) con saldo por cobrar, vencido, anticipos y revisión de la cuenta.
+  read('/api/v1/finanzas/cuentas', LEER, async (c, req) => {
+    const q = parse(z.strictObject({todas: z.enum(['0', '1']).optional(), q: busqueda}), req.query ?? {});
+    const today = await labToday(c, config);
+    const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload ?? null;
+    const items = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE},
+      cxc AS (SELECT customer_id,sum(balance) FILTER (WHERE balance>0) AS saldo,sum(balance) FILTER (WHERE balance>0 AND due_date<$2::date) AS vencido,
+        count(*) FILTER (WHERE balance>0) AS abiertos,count(*) FILTER (WHERE balance>0 AND due_date<$2::date) AS vencidos,
+        max($2::date-due_date) FILTER (WHERE balance>0 AND due_date<$2::date) AS max_dias,count(*) AS cargos FROM saldos GROUP BY customer_id),
+      ant AS (SELECT customer_id,sum(unapplied) AS anticipos,count(*) FILTER (WHERE unapplied>0) AS con_remanente,count(*) AS pagos FROM pagos GROUP BY customer_id)
+      SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cu.active,cp.code,cp.status,cp.credit_days,cp.credit_limit::text AS credit_limit,
+        coalesce(cxc.saldo,0)::text AS saldo,coalesce(cxc.vencido,0)::text AS vencido,(coalesce(cxc.saldo,0)-coalesce(cxc.vencido,0))::text AS corriente,
+        coalesce(ant.anticipos,0)::text AS anticipos,coalesce(ant.con_remanente,0)::int AS pagos_con_remanente,
+        coalesce(cxc.abiertos,0)::int AS cargos_abiertos,coalesce(cxc.vencidos,0)::int AS cargos_vencidos,cxc.max_dias::int AS max_dias_vencido,
+        coalesce(cas.revision,0)::text AS revision,(cp.credit_limit IS NOT NULL AND coalesce(cxc.saldo,0)>cp.credit_limit) AS excede_limite,
+        (SELECT si.display_name FROM sites si WHERE si.laboratory_id=cp.laboratory_id AND si.id=cp.site_id) AS site_name
+      FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
+      LEFT JOIN cxc ON cxc.customer_id=cu.id LEFT JOIN ant ON ant.customer_id=cu.id
+      LEFT JOIN customer_account_state cas ON (cas.laboratory_id,cas.customer_id)=(cu.laboratory_id,cu.id)
+      WHERE cu.laboratory_id=$1 AND (coalesce(cxc.cargos,0)>0 OR coalesce(ant.pagos,0)>0 OR ($3::boolean AND cu.active))
+        AND ($4::text IS NULL OR concat_ws(' ',cu.display_name,cp.code,cp.legal_name) ILIKE $4)
+      ORDER BY coalesce(cxc.saldo,0) DESC,cu.display_name LIMIT 1000`, [config.labId, today, q.todas === '1', patronBusqueda(q.q)])).rows;
+    // El aviso de tope de crédito solo se muestra si la política del laboratorio lo pide.
+    const avisar = credito?.avisar_tope_credito === true;
+    return {hoy: today, items: items.map(i => ({...i, excede_limite: avisar && i.excede_limite})), credit_policy: credito};
+  });
+
+  // Cuenta de un cliente: cargos abiertos (orden FIFO por vencimiento) y pagos con remanente, con la revisión vigente.
+  read('/api/v1/finanzas/cuentas/:customerId', LEER, async (c, req) => {
+    const {customerId} = parse(clienteParam, req.params);
+    const today = await labToday(c, config);
+    const cliente = (await c.query(`SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cu.active,cp.code,cp.status,cp.credit_days,cp.credit_limit::text AS credit_limit,
+      coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=cu.laboratory_id AND cas.customer_id=cu.id),0)::text AS revision
+      FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.id=$2`,
+    [config.labId, customerId])).rows[0];
+    if (!cliente) throw new ApiError(404, 'NO_ENCONTRADO');
+    const cargos = (await c.query(`WITH ${SALDOS_CTE}
+      SELECT s.id,s.folio,s.kind,s.concept,oa.folio AS order_folio,h.patient_reference,s.amount::text AS amount,s.applied::text AS applied,
+        s.credited::text AS credited,s.balance::text AS balance,s.issued_on::text AS issued_on,s.due_date::text AS due_date,
+        ${DIAS_VENCIDO_SQL('s', '$3::date')} AS dias_vencido,${ESTADO_CARGO_SQL('s', '$3::date')} AS estado
+      FROM saldos s LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
+      LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      WHERE s.customer_id=$2 AND s.balance>0 ORDER BY s.due_date,s.issued_on,s.charge_number`, [config.labId, customerId, today])).rows;
+    const pagos = (await c.query(`WITH ${PAGOS_CTE} SELECT p.id,p.folio,p.received_on::text AS received_on,p.method,p.reference,p.amount::text AS amount,
+      p.applied::text AS applied,p.unapplied::text AS unapplied FROM pagos p WHERE p.customer_id=$2 AND p.unapplied>0 ORDER BY p.received_on,p.payment_number`,
+    [config.labId, customerId])).rows;
+    const tot = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS saldo FROM unnest($1::text[]) x`, [cargos.map(x => x.balance)])).rows[0];
+    const ven = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS v FROM unnest($1::text[]) x`, [cargos.filter(x => x.estado === 'vencido').map(x => x.balance)])).rows[0];
+    const ant = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS a FROM unnest($1::text[]) x`, [pagos.map(x => x.unapplied)])).rows[0];
+    return {hoy: today, ...cliente, saldo: tot.saldo, vencido: ven.v, anticipos: ant.a, cargos_abiertos: cargos, pagos_con_remanente: pagos};
+  });
+
+  // Cargos (órdenes y notas de cargo) con su saldo derivado. Filtros: estado, cliente y búsqueda (cliente, folio de
+  // cargo u orden, dentista, referencia del paciente). Límite de 500 filas por consulta (truncated=true si hay más).
+  read('/api/v1/finanzas/cargos', LEER, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['abiertos', 'vencidos', 'corrientes', 'pagados', 'todos']).optional().default('abiertos'),
+      customer_id: uuid.optional(), q: busqueda}), req.query ?? {});
+    const today = await labToday(c, config);
+    const rows = (await c.query(`WITH ${SALDOS_CTE}
+      SELECT s.id,s.folio,s.kind,s.concept,s.customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,cp.code AS customer_code,
+        s.order_id,oa.folio AS order_folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
+        s.amount::text AS amount,s.applied::text AS applied,s.credited::text AS credited,s.balance::text AS balance,
+        s.issued_on::text AS issued_on,s.due_date::text AS due_date,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias_vencido,${ESTADO_CARGO_SQL('s', '$2::date')} AS estado
+      FROM saldos s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
+      LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,s.customer_id)
+      LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
+      LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      LEFT JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+      WHERE ($3='todos' OR ($3='abiertos' AND s.balance>0) OR ($3='vencidos' AND s.balance>0 AND s.due_date<$2::date)
+          OR ($3='corrientes' AND s.balance>0 AND s.due_date>=$2::date) OR ($3='pagados' AND s.balance<=0))
+        AND ($4::uuid IS NULL OR s.customer_id=$4)
+        AND ($5::text IS NULL OR concat_ws(' ',s.folio,s.concept,cu.display_name,cp.code,oa.folio,h.patient_reference,d.display_name) ILIKE $5)
+      ORDER BY s.due_date,s.charge_number LIMIT 501`, [config.labId, today, q.estado, q.customer_id ?? null, patronBusqueda(q.q)])).rows;
+    return {hoy: today, items: rows.slice(0, 500), truncated: rows.length > 500};
+  });
+
+  // Antigüedad de saldos (aging) por tramo y por cliente, a la fecha del laboratorio. Tramos configurados.
+  read('/api/v1/finanzas/aging', LEER, async (c) => {
+    const today = await labToday(c, config);
+    const limites = (await requireSettings(c, config, 'finanzas.aging')).payload.limites_dias;
+    return aging(c, config, today, limites);
+  });
+
+  // Estado de cuenta de un cliente por periodo: saldo inicial, movimientos con signo (cargos y notas de cargo +, notas de
+  // crédito y pagos −, reversos de pago +), saldo corrido, saldo final y aplicaciones de pagos del periodo. El servidor
+  // comprueba el invariante saldo_final = saldo_inicial + Σ movimientos.
+  read('/api/v1/finanzas/estados-cuenta/:customerId', LEER, async (c, req) => {
+    const {customerId} = parse(clienteParam, req.params);
+    const q = parse(z.strictObject({desde: isoDate.optional(), hasta: isoDate.optional()}), req.query ?? {});
+    const today = await labToday(c, config);
+    const hasta = q.hasta ?? today, desde = q.desde ?? null;
+    if (desde && desde > hasta) throw new ApiError(400, 'DATOS_INVALIDOS', 'El periodo es inválido: «desde» es posterior a «hasta».');
+    const cliente = (await c.query(`SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cp.code,cp.legal_name,cp.credit_days,cp.credit_limit::text AS credit_limit,
+      cp.address,cp.email,cp.phone FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
+      WHERE cu.laboratory_id=$1 AND cu.id=$2`, [config.labId, customerId])).rows[0];
+    if (!cliente) throw new ApiError(404, 'NO_ENCONTRADO');
+    const MOV = `mov AS (
+      SELECT ch.issued_on AS fecha,CASE ch.kind WHEN 'orden' THEN 'cargo' ELSE 'nota_cargo' END AS tipo,ch.folio,ch.concept AS concepto,ch.amount AS importe,ch.created_at AS orden_at,ch.id AS ref_id
+        FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2
+      UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,'nota_credito',x.folio,'Nota de crédito sobre '||ch.folio||' · '||x.reason,-x.amount,x.created_at,x.id
+        FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) WHERE x.laboratory_id=$1 AND ch.customer_id=$2
+      UNION ALL SELECT p.received_on,'pago',p.folio,'Pago en '||p.method||coalesce(' · ref. '||p.reference,''),-p.amount,p.created_at,p.id
+        FROM payments p WHERE p.laboratory_id=$1 AND p.customer_id=$2
+      UNION ALL SELECT (p.reversed_at AT TIME ZONE $3)::date,'reverso_pago',p.folio,'Reverso del pago '||p.folio||' · '||p.reversal_reason,p.amount,p.reversed_at,p.id
+        FROM payments p WHERE p.laboratory_id=$1 AND p.customer_id=$2 AND p.reversed_at IS NOT NULL)`;
+    const args = [config.labId, customerId, config.laboratoryTimezone, desde, hasta];
+    const saldos = (await c.query(`WITH ${MOV} SELECT
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE $4::date IS NOT NULL AND fecha<$4::date)::text AS saldo_inicial,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE fecha<=$5::date)::text AS saldo_final,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS neto,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE tipo='cargo' AND ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS cargos,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE tipo='nota_cargo' AND ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS notas_cargo,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE tipo='nota_credito' AND ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS notas_credito,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE tipo='pago' AND ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS pagos,
+        (SELECT coalesce(sum(importe),0) FROM mov WHERE tipo='reverso_pago' AND ($4::date IS NULL OR fecha>=$4::date) AND fecha<=$5::date)::text AS reversos`, args)).rows[0];
+    const cuadra = (await c.query('SELECT $1::numeric+$2::numeric=$3::numeric AS ok', [saldos.saldo_inicial, saldos.neto, saldos.saldo_final])).rows[0].ok;
+    const movimientos = (await c.query(`WITH ${MOV}
+      SELECT m.fecha::text AS fecha,m.tipo,m.folio,m.concepto,m.importe::text AS importe,m.ref_id,
+        ((SELECT coalesce(sum(importe),0) FROM mov WHERE $4::date IS NOT NULL AND fecha<$4::date)
+          +sum(m.importe) OVER (ORDER BY m.fecha,m.orden_at,m.folio,m.tipo ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))::text AS saldo
+      FROM mov m WHERE ($4::date IS NULL OR m.fecha>=$4::date) AND m.fecha<=$5::date ORDER BY m.fecha,m.orden_at,m.folio,m.tipo LIMIT 2001`, args)).rows;
+    const aplicacionesPeriodo = (await c.query(`SELECT p.folio AS pago_folio,ch.folio AS cargo_folio,a.amount::text AS importe,(a.created_at AT TIME ZONE $3)::date::text AS fecha
+      FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
+      WHERE a.laboratory_id=$1 AND p.customer_id=$2 AND ($4::date IS NULL OR (a.created_at AT TIME ZONE $3)::date>=$4::date) AND (a.created_at AT TIME ZONE $3)::date<=$5::date
+      ORDER BY a.created_at,p.folio,ch.folio LIMIT 2000`, args)).rows;
+    const aHoy = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE}
+      SELECT (SELECT coalesce(sum(balance),0) FROM saldos WHERE customer_id=$2 AND balance>0)::text AS saldo_por_cobrar,
+        (SELECT coalesce(sum(balance),0) FROM saldos WHERE customer_id=$2 AND balance>0 AND due_date<$3::date)::text AS vencido,
+        (SELECT coalesce(sum(unapplied),0) FROM pagos WHERE customer_id=$2)::text AS anticipos`, [config.labId, customerId, today])).rows[0];
+    return {hoy: today, cliente, periodo: {desde, hasta}, ...saldos, cuadra, movimientos: movimientos.slice(0, 2000), truncated: movimientos.length > 2000,
+      aplicaciones: aplicacionesPeriodo, a_hoy: aHoy};
+  });
+
+  // Pagos con lo aplicado, el remanente y el estado derivado (cursor por fecha de registro, más reciente primero).
+  read('/api/v1/finanzas/pagos', LEER, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['aplicado', 'parcial', 'sin_aplicar', 'reversado']).optional(), customer_id: uuid.optional(),
+      q: busqueda, cursor: cursorParam, limit: limitParam(200, 100)}), req.query ?? {});
+    const codec = cursorFor({route: 'finanzas.pagos', estado: q.estado, customer: q.customer_id, q: q.q});
+    const after = codec.decode(q.cursor, [AT, ID]);
+    const rows = (await c.query(`WITH ${PAGOS_CTE}
+      SELECT p.id,p.folio,p.received_on::text AS received_on,p.customer_id,cu.display_name AS customer_name,cp.code AS customer_code,p.method,p.reference,
+        p.amount::text AS amount,p.applied::text AS applied,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status,
+        u.display_name AS recorded_by,${isoText('p.created_at')} AS created_at,${isoText('p.reversed_at')} AS reversed_at,ru.display_name AS reversed_by,p.reversal_reason,
+        (SELECT count(*) FROM attachments at WHERE at.laboratory_id=p.laboratory_id AND at.entity='pago' AND at.entity_id=p.id AND at.withdrawn_at IS NULL)::int AS comprobantes,
+        (SELECT string_agg(x.folio,', ' ORDER BY x.folio) FROM (SELECT ch.folio FROM payment_applications a JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
+          WHERE a.laboratory_id=p.laboratory_id AND a.payment_id=p.id GROUP BY ch.folio HAVING sum(a.amount)>0) x) AS cargos,
+        ${atText('p.created_at')} AS k_at
+      FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,p.customer_id)
+      JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by)
+      WHERE ($2::text IS NULL OR ${ESTADO_PAGO_SQL('p')}=$2) AND ($3::uuid IS NULL OR p.customer_id=$3)
+        AND ($4::text IS NULL OR concat_ws(' ',p.folio,cu.display_name,cp.code,p.reference,p.method) ILIKE $4)
+        AND ($5::timestamptz IS NULL OR (p.created_at,p.id)<($5::timestamptz,$6::uuid))
+      ORDER BY p.created_at DESC,p.id DESC LIMIT $7`,
+    [config.labId, q.estado ?? null, q.customer_id ?? null, patronBusqueda(q.q), after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
+    const totales = (await c.query(`WITH ${PAGOS_CTE} SELECT count(*)::int AS total,count(*) FILTER (WHERE unapplied>0)::int AS con_remanente,
+      coalesce(sum(unapplied),0)::text AS remanente FROM pagos`, [config.labId])).rows[0];
+    return {...page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']), totales};
+  });
+
+  read('/api/v1/finanzas/pagos/:id', LEER, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    const pago = (await c.query(`WITH ${PAGOS_CTE}
+      SELECT p.id,p.folio,p.received_on::text AS received_on,p.customer_id,cu.display_name AS customer_name,p.method,p.reference,p.amount::text AS amount,
+        p.applied::text AS applied,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status,p.context_id,oc.kind AS context_kind,
+        u.display_name AS recorded_by,${isoText('p.created_at')} AS created_at,${isoText('p.reversed_at')} AS reversed_at,ru.display_name AS reversed_by,p.reversal_reason,
+        coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=p.laboratory_id AND cas.customer_id=p.customer_id),0)::text AS account_revision
+      FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) JOIN order_contexts oc ON (oc.laboratory_id,oc.id)=($1,p.context_id)
+      JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by) WHERE p.id=$2`, [config.labId, id])).rows[0];
+    if (!pago) throw new ApiError(404, 'NO_ENCONTRADO');
+    const aplicacionesPago = (await c.query(`SELECT a.id,a.charge_id,ch.folio AS charge_folio,ch.concept,a.amount::text AS amount,${isoText('a.created_at')} AS created_at,
+      u.display_name AS applied_by FROM payment_applications a JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.applied_by) WHERE a.laboratory_id=$1 AND a.payment_id=$2 ORDER BY a.created_at,ch.folio`, [config.labId, id])).rows;
+    return {...pago, aplicaciones: aplicacionesPago};
+  });
+
+  // Notas de crédito (sobre un cargo) y notas de cargo (cargo sin orden). Documentos internos, sin efecto fiscal.
+  read('/api/v1/finanzas/notas', LEER, async (c, req) => {
+    const q = parse(z.strictObject({tipo: z.enum(['credito', 'cargo', 'todas']).optional().default('todas'), customer_id: uuid.optional(), q: busqueda}), req.query ?? {});
+    const today = await labToday(c, config);
+    const rows = (await c.query(`WITH ${SALDOS_CTE}, notas AS (
+        SELECT x.id,'credito' AS tipo,x.folio,(x.created_at AT TIME ZONE $4)::date AS fecha,ch.customer_id,ch.folio AS cargo_folio,x.amount,x.reason AS concepto,
+          NULL::date AS due_date,NULL::numeric AS balance,x.created_by,x.created_at FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
+          WHERE x.laboratory_id=$1
+        UNION ALL SELECT s.id,'cargo',s.folio,s.issued_on,s.customer_id,NULL,s.amount,s.concept,s.due_date,s.balance,s.created_by,s.created_at FROM saldos s WHERE s.kind='nota_cargo')
+      SELECT n.id,n.tipo,n.folio,n.fecha::text AS fecha,n.customer_id,cu.display_name AS customer_name,n.cargo_folio,n.amount::text AS amount,n.concepto,
+        n.due_date::text AS due_date,n.balance::text AS balance,CASE WHEN n.tipo='cargo' THEN CASE WHEN n.balance<=0 THEN 'pagado' WHEN n.due_date<$5::date THEN 'vencido' ELSE 'corriente' END END AS estado,
+        u.display_name AS created_by,${isoText('n.created_at')} AS created_at
+      FROM notas n JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,n.customer_id) JOIN users u ON (u.laboratory_id,u.id)=($1,n.created_by)
+      WHERE ($2='todas' OR n.tipo=$2) AND ($3::uuid IS NULL OR n.customer_id=$3)
+        AND ($6::text IS NULL OR concat_ws(' ',n.folio,n.cargo_folio,n.concepto,cu.display_name) ILIKE $6)
+      ORDER BY n.created_at DESC,n.folio DESC LIMIT 501`, [config.labId, q.tipo, q.customer_id ?? null, config.laboratoryTimezone, today, patronBusqueda(q.q)])).rows;
+    return {hoy: today, items: rows.slice(0, 500), truncated: rows.length > 500};
+  });
+
+  // Cobranza: clientes con saldo por cobrar o con caso abierto, su caso (prioridad, responsable), la última gestión,
+  // el compromiso de pago (vigente, cumplido o incumplido, derivado de los pagos) y la próxima acción.
+  read('/api/v1/finanzas/cobranza', LEER, async (c) => {
+    const today = await labToday(c, config);
+    const rows = (await c.query(`WITH ${SALDOS_CTE},
+      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date) AS vencido,max($2::date-due_date) FILTER (WHERE due_date<$2::date) AS max_dias,
+        count(*) FILTER (WHERE due_date<$2::date) AS cargos_vencidos,count(*) AS cargos_abiertos FROM saldos WHERE balance>0 GROUP BY customer_id),
+      ult AS (SELECT DISTINCT ON (a.case_id) a.* FROM collection_activities a WHERE a.laboratory_id=$1 ORDER BY a.case_id,a.created_at DESC,a.id DESC)
+      SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cp.code,cp.status AS customer_status,
+        coalesce(cxc.saldo,0)::text AS saldo,coalesce(cxc.vencido,0)::text AS vencido,coalesce(cxc.max_dias,0)::int AS max_dias_vencido,
+        coalesce(cxc.cargos_vencidos,0)::int AS cargos_vencidos,coalesce(cxc.cargos_abiertos,0)::int AS cargos_abiertos,
+        cc.id AS case_id,cc.folio AS case_folio,cc.priority,cc.responsible_id,ru.display_name AS responsible_name,cc.revision::text AS case_revision,
+        ult.kind AS ultima_gestion_tipo,tc.label AS ultima_gestion_tipo_label,ult.outcome AS ultimo_resultado,ult.note AS ultima_nota,ult.contact_on::text AS ultimo_contacto,
+        ult.promise_date::text AS promesa_fecha,ult.promise_amount::text AS promesa_importe,ult.next_action AS proxima_accion,ult.next_action_date::text AS proxima_accion_fecha,
+        pr.pagado::text AS promesa_pagado,pr.estado AS promesa_estado,
+        (SELECT count(*) FROM collection_activities a WHERE a.laboratory_id=$1 AND a.case_id=cc.id)::int AS gestiones,
+        CASE WHEN coalesce(cxc.saldo,0)<=0 THEN 'pagado' WHEN ult.outcome='incobrable' THEN 'incobrable' WHEN pr.estado='vigente' THEN 'promesa' ELSE 'pendiente' END AS estado
+      FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
+      LEFT JOIN cxc ON cxc.customer_id=cu.id LEFT JOIN collection_cases cc ON (cc.laboratory_id,cc.customer_id)=(cu.laboratory_id,cu.id)
+      LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=(cc.laboratory_id,cc.responsible_id) LEFT JOIN ult ON ult.case_id=cc.id
+      LEFT JOIN tech_catalog_items tc ON (tc.laboratory_id,tc.catalog_key,tc.code)=($1,'tipos_gestion_cobranza',ult.kind)
+      LEFT JOIN LATERAL (SELECT x.pagado,CASE WHEN ult.outcome IS DISTINCT FROM 'promesa' THEN NULL WHEN x.pagado>=ult.promise_amount THEN 'cumplida'
+          WHEN ult.promise_date<$2::date THEN 'incumplida' ELSE 'vigente' END AS estado
+        FROM (SELECT coalesce(sum(p.amount),0) AS pagado FROM payments p WHERE p.laboratory_id=$1 AND p.customer_id=cu.id AND p.reversed_at IS NULL
+          AND ult.outcome='promesa' AND p.received_on>=ult.contact_on AND p.received_on<=ult.promise_date) x) pr ON true
+      WHERE cu.laboratory_id=$1 AND (coalesce(cxc.saldo,0)>0 OR cc.id IS NOT NULL)`, [config.labId, today])).rows;
+    rows.sort((a, b) => (NIVEL_PRIORIDAD[a.priority] ?? 3) - (NIVEL_PRIORIDAD[b.priority] ?? 3) || b.max_dias_vencido - a.max_dias_vencido || a.name.localeCompare(b.name));
+    return {hoy: today, items: rows};
+  });
+
+  read('/api/v1/finanzas/cobranza/casos/:id/gestiones', LEER, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    if (!(await c.query('SELECT 1 FROM collection_cases WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
+    const items = (await c.query(`SELECT a.id,a.kind,tc.label AS kind_label,a.outcome,a.note,a.contact_on::text AS contact_on,a.promise_date::text AS promise_date,
+      a.promise_amount::text AS promise_amount,a.next_action,a.next_action_date::text AS next_action_date,u.display_name AS created_by,${isoText('a.created_at')} AS created_at
+      FROM collection_activities a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.created_by)
+      LEFT JOIN tech_catalog_items tc ON (tc.laboratory_id,tc.catalog_key,tc.code)=(a.laboratory_id,a.kind_catalog,a.kind)
+      WHERE a.laboratory_id=$1 AND a.case_id=$2 ORDER BY a.created_at DESC,a.id DESC LIMIT 200`, [config.labId, id])).rows;
+    return {items};
+  });
+
+  // Personas que pueden ser responsables de un caso: usuarios activos que pueden gestionar cobranza (finanzas.cobranza,
+  // alcance laboratorio, directo o por rol); así el responsable puede registrar las gestiones de su caso.
+  const RESPONSABLES_SQL = `SELECT u.id,u.display_name FROM users u WHERE u.laboratory_id=$1 AND u.active AND (
+      EXISTS(SELECT 1 FROM user_grants g WHERE g.laboratory_id=u.laboratory_id AND g.user_id=u.id AND g.permission='finanzas.cobranza' AND g.scope='laboratorio')
+      OR EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON (rp.laboratory_id,rp.role_id)=(ur.laboratory_id,ur.role_id)
+        WHERE ur.laboratory_id=u.laboratory_id AND ur.user_id=u.id AND rp.permission='finanzas.cobranza' AND rp.scope='laboratorio'))`;
+  read('/api/v1/finanzas/cobranza/responsables', LEER, async (c) => {
+    const items = (await c.query(`${RESPONSABLES_SQL} ORDER BY u.display_name`, [config.labId])).rows;
+    return {items};
+  });
+
+  // ── Comandos ────────────────────────────────────────────────────────────────────────────────────────────────────
+  const reciboPago = receiptFrom({operation_id: z.string(), payment_id: z.string(), folio: z.string(), customer_id: z.string(), amount: z.string(),
+    applied: z.string(), unapplied: z.string(), status: z.string(), account_revision: z.string()});
+
+  // Registrar un pago manual (efectivo o transferencia) con aplicaciones opcionales. Lo no aplicado queda como
+  // anticipo del cliente y se aplica (FIFO por fecha) al nacer el siguiente cargo de orden (dominio/ordenes.js).
+  // Aviso de saldo vencido (regla «Saldo vencido», finanzas.vencido), evaluado bajo demanda como las alertas de Logística:
+  // un aviso por cliente y día del laboratorio, para la audiencia de la regla, y nada si la regla o el canal están apagados.
+  // Vencido: cargo con saldo cuyo vencimiento (fecha del cargo + días de crédito, fijado al crearlo) es anterior a hoy. El
+  // aviso no lleva importes: su audiencia es configurable y los importes solo se ven con economía (Cuentas por cobrar).
+  // Sin planificador: la evaluación automática depende de TRV-03.
+  command('/api/v1/finanzas/avisos-vencidos/evaluacion', {
+    name: 'evaluarSaldosVencidos', permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({}),
+    receipt: receiptFrom({operation_id: z.string(), evaluados: z.string(), notificados: z.string()}),
+    execute: async ({client: c, auth, key}) => {
+      const today = await labToday(c, config);
+      const clientes = (await c.query(`WITH ${SALDOS_CTE}
+        SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
+        FROM saldos s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
+        WHERE s.balance>0 AND s.due_date<$2::date GROUP BY s.customer_id,cu.display_name ORDER BY min(s.due_date),cu.display_name`,
+      [config.labId, today])).rows;
+      let n = 0;
+      for (const x of clientes) {
+        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.vencido' AND entity_id=$2
+          AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
+        if (ya) continue;
+        const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
+          body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
+        if (id) n += 1;
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
+        data: {evaluados: String(clientes.length), notificados: String(n)}});
+      return {status: 200, result: {operation_id: key, evaluados: String(clientes.length), notificados: String(n)}};
+    },
+  });
+
+  command('/api/v1/finanzas/pagos', {
+    name: 'registrarPago', permissions: LEER,
+    schema: z.strictObject({context_id: uuid, customer_id: uuid, amount: importe, method: z.enum(['efectivo', 'transferencia']),
+      reference: optionalText(120), received_on: isoDate, expected_account_revision: revision, applications: aplicaciones.optional().default([])})
+      .refine(v => v.method !== 'transferencia' || v.reference, 'la transferencia exige referencia'),
+    receipt: reciboPago,
+    // Facultad de pago manual: contexto propio, interno, con la concesión vigente (se vuelve a leer bajo bloqueo).
+    authorize: async ({client: c, auth, body, lock}) => {
+      const {context} = await customerContext(c, auth, body.context_id, {lock});
+      if (!INTERNOS.has(context.kind) || !context.permissions.includes(PAGO_MANUAL)) throw new ApiError(403, 'FACULTAD_PAGO_REQUERIDA');
+      if (context.customer_id && context.customer_id !== body.customer_id) throw new ApiError(403, 'CLIENTE_FUERA_DE_CONTEXTO');
+    },
+    execute: async ({client: c, auth, key, body}) => {
+      const today = await labToday(c, config);
+      if (body.received_on > today) fail(422, 'FECHA_FUTURA', 'la fecha de recepción no puede ser posterior a hoy (fecha del laboratorio)');
+      await clienteExiste(c, config, body.customer_id);
+      await revisionEsperada(c, config, body.customer_id, body.expected_account_revision);
+      await validarAplicaciones(c, config, {customerId: body.customer_id, aplicaciones: body.applications, disponible: body.amount});
+      const paymentId = randomUUID();
+      await c.query(`INSERT INTO payments(laboratory_id,id,customer_id,amount,method,reference,received_on,context_id,recorded_by,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [config.labId, paymentId, body.customer_id, body.amount, body.method, body.reference, body.received_on,
+        body.context_id, auth.user_id, key]);
+      await insertarAplicaciones(c, config, {paymentId, aplicaciones: body.applications, actor: auth.user_id, operation: key});
+      await comprobarSaldos(c);
+      const accountRevision = await avanzarCuenta(c, config, body.customer_id);
+      const p = await estadoPago(c, config, paymentId);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: paymentId, action: 'pago_registrado',
+        data: {folio: p.folio, customer_id: body.customer_id, amount: p.amount, method: body.method, applied: p.applied, context_id: body.context_id}});
+      return {status: 201, result: {operation_id: key, payment_id: paymentId, folio: p.folio, customer_id: body.customer_id, amount: p.amount,
+        applied: p.applied, unapplied: p.unapplied, status: p.status, account_revision: accountRevision}};
+    },
+  });
+
+  // Aplicar el remanente de un pago existente a cargos abiertos del mismo cliente.
+  command('/api/v1/finanzas/pagos/:id/aplicacion', {
+    name: 'aplicarPago', params: idParam, permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({expected_account_revision: revision, applications: aplicaciones.refine(v => v.length > 0, 'indique al menos una aplicación')}),
+    receipt: reciboPago,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const base = (await c.query('SELECT customer_id FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!base) fail(404, 'NO_ENCONTRADO');
+      await revisionEsperada(c, config, base.customer_id, body.expected_account_revision);
+      const pago = (await c.query('SELECT folio,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (pago.reversed_at) fail(409, 'PAGO_REVERSADO', `el pago ${pago.folio} está reversado`);
+      const antes = await estadoPago(c, config, params.id);
+      await validarAplicaciones(c, config, {customerId: base.customer_id, aplicaciones: body.applications, disponible: antes.unapplied});
+      await insertarAplicaciones(c, config, {paymentId: params.id, aplicaciones: body.applications, actor: auth.user_id, operation: key});
+      await comprobarSaldos(c);
+      const accountRevision = await avanzarCuenta(c, config, base.customer_id);
+      const p = await estadoPago(c, config, params.id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: params.id, action: 'pago_aplicado',
+        data: {folio: p.folio, applied: p.applied, unapplied: p.unapplied, cargos: String(body.applications.length)}});
+      return {status: 200, result: {operation_id: key, payment_id: params.id, folio: p.folio, customer_id: base.customer_id, amount: p.amount,
+        applied: p.applied, unapplied: p.unapplied, status: p.status, account_revision: accountRevision}};
+    },
+  });
+
+  // Reversar un pago: contramovimiento (aplicaciones negativas que restituyen el saldo de cada cargo) y marca única de
+  // reverso con motivo. Nunca se borra ni se edita el pago (024).
+  command('/api/v1/finanzas/pagos/:id/reverso', {
+    name: 'reversarPago', params: idParam, permissions: ['finanzas.reversar'],
+    schema: z.strictObject({expected_account_revision: revision, reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), payment_id: z.string(), folio: z.string(), reversed: z.boolean(), cargos_restituidos: z.string(),
+      account_revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const base = (await c.query('SELECT customer_id FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!base) fail(404, 'NO_ENCONTRADO');
+      // Orden de bloqueo común a todos los comandos de dinero: primero la cuenta del cliente, después el pago.
+      await revisionEsperada(c, config, base.customer_id, body.expected_account_revision);
+      const pago = (await c.query('SELECT folio,amount::text AS amount,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE',
+        [config.labId, params.id])).rows[0];
+      if (pago.reversed_at) fail(409, 'YA_REVERSADO', `el pago ${pago.folio} ya fue reversado`);
+      const netos = (await c.query(`SELECT a.charge_id,sum(a.amount)::text AS neto FROM payment_applications a WHERE a.laboratory_id=$1 AND a.payment_id=$2
+        GROUP BY a.charge_id HAVING sum(a.amount)>0 ORDER BY a.charge_id`, [config.labId, params.id])).rows;
+      for (const n of netos) {
+        await c.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id) VALUES($1,$2,$3,$4,-($5::numeric),$6,$7)',
+          [config.labId, randomUUID(), params.id, n.charge_id, n.neto, auth.user_id, key]);
+      }
+      await c.query(`UPDATE payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2`,
+        [config.labId, params.id, auth.user_id, body.reason, key]);
+      await comprobarSaldos(c);
+      const accountRevision = await avanzarCuenta(c, config, base.customer_id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: params.id, action: 'pago_reversado',
+        data: {folio: pago.folio, amount: pago.amount, reason: body.reason, cargos_restituidos: String(netos.length)}});
+      await notify(c, config, {kind: 'finanzas.pago_reversado', severity: 'advertencia', module: 'finanzas', title: `Pago ${pago.folio} reversado`,
+        body: body.reason.slice(0, 200), entity: 'pago', entityId: params.id, audience: 'finanzas.leer'});
+      return {status: 200, result: {operation_id: key, payment_id: params.id, folio: pago.folio, reversed: true, cargos_restituidos: String(netos.length),
+        account_revision: accountRevision}};
+    },
+  });
+
+  // Nota de crédito sobre un cargo: reduce su saldo; motivo obligatorio; no excede el saldo vigente.
+  command('/api/v1/finanzas/notas-credito', {
+    name: 'registrarNotaCredito', permissions: ['finanzas.facturar'],
+    schema: z.strictObject({charge_id: uuid, amount: importe, reason: shortText(500), expected_account_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), credit_id: z.string(), folio: z.string(), charge_folio: z.string(), amount: z.string(),
+      charge_balance: z.string(), account_revision: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const cargo = (await c.query('SELECT id,folio,customer_id FROM charges WHERE laboratory_id=$1 AND id=$2', [config.labId, body.charge_id])).rows[0];
+      if (!cargo) fail(404, 'NO_ENCONTRADO', 'cargo inexistente');
+      await revisionEsperada(c, config, cargo.customer_id, body.expected_account_revision);
+      const saldo = (await c.query(`WITH ${SALDOS_CTE} SELECT balance::text AS balance,$3::numeric>balance AS excede FROM saldos WHERE id=$2`,
+        [config.labId, cargo.id, body.amount])).rows[0];
+      if (saldo.excede) fail(422, 'NOTA_EXCEDE_SALDO', `${cargo.folio}: la nota (${body.amount}) excede el saldo del cargo (${saldo.balance})`);
+      const creditId = randomUUID();
+      const folio = (await c.query(`INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING folio`,
+        [config.labId, creditId, cargo.id, body.amount, body.reason, auth.user_id, key])).rows[0].folio;
+      await comprobarSaldos(c);
+      const accountRevision = await avanzarCuenta(c, config, cargo.customer_id);
+      const despues = (await c.query(`WITH ${SALDOS_CTE} SELECT balance::text AS balance FROM saldos WHERE id=$2`, [config.labId, cargo.id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'nota_credito', entityId: creditId, action: 'nota_credito_registrada',
+        data: {folio, charge: cargo.folio, amount: body.amount, reason: body.reason}});
+      return {status: 201, result: {operation_id: key, credit_id: creditId, folio, charge_folio: cargo.folio, amount: body.amount,
+        charge_balance: despues.balance, account_revision: accountRevision}};
+    },
+  });
+
+  // Nota de cargo: cargo sin orden a un cliente. Vencimiento = hoy + días de crédito del cliente (o el valor de la
+  // política finanzas.credito), la misma regla del cargo de orden. No aplica anticipos automáticamente: se aplican
+  // desde Pagos (decisión documentada; el FIFO automático confirmado es el del cargo de orden).
+  command('/api/v1/finanzas/notas-cargo', {
+    name: 'registrarNotaCargo', permissions: ['finanzas.facturar'],
+    schema: z.strictObject({customer_id: uuid, concept: shortText(300), amount: importe, expected_account_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), charge_id: z.string(), folio: z.string(), amount: z.string(), issued_on: z.string(), due_date: z.string(),
+      account_revision: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const cliente = await clienteExiste(c, config, body.customer_id);
+      const credito = (await requireSettings(c, config, 'finanzas.credito')).payload;
+      const dias = cliente.credit_days ?? credito.dias_credito_default;
+      await revisionEsperada(c, config, body.customer_id, body.expected_account_revision);
+      const today = await labToday(c, config);
+      const chargeId = randomUUID();
+      const cargo = (await c.query(`INSERT INTO charges(laboratory_id,id,customer_id,order_id,kind,concept,amount,issued_on,due_date,created_by,operation_id)
+        VALUES($1,$2,$3,NULL,'nota_cargo',$4,$5,$6::date,$6::date+$7::int,$8,$9) RETURNING folio,issued_on::text AS issued_on,due_date::text AS due_date`,
+      [config.labId, chargeId, body.customer_id, body.concept, body.amount, today, dias, auth.user_id, key])).rows[0];
+      const accountRevision = await avanzarCuenta(c, config, body.customer_id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'nota_cargo', entityId: chargeId, action: 'nota_cargo_registrada',
+        data: {folio: cargo.folio, customer_id: body.customer_id, amount: body.amount, due_date: cargo.due_date}});
+      return {status: 201, result: {operation_id: key, charge_id: chargeId, folio: cargo.folio, amount: body.amount, issued_on: cargo.issued_on,
+        due_date: cargo.due_date, account_revision: accountRevision}};
+    },
+  });
+
+  // Caso de cobranza de un cliente: alta (expected_revision '0') o cambio de prioridad y responsable.
+  command('/api/v1/finanzas/cobranza/casos', {
+    name: 'guardarCasoCobranza', permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({customer_id: uuid, priority: z.enum(['alta', 'media', 'baja']), responsible_id: uuid, expected_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), case_id: z.string(), folio: z.string(), revision: z.string(), created: z.boolean()}),
+    execute: async ({client: c, auth, key, body}) => {
+      await clienteExiste(c, config, body.customer_id);
+      if (!(await c.query(`${RESPONSABLES_SQL} AND u.id=$2`, [config.labId, body.responsible_id])).rowCount) {
+        fail(422, 'RESPONSABLE_INVALIDO', 'el responsable debe ser un usuario activo con permiso de cobranza');
+      }
+      const actual = (await c.query('SELECT id,folio,revision::text AS revision FROM collection_cases WHERE laboratory_id=$1 AND customer_id=$2 FOR UPDATE',
+        [config.labId, body.customer_id])).rows[0];
+      let caso, created = false;
+      if (!actual) {
+        if (body.expected_revision !== '0') fail(409, 'REVISION_CAMBIO', 'el caso de cobranza no existe (revisión vigente 0)');
+        caso = await guarded({collection_cases_laboratory_id_customer_id_key: [409, 'REVISION_CAMBIO', 'otro usuario abrió el caso de este cliente']},
+          async () => (await c.query(`INSERT INTO collection_cases(laboratory_id,id,customer_id,priority,responsible_id,created_by,operation_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,folio,revision::text AS revision`,
+          [config.labId, randomUUID(), body.customer_id, body.priority, body.responsible_id, auth.user_id, key])).rows[0]);
+        created = true;
+      } else {
+        if (actual.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el caso cambió (revisión vigente ${actual.revision})`);
+        caso = (await c.query(`UPDATE collection_cases SET priority=$3,responsible_id=$4,revision=revision+1 WHERE laboratory_id=$1 AND id=$2
+          RETURNING id,folio,revision::text AS revision`, [config.labId, actual.id, body.priority, body.responsible_id])).rows[0];
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'caso_cobranza', entityId: caso.id,
+        action: created ? 'caso_cobranza_abierto' : 'caso_cobranza_actualizado', data: {folio: caso.folio, priority: body.priority, responsible_id: body.responsible_id}});
+      return {status: created ? 201 : 200, result: {operation_id: key, case_id: caso.id, folio: caso.folio, revision: caso.revision, created}};
+    },
+  });
+
+  // Gestión de cobranza (solo alta): tipo del catálogo técnico, resultado, nota, compromiso de pago y próxima acción.
+  // No envía nada: registra que la gestión ocurrió.
+  command('/api/v1/finanzas/cobranza/casos/:id/gestiones', {
+    name: 'registrarGestionCobranza', params: idParam, permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({expected_revision: revision, kind: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/), outcome: z.enum(['pendiente', 'promesa', 'incobrable']),
+      note: shortText(2000), promise_date: isoDate.optional(), promise_amount: importe.optional(), next_action: shortText(300).optional(), next_action_date: isoDate.optional()})
+      .refine(v => (v.outcome === 'promesa') === (v.promise_date !== undefined && v.promise_amount !== undefined), 'la promesa de pago exige fecha e importe (y solo con resultado «promesa»)')
+      .refine(v => (v.next_action === undefined) === (v.next_action_date === undefined), 'la próxima acción exige descripción y fecha'),
+    receipt: receiptFrom({operation_id: z.string(), case_id: z.string(), activity_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const caso = (await c.query('SELECT id,folio,customer_id,revision::text AS revision FROM collection_cases WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',
+        [config.labId, params.id])).rows[0];
+      if (!caso) fail(404, 'NO_ENCONTRADO');
+      if (caso.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el caso cambió (revisión vigente ${caso.revision})`);
+      if (!(await c.query("SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_gestion_cobranza' AND code=$2 AND active",
+        [config.labId, body.kind])).rowCount) fail(422, 'TIPO_GESTION_INVALIDO', 'tipo de gestión inexistente o inactivo en el catálogo');
+      const today = await labToday(c, config);
+      if (body.promise_date && body.promise_date < today) fail(422, 'FECHA_INVALIDA', 'la fecha del compromiso de pago no puede ser anterior a hoy');
+      if (body.next_action_date && body.next_action_date < today) fail(422, 'FECHA_INVALIDA', 'la fecha de la próxima acción no puede ser anterior a hoy');
+      const activityId = randomUUID();
+      await c.query(`INSERT INTO collection_activities(laboratory_id,id,case_id,kind,outcome,note,contact_on,promise_date,promise_amount,next_action,next_action_date,created_by,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [config.labId, activityId, caso.id, body.kind, body.outcome, body.note, today,
+        body.promise_date ?? null, body.promise_amount ?? null, body.next_action ?? null, body.next_action_date ?? null, auth.user_id, key]);
+      const rev = (await c.query('UPDATE collection_cases SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS revision',
+        [config.labId, caso.id])).rows[0].revision;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'caso_cobranza', entityId: caso.id, action: 'gestion_cobranza_registrada',
+        data: {folio: caso.folio, kind: body.kind, outcome: body.outcome, promise_date: body.promise_date ?? null, promise_amount: body.promise_amount ?? null}});
+      return {status: 201, result: {operation_id: key, case_id: caso.id, activity_id: activityId, revision: rev}};
+    },
+  });
+}

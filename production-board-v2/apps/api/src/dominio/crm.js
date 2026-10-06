@@ -1,0 +1,105 @@
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL} from './ordenes.js';
+
+// Dominio CRM (clínicas y dentistas). Catálogos cerrados que repiten los CHECK de 021, búsqueda insensible a acentos,
+// consultas DERIVADAS de órdenes y de cuentas por cobrar (solo lectura) y traducción de los rechazos de las funciones
+// controladas crm_* y del disparador de transición (030). Ninguna política de negocio vive aquí: las transiciones,
+// los estados iniciales y la admisión de independientes se leen de la configuración versionada.
+
+export const ESTADOS = ['prospecto', 'activo', 'suspendido', 'inactivo'];
+export const CANALES = ['whatsapp', 'telefono', 'email', 'app'];
+export const ESPECIALIDADES = ['prostodoncia', 'removible', 'implantologia', 'ortodoncia', 'endodoncia', 'general'];
+export const CLASIFICACIONES = ['a', 'b', 'c', 'riesgo', 'nuevo'];
+export const VISIBILIDAD = ['ordenes', 'estado_cuenta', 'historial', 'tipos_trabajo', 'alertas'];
+export const QUIEN_CREA = ['dentistas', 'solo_clinica', 'ambos'];
+export const QUIEN_APRUEBA = ['clinica', 'laboratorio', 'ambos'];
+export const ESTADOS_ORDEN = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada'];
+
+// ── Validación de entradas (mismos límites que los CHECK de la base) ──────────────────────────────────────────
+// Texto opcional: vacío o solo espacios → null.
+export const blank = schema => z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), schema.nullable().optional());
+export const texto = max => blank(z.string().trim().max(max));
+export const correo = blank(z.string().trim().max(255).regex(/^[^@\s]{1,64}@[^@\s]{1,190}$/));
+export const telefono = texto(40);
+export const codigo = blank(z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/));
+export const zona = blank(z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/));
+export const unicos = schema => z.array(schema).refine(v => new Set(v).size === v.length, 'elementos repetidos');
+export const contacto = z.strictObject({
+  nombre: z.string().trim().min(1).max(160), rol: texto(120), telefono, email: correo,
+  es_facturacion: z.boolean().optional().default(false), es_principal: z.boolean().optional().default(false),
+});
+export const preferencias = z.strictObject({
+  tecnicas: z.array(z.string().trim().min(1).max(200)).max(20),
+  entrega: z.strictObject({horario: texto(120), frecuencia: texto(120), via: texto(120), observaciones: texto(500)}),
+  comunicacion: z.strictObject({horario: texto(120), reportes: texto(120), copia: texto(200)}),
+});
+
+// ── Búsqueda insensible a mayúsculas y acentos (español), sin extensiones: misma normalización en SQL y JS ────
+const CON = 'áàäâãéèëêíìïîóòöôõúùüûñç', SIN = 'aaaaaeeeeiiiiooooouuuunc';
+export const fold = expr => `translate(lower(${expr}),'${CON}','${SIN}')`;
+export const foldText = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+// ── Consultas derivadas ───────────────────────────────────────────────────────────────────────────────────────
+// Órdenes con estado general DERIVADO (mismo criterio que el tablero), sin importes ni detalle clínico. $1 = laboratorio.
+export const ORDENES_SQL = `SELECT o.id AS order_id,o.customer_id,h.requesting_dentist_id AS dentist_id,o.submitted_at,oa.folio,oa.delivered_at,
+  oa.committed_due_date,oa.review_status,${ESTADO_GENERAL_SQL} AS estado_general
+ FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+ JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+ ${UNIDADES_LATERAL}
+ WHERE o.laboratory_id=$1`;
+
+// Trabajos de la orden (alias o): resumen legible y categorías distintas.
+export const TRABAJO_SQL = `(SELECT string_agg(cv.display_name||CASE WHEN v.quantity<>1 THEN ' ×'||v.quantity::text ELSE '' END,' · ' ORDER BY w.position)
+  FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+  JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+  WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL)`;
+export const CATEGORIAS_SQL = `(SELECT coalesce(array_agg(DISTINCT ci.category ORDER BY ci.category),'{}') FROM works w
+  JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+  JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
+  WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL)`;
+
+// Cargos con saldo (importe − aplicaciones − notas de crédito) y facturado neto (importe − notas de crédito).
+// Dinero en numeric de PostgreSQL. $1 = laboratorio.
+export const CARGOS_SQL = `SELECT ch.id,ch.customer_id,ch.order_id,ch.kind,ch.folio,ch.concept,ch.amount,ch.issued_on,ch.due_date,ch.created_at,
+  coalesce(cr.total,0) AS credited,ch.amount-coalesce(ap.total,0)-coalesce(cr.total,0) AS balance
+ FROM charges ch
+ LEFT JOIN LATERAL (SELECT sum(a.amount) AS total FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id) ap ON true
+ LEFT JOIN LATERAL (SELECT sum(x.amount) AS total FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id) cr ON true
+ WHERE ch.laboratory_id=$1`;
+export const dinero = expr => `coalesce(${expr},0)::numeric(14,2)::text`;
+
+// Estado de cobro derivado (nunca almacenado): sin-cargos | al-corriente | pendiente | vencido.
+export function estadoCobro({cargos, saldo, vencido}) {
+  if (!Number(cargos)) return 'sin-cargos';
+  if (Number(vencido) > 0) return 'vencido';
+  return Number(saldo) > 0 ? 'pendiente' : 'al-corriente';
+}
+
+// Estado que vería la clínica (vista previa del portal) a partir del estado general derivado.
+export const ESTADO_EXTERNO = {'en-revision': 'en_revision', aprobada: 'en_revision', 'en-proceso': 'en_produccion', terminada: 'terminada', entregada: 'entregada',
+  cancelada: 'cancelada'};
+
+// ── Rechazos de la base ───────────────────────────────────────────────────────────────────────────────────────
+// Las funciones crm_* y el disparador de transición levantan 'CODIGO: detalle'; se convierten en rechazos terminales.
+const RECHAZOS = {NO_AUTORIZADO: 403, DATOS_INVALIDOS: 422, TIPO_INMUTABLE: 409, CLIENTE_INEXISTENTE: 404, DENTISTA_INEXISTENTE: 404,
+  TRANSICION_INVALIDA: 409, CONFIGURACION_PENDIENTE: 409};
+const RESTRICCIONES = {
+  customer_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un cliente con ese código'],
+  dentist_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un dentista con ese código'],
+};
+export async function sql(c, text, params) {
+  try {return await c.query(text, params);}
+  catch (e) {
+    if (e?.code === 'P0001') {
+      const code = /^([A-Z_]+)/.exec(String(e.message))?.[1];
+      if (code && RECHAZOS[code]) throw new ApiError(RECHAZOS[code], code, String(e.message).slice(0, 300));
+    }
+    const hit = RESTRICCIONES[e?.constraint];
+    if (hit) throw new ApiError(hit[0], hit[1], `${hit[1]}: ${hit[2]}`);
+    throw e;
+  }
+}
+
+// ── Configuración que el módulo necesita (versionada; sin valores por defecto) ─────────────────────────────
+export function transicionPermitida(cfg, de, a) {return Array.isArray(cfg?.transiciones?.[de]) && cfg.transiciones[de].includes(a);}

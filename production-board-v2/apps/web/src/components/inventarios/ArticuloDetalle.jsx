@@ -1,0 +1,288 @@
+import { useState } from 'react';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Separator } from '@/components/ui/separator';
+import { Button } from '@/components/ui/button';
+import {
+  Package,
+  Boxes,
+  TrendingDown,
+  Users,
+  Coins,
+  Layers,
+  ArrowLeft,
+  AlertTriangle,
+  Pencil,
+  Power,
+  ShoppingCart,
+  RefreshCw,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { STOCK_STATES, STOCK_STATE_ORDER, REORDER_STATUS, PO_STATUS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtDate, fmtVence } from './meta';
+import { StateBadge, MovementBadge, Field, SkuPhoto, toneDot, Pill } from './shared';
+import { QueryState, MotivoDialog } from './ui';
+import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
+import Evidencias from './Evidencias';
+import ArticuloForm from './ArticuloForm';
+
+const SectionTitle = ({ icon: Icon, title }) => (
+  <div className="mt-5 mb-2 flex items-center gap-1.5">
+    <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+    <h4 className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h4>
+    <Separator className="ml-2 flex-1" />
+  </div>
+);
+
+const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
+  const query = useInvQuery(skuId ? `/inventario/articulos/${skuId}` : null);
+  const permisos = usePermisos();
+  const [editar, setEditar] = useState(false);
+  const [estado, setEstado] = useState(false);
+  const { run, busy } = useInvCommand();
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2 text-base">
+            <Package className="h-4 w-4 text-primary" />
+            Detalle de artículo
+          </SheetTitle>
+          <SheetDescription className="text-xs">
+            Ficha operativa del artículo: existencias por lote y almacén, estados, movimientos y órdenes donde se usó.
+          </SheetDescription>
+        </SheetHeader>
+
+        {skuId && (
+          <div className="px-4 pb-8">
+            <QueryState query={query}>
+              {(d) => {
+                const sku = d.sku;
+                const conCostos = !!d.costs.method;
+                const lotes = [...new Map(d.positions.map((p) => [p.lot.id, p.lot])).values()];
+                return (
+                  <>
+                    {/* Identificación */}
+                    <div className="mt-2 flex gap-3 rounded-xl border bg-card p-3.5">
+                      <SkuPhoto photo={sku.photo_key} name={sku.name} size="lg" />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono text-[11px] text-muted-foreground">{sku.code}</div>
+                        <h3 className="mt-0.5 text-[14px] font-semibold leading-snug text-foreground">{sku.name}</h3>
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          <span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                            {sku.category_label || 'Sin categoría'}
+                          </span>
+                          {!sku.active && <Pill meta={{ label: 'Inactivo', tone: 'slate' }} />}
+                          {sku.in_recipe && <Pill meta={{ label: 'En receta vigente', tone: 'blue' }} />}
+                        </div>
+                        {permisos.configurar && (
+                          <div className="mt-2 flex gap-2">
+                            <Button variant="outline" size="sm" className="h-7 gap-1 text-[11px]" onClick={() => setEditar(true)} data-testid="inv-art-editar">
+                              <Pencil className="h-3 w-3" /> Editar
+                            </Button>
+                            <Button variant="outline" size="sm" className="h-7 gap-1 text-[11px]" onClick={() => setEstado(true)}>
+                              <Power className="h-3 w-3" /> {sku.active ? 'Desactivar' : 'Reactivar'}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Ficha técnica */}
+                    <SectionTitle icon={Layers} title="Ficha técnica" />
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-3">
+                        <Field label="Código" value={sku.code} />
+                        <Field label="Unidad de existencia" value={sku.unit} />
+                        <Field label="Presentación" value={sku.presentation} />
+                        <Field label="Compra" value={sku.purchase_unit ? `${sku.purchase_unit} = ${fmtQty(sku.purchase_factor)} ${sku.unit}` : '—'} />
+                        <Field label="Almacenamiento" value={sku.storage} />
+                        <Field label="Rendimiento" value={sku.yield_per_unit ? `${fmtQty(sku.yield_per_unit)} ${sku.yield_label} por ${sku.unit}` : '—'} />
+                        {sku.costs_visible && <Field label="Costo de referencia" value={sku.reference_cost ? fmtMoney(sku.reference_cost) : '—'} />}
+                        <Field label="Proveedor habitual" value={sku.default_supplier} />
+                        <Field label="Lotes con existencia" value={d.totals.lots} />
+                      </dl>
+                      {/* Hojas de seguridad, instructivos y otros documentos del artículo */}
+                      <div className="mt-3"><Evidencias entidad="articulo" id={sku.id} puedeSubir={permisos.configurar} /></div>
+                    </div>
+
+                    {/* Totales */}
+                    <SectionTitle icon={Coins} title="Existencia y valor" />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-xl border bg-card p-3.5">
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Cantidad total</p>
+                        <p className="mt-1 text-xl font-bold tabular-nums text-foreground">{fmtQty(d.totals.on_hand)} <span className="text-sm font-normal text-muted-foreground">{sku.unit}</span></p>
+                        <p className="text-[11px] text-muted-foreground">Todas las posiciones (mismo artículo)</p>
+                      </div>
+                      <div className="rounded-xl border bg-card p-3.5">
+                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Valor total</p>
+                        <p className="mt-1 text-xl font-bold tabular-nums text-foreground">{conCostos ? fmtMoney(d.totals.value) : '—'}</p>
+                        <p className="text-[11px] text-muted-foreground">{conCostos ? `Método ${d.costs.method.replace(/_/g, ' ')}` : d.costs.visible ? 'Método de costeo sin configurar' : 'Requiere «Pagos y costos»'}</p>
+                      </div>
+                    </div>
+
+                    {/* Por estado */}
+                    <SectionTitle icon={Boxes} title="Existencias por estado" />
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {STOCK_STATE_ORDER.map((s) => {
+                          const meta = STOCK_STATES[s];
+                          const row = d.by_state.find((x) => x.state === s);
+                          const qty = row?.qty ?? '0';
+                          return (
+                            <div key={s} className={cn('rounded-lg border p-2', Number(qty) > 0 ? 'bg-muted/30' : 'bg-transparent opacity-60')}>
+                              <div className="flex items-center gap-1.5">
+                                <span className={cn('h-2 w-2 rounded-full', toneDot(meta.tone))} />
+                                <span className="text-[10px] text-muted-foreground">{meta.label}</span>
+                              </div>
+                              <p className="mt-0.5 font-mono text-[13px] font-semibold tabular-nums text-foreground">
+                                {fmtQty(qty)} <span className="text-[10px] font-normal text-muted-foreground">{sku.unit}</span>
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Reorden */}
+                    {d.reorder.length > 0 && (
+                      <>
+                        <SectionTitle icon={RefreshCw} title="Punto de reorden" />
+                        <div className="space-y-2">
+                          {d.reorder.map((p) => (
+                            <div key={p.warehouse_id} className="flex items-center justify-between rounded-lg border bg-card p-3 text-[11px]">
+                              <div>
+                                <div className="font-medium text-foreground">{p.warehouse_name}</div>
+                                <div className="text-muted-foreground">Mín. {fmtQty(p.min)} · Máx. {fmtQty(p.max)} · libre {fmtQty(p.l)} · en pedido {fmtQty(p.on_order)}</div>
+                              </div>
+                              <Pill meta={REORDER_STATUS[p.status]} />
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {/* Posiciones */}
+                    <SectionTitle icon={Package} title="Existencias por almacén / ubicación / lote" />
+                    <div className="space-y-2">
+                      {d.positions.length === 0 && <p className="rounded-lg border bg-muted/30 p-3 text-[11px] text-muted-foreground">Sin existencias registradas.</p>}
+                      {d.positions.map((e) => (
+                        <button key={`${e.lot.id}|${e.warehouse.id}`} onClick={() => onSelectLot && onSelectLot(e.lot.id)}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/40">
+                          <div className="min-w-0">
+                            <div className="text-[12px] font-medium text-foreground">{e.warehouse.name}</div>
+                            <div className="font-mono text-[10px] text-muted-foreground">{e.location?.code ?? '—'} · {e.lot.code} · {fmtVence(e.lot.expires_at)}</div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <StateBadge state={e.state} />
+                            <div className="text-right">
+                              <div className="font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, sku.unit)}</div>
+                              {conCostos && <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    <SectionTitle icon={Layers} title="Lotes asociados" />
+                    <div className="flex flex-wrap gap-2">
+                      {lotes.length === 0 && <p className="text-[11px] text-muted-foreground">Sin lotes con existencia.</p>}
+                      {lotes.map((l) => (
+                        <button key={l.id} onClick={() => onSelectLot && onSelectLot(l.id)}
+                          className="rounded-full border border-primary/30 bg-primary/5 px-2.5 py-1 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/10">
+                          {l.code}
+                        </button>
+                      ))}
+                    </div>
+
+                    <SectionTitle icon={TrendingDown} title="Movimientos recientes" />
+                    <div className="overflow-hidden rounded-xl border">
+                      {d.movements.length === 0 ? (
+                        <p className="p-3 text-[11px] text-muted-foreground">Sin movimientos registrados.</p>
+                      ) : (
+                        <ul className="divide-y">
+                          {d.movements.map((m) => (
+                            <li key={m.id} className="flex items-center gap-3 p-3">
+                              <span className="font-mono text-[10px] text-muted-foreground">{fmtDateTime(m.at)}</span>
+                              <MovementBadge type={m.kind} />
+                              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{m.lot_code} · {m.warehouse_code}</span>
+                              <span className={cn('font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <SectionTitle icon={Users} title="Órdenes donde se usó" />
+                    <div className="overflow-hidden rounded-xl border">
+                      {d.orders.length === 0 ? (
+                        <p className="p-3 text-[11px] text-muted-foreground">Este artículo no tiene surtido ni consumo ligado a órdenes.</p>
+                      ) : (
+                        <ul className="divide-y">
+                          {d.orders.map((u) => (
+                            <li key={u.order_id} className="flex items-center justify-between gap-2 p-3">
+                              <div className="min-w-0">
+                                <div className="font-mono text-[11px] text-foreground">{u.folio}{u.units ? ` · ${u.units}` : ''}</div>
+                                <div className="truncate text-[11px] text-muted-foreground">{d.patients_visible ? `${u.patient} — ` : ''}{u.dentist}{u.customer ? ` · ${u.customer}` : ''}</div>
+                                <div className="text-[10px] text-muted-foreground">{fmtDateTime(u.last_at)}</div>
+                              </div>
+                              <div className="text-right font-mono text-[11px] tabular-nums text-foreground">{fmtQty(u.net_quantity, sku.unit)}</div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {d.purchases && d.purchases.length > 0 && (
+                      <>
+                        <SectionTitle icon={ShoppingCart} title="Compras abiertas" />
+                        <div className="space-y-2">
+                          {d.purchases.map((p) => (
+                            <div key={p.id} className="flex items-center justify-between rounded-lg border bg-card p-3 text-[11px]">
+                              <span className="font-mono text-foreground">{p.folio} · {p.supplier}</span>
+                              <span className="flex items-center gap-2">{fmtQty(p.received)} / {fmtQty(p.quantity)} <Pill meta={PO_STATUS[p.status]} /></span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {d.orders.length === 0 && d.positions.length > 0 && (
+                      <div className="mt-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-700">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                        Sin uso en órdenes todavía: el artículo tiene existencia pero ningún surtido o consumo registrado.
+                      </div>
+                    )}
+
+                    <button onClick={() => onOpenChange(false)} className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg border bg-card py-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-muted/40">
+                      <ArrowLeft className="h-3.5 w-3.5" /> Volver
+                    </button>
+
+                    <ArticuloForm open={editar} onOpenChange={setEditar} articulo={sku} />
+                    <MotivoDialog open={estado} onOpenChange={setEstado} busy={busy} destructive={sku.active}
+                      title={sku.active ? `Desactivar ${sku.code}` : `Reactivar ${sku.code}`}
+                      description={sku.active ? 'Un artículo con existencia, reservas, receta vigente u OC abierta no se desactiva (lo valida el servidor).' : 'El artículo volverá a estar disponible para recepciones y compras.'}
+                      confirmLabel={sku.active ? 'Desactivar' : 'Reactivar'}
+                      onConfirm={async (motivo) => {
+                        const r = await run(`/inventario/articulos/${sku.id}/estado`, { expected_revision: sku.profile_revision, active: !sku.active, reason: motivo },
+                          { success: (x) => `Artículo ${x.sku_code} ${x.active ? 'reactivado' : 'desactivado'}` });
+                        if (r) setEstado(false);
+                        return !!r;
+                      }} />
+                  </>
+                );
+              }}
+            </QueryState>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+};
+
+export default ArticuloDetalle;

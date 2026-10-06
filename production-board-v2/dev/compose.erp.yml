@@ -1,0 +1,46 @@
+# Entorno local completo del tablero (perfil APP_PROFILE=erp). Proyecto y volumen propios: no reutiliza ningún
+# volumen innovatech-* anterior. Solo publica puertos en loopback. Los datos persisten en el volumen nombrado
+# `<proyecto>_erp-postgres` aunque se detengan o recreen los contenedores (no usar `down -v`).
+# Arranque recomendado: `npm run erp:up` (genera el realm con los puertos de .env y espera a que estén sanos).
+name: labden-erp-local
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: innovatech_erp_local
+      POSTGRES_USER: innovatech_owner
+      POSTGRES_PASSWORD: innovatech_local_owner
+    ports:
+      - "127.0.0.1:${ERP_DB_PORT:-55441}:5432"
+    volumes:
+      - erp-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U innovatech_owner -d innovatech_erp_local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    command:
+      - start-dev
+      - --import-realm
+      - --hostname=http://127.0.0.1:${ERP_OIDC_PORT:-58091}
+    environment:
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${ERP_OIDC_PORT:-58091}:8080"
+    volumes:
+      - ./erp/generado/innovatech-erp-realm.json:/opt/keycloak/data/import/innovatech-local-realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3; head -1 <&3 | grep -q \"200\"'"
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+
+volumes:
+  erp-postgres:

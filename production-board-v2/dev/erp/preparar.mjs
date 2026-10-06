@@ -1,0 +1,62 @@
+// Genera el realm de Keycloak del perfil erp con los puertos vigentes (variables ERP_* de .env o sus valores por
+// defecto). Solo escribe dev/erp/generado/innovatech-erp-realm.json; no toca contenedores ni bases.
+// Uso: node --env-file-if-exists=.env dev/erp/preparar.mjs   (lo invoca `npm run erp:up`).
+import {mkdir, writeFile} from 'node:fs/promises';
+import {IDENTIDADES, PASSWORD_SINTETICA} from '../../apps/api/src/semillas/identidades.js';
+
+const port = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  if (!/^[0-9]{4,5}$/.test(raw)) throw new Error(`${name} inválido`);
+  return Number(raw);
+};
+const web = port('ERP_WEB_PORT', 3020);
+// Puertos web admitidos como callback: el configurado y una franja local 3020-3029 para copias de trabajo aisladas.
+const webPorts = [...new Set([web, ...Array.from({length: 10}, (_, i) => 3020 + i)])];
+const origins = webPorts.map(p => `http://127.0.0.1:${p}`);
+
+const realm = {
+  realm: 'innovatech-local',
+  displayName: 'Innovatech · ensayo sintético local (erp)',
+  enabled: true,
+  sslRequired: 'external',
+  registrationAllowed: false,
+  resetPasswordAllowed: false,
+  loginWithEmailAllowed: false,
+  duplicateEmailsAllowed: false,
+  rememberMe: false,
+  clients: [{
+    clientId: 'innovatech-web',
+    name: 'Innovatech BFF · ensayo local erp',
+    enabled: true,
+    protocol: 'openid-connect',
+    publicClient: false,
+    clientAuthenticatorType: 'client-secret',
+    secret: 'synthetic-local-client-secret',
+    standardFlowEnabled: true,
+    implicitFlowEnabled: false,
+    directAccessGrantsEnabled: false,
+    serviceAccountsEnabled: false,
+    redirectUris: origins.map(o => `${o}/auth/callback`),
+    webOrigins: origins,
+    attributes: {'pkce.code.challenge.method': 'S256', 'post.logout.redirect.uris': origins.map(o => `${o}/*`).join('##')},
+    defaultClientScopes: ['web-origins', 'acr', 'profile', 'email'],
+    optionalClientScopes: [],
+  }],
+  users: IDENTIDADES.map(u => ({
+    id: u.subject,
+    username: u.username,
+    firstName: u.nombre,
+    lastName: u.apellido,
+    email: `${u.username}@example.invalid`,
+    emailVerified: true,
+    enabled: true,
+    requiredActions: [],
+    credentials: [{type: 'password', value: PASSWORD_SINTETICA, temporary: false}],
+  })),
+};
+
+const dir = new URL('./generado/', import.meta.url);
+await mkdir(dir, {recursive: true});
+await writeFile(new URL('innovatech-erp-realm.json', dir), `${JSON.stringify(realm, null, 2)}\n`);
+console.log(`Realm erp generado para ${origins[0]} (callbacks locales ${webPorts[0]}…${Math.max(...webPorts)}); usuarios sintéticos: ${IDENTIDADES.length}.`);

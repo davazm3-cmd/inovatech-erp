@@ -1,0 +1,123 @@
+import {randomUUID} from 'node:crypto';
+import {fail, currentSettings, requireSettings, labToday} from '../comun.js';
+
+// Estado general de la orden para el tablero, DERIVADO (SPEC-02:412-457): revisión → aprobación → UP en flujo →
+// todas listas (liberadas por Calidad y en Entrega) → entrega registrada. `u` es el agregado lateral de sus UP.
+export const ESTADO_GENERAL_SQL = `CASE
+ WHEN oa.cancelled_at IS NOT NULL THEN 'cancelada'
+ WHEN oa.review_status<>'revisada_conforme' THEN 'en-revision'
+ WHEN oa.delivered_at IS NOT NULL THEN 'entregada'
+ WHEN coalesce(u.total,0)=0 THEN 'aprobada'
+ WHEN oa.incorporation_status='incorporada' AND u.listas+u.entregadas=u.total THEN 'terminada'
+ ELSE 'en-proceso' END`;
+export const UNIDADES_LATERAL = `LEFT JOIN LATERAL (SELECT count(*)::int AS total,
+  count(*) FILTER (WHERE pu.status='entregada')::int AS entregadas, count(*) FILTER (WHERE pu.status='lista')::int AS listas,
+  count(*) FILTER (WHERE pu.status='en_flujo')::int AS en_flujo, count(*) FILTER (WHERE pu.status='cancelada')::int AS canceladas,
+  (array_agg(DISTINCT st.code) FILTER (WHERE pu.status IN ('en_flujo','lista'))) AS estaciones
+ FROM production_units pu JOIN stations st ON (st.laboratory_id,st.id)=(pu.laboratory_id,pu.station_id)
+ WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id) u ON true`;
+
+// Saldo y estado de cobro por orden (sin cargo = la orden aún no se aprueba). Fecha de corte = hoy del laboratorio.
+export const COBRO_LATERAL = `LEFT JOIN LATERAL (SELECT ch.id AS charge_id,ch.folio AS charge_folio,ch.amount,ch.due_date,
+  ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+   -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS balance
+ FROM charges ch WHERE ch.laboratory_id=o.laboratory_id AND ch.order_id=o.id AND ch.kind='orden') cx ON true`;
+export function estadoCobro(row, today) {
+  if (!row.charge_id) return 'sin-cargo';
+  if (Number(row.balance) <= 0) return 'pagado';
+  return String(row.due_date) < today ? 'vencido' : 'pendiente';
+}
+
+// Lista de precios aplicable: la del cliente, si no la de su segmento, si no la lista por defecto activa. Un precio retirado
+// de la lista (037) no cotiza: cuenta como faltante.
+export async function cotizar(c, config, orderId) {
+  const ctx = (await c.query(`SELECT o.customer_id,cp.price_list_id AS customer_list,cs.price_list_id AS segment_list,
+    coalesce(cs.discount_pct,0)::text AS discount_pct,cs.name AS segment_name,cs.active AS segment_active,
+    (SELECT pl.id FROM price_lists pl WHERE pl.laboratory_id=o.laboratory_id AND pl.is_default AND pl.active) AS default_list
+    FROM orders o LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(o.laboratory_id,o.customer_id)
+    LEFT JOIN customer_segments cs ON (cs.laboratory_id,cs.id)=(cp.laboratory_id,cp.segment_id)
+    WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, orderId])).rows[0];
+  if (!ctx) fail(404, 'NO_ENCONTRADO');
+  const reglas = (await currentSettings(c, config, 'comercial.precios'))?.payload ?? null;
+  const usarSegmento = reglas?.precio_por_segmento !== false && ctx.segment_active !== false;
+  const listId = ctx.customer_list ?? (usarSegmento ? ctx.segment_list : null) ?? ctx.default_list;
+  const discount = usarSegmento ? ctx.discount_pct : '0';
+  // Toda la aritmética en numeric de PostgreSQL; el redondeo de la regla se aplica al total.
+  const lines = (await c.query(`SELECT w.id AS work_id,v.catalog_item_id,cv.display_name,v.quantity::text AS quantity,v.unit,
+    pli.price::text AS unit_price,
+    CASE WHEN pli.price IS NULL THEN NULL ELSE round(pli.price*v.quantity*(1-$4::numeric/100),2)::text END AS line_amount
+    FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
+    JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+    LEFT JOIN price_list_items pli ON (pli.laboratory_id,pli.price_list_id,pli.catalog_item_id)=(w.laboratory_id,$3,v.catalog_item_id) AND pli.retired_at IS NULL
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, orderId, listId, discount])).rows;
+  const missing = lines.filter(l => l.unit_price === null).map(l => ({work_id: l.work_id, display_name: l.display_name}));
+  let total = null;
+  if (!missing.length && listId) {
+    const redondeo = reglas?.redondeo ?? 'ninguno';
+    const sum = (await c.query(`SELECT CASE $2 WHEN 'peso' THEN round(s) WHEN 'decena' THEN round(s/10)*10 ELSE round(s,2) END::numeric(14,2)::text AS total
+      FROM (SELECT coalesce(sum(x::numeric),0) AS s FROM unnest($1::text[]) x) t`, [lines.map(l => l.line_amount), redondeo])).rows[0];
+    total = sum.total;
+  }
+  return {customer_id: ctx.customer_id, price_list_id: listId, discount_pct: discount, segment_name: ctx.segment_name,
+    lines, missing_prices: listId ? missing : lines.map(l => ({work_id: l.work_id, display_name: l.display_name})), total,
+    reglas_configuradas: !!reglas};
+}
+
+// Fecha compromiso sugerida a partir de `produccion.plazos` (días por línea × factor de prioridad). Solo sugerencia.
+export async function sugerirCompromiso(c, config, orderId, priority) {
+  const plazos = (await currentSettings(c, config, 'produccion.plazos'))?.payload;
+  if (!plazos) return null;
+  const lines = (await c.query(`SELECT DISTINCT pl.code FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
+    JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id) WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL`,
+  [config.labId, orderId])).rows.map(r => r.code);
+  const dias = Math.max(...(lines.length ? lines : ['otros']).map(l => plazos.dias_por_linea[l] ?? plazos.dias_por_linea.otros ?? 0));
+  if (!dias) return null;
+  const factor = plazos.factor_prioridad[priority] ?? 1;
+  const today = await labToday(c, config);
+  return (await c.query('SELECT ($1::date + ceil($2::numeric*$3::numeric)::int)::text AS d', [today, dias, factor])).rows[0].d;
+}
+
+// Cuenta del cliente: ficha de concurrencia; se crea la primera vez que se necesita.
+export async function bloquearCuenta(c, config, customerId) {
+  await c.query('INSERT INTO customer_account_state(laboratory_id,customer_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [config.labId, customerId]);
+  return (await c.query('SELECT revision::text AS revision FROM customer_account_state WHERE laboratory_id=$1 AND customer_id=$2 FOR UPDATE', [config.labId, customerId])).rows[0];
+}
+export async function avanzarCuenta(c, config, customerId) {
+  await c.query('UPDATE customer_account_state SET revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customerId]);
+}
+
+// Cargo de la orden al aprobar (decisión 2026-10-02) y aplicación automática de anticipos por antigüedad.
+export async function crearCargoDeOrden(c, config, {orderId, customerId, folio, amount, actor, operation}) {
+  const credito = (await requireSettings(c, config, 'finanzas.credito')).payload;
+  const perfil = (await c.query('SELECT credit_days FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customerId])).rows[0];
+  const dias = perfil?.credit_days ?? credito.dias_credito_default;
+  const today = await labToday(c, config);
+  await bloquearCuenta(c, config, customerId);
+  const chargeId = randomUUID();
+  const charge = (await c.query(`INSERT INTO charges(laboratory_id,id,customer_id,order_id,kind,concept,amount,issued_on,due_date,created_by,operation_id)
+    VALUES($1,$2,$3,$4,'orden',$5,$6,$7::date,$7::date+$8::int,$9,$10) RETURNING folio,due_date::text AS due_date`,
+    [config.labId, chargeId, customerId, orderId, `Orden ${folio}`, amount, today, dias, actor, operation])).rows[0];
+  let restante = amount;
+  const anticipos = (await c.query(`SELECT p.id,(p.amount-coalesce(sum(a.amount),0))::text AS disponible FROM payments p
+    LEFT JOIN payment_applications a ON (a.laboratory_id,a.payment_id)=(p.laboratory_id,p.id)
+    WHERE p.laboratory_id=$1 AND p.customer_id=$2 AND p.reversed_at IS NULL GROUP BY p.id,p.amount,p.received_on,p.payment_number
+    HAVING p.amount-coalesce(sum(a.amount),0)>0 ORDER BY p.received_on,p.payment_number`, [config.labId, customerId])).rows;
+  const aplicados = [];
+  for (const anticipo of anticipos) {
+    if (Number(restante) <= 0) break;
+    const monto = (await c.query('SELECT least($1::numeric,$2::numeric)::text AS m', [restante, anticipo.disponible])).rows[0].m;
+    await c.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [config.labId, randomUUID(), anticipo.id, chargeId, monto, actor, operation]);
+    restante = (await c.query('SELECT ($1::numeric-$2::numeric)::text AS r', [restante, monto])).rows[0].r;
+    aplicados.push({payment_id: anticipo.id, amount: monto});
+  }
+  await avanzarCuenta(c, config, customerId);
+  return {charge_id: chargeId, folio: charge.folio, due_date: charge.due_date, anticipos_aplicados: aplicados, credit_days: String(dias)};
+}
+
+export async function eventoOrden(c, config, {orderId, actor = null, type, title, detail = null, stationId = null, unitId = null, data = {}, kind = 'ocurrido'}) {
+  await c.query(`INSERT INTO order_events(laboratory_id,id,order_id,actor_id,kind,type,title,detail,station_id,unit_id,data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [config.labId, randomUUID(), orderId, actor, kind, type, title, detail, stationId, unitId, data]);
+}

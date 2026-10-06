@@ -1,0 +1,6889 @@
+{
+  "meta": {
+    "generado": "2026-10-03",
+    "descripcion": "Laboratorio profesional ficticio para el sistema de un solo laboratorio de lab-inovatech-mancilla (piloto; después base de LABDEN 2.0). Catálogo diseñado tomando lo mejor de 7 laboratorios reales; 70 casos reales anonimizados, traducidos a este catálogo. Precios inventados.",
+    "moneda": "MXN",
+    "notacion_dental": "FDI (11-48)",
+    "totales": {
+      "casos": 70,
+      "por_tipo": {
+        "fija": 51,
+        "removible": 13,
+        "oclusal": 2,
+        "ortodoncia": 4
+      },
+      "doctores": 32,
+      "conceptos_catalogo": 175
+    },
+    "anonimizacion": "Nombres, correos, folios, enlaces, instrucciones y precios inventados; fechas desplazadas -364 días (-52 semanas) para no coincidir con las órdenes reales. Contenido clínico, estados, pagos proporcionales y estructura sin cambios."
+  },
+  "casos": [
+    {
+      "id": "CASO-001",
+      "doctor": "DOC-01",
+      "folio": "V-0001",
+      "paciente": "Jorge Santiago Cortés",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 17,
+            "tratamientos": [
+              {
+                "codigo": "incrustacion",
+                "nombre": "Incrustación (inlay u onlay)"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-24",
+        "compromiso": "2025-07-25",
+        "terminada": null,
+        "entregada": "2025-07-31"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/1",
+      "pagos": [
+        {
+          "fecha": "2025-07-30",
+          "monto": 1550,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1550,
+        "total": 1550,
+        "pagado": 1550,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Incrustación (inlay u onlay)",
+            "codigo": "incrustacion",
+            "cantidad": 1,
+            "precio_unitario": 250,
+            "importe": 250
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-002",
+      "doctor": "DOC-01",
+      "folio": "V-0002",
+      "paciente": "Norma Carrillo Montes",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "provisional_impreso",
+                "nombre": "Provisional en resina impresa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Puntos de contacto suaves, el paciente tiene periodonto delgado.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-24",
+        "compromiso": "2025-08-01",
+        "terminada": null,
+        "entregada": "2025-08-02"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/2",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 350,
+        "total": 350,
+        "pagado": 0,
+        "saldo": 350,
+        "desglose": [
+          {
+            "concepto": "Provisional en resina impresa (incluye material)",
+            "codigo": "provisional_impreso",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350
+          },
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 1,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-003",
+      "doctor": "DOC-02",
+      "folio": "V-0003",
+      "paciente": "Lucía Domínguez Sánchez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "puentes": [
+          {
+            "dientes": [
+              11,
+              12,
+              13,
+              14,
+              15,
+              21,
+              22,
+              23
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": "A1",
+        "color_trabajo": "A1"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-24",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-08-04"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-04",
+          "monto": 3600,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 3600,
+        "total": 3600,
+        "pagado": 3600,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 8,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Puente 11-12-13-14-15-21-22-23",
+            "codigo": "puente",
+            "cantidad": 8,
+            "precio_unitario": 450,
+            "importe": 3600,
+            "dientes": [
+              11,
+              12,
+              13,
+              14,
+              15,
+              21,
+              22,
+              23
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-004",
+      "doctor": "DOC-01",
+      "folio": "V-0004",
+      "paciente": "Patricia López Romero",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-25",
+        "compromiso": "2025-07-25",
+        "terminada": null,
+        "entregada": "2025-08-13"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/4",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 0,
+        "saldo": 1100,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-005",
+      "doctor": "DOC-01",
+      "folio": "V-0005",
+      "paciente": "Fabiola Solís Campos",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 37,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "2M1",
+        "color_trabajo": "2M1"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-25",
+        "compromiso": "2025-07-31",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/5",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1700,
+        "total": 1700,
+        "pagado": 0,
+        "saldo": 1700,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-006",
+      "doctor": "DOC-03",
+      "folio": "V-0006",
+      "paciente": "Fernando Sánchez Salazar",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 11,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 12,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 13,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 14,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 15,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 16,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 17,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 21,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 22,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 23,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 24,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 25,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 26,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 27,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_rodillos",
+          "nombre": "Prueba de rodillos de cera",
+          "estado": "completada"
+        }
+      ],
+      "instrucciones": "Base termocurable pulida a espejo.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-25",
+        "compromiso": "2025-08-04",
+        "terminada": null,
+        "entregada": "2025-08-19"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [
+        {
+          "fecha": "2025-08-14",
+          "monto": 2340,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2340,
+        "total": 2340,
+        "pagado": 2340,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico termocurable (por arcada)",
+            "codigo": "total_termo",
+            "cantidad": 1,
+            "precio_unitario": 2340,
+            "importe": 2340
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 14,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-007",
+      "doctor": "DOC-01",
+      "folio": "V-0007",
+      "paciente": "Tomás Santiago Rojas",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 37,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 45,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Margen en chamfer; cuidar el perfil de emergencia.",
+      "urgente": true,
+      "recargo_urgencia_pct": 30,
+      "fechas": {
+        "entrada": "2025-07-28",
+        "compromiso": "2025-07-30",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/7",
+      "pagos": [],
+      "notas_de_traduccion": [
+        "Urgente sin recargo en el original; aquí el laboratorio fijó 30 % en esta orden."
+      ],
+      "esperado": {
+        "subtotal": 900,
+        "recargo_urgencia_pct": 30,
+        "recargo_urgencia": 270,
+        "total": 1170,
+        "pagado": 0,
+        "saldo": 1170,
+        "desglose": [
+          {
+            "concepto": "Provisional PMMA fresado (incluye material)",
+            "codigo": "provisional_pmma",
+            "cantidad": 2,
+            "precio_unitario": 450,
+            "importe": 900
+          },
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 2,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-008",
+      "doctor": "DOC-04",
+      "folio": "V-0008",
+      "paciente": "Silvia Cervantes Romero",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 47,
+            "ausente": true
+          }
+        ],
+        "puentes": [
+          {
+            "dientes": [
+              46,
+              47,
+              48
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A1",
+        "color_trabajo": "A1"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-28",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-07-30"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-26",
+          "monto": 3660,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 3660,
+        "total": 3660,
+        "pagado": 3660,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 3,
+            "precio_unitario": 810,
+            "importe": 2430
+          },
+          {
+            "concepto": "Puente 46-47-48",
+            "codigo": "puente",
+            "cantidad": 3,
+            "precio_unitario": 410,
+            "importe": 1230,
+            "dientes": [
+              46,
+              47,
+              48
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-009",
+      "doctor": "DOC-05",
+      "folio": "V-0009",
+      "paciente": "Ricardo Vargas Gómez",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_alto_impacto",
+          "nombre": "Total en acrílico de alto impacto (por arcada)"
+        },
+        "color_diente": {
+          "codigo": "a2",
+          "nombre": "Vita A2"
+        },
+        "color_encia": {
+          "codigo": "rosa_claro",
+          "nombre": "Rosa claro"
+        }
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-30",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "archivos_adjuntos_en_original": 5,
+      "pagos": [
+        {
+          "fecha": "2025-08-13",
+          "monto": 3200,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 3200,
+        "total": 3200,
+        "pagado": 3200,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico de alto impacto (por arcada)",
+            "codigo": "total_alto_impacto",
+            "cantidad": 1,
+            "precio_unitario": 3200,
+            "importe": 3200
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-010",
+      "doctor": "DOC-06",
+      "folio": "V-0010",
+      "paciente": "Yolanda Cervantes Gutiérrez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 14,
+            "ausente": true
+          },
+          {
+            "diente": 15,
+            "ausente": true
+          },
+          {
+            "diente": 16,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura",
+          "nombre": "Prueba de estructura (metal o cofia)",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-07-31",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-03"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [
+        {
+          "fecha": "2025-08-11",
+          "monto": 2200,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2200,
+        "total": 2200,
+        "pagado": 2200,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 2,
+            "precio_unitario": 400,
+            "importe": 800
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 2,
+            "precio_unitario": 700,
+            "importe": 1400
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-011",
+      "doctor": "DOC-07",
+      "folio": "V-0011",
+      "paciente": "Lucía Delgado Ortega",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-01",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [
+        {
+          "fecha": "2025-07-27",
+          "monto": 1100,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 1100,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-012",
+      "doctor": "DOC-05",
+      "folio": "V-0012",
+      "paciente": "Juan Carlos Cruz Vázquez",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "flexible",
+          "nombre": "Flexible"
+        },
+        "material_base": {
+          "codigo": "fxc_bi_hasta_3",
+          "nombre": "Flexible combinado con estructura Cr-Co, bilateral (hasta 3 piezas)"
+        },
+        "color_diente": {
+          "codigo": "c3",
+          "nombre": "Vita C3"
+        },
+        "color_encia": {
+          "codigo": "rosa_claro",
+          "nombre": "Rosa claro"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 14,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 24,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Rebase con el registro que se envía.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-01",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-26"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 2,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 3900,
+        "total": 3900,
+        "pagado": 0,
+        "saldo": 3900,
+        "desglose": [
+          {
+            "concepto": "Flexible combinado con estructura Cr-Co, bilateral (hasta 3 piezas)",
+            "codigo": "fxc_bi_hasta_3",
+            "cantidad": 1,
+            "precio_unitario": 3900,
+            "importe": 3900
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 2,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-013",
+      "doctor": "DOC-01",
+      "folio": "V-0013",
+      "paciente": "Rubén Sánchez Hernández",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 26,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-02",
+        "compromiso": "2025-08-09",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/13",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1700,
+        "total": 1700,
+        "pagado": 0,
+        "saldo": 1700,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-014",
+      "doctor": "DOC-01",
+      "folio": "V-0014",
+      "paciente": "Arturo Ruiz Reyes",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 26,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Probar estructura antes de terminar.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-02",
+        "compromiso": "2025-08-09",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/14",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 0,
+        "saldo": 1100,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-015",
+      "doctor": "DOC-08",
+      "folio": "V-0015",
+      "paciente": "Daniela Flores Acosta",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 25,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 26,
+            "ausente": true
+          },
+          {
+            "diente": 27,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2",
+        "servicios_extra": [
+          {
+            "codigo": "modelo_yeso",
+            "nombre": "Vaciado de modelo en yeso tipo IV (por arcada)",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-06",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-08-20"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 3,
+      "pagos": [
+        {
+          "fecha": "2025-08-04",
+          "monto": 1500,
+          "metodo": "efectivo"
+        },
+        {
+          "fecha": "2025-08-19",
+          "monto": 1200,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2700,
+        "total": 2700,
+        "pagado": 2700,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 2,
+            "precio_unitario": 400,
+            "importe": 800
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 2,
+            "precio_unitario": 900,
+            "importe": 1800
+          },
+          {
+            "concepto": "Vaciado de modelo en yeso tipo IV (por arcada)",
+            "codigo": "modelo_yeso",
+            "cantidad": 1,
+            "precio_unitario": 100,
+            "importe": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-016",
+      "doctor": "DOC-09",
+      "folio": "V-0016",
+      "paciente": "Leticia Lara Ortiz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 26,
+            "tratamientos": [
+              {
+                "codigo": "overlay",
+                "nombre": "Overlay / table top"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-06",
+        "compromiso": "2025-08-13",
+        "terminada": null,
+        "entregada": "2025-08-13"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-25",
+          "monto": 1650,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1650,
+        "total": 1650,
+        "pagado": 1650,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Overlay / table top",
+            "codigo": "overlay",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-017",
+      "doctor": "DOC-09",
+      "folio": "V-0017",
+      "paciente": "José Luis Lara Santiago",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 41,
+            "tratamientos": [
+              {
+                "codigo": "corona_implante_atornillada",
+                "nombre": "Corona sobre implante atornillada"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 46,
+            "tratamientos": [
+              {
+                "codigo": "corona_implante_atornillada",
+                "nombre": "Corona sobre implante atornillada"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 47,
+            "tratamientos": [
+              {
+                "codigo": "corona_implante_atornillada",
+                "nombre": "Corona sobre implante atornillada"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "prototipo",
+          "nombre": "Prototipo de prueba en resina"
+        }
+      ],
+      "instrucciones": "Color de referencia en la foto adjunta; translucidez en incisal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-06",
+        "compromiso": "2025-08-13",
+        "terminada": null,
+        "entregada": "2025-08-19"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 9,
+      "pagos": [
+        {
+          "fecha": "2025-07-20",
+          "monto": 6300,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 6300,
+        "total": 6300,
+        "pagado": 6300,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona sobre implante atornillada",
+            "codigo": "corona_implante_atornillada",
+            "cantidad": 3,
+            "precio_unitario": 1200,
+            "importe": 3600
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 3,
+            "precio_unitario": 900,
+            "importe": 2700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-018",
+      "doctor": "DOC-04",
+      "folio": "V-0018",
+      "paciente": "Leticia Ramos García",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 32,
+            "ausente": true
+          },
+          {
+            "diente": 33,
+            "ausente": true
+          },
+          {
+            "diente": 41,
+            "ausente": true
+          },
+          {
+            "diente": 42,
+            "ausente": true
+          }
+        ],
+        "puentes": [
+          {
+            "dientes": [
+              31,
+              32,
+              33,
+              41,
+              42,
+              43
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "B1",
+        "color_trabajo": "B1"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Respetar la forma de los dientes vecinos; caracterizar el borde incisal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-07",
+        "compromiso": "2025-08-08",
+        "terminada": null,
+        "entregada": "2025-08-08"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-26",
+          "monto": 7320,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 7320,
+        "total": 7320,
+        "pagado": 7320,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 6,
+            "precio_unitario": 810,
+            "importe": 4860
+          },
+          {
+            "concepto": "Puente 31-32-33-41-42-43",
+            "codigo": "puente",
+            "cantidad": 6,
+            "precio_unitario": 410,
+            "importe": 2460,
+            "dientes": [
+              31,
+              32,
+              33,
+              41,
+              42,
+              43
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-019",
+      "doctor": "DOC-10",
+      "folio": "V-0019",
+      "paciente": "Isabel Vargas Hernández",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "parcial_acrilica",
+          "nombre": "Parcial acrílica"
+        },
+        "material_base": {
+          "codigo": "pa_uni_1_3",
+          "nombre": "Parcial acrílica termocurable unilateral (1 a 3 piezas)"
+        },
+        "color_diente": {
+          "codigo": "a3",
+          "nombre": "Vita A3"
+        },
+        "color_encia": {
+          "codigo": "rosa_medio",
+          "nombre": "Rosa medio"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 16,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 17,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura_metalica",
+          "nombre": "Prueba de estructura metálica",
+          "estado": "enviada"
+        }
+      ],
+      "instrucciones": "Encía caracterizada en la zona anterior.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-08",
+        "compromiso": "2025-08-15",
+        "terminada": null,
+        "entregada": "2025-08-21"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/19",
+      "pagos": [
+        {
+          "fecha": "2025-08-21",
+          "monto": 1500,
+          "metodo": "transferencia"
+        }
+      ],
+      "notas_de_traduccion": [
+        "El original decía \"bilateral\", pero 16 y 17 están del mismo lado: se cotiza como unilateral de 1 a 3 piezas."
+      ],
+      "esperado": {
+        "subtotal": 1500,
+        "total": 1500,
+        "pagado": 1500,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Parcial acrílica termocurable unilateral (1 a 3 piezas)",
+            "codigo": "pa_uni_1_3",
+            "cantidad": 1,
+            "precio_unitario": 1500,
+            "importe": 1500
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 2,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-020",
+      "doctor": "DOC-04",
+      "folio": "V-0020",
+      "paciente": "Guadalupe Rojas Luna",
+      "tipo_trabajo": "oclusal",
+      "trabajo": {
+        "arcada": "maxilar",
+        "material_base": {
+          "codigo": "guarda_michigan",
+          "nombre": "Guarda miorrelajante tipo Michigan en acrílico termocurable"
+        }
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Rebase con el registro que se envía.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-08",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-08-11"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-26",
+          "monto": 1170,
+          "metodo": "transferencia"
+        }
+      ],
+      "notas_de_traduccion": [
+        "El lab original capturó esta guarda miorrelajante como prótesis removible (con el diente 13 \"a reponer\"); en el catálogo profesional es una guarda oclusal."
+      ],
+      "esperado": {
+        "subtotal": 1170,
+        "total": 1170,
+        "pagado": 1170,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Guarda miorrelajante tipo Michigan en acrílico termocurable",
+            "codigo": "guarda_michigan",
+            "cantidad": 1,
+            "precio_unitario": 1170,
+            "importe": 1170
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-021",
+      "doctor": "DOC-02",
+      "folio": "V-0021",
+      "paciente": "Guadalupe Ávila Flores",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 32,
+            "ausente": true
+          }
+        ],
+        "puentes": [
+          {
+            "dientes": [
+              31,
+              32,
+              41,
+              42
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2",
+        "descuentos_por_linea": [
+          {
+            "concepto": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            },
+            "porcentaje": 16.7
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-16",
+        "compromiso": "2025-08-20",
+        "hora_compromiso": "17:15",
+        "terminada": null,
+        "entregada": "2025-09-01"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-03",
+          "monto": 4798.8,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 4798.8,
+        "total": 4798.8,
+        "pagado": 4798.8,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 4,
+            "precio_unitario": 900,
+            "importe": 3600,
+            "neto": 2998.8
+          },
+          {
+            "concepto": "Puente 31-32-41-42",
+            "codigo": "puente",
+            "cantidad": 4,
+            "precio_unitario": 450,
+            "importe": 1800,
+            "dientes": [
+              31,
+              32,
+              41,
+              42
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-022",
+      "doctor": "DOC-11",
+      "folio": "V-0022",
+      "paciente": "Gerardo Valdez Medina",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "mandibular",
+        "subtipo": {
+          "codigo": "parcial_acrilica",
+          "nombre": "Parcial acrílica"
+        },
+        "material_base": {
+          "codigo": "pa_bi_4_7",
+          "nombre": "Parcial acrílica termocurable bilateral (4 a 7 piezas)"
+        },
+        "color_diente": {
+          "codigo": "a3",
+          "nombre": "Vita A3"
+        },
+        "color_encia": {
+          "codigo": "rosa_claro",
+          "nombre": "Rosa claro"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 36,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 37,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 45,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 46,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 47,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ],
+        "descuentos_por_linea": [
+          {
+            "concepto": {
+              "codigo": "pa_bi_4_7",
+              "nombre": "Parcial acrílica termocurable bilateral (4 a 7 piezas)"
+            },
+            "monto": 390
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-18",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-08-28"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-08-27",
+          "monto": 1910,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1910,
+        "total": 1910,
+        "pagado": 1910,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Parcial acrílica termocurable bilateral (4 a 7 piezas)",
+            "codigo": "pa_bi_4_7",
+            "cantidad": 1,
+            "precio_unitario": 2300,
+            "importe": 2300,
+            "neto": 1910
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 5,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-023",
+      "doctor": "DOC-12",
+      "folio": "V-0023",
+      "paciente": "Fabiola Gutiérrez Ortiz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 26,
+            "tratamientos": [
+              {
+                "codigo": "provisional_acrilico_termo",
+                "nombre": "Provisional de acrílico termocurable de larga duración (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null,
+        "servicios_extra": [
+          {
+            "codigo": "modelo_yeso",
+            "nombre": "Vaciado de modelo en yeso tipo IV (por arcada)",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "muestra_color",
+          "nombre": "Muestra de color"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-18",
+        "compromiso": "2025-08-19",
+        "hora_compromiso": "11:00",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "archivos_adjuntos_en_original": 2,
+      "pagos": [
+        {
+          "fecha": "2025-08-20",
+          "monto": 600,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 700,
+        "total": 700,
+        "pagado": 600,
+        "saldo": 100,
+        "desglose": [
+          {
+            "concepto": "Provisional de acrílico termocurable de larga duración (incluye material)",
+            "codigo": "provisional_acrilico_termo",
+            "cantidad": 1,
+            "precio_unitario": 600,
+            "importe": 600
+          },
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 1,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Vaciado de modelo en yeso tipo IV (por arcada)",
+            "codigo": "modelo_yeso",
+            "cantidad": 1,
+            "precio_unitario": 100,
+            "importe": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-024",
+      "doctor": "DOC-09",
+      "folio": "V-0024",
+      "paciente": "Adriana Álvarez Ortega",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "servicios_extra": [
+          {
+            "codigo": "guia_quirurgica_1_2",
+            "nombre": "Guía quirúrgica impresa (1 a 2 implantes)",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": "Guarda rígida de 2 mm con guía canina.",
+      "urgente": true,
+      "recargo_urgencia_pct": 30,
+      "fechas": {
+        "entrada": "2025-08-20",
+        "compromiso": "2025-08-25",
+        "terminada": null,
+        "entregada": "2025-08-25"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "enlace_escaneo": "https://escaneos.laboratorio-vertice.test/24",
+      "archivos_adjuntos_en_original": 2,
+      "pagos": [
+        {
+          "fecha": "2025-08-31",
+          "monto": 2470,
+          "metodo": "efectivo"
+        }
+      ],
+      "notas_de_traduccion": [
+        "El lab original capturó esta guía quirúrgica como \"guarda oclusal\"; en el catálogo profesional es un servicio digital de fija."
+      ],
+      "esperado": {
+        "subtotal": 1900,
+        "recargo_urgencia_pct": 30,
+        "recargo_urgencia": 570,
+        "total": 2470,
+        "pagado": 2470,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Guía quirúrgica impresa (1 a 2 implantes)",
+            "codigo": "guia_quirurgica_1_2",
+            "cantidad": 1,
+            "precio_unitario": 1900,
+            "importe": 1900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-025",
+      "doctor": "DOC-13",
+      "folio": "V-0025",
+      "paciente": "Irma López Rivera",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "provisional",
+          "nombre": "Provisional / transicional"
+        },
+        "material_base": {
+          "codigo": "prov_4_mas",
+          "nombre": "Parcial provisional autocurable (4 o más piezas)"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 11,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 12,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 13,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 14,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 15,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 16,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 17,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 21,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 22,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 23,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 24,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 25,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ],
+        "ganchos": [
+          {
+            "diente": 26,
+            "gancho": {
+              "codigo": "gancho_forjado",
+              "nombre": "Gancho de alambre forjado (incluido en acrílica y provisional)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-21",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [
+        {
+          "fecha": "2025-08-18",
+          "monto": 400,
+          "metodo": "transferencia"
+        },
+        {
+          "fecha": "2025-09-23",
+          "monto": 400,
+          "metodo": "efectivo"
+        }
+      ],
+      "notas_de_traduccion": [
+        "El original decía \"total mandibular\", pero los dientes a reponer (11 a 25) son superiores y lleva gancho en el 26: se corrigió a parcial provisional maxilar."
+      ],
+      "esperado": {
+        "subtotal": 1300,
+        "total": 1300,
+        "pagado": 800,
+        "saldo": 500,
+        "desglose": [
+          {
+            "concepto": "Parcial provisional autocurable (4 o más piezas)",
+            "codigo": "prov_4_mas",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 12,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Gancho de alambre forjado (incluido en acrílica y provisional)",
+            "codigo": "gancho_forjado",
+            "cantidad": 1,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-026",
+      "doctor": "DOC-14",
+      "folio": "V-0026",
+      "paciente": "Silvia Pérez Ortiz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 14,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 23,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          },
+          {
+            "diente": 25,
+            "tratamientos": [
+              {
+                "codigo": "provisional_pmma_multicapa",
+                "nombre": "Provisional PMMA multicapa (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-27",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "pagos": [
+        {
+          "fecha": "2025-08-26",
+          "monto": 4400,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 4400,
+        "total": 4400,
+        "pagado": 4400,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Provisional PMMA multicapa (incluye material)",
+            "codigo": "provisional_pmma_multicapa",
+            "cantidad": 8,
+            "precio_unitario": 550,
+            "importe": 4400
+          },
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 8,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-027",
+      "doctor": "DOC-15",
+      "folio": "V-0027",
+      "paciente": "María Fernanda Vega Espinoza",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 14,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 15,
+            "ausente": true
+          },
+          {
+            "diente": 16,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 17,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 21,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 23,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 25,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 26,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 27,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 31,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 32,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 33,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 34,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 35,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 37,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 38,
+            "ausente": true
+          },
+          {
+            "diente": 41,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 42,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 43,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 44,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 45,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 46,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 47,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 48,
+            "ausente": true
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null,
+        "servicios_extra": [
+          {
+            "codigo": "escaneo_intraoral",
+            "nombre": "Escaneo intraoral en consultorio",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-27",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-11"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [],
+      "notas_de_traduccion": [
+        "\"ESCANEO INTRAORAL\" se capturó como tratamiento del diente; en el catálogo profesional es un servicio sin diente."
+      ],
+      "esperado": {
+        "subtotal": 4650,
+        "total": 4650,
+        "pagado": 0,
+        "saldo": 4650,
+        "desglose": [
+          {
+            "concepto": "Encerado diagnóstico analógico o digital (por pieza)",
+            "codigo": "encerado_diagnostico",
+            "cantidad": 27,
+            "precio_unitario": 150,
+            "importe": 4050
+          },
+          {
+            "concepto": "Cera o resina de diagnóstico (incluida)",
+            "codigo": "cera_diagnostico",
+            "cantidad": 27,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Escaneo intraoral en consultorio",
+            "codigo": "escaneo_intraoral",
+            "cantidad": 1,
+            "precio_unitario": 600,
+            "importe": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-028",
+      "doctor": "DOC-02",
+      "folio": "V-0028",
+      "paciente": "Javier Fuentes Ávila",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 22,
+            "ausente": true
+          },
+          {
+            "diente": 23,
+            "ausente": true
+          },
+          {
+            "diente": 24,
+            "ausente": true
+          },
+          {
+            "diente": 25,
+            "ausente": true
+          },
+          {
+            "diente": 26,
+            "ausente": true
+          }
+        ],
+        "puentes": [
+          {
+            "dientes": [
+              11,
+              12,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27
+            ],
+            "material": {
+              "codigo": "material_provisional",
+              "nombre": "Material de provisional (incluido en el tratamiento)"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-08-29",
+        "compromiso": "2025-09-02",
+        "hora_compromiso": "18:15",
+        "terminada": null,
+        "entregada": "2025-09-19"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-29",
+          "monto": 4050,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 4050,
+        "total": 4050,
+        "pagado": 4050,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Material de provisional (incluido en el tratamiento)",
+            "codigo": "material_provisional",
+            "cantidad": 9,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Puente 11-12-21-22-23-24-25-26-27",
+            "codigo": "puente",
+            "cantidad": 9,
+            "precio_unitario": 450,
+            "importe": 4050,
+            "dientes": [
+              11,
+              12,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-029",
+      "doctor": "DOC-16",
+      "folio": "V-0029",
+      "paciente": "Fernando Tapia Campos",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 21,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 23,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              },
+              {
+                "codigo": "provisional_pmma",
+                "nombre": "Provisional PMMA fresado (incluye material)"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura",
+          "nombre": "Prueba de estructura (metal o cofia)",
+          "estado": "pendiente"
+        },
+        {
+          "codigo": "prueba_bizcocho",
+          "nombre": "Prueba de bizcocho",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-01",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [
+        {
+          "fecha": "2025-09-10",
+          "monto": 1850,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 10500,
+        "total": 10500,
+        "pagado": 1850,
+        "saldo": 8650,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 6,
+            "precio_unitario": 400,
+            "importe": 2400
+          },
+          {
+            "concepto": "Provisional PMMA fresado (incluye material)",
+            "codigo": "provisional_pmma",
+            "cantidad": 6,
+            "precio_unitario": 450,
+            "importe": 2700
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 6,
+            "precio_unitario": 900,
+            "importe": 5400
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-030",
+      "doctor": "DOC-17",
+      "folio": "V-0030",
+      "paciente": "Norma Espinoza Moreno",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 25,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-01",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-03"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-02",
+          "monto": 1300,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1300,
+        "total": 1300,
+        "pagado": 1300,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-031",
+      "doctor": "DOC-18",
+      "folio": "V-0031",
+      "paciente": "Mariana Guerrero Espinoza",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "incrustacion",
+                "nombre": "Incrustación (inlay u onlay)"
+              }
+            ],
+            "material": {
+              "codigo": "metal_colado",
+              "nombre": "Metal colado (Cr-Co)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-03",
+        "compromiso": "2025-09-09",
+        "hora_compromiso": "14:00",
+        "terminada": null,
+        "entregada": "2025-09-09"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-07",
+          "monto": 550,
+          "metodo": "efectivo"
+        }
+      ],
+      "notas_de_traduccion": [
+        "La incrustación metálica venía con material \"cerómero\" en el original; se corrigió a metal colado."
+      ],
+      "esperado": {
+        "subtotal": 550,
+        "total": 550,
+        "pagado": 550,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Incrustación (inlay u onlay)",
+            "codigo": "incrustacion",
+            "cantidad": 1,
+            "precio_unitario": 250,
+            "importe": 250
+          },
+          {
+            "concepto": "Metal colado (Cr-Co)",
+            "codigo": "metal_colado",
+            "cantidad": 1,
+            "precio_unitario": 300,
+            "importe": 300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-032",
+      "doctor": "DOC-17",
+      "folio": "V-0032",
+      "paciente": "Leticia Ruiz Contreras",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "ceramica_hibrida",
+              "nombre": "Cerámica híbrida"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-03",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-15"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-02",
+          "monto": 1200,
+          "metodo": "efectivo"
+        },
+        {
+          "fecha": "2025-09-14",
+          "monto": 100,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1300,
+        "total": 1300,
+        "pagado": 1300,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Cerámica híbrida",
+            "codigo": "ceramica_hibrida",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-033",
+      "doctor": "DOC-04",
+      "folio": "V-0033",
+      "paciente": "Diana Álvarez Cruz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "color_sustrato": null,
+        "color_trabajo": null,
+        "servicios_extra": [
+          {
+            "codigo": "modelo_impreso",
+            "nombre": "Modelo impreso 3D (por arcada)",
+            "cantidad": 1
+          }
+        ],
+        "descuentos_por_linea": [
+          {
+            "concepto": {
+              "codigo": "modelo_impreso",
+              "nombre": "Modelo impreso 3D (por arcada)"
+            },
+            "monto": 250
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-09",
+        "compromiso": "2025-09-09",
+        "terminada": null,
+        "entregada": "2025-09-19"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 4,
+      "pagos": [
+        {
+          "fecha": "2025-09-28",
+          "monto": 100,
+          "metodo": "transferencia"
+        }
+      ],
+      "notas_de_traduccion": [
+        "El original capturó \"modelo 3D\" como tratamiento por diente; en el catálogo profesional es un servicio por arcada."
+      ],
+      "esperado": {
+        "subtotal": 100,
+        "total": 100,
+        "pagado": 100,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Modelo impreso 3D (por arcada)",
+            "codigo": "modelo_impreso",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350,
+            "neto": 100
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-034",
+      "doctor": "DOC-09",
+      "folio": "V-0034",
+      "paciente": "Guadalupe Chávez Romero",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 21,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 23,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null,
+        "servicios_extra": [
+          {
+            "codigo": "mock_up",
+            "nombre": "Mock-up / guía de silicón (por arcada)",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-09",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-09"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 4,
+      "pagos": [
+        {
+          "fecha": "2025-09-12",
+          "monto": 1700,
+          "metodo": "transferencia"
+        }
+      ],
+      "notas_de_traduccion": [
+        "\"IMPRESION 3D (MUCK UP)\" se capturó como tratamiento del diente; en el catálogo profesional es un servicio sin diente."
+      ],
+      "esperado": {
+        "subtotal": 1700,
+        "total": 1700,
+        "pagado": 1700,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Encerado diagnóstico analógico o digital (por pieza)",
+            "codigo": "encerado_diagnostico",
+            "cantidad": 6,
+            "precio_unitario": 150,
+            "importe": 900
+          },
+          {
+            "concepto": "Cera o resina de diagnóstico (incluida)",
+            "codigo": "cera_diagnostico",
+            "cantidad": 6,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Mock-up / guía de silicón (por arcada)",
+            "codigo": "mock_up",
+            "cantidad": 1,
+            "precio_unitario": 800,
+            "importe": 800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-035",
+      "doctor": "DOC-18",
+      "folio": "V-0035",
+      "paciente": "Armando Robles Ortiz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A3.5",
+        "color_trabajo": "A4"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-09",
+        "compromiso": "2025-09-11",
+        "terminada": null,
+        "entregada": "2025-09-20"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-22",
+          "monto": 1100,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 1100,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-036",
+      "doctor": "DOC-15",
+      "folio": "V-0036",
+      "paciente": "Guadalupe Robles Navarro",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 16,
+            "tratamientos": [
+              {
+                "codigo": "incrustacion",
+                "nombre": "Incrustación (inlay u onlay)"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2",
+        "servicios_extra": [
+          {
+            "codigo": "escaneo_intraoral",
+            "nombre": "Escaneo intraoral en consultorio",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-09",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "terminada",
+      "pagos": [
+        {
+          "fecha": "2025-09-10",
+          "monto": 2150,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2150,
+        "total": 2150,
+        "pagado": 2150,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Incrustación (inlay u onlay)",
+            "codigo": "incrustacion",
+            "cantidad": 1,
+            "precio_unitario": 250,
+            "importe": 250
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          },
+          {
+            "concepto": "Escaneo intraoral en consultorio",
+            "codigo": "escaneo_intraoral",
+            "cantidad": 1,
+            "precio_unitario": 600,
+            "importe": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-037",
+      "doctor": "DOC-19",
+      "folio": "V-0037",
+      "paciente": "Ernesto Rojas Mendoza",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": "Probar estructura antes de terminar.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-09",
+        "compromiso": "2025-09-11",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "cancelada",
+      "pagos": [],
+      "notas_de_traduccion": [
+        "El lab original capturó \"modelo\" como tratamiento sobre un diente con zirconia; se tradujo como corona de zirconia."
+      ],
+      "esperado": {
+        "subtotal": 1300,
+        "total": 1300,
+        "pagado": 0,
+        "saldo": 1300,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-038",
+      "doctor": "DOC-20",
+      "folio": "V-0038",
+      "paciente": "Roberto Morales Cervantes",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "provisional",
+          "nombre": "Provisional / transicional"
+        },
+        "material_base": {
+          "codigo": "prov_1_3",
+          "nombre": "Parcial provisional autocurable (1 a 3 piezas)"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 11,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 21,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-10",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-15"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-14",
+          "monto": 900,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 900,
+        "total": 900,
+        "pagado": 900,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Parcial provisional autocurable (1 a 3 piezas)",
+            "codigo": "prov_1_3",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 2,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-039",
+      "doctor": "DOC-17",
+      "folio": "V-0039",
+      "paciente": "Patricia Campos Cortés",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 14,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-10",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 2600,
+        "total": 2600,
+        "pagado": 0,
+        "saldo": 2600,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 2,
+            "precio_unitario": 400,
+            "importe": 800
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 2,
+            "precio_unitario": 900,
+            "importe": 1800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-040",
+      "doctor": "DOC-21",
+      "folio": "V-0040",
+      "paciente": "Daniela Romero Aguilar",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "servicios_extra": [
+          {
+            "codigo": "escaneo_intraoral",
+            "nombre": "Escaneo intraoral en consultorio",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-11",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [
+        {
+          "fecha": "2025-09-10",
+          "monto": 550,
+          "metodo": "efectivo"
+        },
+        {
+          "fecha": "2025-10-02",
+          "monto": 1350,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 3200,
+        "total": 3200,
+        "pagado": 1900,
+        "saldo": 1300,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico termocurable (por arcada)",
+            "codigo": "total_termo",
+            "cantidad": 1,
+            "precio_unitario": 2600,
+            "importe": 2600
+          },
+          {
+            "concepto": "Escaneo intraoral en consultorio",
+            "codigo": "escaneo_intraoral",
+            "cantidad": 1,
+            "precio_unitario": 600,
+            "importe": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-041",
+      "doctor": "DOC-22",
+      "folio": "V-0041",
+      "paciente": "Daniela Rojas Ibarra",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "puentes": [
+          {
+            "dientes": [
+              21,
+              22
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura",
+          "nombre": "Prueba de estructura (metal o cofia)",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": "Color de referencia en la foto adjunta; translucidez en incisal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-11",
+        "compromiso": "2025-09-18",
+        "terminada": null,
+        "entregada": "2025-10-03"
+      },
+      "dias_credito": 15,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-15",
+          "monto": 2440,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2440,
+        "total": 2440,
+        "pagado": 2440,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 2,
+            "precio_unitario": 810,
+            "importe": 1620
+          },
+          {
+            "concepto": "Puente 21-22",
+            "codigo": "puente",
+            "cantidad": 2,
+            "precio_unitario": 410,
+            "importe": 820,
+            "dientes": [
+              21,
+              22
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-042",
+      "doctor": "DOC-02",
+      "folio": "V-0042",
+      "paciente": "Yolanda Gutiérrez Méndez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "puentes": [
+          {
+            "dientes": [
+              45,
+              46,
+              47
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "archivo_stl",
+          "nombre": "Archivo de escaneo (STL)"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-11",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-19"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 4050,
+        "total": 4050,
+        "pagado": 0,
+        "saldo": 4050,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 3,
+            "precio_unitario": 900,
+            "importe": 2700
+          },
+          {
+            "concepto": "Puente 45-46-47",
+            "codigo": "puente",
+            "cantidad": 3,
+            "precio_unitario": 450,
+            "importe": 1350,
+            "dientes": [
+              45,
+              46,
+              47
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-043",
+      "doctor": "DOC-23",
+      "folio": "V-0043",
+      "paciente": "Gustavo Pérez Carrillo",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 14,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 16,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 17,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-12",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [
+        {
+          "fecha": "2025-09-21",
+          "monto": 6500,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 6500,
+        "total": 6500,
+        "pagado": 6500,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 5,
+            "precio_unitario": 400,
+            "importe": 2000
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 5,
+            "precio_unitario": 900,
+            "importe": 4500
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-044",
+      "doctor": "DOC-18",
+      "folio": "V-0044",
+      "paciente": "Leticia Contreras Soto",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "incrustacion",
+                "nombre": "Incrustación (inlay u onlay)"
+              }
+            ],
+            "material": {
+              "codigo": "metal_colado",
+              "nombre": "Metal colado (Cr-Co)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": "Puntos de contacto suaves, el paciente tiene periodonto delgado.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-12",
+        "compromiso": "2025-09-19",
+        "hora_compromiso": "12:00",
+        "terminada": null,
+        "entregada": "2025-09-23"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-22",
+          "monto": 550,
+          "metodo": "efectivo"
+        }
+      ],
+      "notas_de_traduccion": [
+        "La incrustación metálica venía con material \"cerómero\" en el original; se corrigió a metal colado."
+      ],
+      "esperado": {
+        "subtotal": 550,
+        "total": 550,
+        "pagado": 550,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Incrustación (inlay u onlay)",
+            "codigo": "incrustacion",
+            "cantidad": 1,
+            "precio_unitario": 250,
+            "importe": 250
+          },
+          {
+            "concepto": "Metal colado (Cr-Co)",
+            "codigo": "metal_colado",
+            "cantidad": 1,
+            "precio_unitario": 300,
+            "importe": 300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-045",
+      "doctor": "DOC-24",
+      "folio": "V-0045",
+      "paciente": "Leticia Velázquez Guzmán",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "flexible",
+          "nombre": "Flexible"
+        },
+        "material_base": {
+          "codigo": "fx_uni_1_3",
+          "nombre": "Flexible sin metal unilateral (1 a 3 piezas)"
+        },
+        "color_diente": {
+          "codigo": "a2",
+          "nombre": "Vita A2"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 21,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 22,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_dientes_cera",
+          "nombre": "Prueba de dientes en cera (enfilado)",
+          "estado": "enviada"
+        },
+        {
+          "codigo": "prueba_terminado",
+          "nombre": "Prueba de terminado",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": "Enfilar en oclusión balanceada.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-15",
+        "compromiso": "2025-09-18",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1700,
+        "total": 1700,
+        "pagado": 0,
+        "saldo": 1700,
+        "desglose": [
+          {
+            "concepto": "Flexible sin metal unilateral (1 a 3 piezas)",
+            "codigo": "fx_uni_1_3",
+            "cantidad": 1,
+            "precio_unitario": 1700,
+            "importe": 1700
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 2,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-046",
+      "doctor": "DOC-25",
+      "folio": "V-0046",
+      "paciente": "Ernesto Ríos Cervantes",
+      "tipo_trabajo": "oclusal",
+      "trabajo": {
+        "arcada": "maxilar",
+        "material_base": {
+          "codigo": "ferula_fresada",
+          "nombre": "Férula de descarga fresada en PMMA"
+        }
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-18",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-09-18"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-17",
+          "monto": 1800,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1800,
+        "total": 1800,
+        "pagado": 1800,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Férula de descarga fresada en PMMA",
+            "codigo": "ferula_fresada",
+            "cantidad": 1,
+            "precio_unitario": 1800,
+            "importe": 1800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-047",
+      "doctor": "DOC-07",
+      "folio": "V-0047",
+      "paciente": "Silvia Reyes Díaz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 46,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "ceromero",
+              "nombre": "Cerómero / composite de laboratorio"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Margen en chamfer; cuidar el perfil de emergencia.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-19",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_revision",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 750,
+        "total": 750,
+        "pagado": 0,
+        "saldo": 750,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Cerómero / composite de laboratorio",
+            "codigo": "ceromero",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-048",
+      "doctor": "DOC-26",
+      "folio": "V-0048",
+      "paciente": "Guadalupe Juárez Velázquez",
+      "tipo_trabajo": "ortodoncia",
+      "trabajo": {
+        "aparatos": [
+          {
+            "codigo": "hawley_tornillo",
+            "nombre": "Placa Hawley con tornillo de expansión",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": "Bandas en primeros molares permanentes.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-20",
+        "compromiso": "2025-09-26",
+        "terminada": null,
+        "entregada": "2025-09-24"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "archivos_adjuntos_en_original": 7,
+      "pagos": [
+        {
+          "fecha": "2025-09-24",
+          "monto": 900,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 900,
+        "total": 900,
+        "pagado": 900,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Placa Hawley con tornillo de expansión",
+            "codigo": "hawley_tornillo",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-049",
+      "doctor": "DOC-27",
+      "folio": "V-0049",
+      "caso_agrupado": "GRUPO-1",
+      "paciente": "Manuel Díaz Herrera",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 27,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "2R2.5",
+        "color_trabajo": "2R2.5"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura",
+          "nombre": "Prueba de estructura (metal o cofia)",
+          "estado": "enviada"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-20",
+        "compromiso": "2025-09-26",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "pagos": [
+        {
+          "fecha": "2025-09-29",
+          "monto": 1100,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 1100,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-050",
+      "doctor": "DOC-27",
+      "folio": "V-0050",
+      "caso_agrupado": "GRUPO-1",
+      "paciente": "Manuel Díaz Herrera",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "mandibular",
+        "subtipo": {
+          "codigo": "esqueletico",
+          "nombre": "Esquelético"
+        },
+        "material_base": {
+          "codigo": "es_bi_4_7",
+          "nombre": "Esquelético Cr-Co bilateral (4 a 7 piezas)"
+        },
+        "conector_mayor": {
+          "codigo": "barra_lingual",
+          "nombre": "Barra lingual"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 36,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 37,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 46,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 47,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Enfilar en oclusión balanceada.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-20",
+        "compromiso": "2025-09-26",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "pagos": [
+        {
+          "fecha": "2025-09-29",
+          "monto": 3800,
+          "metodo": "efectivo"
+        }
+      ],
+      "notas_de_traduccion": [
+        "Esquelético inferior sin conector mayor en el original; se agregó barra lingual (incluida, $0)."
+      ],
+      "esperado": {
+        "subtotal": 3800,
+        "total": 3800,
+        "pagado": 3800,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Esquelético Cr-Co bilateral (4 a 7 piezas)",
+            "codigo": "es_bi_4_7",
+            "cantidad": 1,
+            "precio_unitario": 3800,
+            "importe": 3800
+          },
+          {
+            "concepto": "Barra lingual",
+            "codigo": "barra_lingual",
+            "cantidad": 1,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 4,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-051",
+      "doctor": "DOC-09",
+      "folio": "V-0051",
+      "paciente": "Alejandro Gutiérrez Vega",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "overlay",
+                "nombre": "Overlay / table top"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-20",
+        "compromiso": "2025-09-29",
+        "terminada": null,
+        "entregada": "2025-09-24"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-29",
+          "monto": 1650,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1650,
+        "total": 1650,
+        "pagado": 1650,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Overlay / table top",
+            "codigo": "overlay",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-052",
+      "doctor": "DOC-13",
+      "folio": "V-0052",
+      "paciente": "Regina Díaz Pérez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_colado",
+              "nombre": "Metal colado (Cr-Co)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-20",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "terminada",
+      "archivos_adjuntos_en_original": 2,
+      "pagos": [
+        {
+          "fecha": "2025-09-23",
+          "monto": 700,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 700,
+        "total": 700,
+        "pagado": 700,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal colado (Cr-Co)",
+            "codigo": "metal_colado",
+            "cantidad": 1,
+            "precio_unitario": 300,
+            "importe": 300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-053",
+      "doctor": "DOC-17",
+      "folio": "V-0053",
+      "paciente": "Alejandra Álvarez Guerrero",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "ceramica_hibrida",
+              "nombre": "Cerámica híbrida"
+            }
+          },
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "ceramica_hibrida",
+              "nombre": "Cerámica híbrida"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-22",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [
+        {
+          "fecha": "2025-09-22",
+          "monto": 2600,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 2600,
+        "total": 2600,
+        "pagado": 2600,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 2,
+            "precio_unitario": 400,
+            "importe": 800
+          },
+          {
+            "concepto": "Cerámica híbrida",
+            "codigo": "ceramica_hibrida",
+            "cantidad": 2,
+            "precio_unitario": 900,
+            "importe": 1800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-054",
+      "doctor": "DOC-03",
+      "folio": "V-0054",
+      "paciente": "Leticia Robles Luna",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 45,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "B3",
+        "color_trabajo": "B3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-25",
+        "compromiso": "2025-10-02",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 15,
+      "estado_final": "terminada",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1170,
+        "total": 1170,
+        "pagado": 0,
+        "saldo": 1170,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 360,
+            "importe": 360
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 810,
+            "importe": 810
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-055",
+      "doctor": "DOC-09",
+      "folio": "V-0055",
+      "paciente": "Gerardo Juárez Pérez",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "maxilar",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "color_diente": {
+          "codigo": "a2",
+          "nombre": "Vita A2"
+        },
+        "color_encia": {
+          "codigo": "rosa_claro",
+          "nombre": "Rosa claro"
+        }
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_rodillos",
+          "nombre": "Prueba de rodillos de cera",
+          "estado": "enviada"
+        },
+        {
+          "codigo": "prueba_dientes_cera",
+          "nombre": "Prueba de dientes en cera (enfilado)",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": "Rebase con el registro que se envía.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-25",
+        "compromiso": "2025-10-02",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 2600,
+        "total": 2600,
+        "pagado": 0,
+        "saldo": 2600,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico termocurable (por arcada)",
+            "codigo": "total_termo",
+            "cantidad": 1,
+            "precio_unitario": 2600,
+            "importe": 2600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-056",
+      "doctor": "DOC-10",
+      "folio": "V-0056",
+      "paciente": "Guadalupe Herrera Alvarado",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "mandibular",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "color_diente": {
+          "codigo": "a2",
+          "nombre": "Vita A2"
+        },
+        "color_encia": {
+          "codigo": "rosa_medio",
+          "nombre": "Rosa medio"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 31,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 32,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 33,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 34,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 35,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 36,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 37,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 41,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 42,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 43,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 44,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 45,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 46,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 47,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Retenedores lo más estéticos posible en anteriores.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-25",
+        "compromiso": "2025-10-01",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 2600,
+        "total": 2600,
+        "pagado": 0,
+        "saldo": 2600,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico termocurable (por arcada)",
+            "codigo": "total_termo",
+            "cantidad": 1,
+            "precio_unitario": 2600,
+            "importe": 2600
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 14,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-057",
+      "doctor": "DOC-09",
+      "folio": "V-0057",
+      "paciente": "Ignacio Jiménez Vázquez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "corona_implante_atornillada",
+                "nombre": "Corona sobre implante atornillada"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          },
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "disilicato_maquillado",
+              "nombre": "Disilicato de litio (e.max) maquillado"
+            }
+          }
+        ],
+        "color_sustrato": "C1",
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "fotografias",
+          "nombre": "Fotografías"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-25",
+        "compromiso": "2025-10-02",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "archivos_adjuntos_en_original": 4,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 3800,
+        "total": 3800,
+        "pagado": 0,
+        "saldo": 3800,
+        "desglose": [
+          {
+            "concepto": "Corona sobre implante atornillada",
+            "codigo": "corona_implante_atornillada",
+            "cantidad": 1,
+            "precio_unitario": 1200,
+            "importe": 1200
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          },
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Disilicato de litio (e.max) maquillado",
+            "codigo": "disilicato_maquillado",
+            "cantidad": 1,
+            "precio_unitario": 1300,
+            "importe": 1300
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-058",
+      "doctor": "DOC-27",
+      "folio": "V-0058",
+      "paciente": "Gabriela Peña González",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 31,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 32,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 33,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 41,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 42,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          },
+          {
+            "diente": 43,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_estructura",
+          "nombre": "Prueba de estructura (metal o cofia)",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-26",
+        "compromiso": "2025-10-02",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_proceso",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 6600,
+        "total": 6600,
+        "pagado": 0,
+        "saldo": 6600,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 6,
+            "precio_unitario": 400,
+            "importe": 2400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 6,
+            "precio_unitario": 700,
+            "importe": 4200
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-059",
+      "doctor": "DOC-28",
+      "folio": "V-0059",
+      "paciente": "Andrés Lara López",
+      "tipo_trabajo": "ortodoncia",
+      "trabajo": {
+        "aparatos": [
+          {
+            "codigo": "bite_block",
+            "nombre": "Bite block / plano de mordida",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-29",
+        "compromiso": "2025-09-29",
+        "terminada": null,
+        "entregada": "2025-09-29"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-09-28",
+          "monto": 800,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 800,
+        "total": 800,
+        "pagado": 800,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Bite block / plano de mordida",
+            "codigo": "bite_block",
+            "cantidad": 1,
+            "precio_unitario": 800,
+            "importe": 800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-060",
+      "doctor": "DOC-22",
+      "folio": "V-0060",
+      "paciente": "Iván Solís Bautista",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "instrucciones": "Ajustar sobre el modelo de trabajo y enviar con antagonista.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-29",
+        "compromiso": "2025-10-03",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 15,
+      "estado_final": "en_proceso",
+      "pagos": [
+        {
+          "fecha": "2025-10-02",
+          "monto": 1170,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1170,
+        "total": 1170,
+        "pagado": 1170,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 360,
+            "importe": 360
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 810,
+            "importe": 810
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-061",
+      "doctor": "DOC-16",
+      "folio": "V-0061",
+      "paciente": "Rosa Elena Chávez Ruiz",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 45,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 46,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 47,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-29",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": "2025-10-01"
+      },
+      "dias_credito": 0,
+      "estado_final": "entregada",
+      "pagos": [
+        {
+          "fecha": "2025-10-01",
+          "monto": 450,
+          "metodo": "transferencia"
+        }
+      ],
+      "esperado": {
+        "subtotal": 450,
+        "total": 450,
+        "pagado": 450,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Encerado diagnóstico analógico o digital (por pieza)",
+            "codigo": "encerado_diagnostico",
+            "cantidad": 3,
+            "precio_unitario": 150,
+            "importe": 450
+          },
+          {
+            "concepto": "Cera o resina de diagnóstico (incluida)",
+            "codigo": "cera_diagnostico",
+            "cantidad": 3,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-062",
+      "doctor": "DOC-29",
+      "folio": "V-0062",
+      "paciente": "Ricardo Alvarado Aguilar",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Margen en chamfer; cuidar el perfil de emergencia.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-29",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_revision",
+      "pagos": [
+        {
+          "fecha": "2025-09-28",
+          "monto": 250,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 1300,
+        "total": 1300,
+        "pagado": 250,
+        "saldo": 1050,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 900,
+            "importe": 900
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-063",
+      "doctor": "DOC-27",
+      "folio": "V-0063",
+      "paciente": "Ernesto Navarro Guzmán",
+      "tipo_trabajo": "removible",
+      "trabajo": {
+        "arcada": "ambas",
+        "subtipo": {
+          "codigo": "total",
+          "nombre": "Total"
+        },
+        "material_base": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "material_base_inferior": {
+          "codigo": "total_termo",
+          "nombre": "Total en acrílico termocurable (por arcada)"
+        },
+        "color_diente": {
+          "codigo": "a2",
+          "nombre": "Vita A2"
+        },
+        "dientes_a_reponer": [
+          {
+            "diente": 11,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 12,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 13,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 14,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 15,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 16,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 17,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 21,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 22,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 23,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 24,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 25,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 26,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 27,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 31,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 32,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 33,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 34,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 35,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 36,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 37,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 41,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 42,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 43,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 44,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 45,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 46,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          },
+          {
+            "diente": 47,
+            "material_reposicion": {
+              "codigo": "dientes_stock",
+              "nombre": "Dientes de acrílico de stock (incluidos)"
+            }
+          }
+        ],
+        "servicios_extra": [
+          {
+            "codigo": "placa_base_rodillos",
+            "nombre": "Placa base con rodillos de cera",
+            "cantidad": 2
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "pruebas": [
+        {
+          "codigo": "prueba_dientes_cera",
+          "nombre": "Prueba de dientes en cera (enfilado)",
+          "estado": "pendiente"
+        },
+        {
+          "codigo": "prueba_terminado",
+          "nombre": "Prueba de terminado",
+          "estado": "pendiente"
+        }
+      ],
+      "instrucciones": "Paciente con reborde reabsorbido; extender la base lo más posible.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-30",
+        "compromiso": "2025-10-02",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_revision",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 5800,
+        "total": 5800,
+        "pagado": 0,
+        "saldo": 5800,
+        "desglose": [
+          {
+            "concepto": "Total en acrílico termocurable (por arcada)",
+            "codigo": "total_termo",
+            "cantidad": 2,
+            "precio_unitario": 2600,
+            "importe": 5200
+          },
+          {
+            "concepto": "Dientes de acrílico de stock (incluidos)",
+            "codigo": "dientes_stock",
+            "cantidad": 28,
+            "precio_unitario": 0,
+            "importe": 0
+          },
+          {
+            "concepto": "Placa base con rodillos de cera",
+            "codigo": "placa_base_rodillos",
+            "cantidad": 2,
+            "precio_unitario": 300,
+            "importe": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-064",
+      "doctor": "DOC-30",
+      "folio": "V-0064",
+      "paciente": "Ricardo Mendoza Tapia",
+      "tipo_trabajo": "ortodoncia",
+      "trabajo": {
+        "aparatos": [
+          {
+            "codigo": "bimler",
+            "nombre": "Bimler (A, B o C)",
+            "cantidad": 1
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "muestra_color",
+          "nombre": "Muestra de color"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": "Bandas en primeros molares permanentes.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-09-30",
+        "compromiso": "2025-09-15",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "terminada",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1800,
+        "total": 1800,
+        "pagado": 0,
+        "saldo": 1800,
+        "desglose": [
+          {
+            "concepto": "Bimler (A, B o C)",
+            "codigo": "bimler",
+            "cantidad": 1,
+            "precio_unitario": 1800,
+            "importe": 1800
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-065",
+      "doctor": "DOC-22",
+      "folio": "V-0065",
+      "paciente": "Alejandra García Cortés",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 11,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 12,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 13,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 14,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 21,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 22,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 23,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          },
+          {
+            "diente": 24,
+            "tratamientos": [
+              {
+                "codigo": "encerado_diagnostico",
+                "nombre": "Encerado diagnóstico analógico o digital (por pieza)"
+              }
+            ],
+            "material": {
+              "codigo": "cera_diagnostico",
+              "nombre": "Cera o resina de diagnóstico (incluida)"
+            }
+          }
+        ],
+        "color_sustrato": null,
+        "color_trabajo": null
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "impresion",
+          "nombre": "Impresión / cucharilla"
+        }
+      ],
+      "instrucciones": "Color de referencia en la foto adjunta; translucidez en incisal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-01",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 15,
+      "estado_final": "pendiente",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1120,
+        "total": 1120,
+        "pagado": 0,
+        "saldo": 1120,
+        "desglose": [
+          {
+            "concepto": "Encerado diagnóstico analógico o digital (por pieza)",
+            "codigo": "encerado_diagnostico",
+            "cantidad": 8,
+            "precio_unitario": 140,
+            "importe": 1120
+          },
+          {
+            "concepto": "Cera o resina de diagnóstico (incluida)",
+            "codigo": "cera_diagnostico",
+            "cantidad": 8,
+            "precio_unitario": 0,
+            "importe": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-066",
+      "doctor": "DOC-31",
+      "folio": "V-0066",
+      "paciente": "Alejandro Chávez Ávila",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [],
+        "puentes": [
+          {
+            "dientes": [
+              13,
+              14,
+              15,
+              16
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A3",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        },
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        }
+      ],
+      "instrucciones": "Paciente bruxista: dejar buen grosor en oclusal.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-02",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "terminada",
+      "pagos": [
+        {
+          "fecha": "2025-10-01",
+          "monto": 5400,
+          "metodo": "efectivo"
+        }
+      ],
+      "esperado": {
+        "subtotal": 5400,
+        "total": 5400,
+        "pagado": 5400,
+        "saldo": 0,
+        "desglose": [
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 4,
+            "precio_unitario": 900,
+            "importe": 3600
+          },
+          {
+            "concepto": "Puente 13-14-15-16",
+            "codigo": "puente",
+            "cantidad": 4,
+            "precio_unitario": 450,
+            "importe": 1800,
+            "dientes": [
+              13,
+              14,
+              15,
+              16
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-067",
+      "doctor": "DOC-17",
+      "folio": "V-0067",
+      "paciente": "Fabiola Gutiérrez Hernández",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 36,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "ceromero",
+              "nombre": "Cerómero / composite de laboratorio"
+            }
+          }
+        ],
+        "color_sustrato": "A2",
+        "color_trabajo": "A2"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "modelo_estudio",
+          "nombre": "Modelo de estudio"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-02",
+        "compromiso": null,
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_revision",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 750,
+        "total": 750,
+        "pagado": 0,
+        "saldo": 750,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Cerómero / composite de laboratorio",
+            "codigo": "ceromero",
+            "cantidad": 1,
+            "precio_unitario": 350,
+            "importe": 350
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-068",
+      "doctor": "DOC-18",
+      "folio": "V-0068",
+      "paciente": "Rafael Castro Carrillo",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 15,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "metal_porcelana",
+              "nombre": "Metal-porcelana"
+            }
+          }
+        ],
+        "color_sustrato": "A3.5",
+        "color_trabajo": "A3.5"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "otro",
+          "nombre": "Otro"
+        }
+      ],
+      "instrucciones": "Probar estructura antes de terminar.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-03",
+        "compromiso": "2025-10-07",
+        "hora_compromiso": "11:00",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "en_revision",
+      "archivos_adjuntos_en_original": 1,
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1100,
+        "total": 1100,
+        "pagado": 0,
+        "saldo": 1100,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 400,
+            "importe": 400
+          },
+          {
+            "concepto": "Metal-porcelana",
+            "codigo": "metal_porcelana",
+            "cantidad": 1,
+            "precio_unitario": 700,
+            "importe": 700
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-069",
+      "doctor": "DOC-32",
+      "folio": "V-0069",
+      "paciente": "José Luis Cortés Vázquez",
+      "tipo_trabajo": "ortodoncia",
+      "trabajo": {
+        "aparatos": [
+          {
+            "codigo": "hyrax_2_bandas",
+            "nombre": "Hyrax con 2 bandas",
+            "cantidad": 1
+          }
+        ],
+        "descuentos_por_linea": [
+          {
+            "concepto": {
+              "codigo": "hyrax_2_bandas",
+              "nombre": "Hyrax con 2 bandas"
+            },
+            "monto": 800
+          }
+        ]
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "muestra_color",
+          "nombre": "Muestra de color"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": "Entregar con instructivo de activación.",
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-03",
+        "compromiso": "2025-10-06",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 0,
+      "estado_final": "pendiente",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 600,
+        "total": 600,
+        "pagado": 0,
+        "saldo": 600,
+        "desglose": [
+          {
+            "concepto": "Hyrax con 2 bandas",
+            "codigo": "hyrax_2_bandas",
+            "cantidad": 1,
+            "precio_unitario": 1400,
+            "importe": 1400,
+            "neto": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "CASO-070",
+      "doctor": "DOC-03",
+      "folio": "V-0070",
+      "paciente": "Paola Jiménez Ramírez",
+      "tipo_trabajo": "fija",
+      "trabajo": {
+        "dientes": [
+          {
+            "diente": 37,
+            "tratamientos": [
+              {
+                "codigo": "corona",
+                "nombre": "Corona"
+              }
+            ],
+            "material": {
+              "codigo": "zirconia_monolitica",
+              "nombre": "Zirconia monolítica"
+            }
+          }
+        ],
+        "color_sustrato": "A3.5",
+        "color_trabajo": "C3"
+      },
+      "elementos_enviados": [
+        {
+          "codigo": "antagonista",
+          "nombre": "Antagonista"
+        },
+        {
+          "codigo": "registro_mordida",
+          "nombre": "Registro de mordida"
+        }
+      ],
+      "instrucciones": null,
+      "urgente": false,
+      "fechas": {
+        "entrada": "2025-10-03",
+        "compromiso": "2025-10-13",
+        "terminada": null,
+        "entregada": null
+      },
+      "dias_credito": 15,
+      "estado_final": "en_revision",
+      "pagos": [],
+      "esperado": {
+        "subtotal": 1170,
+        "total": 1170,
+        "pagado": 0,
+        "saldo": 1170,
+        "desglose": [
+          {
+            "concepto": "Corona",
+            "codigo": "corona",
+            "cantidad": 1,
+            "precio_unitario": 360,
+            "importe": 360
+          },
+          {
+            "concepto": "Zirconia monolítica",
+            "codigo": "zirconia_monolitica",
+            "cantidad": 1,
+            "precio_unitario": 810,
+            "importe": 810
+          }
+        ]
+      }
+    }
+  ]
+}

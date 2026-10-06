@@ -1,0 +1,127 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ClipboardList,
+  Activity as ActivityIcon,
+  Lock,
+  FileCheck2,
+  ArrowLeft,
+  Boxes,
+  RefreshCw,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
+import { PRIORITIES } from '@/lib/orderConfig';
+import { LoadingState, ErrorState, EmptyState } from './StateViews';
+import Resumen from './orden/Resumen';
+import Actividad from './orden/Actividad';
+import NotasInternas from './orden/NotasInternas';
+import Archivos from './orden/Archivos';
+import MaterialesPartida from './MaterialesPartida';
+
+const TABS = [
+  { id: 'resumen', label: 'Resumen', icon: ClipboardList },
+  { id: 'materiales', label: 'Materiales', icon: Boxes },
+  { id: 'actividad', label: 'Actividad', icon: ActivityIcon },
+  { id: 'notas', label: 'Notas internas', icon: Lock, lock: true },
+  { id: 'archivos', label: 'Archivos', icon: FileCheck2 },
+];
+
+// Detalle de orden (Producción → Detalle de orden y Órdenes → detalle completo). Todo se lee del servidor; las
+// acciones (revisar, incorporar, cambiar datos, entregar, notas, archivos) son comandos autorizados en el servidor.
+const OrdenDetalle = ({ orders = [], orderId: fijo, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
+  const activas = useMemo(() => orders.filter((o) => o.estadoGeneral !== 'entregada'), [orders]);
+  const [ordenId, setOrdenId] = useState(fijo || activas[0]?.id || orders[0]?.id || null);
+  useEffect(() => { if (fijo) setOrdenId(fijo); }, [fijo]);
+  const [tab, setTab] = useState('resumen');
+  const detalle = useApiQuery(ordenId ? `/tablero/ordenes/${ordenId}` : null);
+  const orden = orders.find((o) => o.id === ordenId) || null;
+  const d = detalle.data;
+  const recargar = () => { detalle.reload(); onChanged?.(); };
+
+  if (!ordenId) return <EmptyState title="Sin órdenes" description="Cuando haya órdenes registradas podrás consultar su detalle aquí." />;
+  const pr = PRIORITIES[d?.priority || orden?.priority] || PRIORITIES.normal;
+  const counts = { notas: d?.counts?.notes, archivos: d?.counts?.files };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          {onBack && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
+                <ArrowLeft className="h-4 w-4" /> Volver
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-base font-bold text-foreground">{d?.folio || orden?.code || '…'}</span>
+              <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', pr.chip)}>{pr.label}</span>
+            </div>
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              {(d?.works || []).map((w) => w.name).join(' + ') || orden?.work} · {d?.patient_reference || orden?.patient}{d?.site_name ? ` · ${d.site_name}` : ''}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {!fijo && (
+            <Select value={ordenId} onValueChange={(v) => { setOrdenId(v); setTab('resumen'); }}>
+              <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent className="max-h-80">
+                {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.code} · {o.patient}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={recargar} title="Actualizar" aria-label="Actualizar"><RefreshCw className="h-3.5 w-3.5" /></Button>
+        </div>
+      </div>
+
+      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5">
+        {TABS.map((t) => {
+          const active = t.id === tab;
+          const count = counts[t.id];
+          return (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              className={cn('relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
+              <t.icon className={cn('h-4 w-4', t.lock && 'text-violet-600')} strokeWidth={1.9} />
+              {t.label}
+              {t.lock && <span className="text-[11px]" aria-hidden>🔒</span>}
+              {typeof count === 'number' && count > 0 && (
+                <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>{count}</span>
+              )}
+              {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t-full bg-primary" />}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        {detalle.loading && !d ? (
+          <LoadingState label="Cargando orden…" />
+        ) : detalle.error ? (
+          <ErrorState description={describeError(detalle.error)} onRetry={detalle.reload} />
+        ) : d && (
+          <>
+            {tab === 'resumen' && <Resumen detalle={d} orden={orden} onGoTab={setTab} onChanged={recargar} onEntregar={onEntregar} />}
+            {tab === 'materiales' && <MaterialesPartida detalle={d} canSeeCosts={canSeeCosts} onOpenLote={onOpenInventarios} />}
+            {tab === 'actividad' && <Actividad ordenId={d.order_id} />}
+            {tab === 'notas' && <NotasInternas ordenId={d.order_id} onChanged={recargar} />}
+            {tab === 'archivos' && <Archivos ordenId={d.order_id} economia={d.economy?.visible} onChanged={recargar} />}
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default OrdenDetalle;

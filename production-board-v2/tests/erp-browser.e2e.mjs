@@ -1,0 +1,430 @@
+// Recorridos de navegador del perfil erp: interfaz → API → PostgreSQL, con inicio de sesión real en Keycloak y
+// usuarios sintéticos. MODIFICA datos: solo se ejecuta contra una base de PRUEBA (innovatech_erp_local_test_<caso>)
+// con la API y Vite arrancados sobre esa misma base. Uso (ver docs/ERP-LOCAL-MAC.md):
+//   ERP_DB_NAME=innovatech_erp_local_test_e2e npm run erp:e2e
+// Cada prueba prepara sus propios datos (vía API con la sesión del usuario) para poder repetirse.
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {createHash} from 'node:crypto';
+import {chromium} from 'playwright';
+
+const env = process.env;
+const DB = env.ERP_DB_NAME || '';
+if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
+  throw new Error('erp:e2e modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
+const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
+const PASSWORD = 'Sintetico-local-123!';
+const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+let browser;
+
+before(async () => {browser = await chromium.launch();});
+after(async () => {await browser?.close(); await db.end();});
+
+async function login(usuario) {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', PASSWORD);
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+  return {context, page, errores};
+}
+// Comando con la sesión del navegador (CSRF + clave de idempotencia), para preparar datos de una prueba.
+async function comando(page, path, body) {
+  return page.evaluate(async ({path, body}) => {
+    const s = await (await fetch('/api/v1/session')).json();
+    const r = await fetch(`/api/v1${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
+      'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
+    return {status: r.status, body: await r.json()};
+  }, {path, body});
+}
+// Preparación: lleva una UP en flujo hasta la estación de Calidad con comandos reales de coordinación.
+async function llevarACalidad() {
+  const {context, page} = await login('coordinador');
+  const [u] = await q(`SELECT pu.id,pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
+    AND pu.quality_status<>'rechazada' AND NOT EXISTS(SELECT 1 FROM reworks r WHERE r.unit_id=pu.id AND r.status<>'completado') ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(u, 'hay una UP en flujo para preparar la prueba');
+  for (let i = 0; i < 20; i++) {
+    const [x] = await q(`SELECT pu.revision::text AS revision,s.kind FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.id=$1`, [u.id]);
+    if (x.kind === 'calidad') break;
+    const r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: x.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  await context.close();
+  return u;
+}
+// Completar una estación con material previsto abre primero el paso de consumo; aquí se completa sin registrarlo.
+async function completadaOConConsumo(page, code) {
+  const dialogo = page.getByRole('dialog').filter({hasText: 'Material previsto'});
+  await Promise.race([page.waitForSelector(`text=${code} →`, {timeout: 15000}).catch(() => {}), dialogo.waitFor({timeout: 15000}).catch(() => {})]);
+  if (await dialogo.isVisible()) await dialogo.getByRole('button', {name: 'Completar sin registrar'}).click();
+  await page.waitForSelector(`text=${code} →`, {timeout: 15000});
+}
+async function irAProduccion(page) {
+  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await page.waitForSelector('section[aria-label^="Estación"]');
+}
+
+test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y persistir tras recargar', async () => {
+  const {context, page, errores} = await login('coordinador');
+  // Una orden en revisión de un cliente activo (la política de estados bloquea aprobar clientes suspendidos).
+  const [candidata] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
+    WHERE oa.review_status='en_revision' AND cp.status='activo' ORDER BY oa.folio_number DESC LIMIT 1`);
+  assert.ok(candidata, 'hay una orden en revisión de un cliente activo');
+  const folio = candidata.folio;
+  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.locator('table tbody tr').first().click();
+  await page.getByRole('button', {name: 'Revisar'}).click();
+  await page.waitForSelector('text=Fecha compromiso');
+  await page.getByRole('button', {name: 'Aprobar orden'}).click();
+  await page.waitForSelector(`text=${folio} aprobada`, {timeout: 15000});
+  const [orden] = await q(`SELECT oa.review_status,oa.incorporation_status,(SELECT count(*)::int FROM production_units pu WHERE pu.order_id=oa.order_id) AS ups,
+    (SELECT count(*)::int FROM charges ch WHERE ch.order_id=oa.order_id) AS cargos FROM order_admin oa WHERE oa.folio=$1`, [folio]);
+  assert.equal(orden.review_status, 'revisada_conforme');
+  assert.equal(orden.incorporation_status, 'incorporada');
+  assert.ok(orden.ups >= 1);
+  await page.keyboard.press('Escape');
+  await irAProduccion(page);
+  const [up] = await q(`SELECT pu.code,s.code AS estacion FROM production_units pu JOIN order_admin oa ON oa.order_id=pu.order_id
+    JOIN stations s ON s.id=pu.station_id WHERE oa.folio=$1 ORDER BY pu.unit_number LIMIT 1`, [folio]);
+  await page.locator(`article[aria-label="Unidad de Producción ${up.code}"]`).getByRole('button', {name: 'Completar estación'}).click();
+  await completadaOConConsumo(page, up.code);
+  const [despues] = await q(`SELECT s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.code=$1`, [up.code]);
+  assert.notEqual(despues.estacion, up.estacion);
+  await page.reload();
+  await page.waitForSelector('text=Entorno local sintético');
+  await irAProduccion(page);
+  const columna = await page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${up.code}"])`).getAttribute('aria-label');
+  assert.match(columna, new RegExp(despues.estacion === 'recepcion' ? 'Recepción' : '.'));
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('calidad: liberar con checklist; la UP pasa a lista para entrega', async () => {
+  // Preparación: una UP en Calidad, pendiente y con material surtido o sin demanda.
+  let [unidad] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE s.kind='calidad' AND pu.quality_status='pendiente'
+    AND NOT EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id AND sr.status IN ('reservada','faltante')) ORDER BY pu.unit_number LIMIT 1`);
+  if (!unidad) unidad = await llevarACalidad();
+  const {context, page, errores} = await login('calidad');
+  await irAProduccion(page);
+  await page.locator(`article[aria-label="Unidad de Producción ${unidad.code}"]`).getByRole('button', {name: 'Inspeccionar'}).click();
+  await page.waitForSelector('text=Checklist de inspección');
+  for (const cb of await page.locator('button[role="checkbox"]').all()) await cb.click();
+  const justificacion = page.getByPlaceholder('Justificación para liberar con materiales incompletos');
+  if (await justificacion.count()) await justificacion.fill('Material surtido fuera del sistema durante el ensayo e2e');
+  await page.getByRole('button', {name: 'Liberar calidad'}).click();
+  await page.waitForSelector(`text=${unidad.code} liberada`, {timeout: 15000});
+  const [r] = await q(`SELECT pu.quality_status,pu.status FROM production_units pu WHERE pu.code=$1`, [unidad.code]);
+  assert.equal(r.quality_status, 'aprobada');
+  assert.equal(r.status, 'lista');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('logística: entregar UP listas registra quién recibe', async () => {
+  // Fuera de envíos logísticos vigentes: esas UP se entregan desde Logística (el tablero responde 409).
+  const [lista] = await q(`SELECT pu.code,pu.id FROM production_units pu WHERE pu.status='lista' AND NOT EXISTS(SELECT 1 FROM logistics_shipment_units su
+    JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id) WHERE su.unit_id=pu.id AND su.removed_at IS NULL AND s.status IN ('abierta','en_ruta'))
+    ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(lista, 'existe una UP lista (la prueba anterior libera una)');
+  const {context, page, errores} = await login('logistica');
+  await irAProduccion(page);
+  await page.locator(`article[aria-label="Unidad de Producción ${lista.code}"]`).getByRole('button', {name: 'Entregar'}).click();
+  await page.getByPlaceholder('Nombre de quien recibe').fill('Recepción de la clínica (e2e)');
+  await page.getByRole('button', {name: 'Registrar entrega'}).click();
+  await page.waitForSelector('text=entregada', {timeout: 15000});
+  const [r] = await q(`SELECT pu.status,(SELECT d.received_by FROM order_delivery_units du JOIN order_deliveries d ON d.id=du.delivery_id WHERE du.unit_id=pu.id) AS recibe
+    FROM production_units pu WHERE pu.id=$1`, [lista.id]);
+  assert.equal(r.status, 'entregada');
+  assert.equal(r.recibe, 'Recepción de la clínica (e2e)');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('técnico: sin botón de revisión y el servidor rechaza aprobar (403)', async () => {
+  const {context, page} = await login('tecnico');
+  await page.getByRole('button', {name: /En revisión/}).first().click();
+  await page.locator('table tbody tr').first().click();
+  await page.waitForTimeout(500);
+  assert.equal(await page.getByRole('button', {name: 'Revisar'}).count(), 0);
+  const [o] = await q(`SELECT order_id,revision::text FROM order_admin WHERE review_status='en_revision' ORDER BY folio_number LIMIT 1`);
+  const r = await comando(page, `/tablero/ordenes/${o.order_id}/aprobacion`, {expected_revision: o.revision, priority: 'normal', committed_due_date: '2099-01-01'});
+  assert.equal(r.status, 403);
+  await context.close();
+});
+
+test('coordinación: notas internas, archivo adjunto y retirado, exportación CSV', async () => {
+  const {context, page, errores} = await login('coordinador');
+  const [o] = await q(`SELECT folio,order_id FROM order_admin WHERE review_status='revisada_conforme' AND delivered_at IS NULL ORDER BY folio_number LIMIT 1`);
+  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+  await page.locator('table tbody tr').first().click();
+  await page.getByRole('button', {name: 'Detalle completo'}).click();
+  await page.getByRole('button', {name: /Notas internas/}).click();
+  await page.getByRole('button', {name: 'Nueva nota'}).click();
+  const texto = `Nota e2e ${Date.now()}`;
+  await page.getByPlaceholder('Escribe la nota interna…').fill(texto);
+  await page.getByRole('button', {name: 'Guardar nota'}).click();
+  await page.waitForSelector('text=Nota registrada');
+  assert.equal((await q('SELECT status FROM order_notes WHERE order_id=$1 AND body=$2', [o.order_id, texto]))[0].status, 'abierta');
+  await page.getByRole('button', {name: /^Archivos/}).click();
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db40000000049454e44ae426082', 'hex');
+  await page.locator('input[type=file]').setInputFiles({name: 'evidencia-e2e.png', mimeType: 'image/png', buffer: png});
+  await page.waitForSelector('text=Archivo adjuntado');
+  const [archivo] = await q(`SELECT id FROM attachments WHERE entity='orden' AND entity_id=$1 AND file_name='evidencia-e2e.png' AND withdrawn_at IS NULL ORDER BY uploaded_at DESC LIMIT 1`, [o.order_id]);
+  assert.ok(archivo);
+  await page.getByRole('button', {name: /^Retirar evidencia-e2e.png/}).first().click();
+  await page.getByPlaceholder('Motivo').fill('Prueba e2e');
+  await page.getByRole('button', {name: 'Retirar', exact: true}).click();
+  await page.waitForSelector('text=Archivo retirado');
+  assert.equal((await q('SELECT withdraw_reason FROM attachments WHERE id=$1', [archivo.id]))[0].withdraw_reason, 'Prueba e2e');
+  await page.reload();
+  await page.waitForSelector('text=Entorno local sintético');
+  const [descarga] = await Promise.all([page.waitForEvent('download'), (async () => {
+    await page.getByRole('button', {name: /Exportar/}).click();
+    await page.getByRole('menuitem', {name: /CSV/}).click();
+  })()]);
+  assert.match(descarga.suggestedFilename(), /^ordenes-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', async () => {
+  const {context, page, errores} = await login('coordinador');
+  await irAProduccion(page);
+  const [u] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
+    AND pu.started_at IS NULL AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 1`);
+  const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Iniciar en/}).click();
+  await page.waitForSelector(`text=${u.code} iniciada`);
+  await card.getByRole('button', {name: 'Regresar a estación'}).click();
+  await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
+  await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
+  await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
+  await page.getByRole('button', {name: 'Confirmar regreso'}).click();
+  await page.waitForSelector(`text=${u.code} regresada`);
+  assert.equal((await q(`SELECT origin FROM reworks WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]))[0].origin, 'regreso-tablero');
+  const [u2] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
+    AND pu.id<>$1 AND pu.node_ordinal+1<(SELECT min(n.ordinal) FROM route_nodes n JOIN stations s2 ON s2.id=n.station_id WHERE n.route_id=pu.route_id AND n.version=pu.route_version AND s2.kind='calidad')
+    ORDER BY pu.unit_number LIMIT 1`, [u.id]);
+  const card2 = page.locator(`article[aria-label="Unidad de Producción ${u2.code}"]`);
+  await card2.getByRole('button', {name: `Más acciones para ${u2.code}`}).click();
+  await page.getByRole('menuitem', {name: 'Adelantar a…'}).hover();
+  await page.getByRole('menuitem').filter({hasText: /^\d+\./}).first().click();
+  await page.getByPlaceholder('Por qué se omiten los pasos intermedios').fill('Prueba e2e de movimiento excepcional');
+  await page.getByRole('button', {name: 'Adelantar', exact: true}).click();
+  await page.waitForSelector(`text=${u2.code} adelantada`);
+  assert.equal((await q(`SELECT cause FROM production_unit_events WHERE unit_id=$1 AND type='excepcion' ORDER BY seq DESC LIMIT 1`, [u2.id]))[0].cause,
+    'Prueba e2e de movimiento excepcional');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', async () => {
+  let [u] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE s.kind='calidad' AND pu.quality_status='pendiente' ORDER BY pu.unit_number LIMIT 1`);
+  if (!u) u = await llevarACalidad();
+  const {context, page, errores} = await login('calidad');
+  await irAProduccion(page);
+  await page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`).getByRole('button', {name: 'Inspeccionar'}).click();
+  await page.getByRole('button', {name: 'Registrar no conformidad'}).click();
+  await page.getByPlaceholder('Describe la no conformidad detectada…').fill('Contacto proximal abierto (e2e)');
+  await page.getByRole('button', {name: 'Registrar no conformidad'}).last().click();
+  await page.waitForSelector('text=registrada');
+  const [nc] = await q(`SELECT code FROM nonconformities WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
+  await page.getByRole('button', {name: /^No conformidades/}).first().click();
+  await page.getByRole('button', {name: `Acciones para ${nc.code}`}).click();
+  await page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
+  await page.getByRole('combobox').filter({hasText: 'Paso anterior de la ruta'}).click();
+  await page.getByRole('option').last().click();
+  await page.getByRole('button', {name: 'Crear retrabajo'}).last().click();
+  await page.waitForSelector('text=creado');
+  const [rw] = await q(`SELECT r.origin,x.code AS nc,pu.quality_status FROM reworks r JOIN nonconformities x ON x.id=r.nonconformity_id JOIN production_units pu ON pu.id=r.unit_id
+    WHERE r.unit_id=$1 ORDER BY r.created_at DESC LIMIT 1`, [u.id]);
+  assert.deepEqual(rw, {origin: 'no-conformidad', nc: nc.code, quality_status: 'pendiente'});
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('recepción: duplicar una orden precarga la captura y crea una orden nueva en revisión', async () => {
+  const {context, page, errores} = await login('recepcion');
+  const [o] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
+    WHERE o.contract_version=2 AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
+  const antes = (await q('SELECT count(*)::int AS n FROM orders'))[0].n;
+  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+  await page.locator('table tbody tr').first().click();
+  await page.getByRole('button', {name: 'Duplicar'}).click();
+  await page.waitForSelector('text=Borrador NUEVO', {timeout: 20000});
+  assert.notEqual(await page.getByLabel('Paciente (referencia sintética)').inputValue(), '');
+  await page.getByRole('button', {name: 'Enviar orden al laboratorio'}).click();
+  await page.waitForSelector('text=Orden persistida', {timeout: 20000});
+  assert.equal((await q('SELECT count(*)::int AS n FROM orders'))[0].n, antes + 1);
+  assert.equal((await q('SELECT review_status FROM order_admin ORDER BY folio_number DESC LIMIT 1'))[0].review_status, 'en_revision');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('técnico: completar una estación con material previsto ofrece el consumo; se registra con lote y la UP avanza', async () => {
+  // Preparación: una UP en flujo cuya receta prevé material (reservado y pendiente, sin material ya entregado de ese
+  // artículo: el consumo es directo de un almacén) en su nodo actual o en uno posterior; coordinación la lleva con comandos
+  // reales hasta ese nodo.
+  const [u] = await q(`SELECT pu.id,pu.code,pu.work_id,l->>'route_node' AS nodo,(l->>'sku_id')::uuid AS sku_id FROM production_units pu
+    JOIN stations s ON s.id=pu.station_id
+    JOIN business_events e ON e.order_id=pu.order_id AND e.type='orden_enviada'
+    CROSS JOIN LATERAL jsonb_array_elements(e.content->'demand') d
+    CROSS JOIN LATERAL jsonb_array_elements(d->'lines') l
+    JOIN route_nodes nm ON (nm.laboratory_id,nm.route_id,nm.version)=(pu.laboratory_id,pu.route_id,pu.route_version) AND nm.node_code=l->>'route_node'
+    JOIN stock_reservations r ON r.work_id=pu.work_id AND r.sku_id=(l->>'sku_id')::uuid AND r.status='reservada' AND r.quantity>r.fulfilled
+    WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.quality_status<>'rechazada' AND d->>'work_id'=pu.work_id::text AND nm.ordinal>=pu.node_ordinal
+      AND NOT EXISTS(SELECT 1 FROM reworks rw WHERE rw.unit_id=pu.id AND rw.status<>'completado')
+      AND NOT EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.work_id=pu.work_id AND k.sku_id=(l->>'sku_id')::uuid AND k.assigned>0)
+    ORDER BY nm.ordinal-pu.node_ordinal,pu.unit_number LIMIT 1`);
+  assert.ok(u, 'hay una UP con material reservado pendiente en su ruta');
+  const prep = await login('coordinador');
+  for (let i = 0; i < 20; i++) {
+    const [x] = await q(`SELECT pu.revision::text AS revision,n.node_code FROM production_units pu JOIN route_nodes n
+      ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal) WHERE pu.id=$1`, [u.id]);
+    if (x.node_code === u.nodo) break;
+    const r = await comando(prep.page, `/produccion/unidades/${u.id}/avance`, {expected_revision: x.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  await prep.context.close();
+  const [antes] = await q(`SELECT count(*)::int AS n FROM stock_movements WHERE work_id=$1 AND movement_type='consumo'`, [u.work_id]);
+
+  const {context, page, errores} = await login('tecnico');
+  await irAProduccion(page);
+  await page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`).getByRole('button', {name: 'Completar estación'}).click();
+  const dialogo = page.getByRole('dialog').filter({hasText: 'Material previsto'});
+  await dialogo.waitFor({timeout: 15000});
+  // Lo que la receta prevé y aún no se consume (040: entregar no es consumir).
+  assert.ok((await dialogo.getByTestId('consumo-al-completar-materiales').innerText()).includes('por consumir'));
+  await dialogo.getByRole('button', {name: 'Registrar consumo'}).click();
+  // La hoja de Inventarios llega precargada con el material pendiente del nodo; se elige el lote y una cantidad parcial.
+  // FEFO: las posiciones elegibles aparecen por vencimiento y una sola se marca como sugerida; se usa esa.
+  await page.getByTestId('inv-consumo-lote-0').click();
+  const opciones = page.locator('[role="option"]:not([data-disabled])');
+  await opciones.first().waitFor();
+  const textos = await opciones.allInnerTexts();
+  const sugeridas = textos.filter(t => t.includes('sugerido (vence primero)'));
+  assert.equal(sugeridas.length, 1, JSON.stringify(textos));
+  const lotes = textos.map(t => t.split(' · ')[0]);
+  const vence = Object.fromEntries((await q("SELECT code,coalesce(expires_at::text,'9999-12-31') AS e FROM stock_lots WHERE sku_id=$1 AND code=ANY($2::text[])",
+    [u.sku_id, lotes])).map(x => [x.code, x.e]));
+  assert.deepEqual(lotes.map(c => vence[c]), lotes.map(c => vence[c]).sort(), 'posiciones elegibles ordenadas por vencimiento');
+  await opciones.filter({hasText: 'sugerido (vence primero)'}).click();
+  await page.getByTestId('inv-consumo-cantidad-0').fill('1');
+  await page.getByTestId('inv-consumo-registrar').click();
+  await page.waitForSelector(`text=Consumo registrado en ${u.code}`, {timeout: 15000});
+  await page.waitForSelector(`text=${u.code} →`, {timeout: 15000});
+  const [despues] = await q(`SELECT count(*)::int AS n FROM stock_movements WHERE work_id=$1 AND movement_type='consumo'`, [u.work_id]);
+  assert.equal(despues.n, antes.n + 1, 'un movimiento de consumo ligado al trabajo de la UP');
+  const [mov] = await q(`SELECT m.quantity::text AS q,m.sku_id,l.code AS lot FROM stock_movements m JOIN stock_lots l ON l.id=m.lot_id
+    WHERE m.work_id=$1 AND m.movement_type='consumo' ORDER BY m.created_at DESC LIMIT 1`, [u.work_id]);
+  assert.equal(mov.q, '-1.0000');
+  assert.equal(mov.sku_id, u.sku_id);
+  assert.equal(mov.lot, sugeridas[0].split(' · ')[0], 'se consumió el lote sugerido');
+  const [ahora] = await q(`SELECT n.node_code FROM production_units pu JOIN route_nodes n
+    ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal) WHERE pu.id=$1`, [u.id]);
+  assert.notEqual(ahora.node_code, u.nodo, 'la UP completó la estación');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('almacén: solicitar repuesto desde la ficha del equipo crea la solicitud de compra en Inventarios', async () => {
+  const [equipo] = await q(`SELECT code FROM equipment WHERE retired_at IS NULL ORDER BY code LIMIT 1`);
+  assert.ok(equipo, 'hay un equipo activo');
+  const {context, page, errores} = await login('almacen');
+  await page.getByRole('button', {name: 'Equipos'}).first().click();
+  await page.getByRole('tab', {name: /Ficha técnica/}).click();
+  await page.getByPlaceholder('Buscar equipo…').fill(equipo.code);
+  await page.getByRole('button', {name: 'Solicitar repuesto'}).click();
+  await page.getByTestId('equipo-repuesto-articulo').click();
+  await page.locator('[role="option"]:not([data-disabled])').first().click();
+  await page.getByTestId('equipo-repuesto-cantidad').fill('2');
+  await page.getByTestId('equipo-repuesto-enviar').click();
+  await page.waitForSelector('text=/Solicitud .+ creada en Inventarios/', {timeout: 15000});
+  const [sol] = await q(`SELECT quantity::text AS q,origin,status FROM inventory_purchase_requests WHERE reason LIKE $1 ORDER BY created_at DESC LIMIT 1`,
+    [`Repuesto para equipo ${equipo.code}%`]);
+  assert.deepEqual(sol, {q: '2.0000', origin: 'manual', status: 'abierta'});
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('cerrar sesión: revoca la sesión local, cierra la de Keycloak y volver a entrar pide credenciales', async () => {
+  const {context, page, errores} = await login('coordinador');
+  const token = (await context.cookies()).find(c => c.name === 'innovatech_session')?.value;
+  assert.ok(token, 'cookie de sesión HttpOnly');
+  const hash = createHash('sha256').update(token).digest('hex');
+  assert.equal((await q('SELECT revoked FROM sessions WHERE token_hash=$1', [hash]))[0].revoked, false);
+  await page.getByRole('button', {name: 'Cuenta'}).click();
+  await page.getByRole('menuitem', {name: 'Cerrar sesión'}).click();
+  // Keycloak pide confirmar el cierre (no se conserva el id_token) y regresa a la aplicación.
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
+  await page.locator('#kc-logout').click();
+  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});
+  await page.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
+  assert.equal((await q('SELECT revoked FROM sessions WHERE token_hash=$1', [hash]))[0].revoked, true, 'sesión revocada en la base');
+  assert.equal((await context.cookies()).some(c => c.name === 'innovatech_session'), false, 'cookie eliminada');
+  const r = await page.evaluate(async () => (await fetch('/api/v1/session')).status);
+  assert.equal(r, 401, 'sin sesión el servidor responde 401');
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.waitForSelector('#username');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('imprimir: la orden y el listado abren una vista imprimible con datos autorizados (importes solo con economía)', async () => {
+  const [orden] = await q(`SELECT oa.folio FROM order_admin oa WHERE oa.review_status='revisada_conforme' ORDER BY oa.folio_number LIMIT 1`);
+  for (const [usuario, conImportes] of [['coordinador', false], ['finanzas', true]]) {
+    const {context, page, errores} = await login(usuario);
+    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(orden.folio);
+    await page.locator('table tbody tr').first().click();
+    const [vista] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', {name: 'Imprimir', exact: true}).click()]);
+    await vista.waitForLoadState();
+    const texto = await vista.locator('body').innerText();
+    assert.match(texto, new RegExp(`Orden de trabajo ${orden.folio}`));
+    assert.match(texto, /sin validez fiscal/);
+    assert.equal(texto.includes('Importe'), conImportes, `${usuario}: importes ${conImportes ? 'visibles' : 'ocultos'}`);
+    await vista.close();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', {name: 'Exportar'}).click();
+    const [listado] = await Promise.all([page.waitForEvent('popup'), page.getByRole('menuitem', {name: /Imprimir \/ PDF/}).click()]);
+    await listado.waitForLoadState();
+    const tabla = await listado.locator('body').innerText();
+    assert.match(tabla, /Órdenes de trabajo/);
+    assert.ok(tabla.includes(orden.folio), 'el listado impreso respeta el filtro actual');
+    await listado.close();
+    assert.deepEqual(errores, []);
+    await context.close();
+  }
+});
+
+test('producción → inventarios: «Ver kardex y lotes» del detalle de partida abre el consumo filtrado por esa UP', async () => {
+  const {context, page, errores} = await login('admin-lab');
+  await irAProduccion(page);
+  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
+  await page.getByRole('tab', {name: 'Detalle de partida'}).click();
+  await page.locator('[data-nodo-estado]').first().waitFor();
+  const cabecera = await page.locator('p.font-mono', {hasText: ' · UP-'}).first().innerText();
+  const codigo = cabecera.split(' · ').pop().trim();
+  assert.match(codigo, /^UP-\d+$/);
+  await page.getByRole('button', {name: /Ver kardex y lotes en Inventarios/}).click();
+  const busqueda = page.getByPlaceholder('Buscar UP, orden o trabajo…');
+  await busqueda.waitFor({timeout: 15000});
+  assert.equal(await busqueda.inputValue(), codigo);
+  await page.locator('[data-testid="inv-consumo-up-fila"]').first().waitFor({timeout: 15000});
+  const filas = await page.locator('[data-testid="inv-consumo-up-fila"]').allInnerTexts();
+  assert.ok(filas.length >= 1 && filas.every(f => f.includes(codigo)), 'solo la UP de la partida');
+  assert.deepEqual(errores, []);
+  await context.close();
+});

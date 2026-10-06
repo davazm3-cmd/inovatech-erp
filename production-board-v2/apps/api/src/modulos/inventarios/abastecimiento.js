@@ -1,0 +1,678 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../../security.js';
+import {parse, uuid} from '../../contracts.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
+import {MODULO, LEER, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos, ajustesOpcionales,
+  existeActivo, codigoCatalogo} from '../../dominio/inventarios.js';
+import {reordenSql} from './abastecimiento-sql.js';
+import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
+
+// Abastecimiento: puntos de reorden, proveedores y compras (solicitud → cotizaciones → selección/aprobación → OC → envío →
+// recepción contra OC). La recepción contra OC usa la cabecera y los movimientos heredados de la recepción general
+// (stock_receptions + 'recepcion') con las mismas reglas de lote (016) y liga cada línea a la OC con su costo unitario.
+const idParam = z.strictObject({id: uuid});
+// Permisos separados (decisión del 2026-10-04, migración 043): comprar, aprobar y administrar la política de compras.
+const COMPRAR = ['inventario.comprar'];
+const APROBAR = ['inventario.aprobar_compras'];
+const LEER_COMPRAS = ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'];
+const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
+const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
+const MAX_ON_HAND = '9999999999.9999';
+const ETAPAS = ['solicitud', 'cotizacion', 'comparacion', 'aprobacion', 'oc', 'recepcion'];
+
+// Etapa del flujo de compra (presentación del prototipo) derivada de los registros reales.
+const ETAPA_SQL = `CASE WHEN r.status IN ('rechazada','cancelada') THEN r.status
+  WHEN r.status='convertida' AND po.status IN ('parcial','recibida','cerrada') THEN 'recepcion'
+  WHEN r.status='convertida' THEN 'oc' WHEN r.status IN ('en_aprobacion','aprobada') THEN 'aprobacion'
+  WHEN (SELECT count(*) FROM inventory_purchase_quotes q WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id)>=2 THEN 'comparacion'
+  WHEN (SELECT count(*) FROM inventory_purchase_quotes q WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id)=1 THEN 'cotizacion' ELSE 'solicitud' END`;
+
+const solicitudReceipt = receiptFrom({operation_id: z.string(), request_id: z.string(), folio: z.string(), status: z.string(), revision: z.string()});
+const ordenReceipt = receiptFrom({operation_id: z.string(), purchase_order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
+  approval_status: z.string().optional()});
+
+async function solicitud(c, config, id) {
+  const r = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.sku_id,r.unit,r.warehouse_id,r.quantity::text AS quantity,r.status,r.selected_quote_id,
+    r.requested_by,r.revision::text AS revision FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
+  if (!r) fail(404, 'NO_ENCONTRADO');
+  return r;
+}
+async function orden(c, config, id) {
+  const o = (await c.query(`SELECT o.id,${folio('OC', 'o.number')} AS folio,o.supplier_id,o.warehouse_id,o.status,o.revision::text AS revision,o.approval_status,
+      o.approval_basis,o.approval_fingerprint,o.created_by,o.edited_by,inventory_purchase_order_fingerprint(o.laboratory_id,o.id) AS fingerprint
+    FROM inventory_purchase_orders o WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
+  if (!o) fail(404, 'NO_ENCONTRADO');
+  return o;
+}
+// Política vigente de compras: sin versión vigente se trata como si exigiera aprobación (igual que la base).
+const politicaCompras = async (c, config) => {
+  const a = await ajustesOpcionales(c, config, 'inventario.compras');
+  return {requiere_aprobacion: a ? a.requiere_aprobacion : true, aprobador_distinto: a ? a.aprobador_distinto : false, configurada: Boolean(a)};
+};
+// Aprobación heredada de solicitudes: todas aprobadas explícitamente y, con aprobador distinto, por otra persona que quien
+// crea la OC. Una aprobación «no requerida» (automática) no se hereda.
+async function aprobacionHeredada(c, config, solicitudes, auth, politica) {
+  if (!solicitudes.length) return null;
+  const r = (await c.query(`SELECT bool_and(approval_kind='explicita') AS explicitas,bool_or(decided_by=$3) AS propia,max(decided_at) AS at
+    FROM inventory_purchase_requests WHERE laboratory_id=$1 AND id=ANY($2::uuid[])`, [config.labId, solicitudes.map(x => x.id), auth.user_id])).rows[0];
+  if (!r.explicitas || (politica.aprobador_distinto && r.propia)) return null;
+  return r.at;
+}
+const revisa = (actual, esperada, que) => {if (actual !== esperada) fail(409, 'REVISION_CAMBIO', `${que} cambió (revisión vigente ${actual})`);};
+
+async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, reason, auth, key}) {
+  const s = (await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
+  if (!s) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+  if (!s.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${s.code} está inactivo`);
+  await almacenActivo(c, config, warehouseId);
+  const id = randomUUID();
+  const r = (await c.query(`INSERT INTO inventory_purchase_requests(laboratory_id,id,sku_id,unit,warehouse_id,quantity,origin,reason,requested_by,operation_id)
+    VALUES($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10) RETURNING ${folio('SOL', 'number')} AS folio`, [config.labId, id, s.id, s.unit, warehouseId, cantidad, origin, reason, auth.user_id, key])).rows[0];
+  await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: id, action: 'solicitud_creada',
+    data: {folio: r.folio, sku: s.code, quantity: cantidad, origin}});
+  return {id, folio: r.folio};
+}
+
+export function registrarAbastecimiento({read, command, config}) {
+  // ── Reorden ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  read('/api/v1/inventario/reorden', LEER, async (c, req) => {
+    const q = parse(z.strictObject({warehouse_id: uuid.optional(), estado: z.enum(['critico', 'reorden', 'ok', 'inactivo']).optional(),
+      q: z.string().trim().max(100).optional(), incluir_inactivos: z.enum(['0', '1']).optional()}), req.query ?? {});
+    const fecha = await fechaLaboratorio(c, config);
+    const r = await reordenSql(c, config, fecha, {warehouseId: q.warehouse_id ?? null, incluirInactivos: q.incluir_inactivos === '1' || q.estado === 'inactivo'});
+    const t = q.q?.toLowerCase();
+    const items = r.items.filter(i => (!q.estado || i.status === q.estado) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
+    const sinPunto = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit FROM skus s WHERE s.laboratory_id=$1 AND s.active
+      AND NOT EXISTS(SELECT 1 FROM inventory_reorder_points rp WHERE rp.laboratory_id=s.laboratory_id AND rp.sku_id=s.id) ORDER BY s.code`, [config.labId])).rows;
+    return {lab_date: fecha, configurado: r.configurado, settings: r.ajustes, items, skus_sin_punto: sinPunto,
+      counts: {critico: r.items.filter(i => i.status === 'critico').length, reorden: r.items.filter(i => i.status === 'reorden').length, ok: r.items.filter(i => i.status === 'ok').length}};
+  });
+
+  command('/api/v1/inventario/reorden', {
+    name: 'guardarPuntoReorden', permissions: PLANIFICAR,
+    schema: z.strictObject({sku_id: uuid, warehouse_id: uuid, min_qty: quantity, max_qty: positiveQuantity, active: z.boolean().optional().default(true), expected_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), sku_id: z.string(), warehouse_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      if (!(await compara(c, body.max_qty, '>=', body.min_qty))) fail(422, 'DATOS_INVALIDOS', 'el máximo debe ser mayor o igual al mínimo');
+      if (!(await c.query('SELECT 1 FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, body.sku_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+      await almacenActivo(c, config, body.warehouse_id);
+      const cur = (await c.query('SELECT revision::text AS revision FROM inventory_reorder_points WHERE laboratory_id=$1 AND sku_id=$2 AND warehouse_id=$3 FOR UPDATE',
+        [config.labId, body.sku_id, body.warehouse_id])).rows[0];
+      revisa(cur?.revision ?? '0', body.expected_revision, 'el punto de reorden');
+      const rev = cur
+        ? (await c.query(`UPDATE inventory_reorder_points SET min_qty=$4::numeric,max_qty=$5::numeric,active=$6,revision=revision+1,updated_by=$7,updated_at=clock_timestamp()
+            WHERE laboratory_id=$1 AND sku_id=$2 AND warehouse_id=$3 RETURNING revision::text AS r`, [config.labId, body.sku_id, body.warehouse_id, body.min_qty, body.max_qty, body.active, auth.user_id])).rows[0].r
+        : (await c.query(`INSERT INTO inventory_reorder_points(laboratory_id,sku_id,warehouse_id,min_qty,max_qty,active,updated_by) VALUES($1,$2,$3,$4::numeric,$5::numeric,$6,$7)
+            RETURNING revision::text AS r`, [config.labId, body.sku_id, body.warehouse_id, body.min_qty, body.max_qty, body.active, auth.user_id])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: body.sku_id, action: 'punto_reorden_guardado',
+        data: {warehouse_id: body.warehouse_id, min: body.min_qty, max: body.max_qty, active: body.active}});
+      return {status: 200, result: {operation_id: key, sku_id: body.sku_id, warehouse_id: body.warehouse_id, revision: rev}};
+    },
+  });
+
+  // «Sugerir compra»: crea la solicitud con la cantidad sugerida (redondeada a la presentación de compra si existe).
+  command('/api/v1/inventario/reorden/solicitudes', {
+    name: 'crearSolicitudCompra', permissions: COMPRAR,
+    schema: z.strictObject({sku_id: uuid, warehouse_id: uuid}),
+    receipt: solicitudReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      const fecha = await fechaLaboratorio(c, config);
+      const p = (await reordenSql(c, config, fecha, {skuId: body.sku_id, warehouseId: body.warehouse_id})).items[0];
+      if (!p) fail(422, 'DATOS_INVALIDOS', 'el artículo no tiene punto de reorden activo en ese almacén');
+      if (p.open_requests > 0) fail(409, 'SOLICITUD_EXISTENTE', 'ya hay una solicitud de compra en proceso para ese artículo y almacén');
+      if (!(await compara(c, p.suggestion, '>', '0'))) fail(409, 'SIN_SUGERENCIA', 'la posición cubre el máximo: no hay cantidad sugerida');
+      const cantidad = p.purchase_factor ? await calcula(c, '(ceil($1::numeric/$2::numeric)*$2::numeric)::numeric(14,4)', [p.suggestion, p.purchase_factor]) : p.suggestion;
+      const s = await crearSolicitud(c, config, {skuId: body.sku_id, warehouseId: body.warehouse_id, cantidad, origin: 'reorden',
+        reason: `Sugerida por reorden: libre ${p.l}, en pedido ${p.on_order}, faltantes ${p.shortages}, mínimo ${p.min}, máximo ${p.max}`, auth, key});
+      return {status: 201, result: {operation_id: key, request_id: s.id, folio: s.folio, status: 'abierta', revision: '1'}};
+    },
+  });
+
+  // ── Proveedores ─────────────────────────────────────────────────────────────────────────────────────────────────
+  read('/api/v1/inventario/proveedores', LEER, async (c, req) => {
+    const q = parse(z.strictObject({q: z.string().trim().max(100).optional(), categoria: z.string().max(40).optional(),
+      estado: z.enum(['activos', 'inactivos', 'todos']).optional().default('todos')}), req.query ?? {});
+    const items = (await c.query(`SELECT p.id,p.code,p.name,p.category_code,ct.label AS category_label,p.contact_name,p.email,p.phone,p.lead_time_days,p.rating,p.notes,
+        p.active,p.revision::text AS revision,${isoText('p.created_at')} AS created_at,
+        (SELECT count(*) FROM inventory_sku_profiles sp WHERE sp.laboratory_id=p.laboratory_id AND sp.default_supplier_id=p.id)::int AS skus,
+        (SELECT count(*) FROM inventory_purchase_orders o WHERE o.laboratory_id=p.laboratory_id AND o.supplier_id=p.id AND o.status IN ('borrador','enviada','parcial'))::int AS open_orders
+      FROM inventory_suppliers p LEFT JOIN tech_catalog_items ct ON (ct.laboratory_id,ct.catalog_key,ct.code)=(p.laboratory_id,p.category_catalog,p.category_code)
+      WHERE p.laboratory_id=$1 AND ($2='todos' OR ($2='activos')=p.active) AND ($3::text IS NULL OR p.category_code=$3)
+        AND ($4::text IS NULL OR p.code ILIKE $4 OR p.name ILIKE $4 OR coalesce(p.contact_name,'') ILIKE $4 OR coalesce(p.email,'') ILIKE $4)
+      ORDER BY p.active DESC,p.name`, [config.labId, q.estado, q.categoria ?? null, q.q ? `%${q.q}%` : null])).rows;
+    return {items};
+  });
+
+  const proveedorDatos = {name: shortText(160), category_code: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional().default(null),
+    contact_name: optionalText(160), email: z.string().trim().regex(/^[^@\s]{1,64}@[^@\s]{1,190}$/).nullable().optional().default(null), phone: optionalText(40),
+    lead_time_days: z.number().int().min(0).max(365).nullable().optional().default(null), rating: z.enum(['A', 'B', 'C']).nullable().optional().default(null),
+    notes: optionalText(1000)};
+  const proveedorReceipt = receiptFrom({operation_id: z.string(), supplier_id: z.string(), supplier_code: z.string(), active: z.boolean(), revision: z.string()});
+  command('/api/v1/inventario/proveedores', {
+    name: 'guardarProveedor', permissions: ['inventario.comprar', 'inventario.configurar'],
+    schema: z.strictObject({code: z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/), ...proveedorDatos, active: z.boolean().optional().default(true)}),
+    receipt: proveedorReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      await codigoCatalogo(c, config, 'categorias_inventario', body.category_code, 'categoría');
+      if ((await c.query('SELECT 1 FROM inventory_suppliers WHERE laboratory_id=$1 AND code=$2', [config.labId, body.code])).rowCount) fail(409, 'CODIGO_DUPLICADO', `ya existe el proveedor ${body.code}`);
+      const id = randomUUID();
+      await c.query(`INSERT INTO inventory_suppliers(laboratory_id,id,code,name,category_code,contact_name,email,phone,lead_time_days,rating,notes,active)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [config.labId, id, body.code, body.name, body.category_code, body.contact_name, body.email, body.phone,
+        body.lead_time_days, body.rating, body.notes, body.active]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'proveedor', entityId: id, action: 'proveedor_creado', data: {code: body.code}});
+      return {status: 201, result: {operation_id: key, supplier_id: id, supplier_code: body.code, active: body.active, revision: '1'}};
+    },
+  });
+  command('/api/v1/inventario/proveedores/:id', {
+    name: 'guardarProveedor', params: idParam, permissions: ['inventario.comprar', 'inventario.configurar'],
+    schema: z.strictObject({expected_revision: revision, ...proveedorDatos, active: z.boolean()}),
+    receipt: proveedorReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query('SELECT code,active,revision::text AS revision FROM inventory_suppliers WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      revisa(cur.revision, body.expected_revision, 'el proveedor');
+      await codigoCatalogo(c, config, 'categorias_inventario', body.category_code, 'categoría');
+      const rev = (await c.query(`UPDATE inventory_suppliers SET name=$3,category_code=$4,contact_name=$5,email=$6,phone=$7,lead_time_days=$8,rating=$9,notes=$10,active=$11,
+        revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, params.id, body.name, body.category_code, body.contact_name,
+        body.email, body.phone, body.lead_time_days, body.rating, body.notes, body.active])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'proveedor', entityId: params.id, action: 'proveedor_editado',
+        data: {code: cur.code, active: body.active}});
+      return {status: 200, result: {operation_id: key, supplier_id: params.id, supplier_code: cur.code, active: body.active, revision: rev}};
+    },
+  });
+
+  // ── Compras: solicitudes y cotizaciones ─────────────────────────────────────────────────────────────────────────────
+  read('/api/v1/inventario/compras/solicitudes', LEER_COMPRAS, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_aprobacion', 'aprobada', 'rechazada', 'cancelada', 'convertida']).optional(),
+      etapa: z.enum([...ETAPAS, 'rechazada', 'cancelada']).optional(), q: z.string().trim().max(100).optional()}), req.query ?? {});
+    const items = (await c.query(`SELECT * FROM (SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.status,${ETAPA_SQL} AS stage,r.origin,r.reason,r.quantity::text AS quantity,r.unit,
+        r.revision::text AS revision,${isoText('r.created_at')} AS created_at,u.display_name AS requested_by,r.requested_by AS requested_by_id,
+        s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,w.id AS warehouse_id,w.code AS warehouse_code,r.selected_quote_id,
+        ${isoText('r.decided_at')} AS decided_at,du.display_name AS decided_by,r.decision_note,r.purchase_order_id,${folio('OC', 'po.number')} AS po_folio,po.status AS po_status,
+        (SELECT coalesce(json_agg(json_build_object('id',q.id,'supplier_id',q.supplier_id,'supplier',sp.name,'unit_cost',q.unit_cost::text,
+          'total',round(q.unit_cost*r.quantity,2)::text,'lead_time_days',q.lead_time_days,'valid_until',q.valid_until::text,'note',q.note,
+          'selected',q.id=r.selected_quote_id) ORDER BY q.unit_cost,q.created_at),'[]'::json)
+          FROM inventory_purchase_quotes q JOIN inventory_suppliers sp ON (sp.laboratory_id,sp.id)=(q.laboratory_id,q.supplier_id)
+          WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id) AS quotes
+      FROM inventory_purchase_requests r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.warehouse_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by) LEFT JOIN users du ON (du.laboratory_id,du.id)=(r.laboratory_id,r.decided_by)
+      LEFT JOIN inventory_purchase_orders po ON (po.laboratory_id,po.id)=(r.laboratory_id,r.purchase_order_id)
+      WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2)
+        AND ($4::text IS NULL OR ${folio('SOL', 'r.number')} ILIKE $4 OR s.code ILIKE $4 OR s.display_name ILIKE $4 OR coalesce(${folio('OC', 'po.number')},'') ILIKE $4 OR u.display_name ILIKE $4)) x
+      WHERE ($3::text IS NULL OR x.stage=$3) ORDER BY x.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.etapa ?? null, q.q ? `%${q.q}%` : null])).rows;
+    const ajustes = await ajustesOpcionales(c, config, 'inventario.compras');
+    return {items, stages: ETAPAS, settings: ajustes, configured: !!ajustes};
+  });
+
+  command('/api/v1/inventario/compras/solicitudes', {
+    name: 'crearSolicitudCompra', permissions: COMPRAR,
+    schema: z.strictObject({sku_id: uuid, warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500)}),
+    receipt: solicitudReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      const s = await crearSolicitud(c, config, {skuId: body.sku_id, warehouseId: body.warehouse_id, cantidad: body.quantity, origin: 'manual', reason: body.reason, auth, key});
+      return {status: 201, result: {operation_id: key, request_id: s.id, folio: s.folio, status: 'abierta', revision: '1'}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/solicitudes/:id/cotizaciones', {
+    name: 'registrarCotizacion', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, supplier_id: uuid, unit_cost: quantity, lead_time_days: z.number().int().min(0).max(365).nullable().optional().default(null),
+      valid_until: z.iso.date().nullable().optional().default(null), note: optionalText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), request_id: z.string(), quote_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const r = await solicitud(c, config, params.id);
+      revisa(r.revision, body.expected_revision, 'la solicitud');
+      if (r.status !== 'abierta') fail(409, 'TRANSICION_INVALIDA', `solo se cotiza una solicitud abierta (está ${r.status})`);
+      await existeActivo(c, config, 'suppliers', body.supplier_id, 'proveedor');
+      if ((await c.query('SELECT 1 FROM inventory_purchase_quotes WHERE laboratory_id=$1 AND request_id=$2 AND supplier_id=$3', [config.labId, r.id, body.supplier_id])).rowCount) {
+        fail(409, 'COTIZACION_EXISTENTE', 'ese proveedor ya cotizó esta solicitud');
+      }
+      const id = randomUUID();
+      await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,valid_until,note,created_by,operation_id)
+        VALUES($1,$2,$3,$4,$5::numeric,$6,$7::date,$8,$9,$10)`, [config.labId, id, r.id, body.supplier_id, body.unit_cost, body.lead_time_days, body.valid_until, body.note, auth.user_id, key]);
+      const rev = (await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r', [config.labId, r.id])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: 'cotizacion_registrada',
+        data: {folio: r.folio, supplier_id: body.supplier_id, unit_cost: body.unit_cost}});
+      return {status: 201, result: {operation_id: key, request_id: r.id, quote_id: id, revision: rev}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/solicitudes/:id/seleccion', {
+    name: 'seleccionarCotizacion', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, quote_id: uuid}),
+    receipt: solicitudReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const ajustes = await ajustesRequeridos(c, config, 'inventario.compras');
+      const r = await solicitud(c, config, params.id);
+      revisa(r.revision, body.expected_revision, 'la solicitud');
+      if (r.status !== 'abierta') fail(409, 'TRANSICION_INVALIDA', `la solicitud está ${r.status}`);
+      const q = (await c.query(`SELECT q.id,sp.active FROM inventory_purchase_quotes q JOIN inventory_suppliers sp ON (sp.laboratory_id,sp.id)=(q.laboratory_id,q.supplier_id)
+        WHERE q.laboratory_id=$1 AND q.id=$2 AND q.request_id=$3`, [config.labId, body.quote_id, r.id])).rows[0];
+      if (!q) fail(422, 'DATOS_INVALIDOS', 'la cotización no pertenece a la solicitud');
+      if (!q.active) fail(409, 'REFERENCIA_INACTIVA', 'el proveedor de la cotización está inactivo');
+      const status = ajustes.requiere_aprobacion ? 'en_aprobacion' : 'aprobada';
+      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=$4,decided_by=CASE WHEN $3='aprobada' THEN $5::uuid ELSE NULL END,
+        decided_at=CASE WHEN $3='aprobada' THEN clock_timestamp() ELSE NULL END,decision_note=CASE WHEN $3='aprobada' THEN 'La configuración no exige aprobación.' ELSE NULL END,
+        approval_kind=CASE WHEN $3='aprobada' THEN 'no_requerida' END,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
+      [config.labId, r.id, status, q.id, auth.user_id])).rows[0].r;
+      if (status === 'en_aprobacion') {
+        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
+          body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras'});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: 'cotizacion_seleccionada',
+        data: {folio: r.folio, quote_id: q.id, status}});
+      return {status: 200, result: {operation_id: key, request_id: r.id, folio: r.folio, status, revision: rev}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/solicitudes/:id/decision', {
+    name: 'decidirSolicitudCompra', params: idParam, permissions: APROBAR,
+    schema: z.strictObject({expected_revision: revision, decision: z.enum(['aprobar', 'rechazar', 'devolver']), note: shortText(500)}),
+    receipt: solicitudReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const ajustes = await ajustesRequeridos(c, config, 'inventario.compras');
+      const r = await solicitud(c, config, params.id);
+      revisa(r.revision, body.expected_revision, 'la solicitud');
+      if (r.status !== 'en_aprobacion') fail(409, 'TRANSICION_INVALIDA', `la solicitud está ${r.status}`);
+      if (ajustes.aprobador_distinto && r.requested_by === auth.user_id && body.decision === 'aprobar') {
+        fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien solicitó');
+      }
+      const status = {aprobar: 'aprobada', rechazar: 'rechazada', devolver: 'abierta'}[body.decision];
+      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=CASE WHEN $3='abierta' THEN NULL ELSE selected_quote_id END,
+        decided_by=$4,decided_at=clock_timestamp(),decision_note=$5,approval_kind=CASE WHEN $3='aprobada' THEN 'explicita' END,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, r.id, status, auth.user_id, body.note])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: `solicitud_${status}`,
+        data: {folio: r.folio, note: body.note}});
+      return {status: 200, result: {operation_id: key, request_id: r.id, folio: r.folio, status, revision: rev}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/solicitudes/:id/cancelacion', {
+    name: 'cancelarSolicitudCompra', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: solicitudReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const r = await solicitud(c, config, params.id);
+      revisa(r.revision, body.expected_revision, 'la solicitud');
+      if (!['abierta', 'en_aprobacion', 'aprobada'].includes(r.status)) fail(409, 'TRANSICION_INVALIDA', `la solicitud está ${r.status}`);
+      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status='cancelada',decided_by=$3,decided_at=clock_timestamp(),decision_note=$4,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, r.id, auth.user_id, body.reason])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: 'solicitud_cancelada',
+        data: {folio: r.folio, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, request_id: r.id, folio: r.folio, status: 'cancelada', revision: rev}};
+    },
+  });
+
+  // ── Órdenes de compra ───────────────────────────────────────────────────────────────────────────────────────────
+  const OC_SQL = `SELECT o.id,${folio('OC', 'o.number')} AS folio,o.status,o.expected_date::text AS expected_date,o.notes,o.revision::text AS revision,
+      ${isoText('o.created_at')} AS created_at,cu.display_name AS created_by,${isoText('o.sent_at')} AS sent_at,su.display_name AS sent_by,
+      ${isoText('o.cancelled_at')} AS cancelled_at,o.cancel_reason,${isoText('o.closed_at')} AS closed_at,o.close_reason,
+      o.approval_status,o.approval_basis,au.display_name AS approved_by,${isoText('o.approved_at')} AS approved_at,o.approval_note,
+      eu.display_name AS edited_by,${isoText('o.edited_at')} AS edited_at,o.send_policy,o.created_by AS created_by_id,o.edited_by AS edited_by_id,
+      (o.approval_status='aprobada' AND o.approval_fingerprint IS DISTINCT FROM inventory_purchase_order_fingerprint(o.laboratory_id,o.id)) AS approval_stale,
+      sp.id AS supplier_id,sp.code AS supplier_code,sp.name AS supplier,sp.email AS supplier_email,w.id AS warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,
+      (SELECT round(sum(l.quantity*l.unit_cost),2)::text FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id) AS total,
+      (SELECT count(*) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id)::int AS lines,
+      (SELECT count(*) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id AND l.received_qty>=l.quantity)::int AS lines_received
+    FROM inventory_purchase_orders o JOIN inventory_suppliers sp ON (sp.laboratory_id,sp.id)=(o.laboratory_id,o.supplier_id)
+    JOIN warehouses w ON (w.laboratory_id,w.id)=(o.laboratory_id,o.warehouse_id) JOIN users cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.created_by)
+    LEFT JOIN users su ON (su.laboratory_id,su.id)=(o.laboratory_id,o.sent_by) LEFT JOIN users au ON (au.laboratory_id,au.id)=(o.laboratory_id,o.approved_by)
+    LEFT JOIN users eu ON (eu.laboratory_id,eu.id)=(o.laboratory_id,o.edited_by)`;
+
+  read('/api/v1/inventario/compras/ordenes', LEER_COMPRAS, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['borrador', 'enviada', 'parcial', 'recibida', 'cerrada', 'cancelada']).optional(), q: z.string().trim().max(100).optional(),
+      supplier_id: uuid.optional()}), req.query ?? {});
+    const items = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::uuid IS NULL OR o.supplier_id=$3)
+      AND ($4::text IS NULL OR ${folio('OC', 'o.number')} ILIKE $4 OR sp.name ILIKE $4) ORDER BY o.created_at DESC LIMIT 300`,
+    [config.labId, q.estado ?? null, q.supplier_id ?? null, q.q ? `%${q.q}%` : null])).rows;
+    return {items, policy: await politicaCompras(c, config)};
+  });
+
+  read('/api/v1/inventario/compras/ordenes/:id', [...LEER_COMPRAS, 'inventario.recibir'], async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const o = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, id])).rows[0];
+    if (!o) throw new ApiError(404, 'NO_ENCONTRADO');
+    // Quien solo recibe (sin compras ni costos) ve cantidades, no precios.
+    const precios = labScope(auth, 'inventario.comprar') || labScope(auth, 'inventario.costos');
+    if (!precios) o.total = null;
+    o.lines_list = (await c.query(`SELECT l.line,l.sku_id,s.code AS sku_code,s.display_name AS sku_name,l.unit,l.quantity::text AS quantity,
+        ${precios ? 'l.unit_cost::text' : 'NULL::text'} AS unit_cost,${precios ? 'round(l.quantity*l.unit_cost,2)::text' : 'NULL::text'} AS amount,
+        l.received_qty::text AS received_qty,greatest(0,l.quantity-l.received_qty)::text AS pending
+      FROM inventory_purchase_order_lines l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.purchase_order_id=$2 ORDER BY l.line`,
+    [config.labId, id])).rows;
+    // D18: si la categoría del artículo no caduca, el lote nuevo puede recibirse sin fecha.
+    const sinCaducidad = await skusSinCaducidad(c, config, o.lines_list.map(l => l.sku_id));
+    for (const l of o.lines_list) l.no_expiry = sinCaducidad.has(l.sku_id);
+    o.receipts = (await c.query(`SELECT pr.id,pr.reception_id,${isoText('pr.created_at')} AS created_at,u.display_name AS received_by,sr.reference,
+        (SELECT json_agg(json_build_object('po_line',rl.po_line,'sku_code',s.code,'lot_id',rl.lot_id,'lot_code',l.code,'quantity',rl.captured_quantity::text,
+            'corrected',rl.corrected_quantity::text,'net',rl.quantity::text,'movement_id',rl.movement_id) ORDER BY rl.line)
+          FROM inventory_purchase_receipt_lines_net rl JOIN skus s ON (s.laboratory_id,s.id)=(rl.laboratory_id,rl.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(rl.laboratory_id,rl.lot_id)
+          WHERE rl.laboratory_id=pr.laboratory_id AND rl.receipt_id=pr.id) AS lines
+      FROM inventory_purchase_receipts pr JOIN users u ON (u.laboratory_id,u.id)=(pr.laboratory_id,pr.created_by) JOIN stock_receptions sr ON (sr.laboratory_id,sr.id)=(pr.laboratory_id,pr.reception_id)
+      WHERE pr.laboratory_id=$1 AND pr.purchase_order_id=$2 ORDER BY pr.created_at`, [config.labId, id])).rows;
+    o.requests = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.purchase_order_id=$2 ORDER BY r.number`,
+      [config.labId, id])).rows;
+    o.prices_visible = precios;
+    o.policy = await politicaCompras(c, config);
+    return o;
+  });
+
+  command('/api/v1/inventario/compras/ordenes', {
+    name: 'crearOrdenCompra', permissions: COMPRAR,
+    schema: z.union([
+      z.strictObject({request_ids: z.array(uuid).min(1).max(50), expected_date: z.iso.date().nullable().optional().default(null), notes: optionalText(1000)}),
+      z.strictObject({supplier_id: uuid, warehouse_id: uuid, expected_date: z.iso.date().nullable().optional().default(null), notes: optionalText(1000),
+        lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity})).min(1).max(100)}),
+    ]),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      let supplierId, warehouseId, lineas, solicitudes = [];
+      if (body.request_ids) {
+        if (new Set(body.request_ids).size !== body.request_ids.length) fail(422, 'DATOS_INVALIDOS', 'solicitud repetida');
+        solicitudes = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.status,r.sku_id,r.unit,r.warehouse_id,r.quantity::text AS quantity,q.supplier_id,q.unit_cost::text AS unit_cost
+          FROM inventory_purchase_requests r LEFT JOIN inventory_purchase_quotes q ON (q.laboratory_id,q.request_id,q.id)=(r.laboratory_id,r.id,r.selected_quote_id)
+          WHERE r.laboratory_id=$1 AND r.id=ANY($2::uuid[]) ORDER BY r.number FOR UPDATE OF r`, [config.labId, body.request_ids])).rows;
+        if (solicitudes.length !== body.request_ids.length) fail(422, 'DATOS_INVALIDOS', 'solicitud inexistente');
+        const noAprobada = solicitudes.find(r => r.status !== 'aprobada');
+        if (noAprobada) fail(409, 'SOLICITUD_NO_APROBADA', `${noAprobada.folio} está ${noAprobada.status}`);
+        if (new Set(solicitudes.map(r => r.supplier_id)).size !== 1) fail(422, 'PROVEEDORES_DISTINTOS', 'las solicitudes tienen proveedores seleccionados distintos: genere una OC por proveedor');
+        if (new Set(solicitudes.map(r => r.warehouse_id)).size !== 1) fail(422, 'ALMACENES_DISTINTOS', 'las solicitudes van a almacenes distintos: genere una OC por almacén');
+        supplierId = solicitudes[0].supplier_id; warehouseId = solicitudes[0].warehouse_id;
+        // DEF-INV-12: un artículo desactivado después de aprobar la solicitud no entra en una OC.
+        const inactivo = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND NOT active ORDER BY code LIMIT 1',
+          [config.labId, solicitudes.map(r => r.sku_id)])).rows[0];
+        if (inactivo) fail(409, 'ARTICULO_INACTIVO', `el artículo ${inactivo.code} está inactivo`);
+        const porSku = new Map();
+        for (const r of solicitudes) {
+          const prev = porSku.get(r.sku_id);
+          if (prev && prev.unit_cost !== r.unit_cost) fail(422, 'DATOS_INVALIDOS', 'el mismo artículo tiene costos distintos en las solicitudes: genere OC separadas');
+          porSku.set(r.sku_id, {sku_id: r.sku_id, unit: r.unit, unit_cost: r.unit_cost, quantity: prev ? await calcula(c, '($1::numeric+$2::numeric)::numeric(14,4)', [prev.quantity, r.quantity]) : r.quantity});
+        }
+        lineas = [...porSku.values()];
+      } else {
+        supplierId = body.supplier_id; warehouseId = body.warehouse_id;
+        if (new Set(body.lines.map(l => l.sku_id)).size !== body.lines.length) fail(422, 'DATOS_INVALIDOS', 'artículo repetido en la OC');
+        const skus = new Map((await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, body.lines.map(l => l.sku_id)])).rows.map(s => [s.id, s]));
+        for (const l of body.lines) {
+          const s = skus.get(l.sku_id);
+          if (!s) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+          if (!s.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${s.code} está inactivo`);
+        }
+        lineas = body.lines.map(l => ({sku_id: l.sku_id, unit: skus.get(l.sku_id).unit, quantity: l.quantity, unit_cost: l.unit_cost}));
+      }
+      await existeActivo(c, config, 'suppliers', supplierId, 'proveedor');
+      await almacenActivo(c, config, warehouseId);
+      const id = randomUUID();
+      const o = (await c.query(`INSERT INTO inventory_purchase_orders(laboratory_id,id,supplier_id,warehouse_id,expected_date,notes,created_by,operation_id)
+        VALUES($1,$2,$3,$4,$5::date,$6,$7,$8) RETURNING ${folio('OC', 'number')} AS folio,revision::text AS revision`,
+      [config.labId, id, supplierId, warehouseId, body.expected_date, body.notes, auth.user_id, key])).rows[0];
+      let n = 0;
+      for (const l of lineas) {
+        await c.query(`INSERT INTO inventory_purchase_order_lines(laboratory_id,purchase_order_id,line,sku_id,unit,quantity,unit_cost) VALUES($1,$2,$3,$4,$5,$6::numeric,$7::numeric)`,
+          [config.labId, id, n += 1, l.sku_id, l.unit, l.quantity, l.unit_cost]);
+      }
+      for (const r of solicitudes) {
+        await c.query("UPDATE inventory_purchase_requests SET status='convertida',purchase_order_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id, id]);
+      }
+      // Aprobación: heredada de solicitudes aprobadas explícitamente (mismo contenido), o pendiente.
+      const politica = await politicaCompras(c, config);
+      const heredada = await aprobacionHeredada(c, config, solicitudes, auth, politica);
+      let rev = o.revision, aprobacion = 'pendiente';
+      if (heredada) {
+        rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='solicitudes',approved_at=$3::timestamptz,
+            approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
+        [config.labId, id, heredada])).rows[0].r;
+        aprobacion = 'aprobada';
+      } else if (politica.requiere_aprobacion) {
+        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar`,
+          body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.', entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras'});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: id, action: 'orden_compra_creada',
+        data: {folio: o.folio, supplier_id: supplierId, lines: String(lineas.length), requests: solicitudes.map(r => r.folio), approval: aprobacion}});
+      return {status: 201, result: {operation_id: key, purchase_order_id: id, folio: o.folio, status: 'borrador', revision: rev, approval_status: aprobacion}};
+    },
+  });
+
+  // Editar el borrador (Compras). Cambiar proveedor, almacén o líneas invalida la aprobación: vuelve a «pendiente» y queda
+  // registrado quién hizo el cambio (con aprobador distinto, esa persona ya no puede aprobarla). Fecha y notas no la invalidan.
+  command('/api/v1/inventario/compras/ordenes/:id', {
+    name: 'editarOrdenCompra', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, supplier_id: uuid.optional(), warehouse_id: uuid.optional(),
+      expected_date: z.iso.date().nullable().optional(), notes: optionalText(1000).nullable().optional(),
+      lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity})).min(1).max(100).optional()}),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `solo se edita una OC en borrador (está ${o.status})`);
+      if (body.supplier_id) await existeActivo(c, config, 'suppliers', body.supplier_id, 'proveedor');
+      if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
+      if (body.lines) {
+        if (new Set(body.lines.map(l => l.sku_id)).size !== body.lines.length) fail(422, 'DATOS_INVALIDOS', 'artículo repetido en la OC');
+        const skus = new Map((await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, body.lines.map(l => l.sku_id)])).rows
+          .map(x => [x.id, x]));
+        for (const l of body.lines) {
+          const x = skus.get(l.sku_id);
+          if (!x) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+          if (!x.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${x.code} está inactivo`);
+        }
+        await c.query('DELETE FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2', [config.labId, o.id]);
+        let n = 0;
+        for (const l of body.lines) {
+          await c.query(`INSERT INTO inventory_purchase_order_lines(laboratory_id,purchase_order_id,line,sku_id,unit,quantity,unit_cost) VALUES($1,$2,$3,$4,$5,$6::numeric,$7::numeric)`,
+            [config.labId, o.id, n += 1, l.sku_id, skus.get(l.sku_id).unit, l.quantity, l.unit_cost]);
+        }
+      }
+      const huella = (await c.query(`SELECT md5($3::text||'|'||$4::text||'|'||coalesce((SELECT string_agg(l.sku_id::text||':'||l.quantity::text||':'||l.unit_cost::text,';' ORDER BY l.sku_id::text)
+        FROM inventory_purchase_order_lines l WHERE l.laboratory_id=$1 AND l.purchase_order_id=$2),'')) AS h`,
+      [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id])).rows[0].h;
+      const relevante = huella !== o.fingerprint;
+      const r = (await c.query(`UPDATE inventory_purchase_orders SET supplier_id=$3,warehouse_id=$4,
+          expected_date=CASE WHEN $5 THEN $6::date ELSE expected_date END,notes=CASE WHEN $7 THEN $8 ELSE notes END,
+          approval_status=CASE WHEN $9 THEN 'pendiente' ELSE approval_status END,approval_basis=CASE WHEN $9 THEN NULL ELSE approval_basis END,
+          approved_by=CASE WHEN $9 THEN NULL ELSE approved_by END,approved_at=CASE WHEN $9 THEN NULL ELSE approved_at END,
+          approval_note=CASE WHEN $9 THEN NULL ELSE approval_note END,approval_fingerprint=CASE WHEN $9 THEN NULL ELSE approval_fingerprint END,
+          edited_by=CASE WHEN $9 THEN $10::uuid ELSE edited_by END,edited_at=CASE WHEN $9 THEN clock_timestamp() ELSE edited_at END,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status`,
+      [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id, body.expected_date !== undefined, body.expected_date ?? null,
+        body.notes !== undefined, body.notes ?? null, relevante, auth.user_id])).rows[0];
+      const invalidada = relevante && o.approval_status === 'aprobada';
+      if (relevante) {
+        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
+          body: invalidada ? 'Cambió proveedor, almacén o líneas: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador modificada.',
+          entity: 'orden_compra', entityId: o.id, audience: 'inventario.aprobar_compras'});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_editada',
+        data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null}});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: r.r, approval_status: r.approval_status}};
+    },
+  });
+
+  // Aprobar una OC en borrador (permiso de aprobar). Con aprobador distinto, no aprueba quien la creó ni quien hizo su último
+  // cambio relevante. La aprobación ampara el contenido actual (huella); cualquier cambio relevante posterior la anula.
+  command('/api/v1/inventario/compras/ordenes/:id/aprobacion', {
+    name: 'aprobarOrdenCompra', params: idParam, permissions: APROBAR,
+    schema: z.strictObject({expected_revision: revision, note: shortText(500)}),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `solo se aprueba una OC en borrador (está ${o.status})`);
+      if (o.approval_status === 'aprobada' && o.approval_fingerprint === o.fingerprint) fail(409, 'YA_APROBADA', `${o.folio} ya tiene una aprobación vigente`);
+      const politica = await politicaCompras(c, config);
+      if (politica.aprobador_distinto && (o.created_by === auth.user_id || o.edited_by === auth.user_id)) {
+        fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien creó o modificó la orden');
+      }
+      const rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='orden',approved_by=$3,approved_at=clock_timestamp(),
+          approval_note=$4,approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.note])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_aprobada',
+        data: {folio: o.folio, note: body.note, fingerprint: o.fingerprint}});
+      await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
+        entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: rev, approval_status: 'aprobada'}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/ordenes/:id/envio', {
+    name: 'enviarOrdenCompra', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}`);
+      await existeActivo(c, config, 'suppliers', o.supplier_id, 'proveedor');
+      const pol = (await c.query('SELECT inventory_purchase_policy($1) AS p', [config.labId])).rows[0].p;
+      const vigente = o.approval_status === 'aprobada' && o.approval_fingerprint === o.fingerprint;
+      if (o.approval_status === 'aprobada' && !vigente) fail(409, 'APROBACION_VENCIDA', `${o.folio} cambió después de aprobarse: requiere aprobarse de nuevo`);
+      if (pol.requiere_aprobacion !== false && !vigente) fail(409, 'APROBACION_REQUERIDA', `la política de compras exige aprobar ${o.folio} antes de enviarla`);
+      const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='enviada',sent_by=$3,sent_at=clock_timestamp(),
+          approval_status=CASE WHEN approval_status='aprobada' THEN 'aprobada' ELSE 'no_requerida' END,send_policy=$4::jsonb,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status`,
+      [config.labId, o.id, auth.user_id, JSON.stringify({requiere_aprobacion: pol.requiere_aprobacion !== false, aprobador_distinto: pol.aprobador_distinto === true,
+        revision: pol.revision ?? null})])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_enviada',
+        data: {folio: o.folio, canal: 'registro interno (este entorno no envía correo)', approval: rev.approval_status, policy_revision: pol.revision ?? null}});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'enviada', revision: rev.r, approval_status: rev.approval_status}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/ordenes/:id/cancelacion', {
+    name: 'cancelarOrdenCompra', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (!['borrador', 'enviada'].includes(o.status)) fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}: con recepciones se cierra, no se cancela`);
+      const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cancelada',cancelled_by=$3,cancelled_at=clock_timestamp(),cancel_reason=$4,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cancelada', data: {folio: o.folio, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'cancelada', revision: rev}};
+    },
+  });
+
+  command('/api/v1/inventario/compras/ordenes/:id/cierre', {
+    name: 'cerrarOrdenCompra', params: idParam, permissions: COMPRAR,
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (o.status !== 'parcial') fail(409, 'TRANSICION_INVALIDA', `solo se cierra con faltante una OC parcial (está ${o.status})`);
+      const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cerrada',closed_by=$3,closed_at=clock_timestamp(),close_reason=$4,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cerrada', data: {folio: o.folio, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'cerrada', revision: rev}};
+    },
+  });
+
+  // Recepción contra OC (parcial o total). Reglas de lote heredadas (016): vencimiento conocido y vigente; un código nuevo
+  // reutiliza la identidad (SKU, código) y rechaza un vencimiento distinto. La sobre-recepción solo se admite dentro de la
+  // tolerancia configurada (inventario.compras); sin configuración, no se acepta recibir más de lo pedido.
+  command('/api/v1/inventario/compras/ordenes/:id/recepcion', {
+    name: 'recibirOrdenCompra', params: idParam, permissions: ['inventario.recibir'],
+    schema: z.strictObject({expected_revision: revision, reference: z.string().trim().min(1).max(200).optional(),
+      lines: z.array(z.union([
+        z.strictObject({line: z.number().int().min(1).max(1000), lot_id: uuid, quantity: positiveQuantity}),
+        // D18: sin fecha solo si la categoría del artículo está configurada como «no caduca».
+        z.strictObject({line: z.number().int().min(1).max(1000), new_lot: z.strictObject({code: lotCode, expires_at: z.iso.date().nullable()}), quantity: positiveQuantity}),
+      ])).min(1).max(100)}),
+    receipt: receiptFrom({operation_id: z.string(), purchase_order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(), reception_id: z.string(),
+      lines: z.array(z.object({line: z.number(), movement_id: z.string(), lot_id: z.string(), lot_code: z.string(), lot_created: z.boolean(), quantity: z.string()}))}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (!['enviada', 'parcial'].includes(o.status)) fail(409, 'TRANSICION_INVALIDA', `solo se recibe una OC enviada o parcial (está ${o.status})`);
+      const w = await almacenActivo(c, config, o.warehouse_id);
+      const poLines = new Map((await c.query(`SELECT line,sku_id,unit,quantity::text AS quantity,received_qty::text AS received,unit_cost::text AS unit_cost
+        FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 FOR UPDATE`, [config.labId, o.id])).rows.map(l => [l.line, l]));
+      for (const l of body.lines) if (!poLines.has(l.line)) fail(422, 'DATOS_INVALIDOS', `la OC no tiene la línea ${l.line}`);
+      // 1. Identidad de lotes (existentes del SKU de la línea; nuevos por (SKU, código) sin sobrescribir). Los nuevos se crean
+      //    en el orden global de la recepción general (artículo, código), no en el del cuerpo: dos recepciones con los mismos
+      //    lotes nuevos en distinto orden no se interbloquean (observación 2 de la auditoría).
+      const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+      const nuevos = new Map(), creados = new Set();
+      const sinCaducidad = body.lines.some(l => l.new_lot?.expires_at === null)
+        ? await skusSinCaducidad(c, config, [...new Set(body.lines.map(l => poLines.get(l.line).sku_id))]) : new Set();
+      for (const l of body.lines.filter(x => x.new_lot).sort((a, b) => cmp(poLines.get(a.line).sku_id, poLines.get(b.line).sku_id) || cmp(a.new_lot.code, b.new_lot.code))) {
+        const pl = poLines.get(l.line), clave = `${pl.sku_id}|${l.new_lot.code}`;
+        const expires = caducidadNueva(l.new_lot.expires_at, sinCaducidad.has(pl.sku_id));
+        if (expires === null) fail(422, 'CADUCIDAD_REQUERIDA', `el lote ${l.new_lot.code} necesita fecha de caducidad: su categoría no está configurada como «no caduca»`);
+        let lot = nuevos.get(clave);
+        if (!lot) {
+          const ins = (await c.query(`INSERT INTO stock_lots(laboratory_id,id,sku_id,code,expires_at) VALUES($1,$2,$3,$4,$5::date) ON CONFLICT (laboratory_id,sku_id,code) DO NOTHING RETURNING id`,
+            [config.labId, randomUUID(), pl.sku_id, l.new_lot.code, expires])).rows[0];
+          lot = (await c.query('SELECT id,sku_id,code,expires_at::text AS expires_at FROM stock_lots WHERE laboratory_id=$1 AND sku_id=$2 AND code=$3', [config.labId, pl.sku_id, l.new_lot.code])).rows[0];
+          if (ins) creados.add(lot.id);
+          nuevos.set(clave, lot);
+        }
+        if (lot.expires_at !== expires) fail(409, 'LOTE_INCOMPATIBLE', `el lote ${l.new_lot.code} ya existe con vencimiento ${lot.expires_at === NO_CADUCA ? '«no caduca»' : lot.expires_at ?? 'sin fecha'}, no ${expires === NO_CADUCA ? '«no caduca»' : expires}`);
+      }
+      const lotes = [];
+      for (const l of body.lines) {
+        const pl = poLines.get(l.line);
+        let lot;
+        if (l.lot_id) {
+          lot = (await c.query('SELECT id,sku_id,code,expires_at::text AS expires_at FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, l.lot_id])).rows[0];
+          if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+        } else lot = nuevos.get(`${pl.sku_id}|${l.new_lot.code}`);
+        if (lot.sku_id !== pl.sku_id) fail(422, 'DATOS_INVALIDOS', `el lote ${lot.code} no pertenece al artículo de la línea ${l.line}`);
+        lotes.push({...l, lot, pl});
+      }
+      const pos = new Set();
+      for (const x of lotes) {const k = `${x.line}|${x.lot.id}`; if (pos.has(k)) fail(422, 'DATOS_INVALIDOS', `lote repetido en la línea ${x.line}`); pos.add(k);}
+      // 2. Inventario en orden global; 3. fecha del laboratorio tras los bloqueos.
+      await bloquearClaves(c, config, lotes.map(x => ({sku_id: x.pl.sku_id, warehouse_id: w.id})));
+      const fecha = await fechaLaboratorio(c, config);
+      for (const x of lotes) {
+        if (!x.lot.expires_at || vencidoEn(x.lot.expires_at, fecha)) fail(409, 'LOTE_NO_ELEGIBLE', `lote ${x.lot.code} ${x.lot.expires_at ? `vencido el ${x.lot.expires_at}` : 'sin fecha de vencimiento'} (fecha del laboratorio ${fecha})`);
+      }
+      // 4. Cantidad contra lo pedido (tolerancia configurada) y capacidad del saldo.
+      let ajustes = null;
+      for (const [line, pl] of poLines) {
+        const recibir = lotes.filter(x => x.line === line).map(x => x.quantity);
+        if (!recibir.length) continue;
+        const total = await calcula(c, '($1::numeric+coalesce((SELECT sum(v::numeric) FROM unnest($2::text[]) v),0))::numeric(14,4)', [pl.received, recibir]);
+        if (await compara(c, total, '>', pl.quantity)) {
+          ajustes ??= await ajustesRequeridos(c, config, 'inventario.compras');
+          const limite = await calcula(c, '($1::numeric*(1+$2::numeric/100))::numeric(14,4)', [pl.quantity, String(ajustes.tolerancia_recepcion_pct)]);
+          if (await compara(c, total, '>', limite)) fail(409, 'RECEPCION_EXCEDE_OC', `línea ${line}: se recibirían ${total} de ${pl.quantity} pedidos (tolerancia ${ajustes.tolerancia_recepcion_pct} %)`);
+        }
+      }
+      for (const x of lotes) {
+        const r = (await c.query(`SELECT (coalesce((SELECT on_hand FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4),0)+$5::numeric)>$6::numeric AS over`,
+          [config.labId, x.pl.sku_id, x.lot.id, w.id, x.quantity, MAX_ON_HAND])).rows[0];
+        if (r.over) fail(409, 'CAPACIDAD_EXCEDIDA', `el saldo del lote ${x.lot.code} excedería ${MAX_ON_HAND}`);
+      }
+      // 5. Cabecera heredada, movimientos 'recepcion' y vínculo con la OC (costo unitario de la línea).
+      const receptionId = randomUUID();
+      await c.query(`INSERT INTO stock_receptions(laboratory_id,id,actor_id,operation_id,warehouse_id,reference,lab_date,created_lot_ids) VALUES($1,$2,$3,$4,$5,$6,$7::date,$8::uuid[])`,
+        [config.labId, receptionId, auth.user_id, key, w.id, body.reference ?? o.folio, fecha, [...creados]]);
+      const receiptId = randomUUID();
+      await c.query('INSERT INTO inventory_purchase_receipts(laboratory_id,id,purchase_order_id,reception_id,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [config.labId, receiptId, o.id, receptionId, auth.user_id, key]);
+      const out = [];
+      let n = 0;
+      for (const x of lotes) {
+        const mov = await insertarMovimiento(c, config, {type: 'recepcion', sku_id: x.pl.sku_id, lot_id: x.lot.id, warehouse_id: w.id, quantity: x.quantity, unit: x.pl.unit,
+          actor: auth.user_id, operation: key, reason: `recepción ${o.folio} línea ${x.line}`});
+        await c.query(`INSERT INTO inventory_purchase_receipt_lines(laboratory_id,receipt_id,line,purchase_order_id,po_line,movement_id,sku_id,lot_id,quantity,unit_cost)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$10::numeric)`, [config.labId, receiptId, n += 1, o.id, x.line, mov.id, x.pl.sku_id, x.lot.id, x.quantity, x.pl.unit_cost]);
+        await c.query('UPDATE inventory_purchase_order_lines SET received_qty=received_qty+$4::numeric WHERE laboratory_id=$1 AND purchase_order_id=$2 AND line=$3',
+          [config.labId, o.id, x.line, x.quantity]);
+        out.push({line: x.line, movement_id: mov.id, lot_id: x.lot.id, lot_code: x.lot.code, lot_created: creados.has(x.lot.id), quantity: mov.quantity});
+      }
+      const completa = (await c.query('SELECT bool_and(received_qty>=quantity) AS ok FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2', [config.labId, o.id])).rows[0].ok;
+      const status = completa ? 'recibida' : 'parcial';
+      const rev = (await c.query('UPDATE inventory_purchase_orders SET status=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r', [config.labId, o.id, status])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_recibida',
+        data: {folio: o.folio, reception_id: receptionId, status, lines: out.map(l => ({line: String(l.line), lot: l.lot_code, quantity: l.quantity}))}});
+      return {status: 201, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status, revision: rev, reception_id: receptionId, lines: out}};
+    },
+  });
+}
+
+void insertarMovimiento;

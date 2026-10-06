@@ -1,0 +1,2811 @@
+{
+  "criterios": {
+    "estado": "Referencia investigada, por confirmar con el laboratorio. No sustituye el dato del laboratorio: según la decisión D7, el rendimiento por disco lo da el laboratorio y Producción lo captura en la receta.",
+    "fecha_investigacion": "2026-10-04",
+    "actualizacion_2026_10_05": {
+      "origen": "Búsqueda acotada de los cinco huecos (H1–H5) en otro servicio de investigación, que acepta estimaciones publicadas. Reporte completo en REPORTE-BUSQUEDA-ACOTADA-20261005.md. David pidió usar estas estimaciones para probar el sistema hasta la visita al laboratorio.",
+      "cambios": "Corona de zirconio: 18 coronas por disco (antes 20). Puente de zirconio y corona sobre implante: misma suposición «igual que la corona», ahora con 18. Disco de PMMA: material alterno, con 1 guarda por disco, que no entra en recetas. Presentaciones y densidades de la aleación NiCr corregidas.",
+      "sin_dato_nuevo": "Aleación NiCr por corona y por unidad de puente, cerámica por capa, cera para fresar y gramos de yeso para la mufla de Valplast: se conservan las estimaciones previas, anotadas así. NO ENCONTRADO no se carga como cero.",
+      "correccion": "El reporte atribuye al laboratorio los gramos de cerámica (0.26, 1.09 y 0.45 g): son derivados de esta investigación (2026-10-04), no del laboratorio."
+    },
+    "unidad_de_producto": {
+      "fija": "pieza: una corona = 1; un puente de 3 unidades = 3 (pilares y pónticos); la receta del puente va por unidad del puente",
+      "removible": "prótesis (una arcada)",
+      "implante": "corona sobre implante: por corona; barra y prótesis híbrida: por arcada completa, con 4 implantes supuestos (las líneas por implante se multiplican por 5 o 6 si el caso lleva más)",
+      "guardas": "guarda (una arcada)"
+    },
+    "cantidad": "Texto decimal con 4 decimales, en la unidad de existencia del material. null = sin fuente: no se carga un valor; la nota de la línea dice qué dato debe dar el laboratorio.",
+    "regla_de_rangos": "Por defecto, el extremo conservador (el de más consumo) entre las cifras publicadas para ese uso. No se inventan dosis aplicando la proporción polvo:líquido de una marca al volumen de otra; si hace falta convertir un volumen a gramos, se usa la densidad aparente publicada de otro polvo y se dice. Si se eligió otro valor, la línea lo explica en «regla».",
+    "discos_y_pastillas": "Cantidad = 1 ÷ rendimiento (piezas por disco o pastilla), redondeada hacia arriba a 4 decimales. Con un rango de rendimiento se usa el menor (más consumo). El rendimiento va en «rendimiento».",
+    "derivado": "true cuando la cifra sale de un cálculo o de una regla lógica (p. ej., 1 por implante); «notas» muestra el cálculo y la fuente de cada dato.",
+    "confianza": {
+      "alta": "cifra o regla textual del fabricante para ese mismo uso",
+      "media": "cifra del fabricante para un caso cercano, de una fuente secundaria reconocida, o derivado simple de datos del fabricante",
+      "baja": "derivado con supuestos, analogía con otro producto, una sola fuente indirecta, o sin fuente"
+    },
+    "caduca": {
+      "true": "el fabricante declara vida útil o la etiqueta trae fecha de caducidad",
+      "false": "la etiqueta del fabricante no trae fecha de caducidad (registro UDI de la FDA con «Expiration Date: No», o instructivo sin plazo ni condición); ningún fabricante consultado escribe «no caduca» textualmente",
+      "null": "sin dato, o depende de la marca: por confirmar con la etiqueta del lote"
+    },
+    "paso": {
+      "descripcion": "Paso donde se consume. Cuando coincide, es el código de nodo de las rutas de EJEMPLO del ERP, que siguen sin aprobar (RUT-06). La correspondencia es una sugerencia.",
+      "correspondencia_con_nodos": {
+        "fresado": "fresado",
+        "caracterizacion": "caracterizacion",
+        "glaseado": "glaseado (en la ruta de zirconio, caracterizacion)",
+        "fundicion": "fundicion",
+        "revestido": "encerado («Encerado y revestimiento»)",
+        "encerado": "encerado",
+        "ceramica": "ceramica",
+        "inyeccion": "sin nodo",
+        "estratificado": "sin nodo",
+        "registro": "diseno («Planeación y montaje»)",
+        "enfilado": "diseno («Planeación y montaje»)",
+        "enmuflado": "procesado",
+        "procesado": "procesado",
+        "duplicado": "sin nodo",
+        "retenedores": "sin nodo",
+        "cementado": "sin nodo (en la ruta de implante, prueba-ajuste)",
+        "modelo": "sin nodo",
+        "prueba-ajuste": "prueba-ajuste",
+        "fresado-ti": "fresado-ti",
+        "tornillos": "tornillos"
+      }
+    },
+    "verificacion": "Las cifras tomadas de PDF se verificaron sobre el texto extraído en local (carpeta fuentes/); las de páginas web, con la página descargada. Las URL se comprobaron el 2026-10-04.",
+    "limites": "La sesión agotó su cupo de búsquedas web (200) a mitad de la investigación; después solo se abrieron URL ya conocidas y bases públicas (AccessGUDID, Europe PMC). Los huecos quedan como «sin fuente».",
+    "fuentes_solo_en_RECETAS_md": {
+      "nota": "Fuentes citadas solo en RECETAS.md (gasto general, alternativas y marco normativo); están en «fuentes» para que la numeración cuadre.",
+      "n": [
+        51,
+        52,
+        113,
+        114,
+        121,
+        128
+      ]
+    }
+  },
+  "materiales": [
+    {
+      "codigo_sugerido": "ZIR-DISCO-ML-98-14",
+      "nombre": "Disco de zirconia multicapa precoloreada Ø98–98.5 × 14 mm",
+      "familia": "Zirconia",
+      "presentacion": "Disco individual; espesores de 14 a 25 mm según la marca (en México, p. ej., STML multicapa de 98 mm en 14, 16, 18 y 20 mm; GC 14/16/20/25 mm)",
+      "unidad": "disco",
+      "caduca": null,
+      "vida_util": "Depende de la marca: KATANA trae fecha de caducidad en el envase; Cercon, 7 años desde la fabricación; GC, 10 años; IPS e.max ZirCAD solo pide envase original y lugar seco, sin plazo. Por confirmar con la marca que compre el laboratorio.",
+      "fuentes": [
+        4,
+        6,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "codigo_sugerido": "PMMA-DISCO-98-20",
+      "nombre": "Disco de PMMA para fresado Ø98–98.5 × 20 mm (guardas oclusales y provisionales)",
+      "familia": "Acrílicos",
+      "presentacion": "Disco individual; marca, color y espesor por confirmar (en México hay PMMA transparente y multicapa para fresado)",
+      "unidad": "disco",
+      "caduca": null,
+      "vida_util": "Depende de la marca (por confirmar con la etiqueta del lote).",
+      "fuentes": [
+        133,
+        134
+      ],
+      "alternativa": "Guarda oclusal fresada (pregunta X6 del cuestionario; hoy la receta supone acrílico termocurable). Rendimiento de referencia: 1 guarda por disco (el artículo publica 1–2; se usa el conservador) y 25 coronas provisionales por disco con anidado muy optimizado (25–32), sin espesor determinado. Extrapolado al disco de Ø98 × 20 mm, confianza baja. No entra en ninguna receta para no duplicar la demanda de la guarda."
+    },
+    {
+      "codigo_sugerido": "ZIR-DISCO-ML-98-20",
+      "nombre": "Disco de zirconia multicapa precoloreada Ø98–98.5 × 20 mm",
+      "familia": "Zirconia",
+      "presentacion": "Disco individual de 20 mm (GC e IPS e.max ZirCAD Prime; en México, STML de 20 mm); KATANA y Lava ofrecen 22 mm",
+      "unidad": "disco",
+      "caduca": null,
+      "vida_util": "Igual que el disco de 14 mm: depende de la marca (por confirmar).",
+      "fuentes": [
+        4,
+        6,
+        9,
+        10,
+        11,
+        12
+      ]
+    },
+    {
+      "codigo_sugerido": "CER-MAQUILLAJE",
+      "nombre": "Maquillaje (stains) para zirconia y disilicato (p. ej., IPS Ivocolor Shade)",
+      "familia": "Cerámica",
+      "presentacion": "Jeringa de 3 g (Ivocolor Shade Dentin) más líquido de mezcla de 15 ml",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el envase (Ivocolor: «Do not use the product after the indicated expiry date»); pastas y líquidos a 2–28 °C. GC: maquillajes en polvo, 10 años; líquidos, 4 años.",
+      "fuentes": [
+        12,
+        13,
+        14
+      ]
+    },
+    {
+      "codigo_sugerido": "CER-GLASEADO",
+      "nombre": "Glaseado en pasta (p. ej., IPS Ivocolor Glaze Paste FLUO)",
+      "familia": "Cerámica",
+      "presentacion": "Jeringa de 3 g o de 9 g",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el envase (Ivocolor); GC: líquidos de glaseado, 4 años.",
+      "fuentes": [
+        12,
+        13,
+        14
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-TIBASE",
+      "nombre": "Base de titanio (Ti-base) para corona atornillada, de la marca y conexión del implante",
+      "familia": "Componentes de implante",
+      "presentacion": "1 pieza por envase; algunas marcas la entregan con su tornillo (Straumann Variobase «incl. screw»)",
+      "unidad": "unidad",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta y no estéril (registros UDI de Straumann Variobase y Nobel Biocare Universal Base).",
+      "fuentes": [
+        19,
+        20
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-TORNILLO-PROT",
+      "nombre": "Tornillo protésico (clínico) para Ti-base o pilar",
+      "familia": "Componentes de implante",
+      "presentacion": "Pieza individual",
+      "unidad": "unidad",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta (Straumann, no estéril). Excepción: el tornillo de pilar FRIADENT (Dentsply), también no estéril, sí la trae.",
+      "fuentes": [
+        21,
+        119
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-ANALOGO",
+      "nombre": "Análogo (réplica) de implante para el modelo",
+      "familia": "Componentes de implante",
+      "presentacion": "Pieza individual",
+      "unidad": "unidad",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta (análogo reposicionable de Straumann). Excepción: el MultiBase Analog de Dentsply sí la trae.",
+      "fuentes": [
+        22,
+        120
+      ]
+    },
+    {
+      "codigo_sugerido": "CEM-RESINA-TIBASE",
+      "nombre": "Cemento de resina autopolimerizable para unir la corona a la Ti-base (p. ej., Multilink Hybrid Abutment)",
+      "familia": "Cementos y adhesivos",
+      "presentacion": "Jeringa de automezcla (Multilink Hybrid Abutment Refill HO 0; PANAVIA V5, pasta de 4.6 ml)",
+      "unidad": "jeringa",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en jeringa y envase («Expiry date: see information on syringes and packages»); almacenar a 2–28 °C.",
+      "fuentes": [
+        15,
+        16,
+        18
+      ]
+    },
+    {
+      "codigo_sugerido": "CEM-PUNTA-MEZCLA",
+      "nombre": "Punta mezcladora para jeringa de automezcla",
+      "familia": "Cementos y adhesivos",
+      "presentacion": "Bolsa de puntas (PANAVIA V5 Mixing Tip: 20 puntas)",
+      "unidad": "unidad",
+      "caduca": null,
+      "vida_util": "Sin dato de caducidad.",
+      "fuentes": [
+        18
+      ]
+    },
+    {
+      "codigo_sugerido": "CEM-PRIMER",
+      "nombre": "Primer para zirconia y titanio (p. ej., Monobond Plus)",
+      "familia": "Cementos y adhesivos",
+      "presentacion": "Frasco de 5 g (Monobond Plus Refill 5 g)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el frasco o envase («Expiry date: See note on bottle or packaging»); almacenar a 2–28 °C.",
+      "fuentes": [
+        17,
+        118
+      ]
+    },
+    {
+      "codigo_sugerido": "ALE-NICR-CER",
+      "nombre": "Aleación NiCr para metal-cerámica (p. ej., VeraBond II sin berilio, VeraBond, Wiron 99)",
+      "familia": "Aleaciones",
+      "presentacion": "Caja de 208 g de VeraBond II (40 lingotes de ≈5.2 g) o de 200 g de VeraBond (40 lingotes de ≈5 g); también de 1 kg",
+      "unidad": "g",
+      "caduca": null,
+      "vida_util": "VeraBond: no encontré dato. BEGO Wiron 99: «Storage conditions: None», pero otra aleación BEGO (Wirobond 280) trae fecha de caducidad en su registro UDI; Dentaurum (remanium) e Ivoclar (Colado CC) no. Por confirmar por marca.",
+      "fuentes": [
+        26,
+        27,
+        28,
+        29,
+        122,
+        123,
+        125,
+        131
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-FOSF-CB-POLVO",
+      "nombre": "Revestimiento fosfatado para coronas y puentes (p. ej., BEGO Bellavest SH)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Sobre de 100 g (también de 90 g y 160 g); en México, sobre de 100 g con 25 ml de líquido",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Vida útil mínima de 2 años («Minimum shelf life 2 years»); fecha en el envase.",
+      "fuentes": [
+        35,
+        36
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-FOSF-CB-LIQ",
+      "nombre": "Líquido de mezcla para revestimiento fosfatado (BegoSol HE)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Frasco de 1000 ml; bidón de 5000 ml",
+      "unidad": "ml",
+      "caduca": true,
+      "vida_util": "Fecha en el envase (símbolo «Use by»). Se daña con la congelación: almacenar y transportar entre +5 y +35 °C.",
+      "fuentes": [
+        35
+      ]
+    },
+    {
+      "codigo_sugerido": "CER-MC-OPAQUER",
+      "nombre": "Opaquer para metal-cerámica (polvo o pasta)",
+      "familia": "Cerámica",
+      "presentacion": "Frasco o jeringa de pocos gramos (p. ej., VITA VM 13 Wash Opaque en pasta, 7 g)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el envase (IPS InLine: «Fecha de caducidad: Consulte la nota en la botella, jeringas o el envase»; Noritake EX-3). GC: opaquer en pasta, 5 años.",
+      "fuentes": [
+        12,
+        39,
+        41,
+        43
+      ]
+    },
+    {
+      "codigo_sugerido": "CER-MC-DENTINA",
+      "nombre": "Cerámica de dentina para metal-cerámica (polvo)",
+      "familia": "Cerámica",
+      "presentacion": "Frasco de 12 g o de 50 g (p. ej., VITA VM 13 Base Dentine)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el envase (IPS InLine, Noritake EX-3); GC: polvos, 10 años.",
+      "fuentes": [
+        12,
+        39,
+        41,
+        43
+      ]
+    },
+    {
+      "codigo_sugerido": "CER-MC-ESMALTE",
+      "nombre": "Cerámica de esmalte o incisal para metal-cerámica (polvo)",
+      "familia": "Cerámica",
+      "presentacion": "Frasco de 12, 50 o 250 g (p. ej., VITA VM 13 Enamel)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Igual que la dentina.",
+      "fuentes": [
+        12,
+        39,
+        41,
+        43
+      ]
+    },
+    {
+      "codigo_sugerido": "DIS-PASTILLA-PRESS-S",
+      "nombre": "Pastilla de disilicato de litio para inyección, tamaño S (IPS e.max Press)",
+      "familia": "Cerámica",
+      "presentacion": "Empaque de 5 pastillas S del mismo color (las L vienen de 3)",
+      "unidad": "pastilla",
+      "caduca": false,
+      "vida_util": "«This product does not require any special storage conditions» y la etiqueta no trae fecha de caducidad (registro UDI). Otras marcas sí la declaran (GC LiSi Press: 10 años).",
+      "fuentes": [
+        12,
+        44,
+        46,
+        126
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-PRESS-POLVO",
+      "nombre": "Revestimiento para inyección de cerámica (IPS PressVEST Premium), polvo",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Presentación por confirmar (el instructivo dosifica 100 g de polvo por cilindro de 100 g)",
+      "unidad": "g",
+      "caduca": null,
+      "vida_util": "Plazo no indicado en el instructivo; almacenar a 12–28 °C en lugar seco. Por confirmar en la etiqueta del lote.",
+      "fuentes": [
+        47
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-PRESS-LIQ",
+      "nombre": "Líquido de IPS PressVEST Premium",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Presentación por confirmar",
+      "unidad": "ml",
+      "caduca": null,
+      "vida_util": "Plazo no indicado; no exponer a menos de +5 °C: «If the liquid should freeze, it will be unusable». Por confirmar en la etiqueta del lote.",
+      "fuentes": [
+        47
+      ]
+    },
+    {
+      "codigo_sugerido": "COM-LAB-PASTA",
+      "nombre": "Composite de laboratorio fotopolimerizable (SR Nexco Paste: dentina e incisal)",
+      "familia": "Composites",
+      "presentacion": "Jeringa de 2.5 g («Presentación: 1 Jeringa 2.5 gramos»)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Fecha de caducidad en el envase («Expiry date: See note on the packaging»); almacenar a 2–28 °C. GC Gradia Plus: 3 años.",
+      "fuentes": [
+        12,
+        54,
+        57
+      ]
+    },
+    {
+      "codigo_sugerido": "ACR-TERMO-POLIMERO",
+      "nombre": "Acrílico termocurable para base de prótesis, polímero (polvo rosa)",
+      "familia": "Acrílicos",
+      "presentacion": "Frasco de 35, 90, 190 o 500 g y de 2.5 kg (Nic Tone)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Veracril (New Stetic): polímero, 4 años. ProBase Hot: fecha en el envase; 2–28 °C. Nic Tone: no indicado.",
+      "fuentes": [
+        61,
+        64,
+        66
+      ]
+    },
+    {
+      "codigo_sugerido": "ACR-TERMO-MONOMERO",
+      "nombre": "Acrílico termocurable para base de prótesis, monómero (líquido)",
+      "familia": "Acrílicos",
+      "presentacion": "Frasco de 125, 250 o 950 ml (Nic Tone)",
+      "unidad": "ml",
+      "caduca": true,
+      "vida_util": "Veracril (New Stetic): monómero, 3 años en el «resto de mercados» (fuera de Colombia y Honduras), a ≤ 30 °C. ProBase: fecha en el envase; recomienda guardar el monómero en refrigerador.",
+      "fuentes": [
+        61,
+        65,
+        66
+      ]
+    },
+    {
+      "codigo_sugerido": "ACR-AUTO-POLIMERO",
+      "nombre": "Acrílico autopolimerizable para bases de registro (p. ej., Nic Tone verde para cucharillas)",
+      "familia": "Acrílicos",
+      "presentacion": "Frasco de 35 g a 2.5 kg (Nic Tone)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Veracril autopolimerizable: polímero, 4 años; monómero, 2 años («resto de mercados»). Nic Tone: no indicado.",
+      "fuentes": [
+        63,
+        117
+      ]
+    },
+    {
+      "codigo_sugerido": "DIE-ACR-ANT-6",
+      "nombre": "Dientes de acrílico anteriores, tablilla de 6 (de canino a canino)",
+      "familia": "Dientes",
+      "presentacion": "Tablilla de 6 dientes del mismo molde y color; el juego de una arcada es 6 anteriores + 8 posteriores",
+      "unidad": "tablilla",
+      "caduca": true,
+      "vida_util": "New Stetic: «TIEMPO DE VIDA ÚTIL 10 años». Ivoclar (SR Phonares II): sin fecha de caducidad en la etiqueta (registro UDI).",
+      "fuentes": [
+        67,
+        68,
+        69,
+        124
+      ]
+    },
+    {
+      "codigo_sugerido": "DIE-ACR-POS-8",
+      "nombre": "Dientes de acrílico posteriores, tablilla de 8 (de primer premolar a segundo molar)",
+      "familia": "Dientes",
+      "presentacion": "Tablilla de 8 dientes",
+      "unidad": "tablilla",
+      "caduca": true,
+      "vida_util": "Igual que los anteriores (New Stetic: 10 años).",
+      "fuentes": [
+        67,
+        68,
+        69,
+        124
+      ]
+    },
+    {
+      "codigo_sugerido": "CERA-RODILLO",
+      "nombre": "Rodillo de cera preformado para registro",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Pieza (rodillo anatómico Rogson Wax/MDC)",
+      "unidad": "unidad",
+      "caduca": null,
+      "vida_util": "Sin dato de caducidad (GC asigna 3 años a sus ceras; sin dato para Rogson).",
+      "fuentes": [
+        12,
+        71
+      ]
+    },
+    {
+      "codigo_sugerido": "CERA-ROSA",
+      "nombre": "Cera rosa toda estación (placa base, enfilado y encerado)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Caja de 227 g (Rogson Wax)",
+      "unidad": "g",
+      "caduca": null,
+      "vida_util": "Sin dato de caducidad para cera rosa (GC asigna 3 años a sus ceras). Por confirmar.",
+      "fuentes": [
+        12,
+        72
+      ]
+    },
+    {
+      "codigo_sugerido": "YESO-III",
+      "nombre": "Yeso piedra tipo III para enmuflar",
+      "familia": "Yesos",
+      "presentacion": "Bolsa de 1 kg (Magnum)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "GC: yesos, 2 a 3 años desde la fabricación. Magnum: no indicado.",
+      "fuentes": [
+        12,
+        73
+      ]
+    },
+    {
+      "codigo_sugerido": "ALA-INOX-RET",
+      "nombre": "Alambre redondo de acero inoxidable para retenedores, 0.7–0.9 mm",
+      "familia": "Alambres",
+      "presentacion": "Tramos de 300 mm en paquete de 25, o rollo de 10 a 30 m (remanium); tubo de 20 tiras (iLine, Borgatta)",
+      "unidad": "mm",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta (registro UDI de un alambre remanium).",
+      "fuentes": [
+        74,
+        75,
+        127
+      ]
+    },
+    {
+      "codigo_sugerido": "ALE-COCR-COLADO",
+      "nombre": "Aleación CoCr para colado de esqueléticos y de estructuras sobre implantes (p. ej., remanium GM 800+, Wironit)",
+      "familia": "Aleaciones",
+      "presentacion": "Lingotes de ≈6 g («Peso por pieza de colado aprox. 6 g», remanium)",
+      "unidad": "g",
+      "caduca": false,
+      "vida_util": "Dentaurum: «Las propiedades de las aleaciones remanium no son afectadas por oscilaciones normales de su entorno»; sin fecha de caducidad en la etiqueta (registro UDI de remanium). Si cambia de marca, confirmar: una aleación BEGO (Wirobond 280) sí trae fecha.",
+      "fuentes": [
+        77,
+        122,
+        123
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-ESQ-POLVO",
+      "nombre": "Revestimiento fosfatado para modelo refractario y colado de esqueléticos (p. ej., BEGO Wirovest)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Bolsa de 400 g (caja de 15 o de 45 bolsas)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "24 meses en bolsa cerrada («Shelf life in unopened bag 24 months»).",
+      "fuentes": [
+        34,
+        78
+      ]
+    },
+    {
+      "codigo_sugerido": "REV-ESQ-LIQ",
+      "nombre": "Líquido de mezcla BegoSol (para Wirovest)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Frasco de 1000 ml; bidón de 5000 ml",
+      "unidad": "ml",
+      "caduca": true,
+      "vida_util": "Fecha o símbolo de caducidad en el envase; sensible a las heladas. Plazo no indicado.",
+      "fuentes": [
+        78
+      ]
+    },
+    {
+      "codigo_sugerido": "SIL-DUPLICADO",
+      "nombre": "Silicona de duplicado (p. ej., Wirosil, Elite Double)",
+      "familia": "Ceras y revestimientos",
+      "presentacion": "Presentación por confirmar",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Elite Double: «Garantizado por un periodo de 24 meses si el producto es conservado correctamente entre 5 °C y 27 °C».",
+      "fuentes": [
+        79
+      ]
+    },
+    {
+      "codigo_sugerido": "POL-NYLON-CART-M",
+      "nombre": "Cartucho de poliamida (nylon) para prótesis flexible, tamaño mediano (Valplast)",
+      "familia": "Poliamidas",
+      "presentacion": "Caja de 5 cartuchos por tamaño y color; el mediano pesa ≈17 g (cartucho de 25 mm)",
+      "unidad": "cartucho",
+      "caduca": null,
+      "vida_util": "Valplast: no encontré dato. Deflex: «Validez: 24 meses» (cartuchos presecados en tubo de aluminio). Por confirmar en la etiqueta.",
+      "fuentes": [
+        80,
+        81,
+        85
+      ]
+    },
+    {
+      "codigo_sugerido": "YESO-IV",
+      "nombre": "Yeso tipo IV (mufla de inyección de flexibles)",
+      "familia": "Yesos",
+      "presentacion": "Presentación por confirmar",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "GC: yesos tipo IV, 3 años.",
+      "fuentes": [
+        12
+      ]
+    },
+    {
+      "codigo_sugerido": "TIT-DISCO-98-18",
+      "nombre": "Disco de titanio grado 5 (Ti-6Al-4V) Ø98 × 18 mm",
+      "familia": "Titanio",
+      "presentacion": "Disco individual; en México se ofrecen discos de Ø95 y Ø98 mm en espesores de 10 a 25 mm",
+      "unidad": "disco",
+      "caduca": null,
+      "vida_util": "Depende de la marca: Zirkonzahn Titan 5 y CORiTEC Titan Grade 5, sin fecha de caducidad en la etiqueta (registro UDI); Ivoclar Colado CAD Ti5: «No se requieren medidas específicas» de almacenamiento; BEGO Mediloy M-Ti5 sí trae fecha (registro UDI); JG Dental declara 3 años.",
+      "fuentes": [
+        92,
+        93,
+        104,
+        105,
+        106,
+        115,
+        116
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-TORNILLO-MU",
+      "nombre": "Tornillo protésico para pilar multi-unit",
+      "familia": "Componentes de implante",
+      "presentacion": "1 pieza por envase (Nobel Biocare Prosthetic Screw Multi-unit 29285)",
+      "unidad": "unidad",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta y no estéril (registro UDI de Nobel 29285).",
+      "fuentes": [
+        101
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-ANALOGO-MU",
+      "nombre": "Réplica (análogo) de pilar multi-unit para el modelo",
+      "familia": "Componentes de implante",
+      "presentacion": "Envase de 1 o de 5 piezas («Abutment Replica Multi-unit (1/pkg)» y «(5/pkg)»)",
+      "unidad": "unidad",
+      "caduca": false,
+      "vida_util": "Sin fecha de caducidad en la etiqueta y no estéril (registro UDI de Nobel 31162).",
+      "fuentes": [
+        87,
+        102
+      ]
+    },
+    {
+      "codigo_sugerido": "IMP-CILINDRO-CALC",
+      "nombre": "Cilindro calcinable para pilar multi-unit, para colar la estructura (incluye tornillo de laboratorio)",
+      "familia": "Componentes de implante",
+      "presentacion": "Pieza individual (p. ej., Straumann 023.4758 «Burn-out Coping for Screw-retained Abutments ∅ 4.6 mm, for bridges and bars, including screw»)",
+      "unidad": "unidad",
+      "caduca": true,
+      "vida_util": "El cilindro calcinable de plástico (POM) de Straumann trae fecha de caducidad en la etiqueta (registro UDI).",
+      "fuentes": [
+        90,
+        103
+      ]
+    },
+    {
+      "codigo_sugerido": "OPA-ROSA",
+      "nombre": "Opaquer rosa para metal bajo acrílico (p. ej., Maden OPACRYL, matiz rosa)",
+      "familia": "Acrílicos",
+      "presentacion": "Frasco de 15 g de polvo y frasco de 20 cc de líquido",
+      "unidad": "juego",
+      "caduca": null,
+      "vida_util": "Sin dato de caducidad.",
+      "fuentes": [
+        99
+      ]
+    },
+    {
+      "codigo_sugerido": "ACR-TERMO-POL-CLARO",
+      "nombre": "Acrílico termocurable transparente, polímero (para guardas)",
+      "familia": "Acrílicos",
+      "presentacion": "Polímero en frascos de 30, 40, 60, 125, 250, 500 y 1000 g (New Stetic, Veracril / Opti-Cryl)",
+      "unidad": "g",
+      "caduca": true,
+      "vida_util": "Veracril termopolimerizable (New Stetic): polímero, 4 años.",
+      "fuentes": [
+        66,
+        111
+      ]
+    }
+  ],
+  "productos": [
+    {
+      "categoria": "fija",
+      "variante": "Corona de zirconio",
+      "tecnica": "Zirconia monolítica multicapa precoloreada (disco de Ø98–98.5 mm): diseño CAD, acomodo en el disco, fresado en seco, sinterizado, maquillaje y glaseado. Sin líquido colorante: los fabricantes indican que la zirconia precoloreada no lo necesita [8] [7]. Alternativa: zirconia blanca o de un tono con líquido colorante antes de sinterizar, o recorte (cut-back) con cerámica de recubrimiento. Que sea la técnica más común en México es inferencia: hay depósitos mexicanos que venden discos multicapa de 98 mm en 14 a 20 mm [9], pero no hay estadística.",
+      "unidad_de_producto": "pieza",
+      "lineas": [
+        {
+          "material": "ZIR-DISCO-ML-98-14",
+          "cantidad": "0.0556",
+          "rango": "18–22 coronas por disco (promedio declarado por Upcera); 20 en dos ensayos de fresado",
+          "regla": "Conservador: el mínimo del promedio que declara Upcera (18–22 coronas por disco), 1 ÷ 18. Extrapolado al disco de Ø98–98.5 × 14 mm: la fuente no da diámetro, espesor ni tipo de corona.",
+          "paso": "fresado",
+          "rendimiento": {
+            "piezas_por_unidad": "18",
+            "tamano": "Ø98–98.5 × 14 mm"
+          },
+          "fuentes": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            129
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 1 ÷ 18 = 0.0556 disco por pieza (redondeado hacia arriba). Búsqueda acotada del 2026-10-05: Upcera publica «Depending on the crowns between 18-22 on average» [129]. Antes se usaba 20: «a 98-millimeter disc … You get about 20 crowns, on average, out of that» [1]. Dos ensayos fresaron 20 coronas por disco («Twenty crowns were milled per disc»; «total of 20 crowns per disc»), como diseño experimental, no como máximo. Espesor: GC indica 14 mm para restauraciones de altura final < 9 mm y 16 mm para 9–11 mm; KATANA pone como ejemplo una corona posterior de 7 mm en disco de 14 mm. Para coronas anteriores largas, usar 16 o 18 mm con el mismo rendimiento supuesto."
+        },
+        {
+          "material": "CER-MAQUILLAJE",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "caracterizacion",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Los instructivos solo piden capas delgadas; ningún fabricante da gramos por pieza ni «suficiente para N piezas». El laboratorio debe dar los gramos por pieza (pesar la jeringa antes y después de un lote)."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Ivocolor: «Apply the glaze in a thin coat». Sin cantidad por pieza ni para pasta ni para spray. El laboratorio debe dar los gramos por pieza."
+        }
+      ]
+    },
+    {
+      "categoria": "fija",
+      "variante": "Puente de zirconio",
+      "tecnica": "Igual que la corona de zirconio, por unidad del puente (pilares y pónticos). Las zirconias más translúcidas se limitan a puentes de 3 unidades (KATANA STML «up to 3 units posterior bridges» [5]; IPS e.max ZirCAD Prime Esthetic y MT Multi, máximo 3 unidades [6]).",
+      "unidad_de_producto": "pieza (unidad del puente)",
+      "lineas": [
+        {
+          "material": "ZIR-DISCO-ML-98-14",
+          "cantidad": "0.0556",
+          "rango": "0.0556 (sin rango con fuente para puentes)",
+          "regla": "Se supone el mismo rendimiento que la corona (18 piezas por disco desde la búsqueda acotada del 2026-10-05); no hay fuente de rendimiento con puentes.",
+          "paso": "fresado",
+          "rendimiento": {
+            "piezas_por_unidad": "18",
+            "tamano": "Ø98–98.5 × 14 mm"
+          },
+          "fuentes": [
+            1,
+            4,
+            5,
+            6,
+            129
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 1 ÷ 18 = 0.0556 disco por unidad. Búsqueda acotada del 2026-10-05: no encontró rendimiento propio para unidades de puente; se conserva la suposición «igual que la corona», que con 18 es más conservadora que con 20. El rendimiento real por unidad de puente debe ser menor: los conectores (12–16 mm² en puentes de 2–3 unidades, KATANA), las barras de sujeción (Ivoclar: 3 por pieza, Ø ≥ 2 mm) y la estructura de soporte para sinterizar puentes curvos ocupan disco. El laboratorio debe dar sus piezas por disco en puentes."
+        },
+        {
+          "material": "CER-MAQUILLAJE",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "caracterizacion",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Los instructivos solo piden capas delgadas; ningún fabricante da gramos por pieza ni «suficiente para N piezas». El laboratorio debe dar los gramos por pieza (pesar la jeringa antes y después de un lote)."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Ivocolor: «Apply the glaze in a thin coat». Sin cantidad por pieza ni para pasta ni para spray. El laboratorio debe dar los gramos por pieza."
+        }
+      ]
+    },
+    {
+      "categoria": "fija",
+      "variante": "Corona metal-cerámica",
+      "tecnica": "Cofia de aleación NiCr colada (encerado, bebederos, revestido fosfatado, colado) y cerámica feldespática: opaquer, dentina, esmalte o incisal, y glaseado. NiCr como principal es inferencia: los catálogos de depósitos mexicanos ofrecen sobre todo NiCr (VeraBond) como aleación para cerámica y dejan el CoCr para esqueléticos [30] [31] [29], y un laboratorio mexicano declara «metal cerámico marca albadent» con porcelana Ceramco [32]; no hay estudio de mercado. Alternativa: CoCr para cerámica (sin níquel; p. ej., Wirobond C, remanium star), con 13.2 g por corona según el mismo cálculo. Ojo: VeraBond contiene berilio; VeraBond II no [27] [28].",
+      "unidad_de_producto": "pieza",
+      "lineas": [
+        {
+          "material": "ALE-NICR-CER",
+          "cantidad": "13.0000",
+          "rango": "4.6–13.0 g según las coronas por colado (1 a 6); mínimo teórico 0.4 g solo de cofia",
+          "regla": "Conservador: una corona por colado y solo metal nuevo (los fabricantes piden no refundir bebederos ni botón). Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "fundicion",
+          "rendimiento": null,
+          "fuentes": [
+            23,
+            24,
+            26,
+            27,
+            28,
+            33,
+            34,
+            130
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Búsqueda acotada del 2026-10-05: ninguna fuente publica el consumo total por corona. BEGO pide agregar «1–2 casting ingots» de «approx. 6 g» como alimentación de cada colado (6–12 g) y colar solo con metal nuevo [130], lo que es congruente con el botón de ≈10 g de este cálculo. Se conservan los 13 g como estimación previa (derivada en esta investigación, no del laboratorio). Cálculo: cofia = 1–3 g de aleación de oro (patente: «The weight of a precious metal cast crown is from one to three grams») × densidad NiCr 7.9–8.3 g/cm³ ÷ densidad de aleaciones de oro 13.8–18.8 g/cm³ = 0.42–1.80 g; bebedero Ø3 mm × 15–20 mm (Dentaurum) = 0.106–0.141 cm³ × 8.3 = 0.84–1.17 g; botón ≈10 g (Dentaurum: «plus 1 to 2 cylinder (approx. 10 g) for the casting button»; Jensen: «+ ca. 10 g»). Total: 1.80 + 1.17 + 10 = 12.97 ≈ 13.0 g. Con N coronas por colado: 1.80 + 1.17 + 10 ÷ N (6.3 g con N = 3). Metal nuevo: BEGO «cast new metal only»; Dentaurum «only new material should be used for casting». Si el laboratorio pesa la cera: aleación = peso de la cera con bebederos × densidad + 10 g (Dentaurum)."
+        },
+        {
+          "material": "REV-FOSF-CB-POLVO",
+          "cantidad": "100.0000",
+          "rango": "53.3–100 g según las coronas por cilindro (1 a 3)",
+          "regla": "Conservador: cilindro tamaño 1 con una sola corona = 1 sobre de 100 g.",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            34,
+            35
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Tabla del fabricante (sobres de 100 g): tamaño 1 → 1 sobre y 25 ml; tamaño 3 → 2 sobres y 50 ml; tamaño 6 → 4 y 100 ml; tamaño 9 → 5 y 125 ml. Con 3 coronas en un cilindro tamaño 3: 200 ÷ 3 = 66.7 g; con sobre de 160 g: 53.3 g. Las unidades por cilindro no tienen fuente."
+        },
+        {
+          "material": "REV-FOSF-CB-LIQ",
+          "cantidad": "18.7500",
+          "rango": "17.5–18.75 ml para NiCr (70–75 %); 18.75–21.25 ml para CoCr (75–85 %)",
+          "regla": "Conservador: 25 ml de líquido por 100 g, a la concentración máxima para NiCr (75 %).",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            35
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Cálculo: «Mixing ratio 100 g Bellavest SH : 25 ml liquid»; concentración de BegoSol HE para NiCr 70–75 %: 25 × 0.75 = 18.75 ml de BegoSol HE (más 6.25 ml de agua destilada, gasto general). El fabricante llama a estos valores «standard values»."
+        },
+        {
+          "material": "CER-MC-OPAQUER",
+          "cantidad": "0.2600",
+          "rango": "0.045–0.26 g (neto, sin merma)",
+          "regla": "Conservador: superficie mayor y capa de opaquer de 0.2 mm (máximo recomendado). Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40,
+            42
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: volumen de cerámica por unidad = cera por unidad de la tabla de IPS InLine PoM (0.4 g para 1 objeto … 5.1 g para 9–12 objetos: 0.2–0.57 g por unidad) ÷ 0.93 g/cm³ (densidad de la cera, Wegold) = 0.215–0.613 cm³. Área ≈ volumen ÷ 1.2 mm (dentina + incisal según los espesores de IPS InLine) = 1.8–5.1 cm². Opaquer = área × 0.1–0.2 mm («opaque thickness does not exceed 0.2 mm», USAF) × 2.5 g/cm³ (densidad de VITA VM 13) = 0.045–0.26 g. No incluye lo que se queda en la loseta ni el pincel. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-MC-DENTINA",
+          "cantidad": "1.0900",
+          "rango": "0.38–1.09 g (neto, sin merma)",
+          "regla": "Conservador: carilla de cerámica mayor de la tabla (0.57 g de cera por unidad). Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: cerámica por unidad = 0.215–0.613 cm³ × 2.5 g/cm³ = 0.54–1.53 g; la dentina es el 71 % del volumen según los espesores de IPS InLine (dentina 1.0 mm cervical / 0.7 mm incisal; incisal 0.2 / 0.5 mm): 1.53 × 0.708 = 1.085 → 1.09 g. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-MC-ESMALTE",
+          "cantidad": "0.4500",
+          "rango": "0.16–0.45 g (neto, sin merma)",
+          "regla": "Conservador: carilla de cerámica mayor de la tabla. Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 1.53 g × 29 % (esmalte/incisal) = 0.447 → 0.45 g. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            39
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Puede ser glaseado natural (solo cocción, sin material) o con pasta o polvo de glaseado. Sin cantidad por pieza. El laboratorio debe decir cuál usa y cuántos gramos por pieza."
+        }
+      ]
+    },
+    {
+      "categoria": "fija",
+      "variante": "Puente metal-cerámica",
+      "tecnica": "Igual que la corona metal-cerámica, por unidad del puente. Supuesto de cálculo: puente de 3 unidades colado solo en su cilindro, con barra de distribución y solo metal nuevo.",
+      "unidad_de_producto": "pieza (unidad del puente)",
+      "lineas": [
+        {
+          "material": "ALE-NICR-CER",
+          "cantidad": "7.1200",
+          "rango": "6.3 g por unidad con bebedero directo; sin tope documentado (el peso real del póntico no tiene fuente)",
+          "regla": "Piso conservador documentado: el póntico se toma igual a una cofia; el exceso del póntico queda pendiente. Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "fundicion",
+          "rendimiento": null,
+          "fuentes": [
+            23,
+            24,
+            25,
+            28,
+            33
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Búsqueda acotada del 2026-10-05: no encontró consumo total por unidad de puente ni unidades recomendadas por cilindro; se conservan los 7.12 g como estimación previa. Cálculo: estructura 3 × 1.80 g = 5.40 g; barra de distribución con el mismo volumen que la estructura (Jensen: «Das Volumen vom Balken soll dem des Gussobjektes entsprechen») = 5.40 g; conexiones 3 × π × 1.5² × 3 mm = 63.6 mm³ × 8.3 = 0.53 g; botón 10 g. Total 21.35 g ÷ 3 = 7.12 g por unidad (CoCr con 8.8 g/cm³: ≈7.35 g). Cada gramo de más del póntico suma ≈0.67 g por unidad. No incluye el bebedero de alimentación (longitud sin fuente)."
+        },
+        {
+          "material": "REV-FOSF-CB-POLVO",
+          "cantidad": "66.6667",
+          "rango": "53.3–133.3 g por unidad (cilindro tamaño 3 a 6)",
+          "regla": "Cilindro tamaño 3 (2 sobres de 100 g) solo para el puente de 3 unidades; si el laboratorio usa tamaño 6, 133.3 g.",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            34,
+            35
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 200 g ÷ 3 unidades = 66.67 g. El tamaño de cilindro para un puente de 3 no tiene fuente; BEGO: «Size 3 – for 180 g»."
+        },
+        {
+          "material": "REV-FOSF-CB-LIQ",
+          "cantidad": "12.5000",
+          "rango": "12.5–25.0 ml por unidad (tamaño 3 a 6)",
+          "regla": "Cilindro tamaño 3 (50 ml de líquido) a la concentración máxima para NiCr (75 %).",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            35
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 50 ml × 0.75 ÷ 3 = 12.5 ml de BegoSol HE por unidad."
+        },
+        {
+          "material": "CER-MC-OPAQUER",
+          "cantidad": "0.2600",
+          "rango": "0.045–0.26 g (neto)",
+          "regla": "Igual que la corona: se supone que la carilla del póntico equivale a la de una corona. Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40,
+            42
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Mismo cálculo que en la corona metal-cerámica; sin fuente específica para pónticos. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-MC-DENTINA",
+          "cantidad": "1.0900",
+          "rango": "0.38–1.09 g (neto)",
+          "regla": "Igual que la corona. Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Mismo cálculo que en la corona metal-cerámica. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-MC-ESMALTE",
+          "cantidad": "0.4500",
+          "rango": "0.16–0.45 g (neto)",
+          "regla": "Igual que la corona. Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva esta estimación.",
+          "paso": "ceramica",
+          "rendimiento": null,
+          "fuentes": [
+            37,
+            38,
+            40
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Mismo cálculo que en la corona metal-cerámica. Búsqueda acotada del 2026-10-05: ningún fabricante (VITA VM 13, IPS InLine e IPS d.SIGN, Noritake EX-3, GC Initial MC, Creation) ni estudio publica gramos por capa y por unidad, ni la merma en la paleta; se conserva esta estimación derivada."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            39
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que en la corona metal-cerámica."
+        }
+      ]
+    },
+    {
+      "categoria": "fija",
+      "variante": "Carilla de porcelana",
+      "tecnica": "Disilicato de litio inyectado (IPS e.max Press), técnica de maquillaje: encerado, revestido en IPS PressVEST Premium, inyección con una pastilla por cilindro, desinvestido, retiro de la capa de reacción, maquillaje y glaseado; recorte (cut-back) con IPS e.max Ceram opcional, salvo en carillas delgadas. Evidencia en México: de 12 laboratorios con sitio web revisados, 10 ofrecen carillas o restauraciones en e.max o disilicato y 2 ofrecen feldespáticas; algunos dicen expresamente «sistema de inyección o CAD/CAM» o «IPS e.max CAD/CAM o Press» (se citan tres: [48] [49] [50]). Es inferencia, no encuesta. Alternativas: disilicato fresado (bloque e.max CAD) si el laboratorio tiene fresadora; feldespática sobre troquel refractario, que también se ofrece [48], sin cantidades con fuente.",
+      "unidad_de_producto": "pieza",
+      "lineas": [
+        {
+          "material": "DIS-PASTILLA-PRESS-S",
+          "cantidad": "1.0000",
+          "rango": "0.2–1 pastilla por carilla (hasta ≈5 carillas por pastilla S si se inyectan juntas; derivado)",
+          "regla": "Conservador: una carilla sola en cilindro de 100 g con 1 pastilla S («Single tooth restorations: 1 small ingot»; «Only one ingot per investment ring may be used for pressing»).",
+          "paso": "inyeccion",
+          "rendimiento": {
+            "piezas_por_unidad": "1",
+            "tamano": "pastilla S (cera ≤ 0.75 g), cilindro de 100 g"
+          },
+          "fuentes": [
+            44,
+            45
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Pastilla S para cera de hasta 0.75 g; pastilla L para hasta 1.7 g y solo en cilindro de 200 g. Si se inyectan varias carillas juntas, carillas por pastilla ≈ 0.75 g ÷ cera por carilla (≈0.15 g con bebedero, cálculo propio) ≈ 5, limitado por el espacio del cilindro (≥ 10 mm del objeto al anillo de silicona). El laboratorio debe dar cuántas carillas inyecta por cilindro."
+        },
+        {
+          "material": "REV-PRESS-POLVO",
+          "cantidad": "100.0000",
+          "rango": "100 g por cilindro de 100 g; por carilla = 100 ÷ carillas por cilindro",
+          "regla": "Conservador: una carilla por cilindro de 100 g.",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            45,
+            47
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "«100 g powder: 26 ml mixing liquid (investment material liquid + distilled water)»."
+        },
+        {
+          "material": "REV-PRESS-LIQ",
+          "cantidad": "18.0000",
+          "rango": "18 ml por cilindro de 100 g (36 ml en el de 200 g)",
+          "regla": "Conservador: una carilla por cilindro de 100 g; concentración del fabricante para carillas (70 %).",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            47
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "Tabla del fabricante: «Crown, veneer 70% 18 ml : 8 ml 36 ml : 16 ml» (líquido : agua destilada, cilindros de 100 y 200 g). «Do not dilute the liquid to below 50%». El agua destilada (8 ml) es gasto general."
+        },
+        {
+          "material": "CER-MAQUILLAJE",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "caracterizacion",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Los instructivos solo piden capas delgadas; ningún fabricante da gramos por pieza ni «suficiente para N piezas». El laboratorio debe dar los gramos por pieza (pesar la jeringa antes y después de un lote)."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Ivocolor: «Apply the glaze in a thin coat». Sin cantidad por pieza ni para pasta ni para spray. El laboratorio debe dar los gramos por pieza."
+        }
+      ]
+    },
+    {
+      "categoria": "fija",
+      "variante": "Inlay de composite",
+      "tecnica": "Composite de laboratorio fotopolimerizable (SR Nexco, Ivoclar), estratificado sobre troquel aislado: separador, liner de al menos 150 µm, dentina e incisal, SR Gel antes de la polimerización final, pulido. SR Nexco es la única de las marcas buscadas que se encontró en tres distribuidores mexicanos (p. ej., en la sección «Cerómeros» [57]). Alternativas: GC Gradia Plus, Shofu Ceramage, Parafil Lab.",
+      "unidad_de_producto": "pieza",
+      "lineas": [
+        {
+          "material": "COM-LAB-PASTA",
+          "cantidad": "0.0844",
+          "rango": "0.067–0.084 g (inlay MO de molar, sin merma)",
+          "regla": "Conservador: volumen medio más una desviación estándar (53.7 mm³).",
+          "paso": "estratificado",
+          "rendimiento": null,
+          "fuentes": [
+            53,
+            55,
+            56
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: volumen total de una restauración clase II MO medido por micro-CT: «Total restoration volume (mm³) 48.6 ± 4.8 / 47.9 ± 5.1 / 49.2 ± 4.5» → 42.8–53.7 mm³; × densidad de SR Nexco Paste «1.57 g/cm³» = 67–84 mg (0.0843 → 0.0844 g). Incluye el liner (≥150 µm) dentro del volumen. Es una restauración directa in vitro usada como sustituto del inlay; un MOD sería mayor y no tiene fuente; no incluye lo que queda en la loseta ni en la cánula."
+        }
+      ]
+    },
+    {
+      "categoria": "removible",
+      "variante": "Prótesis total",
+      "tecnica": "Base de registro con rodillo de cera, enfilado de 14 dientes de acrílico y prueba, enmuflado en yeso, desencerado, acrílico termocurable empacado en fase plástica, polimerización en agua, desenmuflado y pulido. Evidencia en México: el instructivo de Nic Tone (MDC Dental, Guadalajara) describe este flujo (enmuflado en capas, empacado «en el periodo plástico», curva de polimerización en agua) [63]. Alternativa: polimerización en microondas («Termocurable es compatible con la técnica de microondas», Nic Tone).",
+      "unidad_de_producto": "prótesis (una arcada)",
+      "lineas": [
+        {
+          "material": "ACR-TERMO-POLIMERO",
+          "cantidad": "27.6000",
+          "rango": "17.1–27.6 g (Lucitone 199: prótesis «Average» a «Extra Large»); Ivoclar: 22.5 g para una prótesis",
+          "regla": "Conservador: caso «Extra Large» de Lucitone 199.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            59,
+            60,
+            63
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Cálculo: «Add 1 unit powder 21 g (32cc) to 10 ml liquid … Extra Large 42 cc 13 ml» → 42 cc × 21 g ÷ 32 cc = 27.56 → 27.6 g; la equivalencia 21 g por unidad se confirma con «30 units (630g)». ProBase Hot: «Ideal mixing ratio for one denture 22.5 g polymer (powder) : 10 ml monomer (liquid)». Nic Tone no da gramos: «Verificar la relación 3:1, ejemplo: 30cc de polvo por 10 cc de líquido»."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "13.0000",
+          "rango": "8–13 ml (Lucitone 199); 10 ml (Ivoclar, una prótesis)",
+          "regla": "Conservador: caso «Extra Large».",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            60
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Lucitone 199: «Extra Large 42 cc 13 ml … Large 32 cc 10 ml … Average 26 cc 8 ml»."
+        },
+        {
+          "material": "DIE-ACR-ANT-6",
+          "cantidad": "1.0000",
+          "rango": "1 tablilla (valor fijo)",
+          "regla": "Una tablilla de 6 anteriores por arcada; molde y color según la orden.",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67,
+            69
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "New Stetic: «la clase I que corresponden a los dientes anteriores que van de canino a canino, y clase II que comprenden desde el primer premolar hasta el segundo molar»; «juegos por 14 piezas = 6 piezas tipo l + 8 piezas tipo ll»."
+        },
+        {
+          "material": "DIE-ACR-POS-8",
+          "cantidad": "1.0000",
+          "rango": "1 tablilla (valor fijo)",
+          "regla": "Una tablilla de 8 posteriores por arcada.",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67,
+            69
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "Con la tablilla de anteriores suma 14 dientes por arcada (sin terceros molares)."
+        },
+        {
+          "material": "CERA-RODILLO",
+          "cantidad": "1.0000",
+          "rango": "1 por arcada",
+          "regla": "Una base de registro con rodillo por arcada.",
+          "paso": "registro",
+          "rendimiento": null,
+          "fuentes": [
+            70,
+            71
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Derivado del procedimiento, no de una cifra: VITA, «Bite blocks are necessary … Preferably they should be made of an acrylic base with attached wax rims». Si el laboratorio arma el rodillo con lámina de cera, la cantidad pasa a gramos y no tiene fuente."
+        },
+        {
+          "material": "ACR-AUTO-POLIMERO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "registro",
+          "rendimiento": null,
+          "fuentes": [
+            63,
+            70
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Base de registro de acrílico autopolimerizable (Nic Tone verde: «Elaboración de cucharillas individuales y bases para registros») o de goma laca. El laboratorio debe dar los gramos por base y si usa goma laca."
+        },
+        {
+          "material": "CERA-ROSA",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            72
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Cera para enfilado y encerado de la prueba. El laboratorio debe dar los gramos por arcada."
+        },
+        {
+          "material": "YESO-III",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enmuflado",
+          "rendimiento": null,
+          "fuentes": [
+            73,
+            86
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "No hay cifra para mufla convencional. La única cifra encontrada es de otra técnica (mufla de inyección Deflex: 200 g + 255 g de yeso tipo IV, «orientativas»). El laboratorio debe dar los gramos por mufla y si una mufla lleva una o dos arcadas."
+        }
+      ]
+    },
+    {
+      "categoria": "removible",
+      "variante": "Prótesis parcial acrílica",
+      "tecnica": "Igual que la prótesis total (acrílico termocurable en mufla), con retenedores forjados de alambre de acero inoxidable de 0.7 a 0.9 mm o ganchos preformados; en México se venden alambres para retenedores [75]. Que sea la técnica más común es inferencia.",
+      "unidad_de_producto": "prótesis (una arcada)",
+      "lineas": [
+        {
+          "material": "ACR-TERMO-POLIMERO",
+          "cantidad": "12.5000",
+          "rango": "12.5 g (única cifra con fuente); hasta 17.1 g si la base es extensa (inferencia)",
+          "regla": "Dosis «Partial» de Lucitone 199.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            59
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Cálculo: «Partial 19 cc 6 ml» → 19 cc × 21 g ÷ 32 cc = 12.47 → 12.5 g. El rango por extensión no tiene fuente."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "6.0000",
+          "rango": "6 ml (única cifra con fuente)",
+          "regla": "Dosis «Partial» de Lucitone 199.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "«Partial 19 cc 6 ml»."
+        },
+        {
+          "material": "DIE-ACR-ANT-6",
+          "cantidad": null,
+          "rango": "variable: de 0 a 6 dientes según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "El número de dientes depende de cada caso y no cabe en una receta por arcada: debe capturarse por orden (por diente) o el laboratorio debe dar un promedio. Falta decidir si la tablilla abierta se carga completa o si los sobrantes vuelven a existencia."
+        },
+        {
+          "material": "DIE-ACR-POS-8",
+          "cantidad": null,
+          "rango": "variable: de 0 a 8 dientes según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que los anteriores."
+        },
+        {
+          "material": "ALA-INOX-RET",
+          "cantidad": null,
+          "rango": "≈36–41 mm por retenedor; el número de retenedores no tiene fuente",
+          "regla": "sin fuente",
+          "paso": "retenedores",
+          "rendimiento": null,
+          "fuentes": [
+            74
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Referencia por retenedor tomada de retenedores preformados de Dentaurum: «remanium ball retainer clasp … 38 mm»; «triangular clasp 0.70 mm … 36 mm»; «eyelet clasp 0.70 mm … 41 mm». No es la longitud de un retenedor circunferencial forjado. El laboratorio debe dar el calibre, los milímetros por retenedor y el número típico de retenedores por prótesis."
+        },
+        {
+          "material": "CERA-ROSA",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            72
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que en la prótesis total."
+        },
+        {
+          "material": "YESO-III",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enmuflado",
+          "rendimiento": null,
+          "fuentes": [
+            73
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que en la prótesis total."
+        }
+      ]
+    },
+    {
+      "categoria": "removible",
+      "variante": "Esquelético",
+      "tecnica": "Colado convencional de CoCr sobre modelo refractario: duplicado del modelo (gel o silicona), modelo de revestimiento fosfatado, encerado con preformas y bebederos, revestido, precalentamiento a 950–1050 °C, colado, acabado, sillas de acrílico y dientes. Alternativa: estructura por CAD y fusión láser o patrón impreso (no documentada aquí).",
+      "unidad_de_producto": "prótesis (una arcada)",
+      "lineas": [
+        {
+          "material": "ALE-COCR-COLADO",
+          "cantidad": "30.0000",
+          "rango": "24–30 g (4 a 5 lingotes de 6 g); incluye bebederos y botón",
+          "regla": "Conservador: 5 lingotes de 6 g. El reciclaje de la aleación está prohibido.",
+          "paso": "fundicion",
+          "rendimiento": null,
+          "fuentes": [
+            76,
+            77
+          ],
+          "confianza": "alta",
+          "derivado": true,
+          "notas": "Cálculo: 5 × 6 g = 30 g. Citas: «In general, one cast partial denture requires 4 – 5 casting ingots at 6 g each»; «Peso por pieza de colado aprox. 6 g». Reciclaje: «El reciclaje de la aleación … está prohibido» (Dentaurum)."
+        },
+        {
+          "material": "REV-ESQ-POLVO",
+          "cantidad": "400.0000",
+          "rango": "200–400 g por modelo refractario",
+          "regla": "Conservador: una bolsa de 400 g por modelo (Wirovest dice que una bolsa rinde 2 modelos).",
+          "paso": "duplicado",
+          "rendimiento": null,
+          "fuentes": [
+            78
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Wirovest: «for 2 duplicate models 1 x 400 g» (100 g : 13–15 ml)."
+        },
+        {
+          "material": "REV-ESQ-POLVO",
+          "cantidad": "400.0000",
+          "rango": "400 g por mufla",
+          "regla": "Una bolsa de 400 g por mufla.",
+          "paso": "revestido",
+          "rendimiento": null,
+          "fuentes": [
+            78
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "Wirovest: «for 1 mould 1 x 400 g» (100 g : 15 ml)."
+        },
+        {
+          "material": "REV-ESQ-LIQ",
+          "cantidad": "45.0000",
+          "rango": "0–45 ml",
+          "regla": "Conservador: modelo con silicona y presión al 45 % (27 ml) más mufla al 30 % (18 ml). Por regla, la mufla se mezcla con agua destilada (0 ml).",
+          "paso": "duplicado",
+          "rendimiento": null,
+          "fuentes": [
+            78
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Wirovest: «for 2 duplicate models 1 x 400 g 27 ml 33 ml 60 ml 45 %»; mufla «18 ml 42 ml 30 %», y «As a rule, distilled water is used for mixing». 27 + 18 = 45 ml. El agua destilada es gasto general."
+        },
+        {
+          "material": "SIL-DUPLICADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "duplicado",
+          "rendimiento": null,
+          "fuentes": [
+            34,
+            79
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Solo si duplica con silicona (de un solo uso, según el catálogo de BEGO). Si duplica con gel de agar, es gasto general: los geles de BEGO se reutilizan de 10 a 15 fusiones. El laboratorio debe decir cuál usa y los gramos por duplicado."
+        },
+        {
+          "material": "ACR-TERMO-POLIMERO",
+          "cantidad": "12.5000",
+          "rango": "12.5 g (dosis «Partial» de Lucitone, como tope para las sillas)",
+          "regla": "Conservador: misma dosis que la parcial acrílica; las sillas del esquelético son menores.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 19 cc × 21 g ÷ 32 cc = 12.5 g. No hay cifra para sillas de esquelético."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "6.0000",
+          "rango": "6 ml",
+          "regla": "Igual que la parcial acrílica.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "«Partial 19 cc 6 ml»."
+        },
+        {
+          "material": "DIE-ACR-ANT-6",
+          "cantidad": null,
+          "rango": "variable según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que en la parcial acrílica: por diente, según la orden."
+        },
+        {
+          "material": "DIE-ACR-POS-8",
+          "cantidad": null,
+          "rango": "variable según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que en la parcial acrílica."
+        }
+      ]
+    },
+    {
+      "categoria": "removible",
+      "variante": "Rebase de prótesis",
+      "tecnica": "Rebase indirecto en mufla con acrílico termocurable (ProBase Hot y Nic Tone lo indican para rebases [60] [63]; Lucitone 199 trae ciclo de curado para rebase [58]). Alternativa: acrílico autopolimerizable de colado (ProBase Cold: «Ideal mixing ratio for one denture: 20.5 g polymer … : 10 ml monomer» [62]).",
+      "unidad_de_producto": "prótesis (una arcada)",
+      "lineas": [
+        {
+          "material": "ACR-TERMO-POLIMERO",
+          "cantidad": "27.6000",
+          "rango": "22.5–27.6 g (dosis de una prótesis completa, usada como tope)",
+          "regla": "Conservador: ningún instructivo da cantidad por rebase; se usa la dosis máxima de una prótesis completa como tope.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            60
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Mismo cálculo que en la prótesis total (42 cc × 21 g ÷ 32 cc = 27.6 g). El consumo real de un rebase es menor: el laboratorio debe medirlo."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "13.0000",
+          "rango": "10–13 ml (dosis de una prótesis completa)",
+          "regla": "Igual que el polímero.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            60
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Tope tomado de «Extra Large 42 cc 13 ml»."
+        },
+        {
+          "material": "YESO-III",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enmuflado",
+          "rendimiento": null,
+          "fuentes": [
+            73
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Yeso para la mufla o la rebasadora. El laboratorio debe dar los gramos."
+        }
+      ]
+    },
+    {
+      "categoria": "removible",
+      "variante": "Prótesis parcial flexible",
+      "tecnica": "Poliamida (nylon) inyectada, Valplast: dientes de acrílico perforados para retención mecánica, enmuflado en mufla de inyección y un cartucho por caso. Evidencia en México: un laboratorio de Monterrey se presenta como especializado en Valplast [83]. Alternativas: Deflex o Flexite (sin evidencia de uso en México).",
+      "unidad_de_producto": "prótesis (una arcada)",
+      "lineas": [
+        {
+          "material": "POL-NYLON-CART-M",
+          "cantidad": "1.0000",
+          "rango": "1 cartucho; tamaño pequeño (unilateral), mediano (parciales) o grande (casos extensos o total)",
+          "regla": "Un cartucho por prótesis; el tamaño se elige por tipo de caso. Para una parcial bilateral, mediano. La búsqueda acotada del 2026-10-05 lo confirma como referencia comercial.",
+          "paso": "inyeccion",
+          "rendimiento": null,
+          "fuentes": [
+            80,
+            81,
+            82,
+            84
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Valplast: «Small … For Unilateral», «Medium … For Partials», «Large … For 1 Denture»; pesos del cartucho de 25 mm: «Pequeño 8gr. - Mediano 17gr. - Grande 25.6gr.». Deflex: «Medium … conventional RPD's, frameworks»; «Large … full dentures, large RPD's». El kit inicial de Valplast trae 5 pequeños, 15 medianos y 5 grandes. Si el caso es extenso, usar el grande (otra clave de material). Búsqueda acotada del 2026-10-05: confirma la correspondencia comercial (pequeño, unilateral; mediano, parcial; grande, completa) como referencia; no hay criterio publicado para usar más de un cartucho."
+        },
+        {
+          "material": "DIE-ACR-ANT-6",
+          "cantidad": null,
+          "rango": "variable según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Por diente, según la orden; se perforan para la retención mecánica."
+        },
+        {
+          "material": "DIE-ACR-POS-8",
+          "cantidad": null,
+          "rango": "variable según la orden",
+          "regla": "sin fuente",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Igual que los anteriores."
+        },
+        {
+          "material": "YESO-IV",
+          "cantidad": "455.0000",
+          "rango": "455 g por mufla (200 g + 255 g)",
+          "regla": "Cifra del fabricante para la mufla de inyección Deflex, que la llama «orientativa». La búsqueda acotada del 2026-10-05 no encontró gramos para la mufla de Valplast: se conserva esta referencia.",
+          "paso": "enmuflado",
+          "rendimiento": null,
+          "fuentes": [
+            86,
+            132
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: «38 ml de agua 200 grs de yeso especial tipo IV» (mufla) + «66 ml de agua 255 grs de yeso especial tipo IV» (contramufla) = 455 g. «Las cantidades mencionadas arriba son orientativas». Es la mufla de Deflex; con la mufla de Valplast puede cambiar. Búsqueda acotada del 2026-10-05: Valplast no publica gramos para su mufla; su lista de procedimiento solo pide «standard base stone» y «Val-Stone™ or die stone» [132]. 455 g sigue siendo la referencia Deflex, extrapolada a otra mufla."
+        }
+      ]
+    },
+    {
+      "categoria": "implante",
+      "variante": "Corona sobre implante",
+      "tecnica": "Corona de zirconia monolítica multicapa (fresada, sinterizada, maquillada y glaseada) pegada en el laboratorio, fuera de boca, sobre una base de titanio (Ti-base) y atornillada al implante. Multilink Hybrid Abutment indica justamente la «Permanent extraoral bonding of structures made from … zirconium oxide … on bonding bases made from titanium/titanium alloy for the fabrication of implant-supported hybrid restorations for the replacement of single teeth» [15]. Alternativa: pilar personalizado o híbrido con corona cementada. Que sea la técnica más común en México es inferencia (sin fuente).",
+      "unidad_de_producto": "corona",
+      "lineas": [
+        {
+          "material": "ZIR-DISCO-ML-98-20",
+          "cantidad": "0.0556",
+          "rango": "0.0556 (sin rango con fuente para coronas sobre implante)",
+          "regla": "Mismo rendimiento supuesto que la corona fija (18 piezas por disco desde la búsqueda acotada del 2026-10-05); disco de 20 mm por la altura de la corona sobre implante.",
+          "paso": "fresado",
+          "rendimiento": {
+            "piezas_por_unidad": "18",
+            "tamano": "Ø98–98.5 × 20 mm"
+          },
+          "fuentes": [
+            1,
+            4,
+            7,
+            129
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: 1 ÷ 18 = 0.0556. Búsqueda acotada del 2026-10-05: no encontró rendimiento para esta geometría ni este espesor; se conserva la suposición «igual que la corona fija». Espesor: GC indica 20 mm para restauraciones de 11–14 mm de altura final y 25 mm para más de 14 mm; VITA, en discos multicolor de 25 mm: «The lower third, especially for implant restorations, can be used for the gingiva/neck portion». No hay rendimiento publicado para coronas sobre implante."
+        },
+        {
+          "material": "IMP-TIBASE",
+          "cantidad": "1.0000",
+          "rango": "1 por corona (valor fijo)",
+          "regla": "Una base por implante, de la marca y conexión del implante.",
+          "paso": "cementado",
+          "rendimiento": null,
+          "fuentes": [
+            15,
+            19
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "La base se atornilla al análogo del modelo y la corona se pega sobre ella («The bonding base is screwed to the model analog»). Quién la compra (laboratorio o clínica) no tiene fuente: confirmar."
+        },
+        {
+          "material": "IMP-TORNILLO-PROT",
+          "cantidad": "1.0000",
+          "rango": "0–1 (0 si la Ti-base ya trae su tornillo)",
+          "regla": "Conservador: un tornillo nuevo por corona.",
+          "paso": "prueba-ajuste",
+          "rendimiento": null,
+          "fuentes": [
+            19,
+            20
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Straumann Variobase se entrega «incl. screw» (con esa marca, esta línea es 0); la ficha de Nobel Biocare Universal Base no menciona tornillo. El tornillo de laboratorio es reutilizable y no va en la receta."
+        },
+        {
+          "material": "CEM-RESINA-TIBASE",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "cementado",
+          "rendimiento": null,
+          "fuentes": [
+            15,
+            16
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Se aplica «a thin layer of Multilink Hybrid Abutment directly from the mixing tip» en la base y en la corona. No hay cantidad por corona ni coronas por jeringa: el laboratorio debe dar cuántas coronas cementa por jeringa (cantidad = 1 ÷ coronas por jeringa)."
+        },
+        {
+          "material": "CEM-PUNTA-MEZCLA",
+          "cantidad": "1.0000",
+          "rango": "1 por cementado",
+          "regla": "Conservador: una punta nueva por corona.",
+          "paso": "cementado",
+          "rendimiento": null,
+          "fuentes": [
+            15,
+            18
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "«a new mixing tip is attached to the Multilink Hybrid Abutment syringe prior to each use». Si cementa varias coronas en la misma sesión con la misma punta, el consumo por corona baja."
+        },
+        {
+          "material": "CEM-PRIMER",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "cementado",
+          "rendimiento": null,
+          "fuentes": [
+            15,
+            17
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Se aplica en las 2 superficies (titanio y zirconia), en capa delgada («Apply a thin coat»). Sin cantidad por aplicación: el laboratorio debe dar gotas o gramos por corona."
+        },
+        {
+          "material": "IMP-ANALOGO",
+          "cantidad": "1.0000",
+          "rango": "0–1 (0 si lo aporta la clínica)",
+          "regla": "Conservador: un análogo por implante, que queda en el modelo.",
+          "paso": "modelo",
+          "rendimiento": null,
+          "fuentes": [
+            15,
+            22
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "El cementado parte de la base atornillada «to the model analog». Quién aporta el análogo no tiene fuente."
+        },
+        {
+          "material": "CER-MAQUILLAJE",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "caracterizacion",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Los instructivos solo piden capas delgadas; ningún fabricante da gramos por pieza ni «suficiente para N piezas». El laboratorio debe dar los gramos por pieza (pesar la jeringa antes y después de un lote)."
+        },
+        {
+          "material": "CER-GLASEADO",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "glaseado",
+          "rendimiento": null,
+          "fuentes": [
+            13
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Ivocolor: «Apply the glaze in a thin coat». Sin cantidad por pieza ni para pasta ni para spray. El laboratorio debe dar los gramos por pieza."
+        }
+      ]
+    },
+    {
+      "categoria": "implante",
+      "variante": "Barra de fijación",
+      "tecnica": "Barra de titanio grado 5 fresada por CAD/CAM sobre 4 pilares multi-unit (concepto All-on-4: «an immediately loaded full-arch restoration on only four implants» [87]), entregada con tornillos protésicos nuevos. Se documenta el fresado en el laboratorio a partir de un disco, como plantea la ruta del ERP. Alternativa muy extendida: comprar la barra fresada a un centro de fresado sobre el diseño del laboratorio; en México lo ofrecen, por ejemplo, Fixum (CDMX: «Barras híbridas impresas en resina calcinable o fresadas en metal» [94]) y Dentsply Sirona (Atlantis: «se fresan a partir de bloques macizos de titanio o cromo-cobalto» [96]). En ese caso la línea del disco se cambia por «1 barra comprada» y, si el proveedor la entrega con tornillos (NobelProcera: «including clinical screws and attachments» [89]), la línea de tornillos pasa a 0. Cuál de las dos vías es la más común en México no tiene fuente.",
+      "unidad_de_producto": "arcada completa (4 implantes supuestos)",
+      "lineas": [
+        {
+          "material": "TIT-DISCO-98-18",
+          "cantidad": "1.0000",
+          "rango": "0.3333–1.0000 (de 1 a 3 barras por disco Ø98 × 18 mm)",
+          "regla": "Conservador: una barra por disco hasta que el laboratorio confirme cuántas acomoda. Publicado: hasta 3 estructuras mandibulares de 4 implantes por disco (0.3333).",
+          "paso": "fresado-ti",
+          "rendimiento": {
+            "piezas_por_unidad": "1",
+            "tamano": "Ø98 × 18 mm (titanio grado 5)"
+          },
+          "fuentes": [
+            91,
+            92,
+            93
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cita: «For CNC milling, a commercial titanium disc measuring 98 mm × 18 mm could produce up to three frameworks» (estructuras de arcada mandibular sobre 4 implantes). Comprobación: 1547 g de material para 8 estructuras = 193 g por estructura; un disco Ø98 × 18 mm de titanio (4.43 g/cm³) pesa ≈600 g → ≈3 estructuras. El «1 por disco» es la cota lógica (una barra no gasta más de un disco), no una cifra publicada; una barra maxilar ocupa más disco que una mandibular. Espesor: 18 mm para «Moderate-height implant bars»; 20 mm para trabajos más altos (Massilia)."
+        },
+        {
+          "material": "IMP-TORNILLO-MU",
+          "cantidad": "4.0000",
+          "rango": "4–6 (uno por implante)",
+          "regla": "Uno por pilar multi-unit; 4 implantes supuestos.",
+          "paso": "tornillos",
+          "rendimiento": null,
+          "fuentes": [
+            87,
+            88,
+            101
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "Nobel: «Final prosthesis inserted with four new clinical prosthetic screws»; lista de entrega: «4 prosthetic screws». Con 5 o 6 implantes, 5 o 6. Si la barra se compra con tornillos, 0."
+        },
+        {
+          "material": "IMP-ANALOGO-MU",
+          "cantidad": "8.0000",
+          "rango": "4–8 (4 por modelo)",
+          "regla": "Conservador: modelo preliminar y modelo maestro, con 4 réplicas cada uno.",
+          "paso": "modelo",
+          "rendimiento": null,
+          "fuentes": [
+            88
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Cálculo: 4 implantes × 2 modelos = 8. Citas: «Implant replica Multi-unit are carefully connected to the impression copings. Preliminary model…» y «Pour a master model using Type IV stone». Si solo hace modelo maestro (o modelo impreso), 4."
+        }
+      ]
+    },
+    {
+      "categoria": "implante",
+      "variante": "Prótesis híbrida",
+      "tecnica": "Híbrida metal-acrílico: estructura colada de CoCr sobre 4 cilindros calcinables atornillados a pilares multi-unit, opaquer rosa, 12 dientes de acrílico y acrílico rosa termocurable. La UBA describe la híbrida «construida con una estructura colada, con la misma aleación que los esqueletos de las prótesis parciales removibles (cobalto-cromo)» [97]; en México se ofrecen tanto la vía colada (barras «impresas en resina calcinable») como la fresada [94] [95]. Que la colada sea la principal es inferencia. Alternativas: estructura fresada comprada (titanio o CoCr presinterizado; la aleación y los cilindros se sustituyen por «1 barra comprada») e híbrida de zirconia sobre bases de titanio. Dientes: Nobel, «a final prosthesis with up to 12 teeth» [87].",
+      "unidad_de_producto": "arcada completa (4 implantes supuestos)",
+      "lineas": [
+        {
+          "material": "IMP-CILINDRO-CALC",
+          "cantidad": "4.0000",
+          "rango": "4–6 (uno por implante)",
+          "regla": "Uno por pilar; 4 implantes supuestos.",
+          "paso": "encerado",
+          "rendimiento": null,
+          "fuentes": [
+            90
+          ],
+          "confianza": "media",
+          "derivado": false,
+          "notas": "Straumann: «Burn-out Coping for Screw-retained Abutments ∅ 4.6 mm, for bridges and bars, including screw». El tornillo que trae se usa en el laboratorio; la entrega lleva tornillos nuevos."
+        },
+        {
+          "material": "ALE-COCR-COLADO",
+          "cantidad": "50.3000",
+          "rango": "≈49–52 g según la densidad del CoCr (8.2–8.8 g/cm³); sin la barra de alimentación",
+          "regla": "Volumen de una estructura publicada × densidad del CoCr, más el botón de ≈10 g.",
+          "paso": "fundicion",
+          "rendimiento": null,
+          "fuentes": [
+            23,
+            91,
+            97,
+            98
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Cálculo: «The weight of a single SLM titanium framework with support rods is 21 g» con densidad «4.43» g/cm³ → 4.74 cm³; × 8.5 g/cm³ (Wirobond C) = 40.3 g; + botón ≈10 g («plus 1 to 2 cylinder (approx. 10 g) for the casting button», Dentaurum) = 50.3 g. Es una estructura mandibular de titanio por fusión láser, no un colado; una maxilar pesa más. Para el dato real: peso de la cera con bebederos × densidad + 10 g. Dentaurum prohíbe reciclar la aleación."
+        },
+        {
+          "material": "IMP-TORNILLO-MU",
+          "cantidad": "4.0000",
+          "rango": "4–6 (uno por implante)",
+          "regla": "Uno por pilar multi-unit; 4 implantes supuestos.",
+          "paso": "tornillos",
+          "rendimiento": null,
+          "fuentes": [
+            87,
+            88,
+            101
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "«Final prosthesis inserted with four new clinical prosthetic screws»."
+        },
+        {
+          "material": "IMP-ANALOGO-MU",
+          "cantidad": "8.0000",
+          "rango": "4–8 (4 por modelo)",
+          "regla": "Conservador: modelo preliminar y modelo maestro.",
+          "paso": "modelo",
+          "rendimiento": null,
+          "fuentes": [
+            88
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Cálculo: 4 × 2 = 8; con un solo modelo, 4."
+        },
+        {
+          "material": "OPA-ROSA",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            99
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Maden: «aplicación en capa muy delgada. Cuando se requiera mayor opacidad aplicar varias manos delgadas». Sin cantidad por estructura: el laboratorio debe dar los gramos (o las estructuras por juego)."
+        },
+        {
+          "material": "DIE-ACR-ANT-6",
+          "cantidad": "1.0000",
+          "rango": "1 tablilla",
+          "regla": "Seis anteriores por arcada.",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            67,
+            87,
+            100
+          ],
+          "confianza": "alta",
+          "derivado": false,
+          "notas": "Nobel: «allows for a final prosthesis with up to 12 teeth»; 12 = 6 anteriores + 6 posteriores. Maden y New Stetic venden tablillas de 6 anteriores y de 8 posteriores."
+        },
+        {
+          "material": "DIE-ACR-POS-8",
+          "cantidad": "1.0000",
+          "rango": "1 tablilla (se usan 6 de 8)",
+          "regla": "Una tablilla de 8 posteriores por arcada; sobran 2.",
+          "paso": "enfilado",
+          "rendimiento": null,
+          "fuentes": [
+            87,
+            100
+          ],
+          "confianza": "media",
+          "derivado": true,
+          "notas": "Con 12 dientes por arcada se usan 6 posteriores de una tablilla de 8."
+        },
+        {
+          "material": "ACR-TERMO-POLIMERO",
+          "cantidad": "27.6000",
+          "rango": "17.1–27.6 g (dosis de una prótesis total)",
+          "regla": "Conservador: se trata como una prótesis total extra grande; no hay cifra para híbridas.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            59
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Mismo cálculo que la prótesis total (42 cc × 21 g ÷ 32 cc). El acrílico cubre la estructura y forma la encía; no hay fuente para reducir la dosis."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "13.0000",
+          "rango": "8–13 ml (dosis de una prótesis total)",
+          "regla": "Igual que el polímero.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Tope tomado de «Extra Large 42 cc 13 ml»."
+        }
+      ]
+    },
+    {
+      "categoria": "guardas",
+      "variante": "Guarda oclusal",
+      "tecnica": "Guarda rígida de acrílico termocurable transparente: encerado, enmuflado, empacado, polimerización y ajuste. Fuentes mexicanas: «por lo general se utiliza acrílico termocurable transparente» [108]; «se recomienda realizarla con termocurable por su dureza» [107]; la Revista ADM describe el procedimiento con Opti-Cryl [109]; Reytek ofrece «Guarda rígida fabricada en acrílico Diamond D … Guarda de acetato rígida o suave» [112]. Alternativas: lámina termoformada rígida o blanda (1 lámina por guarda) o guarda fresada en PMMA: 1 guarda por disco según la búsqueda acotada del 2026-10-05 (material PMMA-DISCO-98-20, que no entra en esta receta) [133].",
+      "unidad_de_producto": "guarda (una arcada)",
+      "lineas": [
+        {
+          "material": "ACR-TERMO-POL-CLARO",
+          "cantidad": "21.0000",
+          "rango": "19.7–21 g (30 cc de polímero convertidos con la densidad aparente de dos polvos)",
+          "regla": "Dosis en volumen del procedimiento de la Revista ADM (30 cc), convertida a gramos con la densidad aparente publicada de otros polvos (Diamond D: 30 cc = 21 g; Lucitone 199: 32 cc = 21 g, es decir 30 cc = 19.7 g); se toma la mayor.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            58,
+            109,
+            110,
+            111
+          ],
+          "confianza": "baja",
+          "derivado": true,
+          "notas": "Citas: «Se prepara y coloca el acrílico Opti-Cryl en la mufla (30 cm 2 de polímero por 10 mL de monómero…)» (el «cm 2» parece errata por cm³); Diamond D: «10 ml monomer to 21g powder … 10 ml monomer to 30 cc powder». New Stetic indica su termocurable para «placas de bruxismo». Es un solo procedimiento; la cifra podría ser una proporción y no la dosis de una guarda."
+        },
+        {
+          "material": "ACR-TERMO-MONOMERO",
+          "cantidad": "10.0000",
+          "rango": "10 ml (una sola fuente)",
+          "regla": "Cifra del procedimiento de la Revista ADM.",
+          "paso": "procesado",
+          "rendimiento": null,
+          "fuentes": [
+            109,
+            110
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "«30 cm 2 de polímero por 10 mL de monómero»."
+        },
+        {
+          "material": "YESO-III",
+          "cantidad": null,
+          "rango": "sin fuente",
+          "regla": "sin fuente",
+          "paso": "enmuflado",
+          "rendimiento": null,
+          "fuentes": [
+            73
+          ],
+          "confianza": "baja",
+          "derivado": false,
+          "notas": "Yeso para la mufla. El laboratorio debe dar los gramos."
+        }
+      ]
+    }
+  ],
+  "fuentes": [
+    {
+      "n": 1,
+      "titulo": "Elsenpeter R. «Zirconia from A to Z». Dental Products Report, 1 de marzo de 2021 (cita a un gerente de capacitación de Dentsply Sirona)",
+      "url": "https://www.dentalproductsreport.com/view/zirconia-from-a-to-z",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 2,
+      "titulo": "Effect of the CAD/CAM Milling Protocol on the Fracture Behavior of Zirconia Monolithic Crowns. Materials (Basel) 2024;17:2981 (PMC11206009)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11206009/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 3,
+      "titulo": "Adaptation, Marginal, and Occlusal Quality of Monolithic Zirconia Crowns: Effect of the CAD/CAM Milling Protocol. J Esthet Restor Dent 2026;38:1840–1847 (PMC13472039)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13472039/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 4,
+      "titulo": "GC. Initial Zirconia Disk Multilayer Elite, manual técnico (EN)",
+      "url": "https://www.gc.dental/europe/sites/europe.gc.dental/files/products/downloads/initialzrdiskmlelite/manual/MAN_Initial_Zirconia_Disk_ML_Elite_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 5,
+      "titulo": "Kuraray Noritake. KATANA Zirconia Disc, Technical Guide",
+      "url": "https://www.kuraraynoritake.eu/pub/media/pdfs/21945_1_Katana_Disc_Technical_Guide_Update_LR_nw_11.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 6,
+      "titulo": "Ivoclar. IPS e.max ZirCAD (labside), instrucciones de uso electrónicas, Rev. 3 (11-02-2026)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/66253",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 7,
+      "titulo": "VITA Zahnfabrik. VITA YZ SOLUTIONS, instrucciones de uso 10446E",
+      "url": "https://mam.vita-zahnfabrik.com/portal/ecms_mdb_download.php?id=84712&sprache=en&neuste_version=1",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 8,
+      "titulo": "3M. Lava Esthetic Fluorescent Full-Contour Zirconia, preguntas frecuentes",
+      "url": "https://multimedia.3m.com/mws/media/1374888O/3m-lava-esthetic.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 9,
+      "titulo": "Dental Packs (México). Discos de zirconia (catálogo en línea)",
+      "url": "https://www.dentalpacks.mx/deposito-dental/cadcam/disco-de-zirconia/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 10,
+      "titulo": "Kuraray Noritake. KATANA Zirconia STML, instrucciones de uso (eIFU 012)",
+      "url": "https://www.kuraraynoritake.com/resources/eifu/wpeifu/wp-content/uploads/2025/02/KATANA-Zirconia-STML_012_TI-012.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 11,
+      "titulo": "Dentsply Sirona. Cercon ht / Cercon xt, instrucciones de uso (2017-06)",
+      "url": "https://www.dentsplysirona.com/content/dam/dentsply/pim/manufacturer/Prosthetics/CAD_CAM_materials/Materials/Zirconia/Cercon_xt_disc/DFU_Cercon_ht_xt_2017_06.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 12,
+      "titulo": "GC Europe. Shelflife list (30 de agosto de 2021)",
+      "url": "https://europe.gc.dental/sites/europe.gc.dental/files/documents/2021-08/GC%20Europe%20Shelflife%20list%2030th%20August%202021.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 13,
+      "titulo": "Ivoclar. IPS Ivocolor, instrucciones de uso electrónicas (Rev. 1, 2024)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/94400",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 14,
+      "titulo": "Ivoclar (tienda EE. UU.). IPS Ivocolor Essence Kit: Shade Dentin 3 g, Glaze Paste FLUO 3 g y 9 g, Mixing Liquids 15 ml",
+      "url": "https://www.ivoclar.com/en_us/shop/p/allceramics/ipsivocoloressencekit/p/667650en",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 15,
+      "titulo": "Ivoclar. Multilink Hybrid Abutment, instrucciones de uso electrónicas (Rev. 0, 2023)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/67295",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 16,
+      "titulo": "Ivoclar (tienda EE. UU.). Multilink Hybrid Abutment Refill HO 0",
+      "url": "https://www.ivoclar.com/en_us/shop/p/cementation/multilinkhybridabutmentrefillho0/p/647182an",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 17,
+      "titulo": "Ivoclar. Monobond Plus, instrucciones de uso electrónicas (Rev. 0, 2023)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/98102",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 18,
+      "titulo": "Kuraray Noritake Europe. PANAVIA V5 (presentaciones: pasta 4.6 ml; 20 puntas mezcladoras)",
+      "url": "https://www.kuraraynoritake.eu/en/resin-cements/panavia-v5",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 19,
+      "titulo": "FDA/NLM AccessGUDID. Straumann «RT Variobase XC for Crown, incl. screw» (DI 07630031771162)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07630031771162",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 20,
+      "titulo": "FDA/NLM AccessGUDID. Nobel Biocare Universal Base (DI 07332747096576)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07332747096576",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 21,
+      "titulo": "FDA/NLM AccessGUDID. Straumann, tornillo oclusal TAN (DI 07630031709936)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07630031709936",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 22,
+      "titulo": "FDA/NLM AccessGUDID. Straumann, análogo de implante reposicionable (DI 07630031745392)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07630031745392",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 23,
+      "titulo": "Dentaurum. Instrucciones de procesamiento de aleaciones no nobles para coronas y puentes (989-448-00)",
+      "url": "https://www.dentaurum.de/files/989-448-00.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 24,
+      "titulo": "Jensen Dental. EMF (CoCr), instrucciones de uso",
+      "url": "https://www.jensendental.de/images/Dokumente/Verarbeitungsanleitungen/JENSEN_EMF_Gebrauchsanweisung_web.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 25,
+      "titulo": "Jensen Dental. Recomendación de procesamiento de aleaciones para cerámica",
+      "url": "https://www.jensendental.de/images/Dokumente/Verarbeitungsanleitungen/Jensen_Verabeitungsempfehlung_Aufbrennlegierungen_web.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 26,
+      "titulo": "BEGO. Wiron 99 (NiCr), instrucciones de uso",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/08/de_80233_0013_ga_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 27,
+      "titulo": "Aalbadent. VeraBond (aleación NiCr para cerámica)",
+      "url": "https://aalbadent.com/products/verabond-ceramic-alloys/verabond",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 28,
+      "titulo": "Aalbadent. VeraBond II (aleación NiCr para cerámica, sin berilio)",
+      "url": "https://aalbadent.com/products/verabond-ceramic-alloys/verabond-ii",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 29,
+      "titulo": "Dental Packs (México). Metal VeraBond Cerámico 200 g / 1 kg",
+      "url": "https://www.dentalpacks.mx/deposito-dental/laboratorio/metal-verabond/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 30,
+      "titulo": "Todo para el Técnico Dental (México). Sección «Metales»",
+      "url": "https://www.todoparaeltecnicodental.com.mx/Metales,16",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 31,
+      "titulo": "Depósito Dental DD Azul (Querétaro). Laboratorio › Metales",
+      "url": "https://www.ddazul.com/246-laboratorio/365-metales",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 32,
+      "titulo": "Laboratorio Dental Uribe (México). Catálogo de productos Standard Quality",
+      "url": "https://laboratoriodentaluribe.com.mx/laboratorio-dental-uribe/cat%C3%A1logo-de-productos-standar-quality",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 33,
+      "titulo": "Patente US 4,492,579 (cofias metálicas para coronas de porcelana; peso típico de la corona colada)",
+      "url": "https://patents.google.com/patent/US4492579A/en",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 34,
+      "titulo": "BEGO. Catálogo de productos 2019 (EN)",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/08/de_82004_0007_br_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 35,
+      "titulo": "BEGO. Bellavest SH, instrucciones de uso",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/07/de_13003_0021_ga_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 36,
+      "titulo": "Todo para el Técnico Dental (México). Bellavest SH, sobre con 100 g",
+      "url": "https://www.todoparaeltecnicodental.com.mx/Bellavest-SH-Sobre-con-100-gramos,575_7",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 37,
+      "titulo": "Wegold. Instrucciones de procesamiento de aleaciones dentales (densidad de la cera)",
+      "url": "https://www.wegold.de/docs/wegold/produkte/legierungen/Verarbeitungsanleitung_Dentallegierung_Wegold_G.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 38,
+      "titulo": "Ivoclar Vivadent. IPS InLine, instrucciones de uso (copia en Dentalcompare)",
+      "url": "https://media.dentalcompare.com/m/25/Downloads/IPS%20InLine%20Instructions%20for%20Use.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 39,
+      "titulo": "Ivoclar. IPS InLine, instrucciones de uso electrónicas (Rev. 1, 17-10-2025)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/98074",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 40,
+      "titulo": "VITA Zahnfabrik. VITA VM 13, hoja de datos de seguridad",
+      "url": "https://mam.vita-zahnfabrik.com/portal/ecms_mdb_download.php?id=124504&sprache=en&fallback=&cls_session_id=&neuste_version=1",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 41,
+      "titulo": "VITA Zahnfabrik. VITA VM 13, hoja de pedido 1542M",
+      "url": "https://mam.vita-zahnfabrik.com/portal/ecms_mdb_download.php?id=145503&sprache=en&fallback=&cls_session_id=&neuste_version=1",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 42,
+      "titulo": "U.S. Air Force. QTP 4Y0X2-2, Dental Laboratory (2007; copia en Internet Archive)",
+      "url": "https://web.archive.org/web/20170207194122/http://static.e-publishing.af.mil/production/1/af_sg/publication/qtp4y0x2-2/qtp4y0x2-2.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 43,
+      "titulo": "Kuraray Noritake. Noritake Super Porcelain EX-3, instrucciones de uso (eIFU 009)",
+      "url": "https://www.kuraraynoritake.com/resources/eifu/wpeifu/wp-content/uploads/2025/02/Noritake-Super-Porcelain-EX-3_009_TI-015.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 44,
+      "titulo": "Ivoclar. IPS e.max Press, instrucciones de uso electrónicas (Rev. 2, vigente desde 08-01-2026)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/67261",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 45,
+      "titulo": "Ivoclar Vivadent. IPS e.max Press Monolithic Solutions, instrucciones de uso (Rev. 2, 2017; copia en distribuidor)",
+      "url": "https://ivodent.hu/__docs/878_83709869f4cf5658eb906db0348337c1.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 46,
+      "titulo": "Ivoclar Vivadent. IPS e.max Press, instrucciones de uso en español (01/2008; copia en distribuidor)",
+      "url": "https://www.dt-shop.com/fileadmin/media/ga/0358_ga_esp.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 47,
+      "titulo": "Ivoclar. IPS PressVEST Premium, instrucciones de uso (Rev. 3, 2026)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/66217",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 48,
+      "titulo": "Querétaro Dental Lab (México). Página principal: «Carillas Disilicato de Litio y Feldespato», «sistema de inyección o CAD/CAM»",
+      "url": "https://queretarodentallab.com/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 49,
+      "titulo": "Reytek Laboratorio Dental (Mérida y CDMX). IPS e.max: «Porcelana IPS e.max CAD/CAM o Press»",
+      "url": "https://reyteklab.com/producto/ips-e-max/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 50,
+      "titulo": "ARDEM Laboratorio Dental Digital (CDMX). Restauraciones en e.max y zirconio",
+      "url": "https://ardem.com.mx/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 51,
+      "titulo": "Wang P et al. Three-dimensional analysis of the relationship between the structure of maxillary central incisor and the preparation of dental all-ceramic restorations. PLoS One 2018;13:e0209791",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0209791",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 52,
+      "titulo": "Ivoclar. ProArt CAD Wax yellow, instrucciones de uso (2017)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/66203",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 53,
+      "titulo": "Ivoclar. SR Nexco, Technical Guide (2023)",
+      "url": "https://chcloudivoclarprodexport.blob.core.windows.net/exporterprod/43671_originalFile.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 54,
+      "titulo": "Ivoclar. SR Nexco, instrucciones de uso electrónicas (Rev. 0, 2023)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/91826",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 55,
+      "titulo": "Ivoclar. SR Nexco Paste, hoja de datos de seguridad (Australia, 20-11-2023)",
+      "url": "https://www.ivoclar.com/medias/sdb-AU-SR-Nexco-Paste-Margin-Dentin-Incisal-Effect-Gingiva-Intensiv-Gingiva-Basic-Gingiva-SR-Nexco-Pontic-Fill-4-.pdf?context=bWFzdGVyfGNlbHVtLWNvbm5lY3QyLWFzc2V0c3wxOTg1NzB8YXBwbGljYXRpb24vcGRmfGFHSm1MMmcwT1M4eE1UazJOakEyTXpRM05qYzJOaTl6WkdKZlFWVmZVMUxDb0U1bGVHTnZ3cUJRWVhOMFpjS2dLRTFoY21kcGJpekNvRVJsYm5ScGJpekNvRWx1WTJsellXd3N3cUJGWm1abFkzUXN3cUJIYVc1bmFYWmhMTUtnU1c1MFpXNXphWGJDb0VkcGJtZHBkbUVzd3FCQ1lYTnBZOEtnUjJsdVoybDJZU25Db0RfQ29GTlN3cUJPWlhoamI4S2dVRzl1ZEdsandxQkdhV3hzWHlnMEtTNXdaR1l8MjBkZGFmODYxYjkzM2FiMWZiODUzZGM5MWU2NTk5ZTJmZDcxNWQ2NmNkOTczNDA1ZDE5ZTUwMGFjOWZjNmMxZg",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 56,
+      "titulo": "Singh P et al. Micro-CT evaluation of internal adaptation in composite restorations using incremental and sonic-activated techniques. Bioinformation 2026;22(4):2539–2545 (PMC13252211)",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13252211/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 57,
+      "titulo": "Todo para el Técnico Dental (México). SR Nexco Paste (sección «Cerómeros»)",
+      "url": "https://www.todoparaeltecnicodental.com.mx/p,260_51",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 58,
+      "titulo": "Dentsply Sirona. Lucitone 199 Denture Base, instrucciones de uso (DFU)",
+      "url": "https://www.dentsplysirona.com/content/dam/dentsply/pim/manufacturer/Prosthetics/Removable/Denture_Base/Heat_Cure/Lucitone_199_Denture_Base/Lucitone199DFU.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 59,
+      "titulo": "Dentsply Sirona (tienda EE. UU.). Lucitone 199 Denture Base Resin Powder («30 units (630g)»)",
+      "url": "https://www.dentsplysirona.com/en-us/shop/product-page.html/L-BP-1000170011/lucitone-199-denture-base-resin-powder.html",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 60,
+      "titulo": "Ivoclar Vivadent. ProBase Hot, instrucciones de uso (11/2010; copia en distribuidor)",
+      "url": "https://umbra.it/media/product/5/4/540316/attachments/U_IvT_probase_hot.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 61,
+      "titulo": "Ivoclar. ProBase Hot, instrucciones de uso electrónicas (MDR)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/111633",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 62,
+      "titulo": "Ivoclar Vivadent. ProBase Cold, instrucciones de uso (copia en distribuidor)",
+      "url": "https://umbra.it/media/product/5/4/540338/attachments/U_IvT_probase_cold_istruzioni.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 63,
+      "titulo": "MDC Dental (Guadalajara). Nic Tone, catálogo 2021",
+      "url": "https://www.mdcdental.com/wp-content/uploads/2021/12/Nictone_21.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 64,
+      "titulo": "Nic Tone, folleto de acrílicos (copia en dental.com.mx)",
+      "url": "https://dental.com.mx/content/files/documentos/folletos/acr%C3%ADlicos%20-%20nictone/nictone%20-%20acrilicos.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 65,
+      "titulo": "SDental (México). Monómero termocurable Nic Tone (125, 250 y 950 ml)",
+      "url": "https://sdental.mx/products/acrilico-lento-liquido-mdc",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 66,
+      "titulo": "New Stetic. Resina acrílica termopolimerizable Veracril, instrucciones de uso CE (2023)",
+      "url": "https://www.newstetic.com/documents_products/ifu/heat-curing_acrylic_resin_veracril_instructions_ce.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 67,
+      "titulo": "New Stetic. Ficha técnica «Dientes de resina acrílica» (DPFTPT-003 v10)",
+      "url": "https://www.newstetic.com/documentos/ft_dientes_acrilicos.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 68,
+      "titulo": "New Stetic. Instrucciones de uso «Dientes de resina acrílica» (2023)",
+      "url": "https://www.newstetic.com/documentos/ifu_dientes_acrilicos.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 69,
+      "titulo": "DDN (México). Dientes de acrílico, tableta 1x6 y 1x8, New Stetic",
+      "url": "https://ddn.com.mx/productos-dentales/dientes-de-acrilico-tableta-1x6-1x8-new-stetic/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 70,
+      "titulo": "VITA. A Guide to Complete Denture Prosthetics (1511E)",
+      "url": "http://www2.vitanorthamerica.com/wp-content/uploads/2018/09/A-Guide-to-Complete-Dentures-1511E-EN.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 71,
+      "titulo": "Dentalmex (México). Rodillo anatómico de cera Rogson Wax/MDC, por pieza",
+      "url": "https://dentalmex.mx/producto/rodillo-de-cera-p-pieza/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 72,
+      "titulo": "Dentalmex (México). Cera toda estación Rogson Wax, caja de 227 g",
+      "url": "https://dentalmex.mx/producto/cera-toda-estacion-rogson-wax/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 73,
+      "titulo": "Dentalmex (México). Yeso tipo 3 Magnum, 1 kg",
+      "url": "https://dentalmex.mx/producto/yeso-tipo-3-amarillo-magnum/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 74,
+      "titulo": "Dentaurum. Catálogo de prótesis 989-771-00 (alambres y retenedores preformados)",
+      "url": "https://www.dentaurum.com/files/989-771-00.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 75,
+      "titulo": "Dentalmex (México). Alambre iLine de Borgatta, tubo de 20 tiras",
+      "url": "https://dentalmex.mx/producto/alambre/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 76,
+      "titulo": "Dentaurum. Indicaciones de procesamiento para esqueléticos (remanium), 989-451-00",
+      "url": "https://www.dentaurum.com/files/989-451-00.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 77,
+      "titulo": "Dentaurum. remanium GM 800+, instrucciones de uso (989-331-00, 2023-11)",
+      "url": "https://www.dentaurum.de/files/989-331-00_2023-11.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 78,
+      "titulo": "BEGO. Wirovest, instrucciones de uso",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/07/de_38615_0013_ga_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 79,
+      "titulo": "Zhermack. Elite Double, instrucciones de uso",
+      "url": "https://www.zhermack.com/public/uploads/U113386_26_05_WIFU_Elite_Double_Multilingual.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 80,
+      "titulo": "Pearson Dental. Valplast Refill Resin (cartuchos Small «For Unilateral», Medium «For Partials», Large «For 1 Denture»)",
+      "url": "https://www.pearsondental.com/catalog/product.asp?majcatid=2255&catid=12937&subcatid=23041&pid=73886",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 81,
+      "titulo": "Gexa (Chile). Cartuchos Valplast de 25 mm (pequeño 8 g, mediano 17 g, grande 25.6 g)",
+      "url": "https://gexachile.cl/products/cartuchos-25mm-valplast-1",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 82,
+      "titulo": "Valplast International. Labs and Technicians (kit inicial: 5 pequeños, 15 medianos, 5 grandes)",
+      "url": "https://www.valplast.com/labs-and-technicians",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 83,
+      "titulo": "Porcelanas de México (Monterrey). Valplast",
+      "url": "https://www.porcelanasdemexico.mx/valplast/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 84,
+      "titulo": "Deflex Global. Materials & cartridges (regla de tamaño de cartucho)",
+      "url": "https://deflexglobal.com/en/materials-cartridges/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 85,
+      "titulo": "Deflex (Argentina). Materiales y cartuchos (pesos por tamaño; «Validez: 24 meses»)",
+      "url": "https://www.deflex.com.ar/materiales-cartuchos-es",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 86,
+      "titulo": "Deflex (Argentina). Indicaciones técnicas, 5 materiales Deflex",
+      "url": "https://www.deflex.com.ar/protesis-esteticas/ficheros/3_1510137174_indicaciones-tecnicas_5-materiales-deflex_esp.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 87,
+      "titulo": "Nobel Biocare. All-on-4 treatment concept, Procedures manual (79360 GB 1506; copia de un tercero)",
+      "url": "https://www.oldsdenturecentre.com/wp-content/uploads/2019/01/Nobel-Biocare-All-on-4-treatment-concept.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 88,
+      "titulo": "Nobel Biocare. All-on-4 Restorative Quick Guide (GMT 39641; copia de un tercero)",
+      "url": "https://iddentallab.com/wp-content/uploads/2017/02/Nobel-Biocare-All-on-4-quick-reference-guide.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 89,
+      "titulo": "Nobel Biocare. NobelProcera Implant Bar Overdenture (70889; copia de un distribuidor)",
+      "url": "https://www.novodent.hr/sites/default/files/field/file/proizvod/nobelprocera_bar.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 90,
+      "titulo": "Straumann. Pro Arch, información técnica 708701",
+      "url": "https://www.straumann.com/content/dam/media-center/straumann/en/documents/brochure/technical-information/708701-en_low.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 91,
+      "titulo": "Bai X et al. Interface misfit of conventionally milled and novel hybrid full-arch implant-supported titanium frameworks. BMC Oral Health 2024;24:1205",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11468094/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 92,
+      "titulo": "Massilia Dental. Disco de titanio grado 5 (TC4) Ø98 × 18 mm",
+      "url": "https://www.massiliadental.com/en/products/grade-5-tc4-milaenium-titanium-disc-98-x-18-mm",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 93,
+      "titulo": "Dentaltools (México). Disco de titanio para fresado (Ø95/98 mm; 10 a 25 mm)",
+      "url": "https://www.dentaltools.com.mx/Bloque-de-disco-de-titanio-para-fresado-dental-para-sistema-Zirkonzahn-Grado-2Grado-5-2160.html",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 94,
+      "titulo": "Laboratorio Fixum (CDMX). Maquila: «Barras híbridas impresas en resina calcinable o fresadas en metal»",
+      "url": "https://fixumlab.com/maquila/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 95,
+      "titulo": "Laboratorio Fixum (CDMX). Barras híbridas (metal-acrílico y metal-porcelana)",
+      "url": "https://fixumlab.com/barras-hibridas/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 96,
+      "titulo": "Dentsply Sirona México. Supraestructuras Atlantis (barras fresadas de titanio o CoCr)",
+      "url": "https://www.dentsplysirona.com/es-mx/descubrir/descubrir-por-marca/atlantis-suprastructures.html",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 97,
+      "titulo": "Revista de la Facultad de Odontología UBA 2012;27(62). «Prótesis híbrida» (estructura colada de CoCr)",
+      "url": "http://odontologia.uba.ar/wp-content/uploads/2018/06/vol27_n62_2012_art3.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 98,
+      "titulo": "BEGO. Wirobond C (CoCr), instrucciones de uso",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/08/de_11764_0014_ga_en.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 99,
+      "titulo": "Maden (México). OPACRYL, barniz opacador para metales bajo acrílico",
+      "url": "https://maden.com.mx/acrilicos-polvo/barniz-opacador-liquido/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 100,
+      "titulo": "Maden (México). Dientes Maden: tablilla de 6 anteriores y de 8 posteriores",
+      "url": "https://maden.com.mx/dientes/dientes-maden/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 101,
+      "titulo": "FDA/NLM AccessGUDID. Nobel Biocare Prosthetic Screw Multi-unit 29285 (DI 07332747000672)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07332747000672",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 102,
+      "titulo": "FDA/NLM AccessGUDID. Nobel Biocare Abutment Replica Multi-unit 31162 (DI 07332747008593)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07332747008593",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 103,
+      "titulo": "FDA/NLM AccessGUDID. Straumann SC Burn-out Coping for Variobase, POM (DI 07630031731890)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07630031731890",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 104,
+      "titulo": "FDA/NLM AccessGUDID. Zirkonzahn Titan 5 95H20 (DI D800MEAC0120)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/D800MEAC0120",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 105,
+      "titulo": "FDA/NLM AccessGUDID. CORiTEC Titan Grade 5 Disc Ø98.5 × 16 mm (DI 08053636599884)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/08053636599884",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 106,
+      "titulo": "FDA/NLM AccessGUDID. BEGO Mediloy M-Ti5 25 mm (DI EBGO505971)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/EBGO505971",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 107,
+      "titulo": "UNAM (2024). Manual de elaboración y manejo de guardas oclusales (tesina)",
+      "url": "https://ru.dgb.unam.mx/server/api/core/bitstreams/e9851b3e-c57c-464d-8c2b-38bc42af4ecf/content",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 108,
+      "titulo": "UNAM (2014). Consideraciones del uso de guarda oclusal rígida (tesina)",
+      "url": "https://ru.dgb.unam.mx/server/api/core/bitstreams/c0be0676-3961-4d68-940a-8aed87bf1f66/content",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 109,
+      "titulo": "Revista ADM 2018;75(4). Guarda oclusal gnatológica (procedimiento con Opti-Cryl)",
+      "url": "https://www.medigraphic.com/pdfs/adm/od-2018/od184i.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 110,
+      "titulo": "Keystone Industries. Diamond D heat cure, instrucciones de uso (copia de un distribuidor)",
+      "url": "https://whwplastics.com/shop/diamond-d-ultra-impact/?attachment_id=14110&download_file=5f7efd04887a0",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 111,
+      "titulo": "New Stetic. Ficha técnica resina termopolimerizable Veracril / Opti-Cryl (DPFTPT-025 v12)",
+      "url": "https://www.newstetic.com/documents_products/FT_025_V12_RESINA%20TERMO_ESPANOL%20veracril%20opticryl%20Y%20KIT%20caracterizacion.pdf?_t=1665014485",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 112,
+      "titulo": "Reytek Laboratorio Dental (Mérida y CDMX). Guarda oclusal: «Guarda rígida fabricada en acrílico Diamond D … Guarda de acetato rígida o suave»",
+      "url": "https://reyteklab.com/producto/guarda-oclusal/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 113,
+      "titulo": "Erkodent. Catálogo de materiales de termoformado (EN)",
+      "url": "https://www.erkodent.de/wp-content/documents/products/Material_EN.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 114,
+      "titulo": "Dentalmex (México). Acetato rígido Valdi, 20 piezas de 5″ × 5″ (.040, .060, .080)",
+      "url": "https://dentalmex.mx/producto/acetato-rigido-con-20-pzas-valdi/",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 115,
+      "titulo": "Ivoclar. Colado CAD Ti5, instrucciones de uso (Rev. 2)",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/65757",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 116,
+      "titulo": "JG Dental. Disco de titanio («Shelf Life: 3 years»)",
+      "url": "https://en.jgdental.com/product/1072.html",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 117,
+      "titulo": "New Stetic. Resina acrílica autopolimerizable Veracril, instrucciones de uso CE",
+      "url": "https://www.newstetic.com/documents_products/ifu/veracril_self-curing_acrylic_resin_ifu_ce.pdf",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 118,
+      "titulo": "FDA/NLM AccessGUDID. Ivoclar Monobond Plus Refill 5 g (DI 07615208298536)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07615208298536",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 119,
+      "titulo": "FDA/NLM AccessGUDID. Dentsply FRIADENT Standard Abutment Screw (DI 07392532228834)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07392532228834",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 120,
+      "titulo": "FDA/NLM AccessGUDID. Dentsply DS Implants MultiBase Analog (DI 07392532260650)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07392532260650",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 121,
+      "titulo": "FDA/NLM AccessGUDID. Nobel Biocare Multi-unit Abutment, estéril (DI 07332747011784)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/07332747011784",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 122,
+      "titulo": "FDA/NLM AccessGUDID. BEGO Wirobond 280 (DI EBGO501351)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/EBGO501351",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 123,
+      "titulo": "FDA/NLM AccessGUDID. Dentaurum remanium star CL (DI J011102403890)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/J011102403890",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 124,
+      "titulo": "FDA/NLM AccessGUDID. Ivoclar SR Phonares II, 6 anteriores (DI DIVO6451071)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/DIVO6451071",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 125,
+      "titulo": "Ivoclar. Colado CC, instrucciones de uso",
+      "url": "https://www.ivoclar.com/en_us/eifu/download/65963",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 126,
+      "titulo": "FDA/NLM AccessGUDID. IPS e.max Press, pastillas (DI DVIV626300EN1)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/DVIV626300EN1",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 127,
+      "titulo": "FDA/NLM AccessGUDID. Dentaurum, alambre remanium (DI J011537411000)",
+      "url": "https://accessgudid.nlm.nih.gov/devices/J011537411000",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 128,
+      "titulo": "NOM-137-SSA1-2008, Etiquetado de dispositivos médicos. Diario Oficial de la Federación, 12-12-2008",
+      "url": "https://dof.gob.mx/nota_detalle.php?codigo=5074071&fecha=12/12/2008",
+      "consultado": "2026-10-04"
+    },
+    {
+      "n": 129,
+      "titulo": "Upcera Dental America. FAQs («Depending on the crowns between 18-22 on average»)",
+      "url": "https://upceradentalamerica.com/faqs/",
+      "consultado": "2026-10-05"
+    },
+    {
+      "n": 130,
+      "titulo": "BEGO. Guía de colado («An additional 1–2 casting ingots»; «Weight = approx. 6 g per casting ingot»)",
+      "url": "https://usa.bego.com/wp-content/uploads/2022/08/de_82093_0005_br_en.pdf",
+      "consultado": "2026-10-05"
+    },
+    {
+      "n": 131,
+      "titulo": "Dental.com.mx. Metal VeraBond II, caja con 208 g",
+      "url": "https://dental.com.mx/metal-vera-bond-ii-caja-con-208-gr-201--0090",
+      "consultado": "2026-10-05"
+    },
+    {
+      "n": 132,
+      "titulo": "Valplast. Procedure Checklist («Mix standard base stone»; «Mix Val-Stone™ or die stone»; sin gramos)",
+      "url": "https://ir.valplast.se/wp-content/uploads/2015/08/procedurechecklist.pdf",
+      "consultado": "2026-10-05"
+    },
+    {
+      "n": 133,
+      "titulo": "The global burden of plastics in oral health: prospects for circularity, sustainable materials development and practice. RSC Sustainability, 2024 («one or two splints may be produced from a PMMA disc»; «from 25 to 32 crowns per disc»)",
+      "url": "https://doi.org/10.1039/D3SU00364G",
+      "consultado": "2026-10-05"
+    },
+    {
+      "n": 134,
+      "titulo": "Bioden (México). PMMA transparente para fresado",
+      "url": "https://www.bioden.mx/products/pmma-transparente",
+      "consultado": "2026-10-05"
+    }
+  ]
+}

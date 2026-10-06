@@ -1,0 +1,2898 @@
+# ERP · Pendientes reconciliados: qué falta y en qué orden
+
+**Fecha:** 2026-10-03 (fase 4, solo documentación: no se cambió código, no se publicó nada ni se borró ninguna base).
+**Fuentes reconciliadas:**
+- `docs/ERP-MATRIZ-COBERTURA.md`;
+- `docs/ERP-DECISIONES-PENDIENTES.md`;
+- el código del árbol principal;
+- los requisitos ya aprobados:
+  - SPEC-02 §9.1 y sus actualizaciones v0.5 y v0.6, confirmadas por David;
+  - ACC-01…07 y O-2 D1–D7;
+  - la regla de recepción de lotes de `016`;
+  - las dos decisiones de esta conversación (cargo de CxC al aprobar; portal solo interno);
+  - las reglas de `AGENTS.md`.
+
+**Ninguna decisión queda aprobada aquí.** Las recomendaciones son propuestas del análisis.
+
+## 0. Cómo se clasificó
+
+| Clase | Criterio | Qué hace falta |
+|---|---|---|
+| **Defecto** | El código contradice un requisito aprobado, una regla del repositorio o una regla que el propio sistema ya define (p. ej., el permiso que exige una acción) | Corregir |
+| **Requerida sin implementar** | La pide un requisito aprobado o una función del prototipo, y su comportamiento está definido (en el requisito o en el propio control) | Implementar |
+| **Decisión indispensable** | Ninguna fuente define el comportamiento y la respuesta cambia negocio, seguridad o modelo de datos | Su respuesta |
+| **Configuración con valores de ejemplo** | La función existe y se edita en Configuración; faltan los valores reales o confirmar el actual | Cargar o confirmar valores |
+| **Opcional o alcance por confirmar** | Mejora sin requisito, o exclusión sin acuerdo documentado | Confirmar si entra |
+
+Dos reglas aplicadas en todo el documento:
+
+1. **Una marca «pendiente» no cuenta como función hecha.** Si un ajuste no tiene efecto, la función que ese ajuste controla se clasifica por lo que falta.
+2. **«Requiere decisión» no aplaza lo que ya está definido.** Por eso varias fichas de `ERP-DECISIONES-PENDIENTES.md` pasan aquí a defecto o a implementación (sección 1.2).
+
+## 1. Cuánto falta realmente
+
+### 1.1 Resumen
+
+| Clase | Cuántos | Materiales | Dónde |
+|---|---|---|---|
+| Defectos | 5; **ninguno abierto** (más los de la auditoría de Inventarios: DEF-INV-07 y 09 corregidos el 2026-10-04 con sus decisiones; quedan partes que esperan decisión, ver `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`) | DEF-01 y DEF-02, **corregidos en el bloque A**; DEF-04 y DEF-05 en el G; DEF-INV en §10.4 | §2, §6, §7 y §10 |
+| Requerida sin implementar | 8; ninguna pendiente (IMP-03 se hizo el 2026-10-05 con el bloque D, §11.18) | IMP-05 en el bloque A; IMP-01, 02, 04, 06, 07 y 08 en los bloques B a G | §2, §6 y §7 |
+| Decisiones indispensables | 5 decisiones prioritarias (agrupan 21 fichas) + 15 posteriores, más la parte aún abierta de ORD-02 (P7) y de FIN-01 (bloquear), la compatibilidad de rutas (bloque D, con la brecha BRE-01) quedó decidida y construida el 2026-10-05 (opción c, §11.18); el material surtido al corregir ya tiene política aprobada (INV-10, §9) y las decisiones de la autorización de construcción (§10); quedan los datos operativos por material (criterios reales y conversiones) y las DEC-INV de la auditoría | todas | §4, §2, §7, §9 y §10 |
+| Configuración con valores de ejemplo | 29 fichas [C] + 13 fichas [M] que son configuración o confirmación | — | `ERP-DECISIONES-PENDIENTES.md` |
+| Opcionales y alcance por confirmar | 42 fichas [O] + 7 fichas [M] + exclusiones E-01 a E-16 | — | `ERP-DECISIONES-PENDIENTES.md` §5 |
+
+En la matriz, al separar las funciones que algunas filas agrupaban, aparecen 26 filas nuevas (175 → 201). La
+reconciliación pasó dos filas verificadas a «defecto» («Participación desde el avance del tablero» y «Unidades
+abiertas»). El bloque A las devolvió a verificadas y cerró el aviso de tope de crédito, y los bloques B a G cerraron las
+10 filas sin implementar y los 2 defectos menores. Con los pendientes técnicos, la política de materiales y la autorización
+de construcción de Inventarios (§8 a §10), hay 219 filas: 188 verificadas, 1 parcial (bloque D, detenido), 13 pendientes de
+decisión y ningún defecto. El recuento completo está al inicio de `ERP-MATRIZ-COBERTURA.md`.
+
+### 1.2 Reclasificación de las 133 fichas de decisión
+
+| Destino | Fichas |
+|---|---|
+| Decisiones prioritarias (§4) | DEC-1: RUT-01, RUT-02, RUT-03, RUT-04, RUT-05 y RUT-07 · DEC-2: CLI-01 a CLI-05 · DEC-3: DES-03, DES-07, DES-08 (a) y CAL-01 · DEC-4: EQU-01 a EQU-04 · DEC-5: DES-01, INT-02 y TRV-01 (a) |
+| Decisiones posteriores | TRV-03, TRV-04, TRV-05 (retención y disociación), ORD-01, ORD-02 (P7: trabajo en curso), DES-06, DES-10, INV-02, FIN-01 (bloquear o no), FIN-03, FIN-04, FIN-13, INT-17, LOG-01, LOG-03, LOG-04, DEN-03 |
+| Defectos (no necesitan decisión) | DES-08 (b) → DEF-01 · INV-03 → DEF-02 · INT-20 → DEF-05 |
+| Implementación con comportamiento definido | CFG-01 → IMP-04 · ORD-02 (cambios administrativos de fechas, SPEC-02 v0.6) → IMP-02 · FIN-01 (el aviso que ya define el ajuste) → IMP-05 · LOG-17 → IMP-08 |
+| Configuración o confirmación del comportamiento actual | TRV-01 (asignación de roles), RUT-06, DES-02, DES-04, DES-05, DES-09, INV-01, FIN-02, FIN-09, FIN-16, INT-03, LOG-02, DEN-02 y las 29 fichas [C] |
+| Opcionales o alcance por confirmar | TRV-02, INV-04, FIN-05, FIN-11, FIN-14, FIN-15, DEN-01 y las demás fichas [O] |
+| Captura de orden (DEC-CAP, 112 fichas, `ERP-DECISIONES-PENDIENTES.md` §4.12) | Todas resueltas por David (2026-10-04 y 2026-10-05); nada que responder primero. DEN-01 y E-04 quedan resueltas para la captura (DEC-CAP-40) y E-01 entra (DEC-CAP-44). Lo que la captura pide a otros módulos está en `docs/specs/SPEC-CAPTURA-ORDEN.md` §14.12; siguen abiertas fuera de la captura CLI-03, CLI-04, CLI-05 y TRV-05, ORD-02, DEC-1, DEC-3, TRV-04 y E-11, D1 y D2; el esquema nuevo del evento de la demanda (DEC-CAP-88) es un pedido a Inventarios |
+
+Pendientes que **no estaban** en el documento de decisiones y salen de esta reconciliación con el código:
+- IMP-01 (corregir y reenviar órdenes devueltas);
+- IMP-03 (ajustar línea o ruta por trabajo);
+- IMP-06 (aviso «Saldo vencido» sin planificador);
+- IMP-07 (efectos de configuración definidos);
+- DEF-03 (marca inexacta del aviso de crédito);
+- DEF-04 (inicio de semana ignorado en Producción).
+
+## 2. Tabla resumida de pendientes materiales
+
+Orden: defectos, después funcionalidad requerida y al final decisiones. La evidencia se cita con rutas relativas a
+`production-board-v2/`.
+
+| ID | Clase | Función afectada (fila de la matriz) | Comportamiento actual | Consecuencia | Evidencia | Siguiente acción |
+|---|---|---|---|---|---|---|
+| DEF-01 | Defecto | «Participación desde el avance del tablero» | El comando de avance acepta `participacion` con solo `produccion.operar`. Registrar la misma participación en Destajo exige `destajo.registrar` | Quien opera el flujo puede declarar una participación pagable por la API sin el permiso de destajo | `apps/api/src/modulos/produccion.js:285` (`permissions: OPERAR`); `apps/api/migrations/025_destajo.sql:293-335`; prueba `destajo.test.js` «registro posterior de una visita sin participación: validaciones, idempotencia y permisos» | Exigir `destajo.registrar` cuando el avance trae `participacion` (403, nada escrito). Regla aprobada: ACC-07, permiso explícito por acción. **Hecho en el bloque A (§6)** |
+| DEF-02 | Defecto | «Unidades abiertas (atribución por piezas, remanente como merma)» | Cerrar una unidad abierta registra el remanente como merma con `inventario.surtir` o `produccion.operar`. Registrar una merma exige `inventario.ajustar` | Un técnico puede dar de baja existencias (y valor) sin el permiso de ajuste | `apps/api/src/modulos/inventarios/operaciones.js:16-17,197,658`; interfaz `apps/web/src/components/inventarios/UnidadesRendimiento.jsx:166,272`; la prueba «unidad abierta: …remanente como merma al cerrar» cierra con Almacén, sin cubrir al técnico | Remanente > 0 exige `inventario.ajustar` (403); sin remanente basta el permiso actual. **Hecho en el bloque A (§6)** |
+| IMP-01 | Requerida | «Revisar: requiere corrección» (la devolución funciona; nueva fila «Corregir y reenviar…») | La orden devuelta no tiene salida: no hay comando para corregir la captura ni para reenviarla, y nada la regresa a revisión | Órdenes atascadas; se corrigen fuera del sistema o se duplican (la original queda en «requiere corrección») | `apps/api/src/orders.js:12,83,105` (solo crear y leer); `apps/api/src/modulos/tablero-ordenes.js:165-180`; SPEC-02 §9.5 (3) y §9.5.2 «Correcciones de trabajos» | Implementar la corrección por trabajo (aumenta su revisión, invalida solo su conformidad, exige nueva revisión) con permiso de captura (ACC-01). **Hecho en el bloque B (§7)** |
+| IMP-02 | Requerida | Nueva fila «Cambio controlado de fecha solicitada, de recepción e instrucciones comunes (SPEC-02 v0.6)» | Solo se cambian prioridad, fecha compromiso y sede. La fecha solicitada, la de recepción y las instrucciones comunes no se pueden cambiar | No se cumple lo confirmado en SPEC-02 v0.6 («se permiten cambios controlados de fechas e instrucciones con trazabilidad y evaluación de impacto») | `apps/api/src/modulos/tablero-ordenes.js:291-294`; SPEC-02 v0.6 y §9.5.2 «Fechas e instrucciones comprendidas» | Implementar ya los cambios administrativos de fechas. Los que alteran fabricación necesitan DEC-2 (el laboratorio no ve instrucciones) y P7 (trabajo en curso). **Fechas: hecho en el bloque C (§7)** |
+| IMP-03 | Requerida | Nueva fila «Ajustar línea o ruta de un trabajo al revisar o incorporar» | La API acepta `rutas` por trabajo al aprobar o incorporar (con `ordenes.revisar`); la interfaz no lo ofrece y solo avisa «sin ruta» | La persona autorizada no puede ajustar la ruta propuesta por el catálogo, como confirma SPEC-02 §9.1 | `apps/api/src/modulos/tablero-ordenes.js:188,244-262`; prueba `rutas.test.js` «rutas: alta con borrador, edición de nodos, validación, publicación y versionado» | Selector de ruta publicada por trabajo en el diálogo de revisión. **Detenido en el bloque D (§7): SPEC-02 §9.4 exige validar compatibilidad variante–línea–ruta y no hay catálogo que la defina.** **Hecho el 2026-10-05 (opción c, §11.18): selector por trabajo con las alternas que declara el laboratorio y motivo** |
+| BRE-01 | Brecha (pendiente de decisión) | Nueva fila «Validar compatibilidad variante–línea–ruta y exigir motivo al aprobar o incorporar con `rutas` (API)» | La API de aprobación e incorporación acepta cualquier ruta publicada y activa en `rutas`, sin validar que sea compatible con la variante y la línea, sin motivo y sin auditar la asignación original y la efectiva | Con `ordenes.revisar` se puede mandar a fabricar un trabajo por una ruta que no le corresponde, sin rastro de por qué | `apps/api/src/modulos/tablero-ordenes.js` (función `incorporar`); `apps/api/src/dominio/flujo.js` (`incorporarTrabajos`); SPEC-02 §9.4 «Ajuste autorizado» | Definir qué rutas son compatibles (pregunta del bloque D, §7); con esa definición, validar, exigir motivo, auditar y ofrecer el selector (IMP-03). **Cerrada el 2026-10-05 (opción c, §11.18)** |
+| VAL-MAT | Validación operativa (política aprobada) | Filas «Material entregado…» de Inventarios | Política aprobada e implementada (§9). Sin criterios de reutilización configurados: nada se conserva y todo lo devuelto queda retenido sin poder liberarse | Material útil queda detenido hasta definir criterios | `apps/api/src/ajustes/inventarios.js` (`inventario.reutilizacion`); `docs/ERP-DECISIONES-PENDIENTES.md` INV-10 | Definir criterios y métodos de medición por material o familia, designar responsables y decidir qué pasa con lo no apto (INV-10, preguntas 1 a 5) |
+| IMP-04 | Requerida | «Importar precios desde Excel; eliminar precio» → nueva fila «Retirar un precio de una lista» | No se puede quitar un precio (el prototipo lo borraba en local) | Precios obsoletos siguen cotizando | `apps/api/migrations/021_clientes.sql:20-27`; `apps/api/src/dominio/ordenes.js:31-51` | Retiro lógico con motivo y auditoría (no se borra: política del repositorio). Un precio retirado se trata como faltante, con el importe manual y motivo que ya existen (antes CFG-01). **Hecho en el bloque E (§7)** |
+| IMP-05 | Requerida (+ DEF-03) | Nueva fila «Aviso de tope de crédito al revisar» | El ajuste `avisar_tope_credito` dice «Avisa si una orden excede el tope de crédito»: la API de cotización ya entrega saldo, límite y política, pero el diálogo de revisión no avisa. Solo Finanzas › CxC marca «excede límite». La marca «pendiente» del ajuste afirma que ningún proceso lo aplica, y es falsa | Se aprueban órdenes de clientes sobre su límite sin que el revisor lo vea | `apps/api/src/modulos/tablero-ordenes.js:135-160`; `apps/api/src/modulos/finanzas.js:196-197`; `apps/web/src/components/configuracion/estructura.js:662` | Aviso no bloqueante en la revisión, solo para quien tiene economía (convención actual) y corrección de la marca. Bloquear sigue siendo decisión (FIN-01). **Hecho en el bloque A (§6)** |
+| IMP-06 | Requerida | «Reglas de aviso y auditoría» → nueva fila «Aviso de saldo vencido (regla «Saldo vencido»)» | La regla «Saldo vencido» se configura, pero nadie la emite | Cobranza no se entera por el panel | Semilla `apps/api/src/semillas/010_base_erp.js:106`; `tests/configuracion-formularios.test.mjs` «avisos: las reglas configurables que ningún código…» | Evaluación bajo demanda, como Logística («Evaluar y avisar») y Equipos (al abrir Alertas). El vencimiento ya está acordado (fecha del cargo + días de crédito). Un planificador automático es TRV-03. **Hecho en el bloque F (§7)** |
+| DEC-1 | Decisión | «Tipos de nodo opcional/condicional/paralelo/decisión» | Todos se recorren en secuencia | Pasos no realizados que quedan pagables; consumo ofrecido de material no usado; fechas sobrestimadas | §4 | Decidir (§4) |
+| DEC-2 | Decisión | «Detalle clínico» | Nadie del laboratorio lo ve; el CSV con nombre de paciente lo descarga cualquiera con `ordenes.leer` | Fabricación sin datos en el sistema y exposición masiva de nombres | §4 | Decidir (§4) |
+| DEC-3 | Decisión | «Participación desde el avance…», «Detalle por UP…», «No conformidades» | Las repeticiones se pagan completas (regla inactiva de ejemplo) y la imputabilidad es manual | Se puede pagar dos veces un error propio | §4 | Decidir (§4) |
+| DEC-4 | Decisión | «Bloqueo que impide avanzar UP en el tablero» | El bloqueo solo informa | Se trabaja con un equipo fuera de servicio sin aviso | §4 | Decidir (§4) |
+| DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
+| TRV-05 | Decisión posterior | «Exportar» (retención y disociación) | Los ajustes de privacidad no se aplican (rotulados como pendientes) | Riesgo legal con datos reales | `apps/api/src/ajustes/base.js:80` | Criterio legal. La exportación con nombre de paciente entra en DEC-2 |
+| INV-02 | Decisión posterior | «Números de serie y artículos sin caducidad» (fila separada) | Todo lote exige vencimiento conocido (decisión confirmada 2026-09-27) | Si hay artículos no perecederos, habría que inventar fechas al recibirlos | `apps/api/migrations/016_material_reception.sql:2-5,36-43` | Preguntar si existen esos artículos; si existen, tipo «sin caducidad» explícito |
+| ORD-02 (P7) | Decisión posterior | Nueva fila de cambios controlados (parte productiva) | No hay cambios de instrucciones | Un cambio de indicaciones con la UP en curso no tiene camino | SPEC-02 §9.5.2 «Límite operativo pendiente P7» | Decidir P7 después de DEC-2 |
+| TRV-03 | Decisión posterior | Alertas de Logística y Equipos; aviso de saldo vencido | Todo se evalúa a mano o al abrir pantallas | Avisos que dependen de que alguien revise | `apps/api/src/dispatcher.js:78-81`; AGENTS.md | Autorizar o no un planificador interno |
+| TRV-04 | Decisión posterior | Nueva fila «Crear la cuenta del invitado en el proveedor de identidad» | La invitación registra la intención; la cuenta se crea a mano en Keycloak | Altas lentas; sin segundo factor | `apps/api/migrations/020_administracion_accesos.sql:10-11` | Quién opera Keycloak; 2FA por rol |
+| LOG-04 | Decisión posterior | «Recepción · salida: acuses» | Un bulto devuelto regresa el envío a «abierta»; no hay vínculo con Calidad | Un rechazo clínico no genera NC ni regreso de la UP | Informe Logística 2 §6 | Destino de cada motivo de devolución |
+| LOG-01 | Decisión posterior | «Mensajero…», «Caja» | El mensajero declara lo recibido; Finanzas confirma con segregación | Sin importe a cobrar fijado por Finanzas | Informe Logística §6 | Quién fija el cobro y qué ve el mensajero |
+| DEN-03 | Decisión posterior | «Fichas y edición» de clientes | Crédito, límite y lista de precios se editan en Dentistas con permiso de economía | Condiciones comerciales editables fuera de Finanzas | `apps/api/src/modulos/dentistas.js:700-701` | Dueño de las condiciones comerciales |
+| FIN-01 (bloqueo) | Decisión posterior | «Revisar: aprobar» | No bloquea por límite de crédito | — (IMP-05 cubre el aviso) | `apps/api/src/modulos/tablero-ordenes.js:204-212` | Decidir solo si se quiere bloquear o pedir autorización |
+| ORD-01 | Decisión posterior | «Revisar: aprobar» | Se aprueba sin mínimos por variante | Órdenes incompletas pasan a producción | SPEC-03 §12 | Requiere criterios clínicos del laboratorio (AGENTS.md) |
+| DES-06, DES-10, FIN-03, FIN-04, FIN-13, INT-17, LOG-03 | Decisiones posteriores | Nómina, cobranza, rentabilidad, eficiencia, mensajeros | Ver cada ficha | Menor urgencia: hoy no producen datos incorrectos | `ERP-DECISIONES-PENDIENTES.md` | Decidir cuando se aborde cada función |
+
+Pendientes menores (no materiales):
+- **DEF-03:** la marca «pendiente» de `avisar_tope_credito` es inexacta (se corrige con IMP-05).
+- **DEF-04 (corregido en el bloque G, §7):** Producción calculaba la utilización semanal de lunes a domingo (`apps/web/src/lib/operacion.js:196-200`) e ignora `laboratorio.operacion.dia_inicio_semana`, que Inteligencia sí aplica.
+- **DEF-05 (antes INT-20; corregido en el bloque G, §7):** valores supuestos en código cuando falta configuración: riesgo de entrega 18 h e incumplimiento 6 h (`apps/web/src/lib/flow.js:137,544`), 5 días hábiles, pesos y umbrales de saturación, y el factor ½ del costo de retraso. Contradice AGENTS.md («no crear reglas … comerciales … sin información confirmada»); lo coherente es «configuración pendiente».
+- **IMP-07 (hecho en el bloque G, §7):** efectos de configuración definidos sin implementar. Comportamiento definido por el propio control:
+  - nombre del laboratorio en la cabecera (`apps/web/src/components/layout/ContextualSidebar.jsx:69` muestra «LAB INOVATECH» fijo);
+  - colores y tipografía de la marca (prioridad baja);
+  - «Mostrar entregadas en el tablero»;
+  - «Ventana de entrega preferida» como sugerencia al consolidar;
+  - «Aceptar doctores sin clínica» en el alta de dentistas.
+- **IMP-08 (antes LOG-17; hecho en el bloque G, §7):** si la configuración no permite entregas parciales, el diálogo debe impedir desmarcar bultos (hoy lo rechaza el servidor con 409).
+
+## 3. Filas de la matriz que agrupaban funciones incompletas
+
+| Fila (texto) | Funciones que contenía | Estado real tras separar |
+|---|---|---|
+| «Revisar: requiere corrección» | Devolver con observaciones · corregir y reenviar | Verificado · **verificado en el bloque B** (IMP-01) |
+| «Revisar: aprobar» | Aprobar con cargo · ajustar ruta por trabajo · aviso de tope de crédito | Verificado · verificado el 2026-10-05 con el bloque D, opción c (IMP-03, §11.18; antes parcial) · verificado en el bloque A (IMP-05) |
+| «Cambiar datos con motivo» | Prioridad, fecha compromiso y sede · fechas solicitada y de recepción e instrucciones (SPEC-02 v0.6) | Verificado · fechas **verificadas en el bloque C** (IMP-02); instrucciones y parte productiva, en DEC-2 y P7 |
+| «Participación desde el avance del tablero» | Materializar la participación · permiso para declararla | Funciona · **defecto** (DEF-01); capturarla en la interfaz es DEC-3 |
+| «Unidades abiertas» | Abrir y atribuir · cerrar con remanente como merma | Verificado · **defecto** de permiso (DEF-02) |
+| «Ámbitos de configuración» | El mecanismo (formulario, versiones, restaurar) · el efecto de cada ajuste | Mecanismo verificado · efectos reconciliados en la sección nueva «Efectos de configuración» de la matriz (18 filas) |
+| «Reglas de aviso y auditoría» | Configurar reglas · emitir «Saldo vencido» | Verificado · **verificado en el bloque F** (IMP-06) |
+| «Usuarios: lista, invitar/cancelar…» | Registrar la invitación · crear la cuenta en el proveedor de identidad | Verificado · **pendiente de decisión** (TRV-04) |
+| «Alta de clínica (asistente) y de doctor» | Alta · respetar «Aceptar doctores sin clínica» | Verificado · **verificado en el bloque G** (IMP-07) |
+| «Importar precios desde Excel; eliminar precio» (nombre anterior; hoy dos filas) | Retirar precio · importar | **Verificado en el bloque E** (IMP-04) · alcance por confirmar (E-12) |
+| «Envío de OC por correo, aviso externo de recall, números de serie» (nombre anterior; hoy dos filas) | Series y artículos sin caducidad · correo de OC y recall externo | Pendiente de decisión (INV-02) · alcance por confirmar (E-13) |
+| «Detalle clínico» | Estructurado · texto libre · archivos clínicos · dónde se muestra · nombre del paciente | Pendiente de decisión: una sola decisión (DEC-2) que cubre CLI-01 a CLI-05 |
+| «Tipos de nodo opcional/condicional/paralelo/decisión» | Cuatro semánticas distintas + publicación | Pendiente de decisión (DEC-1, con siete conceptos a distinguir) |
+| «Bloqueo que impide avanzar UP en el tablero» | Efecto del bloqueo · alcance · quién reporta · excepción | Pendiente de decisión (DEC-4) |
+
+## 4. Las 5 decisiones que conviene resolver primero
+
+Prioridad: integridad de datos, permisos, fabricación y pagos. Ninguna está aprobada. Cada recomendación es del análisis.
+
+### DEC-1 · Qué significa cada tipo de paso de una ruta (RUT-01 a RUT-05 y RUT-07)
+
+**Pregunta:** algunos pasos de las rutas están marcados «opcional», «condicional», «paralelo» o «decisión». Hoy el sistema
+los trata igual que los obligatorios: la pieza pasa por cada uno, en orden. ¿Qué debe hacer con cada tipo?
+
+**Ejemplo operativo.** Corona de zirconio (R-FIJA-001): fresado → «Sinterizado» (paralelo, 90 min) → «Caracterización
+estética» (condicional) → verificación → Calidad → Entrega.
+- Para una corona monolítica sin maquillaje, el técnico tiene que «completar» la caracterización aunque no la haga. Eso
+  deja una visita pagable y el sistema le ofrece consumir colorante. La alternativa es pedir a supervisión que la adelante,
+  y queda registrada como excepción.
+- El sinterizado suma 90 min más la espera de la estación a la fecha estimada, como si una persona estuviera ocupada.
+
+**Conceptos que hay que separar.** El prototipo solo guardaba una lista ordenada con una etiqueta por paso: sin destinos,
+condiciones ni puntos de unión (`lab-inovatech/production-board-v2/apps/web/src/data/rutas.js:1-36`). Por eso «paralelo»
+no dice con qué corre a la vez.
+
+| Concepto | Qué significa | Qué hay que definir | Hoy |
+|---|---|---|---|
+| Paso opcional | Una persona decide omitirlo | Quién lo omite, con qué motivo y qué pasa con el pago, el material y la fecha | Se recorre; omitir = «Adelantar» (supervisión, excepción) |
+| Paso condicional | Se hace o no según un dato del trabajo (p. ej., «se pidió caracterización») | La condición exacta y el dato del que sale, que hoy el laboratorio no ve (DEC-2) | Igual que opcional |
+| Bifurcación («decisión») | El camino siguiente depende de un resultado: prueba aprobada → sigue; ajuste → vuelve a fundición | Resultados posibles y destino de cada uno, quién registra el resultado, y si la prueba sale a la clínica (ACC-06) | Se completa como cualquier paso; el ajuste se registra como regreso manual |
+| Ejecución paralela | La misma unidad, o partes de ella, avanzan por dos pasos a la vez en estaciones distintas | Qué ramas, qué viaja por cada una y cómo se cuentan Calidad, destajo y capacidad | No existe: una UP ocupa un paso y una estación (`apps/api/migrations/022_flujo.sql`) |
+| Sincronización (unión) | El punto que espera a que terminen todas las ramas paralelas; sin ella, «paralelo» no tiene fin | Qué paso espera a cuáles | No existe |
+| Tiempo desatendido | El paso dura por máquina (horno) sin ocupar a una persona; la pieza sigue en ese paso, en secuencia | Minutos de máquina frente a minutos de persona por paso | Se suma como tiempo de persona más espera |
+| Lote | Varias unidades comparten un ciclo de máquina (el horno sinteriza varias coronas juntas) | Capacidad por ciclo y si una unidad espera a completar el lote | No existe; la capacidad es por unidad |
+
+**Tiempo desatendido y lote no son ejecución paralela.** Una pieza en el horno sigue en un solo paso; lo que cambia es la
+ocupación de personas y máquinas, no el camino de la ruta. La ejecución paralela, en cambio, exige que una unidad esté en
+dos pasos a la vez y una sincronización para continuar. Cada interpretación de «paralelo» lleva a una implementación
+distinta.
+
+**Opciones y consecuencias:**
+- **A. Secuencia, como hoy:** sin desarrollo, pero siguen las visitas falsas pagables, el consumo ofrecido de material no
+  usado y las fechas sobrestimadas.
+- **B. Interino:** no publicar rutas con tipos distintos de «obligatorio» hasta definirlos; las alternativas se modelan
+  como rutas distintas. Elimina el riesgo sin perder datos, pero obliga a rehacer 4 de las 7 rutas de ejemplo.
+- **C. Opcional y condicional como «omitir con motivo»** (por quien opera o por supervisión): evento propio, sin pago,
+  libera el material del paso y no exige justificarlo en Calidad. Código y migración; no inventa reglas clínicas.
+- **D. Condición automática:** requiere reglas clínicas confirmadas y la lectura del detalle (DEC-2). Es el mayor riesgo de
+  inventar reglas.
+- **E. Bifurcación con resultados definidos por paso:** código y migración; requiere que el laboratorio liste los
+  resultados.
+- **F. Paralelo real con sincronización:** cambia el modelo de la UP, el tablero, Calidad, destajo y capacidad. Es la
+  opción más costosa.
+- **G. Tiempo de máquina como atributo del paso:** cambia capacidad y fecha estimada, no el flujo. Código y probablemente
+  una columna nueva en el nodo.
+- **H. Capacidad por lote:** código y migración.
+
+**Recomendación (no aprobada):**
+- Ahora, B.
+- Levantar con el laboratorio, ruta por ruta, qué significa cada etiqueta y qué pasos no siempre aplican (RUT-06).
+- Después, según las respuestas:
+  - C para pasos que una persona decide omitir;
+  - E solo con la lista de resultados;
+  - G si «paralelo» resulta ser tiempo de horno;
+  - H si el horno se carga por lotes;
+  - F solo si una variante fabrica partes a la vez y luego las une.
+- RUT-07: no publicar rutas con trabajo entre Calidad y Entrega, o exigir una nueva inspección.
+- **Razón:** B elimina ya los pagos, consumos y excepciones por pasos que no ocurren, y las demás opciones se eligen con
+  datos del laboratorio, sin inventar reglas.
+
+**Qué desbloquea:**
+- la regla de publicación (RUT-05);
+- la omisión controlada (evento, destajo, material, Calidad y fecha estimada);
+- los resultados de prueba y su ciclo con Logística;
+- el paralelismo con sincronización;
+- el tiempo de máquina y los lotes en capacidad y fechas;
+- la regla de pago de pasos no realizados (DEC-3).
+
+### DEC-2 · Datos del paciente: quién del laboratorio ve el detalle clínico, los archivos clínicos y el nombre en exportaciones (CLI-01 a CLI-05 y la exportación de TRV-05)
+
+**Pregunta:** ¿el técnico que fabrica una corona debe ver en el sistema qué diente, qué color y qué indicaciones pidió el
+dentista? ¿Quién puede descargar listados con el nombre del paciente?
+
+**Ejemplo operativo.** Un ceramista recibe «UP-1 · Corona de zirconio» del Dr. Camacho.
+- El sistema no le muestra diente ni color: los consulta en papel o por mensaje, sin control.
+- Ese mismo técnico puede descargar el CSV de hasta 20 000 órdenes con el nombre de cada paciente.
+- También puede abrir los escaneos o fotos que se hayan subido como «operacional».
+
+**Hoy:**
+- Solo el dentista solicitante lee el detalle (O-2 D1–D7; D5 negó la lectura interna «en este corte»). El ERP responde
+  `pending_read_policy`.
+- Las instrucciones se excluyen de toda proyección (SPEC-02 §9.1.1).
+- Los archivos no tienen una clase «clínica».
+- El CSV lleva el nombre del paciente para cualquiera con `ordenes.leer`.
+
+**Opciones y consecuencias:**
+- **A. Sin lectura interna, como hoy:** máxima privacidad, pero la fabricación depende de canales paralelos sin control ni
+  bitácora.
+- **B. Lectura con permiso explícito para quienes fabrican o inspeccionan** (técnico, coordinación y calidad):
+  - solo los campos estructurados ya aprobados para el dentista (D4);
+  - en el detalle de orden o de UP y en la inspección, nunca en listados ni CSV;
+  - con bitácora de lecturas.
+  Código y migración; reutiliza la proyección aprobada.
+- **C. B más las instrucciones de texto libre**, una vez clasificadas (separar lo técnico de importes y datos personales).
+- **D. Solo quien tiene la UP en su estación:** mínimo privilegio estricto; requiere un modelo de asignación.
+- **Exportación:**
+  - (i) nombre para todos, como hoy;
+  - (ii) sin nombre salvo permiso explícito;
+  - (iii) solo folio.
+- **Archivos:** una clase «clínica» con la misma regla que el detalle, o no subir archivos clínicos al ERP.
+
+**Recomendación (no aprobada):**
+- B, con bitácora de lecturas y la clase «clínica» para archivos.
+- El nombre del paciente fuera del CSV salvo permiso explícito.
+- C en una segunda etapa.
+- **Razón:** mínimo privilegio y reutiliza lo aprobado (D4) sin tocar D1–D7. Además, cierra la exposición masiva del CSV.
+
+**Qué desbloquea:**
+- lectura interna del detalle y bitácora (CLI-01 y CLI-04);
+- clase de archivo clínica (CLI-03);
+- permiso de exportación;
+- condiciones automáticas de ruta (DEC-1 D);
+- la evaluación de cambios de instrucciones por el laboratorio (parte productiva de IMP-02 y P7);
+- los mínimos por variante (ORD-01).
+
+### DEC-3 · Qué visitas de destajo se pagan y quién las declara (DES-03, DES-07, DES-08 (a) y CAL-01)
+
+> **D27 (David, 2026-10-05):** el destajo de los pasos ya hechos de una unidad cancelada se paga normal (§11.22). Sigue
+> abierta la parte de las visitas repetidas.
+
+**Pregunta:** cuando una pieza vuelve a pasar por el mismo paso (por regreso, retrabajo o prueba no aprobada), ¿la segunda
+visita se paga completa, se paga menos, no se paga o se descuenta? ¿La participación se declara al completar el paso o
+después en Destajo?
+
+**Ejemplo operativo.** UP-12 sale de Cerámica; Calidad la rechaza por color y la regresa a Cerámica, y el mismo ceramista
+la rehace.
+- La regla «repetición» está inactiva (es un valor de ejemplo), así que la segunda visita se paga completa aunque el
+  defecto haya sido suyo.
+- Las marcas «retrabajo imputable» se ponen a mano.
+- Calidad no registra en qué estación se originó el defecto, solo dónde se detectó.
+
+**Opciones y consecuencias:**
+- **Repeticiones:**
+  - (a) pagar completas, como hoy: se paga dos veces un error propio;
+  - (b) no pagar la repetición imputable al mismo responsable y pagar la no imputable: requiere saber el origen;
+  - (c) pagar un porcentaje;
+  - (d) descontar.
+- **Imputabilidad:**
+  - (i) marca manual, como hoy;
+  - (ii) con un dato de Calidad: la estación de origen de la no conformidad (CAL-01), con regla automática (DES-07).
+- **Captura:**
+  - (1) después en Destajo, como hoy;
+  - (2) al completar en el tablero, pero pagable solo tras revisión de quien tenga `destajo.registrar`;
+  - (3) al completar y pagable directo: exige ampliar permisos de quien opera.
+
+**Recomendación (no aprobada):**
+- Repeticiones (b).
+- Estación de origen como campo opcional de Calidad; marca manual mientras tanto.
+- Captura (2).
+- **Razón:** no paga dos veces un error propio, no castiga regresos ajenos y mantiene la segregación entre declarar y
+  pagar.
+- Sin esperar esta decisión, DEF-01 alinea la vía del tablero con el permiso que el sistema ya exige para registrar
+  participaciones.
+
+**Qué desbloquea:**
+- la regla de repeticiones (configuración e imputabilidad);
+- el origen de la no conformidad;
+- penalizaciones y bonos automáticos;
+- el diálogo de participación al completar una estación.
+
+### DEC-4 · Qué hace un equipo bloqueado (EQU-01 a EQU-04)
+
+**Pregunta:** si una fresadora tiene una falla crítica y queda bloqueada, ¿el sistema impide que entren piezas a su
+estación, solo avisa o reduce la capacidad? ¿Quién reporta la falla y quién puede forzar o liberar?
+
+**Ejemplo operativo.** La estación «Producción» agrupa cuatro equipos de dos sedes: EQ-01 Fresadora Norte, EQ-03 Fresadora
+industrial Sur (con bloqueo vigente), EQ-04 Horno Norte y EQ-07 Sinterizador Sur.
+- Todas las rutas de ejemplo pasan por esa estación.
+- Hoy el bloqueo solo informa: las piezas entran, se inician y salen sin aviso en el tablero.
+- Un bloqueo duro por estación pararía toda la producción por una sola fresadora de una sede.
+- El técnico que detecta la falla no puede registrarla (403).
+
+**Opciones y consecuencias:**
+- **A. Informativo, como hoy:** no impide nada y el bloqueo pierde utilidad.
+- **A+. Aviso en la tarjeta y confirmación al completar hacia una estación bloqueada:** no impide, pero se ve.
+- **B. Bloqueo duro por estación:** sobrebloquea estaciones con varias máquinas o sedes.
+- **B+. Bloqueo duro con «forzar» de supervisión y motivo:** puede volverse una excepción frecuente.
+- **C. Por requisito de equipo:** cada paso declara el tipo de equipo; solo se bloquea si no queda ninguno disponible,
+  opcionalmente por sede. Requiere el catálogo equipo ↔ paso.
+- **D. Reducir capacidad:** afecta la fecha estimada, pero no impide usar el equipo dañado.
+
+**Recomendación (no aprobada):**
+- A+ ahora.
+- C cuando el laboratorio confirme cómo agrupa sus equipos (B+ si una estación equivale a un equipo).
+- Un permiso nuevo «reportar falla» para el técnico, sin poder liberar.
+- Forzar con `produccion.supervisar` y motivo; liberar quien gestione Equipos.
+- Revisar el bloqueo automático por falla crítica (EQU-05) antes de cualquier bloqueo duro.
+- **Razón:** evita parar una estación entera por una máquina y da visibilidad inmediata.
+
+**Qué desbloquea:**
+- la validación al entrar a una estación (avance, adelanto y regreso);
+- el aviso en el tablero;
+- el permiso de reporte;
+- el catálogo equipo ↔ paso;
+- los bloqueos en capacidad y fechas.
+
+### DEC-5 · Quién ve remuneración y costos internos (DES-01, INT-02 y TRV-01 (a); ACC-03 los dejó «sin definir»)
+
+> **Decidida por David y construida el 2026-10-05 (§11.23):** rol «Pagos y costos», de fábrica solo en Recepción; el
+> administrador lo da o lo quita por usuario. Lo que sigue describe el estado anterior.
+
+**Pregunta:** ¿quién puede ver cuánto gana cada técnico por destajo y los costos internos? ¿Cada técnico puede ver sus
+propias participaciones?
+
+**Ejemplo operativo.** Hoy Administración, Coordinación, Finanzas y Dirección leen el destajo de todos (`destajo.leer`).
+- El técnico no ve ni lo suyo (403), así que no puede comprobar lo que se le pagará.
+- Darle `destajo.leer` le mostraría la remuneración de todos, porque las lecturas no filtran por persona
+  (`apps/api/src/modulos/destajo.js:167,196,227`).
+- La productividad por persona en Inteligencia la ve quien tenga `destajo.leer` o `nomina.leer`.
+
+**Opciones y consecuencias:**
+- **Remuneración de todos:**
+  - (a) solo Administración y Finanzas;
+  - (b) además Dirección;
+  - (c) además Coordinación, como hoy, porque registra las participaciones.
+- **Técnico:**
+  - (i) nada, como hoy;
+  - (ii) sus visitas y unidades;
+  - (iii) además la estimación;
+  - (iv) además los montos del periodo.
+  Desde (ii) hace falta un permiso nuevo filtrado por la cuenta vinculada (`staff_members.user_id`).
+- **Productividad por persona:** solo quien administra la nómina, o también Coordinación. Mostrar rankings expone a las
+  personas.
+
+**Recomendación (no aprobada):**
+- Técnico (ii) o (iii), con un permiso nuevo «mis participaciones»; nunca `destajo.leer`.
+- Montos solo cuando DES-02 a DES-05 dejen de ser valores de ejemplo.
+- Productividad por persona solo para quien administra la nómina, sin rankings.
+- Revisar en Configuración → Roles quién tiene `destajo.leer`, `nomina.leer`, `ordenes.economia` e `inventario.costos`.
+- **Razón:** transparencia para quien cobra, sin exponer la remuneración de los demás.
+
+**Qué desbloquea:**
+- la vista «mis participaciones»;
+- las lecturas de destajo filtradas por persona;
+- la revisión de la matriz de roles (TRV-01);
+- los indicadores por persona.
+
+## 5. Trabajo técnico que puede continuar sin nuevas decisiones
+
+| Orden | Bloque | Contenido | Tamaño | Depende de |
+|---|---|---|---|---|
+| 1 | **A · Permisos de pagos e inventario, y aviso de crédito** | DEF-01, DEF-02, IMP-05 + DEF-03 | **Hecho (2026-10-03, §6)** | — |
+| 2 | B · Corregir y reenviar órdenes devueltas | IMP-01 (corrección por trabajo y nueva revisión) | **Hecho (2026-10-03, §7)** | — |
+| 3 | C · Cambios administrativos de fechas | IMP-02 (fecha solicitada y de recepción, con motivo, impacto y trazabilidad) | **Hecho (2026-10-03, §7)** | — (instrucciones: DEC-2 y P7) |
+| 4 | D · Ruta por trabajo en la revisión | IMP-03 (la API ya existe) | **Detenido (2026-10-03, §7); hecho el 2026-10-05 con la opción (c) (§11.18)** | Compatibilidad variante–línea–ruta (pregunta en §7) |
+| 5 | E · Retirar precio | IMP-04 (retiro lógico con motivo) | **Hecho (2026-10-03, §7)** | — |
+| 6 | F · Aviso de saldo vencido bajo demanda | IMP-06 | **Hecho (2026-10-03, §7)** | — (el automático, TRV-03) |
+| 7 | G · Efectos de configuración y coherencia | IMP-07, DEF-04, DEF-05, IMP-08 | **Hecho (2026-10-03, §7)** | — |
+
+### Bloque propuesto: A · Permisos de pagos e inventario, y aviso de crédito
+
+1. **DEF-01 · Participación con permiso de destajo.**
+   - Cambio: en `POST /api/v1/produccion/unidades/:id/avance`, si el cuerpo trae `participacion` y el usuario no tiene
+     `destajo.registrar`, responder 403 sin escribir nada. Sin participación, el avance sigue igual. No hay cambio de
+     interfaz: el tablero no envía participación.
+   - Prueba de API: el técnico con participación recibe 403 y no se escribe evento ni participación; sin participación
+     recibe 200.
+   - Las pruebas actuales siguen pasando porque usan Coordinación, que tiene `destajo.registrar`.
+2. **DEF-02 · Merma solo con permiso de ajuste.**
+   - Cambio: cerrar una unidad abierta con remanente mayor que cero exige `inventario.ajustar` (403); sin remanente basta
+     el permiso actual.
+   - Interfaz: en «Unidades abiertas», cerrar con remanente solo para quien puede ajustar.
+   - Pruebas:
+     - API: el técnico que cierra con remanente recibe 403 y las existencias no cambian; Almacén cierra, como hoy;
+     - navegador: el técnico no ve «cerrar con merma».
+3. **IMP-05 + DEF-03 · Aviso de tope de crédito en la revisión.**
+   - Cambio: con `avisar_tope_credito` activo, el diálogo de revisión avisa, sin bloquear, cuando el saldo más el importe
+     de la orden supera el límite.
+     - Solo lo ven usuarios con economía: la API ya entrega saldo y límite solo con ese permiso.
+     - Además se corrige la marca del ajuste para que diga dónde se aplica.
+   - Pruebas:
+     - navegador: Finanzas o Administración ven el aviso con un cliente de límite bajo; Coordinación, sin economía, no ve
+       importes;
+     - formularios: la marca corregida.
+
+**Criterio de cierre del bloque:**
+- las suites completas pasan dos veces con el arnés;
+- las filas «Participación desde el avance del tablero», «Unidades abiertas» y «Aviso de tope de crédito al revisar»
+  pasan a verificadas con su evidencia.
+
+**Por qué este bloque primero:** cierra dos vías que hoy permiten mover dinero o existencias sin el permiso que el propio
+sistema define, y da al revisor un dato de crédito que ya existe. No necesita migraciones ni decisiones y no cambia datos
+existentes.
+
+> **Autorización (2026-10-03):** el usuario autorizó los bloques B a G con comportamiento definido y la corrección de
+> DEF-04 y DEF-05 conforme a los requisitos existentes. Si una parte depende de alguna de las 5 decisiones, queda
+> pendiente solo esa parte. Se mantienen el criterio actual de anticipos y la clasificación actual de los datos de
+> crédito hasta resolver DEC-5.
+
+## 6. Bloque A: resultado (2026-10-03)
+
+Autorizado y terminado. No aprueba ninguna de las 5 decisiones ni los bloques siguientes.
+
+**Cambios:**
+- **DEF-01:** `apps/api/src/modulos/produccion.js` (comando de avance). Si el avance trae `participacion`, exige
+  `destajo.registrar` además de `produccion.operar`. La comprobación va en `authorize`, antes de reservar la operación:
+  el 403 no avanza la UP ni escribe participación, cuarentena, eventos, auditoría ni registro de operación. El avance sin
+  participación no cambia.
+- **DEF-02:** `apps/api/src/modulos/inventarios/operaciones.js` (cierre de unidad abierta).
+  - Si el remanente genera merma, exige `inventario.ajustar`. Se comprueba en `authorize`, sin escrituras, y se repite en
+    `execute` como defensa; sin remanente basta el permiso de consumir.
+  - Interfaz (`apps/web/src/components/inventarios/UnidadesRendimiento.jsx`): con remanente, «Cerrar» solo aparece a
+    quien puede ajustar; los demás ven «Cerrar con merma: requiere ajustar inventario». El diálogo ya no anuncia una merma
+    cuando no hay remanente.
+- **IMP-05 y DEF-03:**
+  - `apps/web/src/lib/credito.js` (regla pura, en centavos exactos).
+  - `apps/web/src/components/ordenes/AccionesOrden.jsx`: aviso informativo en la revisión, que no bloquea ni cambia
+    ningún cálculo, solo para quien tiene permiso de economía.
+  - `apps/web/src/components/configuracion/estructura.js`: la marca del ajuste ahora dice dónde se aplica.
+
+**Pruebas nuevas o ajustadas:**
+- API: `destajo.test.js` «permiso: declarar la participación desde el avance exige destajo.registrar; sin él, 403 y ningún
+  efecto». El ayudante `avanzar` declara las participaciones con Coordinación: antes lo hacía el técnico, es decir, la
+  prueba codificaba el defecto.
+- API: `inventarios.test.js` «unidad abierta: cerrar con remanente registra merma y exige inventario.ajustar (403 sin
+  efectos); sin remanente basta consumir».
+- API: `flujo.test.js` «revisión: saldo, límite e importes solo con permiso de economía; el tope de crédito informa sin
+  bloquear la aprobación».
+- Unidad: `tests/credito.test.mjs` (6).
+- Navegador: `tests/erp-bloque-a.e2e.mjs` (A1, A2, A3).
+
+**Observaciones (sin cambio en este bloque):**
+- El saldo del aviso es el mismo que usa Finanzas › Cuentas por cobrar: no descuenta anticipos sin aplicar, que la
+  aprobación aplica al crear el cargo. Por eso el aviso puede adelantarse cuando el cliente tiene anticipos.
+- Quien revisa sin permiso de economía sigue recibiendo, como antes, datos sin importes:
+  - días de crédito;
+  - número de cargos vencidos (necesario para explicar el bloqueo por vencidos);
+  - la política de crédito.
+  Si esos datos deben considerarse económicos, es parte de DEC-5 y TRV-01.
+
+## 7. Bloques B a G: resultado (2026-10-03)
+
+Autorizados juntos (sección 5) y terminados, salvo el bloque D, que quedó detenido por una contradicción con los
+requisitos. Ninguna de las 5 decisiones queda aprobada por esto. Se mantienen el criterio actual de anticipos y la
+clasificación actual de los datos de crédito.
+
+**B · Corregir y reenviar una orden devuelta (IMP-01).**
+- API: `PATCH /api/v1/orders/:id` (`corregirOrden`, el nombre de SPEC-03), módulo `apps/api/src/modulos/correccion-ordenes.js`.
+  - Autoridad: la de captura (ACC-01) en el contexto comercial del cliente, sobre la cabecera resultante, y la lectura
+    del objeto. Se comprueba antes de reservar la operación, así que un rechazo no escribe nada.
+  - Solo procede con la orden en «requiere corrección». Exige la revisión esperada y un motivo.
+  - Cada trabajo corregido conserva su id y su posición y recibe una versión nueva (`work_revision` + 1); la anterior
+    queda intacta. Paciente, solicitante y origen, si cambian, generan una versión nueva de cabecera.
+  - La orden vuelve a «en revisión». Se registran evento, auditoría y aviso a quien revisa.
+  - Si cambian producto o cantidad, se reemplaza la demanda de material del trabajo: sus reservas vigentes se cancelan
+    con su acción registrada y un evento `orden_enviada` nuevo congela la demanda corregida, que el despachador reserva
+    como en la captura.
+  - No se cambia nada (409) si la demanda anterior aún no se procesa (`DEMANDA_PENDIENTE`). El bloqueo por material ya
+    surtido (`MATERIAL_SURTIDO`) lo sustituyó el 2026-10-04 la política aprobada de §9.
+- Migración `035_correccion_ordenes.sql`: el runtime solo puede subir esas revisiones, nunca en un trabajo con UP (lo
+  impiden disparadores), y la unicidad trabajo + artículo se limita a las reservas no canceladas.
+- `GET /inventario/consumo-up/:id` usa ahora la demanda del último evento que incluye el trabajo, no la de cada artículo por
+  separado: un artículo que el trabajo ya no lleva desaparece.
+- Interfaz:
+  - «Corregir y reenviar» en la hoja de la orden, con permiso de captura.
+  - Modo de corrección en la página de captura (`/ordenes?corregir=…`): muestra las observaciones y se eligen los trabajos
+    a corregir. Lo que no se captura de nuevo se conserva, porque Recepción no puede leer los datos dentales.
+- No incluye las altas ni los retiros de trabajos, que SPEC-03 sí define dentro de `corregirOrden`: no forman parte de
+  IMP-01 (ver «Pendientes técnicos»).
+
+**C · Cambio administrativo de fechas (IMP-02).**
+- API: `POST /api/v1/tablero/ordenes/:id/cabecera` (`registrarCambioCabecera`), con los mismos permisos que «Cambiar
+  datos».
+  - Cubre la fecha de recepción declarada y la fecha solicitada, también su retirada a nulo, antes o después de incorporar.
+    Una orden entregada no se cambia.
+  - Exige motivo y que cada trabajo vigente quede cubierto como «no afectado», con su justificación.
+  - Un trabajo declarado afectado no se aplica (409 `CAMBIO_PRODUCTIVO_PENDIENTE`): es la parte que depende de DEC-2 y P7.
+- Migración `036_cambios_cabecera.sql`: registro inmutable con valores anteriores y nuevos exactos, motivo, actor,
+  revisión esperada, versión base y cobertura con la revisión de cada trabajo. La base exige la cobertura completa.
+- Interfaz: «Cambiar fechas» en la hoja de la orden, que ahora muestra la fecha solicitada y la de recepción.
+- Pendiente de decisión: las instrucciones comunes y los cambios que alteran la fabricación (DEC-2 y P7).
+
+**D · Ruta por trabajo en la revisión (IMP-03): detenido.** *Actualización del 2026-10-05: David eligió la opción (c) y se construyó (§11.18).*
+- Contradicción con los requisitos: SPEC-02 §9.4 («Ajuste autorizado») exige que el servidor valide la compatibilidad
+  variante–línea–ruta, con motivo y auditoría de la asignación original y la efectiva. También dice que «la facultad de
+  ajustar no permite inventar compatibilidad».
+- En el ERP no existe ese catálogo:
+  - `catalog_item_routing` asigna una sola ruta por variante;
+  - `production_routes.variant` es texto libre;
+  - la API actual de aprobación e incorporación acepta cualquier ruta publicada, sin motivo
+    (`apps/api/src/modulos/tablero-ordenes.js`, función `incorporar`).
+- Ofrecer un selector obligaría a inventar qué rutas son compatibles. Queda pendiente con la pregunta de abajo, sin
+  cambios de código.
+
+**E · Retirar un precio de una lista (IMP-04).**
+- API: `POST /api/v1/configuracion/precios/retiro` (`retirarPrecio`), con los mismos permisos que cambiar importes
+  (gestionar la configuración y ver economía).
+- Migración `037_retiro_precios.sql`: la fila se conserva, con su importe y con quién, cuándo, por qué y con qué
+  operación se retiró.
+- Efecto: la cotización lo trata como faltante, así que se aprueba con importe manual y motivo. Capturar de nuevo un
+  importe lo reactiva (como volver a agregarlo), con su auditoría.
+- Interfaz: el botón de retiro de la matriz de precios (antes deshabilitado) abre el diálogo; la celda retirada se marca.
+
+**F · Aviso de saldo vencido bajo demanda (IMP-06).**
+- API: `POST /api/v1/finanzas/avisos-vencidos/evaluacion` (`evaluarSaldosVencidos`, con `finanzas.cobranza`); migración
+  `038_avisos_vencidos.sql`.
+- Se emite un aviso por cliente y día del laboratorio para la audiencia de la regla «Saldo vencido», y ninguno si la regla
+  o el canal están apagados. Vencido es un cargo con saldo y vencimiento anterior a hoy.
+- El aviso no lleva importes, porque la audiencia de la regla se puede configurar.
+- Interfaz: «Evaluar y avisar vencidos» en Finanzas › Cuentas por cobrar. La regla ya no lleva la advertencia «sin
+  emisor».
+- La evaluación periódica automática sigue en TRV-03.
+
+**G · Efectos de configuración y coherencia (IMP-07, DEF-04, DEF-05, IMP-08).**
+- Nombre del laboratorio e identidad visual: la sesión los entrega a toda la interfaz.
+  - El nombre aparece en la cabecera y en la orden impresa.
+  - El color primario se aplica a botones y acentos; el secundario, a los encabezados; la tipografía, al panel. Solo en
+    el tema claro: el tema personal sigue pendiente.
+  - Al guardarlos, la sesión se recarga.
+- «Mostrar entregadas en el tablero»: las UP entregadas de los últimos 30 días quedan al final de su estación, solo para
+  consulta.
+- «Ventana de entrega preferida»: al crear un envío se propone la primera franja de la mañana (Matutina) o de la tarde
+  (Vespertina, desde las 12:00); Flexible no propone ninguna.
+- «Aceptar doctores sin clínica»: apagado, el alta exige al menos una clínica (409 `DOCTOR_SIN_CLINICA`) y no crea cuentas
+  independientes, como ya hacía.
+- DEF-04: el mapa de calor semanal de Producción usa `laboratorio.operacion.dia_inicio_semana`. Sin ese ajuste, muestra
+  «configuración pendiente».
+- DEF-05: sin `produccion.plazos` o `produccion.restricciones` ya no se suponen 18 h, 6 h, 8 h, 5 días hábiles ni pesos o
+  umbrales de saturación. Los valores quedan nulos y la interfaz muestra «configuración pendiente» o «—».
+- DEF-05, cambio visible: se retira el factor ½ del costo de retraso por UP en riesgo. Las estimaciones de costo de
+  Restricciones ya no suman esas UP.
+- IMP-08: sin entrega parcial permitida, el diálogo de entrega deja todos los bultos marcados y deshabilitados.
+
+**Pruebas nuevas:**
+- API: `correccion.test.js` (3), `cabecera.test.js` (1), `retiro-precios.test.js` (1), `avisos-vencidos.test.js` (1) y
+  `efectos-configuracion.test.js` (2).
+- Unidad: `tests/ventanas.test.mjs` y `tests/marca.test.mjs`.
+- Navegador: `tests/erp-bloques.e2e.mjs` (9: B, C, E, F y 5 de G).
+
+**Pruebas ajustadas** (cada una fijaba el comportamiento que ahora se corrige o se implementa):
+- `dentistas.test.js`: se amplía con «doctor sin clínica».
+- `tests/configuracion-browser/f3-inventarios.mjs`: ya no queda ninguna regla «sin emisor».
+- `tests/logistica-cierre-browser.mjs`, paso 3: comprueba que, sin entrega parcial, no se puede desmarcar ningún bulto, y
+  después restaura la configuración.
+
+**Verificación** (arnés aislado `labden-erp-dev`, con una base nueva por suite; evidencia en
+`_analisis/verificacion-bloques-bg/`):
+- Pruebas específicas: API 3 + 1 + 1 + 1 + 2 y dentistas ampliada; navegador 9/9. Las fallas intermedias fueron de las
+  propias pruebas (selectores, tiempos y avisos de ejemplo de la semilla); el código no cambió por ellas.
+- Regresión completa:
+  - API 151/151;
+  - Configuración 18/18;
+  - núcleo 13/13, Finanzas 9/9 y cierre 10/10;
+  - Logística: recorrido y acciones, y el cierre con el paso nuevo de IMP-08;
+  - Inteligencia (24 pasos), Rutas (28 pasos), Dentistas y Estimaciones (13 pasos);
+  - barrido de 9 usuarios sin errores;
+  - bloque A 3/3 y bloques B a G 9/9.
+- Suite heredada h021 aislada, porque las migraciones son comunes: 261 pruebas, 259 aprobadas, 0 fallos y 2 omitidas.
+- `npm test`: 73 pruebas, 48 aprobadas, 0 fallos y 25 opcionales omitidas. Lint y build correctos.
+
+**Pendientes que necesitan respuesta del usuario:**
+1. **Ruta por trabajo (bloque D).** ¿Qué rutas puede elegir quien revisa para un trabajo, aparte de la que asigna el
+   catálogo? **Respondida por David el 2026-10-05: (c). Construida en §11.18.**
+   - (a) Ninguna: la ruta se cambia en el catálogo (Producción › Rutas) y la revisión solo la muestra.
+   - (b) Cualquier ruta publicada de la misma línea.
+   - (c) Solo las alternativas que el laboratorio declare por variante en el catálogo. Es un dato nuevo en Rutas y es el
+     modelo de SPEC-03.
+
+   Mientras tanto, la API de aprobación e incorporación acepta cualquier ruta publicada sin motivo; con la respuesta se
+   restringe y se añade el selector con motivo y auditoría.
+2. **Material ya surtido al corregir (bloque B).** **Resuelta:** David aprobó el 2026-10-04 una política general (INV-10),
+   implementada en §9. Pregunta original, para el registro: si el trabajo de una orden devuelta ya tiene material
+   surtido y la corrección cambia su producto o su cantidad, ¿qué se hace con ese material?
+   - (a) Registrar antes su devolución al almacén. Hoy se rechaza la corrección con 409, aunque lo demás sí se puede
+     corregir.
+   - (b) Conservarlo como consumo del trabajo corregido.
+   - (c) Otra.
+
+   Es un caso poco frecuente: el surtido suele ocurrir después de aprobar.
+3. **Cambios que alteran la fabricación e instrucciones comunes (bloque C).** Dependen de DEC-2 y de P7, que ya están entre
+   las 5 decisiones.
+
+**Pendientes técnicos (sin decisión):** resueltos el 2026-10-04 (§8).
+- Altas y retiros de trabajos en la corrección: los define SPEC-03 (`corregirOrden`), pero no entraban en IMP-01.
+- Coordinación veía «Corregir y reenviar» porque tiene `ordenes.crear`, sin un contexto de captura del cliente.
+
+## 8. Pendientes técnicos: resultado (2026-10-04)
+
+Autorizados por el usuario y hechos. No aprueban ninguna decisión: siguen abiertas las 5 decisiones, la compatibilidad de
+rutas y el material surtido al corregir.
+
+**1. Agregar y retirar trabajos al corregir (SPEC-03 `corregirOrden`: altas, correcciones y retiros de pendientes).**
+- API: el mismo `PATCH /api/v1/orders/:id` admite `added_works` (con el contrato de un trabajo de la captura) y
+  `withdrawn_work_ids`, junto a las correcciones y en la misma operación.
+- Altas:
+  - se agregan con la siguiente posición libre (las posiciones no se reutilizan), su versión 1 y sin revisión;
+  - su demanda de material se congela en el evento nuevo, que el despachador reserva.
+- Retiros (migración `039_altas_retiros_trabajos.sql`):
+  - el trabajo deja de ser vigente pero conserva su fila y sus versiones, con quién, cuándo, por qué y con qué operación
+    se retiró;
+  - sus reservas vigentes se cancelan con su acción registrada.
+- Los disparadores impiden:
+  - deshacer o corregir un retiro;
+  - retirar un trabajo con UP;
+  - dejar la orden sin trabajos vigentes (la API responde 422 `ORDEN_SIN_TRABAJOS`);
+  - incorporar un trabajo retirado.
+- La cobertura de un cambio de cabecera (036) es solo la de los trabajos vigentes.
+- Se respetaba el bloqueo vigente: no se retiraba un trabajo con material surtido (409 `MATERIAL_SURTIDO`) ni uno con la
+  demanda aún sin procesar (409 `DEMANDA_PENDIENTE`). El mismo día, la política aprobada de §9 sustituyó el bloqueo por
+  material surtido; el de demanda sin procesar sigue.
+- Vistas y cálculos solo ven los trabajos vigentes: tablero, cotización, incorporación, cambios de cabecera, proyección
+  de la captura, tarjetas «por incorporar» de Producción, resúmenes de Dentistas e Inteligencia, y los trabajos por orden
+  de Logística. La historia del retirado se consulta en la bitácora y la auditoría de la orden.
+- Interfaz de corrección: «Retirar el trabajo N», que excluye corregirlo, y «Agregar trabajo», con el mismo editor de la
+  captura. No deja enviar si la orden quedaría sin trabajos.
+
+**2. Acceso coherente a la captura (ACC-01).**
+- Lo documentado: capturan el dentista o Recepción autorizados, en un contexto de captura por cliente (ACC-01 y la
+  semilla: «Recepción del laboratorio: un contexto de captura por cliente»).
+- Coordinación tiene el permiso de laboratorio `ordenes.crear`, pero ningún contexto de captura. No está documentada como
+  capturista, así que no se le creó contexto: se oculta la acción.
+- «Corregir y reenviar», «Duplicar» y «Nueva orden» se ofrecen solo con un contexto de captura: alta y lectura del cliente
+  de la orden, o alguna alta para «Nueva orden» (`apps/web/src/lib/contextosCaptura.js`). El servidor ya rechazaba
+  (403) a quien no tiene ese contexto.
+- Mismo criterio para «Duplicar» y «Nueva orden»: tenían la misma incoherencia. Hoy, de los usuarios sembrados, solo
+  Recepción los ve; Administración tampoco, porque su contexto no tiene alta.
+
+**3. Brecha de rutas registrada.** Fila nueva en la matriz y BRE-01 en la tabla de la sección 2. La API sigue aceptando
+cualquier ruta publicada sin validar compatibilidad ni pedir motivo. Corregirlo depende de definir qué rutas son
+compatibles (pregunta del bloque D).
+
+**Otros pendientes técnicos ya definidos:** no queda ninguno. Lo que resta en la matriz son decisiones, alcance por
+confirmar, opcionales (que piden decidir si se retiran o se definen) y la estimación por diseño.
+
+**Pruebas:**
+- API: `correccion.test.js` suma 2 pruebas.
+  - Altas y retiros: rechazos sin escrituras; historia del retirado; reservas canceladas y nuevas; vistas solo con
+    vigentes; cobertura de cabecera; retiro irreversible y orden nunca vacía, también por la base; incorporación solo de
+    vigentes, también por la base.
+  - Bloqueos del retiro: demanda sin procesar y material surtido.
+- Navegador: `tests/erp-bloques.e2e.mjs` suma 2 pruebas.
+  - «B · agregar y retirar trabajos al corregir».
+  - «B · solo quien captura para el cliente ve…»: Coordinación no ve las tres acciones y Recepción sí.
+
+**Verificación** (arnés aislado, con una base nueva por suite; evidencia en `_analisis/verificacion-pendientes-tecnicos/`):
+- Específicas: API de corrección y de cabecera 6/6, y navegador del bloque B 3/3.
+- Regresión elegida por lo que cambió:
+  - API completa 153/153: las consultas de trabajos vigentes tocan varios módulos;
+  - bloques B a G 11/11;
+  - núcleo 13/13: tablero y acciones de Órdenes;
+  - barrido sin errores con admin-lab, coordinador, recepcion y tecnico: el hook de contextos corre en la página de
+    inicio;
+  - suite heredada h021 aislada (migración y `orders.js` compartidos): 261 pruebas, 259 aprobadas, 0 fallos y 2 omitidas.
+- `npm test`: 73 pruebas, 48 aprobadas, 0 fallos y 25 opcionales omitidas. Lint y build correctos.
+- No se repitieron las demás suites de navegador porque esos módulos no cambiaron en la interfaz.
+
+## 9. Política de correcciones y materiales (2026-10-04)
+
+Tres estados distintos:
+- **Política general: aprobada por David** (2026-10-04; ficha INV-10 de `ERP-DECISIONES-PENDIENTES.md`).
+- **Implementación: hecha y verificada**, con la evidencia que sigue.
+- **Validación operativa por material o familia: pendiente.** Los criterios y métodos reales no están definidos (INV-10,
+  preguntas 1 a 5).
+
+Siguen separadas y sin aprobar: BRE-01 y las rutas compatibles (bloque D), las cinco decisiones prioritarias y las
+decisiones y defectos abiertos de `ERP-AUDITORIA-INVENTARIOS.md` que este flujo no toca.
+
+### 9.1 Qué hace hoy
+
+**Corregir o retirar un trabajo con material entregado** (`PATCH /api/v1/orders/:id`; sustituye `MATERIAL_SURTIDO`):
+- Todo lo entregado que sigue con el trabajo pasa a **por resolver**, por entrega (movimiento `surtido`) y por cantidad.
+  También si el trabajo se retira: la obligación sigue visible aunque el trabajo deje de estar vigente.
+- **Reservas** (regla 1):
+  - las pendientes del trabajo se cancelan con su acción registrada;
+  - la demanda corregida se reserva **menos** el material por resolver que aún cubre (cobertura provisional por trabajo y
+    artículo);
+  - la reserva surtida queda como historia de lo entregado. Por eso la unicidad trabajo + artículo se limita a las
+    reservas pendientes (040; antes, a las no canceladas).
+- Nada se consume, restituye ni cobra por corregir: la corrección no crea movimientos de inventario.
+- Siguen las restricciones independientes: no se retira ni corrige un trabajo en producción, la orden no queda sin
+  trabajos y un retirado no se reactiva. Sigue también el 409 `DEMANDA_PENDIENTE`.
+
+**Resolver** (Inventarios → «Material entregado»; `POST /inventario/material-entregado/:id/resolucion`,
+`resolverMaterialEntregado`, permiso `inventario.surtir`, el mismo de la devolución existente):
+- Por cantidad y en una sola operación (reglas 2, 5 y 6):
+  - **conservar**: exige un trabajo vigente, que la demanda corregida lo pida (hasta la cobertura provisional), criterio
+    aplicable y la confirmación expresa de cantidad y compatibilidad;
+  - **consumido**;
+  - **perdido**, con motivo del catálogo `motivos_merma`;
+  - **devolución**.
+- Lo no resuelto sigue pendiente (regla 6).
+- Consumido y perdido **no** son movimientos: la salida ya ocurrió con la entrega. Quedan clasificados en la bitácora, sin
+  restituir existencias ni generar cargos al cliente o descuentos al técnico (regla 5).
+- Si lo que cubría la demanda corregida no se conserva, lo que falta se reserva **por la vía normal**: se cancela la
+  reserva pendiente y un evento `orden_enviada` nuevo congela la parte pendiente más lo adicional, que el despachador
+  reserva (regla 7).
+- No hay reasignación automática a otro trabajo.
+
+**Recibir** (`POST …/devoluciones/:id/recepcion`, `recibirDevolucion`, permiso `inventario.recibir`):
+- Almacén confirma la cantidad (≤ la registrada) y la recepción física (regla 3).
+- Antes de eso, lo devuelto sigue en custodia de producción y no existe en Almacén.
+- Al recibir:
+  - **con criterio que no exige evaluación**: entra disponible al almacén elegido (por omisión, el de la entrega);
+  - **si exige evaluación o no hay criterio**: entra a un almacén de **tipo cuarentena** con una retención de lote y
+    queda fuera del disponible (regla 4).
+- Lo que no llegó vuelve a «por resolver».
+
+**Liberar** (`POST …/devoluciones/:id/liberacion`, `liberarDevolucion`, permiso nuevo `calidad.liberar_material`):
+- Exige criterio aplicable, dictamen escrito y cantidad (≤ lo retenido sin liberar; admite liberaciones parciales).
+- Traspasa de cuarentena al almacén destino y registra quién, cuándo, el dictamen y el criterio aplicado.
+- Al liberar todo, cierra la retención.
+- Sin criterio o sin nadie con el permiso, permanece retenido.
+- La semilla da el permiso solo al rol Calidad: Administración ya no lo recibe con «todos». Un responsable técnico se
+  designa concediéndoselo en Configuración → Usuarios, roles y permisos.
+
+**Costos** (regla 5; SPEC de inventarios: «return · hereda su costo»):
+- La entrada de una devolución recibida toma el costo unitario de **su entrega**, también con promedio ponderado (antes
+  entraba al promedio vigente).
+- La corrección y la resolución no cambian el costo de la entrega.
+- El costo de material de la orden queda en lo entregado menos lo devuelto, a ese costo.
+- El costo congelado por movimiento (DEF-INV-05) sigue abierto.
+
+### 9.2 Persistencia y defensas (migración `040_material_correcciones.sql`)
+
+> **Consolidado el 2026-10-04 (§11.0).** Las migraciones 040–048 de estas fases se reescribieron como 040–044, sin
+> compatibilidad con modelos descartados, y las bases se recrean desde cero. Ya no existen la retención por devolución
+> (`retained`, `released`, `hold_id`, `inventory_return_releases`, `liberarDevolucion`) ni el origen de la custodia. Esta
+> sección conserva lo que se hizo en su momento; el modelo vigente está en §11.
+
+Tablas:
+- `inventory_delivery_custody`: estados por entrega que siempre suman lo entregado (asignado, por resolver, en devolución,
+  devuelto, consumido y perdido).
+- `inventory_custody_entries`: bitácora inmutable.
+- `inventory_delivery_returns`: devoluciones con su recepción y lo retenido o liberado.
+- `inventory_return_releases`: liberaciones inmutables.
+- `inventory_work_material_coverage`: cobertura provisional.
+
+En la base:
+- **Sin operaciones parciales.** Al confirmar, cada estado debe coincidir con su bitácora y con sus devoluciones, lo
+  liberado con las liberaciones y la cobertura no puede superar lo pendiente (disparadores diferidos).
+- **Sin doble recepción ni doble liberación.** Las transiciones son únicas: registrada → recibida una vez, y lo liberado
+  solo avanza hasta lo retenido.
+- **Sin salidas sobre material retenido.** Ningún surtido, consumo, traspaso, merma o ajuste deja la posición por debajo
+  de lo retenido (disparador por cantidad).
+- **Retención solo por el comando.** La retención de una devolución solo se libera con `liberarDevolucion`. La liberación
+  genérica de lotes responde 409.
+- **Concurrencia.** Orden de bloqueo común: trabajo → custodias → cobertura → claves de inventario → reservas.
+- **Reintentos.** Clave idempotente en el servidor; los formularios nuevos conservan la clave mientras se reintenta el
+  mismo contenido (DEF-INV-02, solo en este flujo).
+- **DEF-INV-01 corregido.** La devolución por UP (heredada) bloquea el trabajo antes de calcular el neto: dos devoluciones
+  simultáneas a almacenes distintos ya no superan lo entregado. Además, no toma material por resolver, en devolución,
+  consumido ni perdido.
+- **Lecturas.** El evento de la corrección lleva aparte, en `material_coverage`, la parte de la demanda que cubre el
+  material por resolver; el despachador no la reserva.
+  - El material por UP (`GET /inventario/consumo-up/:id`) toma la demanda del último evento completo del trabajo: lo
+    reservado más esa cobertura. Ignora el evento de material adicional, que solo vuelve a reservar parte de esa demanda.
+  - El material por UP y el detalle de UP de Rutas suman las reservas vigentes por artículo: la surtida anterior convive
+    con la pendiente.
+
+### 9.3 Criterios de reutilización y medición: qué admite la configuración y qué requiere lógica adicional
+
+Ámbito `inventario.reutilizacion` (Configuración → Inventarios y almacenes → «Reutilización de material entregado o
+devuelto»):
+- cada criterio aplica a una familia (categoría) o a un artículo, y el del artículo manda;
+- tiene el texto a verificar, si lo devuelto exige evaluación y el método de medición;
+- el código no trae criterios; las pruebas usan criterios SINTÉTICOS.
+
+| Necesidad | Hoy | Requiere |
+|---|---|---|
+| Criterio por familia o artículo | Admitido (texto + exige evaluación) | Definir el contenido real (INV-10, pregunta 1) |
+| Medir en la unidad de existencia del artículo (disco, g, ml, frasco…), hasta 4 decimales | Admitido | — |
+| Caducidad del lote al reutilizar | Admitido (el lote conserva su vencimiento; surtir y consumir lo exigen vigente) | — |
+| Pesar y convertir a unidades (polvos, aleaciones) | No | Lógica adicional: factor o tara por artículo |
+| Fracción de un disco por piezas o rendimiento | No | Lógica adicional ligada a unidades abiertas (DEC-INV-4 de la auditoría) |
+| Volumen de líquidos abiertos, vida útil tras la apertura | No | Lógica adicional y datos por artículo (DEC-INV-11) |
+| Evaluación con resultado «no apto» y su baja | No: permanece retenido | Decisión (INV-10, pregunta 4) |
+
+### 9.4 Verificación
+
+**API** (`apps/api/test-erp/material-correcciones.test.js`, 10 pruebas):
+- se reserva solo lo que falta, sin duplicar;
+- resolución mixta con rechazos que no escriben;
+- permisos denegados;
+- recepción con faltante;
+- retención sin criterio;
+- merma, traspaso y liberación genérica rechazadas;
+- liberación parcial y total con dictamen;
+- criterio sin evaluación (el del artículo manda);
+- recepciones y resoluciones simultáneas: una sola aplica;
+- reserva adicional por la vía normal y `DEMANDA_PENDIENTE`;
+- retiro con devolución pendiente visible para Almacén;
+- costo histórico: la devolución hereda el costo aunque una compra a otro precio movió el promedio;
+- devolución por UP: 20 carreras sin exceso y sin tomar lo pendiente;
+- defensas directas en la base.
+
+En `correccion.test.js`, las dos pruebas que exigían `MATERIAL_SURTIDO` ahora verifican el tratamiento nuevo.
+
+**Navegador** (`tests/erp-material.e2e.mjs`, 2 pruebas, Keycloak real):
+- Recepción corrige desde el tablero.
+- Almacén resuelve por cantidad (sin criterio, la pantalla no deja conservar) y recibe 0.8 de 1: entra retenido a
+  cuarentena.
+- Almacén no ve «Liberar» y la API le responde 403 sin registrar la operación.
+- Calidad no puede liberar sin criterio. Con el criterio sintético, libera con dictamen: queda quién, cuándo y por qué.
+- Almacén conserva confirmando la compatibilidad.
+- Retiro desde la interfaz: Almacén ve el trabajo retirado, no puede conservar y registra la devolución.
+
+**Regresión** (arnés aislado, con una base nueva por suite; evidencia en `_analisis/verificacion-material-correcciones/`):
+- API completa 163/163 (153 + 10 nuevas).
+- Navegador:
+  - material 2/2;
+  - bloques B a G 11/11;
+  - núcleo 13/13;
+  - cierre 10/10;
+  - bloque A 3/3;
+  - Configuración 18 recorridos.
+- Barrido sin errores con admin-lab, coordinador, recepcion, tecnico, almacen y calidad.
+- Suite heredada h021 aislada (migración y costeo compartidos): 261 pruebas, 259 aprobadas, 0 fallos y 2 omitidas.
+- `npm test`: 73 pruebas, 48 aprobadas, 0 fallos y 25 opcionales omitidas. Incluye la ida y vuelta formulario ↔ esquema
+  del ámbito nuevo.
+- Lint y build correctos.
+- Tras el último ajuste (evento de la corrección y lecturas de material por UP y de Rutas) se repitieron API, material,
+  bloques, núcleo y cierre: todo en verde.
+
+
+## 10. Inventarios: evaluación de material, cuarentena, baja y hallazgos de la auditoría (2026-10-04)
+
+Autorización de construcción de David (2026-10-04), solo para el entorno de desarrollo: completar un módulo de inventarios
+coherente, trazable y confiable, con cinco decisiones tomadas (cuarentena, liberación técnica, criterios, medición y material
+no apto) y la corrección de los hallazgos de la auditoría cuyo comportamiento ya está definido.
+
+**No aprueba por inferencia:** las rutas compatibles (bloque D, BRE-01), las propiedades reales de los materiales ni las cinco
+decisiones prioritarias (§4). Lo que falta en cada una está en §10.7.
+
+### 10.1 Las cinco decisiones y cómo quedaron
+
+| Decisión | Implementación | Verificación |
+|---|---|---|
+| **Cuarentena.** Crear y configurar el almacén de cuarentena sin duplicar uno equivalente | Toda entrada a un almacén de tipo `cuarentena` abre un registro en evaluación (folio CU) con su origen: devolución, recepción o traspaso. Queda fuera de la existencia utilizable, también dentro del propio almacén, y ninguna salida lo toma (surtido, consumo, traspaso, merma o baja) hasta que Calidad lo evalúa. En la base de trabajo, el almacén se creó con el comando `guardarAlmacen` mediante `dev/erp/configurar-evaluacion.mjs`, que antes busca uno equivalente por tipo, código o nombre | API: recepción directa, traspaso y devolución a cuarentena; salidas rechazadas con `MATERIAL_EN_EVALUACION`. Navegador: traspaso desde Movimientos y devolución recibida |
+| **Liberación técnica.** `calidad.liberar_material` para el rol Calidad; un administrador puede asignarlo después a otro responsable | Semilla y base de trabajo: el rol Calidad lo tiene, y Administración no lo recibe con «todos». Un administrador de accesos (`configuracion.usuarios`) puede crear un rol con el permiso y asignarlo; el permiso no está protegido. Cada evaluación registra quién evalúa, la cantidad medida y su conversión, el resultado, la justificación y la fecha | API: un administrador asigna el permiso a un técnico, que evalúa; al retirárselo, 403. Navegador: Almacén y Calidad solo ven sus acciones |
+| **Criterios de reutilización.** Por material o familia; sin criterio, evaluación manual explícita | Ámbito `inventario.reutilizacion`: el criterio del artículo manda sobre el de su familia. Sin criterio, Calidad evalúa manualmente con resultado y justificación obligatorios. Nada se libera solo y el software no decide la aptitud. **«Nada se conserva» quedó revisado:** lo entregado que Calidad evalúa apto sigue asignado al trabajo corregido, hasta lo que pide su demanda, sin devolución ni salida ficticias. Lo que no se confirma sigue pendiente de evaluación y no disponible | API y navegador: conservación manual medida en la presentación de compra, sin movimientos ni reservas nuevas |
+| **Medición.** Unidad de existencia y conversiones fijas; cantidad, unidad, método y responsable | Se mide en la unidad de existencia o en la presentación de compra, con el factor del catálogo, por conteo, pesaje o volumen, e indicando quién midió. Otra unidad responde `UNIDAD_SIN_CONVERSION`: no se inventa cantidad. Un material con método aún no soportado (criterio `no_soportado`) se recibe **sin cuantificar**: identificado, sin existencia ni disponible, hasta cuantificarlo; tampoco se evalúa. **Discos:** el rendimiento es una estimación y lo atribuido se calcula por piezas; el remanente contable no es una medición. Las piezas no son una unidad de medición del disco | API: conversiones, sin cuantificar → cuantificar. Interfaz: avisos de rendimiento y de remanente contable |
+| **Material no apto.** Calidad dictamina; Almacén da de baja una sola vez | Evaluación `no_apto` (Calidad). Mientras no se da de baja, queda identificado, retenido y fuera del disponible: en cuarentena conserva su existencia; si es material entregado, queda en el estado «no apto». La baja la registra quien tiene `inventario.ajustar`, con cantidad, motivo del catálogo y referencia a la evaluación (folio BJ), una sola vez y sin exceder lo dictaminado. En cuarentena es la única salida (merma «baja» ligada); lo entregado ya había salido con la entrega, así que la baja solo lo clasifica, sin otra salida | API: bajas simultáneas → 201 y 409; la base rechaza una baja excesiva. Navegador: reintento tras perder la respuesta → una sola baja |
+
+### 10.2 Modelo y persistencia (migración `041_evaluacion_material_costos.sql`)
+
+> **Consolidado el 2026-10-04 (§11.0).** Hoy es `041_cuarentena_evaluacion.sql` (cuarentena, evaluación y baja) y
+> `042_costos_congelados.sql` (costo congelado y cargos). La devolución por UP ya no crea un registro de consumo: liga su
+> movimiento a la custodia (§11.3). No hay costos «reconstruidos»: en una instalación nueva cada movimiento congela su costo
+> al confirmarse.
+
+- **`inventory_quarantine_items`**: registros en evaluación con su movimiento de entrada. Sus estados siempre suman lo
+  ingresado: en evaluación, liberado, no apto por dar de baja y dado de baja. La retención es por cantidad: un disparador
+  impide que la posición quede por debajo de lo que sigue en evaluación o pendiente de baja.
+- **`inventory_material_evaluations`** (inmutable): sujeto (entrega o cuarentena), resultado, cantidad, medición (cantidad,
+  unidad, factor, método y responsable), criterio aplicado (vacío = manual), justificación, quién y cuándo. Si es apto en
+  cuarentena, guarda también el traspaso de liberación.
+- **`inventory_material_disposals`** (inmutable): baja por evaluación, con motivo y nota. En cuarentena, además, la merma
+  ligada.
+- **Custodia por entrega**: agrega los estados no apto y dado de baja; la bitácora agrega «conservado», «no apto» y «baja»,
+  con referencia a la evaluación o a la baja.
+- **Devoluciones**: estado nuevo `sin_cuantificar`, con la medición y quién cuantifica.
+- **Coherencia al confirmar** (disparadores diferidos):
+  - custodia = bitácora;
+  - evaluaciones aptas = conservado;
+  - no aptos = bajas + pendiente;
+  - registros = evaluaciones y bajas;
+  - devoluciones en curso = devoluciones registradas o sin cuantificar.
+- **Costo congelado (DEF-INV-05):** `inventory_movement_cost_snapshots` guarda, al confirmar cada movimiento, su costo con
+  los tres métodos y su fuente. El promedio móvil por artículo se guarda en `inventory_cost_running`.
+  `inventory_movement_costs` e `inventory_lot_costs` leen esos valores: editar el costo de referencia ya no cambia lo
+  registrado.
+- **Devolución por UP sobre material en custodia (migración `042_devolucion_up_custodia.sql`).** Un trabajo corregido
+  puede aprobarse e incorporarse después; entonces la devolución por UP heredada vuelve a aplicarle:
+  - nunca toma lo pendiente de evaluación, en devolución, consumido, perdido, no apto ni dado de baja. Antes de 042 tomaba
+    lo no apto y lo dado de baja, porque la exclusión solo contaba los estados de 040;
+  - lo conservado puede volver como sobrante. Pasa de asignado a devuelto con una entrada `devuelto_up` ligada al registro
+    de esa devolución, verificada por la base;
+  - antes de incorporar no hay UP, así que no hay devoluciones por UP previas que reinterpretar al crear la custodia.
+- **Estructuras de 040 retiradas sin borrarlas.** El contrato de privilegios es aditivo, así que permanecen pero no se usan:
+  - columnas `retained`, `released` y `hold_id`, obligadas a 0 o nulo por `sin_retencion_040`;
+  - `inventory_return_releases`;
+  - el comando `liberarDevolucion` (retirado).
+  La base de trabajo no tenía devoluciones ni custodias de 040, así que no hubo nada que reinterpretar.
+
+### 10.3 Recorridos en la interfaz
+
+- **Inventarios → «Material entregado»** («Material entregado y en evaluación»). Indicadores y cuatro secciones:
+  - entregas a trabajos corregidos o retirados;
+  - devoluciones;
+  - cuarentena;
+  - no apto pendiente de baja.
+- **Acciones por permiso:**
+  - Resolver (`inventario.surtir`): consumido, perdido o devolución;
+  - Evaluar (`calidad.liberar_material`): resultado, medición, responsable y justificación; si es apto en cuarentena,
+    también el almacén destino;
+  - Recibir y Cuantificar (`inventario.recibir`): con medición o sin cuantificar;
+  - Dar de baja (`inventario.ajustar`).
+  La historia muestra la bitácora, las evaluaciones y las bajas.
+- **Movimientos.** Al traspasar a un almacén de cuarentena se avisa que el material queda en evaluación. La «Cuarentena» de
+  lote es una retención del lote completo donde está: sigue siendo un mecanismo distinto y conserva su regla de liberación.
+- **Unidades y rendimiento:** rendimiento estimado, atribuido (estimado) y remanente contable (no medido).
+- **Conteos:** con un conteo ciego abierto, la lista muestra «—».
+- **Corrección de órdenes:** el aviso dice que lo entregado queda pendiente de evaluación y no disponible.
+- **Reintentos (DEF-INV-02):** todos los comandos del módulo conservan la clave de operación del mismo contenido hasta tener
+  una respuesta definitiva.
+
+### 10.4 Hallazgos de la auditoría (`ERP-AUDITORIA-INVENTARIOS.md`)
+
+| Hallazgo | Estado | Evidencia o lo que falta |
+|---|---|---|
+| DEF-INV-01 · devolución concurrente | Corregido y verificado (cierre de la auditoría) | 20 carreras de dos devoluciones a almacenes distintos: siempre una aplica y la otra `DEVOLUCION_EXCEDE`; neto 0, sin excesos |
+| DEF-INV-02 · clave al reintentar | Corregido y verificado (cierre de la auditoría) | Navegador: respuesta perdida en la red y reintento con la misma clave → un solo traspaso (un par de movimientos) y una sola baja |
+| DEF-INV-03 · reservas al entregar | Corregido y verificado | Al entregar la última UP del trabajo, sus reservas abiertas se cancelan con la acción «Entrega del trabajo N…» y C baja. Las órdenes que nunca se aprueban dependen de DEC-INV-2 |
+| DEF-INV-04 · conteo ciego | Corregido en la lista | Con el conteo abierto, sin diferencias ni esperado; tras enviarlo, sí. Ocultar Existencias a quien cuenta es DEC-INV-12 |
+| DEF-INV-05 · costo histórico | Corregido y verificado | Editar la referencia no cambia el costo de lo registrado; lo nuevo toma la vigente. Reconstrucción en la base de trabajo idéntica al cálculo anterior (§10.5) |
+| DEF-INV-06 · unidades abiertas | Corregido y verificado | 3 piezas de rendimiento 3 → 0.3333 + 0.3334 + 0.3333 = 1; se cierra sin merma. La fracción atribuida no vuelve como existencia (`DEVOLUCION_EXCEDE`). Qué hacer con el remanente es DEC-INV-4 (b) |
+| DEF-INV-07 · controles de compra | **Pendiente de decisión** | ¿Se permite la OC manual cuando `requiere_aprobacion`? ¿Quién compra puede editar su política? ¿Aprobar exige otro permiso? (DEC-INV-12). Se probó rechazar la OC manual y se revirtió: era elegir una opción de negocio |
+| DEF-INV-08 · rendimiento y reserva | Corrección mínima hecha y verificada | La compuerta de Calidad reconoce la reserva atendida por una unidad abierta. Al entregar, su pendiente se libera con acción registrada. Expresar la demanda en fracción es DEC-INV-4 (a) |
+| DEF-INV-09 · la devolución no reabre la demanda | **Pendiente de decisión** (DEC-INV-6 (c)) | Ya no bloquea las correcciones: el material entregado tiene su flujo propio (§9 y §10) |
+| DEF-INV-10 · reorden | Corregido y verificado | Las OC en borrador cuentan como «en pedido»; los faltantes se descuentan de la posición; el aviso usa el mismo cálculo. El tiempo de entrega y la cobertura multialmacén no estaban en la corrección mínima |
+| DEF-INV-11 · surtido a trabajo entregado | Corregido y verificado | 409 `RESERVA_NO_SURTIBLE` |
+| DEF-INV-12 · menores | Corregidos y verificados | Reportes declaran «existencia al {fecha}»; kardex por almacén; no se desactiva un artículo con una compra en proceso (`ARTICULO_EN_COMPRA`); la OC desde solicitudes rechaza artículos inactivos |
+| §4.5 «Baja» solo para no apto | Corregido y verificado | La API exige estado caducado, dañado o bloqueado (`BAJA_NO_APLICA`); la baja por evaluación es la vía de lo no apto |
+| §4.5 condición de la devolución por UP | **Pendiente de decisión** (DEC-INV-6 (b)) | Mientras tanto, quien devuelve puede elegir el almacén de cuarentena como destino y entonces Calidad lo evalúa |
+
+### 10.5 Datos y configuraciones reemplazados
+
+> **Sustituido el 2026-10-04 (§11.0 y §11.8).** Los datos de desarrollo se descartaron: la base de trabajo se recreó desde
+> cero con la semilla nueva. Lo que sigue describe el tratamiento que se aplicó entonces.
+
+- **Base de trabajo:**
+  - respaldo previo `_respaldos/innovatech_erp_local-20261004-150035.dump`
+    (sha256 `f8f082fd017f3d55395a984f5a5e25966ceac672349031ff670835063a2d1332`);
+  - migración 041 aplicada;
+  - después, `dev/erp/configurar-evaluacion.mjs`, con los comandos reales y la sesión de admin-lab: creó CUARENTENA y agregó
+    el permiso al rol Calidad. Repetirlo no cambia nada.
+  - después, un segundo respaldo, `_respaldos/innovatech_erp_local-20261004-152936.dump`
+    (sha256 `415712a82d398154a641a50d0b823645a00642f6756aa51abd80b0c728a67453`), y la migración 042;
+  - la API de trabajo (3120) se reinició con el código nuevo.
+- **Costos de los 44 movimientos existentes:** se reconstruyeron una vez, con origen `reconstruccion`, en orden de registro y
+  con la referencia vigente en cada fecha según la auditoría de ediciones.
+  - La base de trabajo no tenía ediciones del costo de referencia, así que la reconstrucción es exacta.
+  - Se comprobó restaurando el respaldo en una base de prueba: los 132 costos por movimiento (44 × 3 métodos) y los 54
+    costos por lote son idénticos antes y después.
+  - En otra base con ediciones anteriores a la auditoría del valor previo, ese costo **no puede recuperarse**: se usaría la
+    referencia vigente al migrar. No se inventa otra.
+- **Configuración:** el ámbito `inventario.reutilizacion` cambió el método de medición. El único valor de 040,
+  `unidad_existencia`, se sustituyó por `conteo`, `pesaje`, `volumen` y `no_soportado`. Ninguna base tenía versiones
+  guardadas de ese ámbito: la de trabajo, 0. Las pruebas usan bases nuevas.
+- **Semilla:** el almacén CUARENTENA se describe como cuarentena general («material en evaluación de Calidad»).
+- **Datos de prueba:** cada suite usa una base de prueba nueva con datos sintéticos.
+
+### 10.6 Verificación
+
+**Criterios de terminación de la autorización:**
+
+| Recorrido | API | Navegador (Keycloak real; consulta a la base después de cada acción) |
+|---|---|---|
+| 1. Conservar lo compatible al corregir, sin doble descuento | «Calidad conserva lo compatible…» | E2E 1: Recepción corrige desde el tablero. Calidad evalúa apto 0.2 caja (= 1 disco), manual. La entrega sigue asignada; ni movimientos ni reservas nuevas; cobertura 0 |
+| 2. Devolver parcialmente, recibir en cuarentena, evaluar y liberar | «devolver parcialmente…», «trasladar a cuarentena…», «recibir directamente en cuarentena…» | E2E 2: devolución 1.5. Se reciben 1 en CUARENTENA y faltan 0.5, que vuelven a pendiente. Calidad libera 0.6 al almacén de origen con traspaso y dictamen. E2E 3: traslado a cuarentena desde Movimientos y liberación por volumen |
+| 3. Evaluar no apto y dar de baja una sola vez | «evaluar no apto y dar de baja una sola vez…» | E2E 2: no apto entregado (0.5) y en cuarentena (0.4). Cada uno tiene una sola baja: lo entregado sin otra salida; la cuarentena con una merma «baja» ligada |
+| 4. Corregir con material ya consumido conservando su historial | «corregir con material ya consumido…» | E2E 1: tras otra corrección, lo consumido sigue con su entrada y su costo congelado; lo conservado vuelve a evaluación |
+| 5. Reintentos y concurrencia sin duplicar | reintentos con la misma clave → mismo acuse; resoluciones, recepciones, evaluaciones y bajas simultáneas → una aplica; 20 carreras de devolución por UP sin exceso | E2E 2 y 3: respuesta perdida en la red y reintento → una baja, un traspaso y un par de movimientos. Bajas simultáneas de Almacén y Administración → 201 y 409 |
+| 6. Sin permiso no se libera ni se da de baja | 403 sin operación registrada: evaluar (Almacén, Administración, Coordinación, Técnico y Recepción) y dar de baja (Calidad, Coordinación y Técnico). Delegación por un administrador y retiro del permiso | E2E: Almacén no ve «Evaluar» y Calidad no ve «Dar de baja» ni «Resolver»; las llamadas directas responden 403 sin operación |
+
+**Suites** (arnés aislado, una base nueva por suite; evidencia en `_analisis/verificacion-evaluacion-material/`):
+- **API completa: 177/177**, con 14 pruebas nuevas:
+  - `material-correcciones.test.js` pasa de 10 a 15 pruebas (las 10 anteriores se reescribieron para 041);
+  - `inventarios.test.js` pasa de 18 a 27, con 9 pruebas de la auditoría y la del kardex por almacén ajustada.
+- **Navegador:**
+  - material 4/4;
+  - bloques B a G 11/11;
+  - núcleo 13/13;
+  - cierre 10/10;
+  - bloque A 3/3;
+  - Configuración 18/18. En la corrida con 041, «f3-inventarios» falló una vez: Escape no cerró el menú de acciones del
+    almacén. Al repetirla y en la regresión final con 042 pasó: es intermitente, no se corrigió y queda anotada.
+- **Barrido sin errores:**
+  - pila de prueba: admin-lab, coordinador, recepcion, tecnico, almacen y calidad;
+  - pila de trabajo: con 041, los mismos seis perfiles; con 042, admin-lab, almacen y calidad.
+- **Suite heredada h021 aislada** (migraciones y costeo compartidos): 261 pruebas, 259 aprobadas, 0 fallos y 2 omitidas.
+- **`npm test`:** 73 pruebas, 48 aprobadas, 0 fallos y 25 opcionales omitidas.
+- **Lint y build:** correctos.
+- **Base de trabajo:**
+  - migraciones 041 y 042 aplicadas;
+  - costos reconstruidos idénticos (§10.5);
+  - `configurar-evaluacion.mjs` ejecutado dos veces: la segunda no cambió nada.
+
+### 10.7 Pendientes reales
+
+**Hechos operativos que no puedo comprobar** (no bloquean el código):
+1. Criterios reales por material o familia: qué verifica Calidad y si lo devuelto exige evaluación. Hoy no hay ninguno y
+   todo se evalúa manualmente.
+2. Qué materiales se miden por pesaje o volumen y con qué factor por unidad. Hoy no hay conversiones de peso ni de volumen
+   a la unidad de existencia: solo la presentación de compra.
+3. Si existe físicamente un área de cuarentena separada que corresponda al almacén CUARENTENA.
+4. Quién más debe recibir `calidad.liberar_material`. Hoy solo el rol Calidad, con un miembro en la base de trabajo.
+
+**Decisiones de negocio con resultados distintos** (preguntas concretas en `ERP-AUDITORIA-INVENTARIOS.md` §6):
+- **DEC-INV-12 y DEF-INV-07**:
+  - ¿se permite la OC manual sin aprobación?;
+  - ¿quien compra puede editar la política de compras?;
+  - ¿aprobar exige otro permiso?;
+  - ¿Coordinación traspasa y devuelve?;
+  - ¿conteo ciego real?
+- **DEC-INV-6:**
+  - (a) reversión de recepciones, mermas y traspasos;
+  - (b) condición de la devolución por UP;
+  - (c) ¿devolver reabre la demanda? (DEF-INV-09);
+  - (d) devolución a proveedor.
+- **DEC-INV-4:**
+  - (a) demanda de discos en fracción o piezas;
+  - (b) remanente reutilizable como estado de la unidad abierta, en lugar de merma;
+  - (c) identidad del disco;
+  - (d) quién mantiene las recetas.
+- **DEC-INV-2:** cuándo nace la reserva, qué pasa con las órdenes nunca aprobadas y qué hacer cuando E < C.
+- **DEC-INV-1:** surtir frente a consumir (hoy se acepta un consumo adicional sin motivo).
+- **DEC-INV-5:**
+  - (c) cierre mensual;
+  - (d) a quién se imputa la merma del remanente;
+  - (e) fletes.
+- DEC-INV-3, 7, 8, 9, 10 y 11, e INV-01 a INV-09 (valores de configuración reales).
+
+**Sin cambios y separadas:**
+- **Rutas compatibles (bloque D, BRE-01).** *Decididas y construidas el 2026-10-05 (opción c, §11.18).* Falta el catálogo de compatibilidad variante–línea–ruta, es decir, qué rutas
+  admite cada producto o familia. También falta decidir si el cambio exige motivo y quién puede hacerlo. Hasta entonces, la
+  API acepta cualquier ruta publicada (brecha registrada) y la interfaz no ofrece el selector.
+- **Las cinco decisiones prioritarias (§4):**
+  - DEC-1: qué hace el motor con los pasos opcional, condicional, paralelo y decisión;
+  - DEC-2: quién ve el detalle clínico y los archivos;
+  - DEC-3: qué visitas de destajo se pagan;
+  - DEC-4: qué bloquea un equipo en falla;
+  - DEC-5: quién ve la remuneración y los costos.
+  Ninguna se tocó.
+
+## 11. Inventarios: compras con aprobación, custodia de producción, demanda vigente y cierre técnico (2026-10-04)
+
+Ejecuta la autorización consolidada de David del 2026-10-04: cerrar las brechas técnicas, completar los flujos autorizados y
+presentar solo las decisiones que sigan abiertas. Abarca:
+- el modelo consolidado en las migraciones 040–044 (§11.0);
+- API, interfaz, permisos y pruebas;
+- la instalación desde cero con una semilla nueva de Inventarios y su auditoría de consistencia;
+- 35 bases de prueba antiguas eliminadas.
+
+Las decisiones abiertas están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (abiertas: D2 (b), D4–D6, D10, D12–D14, D16, D19, D21–D23 y D25; D20 aprobada y construida en §11.12 y §11.13; D24 cerrada en §11.14; las aprobadas el 2026-10-04 y aún sin construir, en §11.15). El estado de cada hallazgo de la
+auditoría está en `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`.
+
+### 11.0 Corrección de alcance: datos descartables, modelo limpio e instalación desde cero
+Instrucción de David del 2026-10-04: «Estamos construyendo el sistema y los datos actuales son descartables. No necesitamos
+migrar, reconstruir, conciliar ni preservar órdenes, movimientos, reservas, costos o configuraciones de prueba anteriores».
+Sustituye las instrucciones que exigían conservar esos datos. La trazabilidad y la protección del historial siguen siendo
+requisitos para las operaciones nuevas.
+- **Eliminado:**
+  - las nueve migraciones incrementales de estas fases (040–048), sustituidas por cinco consolidadas;
+  - la compatibilidad con modelos descartados:
+    - la custodia «de corrección» y su `origin`;
+    - los surtidos con significado de salida cargada y su cargo `surtido_historico`;
+    - los consumos sin versión del trabajo y los registros de consumo de tipo «devolución» (`inventory_consumptions.kind`);
+    - la devolución por UP de material consumido directamente;
+    - la retención por devolución (`retained`, `released`, `hold_id`, `inventory_return_releases`, `liberarDevolucion`);
+    - los costos «reconstruidos» y el origen del costo congelado; el código `P0I03`;
+  - las transiciones de datos: reparto de permisos de compra por rol, relleno de aprobaciones de solicitudes y OC,
+    reconstrucción de costos y cambio de la regla de aviso;
+  - la capacidad `retira` del contrato de privilegios y la creación de custodias al corregir (`custodiaDeTrabajos`): ninguna
+    hace falta en una instalación nueva;
+  - la semilla anterior de Inventarios: consumos directos sin reservas ni surtido para las órdenes entregadas, traspasos
+    «surtido a fresado», mermas en producción ligadas a una UP y eventos marcados «omitidos» por Inventarios;
+  - la base de trabajo anterior (§11.8).
+- **Reconstruido:**
+  - `040_custodia_produccion`: custodia por entrega, consumos, devoluciones (registradas, sin cuantificar, parciales y por
+    UP), bitácora, cobertura, inutilización, demanda satisfecha y sus defensas;
+  - `041_cuarentena_evaluacion`: cuarentena general, evaluación de Calidad y baja de lo no apto;
+  - `042_costos_congelados`: costo por movimiento, promedio corriente, cargos de material y valor en custodia;
+  - `043_compras_aprobacion`: el mismo modelo de aprobación, sin transición de datos;
+  - `044_existencia_inicial_fechada`: la existencia inicial sintética admite la fecha de su carga;
+  - sus contratos de privilegios (`src/privilegios/040…043`);
+  - la devolución por UP (§11.3) y las lecturas, reportes e interfaz que distinguían modelos anteriores;
+  - la semilla de Inventarios (§11.8) y la auditoría de consistencia (`src/dominio/consistencia-inventario.js`,
+    `npm run erp:auditar-inventario`), que la semilla ejecuta al terminar.
+- **Copias de referencia** de las migraciones y contratos sustituidos: en el área temporal de la sesión (no forman parte del
+  proyecto ni se aplican).
+
+### 11.1 Compras con aprobación y permisos separados (043)
+- **Permisos:**
+  - comprar (`inventario.comprar`): crear y editar borradores, enviar y recibir;
+  - aprobar (`inventario.aprobar_compras`);
+  - administrar la política (`inventario.politica_compras`, ajuste `inventario.compras`).
+  - Comprar no da acceso a la política: Almacén la ve en solo lectura.
+  - Se conceden por rol (Configuración → Roles y permisos). En la semilla los tiene Administración, que recibe todos los
+    permisos salvo los dos que se asignan aparte.
+- **Regla:**
+  - con `requiere_aprobacion=true` (también sin ajuste guardado), toda OC, incluida la manual, se aprueba antes de enviarse o
+    recibirse;
+  - el borrador se crea y edita libremente;
+  - con `aprobador_distinto`, quien crea o quien edita la OC no puede aprobarla (`APROBADOR_DISTINTO`).
+- **Qué invalida una aprobación:** la huella de la OC cubre proveedor, almacén y líneas (artículo, cantidad y costo unitario).
+  - Editar cualquiera de ellos vuelve la aprobación a pendiente y registra quién y cuándo editó.
+  - Enviar con la huella cambiada da `APROBACION_VENCIDA`.
+  - La nota o la fecha esperada no la invalidan.
+- **Defensas en la base:**
+  - solo la transición borrador→enviada exige la aprobación vigente y guarda la política aplicada (`send_policy`);
+  - las líneas solo se editan en borrador;
+  - después, solo acumula lo recibido.
+- **Solicitudes:** la aprobación explícita se distingue de la automática (`approval_kind`). La OC creada desde solicitudes
+  hereda la aprobación solo si todas fueron explícitas y, con aprobador distinto, ninguna la aprobó quien crea la OC.
+- **Aviso:** «Solicitud u orden de compra por aprobar» se dirige a quien aprueba (regla de la semilla).
+- **Interfaz (Compras → Órdenes de compra):**
+  - insignia de aprobación;
+  - Aprobar (con comentario) y Editar;
+  - el envío queda bloqueado con el motivo visible;
+  - en Solicitudes, sin permiso de aprobar se muestra «en espera de aprobación».
+
+### 11.2 Surtir entrega a la custodia de producción; consumir descarga (040)
+- **Significado único del surtido:**
+  - sale del almacén y deja el material en la custodia de producción del trabajo: una custodia lógica por entrega, sin un
+    almacén por trabajo. La base exige que la custodia refleje su movimiento y nazca asignada;
+  - sigue siendo inventario valorado al costo de su salida (`inventory_custody_value`; «En custodia de producción» en Valor
+    inventario y en la valuación de Finanzas);
+  - no está disponible para otros trabajos;
+  - no es costo de la orden.
+- **Consumo** (siempre consumo; no hay otro tipo de registro):
+  - desde lo entregado: un registro de consumo sin movimiento de almacén, ligado a su entrega, que descuenta la custodia y
+    carga el costo de la entrega una sola vez;
+  - directo de un almacén: salida y consumo en un paso.
+  - La base exige que cada consumo desde custodia coincida con su entrada «consumido» y su custodia.
+- **Costo de material de una orden** (`inventory_material_charges`) = consumos directos y desde custodia, más pérdidas y bajas
+  de lo entregado. Lo usan Inventarios (Consumo por UP, reportes), Finanzas (rentabilidad) e Inteligencia.
+- **Estado de materiales y compuerta de Calidad:** «consumido» exige que el consumo que satisface la demanda vigente la cubra
+  y que no quede material entregado por resolver; «surtido» se muestra como «Material entregado».
+- **Versión del trabajo:** cada consumo guarda la versión del trabajo con que se registró (la fija la base); lo consumido en
+  una versión anterior conserva su costo, pero no cubre la demanda corregida.
+- **Flujos que usan la custodia:** panel de surtido (contrato H1 intacto; en h021 nada cambia), corrección y retiro de
+  trabajos, devolución por UP, resolución y evaluación de lo asignado, trazabilidad de Producción, «Surtido y consumo» (con
+  totales de consumido, entregado y devuelto), detalle del lote y entrega de unidades (avisa del sobrante asignado). El
+  reorden sigue midiendo las salidas del almacén.
+- **Usos del lote y recall:** por orden, «salido a la orden» con lo consumido (directo o desde lo entregado) y lo que sigue en
+  custodia; las estaciones son las de sus consumos. Antes solo contaba como consumo la salida directa.
+- **Interfaz:**
+  - hoja de consumo con origen «Entregado al trabajo (custodia)» o «Directo de un almacén», que precarga lo que falta por
+    consumir;
+  - etiquetas «Material entregado» y «por consumir»;
+  - en «Material entregado»: filtro «En custodia de producción», acciones sobre lo asignado (resolver; no apto) y sobrante
+    asignado de trabajos entregados.
+
+### 11.3 Devoluciones según la demanda vigente (040)
+- **Solo vuelve lo entregado y aún asignado.** La devolución por UP sale de la custodia del trabajo, por orden de entrega:
+  cada entrega devuelve con su propio movimiento `devolucion`, al costo de esa entrega, y una entrada `devuelto_up` ligada a
+  ese movimiento. Lo consumido (directo o desde la custodia), lo perdido y lo que está por resolver, en devolución o no apto no
+  vuelven (`DEVOLUCION_EXCEDE`). La base exige que toda devolución al almacén venga de exactamente una entrega.
+- **La devolución nunca reabre demanda por sí sola:**
+  - excedente: sin necesidad;
+  - sustitución: lo que el trabajo necesita se reserva por la vía normal (`reservarAdicional`);
+  - reducción o retiro: rige la demanda corregida.
+- **Necesidad:** demanda vigente − consumo que la satisface (menos lo inutilizado) − asignado − cobertura provisional −
+  reservas abiertas, sin doble conteo. Una unidad abierta que atendió el artículo lo cubre.
+- **Pérdida o no apto de lo asignado:** conserva su costo y repone la necesidad.
+- **Consumo inutilizado** (Calidad o la supervisión de Producción, `inutilizarConsumo`): conserva historia y costo, deja de
+  satisfacer la demanda y la necesidad se repone. La base impide inutilizar más de lo consumido en la versión vigente.
+- **Interfaz:** en Movimientos → «Devolución de UP a almacén», primero la UP y después solo los lotes que tiene entregados sin
+  consumir, con su cantidad.
+
+### 11.4 Evaluación manual sin omitir restricciones (040–041)
+- **«Apto» exige que el lote no tenga una restricción vigente:**
+  - `LOTE_RETENIDO`: retención de cuarentena, bloqueo, dañado o recall;
+  - `LOTE_VENCIDO`;
+  - `INFORMACION_INSUFICIENTE`: sin fecha de caducidad registrada.
+  - «No apto» siempre se admite.
+  - Lo mismo rige el consumo desde lo entregado y la resolución «consumido» de lo asignado.
+  - La interfaz muestra la restricción y deshabilita «Apto».
+- **Sin criterio automatizado** (sin criterio configurado): Calidad evalúa a mano, con resultado explícito, medición,
+  justificación y fecha.
+- **Sin información para evaluar** (método no soportado, unidad sin conversión, lote sin caducidad): el material sigue
+  retenido y nada se supone.
+- **Evidencia que exige el sistema:**
+  - cantidad medida, unidad, método, conversión aplicada y responsable;
+  - resultado y justificación;
+  - el criterio aplicable, si existe.
+- **Lo devuelto por UP a cuarentena** queda en evaluación con su entrega de origen a la vista (folio de la entrada y orden).
+- **Límites:** el sistema no verifica físicamente el material. Solo registra la evidencia y aplica las restricciones que
+  conoce.
+
+### 11.5 Recepciones sin cuantificar y cuantificación parcial (040)
+- Lo recibido sin cuantificar sigue a la vista sin sumar existencias:
+  - en Material entregado;
+  - en el Resumen;
+  - en el detalle del lote («Fuera de existencias, a la vista»), junto con lo que el lote tiene en custodia de producción.
+- **Cuantificación parcial:**
+  - lo medido entra a existencias una sola vez, con su movimiento, medición y factor;
+  - el resto pasa a una devolución hija sin cuantificar, con la misma recepción física;
+  - la última cuantificación deja como faltante lo que no apareció.
+  - La base exige que el resto refleje a su madre y que madre más restos sumen exactamente lo registrado.
+  - Se verificaron reintentos y concurrencia.
+- **Discos:** se distinguen el rendimiento estimado, lo atribuido (estimado), el remanente contable (1 − atribuido) y lo
+  aprovechable («sin medir»). La merma al cerrar la unidad dice «calculado, no medido».
+
+### 11.6 Costos y procedencia (042)
+- Cada movimiento congela su costo por método al confirmarse, en el orden en que se registra; cambiar la referencia no altera
+  lo registrado y lo desconocido no vale cero.
+- Una devolución vuelve al costo de su entrega; si la entrega no tenía costo, queda «sin costo» (no toma el promedio del
+  momento).
+- «Procedencia de los costos» en Valor inventario (`/inventario/costos/procedencia`):
+  - **base del movimiento:** documento de compra, referencia congelada, promedio al registrar, heredado de la entrega o
+    desconocido;
+  - **fuente del costo de la existencia actual;**
+  - **movimientos sin costo.**
+- Las correcciones posteriores de valor no tienen todavía una vía: su política es una decisión abierta (D10).
+
+### 11.7 Cierre técnico
+- **Menú de Configuración intermitente:**
+  - **Causa:** Radix arma su manejador de Escape después de que el menú toma el foco. Un Escape en esa ventana no cerraba el
+    menú.
+  - **Reproducción determinista** (`tests/configuracion-browser/estres-menu-escape.mjs`): 20/20 fallos antes.
+  - **Corrección:** cierre controlado de respaldo en el `DropdownMenu` compartido. Después, 0/30, y 0/40 con la CPU ×6.
+- **Pruebas omitidas:**
+  - **25 de `npm test`:** recorridos de navegador y OIDC de los perfiles h021 y h022 (recepción, surtido, cuarentena,
+    concesiones, lectura clínica).
+    - Se activan por variable de entorno y exigen la pila y la base `_regression` del perfil h021 en 55435, que es la pila
+      del otro proyecto y no se usa.
+    - Impacto: el surtido heredado cambió en esta fase. Se sustituyó con la E2E de custodia, que surte desde el mismo panel
+      heredado (`erp-custodia.e2e.mjs`), y con la E2E de cierre (retención en el panel).
+  - **2 de h021 aislada (197 y 200):** exigen crear una base desechable con privilegios de superusuario y esperan 18
+    migraciones del perfil h021. Están obsoletas para ese perfil.
+- **DEF-INV-08:**
+  - **Qué resolvió la corrección mínima:** la compuerta de Calidad acepta la reserva atendida por una unidad abierta, y el
+    resto se libera con acción registrada al entregar.
+  - **Qué falta:** la reserva sigue en discos enteros. Expresarla en fracción es D7.
+- **Perfil h021:** la custodia y el bloqueo del trabajo en `surtido.js` corren solo en el perfil erp; h021 conserva su
+  contrato tal cual. Las migraciones consolidadas también se aplican a h021 (sin datos de Inventarios erp).
+- **Recall:** el cierre con baja bloquea la clave del artículo en todos los almacenes antes de leer saldos. Era la observación
+  no confirmada de la auditoría; falta una prueba de la carrera.
+- **Pruebas que dependían de estados inconsistentes:** una reserva de prueba (DEF-INV-10) se insertaba sobre un evento sin
+  procesar y hacía fallar al despachador cuando una prueba posterior lo procesaba; ahora se procesa antes, como en las demás.
+- **Bases de prueba:**
+  - se eliminaron 35 bases antiguas `innovatech_erp_local_test_*` de la pila `labden-erp-dev`, con migraciones 024–034, sin
+    marca del arnés, sin conexiones y creadas por subagentes de esta sesión;
+  - se conservaron `innovatech_erp_local` de esa pila y todo lo demás;
+  - evidencia en `_analisis/verificacion-fase11-inventarios/limpieza/`.
+
+### 11.8 Instalación desde cero y datos sintéticos nuevos
+- **Semilla de Inventarios** (`src/semillas/055_inventarios.js`): una línea de tiempo de ~210 días. Cada hecho se escribe en
+  su instante y en orden, como lo escribirían los comandos y el despachador; así el saldo, la disponibilidad que decide cada
+  reserva y el costo congelado de cada movimiento son los de ese momento. La existencia inicial (LOTE-SINTETICO-001) es el
+  primer hecho (044).
+- **Recorridos completos:** toda la demanda congelada de las órdenes se reserva al despacharse; el surtido entrega a la
+  custodia cuando la unidad llega al primer nodo con material; el consumo descarga la custodia al pasar por el nodo de cada
+  material. Las órdenes entregadas cerraron su demanda por consumo; las activas conservan reservas o material asignado según
+  su avance.
+- **Excepciones sembradas** (para probarlas desde la interfaz):
+  - unidad abierta: OT-0036 fresa su corona del disco abierto y devuelve el disco entregado (costo heredado); OT-0024 se
+    entregó con su disco aún asignado (sobrante por resolver, con aviso a Almacén);
+  - sustitución: el tornillo de OT-0027 llegó con el blíster abierto, volvió a cuarentena (en evaluación) y se surtió otro;
+  - pérdida: OT-0014 perdió 2 g de resina por un error de mezclado; su reserva adicional espera surtido;
+  - retrabajo: OT-0020 inutilizó su colorante; el reemplazo está entregado y espera consumo;
+  - recall: el lote ZR-2026-0790 entró en recall; sus usos quedan trazados y OT-0009 registró la devolución de sus discos
+    para sustituirlos (por recibir) y volvió a reservar;
+  - faltantes de tornillos (OT-0003, OT-0007, OT-0011) por un lote bloqueado, con la OC-00002 enviada;
+  - lote vencido con existencia (CD-2025-0220), lote por vencer, retención de inspección (PO-2026-0950), mermas de almacén,
+    conteo aprobado, conteo en revisión y conteo móvil;
+  - compras en comparación, en aprobación y convertidas; OC-00001 recibida con costo de compra (la usa Finanzas CxP).
+- **Consistencia:** la semilla termina con la auditoría (`auditarInventario`); cualquier falla aborta la instalación. La
+  misma auditoría se ejecuta con `npm run erp:auditar-inventario` sobre cualquier base.
+- **Base de trabajo `innovatech_erp_local`:** recreada desde cero (migraciones 001–044 y semilla nueva) en lugar de migrarse.
+  - Respaldo previo: `_respaldos/innovatech_erp_local-20261004-195607.dump` (sha256 `41d9e68e…`); tenía 48 migraciones.
+  - API de trabajo detenida por su PID y relanzada; las sesiones abiertas en el navegador deben iniciarse de nuevo.
+  - Auditoría limpia (solo el aviso intencional del sobrante de OT-0024); `configurar-evaluacion.mjs` no cambia nada; barrido
+    de 6 perfiles sin errores.
+
+### 11.9 Verificación (arnés aislado, una base nueva por suite)
+- **Instalación desde cero:** base nueva → migraciones 001–044 → todas las semillas → auditoría: «Inventarios consistente».
+- **API:** 206/206.
+  - `consistencia-inventario` (3): la historia sembrada es consistente y recorre los casos que la auditoría vigila; sigue
+    limpia tras un recorrido completo con los comandos; detecta una inconsistencia introducida a propósito.
+  - `semilla-recorridos` (6): desde los casos sembrados, con los comandos reales: devolución por recall recibida a cuarentena
+    al costo de su entrega, sin liberarse (lote en recall), no apta y dada de baja; tornillo en cuarentena liberado al almacén
+    de su entrega; sobrante de un trabajo entregado devuelto, recibido sin cuantificar y cuantificado; reserva por pérdida
+    surtida y consumida (materiales consumidos); colorante del retrabajo consumido; OC de tornillos recibida y faltantes
+    protegidos; auditoría limpia al final.
+  - `custodia-produccion` (11), `material-correcciones` (16), `compras-aprobacion` (8) e `inventarios` (27), actualizadas al
+    modelo nuevo (la devolución por UP ya no toma consumo directo; sin `origin`, `kind` ni costos reconstruidos).
+- **Navegador:** custodia 1, material 4, compras 1, finanzas 9, bloques 11, núcleo 13, cierre 10, bloque A 3;
+  Configuración 18 recorridos; Inteligencia 24 pasos.
+  - Núcleo y cierre se ajustaron a los datos nuevos: la prueba del consumo directo elige una UP sin material entregado, y la
+    de trazabilidad cuenta también los consumos desde lo entregado.
+- **Barrido:** 6 perfiles sin errores, en una base de prueba y en la base de trabajo recreada.
+- **Otros perfiles y herramientas:** h021 aislada 261/259/0/2; `npm test` 73/48/0/25; lint y build.
+- **Evidencia:** `_analisis/verificacion-fase12-inventarios/` (ver su LEEME).
+
+### 11.10 Pendientes reales
+- **Fase 17 (§11.16):** se construyó lo aprobado el 2026-10-04: D1, D2 (a) y (b), D3, D7, D8, D9, D11, D17, D18, la prueba
+  de D26, los recuadros de datos del laboratorio y las recetas de referencia investigadas.
+  - Queda como pendiente técnico la parte de D15 que corrige recepciones contra OC y consumos.
+- **Pendientes técnicos aprobados el 2026-10-04, sin construir (§11.15; estado antes de la fase 17):**
+  - D1, D2 (a), D3, D7, D8, D9, D11 (con su nota previa a la captura), D15, D17 y D18;
+  - la prueba del caso de solo descripción de D26;
+  - los recuadros de aviso en las pantallas que necesitan datos del laboratorio.
+- **Pendientes técnicos anteriores:** la lista quedó resuelta o pasó a decisión en la fase 13 (§11.11):
+  - tiempo de entrega y cobertura multialmacén (DEF-INV-10 d–e): lo informativo, hecho; la regla de compra es D22;
+  - prueba de la carrera del recall: hecha (Obs. 1); además se corrigió el interbloqueo de la recepción contra OC (Obs. 2);
+  - «baja solo no apto»: el servidor ya lo exigía (la fila del seguimiento estaba desactualizada); FEFO: sugerido en
+    pantalla; que sea obligatorio es D23;
+  - mejoras opcionales de la auditoría (§4.3): exportaciones CSV, saldo a una fecha, FEFO sugerido, adjuntos del artículo y
+    de la recepción, y conciliación en «Salud del dato», hechas. El registro de diferencias en la recepción es D21; el valor
+    a una fecha depende de D11 y D12.
+  - De esa lista no queda nada abierto. Siguen sin cambios mejoras P3 de la auditoría que no estaban en ella: presentaciones y conversiones de compra (C1.06, C1.07), genealogía de más de un nivel (C7.10), reconteos
+    (C8.07), informe de ajustes (C11.12), rotación (C11.13) y captura móvil con escáner (C13.04).
+- **Decisiones:**
+  - **Abiertas:** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27 (nueva en la fase 17: cancelar una orden en
+    producción), más DEC-INV-11 y los números de serie (INV-02). D2 (b) se decidió y construyó en la fase 17.
+  - **Decididas el 2026-10-04 (§11.15):** D1, D2 (a), D3, D7, D8, D9, D11, D15, D17, D18 y D26; DEC-INV-10 no aplica.
+  - D20 quedó aprobada y construida en las fases 14 y 15 (§11.12, §11.13); de ella nacen D25 y D26. D24 se cerró por
+    decisión de David: el laboratorio nunca custodia material de clientes (§11.14).
+  - Bloquean operar con datos reales: construir D17, D18, D9 y D11 (con su nota), y que el laboratorio dé sus recetas
+    reales.
+  - La observación de la fase anterior (un trabajo que consume menos que su receta no queda satisfecho) quedó resuelta con
+    D20: la diferencia aceptada cierra el pendiente sin consumo ficticio.
+- **Datos operativos:**
+  - criterios reales;
+  - mediciones y factores;
+  - área física de cuarentena;
+  - recetas reales y rendimiento por disco y producto (D7, D9);
+  - responsables de liberación;
+  - requisitos técnicos, motivos de consumo superior y responsable técnico de las diferencias (D20);
+  - categorías de merma;
+  - si se rastrean los discos pieza por pieza (D9);
+  - el archivo de la carga inicial (D17).
+
+### 11.11 Fase 13 · propuesta D20 y pendientes técnicos (2026-10-04)
+
+Instrucción de David del 2026-10-04: preparar la decisión D20 sin registrarla como aprobada, y continuar con los pendientes
+técnicos de §11.10, distinguiendo los que tienen comportamiento definido de los que requieren una decisión. Se mantiene la
+instalación desde cero con datos descartables: no hay migraciones nuevas (la base sigue en 001–044) ni compatibilidad con
+datos anteriores.
+
+#### 11.11.1 D20: propuesta, no aprobada
+- Está en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (D20). Distingue tres conceptos de una línea de receta: la cantidad
+  estimada (planificar y reservar), el consumo real y la condición técnica obligatoria (solo cuando un criterio la
+  establezca).
+- Compara menor consumo, consumo exacto, mayor consumo y consumo cero (no necesario, sustituido, falta registrar): qué
+  registra el usuario; qué pasa con la demanda, las reservas, la custodia, las existencias y los costos; quién acepta la
+  diferencia; qué comprueba la compuerta de materiales y qué corresponde a Calidad.
+- Plantea cinco elecciones independientes (E1–E5) con su recomendación. Nada se construyó ni se registró como aprobado. No
+  aprueba D7 ni convierte fracciones estimadas de discos en mediciones.
+
+#### 11.11.2 Pendientes técnicos resueltos
+- **Carrera del cierre de recall (Obs. 1).** Prueba determinista: una entrada del lote a otro almacén queda en curso (su
+  transacción tiene la clave almacén–artículo); el cierre con baja la espera y la da de baja también. Con el bloqueo
+  anterior (solo los almacenes con saldo) la prueba falla.
+- **Interbloqueo en la recepción contra OC (Obs. 2).** Confirmado: los lotes nuevos se creaban en el orden del cuerpo, y dos
+  recepciones con los mismos lotes en orden inverso se interbloqueaban (el reintento del comando lo ocultaba). Ahora se
+  crean en orden de artículo y código, como en la recepción general. Prueba determinista: sin la corrección, 1
+  interbloqueo; con ella, 0. `commands.js` cuenta los reintentos por código para poder comprobarlo.
+- **FEFO sugerido (C7.08).** El consumo directo, los traspasos y la apertura de unidades ordenan las posiciones por
+  vencimiento y marcan como sugerida la elegible con existencia libre que vence primero. Si se elige otra que vence
+  después, la hoja lo avisa. Es una sugerencia: se registra el lote que realmente se usa (que sea obligatorio es D23).
+- **«Baja solo no apto» (C12.15 b).** Ya lo exigía el servidor (409 `BAJA_NO_APLICA`, con su prueba); se corrigió la
+  documentación.
+- **Conciliación en «Salud del dato» (C12.11).** La auditoría de consistencia aparece en Inteligencia: una fila si todo
+  cuadra; un conflicto por comprobación con diferencias, con referencias legibles (folio, trabajo, artículo, lote, almacén)
+  que solo ve quien consulta Inventarios. El sobrante de trabajos entregados y la demanda sin procesar son brechas.
+- **Bitácora (C12.03).** Comprobación `OPERACION_SIN_BITACORA`: cada operación confirmada de un comando de Inventarios
+  tiene su entrada. Una prueba fija que la lista de comandos coincide con las rutas registradas. La historia sembrada no
+  cuenta (no pasó por los comandos).
+- **Integridad del esquema (C12.10).** `esquema-integridad.test.js`: todas las llaves foráneas validadas; entre tablas de un
+  laboratorio incluyen `laboratory_id` en ambos lados; toda tabla de un laboratorio pertenece a él por llave foránea; la
+  llave primaria incluye `laboratory_id` salvo en cuatro tablas de autenticación con llave global por diseño.
+- **Exportaciones CSV (C11.15).** Existencias, kardex, valor por artículo y saldo a una fecha. Mismo formato que la
+  exportación de órdenes (UTF-8 con BOM, CRLF; los textos que parecen fórmula se neutralizan, los números no). Usan los
+  mismos filtros que cada pestaña. El kardex agrega un rango de días y, solo con `inventario.costos`, el costo congelado
+  de cada movimiento y su importe. Nunca se truncan: más de 50 000 filas piden acotar con filtros.
+- **Saldo a una fecha (C11.03).** `/inventario/saldos`: saldo por posición al cierre de un día del laboratorio, sumando el
+  libro hasta la medianoche local. En Reportes → «Saldo a una fecha», con CSV. Solo cantidades.
+- **Adjuntos (C1.12, C3.09).** Entidades de archivo `articulo` (ficha técnica; adjunta quien configura el inventario) y
+  `recepcion` (comprobante de la recepción general; adjunta quien recibe).
+- **Reorden (DEF-INV-10 d–e), solo informativo.** Cobertura del artículo en todos los almacenes (un almacén que abastece a
+  otro por traspasos no consume, pero su existencia se agota), tiempo de entrega del proveedor habitual y aviso cuando la
+  cobertura del artículo no lo alcanza. La sugerencia sigue siendo máximo − posición.
+
+#### 11.11.3 Pasan a decisión (registradas, no aprobadas)
+- **D21 · Diferencias en la recepción (C3.05 b):** el efecto de lo faltante y lo dañado en existencias y en la OC.
+- **D22 · Reposición:** tiempo de entrega e inventario de seguridad en la regla, y abastecimiento interno (DEF-INV-10 d–e,
+  C10.05).
+- **D23 · FEFO obligatorio o sugerido** (C7.08, C12.15 d).
+- **Valor a una fecha (C9.07):** depende del método de costeo (D11) y del cierre de periodos (D12); el saldo a una fecha ya
+  existe.
+
+#### 11.11.4 Verificación (arnés aislado, una base nueva por suite)
+- **Instalación desde cero:** «Inventarios consistente», con las comprobaciones nuevas (24 de error y 3 avisos).
+- **API:** 219/219 (13 pruebas nuevas). El primer intento dio 218/219: el fixture de la prueba de saldos dejaba un ajuste
+  sin documento a nombre de Almacén, y la prueba del kardex exige que no haya ninguno; va a nombre de Administración y se
+  repitió la suite completa.
+- **Las pruebas de concurrencia fallan con el comportamiento anterior:** la recepción contra OC con lotes en el orden del
+  cuerpo produce 1 interbloqueo; el cierre de recall que solo bloquea almacenes con saldo no espera la entrada simultánea.
+- **Navegador:** custodia 1, material 4, compras 1, finanzas 9, bloques 11, núcleo 13 (con la aserción FEFO), cierre 10,
+  bloque A 3 y consultas 1 (nueva); Configuración 18 recorridos; Inteligencia 24 pasos.
+  - En la regresión, bloques dio 10/11: falló «G · Producción … inicio de semana» (el mapa de calor mostró «Lun» después de
+    cambiar el inicio a domingo y recargar). Es código y prueba ajenos a esta fase; repetida sola, 11/11. Queda como prueba
+    intermitente por investigar.
+- **Barrido:** 6 perfiles sin errores, en una base de prueba y en la base de trabajo.
+- **Otros:** h021 aislada 261/259/0/2; `npm test` 73/48/0/25; lint y build.
+- **Base de trabajo:** sin cambios de esquema ni de datos; la API de trabajo se reinició por su PID (81656 → 71108) para
+  cargar el código nuevo.
+- **Evidencia:** `_analisis/verificacion-fase13-inventarios/` (ver su LEEME).
+
+#### 11.11.5 Archivos
+- API:
+  - `src/modulos/inventarios/exportaciones.js` (nuevo);
+  - `lecturas.js` (filtros y consultas de existencias, kardex y valor compartidos con las exportaciones);
+  - `abastecimiento.js` (orden de creación de lotes) y `abastecimiento-sql.js` (cobertura del artículo y entrega);
+  - `modulos/inventarios.js` (entidades `articulo` y `recepcion`; registro de exportaciones);
+  - `dominio/consistencia-inventario.js` (referencias legibles, bitácora);
+  - `dominio/inteligencia.js` (conciliación en Salud del dato);
+  - `commands.js` (conteo de reintentos).
+- Interfaz:
+  - `PosicionSelect` (FEFO) en `ConsumoSheet`, `MovimientoSheet` y `UnidadesRendimiento`;
+  - `ExportarCsv` (en `ui.jsx`) en Existencias, Movimientos (con rango de días) y Valor inventario;
+  - `SaldosFecha` en Reportes;
+  - evidencias en la ficha del artículo y en el comprobante de recepción;
+  - cobertura y entrega en Reorden.
+- Pruebas:
+  - nuevas: `exportaciones-inventario.test.js`, `esquema-integridad.test.js` y `tests/erp-inventario-consultas.e2e.mjs`;
+  - ampliadas: `consistencia-inventario` (bitácora), `inventarios` (recall concurrente, adjuntos, reorden),
+    `compras-aprobacion` (recepciones concurrentes), `inteligencia` (conciliación) y el núcleo E2E (FEFO).
+
+### 11.12 Fase 14 · D20 aprobada: diferencias entre lo estimado y lo consumido (2026-10-04)
+
+> **Actualizado en la fase 15 (§11.13).** Lo que cambió respecto de lo escrito abajo:
+> - el exceso vuelve a ser solo lo que supera el estimado (E5-2). El consumo posterior a una aceptación ya no es «consumo
+>   superior a lo previsto»: es cobertura duplicada, que se registra con la constancia de quien consume (D25);
+> - el resultado negativo de la revisión técnica se llama «no confirmada», no «devuelta»: regresa la solicitud y no mueve
+>   material;
+> - la custodia del material sustituto también impide aceptar una sustitución;
+> - la corrección técnica sin demanda nueva reserva otra vez lo que la aceptación había liberado.
+> Las frases afectadas se corrigieron aquí mismo, con la referencia a la fase 15.
+
+> **Actualizado en la fase 16 (§11.14).** David decidió que el laboratorio nunca custodia material de clientes. La regla 3
+> se retiró con todo lo que la implementaba (causa, datos, lecturas, CSV, efectos en costos, interfaz y el caso sembrado de
+> OT-0022, que ahora es «no fue necesario»), y esta sección ya no la describe. Las pruebas citadas aquí y en §11.13 usan la
+> numeración de su fase, que es la de su evidencia.
+
+Instrucción de David del 2026-10-04: aprueba D20 con E1-2, E2-1, E3-2, E4-2 y E5-2 y nueve reglas, y sustituye las
+propuestas anteriores. Pide implementar el recorrido completo en API, interfaz, permisos, reportes y pruebas. Se mantiene
+la instalación desde cero con datos descartables, sin compatibilidad con modelos eliminados. No aprueba D7 ni las demás
+decisiones. No se inventan tolerancias ni propiedades técnicas. Autoriza además investigar y corregir la prueba
+intermitente del mapa de calor (§11.12.6).
+
+#### 11.12.1 Modelo (migración 045)
+- **Línea de demanda:** trabajo, versión vigente y artículo. `inventory_material_line` separa cinco cantidades:
+  - **estimado:** la demanda del último evento `orden_enviada` de la versión vigente (líneas y cobertura de material), sin
+    las reposiciones `material_adicional`;
+  - **real:** el consumo de la versión vigente menos lo inutilizado;
+  - **aceptado:** la suma de las diferencias aceptadas de la versión vigente;
+  - **pendiente:** máx(0, estimado − real − aceptado). Vale 0 en una línea atendida por una unidad abierta (D7);
+  - **exceso:** máx(0, real − estimado) (E5-2). Fase 15: además, aceptado vigente = mín(aceptado, máx(0, estimado −
+    real)) y cobertura duplicada = aceptado − aceptado vigente (§11.13.1).
+  - La demanda queda satisfecha con pendiente 0. Esa misma función usan la reposición de necesidades, el estado de materiales
+    y la compuerta de Calidad.
+- **`inventory_demand_differences`:** un registro por diferencia. Es inmutable salvo su revisión, que pasa una sola vez de
+  «en revisión» a aceptada o no confirmada (fase 15; antes «devuelta»). Guarda:
+  - la causa (menor consumo, no fue necesario o sustitución), el motivo y la cantidad;
+  - el estimado, el real y el pendiente al momento de pedirla;
+  - quién la pidió, la operación y la fecha;
+  - las razones de revisión, y los requisitos aplicables con la revisión del ajuste que los definía;
+  - la revisión: resultado, motivo de devolución, nota, requisitos confirmados, quién y cuándo. Los motivos de devolución
+    son pendiente de registrar, información insuficiente, requisito no cumplido, causa incorrecta y otro (fase 15: motivos
+    de no confirmación);
+  - la sustitución: artículo y unidad utilizados y nota del requisito. Los consumos reales quedan ligados en
+    `inventory_difference_consumptions`: son del mismo trabajo y versión, y no pueden ligarse a otra diferencia que no esté
+    devuelta;
+  - la diferencia anterior, cuando se reevalúa después de una corrección.
+- **Defensas en la base:**
+  - la cantidad no supera el pendiente;
+  - el menor consumo exige real > 0; «no fue necesario» exige real 0;
+  - la revisión es obligatoria cuando hay razones;
+  - una sustitución necesita al menos un consumo ligado (comprobación diferida);
+  - se rechazan los trabajos retirados y la aceptación en una versión que ya no es la vigente.
+- **`inventory_consumptions`:** guarda `excess_quantity` y su motivo del catálogo `motivos_consumo_adicional`. Un
+  exceso mayor que cero exige motivo, y viceversa. En una unidad abierta el exceso es 0.
+- **Permisos:**
+  - `produccion.aceptar_diferencias`: Coordinación;
+  - `calidad.revisar_diferencias`: Calidad;
+  - ambos se asignan por roles. Administración no los recibe por omisión.
+- **Ajuste `calidad.requisitos_tecnicos`** (Configuración → Calidad → «Requisitos técnicos de material»): requisitos
+  explícitos por artículo o familia, generales o de un producto. Pueden ser un mínimo por unidad del producto o una
+  condición. La semilla no trae ninguno.
+- **Catálogo `motivos_consumo_adicional`** (Configuración → «Motivos de consumo superior a lo estimado»): capa adicional,
+  repetición, sustitución y fuera de receta. Son ejemplos sintéticos.
+
+#### 11.12.2 Las reglas, construidas (la 3 se retiró en la fase 16)
+1. **Aceptación y permisos.** `POST /inventario/diferencias` exige `produccion.aceptar_diferencias`. Quien registró el
+   consumo puede aceptar su propia diferencia si tiene el permiso. Quedan registrados quién pidió y quién revisó, cada uno
+   con su operación y su entrada de bitácora.
+2. **Consumo cero.** Si el estimado es positivo y el real es 0, la diferencia queda en revisión. La confirma o no la confirma
+   quien tiene `calidad.revisar_diferencias` (`POST /inventario/diferencias/:id/revision`); el permiso de aceptar no basta.
+   «Consumo pendiente de registrar» no es una causa sino un motivo de devolución: la línea sigue pendiente hasta que se
+   registra el consumo.
+3. *(Retirada en la fase 16: el laboratorio nunca custodia material de clientes; §11.14.)*
+4. **Devoluciones y sobrantes.** Mientras la línea tenga material asignado o por resolver en la custodia del trabajo, la
+   aceptación se rechaza (409 `CUSTODIA_POR_RESOLVER`). Lo devuelto sigue las reglas vigentes de recepción, cuarentena y
+   evaluación. Aceptar no libera retenciones ni pone disponible un sobrante.
+5. **Consumo superior.** La parte que lleva el real por encima del estimado exige un motivo del catálogo (422
+   `MOTIVO_EXCESO_REQUERIDO`), tanto en el consumo directo y desde la custodia como al resolver material entregado.
+   (Fase 15: la que cubre lo aceptado pide la constancia de quien consume, no un motivo; §11.13.1.)
+   - Permisos, disponibilidad, custodia y reservas de otros trabajos se validan como siempre.
+   - El retrabajo sigue su vía (inutilizar y reponer), sin duplicar consumos ni cargos.
+6. **Sustituciones.**
+   - La diferencia liga los consumos reales del artículo utilizado, que se registran antes con su motivo de exceso.
+   - Registra la cantidad sustituida, que no puede superar el pendiente, y la nota del requisito.
+   - Siempre pasa por revisión técnica, que es la autorización explícita.
+   - Una sustitución parcial deja el resto pendiente y lo vuelve a reservar.
+   - No se calculan equivalencias.
+7. **Requisitos técnicos.** La receta no es un mínimo.
+   - Si aplica un requisito de mínimo, no se acepta una diferencia que deje el real por debajo (409 `REQUISITO_TECNICO`).
+   - Toda línea con requisito pasa por revisión, y la revisión confirma cada uno (422 `REQUISITOS_SIN_CONFIRMAR`).
+   - Si el criterio del artículo indica que no puede medirse, también hay revisión.
+8. **Trazabilidad y concurrencia.**
+   - Cada diferencia queda ligada al trabajo, la versión y la línea.
+   - La aceptación declara la versión del trabajo y el pendiente que vio quien acepta (`expected_work_revision`,
+     `expected_pending`). Una corrección que llega antes la rechaza (409 `VERSION_DISTINTA`); un consumo que llega antes
+     cambia el pendiente (409 `PENDIENTE_CAMBIO` o `SIN_DIFERENCIA`).
+   - Un consumo que llega después de una aceptación y la contradice exige la constancia de quien consume (fase 15: 409
+     `CUBRE_DIFERENCIA_ACEPTADA` sin ella) y deja la línea con cobertura duplicada visible. Así, aceptación y consumo
+     simultáneos nunca quedan en contradicción silenciosa. Las pruebas fuerzan cada orden de llegada con la corrección y con
+     el consumo.
+   - La fila del trabajo se bloquea en aceptación, revisión, consumo (ambas vías), surtido heredado, devolución,
+     corrección e inutilización. Por eso aceptación, consumo y corrección se serializan.
+   - Hay como máximo una diferencia en revisión por línea. Repetir con la misma clave devuelve el mismo acuse.
+   - Una corrección deja las diferencias como historia de su versión: no se confirman en otra (409 `VERSION_DISTINTA`) ni
+     se trasladan solas. Se reevalúan en la versión vigente con una diferencia nueva ligada a la anterior.
+9. **Efectos del cierre.** Estimado, real y aceptado se guardan por separado.
+   - La aceptación cancela la reserva abierta de la línea con su acción registrada. Si aún queda necesidad (sustitución
+     parcial), la vuelve a reservar por la vía normal.
+   - No crea consumo, merma, movimientos ni cargos.
+   - La inspección del producto en Calidad no cambia.
+
+#### 11.12.3 Interpretaciones aplicadas (lectura más natural; no se volvió a preguntar)
+- La aceptación cierra todo el pendiente de la línea. La sustitución es la excepción: cierra solo la cantidad sustituida.
+- Las líneas atendidas por una unidad abierta quedan fuera, porque D7 no está aprobada. Las atribuciones de unidad abierta no
+  se evalúan como exceso.
+- Hay revisión obligatoria con consumo cero, sustitución, requisito técnico aplicable o artículo cuyo criterio de
+  reutilización indica que no puede medirse (`metodo_medicion = 'no_soportado'`).
+- La sustitución se registra después del consumo real del material utilizado. Ese consumo lleva su motivo de exceso.
+- (Sustituida en la fase 15.) El consumo que cubre lo aceptado no es consumo superior: es cobertura duplicada, con
+  constancia y visible (§11.13.1). Así se cumple la regla 8 sin rechazar consumo real.
+- Los requisitos técnicos viven en un ajuste de Calidad, no en la receta.
+- Una misma persona con los dos permisos puede pedir y revisar. Quedan registradas ambas acciones con su responsable.
+
+#### 11.12.4 Interfaz, reportes y avisos
+- **Inventarios → «Diferencias de consumo»** (pestaña nueva):
+  - lista por línea con filtros (por cerrar, en revisión, aceptadas, no confirmadas, cobertura duplicada, reevaluar, exceso,
+    fuera de D20 y todas; fase 15), búsqueda y CSV;
+  - detalle con estimado, real, aceptado, pendiente y exceso; aviso de custodia por resolver; requisitos, consumos y
+    registro;
+  - diálogo para aceptar: causa, motivo, sustitución y aviso de que irá a revisión;
+  - diálogo para revisar: resultado, motivo de devolución, requisitos y nota;
+  - reevaluación después de una corrección.
+- **Hoja de consumo:** muestra «estimado · real · por consumir» como referencia (y lo aceptado, si lo hay), sin precargar
+  la cantidad («Usar estimado»). El motivo es obligatorio cuando el consumo supera lo estimado; la constancia, cuando
+  cubre lo aceptado (fase 15).
+- **Material entregado:** al resolver como consumido, se elige el motivo cuando supera lo estimado; el servidor lo exige.
+- **Reportes:** bloque «Diferencias entre lo estimado y lo consumido», con las solicitudes por causa y estado y el consumo
+  superior por motivo.
+- **Configuración:**
+  - requisitos técnicos y catálogo de motivos;
+  - permisos «Aceptar diferencias de material» y «Revisión técnica de diferencias de material»;
+  - aviso «Diferencia de material por revisar», dirigido a quien revisa.
+- **Inteligencia → Salud del dato:** brecha «diferencias en revisión».
+- **Auditoría de consistencia:** comprobaciones `CONSUMO_SUPERIOR_SIN_MOTIVO`, `DIFERENCIA_EXCEDE_ESTIMADO` y
+  `DIFERENCIA_RESERVA_ABIERTA`. La bitácora incluye los dos comandos nuevos.
+
+- **Permisos de lectura en Configuración:**
+  - el ámbito `calidad.requisitos_tecnicos` se lee con `calidad.leer`, como los demás ámbitos de Calidad;
+  - el catálogo de motivos se lee con `produccion.leer`; la hoja de consumo recibe los motivos por `/inventario/catalogos`;
+  - quien acepta o revisa ve los requisitos aplicables en la lectura de la línea;
+  - la primera versión también los abría a `inventario.leer`. La regresión lo detectó: Finanzas veía la categoría
+    «Calidad y checklist» y el catálogo en Producción (`f3-visibilidad` y `configuracion-formularios`).
+
+#### 11.12.5 Semilla
+- **OT-0025:** menor consumo de porcelana opaca; el sobrante de 2 g vuelve al almacén y Coordinación acepta la diferencia.
+- **OT-0019:** consumo superior de 2 g de porcelana opaca, con el motivo «capa adicional».
+- **OT-0022:** el tornillo de pilar «no fue necesario»; el entregado vuelve a cuarentena y Calidad confirma la diferencia
+  (fase 16).
+- **OT-0016:** colorante «no fue necesario», en revisión técnica.
+
+#### 11.12.6 Defecto encontrado por la prueba de carrera con la corrección
+- **Síntoma:** si una corrección del trabajo llegaba mientras una aceptación o una revisión esperaba el bloqueo del trabajo,
+  la operación respondía 404 «trabajo inexistente», en lugar de detectar el cambio de versión.
+- **Causa:** el bloqueo leía el trabajo con un join a `work_versions` en la misma consulta. Al soltarse el bloqueo,
+  PostgreSQL (READ COMMITTED) revalida la fila nueva del trabajo (versión 2) contra la instantánea anterior de
+  `work_versions` (solo la versión 1); el join no encuentra pareja y la fila desaparece del resultado.
+- **Corrección:** primero se bloquea la fila del trabajo sola; después, en otra consulta, se lee su versión vigente. La
+  prueba, con el orden forzado, falla con el bloqueo anterior (`pruebas-intermedias/08`: 404 en lugar de 409) y pasa con el nuevo.
+- Los demás bloqueos del trabajo de Inventarios ya eran de la fila sola. Los bloqueos con join de otros módulos no se
+  tocaron: solo fallan si una operación concurrente cambia la columna del join, y no hay evidencia de que ocurra.
+
+#### 11.12.7 Prueba intermitente del mapa de calor: falla la prueba, no el producto
+- **Síntoma:** en la regresión de la fase 13, «G · Producción … inicio de semana» (`erp-bloques`) mostró «Lun» después de
+  cambiar el inicio de semana a domingo y recargar. Sola, pasaba.
+- **Causa comprobada:**
+  - `guardarConfiguracion` esperaba el aviso «Configuración guardada»;
+  - el aviso del guardado anterior de la misma prueba («Mostrar entregadas», segundos antes) seguía en pantalla;
+  - la espera se cumplía antes de que el guardado propio llegara al servidor, y la recarga leía la configuración anterior.
+- **Reproducción determinista** (`_analisis/verificacion-fase14-inventarios/mapa-calor/`): se retiene el guardado con un
+  bloqueo de su fila en `settings_current`.
+  - Con la espera anterior: termina en 39 ms sin que se haya guardado nada, y la recarga muestra «Lun».
+  - Con la espera corregida, que espera a que desaparezca la barra «Cambios sin guardar» (solo ocurre con la respuesta
+    del servidor): sigue esperando mientras el guardado está retenido, termina 290 ms después de liberarlo, y la recarga
+    muestra «Dom».
+- **Producto:** sin defecto. El guardado y la lectura del inicio de semana son correctos, y la barra de cambios sin guardar
+  solo desaparece cuando el servidor confirma.
+- **Corrección:** la espera de `erp-bloques` y la de los recorridos de Configuración que esperaban igual (`f1-admin-1`,
+  `f1-admin-2`, `f1-admin-3`, `f1-ambitos` en dos puntos y `f1-resumen`).
+
+#### 11.12.8 Verificación
+- **Instalación desde cero:** base nueva → migraciones 001–045 → todas las semillas → auditoría: «Inventarios
+  consistente», incluidas las tres comprobaciones nuevas de D20.
+- **API: 231/231.** La suite de D20 (`diferencias-consumo`, 12 pruebas) recorre los casos que pidió David:
+  - menor consumo con sobrante resuelto, consumo exacto y mayor consumo con motivo;
+  - consumo cero en sus causas;
+  - sustitución total y parcial;
+  - autoaceptación con permiso y rechazo sin él;
+  - revisión técnica obligatoria;
+  - reintentos y concurrencia con el consumo y con la corrección, en cada orden de llegada;
+  - coherencia de reservas, custodia, existencias y costos.
+  La primera corrida con D20 dio 215/219. Fallaron la lista de comandos de la bitácora, dos pruebas que consumían por
+  encima de lo estimado sin motivo y la semilla (el tornillo de OT-0022 volvía al almacén principal y liberaba
+  existencia). Se corrigieron las cuatro.
+- **La prueba de carrera con la corrección falla con el bloqueo anterior:** responde 404 en lugar de 409 (§11.12.6).
+- **Navegador:** custodia 1, material 4, compras 1, finanzas 9, bloques 11, núcleo 13, cierre 10, bloque A 3, consultas 1
+  y diferencias 1 (nueva); Configuración 18 recorridos; Inteligencia 24 pasos; barrido de 6 perfiles sin errores.
+  - La primera regresión completa detectó los permisos de lectura de Configuración (§11.12.4): fallaron `f3-visibilidad`
+    y `configuracion-formularios`. Tras corregirlos, la regresión final pasó entera.
+  - Bloques pasó 11/11 en las dos regresiones. La causa de la intermitencia se demostró con la reproducción determinista
+    (§11.12.7), no con repeticiones.
+  - Después de la regresión final, las capturas de la base de trabajo mostraron un defecto de diseño de esta fase. La hoja
+    de consumo se ensanchaba más que la pantalla con etiquetas largas (lote y almacén), y el aviso de exceso quedaba
+    cortado. Se corrigió en la hoja de consumo, `PosicionSelect` y `CampoSelect`: las columnas se encogen y los
+    selectores recortan su texto. Se repitieron las suites de navegador que usan esos componentes (custodia, material,
+    compras, núcleo, cierre, bloque A, consultas y diferencias: todas pasan) más lint y build.
+- **Otros:** h021 aislada 261/259/0/2; `npm test` 73/48/0/25; lint y build.
+- **Base de trabajo:**
+  - recreada desde cero; respaldo previo `_respaldos/innovatech_erp_local-20261005-002654.dump` (hora UTC);
+  - 45 migraciones; auditoría consistente;
+  - API de trabajo reiniciada por PID, 71108 → 39167 → 42284 (la segunda vez para escribir su registro fuera del área
+    temporal de la sesión);
+  - capturas de solo lectura de las vistas de D20, y barrido de 6 perfiles sin errores de página, de consola ni de la API (con el diseño corregido);
+  - hay que volver a iniciar sesión.
+- **Evidencia:** `_analisis/verificacion-fase14-inventarios/` (ver su LEEME).
+
+#### 11.12.9 Pendientes concretos
+- **Decisiones abiertas sin cambio:** D1–D19 y D21–D23. D7 sigue sin aprobar: las líneas atendidas por una unidad
+  abierta quedan fuera de D20.
+- **Datos operativos del laboratorio:**
+  - requisitos técnicos reales: hoy no hay ninguno, así que ninguna línea exige un mínimo;
+  - motivos reales de consumo superior: los de la semilla son ejemplos;
+  - quién es el responsable técnico autorizado, si no es Calidad: se asigna `calidad.revisar_diferencias` por roles;
+  - métodos de medición reales: hoy deciden qué material «no puede medirse».
+- **Observación fuera de D20, sin verificar:** el mismo patrón de bloqueo con join existe en
+  `dominio/flujo.js` (`unidadParaActualizar`: la UP con su estación, y la estación cambia al avanzar). Dos avances
+  simultáneos de la misma UP podrían responder 404 al segundo en lugar de un conflicto de revisión. No se cambió porque
+  está fuera de este encargo; la corrección sería la misma que en §11.12.6.
+- El módulo de Inventarios no se declara cerrado: siguen las decisiones y los datos anteriores.
+
+#### 11.12.10 Archivos
+- **Base de datos:**
+  - `migrations/045_diferencias_consumo.sql` (nueva);
+  - `src/privilegios/045_diferencias_consumo.js` (nuevo).
+- **API:**
+  - nuevos: `src/dominio/diferencias.js` y `src/modulos/inventarios/diferencias.js`;
+  - `dominio/inventarios.js`: demanda satisfecha con pendiente 0;
+  - `dominio/custodia.js`: exceso y motivo en el consumo desde la custodia; necesidad con la línea;
+  - `modulos/inventarios/operaciones.js`: exceso y motivo en el consumo; estimado, real y aceptado por UP;
+  - `modulos/inventarios/custodia.js`: motivo al resolver material entregado;
+  - `modulos/inventarios/lecturas.js`: catálogos y Reportes (diferencias);
+  - `modulos/inventarios.js` y `modulos/configuracion.js`: registro y catálogo;
+  - `ajustes/base.js`: requisitos técnicos;
+  - `dominio/consistencia-inventario.js` y `dominio/inteligencia.js`;
+  - semillas `010_base_erp.js` (permisos, catálogo y ajuste) y `055_inventarios.js` (escenarios D20).
+- **Interfaz:**
+  - `inventarios/DiferenciasConsumo.jsx` (nuevo);
+  - `ConsumoSheet.jsx`, `MaterialEntregado.jsx`, `InventariosPage.jsx` y `Reportes.jsx`;
+  - `PosicionSelect.jsx` y `ui.jsx` (`CampoSelect`): ajuste de ancho con etiquetas largas;
+  - `configuracion/estructura.js` y `configuracion/Ambitos.jsx`.
+- **Pruebas:**
+  - nuevas: `test-erp/diferencias-consumo.test.js` (12) y `tests/erp-diferencias.e2e.mjs`;
+  - ajustadas: `inventarios.test.js` (motivo del exceso), `consistencia-inventario.test.js` (comandos y semilla D20) y
+    `tests/configuracion-formularios.test.mjs` (ejemplo del ámbito nuevo);
+  - espera de guardado en `tests/erp-bloques.e2e.mjs` y en cinco recorridos de `tests/configuracion-browser/`.
+
+### 11.13 Fase 15 · D20 completada en siete puntos y concurrencia en Producción (2026-10-04)
+
+Instrucción de David del 2026-10-04, con alcance delimitado:
+- consumo posterior a una aceptación;
+- custodia por línea;
+- límites de D20;
+- corrección posterior a una aceptación;
+- terminología de la revisión;
+- propuesta de D24 (cerrada en la fase 16 por decisión de David; §11.14);
+- concurrencia de avances en Producción.
+
+Se mantiene la instalación desde cero con datos descartables (la 045 cambió y la base se reinstala), sin compatibilidad con
+modelos anteriores. No se aprueba ninguna decisión: las recomendaciones van rotuladas.
+
+#### 11.13.1 Consumo posterior a una aceptación: aceptado vigente y cobertura duplicada
+- **Lo que había (fase 14):** el consumo posterior se trataba como «consumo superior a lo previsto» con un motivo del
+  catálogo. El motivo ocultaba la cobertura duplicada: en Reportes aparecía como consumo superior aunque el real no
+  superara el estimado.
+- **Modelo actual (045, `inventory_material_line`):**
+  - exceso = máx(0, real − estimado), solo lo que supera el estimado (E5-2);
+  - aceptado vigente = mín(aceptado, máx(0, estimado − real));
+  - cobertura duplicada = aceptado − aceptado vigente;
+  - pendiente = máx(0, estimado − real − aceptado).
+  - Cada consumo guarda, sin solaparse, su exceso (con motivo) y su cobertura de lo aceptado (`covered_accepted_quantity`).
+- **Constancia (regla 8):** un consumo que cubre lo aceptado se rechaza (409 `CUBRE_DIFERENCIA_ACEPTADA`) hasta que quien
+  consume lo confirma (`acknowledge_accepted_difference`; casilla en la hoja de consumo). Un motivo de exceso no la
+  sustituye. Si el consumo también supera el estimado, exige las dos cosas.
+- **El caso pedido:** estimado 10, consumido 8, aceptado 2 y después 1 (prueba 13 de `diferencias-consumo`).
+
+  | Momento | Estimado | Real | Aceptado | Vigente | Cobertura duplicada | Pendiente | Exceso |
+  |---|---|---|---|---|---|---|---|
+  | Tras aceptar | 10 | 8 | 2 | 2 | 0 | 0 | 0 |
+  | Tras consumir 1 más (con constancia) | 10 | 9 | 2 | 1 | 1 | 0 | 0 |
+  | Tras consumir 2 más (motivo y constancia) | 10 | 11 | 2 | 0 | 2 | 0 | 1 |
+
+  - **Reservas:** ninguna se reabre ni se crea. El consumo sale de existencia libre y respeta las reservas de otros
+    trabajos.
+  - **Costos:** se carga lo real (9 g; luego 11 g); la aceptación no carga nada.
+  - **Reportes:** «Cobertura duplicada vigente», con aceptado, vigente y duplicada. El consumo no aparece como superior
+    salvo su parte sobre el estimado.
+  - **Auditoría:** aviso `COBERTURA_DUPLICADA`; error `COBERTURA_DUPLICADA_SIN_CONSTANCIA` si faltara la constancia.
+  - **Salud del dato:** brecha «cobertura duplicada».
+- **La diferencia no cambia ni se borra.** Qué hacer con una aceptación contradicha (ajustarla, revocarla o revisarla) es
+  la decisión **D25**, sin aprobar. Mientras tanto rige la parte vigente para planificar.
+- **Semilla:** OT-0032 deja el caso sembrado (porcelana: 12 estimados, 10 consumidos, 2 aceptados y 1 posterior con
+  constancia).
+
+#### 11.13.2 Custodia por línea
+- **Regla:** impide aceptar (y confirmar) la custodia asignada o por resolver del artículo de la línea en ese trabajo y, en
+  una sustitución, también la del material utilizado. Puede ser consumo aún no registrado de esos materiales.
+- **Lo que no bloquea:**
+  - la custodia de otras líneas del trabajo;
+  - lo que está en devolución o como no apto, que sigue sus propios flujos.
+- **Control global intacto:** el estado de materiales del trabajo (compuerta de Calidad) y el aviso de sobrante de trabajos
+  entregados no cambian por aceptar una diferencia.
+- **Cambio de esta fase:** se agregó la custodia del material sustituto, que antes no se revisaba. No había bloqueos
+  injustificados: la regla ya era por trabajo y artículo.
+- **Evidencia:** prueba 14. Con el CoCr de la misma corona entregado sin consumir, la porcelana se acepta y la compuerta
+  sigue incompleta. Con CoCr sustituto aún asignado, la sustitución recibe 409 hasta resolverlo.
+
+#### 11.13.3 Límites de D20
+- **Documentados:**
+  - la aceptación ordinaria cierra todo el pendiente de la línea, sin cantidad parcial (con un pendiente esperado distinto
+    responde 409 `PENDIENTE_CAMBIO`);
+  - solo la sustitución cierra una parte;
+  - las líneas atendidas por una unidad abierta quedan fuera de D20 mientras D7 siga sin decidir (409
+    `LINEA_UNIDAD_ABIERTA`).
+- **Interfaz:**
+  - el diálogo de aceptar muestra esos límites antes de confirmar;
+  - una línea de unidad abierta aparece como «Fuera de D20 · unidad abierta (D7)», con pendiente «no aplica», sin aceptado
+    ni botón de aceptar y con el aviso en su detalle;
+  - hay un filtro «Fuera de D20». Nunca figura como completa ni aceptada.
+- **Evidencia:** prueba 15 y pasos 3 y 7 del recorrido de navegador.
+
+#### 11.13.4 Corrección posterior a una aceptación confirmada
+- **Hecho de partida:** solo se corrigen trabajos no incorporados a producción, así que antes de una corrección no hay
+  consumo. Las aceptaciones posibles son de consumo cero, confirmadas por la revisión técnica.
+- **Administrativa** (cabecera, fechas con `registrarCambioCabecera`, prioridad, sede o fecha compromiso): no crea versión
+  del trabajo y lo aceptado conserva su aplicabilidad.
+- **Técnica o de cantidad** (variante, cantidad, descripción, instrucciones o datos dentales): versión nueva.
+  - La diferencia queda como historia de su versión: no se traslada ni se borra.
+  - La línea pasa a «por reevaluar» y la reevaluación es una diferencia nueva ligada a la anterior.
+- **Defecto hallado y corregido:** una corrección técnica sin demanda nueva dejaba el pendiente reabierto sin reserva,
+  porque la aceptación la había liberado.
+  - Ahora lo que falta se reserva como material adicional; con demanda nueva lo reserva su evento.
+  - La corrección registra en su evento y en la bitácora qué diferencias quedan por reevaluar y qué se reservó
+    (`differences_to_reevaluate`).
+  - Sin la corrección, la prueba falla: queda sin reserva (`pruebas-intermedias/04`).
+- **Concurrencia:** confirmación técnica frente a corrección, en cada orden de llegada. Si la confirmación llega primero,
+  la corrección la deja como historia y reserva otra vez; si llega después, recibe 409 `VERSION_DISTINTA`. La carrera de
+  la aceptación frente a la corrección ya estaba probada (prueba 10).
+- **Evidencia:** prueba 16.
+- **Criterio que falta:** si un cambio solo de la descripción libre puede tratarse como administrativo. Es **D26**; hoy se
+  trata como técnico, la opción conservadora.
+
+#### 11.13.5 Terminología: no confirmar una diferencia frente a devolver material
+- «Consumo pendiente de registrar» era un motivo para **no confirmar** la diferencia en la revisión técnica: la solicitud
+  regresa a quien la registró y la línea sigue pendiente. No es una devolución física de material.
+- **Nombres:**
+  - en interfaz, API y documentos: «no confirmar», «no confirmada» y «motivo de no confirmación» (estado y resultado
+    `no_confirmada`, bitácora `diferencia_no_confirmada`, lectura `no_confirmation_reasons`);
+  - «devolución» queda solo para el material físico.
+- **Verificado:** no confirmar no crea movimientos, ni cambia custodia, reservas ni cargos, y no cierra la línea (prueba 4 y
+  paso 5 del recorrido de navegador).
+
+#### 11.13.6 D24
+- Se preparó la propuesta pedida. En la fase 16 David decidió que el laboratorio nunca custodia material de clientes: la
+  propuesta se retiró y D24 quedó cerrada (§11.14).
+
+#### 11.13.7 Concurrencia de avances en Producción
+- **Reproducción:** dos avances de la misma UP desde dos sesiones distintas con la misma revisión esperada. El segundo
+  respondía 404 «NO_ENCONTRADO» en lugar del conflicto de revisión (`pruebas-intermedias/01b`).
+- **Causa:** `unidadParaActualizar` bloqueaba la UP con un join a la estación, que cambia al avanzar. PostgreSQL revalidaba
+  la fila nueva contra la estación anterior.
+- **Corrección:** primero se bloquea la fila sola; luego se leen sus datos. La misma función la usan los comandos de
+  Calidad sobre la UP.
+- **Verificado:**
+  - una operación avanza y la otra recibe 409 `REVISION_CAMBIO`, queda registrada como rechazada y no escribe nada;
+  - un solo avance, una participación de destajo, un evento de la orden y ningún consumo;
+  - el reintento de la misma operación (misma clave) mientras la primera espera devuelve el mismo acuse con un solo
+    efecto, también un tercer envío ya terminado.
+- **Observación:** dos peticiones de una misma sesión ya se ordenan antes de llegar a la UP, porque cada petición
+  actualiza `last_seen_at` de su sesión. Por eso la reproducción usa dos sesiones (dos personas).
+
+#### 11.13.8 Verificación
+- **Instalación desde cero:** base nueva → migraciones 001–045 → todas las semillas → auditoría «Inventarios consistente»,
+  con el aviso `COBERTURA_DUPLICADA` del caso sembrado (OT-0032).
+- **API: 237/237.**
+  - D20, 16 pruebas: las 13 a 16 son nuevas, y la 4 y la 9 se actualizaron.
+  - Producción, 2 pruebas nuevas: avances simultáneos con dos sesiones y reintento con la misma clave.
+- **Las pruebas fallan con el comportamiento anterior:**
+  - avances con el bloqueo con join: 404 en lugar de 409 (`pruebas-intermedias/01b`). Con una sola sesión la carrera no
+    se ejerce (`01a`);
+  - corrección técnica sin la reserva nueva: el pendiente reabierto queda sin reserva (`04`).
+- **Navegador:** custodia 1, material 4, finanzas 9, bloques 11, núcleo 13, cierre 10, bloque A 3, consultas 1 y
+  diferencias 1 (recorrido ampliado); Inteligencia 24 pasos; barrido de 6 perfiles en una base de prueba.
+- **Otros:** h021 aislada 261/259/0/2; `npm test` 73/48/0/25; lint y build.
+- **Después de la regresión:** se ajustó el texto del aviso de custodia en las líneas fuera de D20. Se repitieron lint,
+  build y el recorrido de D20: pasan.
+- **Base de trabajo:**
+  - reinstalada desde cero; respaldo previo `_respaldos/innovatech_erp_local-20261005-013843.dump` (hora UTC);
+  - 45 migraciones; auditoría consistente;
+  - API de trabajo en el PID 14670, con su registro en la evidencia;
+  - capturas de solo lectura de las vistas nuevas, más dos tomadas en una base de prueba porque necesitaban preparar un
+    estado;
+  - barrido de 6 perfiles sin errores;
+  - hay que volver a iniciar sesión.
+- **Limitaciones:**
+  - Compras y Configuración no se repitieron: no cambiaron en esta fase y conservan la evidencia de la fase 14;
+  - la constancia en el consumo desde la custodia usa la misma regla que el consumo directo, pero no tiene un caso propio:
+    tras aceptar no queda custodia de esa línea, porque la aceptación lo exige;
+  - la custodia del sustituto se probó al aceptar; al confirmar se revisa con el mismo código, sin caso propio;
+  - la concurrencia de avances se probó por API, no en el navegador.
+- **Evidencia:** `_analisis/verificacion-fase15-inventarios/` (ver su LEEME).
+
+#### 11.13.9 Decisiones
+- **Nuevas:** D25 (aceptación contradicha por un consumo posterior) y D26 (correcciones del trabajo que no afectan el
+  material). Abiertas al cerrar la fase: D1–D19 y D21–D26 (D24 se cerró en la fase 16); D20 sigue decidida y construida.
+- **Siguiente bloque recomendado, por dependencia:**
+  1. **Datos para operar en real:** carga inicial (D17), artículos sin caducidad (D18) y recetas reales (D9), junto con los
+     datos que D20 espera (requisitos técnicos, motivos de consumo superior y responsable técnico). Bloquean operar con
+     datos reales.
+  2. **Discos:** D7 (demanda en fracción) y luego D8 (remanente). D7 también decide si las líneas de unidad abierta entran
+     a D20.
+  3. **Cierre de D20:** D25 y D26 (D24 se cerró en la fase 16). Son independientes de lo anterior y no bloquean.
+  4. **Costos:** D11 (método de costeo) y D12 (cierre de periodos), luego D10, D13 y D14, y el valor a una fecha.
+  5. **Reservas y control interno:** D1–D6, D15, D16, D19, D21–D23.
+
+#### 11.13.10 Archivos
+- **Base de datos:** `migrations/045_diferencias_consumo.sql`:
+  - estado y resultado `no_confirmada`;
+  - aceptado vigente y cobertura duplicada en `inventory_material_line`;
+  - exceso sobre el estimado;
+  - `covered_accepted_quantity` con su restricción.
+- **API:**
+  - `dominio/diferencias.js` (exceso y cobertura, `constanciaDeCobertura`, motivos de no confirmación);
+  - `dominio/custodia.js` y `modulos/inventarios/operaciones.js` (constancia en las dos vías de consumo);
+  - `modulos/inventarios/diferencias.js` (custodia del sustituto, estados y filtros, lecturas y CSV);
+  - `modulos/correccion-ordenes.js` (reserva y trazabilidad al corregir);
+  - `modulos/inventarios/lecturas.js` (Reportes) y `dominio/rentabilidad.js`;
+  - `dominio/consistencia-inventario.js` y `dominio/inteligencia.js`;
+  - `dominio/flujo.js` (bloqueo de la UP);
+  - semilla `055_inventarios.js` (OT-0032).
+- **Interfaz:**
+  - `DiferenciasConsumo.jsx` (estados, filtros, vigente y duplicada, fuera de D20, límites, no confirmar);
+  - `ConsumoSheet.jsx` (exceso y cobertura por separado, constancia);
+  - `Reportes.jsx` y `MaterialEntregado.jsx`.
+- **Pruebas:**
+  - `test-erp/diferencias-consumo.test.js` (16; las 13 a 16 nuevas, y la 4 y la 9 actualizadas);
+  - nueva: `test-erp/produccion-concurrencia.test.js` (2);
+  - `consistencia-inventario.test.js` (caso sembrado);
+  - `tests/erp-diferencias.e2e.mjs` (recorrido ampliado).
+
+### 11.14 Fase 16 · El laboratorio nunca custodia material de clientes (2026-10-04)
+
+Decisión de David del 2026-10-04: «El laboratorio nunca va a custodiar material de clientes». Pide eliminarlo del código,
+las pruebas y la documentación. Es una decisión, no una recomendación: cierra D24 y la parte de clínicas de DEC-INV-10.
+
+**Lectura aplicada** (la más natural; no se volvió a preguntar):
+- todo material que consume un trabajo es del laboratorio;
+- el ERP no registra material de clientes en ninguna forma: ni causa de diferencia, ni recepción, custodia, valor o
+  devolución;
+- la decisión rige el material de inventario. Lo que el dentista manda con el caso (impresiones, modelos, registros) no es
+  material de inventario. La SPEC de Captura de orden, de otra sesión, propone registrar «lo que envía el dentista» e
+  incluye aditamentos; ese es el punto que esa sesión debe alinear con esta decisión. Sus archivos no se tocaron.
+
+Se mantiene la instalación desde cero con datos descartables: la 045 cambió y las bases se reinstalan.
+
+#### 11.14.1 Lo que se retiró
+- **Base de datos (045):**
+  - la causa `aportado_cliente`: quedan menor consumo, no fue necesario y sustitución;
+  - las tres columnas de identificación del material (descripción, procedencia e identificador) y su restricción;
+  - su lugar en la defensa que impide editar una diferencia fuera de su revisión.
+- **API:**
+  - la causa en el catálogo `CAUSAS`;
+  - el campo `client_material` del comando de aceptar y de la lectura;
+  - cuatro columnas del CSV de diferencias;
+  - en Reportes, el «costo incompleto» de la orden por esa causa;
+  - en Rentabilidad, el conteo `material_cliente` y su motivo. El costo de material queda incompleto solo por consumos sin
+    costo o por material en custodia.
+- **Interfaz:**
+  - la causa y sus tres campos en el diálogo de aceptar;
+  - su línea en el detalle y en la revisión;
+  - la etiqueta en Reportes.
+- **Semilla:** OT-0022 es ahora un consumo cero «no fue necesario» del tornillo de pilar. El tornillo entregado vuelve a
+  cuarentena y Calidad confirma la diferencia. El recorrido de la semilla depende de ese regreso a cuarentena y no cambió.
+- **Pruebas:**
+  - se eliminó la prueba de costos del material del cliente (la 5 de la suite de diferencias);
+  - la 4 comprueba que las causas son exactamente tres y que el CSV tiene sus columnas exactas;
+  - la de corrección (ahora la 10) usa «no fue necesario»;
+  - consistencia: el caso sembrado que confirma la revisión técnica es un «no fue necesario»;
+  - la prueba eliminada era la única de API sobre el bloque de diferencias de Reportes. Se repuso esa cobertura: la 3
+    comprueba el consumo superior por motivo y artículo, y la 4 las solicitudes por causa y estado. Ambas comparan el
+    reporte antes y después, así que no dependen de otros datos del periodo.
+  - Numeración: la suite tiene 15 pruebas; las 6 a 16 pasaron a ser 5 a 15. §11.12 y §11.13 conservan la numeración de su
+    fase, que es la de su evidencia. La matriz y el seguimiento usan la vigente.
+- **Documentos:**
+  - D24 cerrada por la decisión; DEC-INV-10 conserva solo consignación y fresado externo;
+  - seguimiento: C6.02 y C14.09 en «No aplica», el estado que la auditoría prevé para lo condicional que no existe;
+    C14.09 vuelve a ser una fila. C2.09 sigue pendiente solo por la consignación;
+  - matriz: salen la fila verificada de material del cliente y la pendiente de D24. Se corrigió además una frase que la
+    fase 15 había dejado desactualizada: el consumo que contradice una aceptación exige la constancia de quien consume, no
+    un motivo;
+  - §11.12, que hace de especificación de D20, ya no describe la regla 3: conserva su número como «retirada».
+- **No se tocó:**
+  - `ERP-AUDITORIA-INVENTARIOS.md`, que es de otra sesión;
+  - la evidencia de las fases 14 y 15: es historia y conserva lo que entonces se probó.
+
+#### 11.14.2 Lo que no cambia
+- Las demás reglas de D20, sus estados y la revisión técnica.
+- Un consumo cero se cierra como «no fue necesario», con revisión técnica, o con una sustitución autorizada.
+
+#### 11.14.3 Verificación
+- **Instalación desde cero:** base nueva → migraciones 001–045 → todas las semillas → auditoría «Inventarios consistente».
+- **API: 236/236.** Eran 237: se retiró una prueba. La suite de diferencias pasa 15/15.
+- **Navegador:**
+  - diferencias 1: pasa por los diálogos de aceptar y revisar y por Reportes;
+  - finanzas 9: Rentabilidad;
+  - custodia 1;
+  - Inteligencia 24 pasos;
+  - Logística: es el único recorrido que usa OT-0022;
+  - barrido de 6 perfiles sin errores de página, de consola ni de la API.
+- **Otros:** h021 aislada 261/259/0/2; `npm test` 73/48/0/25; lint y build.
+- **No se repitieron** material, bloques, núcleo, cierre, bloque A, consultas, Compras ni Configuración: no tocan lo
+  cambiado. Conservan la evidencia de la fase 15; Compras y Configuración, la de la 14.
+- **Sin capturas nuevas:** solo se quitaron elementos de pantalla, y el recorrido de diferencias pasa por los dos diálogos
+  afectados.
+- **Base de trabajo:**
+  - reinstalada desde cero; respaldo previo `_respaldos/innovatech_erp_local-20261005-022712.dump` (hora UTC);
+  - 45 migraciones; las columnas de material del cliente pasan de 3 a 0;
+  - auditoría consistente, con los mismos dos avisos que en la fase 15: la cobertura duplicada sembrada (OT-0032) y un
+    sobrante entregado;
+  - diferencias sembradas:
+    - menor consumo aceptado, 2;
+    - «no fue necesario» aceptado, 1 (OT-0022);
+    - «no fue necesario» en revisión, 1 (OT-0016);
+  - API de trabajo reiniciada por PID, 14670 → 75124, con su registro en la evidencia. El guion detiene solo el proceso que
+    escucha en 3120. Antes podía alcanzar también a un cliente del puerto, como el proxy de Vite; no llegó a ocurrir;
+  - barrido de 6 perfiles sin errores;
+  - hay que volver a iniciar sesión.
+- **Evidencia:** `_analisis/verificacion-fase16-inventarios/` (ver su LEEME).
+
+#### 11.14.4 Decisiones
+- **Decidida:** material de clientes; no aplica y D24 queda cerrada.
+- **Abiertas al cerrar la fase:** D1–D19, D21–D23, D25 y D26. De DEC-INV-10 quedaban abiertas la consignación y el
+  fresado externo. El mismo día David decidió el bloque siguiente (§11.15).
+- **Siguiente bloque recomendado, por dependencia** (recomendación, no aprobada). La explicación desde los principios se
+  entregó a David en la conversación.
+  1. **Operar con datos reales:**
+     - decisiones: carga inicial (D17), artículos sin caducidad (D18), recetas reales (D9), método de costeo (D11) y
+       reversión controlada (D15);
+     - datos del laboratorio: requisitos técnicos, motivos de consumo superior, responsable técnico, criterios de
+       reutilización y métodos de medición, y responsables y área de cuarentena.
+     - Respecto de la fase 15, D11 y D15 suben a este bloque: fijan reglas que, cambiadas después, alterarían cifras ya
+       registradas.
+  2. **Exactitud del disponible:** D7, que necesita el rendimiento real por disco y producto, y luego D8; además D1, D2 y
+     D3.
+  3. **Cierre de D20:** D25 y D26.
+  4. **Lo demás puede esperar a tener operación real:** D4–D6, D10, D12–D14, D16, D19, D21–D23, el resto de DEC-INV-10 y
+     DEC-INV-11.
+
+#### 11.14.5 Archivos
+- **Base de datos:** `migrations/045_diferencias_consumo.sql`.
+- **API:**
+  - `dominio/diferencias.js`;
+  - `modulos/inventarios/diferencias.js`;
+  - `modulos/inventarios/lecturas.js` (Reportes);
+  - `dominio/rentabilidad.js`;
+  - semilla `055_inventarios.js` (OT-0022).
+- **Interfaz:** `inventarios/DiferenciasConsumo.jsx` y `inventarios/Reportes.jsx`.
+- **Pruebas:** `test-erp/diferencias-consumo.test.js` (15) y `test-erp/consistencia-inventario.test.js`.
+- **Documentos:**
+  - `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`;
+  - `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`;
+  - `ERP-MATRIZ-COBERTURA.md`;
+  - `ERP-DECISIONES-PENDIENTES.md`, con un reemplazo puntual;
+  - este documento.
+
+### 11.15 Decisiones de David sobre el bloque siguiente (2026-10-04) · registro, sin construcción
+
+David respondió el 2026-10-04 a la explicación de §11.14.4. Sus respuestas se registran como decisiones aprobadas y sus
+instrucciones como requisitos. No se tocó código: construir es el paso siguiente y espera su indicación.
+
+#### 11.15.1 Decisiones aprobadas
+- **D17 · Carga inicial:** importación CSV validada, con el costo explícito o «desconocido» (nunca cero), ligada a su
+  documento de origen cuando exista.
+- **D18 · Artículos sin caducidad:** «no caduca» explícito por categoría configurada, distinto de «sin dato». Los números
+  de serie (INV-02) no se decidieron.
+- **D9 · Recetas:** editables y versionadas por Producción; Almacén las consulta; cada orden conserva la receta con la que
+  se envió. El identificador por disco solo hace falta si se rastrea pieza por pieza (dato del laboratorio).
+- **D11 · Método de costeo:** promedio ponderado.
+  - Requisito de David: antes de que empiecen a capturar, una nota que explique cómo va a funcionar. Así, si el
+    laboratorio lo pide, se cambia por otra metodología en el código antes de la primera captura.
+  - El texto de la nota está en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (D11) y describe el cálculo vigente.
+  - Lectura aplicada: el método deja de ser una elección del laboratorio en Configuración. Queda fijo, y Configuración lo
+    muestra en solo lectura con la nota. **Sustituida el mismo día:** David decidió que el laboratorio sí elige el método en
+    Configuración, con la nota y promedio ponderado como valor inicial (§11.16).
+- **D15 · Corrección de capturas:** los errores de captura se pueden corregir después de capturados, por alguien con
+  privilegios.
+  - Lectura aplicada: se corrige desde el registro original con un contramovimiento ligado y la captura corregida, con
+    motivo y responsable; nada se borra.
+  - Solo se corrige lo que queda, con el permiso de ajuste (`inventario.ajustar`).
+  - Aplica a recepciones, mermas, traspasos y consumos.
+- **DEC-INV-10:** no aplica. No hay consignación ni fresado externo, y el material de clientes ya estaba excluido (§11.14).
+- **D7 · Discos:** demanda en fracción (1 ÷ rendimiento por pieza). El rendimiento lo da el laboratorio y se captura en la
+  receta (D9).
+- **D8 · Remanente:** «remanente reutilizable» estimado en la unidad abierta; al cerrar, solo lo que no se reutiliza pasa
+  a merma.
+- **D1 · Reserva:** nace al aprobar la orden.
+- **D2 (a) · Cancelación:** a cargo de Coordinación, con aviso inmediato y sin liberación automática. Lectura aplicada: el
+  aviso sale al cancelar y va a Almacén, con las reservas liberadas y el material entregado por resolver.
+- **D3 · Faltantes:** las reservas con la fecha compromiso más lejana pasan solas a «faltante», con aviso a Almacén.
+- **D26 · Corrección de solo la descripción:** opción 1. Todo cambio de contenido reevalúa lo aceptado, que es el
+  comportamiento actual (`modulos/correccion-ordenes.js`). Falta una prueba de ese caso con una diferencia aceptada.
+
+#### 11.15.2 Requisito transversal: datos que solo da el laboratorio
+David: «en la pantalla que se requieran datos que solo puede dar el laboratorio, debe existir un rectángulo notificando
+justamente eso … para que el cliente no se saque de onda porque no hay nada allí precargado».
+- Lectura aplicada: el recuadro aparece siempre en esas pantallas y dice qué dato falta y quién lo aporta. Mientras la
+  pantalla esté vacía, dice también qué pasa en el sistema; por ejemplo, sin requisitos técnicos ninguna línea exige un
+  mínimo.
+- Pantallas (lista inicial; se completa al construir):
+  - Configuración: «Requisitos técnicos de material», «Motivos de consumo superior a lo estimado», «Reutilización de
+    material entregado o devuelto» (criterios y métodos de medición) y «Motivos de merma»;
+  - roles y permisos: quién revisa las diferencias y quién libera material;
+  - el almacén de cuarentena;
+  - las pantallas nuevas: recetas y rendimientos (D9, D7), carga inicial (D17) y categorías que no caducan (D18).
+
+#### 11.15.3 Preguntas de David
+- **D2: «no entiendo por qué N días».** El plazo no era para la cancelación: era para detectar órdenes que nadie cancela.
+  Abandonar una orden no es un evento que se pueda avisar en el momento; solo el tiempo sin avance lo revela.
+  - El aviso de la cancelación queda inmediato.
+  - **D2 (b)** quedó decidida el mismo día: «de acuerdo en que se manejen días para detectar órdenes que nadie cancela»
+    (§11.16).
+- **D25: «¿por qué en un registro nuevo y no en ese mismo?».**
+  - La aceptación ya se usó: cerró la línea y liberó reservas, y Reportes y costos la tomaron como era.
+  - La contradicción puede repetirse, y un registro solo guarda una revisión: la segunda borraría la primera.
+  - Lo que ocurre una sola vez sí va en el mismo registro, como la revisión técnica de D20.
+  - En pantalla se vería una sola diferencia con su historial.
+  - D25 sigue abierta.
+
+#### 11.15.4 Construcción propuesta, por dependencia (no iniciada)
+1. **Arranque con datos reales:**
+   - D11: método fijo y nota;
+   - D18 y luego D17: la importación usa «no caduca» y los costos de la carga alimentan el promedio;
+   - D15: corrección de capturas;
+   - los recuadros de datos del laboratorio.
+2. **Recetas y discos:** D9 (editor de recetas versionado), luego D7 (la fracción usa el rendimiento de la receta) y
+   luego D8.
+3. **Reservas:** D1, luego D2 (a) y D3, que actúan sobre las reservas nacidas al aprobar.
+4. **D26:** la prueba del caso de solo descripción.
+
+Cada bloque lleva sus pruebas de API y de navegador, reinstalación desde cero con datos descartables y la regresión de lo
+que toque.
+
+#### 11.15.5 Lo que sigue abierto
+- **Decisiones:** D2 (b), D4–D6, D10, D12–D14, D16, D19, D21–D23 y D25; DEC-INV-11; números de serie (INV-02).
+- **Datos del laboratorio:** los de §11.10.
+
+#### 11.15.6 Archivos (solo documentos)
+- `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`: estados, nota de D11 y preguntas de D2 y D25.
+- `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`: 184 filas (46 corregidas, 23 pendientes técnicas, 41 pendientes de
+  decisión, 3 de datos, 6 descartadas, 5 que no aplican y 60 sin hallazgo).
+- `ERP-MATRIZ-COBERTURA.md`: 263 filas, 219 verificadas, 14 pendientes de decisión.
+- `ERP-DECISIONES-PENDIENTES.md`, con reemplazos puntuales, y este documento.
+
+### 11.16 Fase 17 · Construcción de los bloques 1, 2 y 3, prueba de D26 y recetas investigadas (2026-10-04)
+
+Instrucción de David del 2026-10-04:
+- construir el arranque con datos reales, las recetas y discos y las reservas;
+- crear la prueba de D26;
+- detectar por días las órdenes que nadie cancela;
+- investigar recetas reales de fija, removible e implante y trabajar con ellas, porque no hay contacto con el laboratorio.
+
+En el mismo mensaje corrigió D11: «nunca me dijiste que podía escoger el método en configuración; ahora que lo sé, decido que
+sí pueda escoger su método».
+
+Se mantiene la instalación desde cero con datos descartables. Hay tres migraciones nuevas, 046, 047 y 048, y la base de trabajo
+se reinstala.
+
+#### 11.16.1 Bloque 1 · arranque con datos reales (046)
+- **D11, método de costeo:** el laboratorio lo elige en Configuración. La sección muestra, antes de capturar, una nota que
+  explica los tres métodos con un ejemplo. Advierte que cambiarlo después de capturar cambia las cifras ya informadas. Sin
+  configuración, el formulario propone promedio ponderado, y la semilla lo deja con el motivo «D11».
+- **D18, «no caduca»:** el ámbito `inventario.caducidad` tiene `categorias_sin_caducidad`.
+  - Un lote de esas categorías puede entrar sin fecha y queda «no caduca»: `expires_at='infinity'`, distinto de NULL («sin
+    dato»).
+  - Aplica en la recepción general, la recepción contra OC y la carga inicial. Las demás categorías siguen exigiendo fecha.
+  - Los días a caducidad se protegen con `isfinite`, y las pantallas y el CSV muestran «No caduca».
+- **D17, carga inicial por CSV:**
+  - Inventarios → «Carga inicial»: plantilla, validación sin efectos y carga todo o nada.
+  - Columnas: artículo, almacén, lote, caducidad, cantidad, costo unitario (vacío = desconocido, nunca cero) y documento.
+  - Valida artículos y almacenes activos, formato, duplicados, lotes existentes con otra caducidad y posiciones con
+    movimientos.
+  - Cada línea es una recepción ligada a `inventory_initial_loads` y `inventory_initial_load_lines`. Su costo alimenta el
+    promedio y el costo por lote (procedencia `carga_inicial`).
+- **D15, corrección de capturas:** desde Movimientos → «Corregir», con `inventario.ajustar`.
+  - Queda un contramovimiento ligado y la captura corregida (`inventory_capture_corrections`), con motivo, solo sobre lo que
+    queda. Nada se borra.
+  - El contramovimiento lleva el costo de lo corregido (procedencia `correccion`), y la auditoría lo comprueba.
+  - Se corrigen la recepción general, la carga inicial, la merma y el traspaso.
+  - **Pendiente técnico:**
+    - la recepción contra OC, que alimenta cuentas por pagar y, con factura, cruza con D16 (devolución a proveedor);
+    - los consumos, que tocan custodia, D20 y cargos.
+- **Recuadros de datos del laboratorio** (`AvisoDatosLaboratorio`): dicen qué dato falta, quién lo da y qué pasa mientras.
+  - En Configuración: requisitos técnicos, motivos de consumo superior, reutilización, motivos de merma, caducidad,
+    almacenes, roles y órdenes sin avance.
+  - En pantallas: carga inicial, recetas y la lista de órdenes sin avance.
+
+#### 11.16.2 Bloque 2 · recetas y discos (047)
+- **D9, recetas:** Producción → Rutas de producción → «Recetas».
+  - Producción (`produccion.recetas`, que se da a Coordinación) publica versiones completas con motivo, mediante
+    `publish_recipe_version`. La versión esperada evita pisar otra publicación.
+  - Almacén y quien lee Producción las consultan. Cada orden conserva la receta con la que se envió.
+  - Cada versión declara su origen: sintética, referencia o laboratorio. El runtime de la API solo publica «laboratorio».
+- **D7, demanda en fracción:** una línea puede llevar su rendimiento (piezas por unidad, p. ej. coronas por disco).
+  - La cantidad por pieza es 1 ÷ rendimiento. La demanda del trabajo es cantidad ÷ rendimiento, calculada sobre el total: 12
+    coronas a 16 por disco piden 0.75 disco.
+  - La capacidad de la unidad abierta sigue saliendo del perfil del artículo, y la atribución es por piezas; puede diferir del
+    rendimiento de la receta.
+  - D20 sigue fuera de las líneas atendidas por una unidad abierta.
+- **D8, remanente reutilizable:** en Unidades y rendimiento, «Remanente».
+  - Registra las piezas posibles, como estimación o medición; no es existencia.
+  - Al cerrar la unidad, solo lo no usado pasa a merma, y el remanente queda como historia.
+
+#### 11.16.3 Recetas de referencia investigadas
+- **Investigación** (`_analisis/recetas-investigacion-20261004/RECETAS.md` y `recetas.json`; copia de datos en
+  `apps/api/src/semillas/referencias/`):
+  - productos: los 6 de fija, 5 de removible, 3 de implante y la guarda;
+  - 41 materiales y 81 líneas, de las que 53 tienen cantidad y 28 no;
+  - 128 fuentes; cada cifra cita su fuente;
+  - confianza de las líneas con cantidad: 10 alta, 19 media y 24 baja.
+- **Carga:** `node apps/api/src/cargar-recetas-referencia.js`, como dueño y en una transacción, después de la semilla.
+  - Crea un artículo propio por material (« · REFERENCIA», con su vida útil y sus fuentes en las notas).
+  - Agrega las unidades y categorías que faltan.
+  - Publica una versión «referencia» por producto. Las líneas sin cantidad publicada no son demanda: van en las notas de la
+    versión, que Recetas muestra, con el dato que debe dar el laboratorio.
+- **Uso:** se cargan en la base de trabajo. Las pruebas usan las recetas sintéticas, y la de la carga las restaura al
+  terminar.
+- **Incertidumbres principales** (detalle en `RECETAS.md`):
+  - la técnica de cada producto es inferida;
+  - la aleación por pieza depende del laboratorio: 13 g con una corona por colado, unos 6.3 g con tres;
+  - componentes como la Ti-base y los análogos pueden venir de la clínica;
+  - ningún fabricante escribe «no caduca», y la caducidad varía por marca;
+  - la búsqueda agotó su cupo antes de cerrar, entre otros, el rendimiento por espesor de disco.
+- **Reemplazo:** el laboratorio sustituye una referencia publicando su versión. Las órdenes ya enviadas conservan la receta con
+  la que se enviaron.
+
+#### 11.16.4 Bloque 3 · reservas (048)
+- **D1, la reserva nace al aprobar:**
+  - En el perfil ERP, el consumidor del evento valida la demanda de una orden sin aprobar y la publica sin reservar
+    (`pendiente_aprobacion`).
+  - La aprobación reserva la demanda vigente de cada trabajo: su último evento completo, con la resolución autorizada si la
+    hay, menos lo aceptado en su versión vigente (D20). El criterio es el del consumidor: «reservada» si cabe completa en lo
+    libre; si no, «faltante».
+  - Si Inventarios aún procesa la demanda al aprobar, el consumidor la reserva después. El candado de `order_admin`
+    serializa ambos caminos, así que reserva el último en llegar.
+  - En revisión, la orden muestra su demanda «Se reserva al aprobar». Los perfiles heredados, sin aprobación, reservan al
+    capturar.
+  - **Consecuencia:** una orden aprobada no vuelve a corrección, así que una orden nueva ya no llega a corregirse con
+    material entregado. La lógica de esa corrección (040) se conserva para datos previos y para correcciones después de
+    aprobar, si se deciden. Sus pruebas recrean el estado previo a D1 con el consumidor sin el corte (`PREVIO_D1`).
+- **D2 (a), cancelar una orden:** Órdenes → «Cancelar orden», con `ordenes.cancelar` (Coordinación) y motivo.
+  - Cancela las reservas con su acción y deja por resolver lo entregado (causa «cancelación»).
+  - Si hubo efecto en inventario, avisa a Almacén en el momento. Si la orden tiene cargo, avisa a Finanzas, que decide la nota
+    de crédito; el cargo no cambia.
+  - Una orden cancelada ya no cambia: la base lo impide y los comandos responden `ORDEN_CANCELADA`. Sale de las listas
+    abiertas de Inteligencia, Producción, Logística y CRM, y tiene su pestaña «Cancelada».
+  - Solo se cancela una orden sin unidades de producción. Para una en producción falta decidir su cierre, su destajo y su
+    cargo: **D27**, nueva.
+- **D2 (b), órdenes sin avance:** el ámbito `inventario.reservas` (días sin avance; 15 de ejemplo en la semilla) alimenta
+  Órdenes → «Sin avance».
+  - La lista muestra las órdenes aprobadas, sin entregar ni cancelar, con reservas abiertas y ese plazo sin avance.
+  - El último avance es lo más reciente de la bitácora (sin notas ni archivos) o de los movimientos de material de la orden.
+  - «Evaluar y avisar» envía un aviso por orden y día a quien puede cancelar. No hay planificador: es el patrón de Logística
+    y Finanzas.
+  - Nada se libera solo.
+- **D3, existencia insuficiente:** si lo protegido ya no cabe en la existencia utilizable, pasan a «faltante» las reservas de
+  fecha compromiso más lejana (sin fecha, primero; a igual fecha, la más reciente).
+  - Cada una queda con la acción «degradada» y su motivo, y Almacén recibe un aviso.
+  - Se aplica al registrar mermas, bajas, retenciones, recalls y correcciones de captura.
+  - La caducidad, que no tiene un evento propio, la detecta «Revisar reservas» (Inventarios → Reservas).
+
+#### 11.16.5 D26
+La prueba 16 de `diferencias-consumo.test.js` corrige solo la descripción de un trabajo con una diferencia aceptada:
+- crea una versión nueva y lo aceptado queda como historia;
+- la línea se reevalúa y la corrección lo registra;
+- con D1, lo reevaluado se reserva al aprobar.
+
+#### 11.16.6 Lecturas aplicadas (interpretaciones, sin preguntar de nuevo)
+- **D11:** el laboratorio elige el método; la nota va antes de capturar y el valor inicial es promedio ponderado.
+- **Recuadros:** se muestran siempre, no solo cuando la pantalla está vacía.
+- **D15:** el privilegio es `inventario.ajustar`.
+- **D17:**
+  - una posición que ya tiene movimientos no se carga;
+  - un lote vencido se acepta con aviso y queda caducado;
+  - el costo es mayor que cero o queda vacío («desconocido»).
+- **D18:** «no caduca» es por categoría. Los materiales investigados que no traen fecha no cambian la configuración del
+  laboratorio: su vida útil va en las notas del artículo.
+- **D2 (a):**
+  - solo se cancelan órdenes sin unidades de producción;
+  - el aviso a Almacén sale cuando la cancelación toca inventario;
+  - Finanzas recibe el aviso si hay cargo, y el cargo no cambia.
+- **D2 (b):** el último avance excluye notas y archivos, y el aviso sale con «Evaluar y avisar», uno por orden y día.
+- **D3:** la caducidad se revisa bajo demanda; los demás disparadores son automáticos.
+- **D1:** lo aceptado antes de aprobar ya no se reserva al aprobar.
+- **Recetas investigadas:**
+  - sus materiales son artículos propios, sin mezclar con los sintéticos, y sin existencia hasta que el laboratorio cargue su
+    inventario (D17);
+  - un material repetido en dos pasos (el revestimiento del esquelético) es una sola línea con la suma.
+
+#### 11.16.7 Verificación
+Evidencia en `_analisis/verificacion-fase17-inventarios/`.
+- **Pruebas intermedias:**
+  - API, suites nuevas: `arranque-caducidad` 3, `carga-inicial` 2, `correccion-capturas` 4, `recetas-discos` 3,
+    `recetas-referencia` 2 y `reservas-aprobacion` 7;
+  - la prueba 16 de diferencias;
+  - navegador: `erp-arranque`, `erp-recetas` y `erp-reservas`;
+  - API completa: 258/258.
+- **Ajustes de pruebas existentes por D1 o por esta fase:**
+  - `correccion`, `custodia-produccion`, `material-correcciones` y la prueba 15 de diferencias recrean el estado previo a
+    D1;
+  - el umbral de faltantes de tornillos de la semilla baja a 2, porque OT-0003, en revisión, ya no reserva;
+  - la bitácora de comandos incluye los nuevos;
+  - a la prueba de formularios se le agregan los ejemplos de `inventario.reservas` y de caducidad (D18).
+- **Regresión completa** (`regresion.sh`; una base nueva por suite):
+  - instalación consistente; API 258/258;
+  - navegador: arranque, recetas, reservas, custodia, material, compras, finanzas (9), núcleo (13), bloques (11), cierre
+    (10), bloque A (3), consultas, diferencias, Configuración (18), Inteligencia (24 pasos), Logística y rutas (28 pasos);
+  - barrido de 6 perfiles; `npm test` 73/48/0/25, lint y build.
+  - En la primera pasada fallaron cuatro recorridos que esperaban el comportamiento anterior a D1, D3 y D18 (bloques B 1 y
+    B 10, cierre 6, material 1, 2 y 4, y el payload de caducidad en Configuración). Se ajustaron a las decisiones y pasan en
+    la repetición.
+- **h021 aislada:** dio 261/257/2/2 porque la fase había cambiado dos contratos heredados: `no_expiry` en la consulta de
+  recepción y el fragmento SQL de la demanda.
+  - D18 se limita al perfil ERP, y la multiplicación vuelve entre paréntesis.
+  - Repetición: 261/259/0/2, como en la fase 16. Después: API 258/258, `npm test`, lint y build.
+- **Base de trabajo reinstalada** (`recrear-trabajo.sh`):
+  - respaldo previo: `_respaldos/innovatech_erp_local-20261005-054310.dump`;
+  - 48 migraciones y auditoría consistente;
+  - 0 reservas de órdenes sin aprobar;
+  - 15 recetas «referencia» y 6 sintéticas, con 41 artículos de referencia;
+  - API relanzada por el PID que escucha (75124 → 30483);
+  - barrido de 6 perfiles sin errores.
+- **Revisión de capturas** (`capturas-vistas.mjs`), que encontró tres defectos de diseño que el barrido no detecta,
+  corregidos y repetidos:
+  - en Recetas, las filas de la lista se salían de su columna; ahora van en dos renglones;
+  - en Configuración, una lista larga de fichas (categorías que no caducan) aplastaba la etiqueta; el control tiene ancho
+    máximo y salta de línea;
+  - el selector de archivo de la carga inicial era el nativo del navegador (en inglés); ahora es un botón «Elegir archivo»,
+    como en Archivos.
+  - Tras corregirlos: Configuración (18), recetas, arranque y build pasan, y las capturas no tienen errores de página ni
+    desbordes.
+
+#### 11.16.8 Lo que queda
+- **Pendiente técnico:** la corrección de recepciones contra OC y de consumos (D15). **Hecha el 2026-10-05 (§11.21).**
+- **Decisiones abiertas:** D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y **D27** (cancelar una orden en producción), más
+  DEC-INV-11 y los números de serie (INV-02).
+- **Datos del laboratorio:**
+  - sus recetas y rendimientos, que sustituyen las referencias;
+  - el archivo de la carga inicial;
+  - las categorías que no caducan;
+  - los días sin avance;
+  - el resto de §11.10.
+- **Sin planificador:** los avisos de D2 (b) y la revisión de caducidades de D3 se disparan bajo demanda, como los de Logística
+  y Finanzas (TRV-03).
+
+#### 11.16.9 Archivos
+- **Migraciones:** `046_arranque_datos_reales.sql`, `047_recetas_discos.sql` y `048_reservas_aprobacion.sql`, con sus
+  contratos en `src/privilegios/`.
+- **API:**
+  - `dominio/caducidad.js`, `dominio/csv.js` y `dominio/reservas.js`;
+  - `modulos/inventarios/carga-inicial.js` y `modulos/inventarios/correcciones.js`;
+  - `modulos/recetas.js`;
+  - `semillas/referencias/` y `cargar-recetas-referencia.js`;
+  - cambios en `inventory.js` (consumidor y demanda con rendimiento), `modulos/tablero-ordenes.js` (aprobación,
+    cancelación y sin avance), `modulos/inventarios/operaciones.js` (remanente, D3 y revisión de reservas), recall,
+    recepción, abastecimiento, lecturas, exportaciones y semillas 010 y 055.
+- **Web:**
+  - `CargaInicial.jsx`, `CorregirCaptura.jsx` y `AvisoDatosLaboratorio.jsx`;
+  - `rutas/RecetasCatalogo.jsx` y el remanente en `UnidadesRendimiento.jsx`;
+  - `OrdenesSinAvance.jsx`, la cancelación en `AccionesOrden.jsx` y el estado «cancelada»;
+  - «Revisar reservas»;
+  - Configuración: nota del costeo, recuadros, órdenes sin avance y avisos.
+- **Pruebas:**
+  - `test-erp/arranque-caducidad`, `carga-inicial`, `correccion-capturas`, `recetas-discos`, `recetas-referencia` y
+    `reservas-aprobacion`;
+  - `tests/erp-arranque`, `erp-recetas` y `erp-reservas`.
+- **Documentos:** este, `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md` (estados y D27), `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`
+  (186 filas), `ERP-MATRIZ-COBERTURA.md` (265 filas) y `ERP-DECISIONES-PENDIENTES.md` (reemplazos puntuales).
+
+### 11.17 Respuestas de David a las discrepancias de los documentos (2026-10-05)
+
+Al preparar el cuestionario del levantamiento con el laboratorio, una revisión de los documentos encontró:
+- cinco discrepancias;
+- un valor de ejemplo que parecía un error;
+- la carpeta de respaldos fuera del `.gitignore`.
+
+David respondió cada punto. Al verificarlos, dos de los hallazgos resultaron falsos (INV-01 y el umbral de Inteligencia); se
+le informó.
+
+#### 11.17.1 Escaneos de hasta 60 MB (construido)
+
+David: «deben ser 60». Había cuatro topes de 30 MiB y los cuatro suben a 60 MiB:
+- el máximo del esquema de `archivos.politica` (`apps/api/src/ajustes/base.js`) y el formulario de Configuración
+  (`configuracion/estructura.js`);
+- el límite del cuerpo de la subida (`apps/api/src/modulos/archivos.js`);
+- la restricción `attachments_byte_size_check` de la base. La encontró la prueba nueva; migración
+  `049_archivos_60mib.sql`, sin privilegios del runtime;
+- la semilla: STL, PLY y DICOM en 60 MiB. Imágenes y PDF siguen en 10 MiB.
+
+Detalles:
+- Prueba nueva en `test-erp/dentistas`: con la configuración sembrada, 31 y 60 MiB se aceptan y 60 MiB + 1 byte se rechaza
+  (413).
+- Se mide en MiB, así que un archivo de 60 MB cabe. Cómo se mide y a qué archivos aplica sigue en DEC-CAP-61 (SPEC de
+  captura).
+- La base de trabajo se actualizó sin reinstalarla:
+  - respaldo previo;
+  - migración 049;
+  - ajuste guardado con el comando real `guardarConfiguracion` y su motivo;
+  - API relanzada.
+
+#### 11.17.2 Importe manual cuando falta un precio (sin cambios de código)
+
+David: «para efectos de prueba, que sí quede habilitado precio manual». Ya funciona así: al aprobar, si falta un precio de
+lista, el revisor con permiso de economía captura el importe con motivo (`modulos/tablero-ordenes.js`, `manual_amount` y
+`manual_reason`). Quedó registrado en dos lugares de `ERP-DECISIONES-PENDIENTES.md`:
+- en FIN-16 (d);
+- junto a DEC-CAP-86.
+
+Antes de operar con datos reales hay que decidir si se retira.
+
+#### 11.17.3 CLI-01 a CLI-05 sin la nota de DEC-2
+
+David preguntó por qué. La decisión del 2026-10-04 («el laboratorio ve exactamente lo mismo que el dentista») se registró
+en dos lugares:
+- en la tabla de decisiones prioritarias (`ERP-DECISIONES-PENDIENTES.md`, DEC-2);
+- en la SPEC de captura (R-24).
+
+Faltó actualizar las fichas, la fila 1 de la tabla 2.1 y la fila «Detalle clínico» de la matriz. Ahora:
+- **Fichas:**
+  - CLI-01, CLI-02 y CLI-03: resueltas para el laboratorio;
+  - CLI-04: en parte. Sigue abierto si se registra cada lectura;
+  - CLI-05: abierta (nombre del paciente en exportaciones, con TRV-05).
+- **Matriz:** la fila pasa a «sin implementar · definido». Se construye con la captura de orden (R-24, R-189 y R-150).
+- **Cuestionario del laboratorio:** se corrigió GEN-16. Ya no pregunta qué puestos ven el detalle, porque R-24 lo resuelve:
+  todo usuario con acceso a la orden.
+
+#### 11.17.4 INV-01 (sin cambios)
+
+David preguntó por qué no se había aplicado. Sí está aplicado:
+- D11 se construyó en la fase 17 (§11.16.1);
+- la ficha INV-01 lo dice en su primera línea.
+
+La revisión la marcó porque la ficha conserva debajo la pregunta y la recomendación originales, como las demás fichas
+decididas. El reporte repitió el hallazgo sin verificarlo.
+
+#### 11.17.5 La fila «parcial» de la matriz
+
+David preguntó cuál es y qué hay que hacer para quitarla. Es «Ajustar línea o ruta de un trabajo al revisar o incorporar»
+(IMP-03, bloque D, detenido desde el 2026-10-03, §7). El cierre de la matriz decía que no quedaba ninguna fila «parcial»; se
+corrigió. La decisión de §7, pregunta 1, tenía tres opciones:
+- (a) sin rutas alternas;
+- (b) cualquier ruta publicada de la misma línea;
+- (c) solo las alternas que el laboratorio declare por producto.
+
+**David eligió la (c) el 2026-10-05.** Se construye en §11.18.
+
+#### 11.17.6 Advertencia de retrabajo por línea en 0 (sin cambios)
+
+David respondió «OK» a corregirla, pero al verificarla resultó que no es un error. Es la regla del prototipo: la tasa por línea
+se marca en ámbar desde que pasa de 0 y en rojo arriba de 20 % (`_analisis/inventario-sesion-previa/
+Spec_Inteligencia_de_Negocios.md:1008,1046`). Sigue siendo un valor de ejemplo editable en Configuración; el real lo da el
+laboratorio (cuestionario, GEN-13).
+
+#### 11.17.7 Respaldos
+
+`_respaldos/` se agregó al `.gitignore` de la raíz. Contenía dos tipos de archivo:
+- los respaldos de la base de trabajo, uno antes de cada reinstalación, con datos sintéticos que se regeneran con migraciones
+  y semilla;
+- dos copias del código del 2026-10-02.
+
+Por indicación de David («estamos en construcción y podemos tirar y volver a levantar lo que sea necesario»), se borraron
+los 13 respaldos anteriores y las dos copias. Solo queda el respaldo previo a la migración 049.
+
+#### 11.17.8 Verificación
+Evidencia en `_analisis/verificacion-ajustes-20261005/`.
+
+**Suite de Dentistas con la prueba nueva:**
+- primera corrida: falló en 31 MiB, porque la base lo rechazaba (restricción de la migración 019). De ahí sale la 049;
+- con la 049: 12/12.
+
+**Regresión** (una base nueva por suite, todo con rc=0):
+- instalación desde cero consistente;
+- API 259/259 (258 + 1 nueva);
+- Configuración en el navegador (18 recorridos);
+- barrido de 6 perfiles sin errores;
+- h021 261/259/0/2;
+- `npm test` 73/48/0/25, lint y build.
+
+**Base de trabajo:**
+- respaldo previo `_respaldos/innovatech_erp_local-20261005-151752.dump`;
+- 49 migraciones; restricción `byte_size BETWEEN 1 AND 62914560`;
+- `archivos.politica` en la revisión 2, con STL, PLY y DICOM en 60;
+- Inventarios consistente;
+- API relanzada en el PID 60753 (401 sin sesión);
+- barrido de 6 perfiles sin errores.
+
+#### 11.17.9 Archivos
+
+- **Migración:** `049_archivos_60mib.sql`.
+- **API:** `ajustes/base.js`, `modulos/archivos.js` y `semillas/010_base_erp.js`.
+- **Web:** `configuracion/estructura.js`.
+- **Pruebas:** `test-erp/dentistas.test.js` (prueba nueva) y `tests/configuracion-formularios.test.mjs` (ejemplo).
+- **Documentos:**
+  - este;
+  - `ERP-MATRIZ-COBERTURA.md`: actualización, fila de archivos, fila «Detalle clínico» y cierre;
+  - `ERP-DECISIONES-PENDIENTES.md`: CLI-01 a CLI-05, fila 1 de 2.1, FIN-16, DEC-CAP-86 y CFG-06, con reemplazos puntuales;
+  - `ERP-DISENO.md`: archivos.
+- **Raíz:** `.gitignore`, con `_respaldos/`.
+
+### 11.18 Bloque D · Ruta por trabajo con rutas alternas declaradas (2026-10-05) · migración 050
+
+David eligió la opción (c) de §7, pregunta 1: quien revisa solo puede cambiar la ruta de un trabajo a una ruta alterna que el
+laboratorio declaró para el producto, y el cambio exige motivo. Cumple SPEC-02 §9.4 («Ajuste autorizado»): valida la
+compatibilidad sin inventarla, guarda la asignación original y la efectiva, y audita el motivo, quién y cuándo. Cierra IMP-03 y
+la brecha BRE-01.
+
+#### 11.18.1 Qué cambia
+
+- **Producción › Rutas de producción › Ruteo del catálogo:**
+  - columna «Rutas alternas» por variante: declarar con motivo y retirar con motivo;
+  - recuadro de datos del laboratorio: las alternas las declara el laboratorio; mientras no haya, cada trabajo se incorpora
+    por la ruta propuesta, como antes;
+  - una alterna es una ruta activa con versión publicada, distinta de la propuesta. Puede ser de otra línea: el trabajo
+    toma la línea de esa ruta;
+  - al declararla, avisa los pasos de la receta vigente que la ruta no tiene (advertencia, como al publicar una ruta);
+  - si una alterna pasa a ser la ruta propuesta, se retira sola con ese motivo.
+- **Revisión de la orden:** al aprobar con «Incorporar a producción», si algún trabajo tiene alternas aparece «Ruta de cada
+  trabajo». La propuesta va por omisión; al elegir una alterna se pide el motivo.
+- **«Incorporar a producción»:** si algún trabajo tiene alternas, abre el mismo selector antes de incorporar. Si no, incorpora
+  directo, como antes.
+- **API:**
+  - `GET /api/v1/tablero/ordenes/:id/rutas`: propuesta, alternas y, en lo incorporado, la UP con su ajuste;
+  - `rutas[].reason` en la aprobación y en la incorporación;
+  - `POST /api/v1/produccion/ruteo/:id/alternas` (`declararRutaAlterna`);
+  - `POST /api/v1/produccion/ruteo/alternas/:id/retiro` (`retirarRutaAlterna`).
+- **Validación al incorporar:**
+  - una ruta distinta de la propuesta exige una alterna vigente de la variante (si no, 422 `RUTA_NO_COMPATIBLE`, y la
+    aprobación no ocurre);
+  - exige motivo (422 `MOTIVO_REQUERIDO`);
+  - exige una estación inicial activa (409 `ESTACION_INICIAL_INACTIVA`).
+- **Registro del ajuste:** queda en `work_route_adjustments`, con la línea y la ruta del catálogo, la línea, la ruta y la
+  versión efectivas, la alterna, el motivo, quién, cuándo, la operación y la UP. También queda en la actividad de la orden
+  («Ruta ajustada · trabajo N») y en la auditoría (`ruta_ajustada`).
+- **Migración 050:** tablas `catalog_item_route_alternates` (solo se retira; nunca se borra) y `work_route_adjustments`
+  (inmutable; al insertarse coincide con la UP y con una alterna vigente), con sus guardas. Comandos nuevos y privilegios en
+  `src/privilegios/050_rutas_alternas.js`.
+
+#### 11.18.2 Lecturas aplicadas
+
+- **«Cualquier ruta» se pierde:** la API ya no acepta una ruta que no sea la propuesta ni una alterna declarada. Ninguna
+  pantalla la usaba. Es lo que pide la decisión.
+- **La alterna puede ser de otra línea:** SPEC-02 §9.4 permite cambiar la línea y la ruta. Lo que la hace compatible es que
+  el laboratorio la declare, y la línea del trabajo es la de su ruta, así que nunca queda una línea incompatible.
+- **Advertencia de pasos de la receta:** los pasos que la ruta no tiene son una advertencia, no un bloqueo, igual que la
+  regla de publicación «materiales_en_nodos». Las recetas sintéticas ya usan pasos que no existen en algunas rutas de ejemplo.
+- **Sin alternas sembradas:** son datos del laboratorio, con su recuadro y la pregunta PRO-19 del cuestionario.
+
+#### 11.18.3 Verificación
+
+Evidencia en `_analisis/verificacion-bloque-d-20261005/`.
+- **Pruebas nuevas:**
+  - `test-erp/rutas-alternas`, 4 pruebas: alta y retiro (permisos, validaciones, duplicada, advertencia de pasos y
+    guardas); aprobación con ajuste (BRE-01 cerrado, motivo obligatorio, asignación original y efectiva, evento y
+    auditoría); incorporación posterior (alterna retirada rechazada; con la ruta propuesta no hay ajuste); alterna que pasa
+    a ser la propuesta y se retira sola;
+  - `tests/erp-rutas-alternas.e2e.mjs`, recorrido completo en pantalla con Keycloak;
+  - `test-erp/rutas`: su prueba de versiones ahora declara la ruta de prueba como alterna antes de aprobar con ella.
+- **Capturas** de escritorio y celular. La revisión encontró un defecto: en celular, el selector de ruta ensanchaba el
+  diálogo de revisión. Se corrigió y la repetición salió sin desbordes.
+- **Regresión** (una base nueva por suite; las 25 entradas con rc=0):
+  - instalación consistente;
+  - API 263/263;
+  - navegador: arranque, recetas, reservas, custodia, material, compras, finanzas, núcleo (13), rutas alternas, bloques
+    (11), cierre (10), bloque A (3), consultas, diferencias, Configuración (18), Inteligencia (24 pasos), Logística, rutas
+    (28 pasos) y barrido de 6 perfiles;
+  - h021 261/259/0/2;
+  - `npm test` 73/48/0/25, lint y build.
+- **Base de trabajo:**
+  - 050 aplicada sin reinstalar y sin respaldo (indicación de David): 50 migraciones;
+  - Inventarios consistente;
+  - 0 alternas, porque son datos del laboratorio;
+  - API relanzada en el PID 65459;
+  - barrido de 6 perfiles sin errores.
+
+#### 11.18.4 Archivos
+
+- **Migración:** `050_rutas_alternas.sql` y `src/privilegios/050_rutas_alternas.js`.
+- **API:**
+  - `modulos/rutas.js`: lectura del ruteo con alternas, declarar, retirar, y la propuesta que absorbe una alterna;
+  - `modulos/tablero-ordenes.js`: lectura de rutas de la orden y `incorporar` con validación y registro del ajuste.
+- **Web:**
+  - `produccion/rutas/RuteoCatalogo.jsx`: alternas, diálogos y recuadro;
+  - `ordenes/RutasTrabajos.jsx` (nuevo);
+  - `ordenes/AccionesOrden.jsx`: revisión, `IncorporarOrdenDialog` y mensajes;
+  - `produccion/orden/Actividad.jsx`: tono del evento.
+- **Pruebas:** `test-erp/rutas-alternas.test.js` (nueva), `test-erp/rutas.test.js` y `tests/erp-rutas-alternas.e2e.mjs`
+  (nueva).
+- **Documentos:**
+  - este;
+  - `ERP-MATRIZ-COBERTURA.md`: actualización, las dos filas del bloque D, la fila nueva y el cierre;
+  - cuestionario del laboratorio: PRO-19, PRO-13, recuadros y lo ya decidido.
+
+### 11.19 Estimaciones de materiales del 2026-10-05 en las recetas de referencia
+
+David entregó el reporte de la búsqueda acotada de los cinco huecos (H1–H5), hecha en otro servicio con estimaciones
+publicadas: «aunque son de estimación, los necesitamos para probar lo que has programado; cuando hagamos la visita al
+laboratorio recabamos la información fidedigna». La copia está en
+`_analisis/recetas-investigacion-20261004/REPORTE-BUSQUEDA-ACOTADA-20261005.md`.
+
+#### 11.19.1 Qué cambió en los datos
+
+Los datos están en `datos.py`. `generar.py` produce `recetas.json` y `RECETAS.md`, y la copia del sistema es
+`semillas/referencias/recetas-investigadas-20261004.json`.
+- **Zirconia:** corona de zirconio a 18 coronas por disco (Upcera declara 18–22 en promedio; antes 20), es decir, 0.0556 de
+  disco por pieza. El puente de zirconio y la corona sobre implante no tienen dato propio en el reporte: siguen la suposición
+  documentada «igual que la corona», ahora con 18, que es más conservadora.
+- **Disco de PMMA:** `PMMA-DISCO-98-20` queda como *material alterno*. Se da de alta como artículo con su rendimiento de
+  referencia en las notas (1 guarda por disco), pero no entra en recetas: la guarda supone acrílico termocurable y se
+  duplicaría la demanda. Lo que haga el laboratorio va en la pregunta X6.
+- **Aleación NiCr:** se corrigió la presentación (VeraBond II, caja de 208 g con 40 lingotes; VeraBond, 200 g). Se agregó la
+  guía de colado BEGO (alimentación de 1–2 lingotes de ≈6 g por colado).
+- **Sin dato nuevo:** aleación por pieza, cerámica por capa, cartucho y yeso del flexible, y cera para fresar. Se conservan
+  las estimaciones previas, y la nota de cada línea dice «Sin cifra nueva en la búsqueda acotada del 2026-10-05: se conserva
+  esta estimación». Como pide el reporte, NO ENCONTRADO no se cargó como cero.
+- **Corrección al reporte:** dice que los gramos de cerámica (0.26, 1.09 y 0.45 g) vienen del laboratorio. Son derivados de la
+  investigación del 2026-10-04, y así quedó escrito.
+- **Fuentes:** 6 nuevas (129–134), con fecha de consulta 2026-10-05.
+
+#### 11.19.2 Cargador de referencias
+
+`src/semillas/referencias/recetas.js` ahora se puede volver a correr:
+- publica una versión nueva solo si cambian las líneas o las notas de la receta «referencia» vigente;
+- nunca pisa una receta que publicó el laboratorio;
+- actualiza el perfil de los artículos que creó, salvo que alguien ya haya cambiado sus notas;
+- da de alta los materiales alternos sin receta.
+
+El rótulo de las versiones pasa a «Referencia investigada (2026-10-04, con estimaciones del 2026-10-05), por confirmar con el
+laboratorio». En la web, una línea con rendimiento 1 dice «1 pieza por disco», no «1 piezas».
+
+#### 11.19.3 Verificación
+
+Evidencia en `_analisis/verificacion-estimaciones-20261005/`.
+- **`test-erp/recetas-referencia`:**
+  - 18 coronas por disco;
+  - demanda de 3 coronas = 0.1667 de disco;
+  - el PMMA como artículo sin recetas;
+  - una segunda corrida no publica nada;
+  - con un dato distinto solo publica lo que cambió y no pisa la receta del laboratorio;
+  - actualiza el perfil de un artículo de referencia.
+- **Suites:** `recetas-discos` sigue igual; API completa 263/263; recorrido de navegador `erp-recetas`, lint y build.
+- **Base de trabajo:**
+  - primera carga: 15 recetas publicadas en la versión 3, porque cambió el rótulo; 41 perfiles actualizados y 1 artículo nuevo
+    (PMMA);
+  - segunda corrida: sin cambios;
+  - ajuste de notas: solo 3 recetas republicadas en la versión 4 (metal-cerámica corona y puente, y flexible);
+  - corona de zirconio: 0.0556 de disco por pieza, 18 piezas por disco.
+- **Prueba para David:** P-002 en `_privado/Pruebas de funcionamiento en el portal de Inovatech.md`.
+
+### 11.20 Barras de desplazamiento del Tablero de Flujo en Firefox (2026-10-05)
+
+David reportó que en el tablero de Producción no se veía la barra horizontal y que la vertical era muy delgada.
+
+**Causa:** el navegador predeterminado de la Mac es Firefox. `.board-scroll` dibuja sus barras con `::-webkit-scrollbar` (20
+px al pie y 12 px a la derecha), que solo aplican en Chrome, Edge y Safari. En macOS, Firefox usa sus barras superpuestas:
+delgadas y ocultas hasta desplazarse. El código del tablero no había cambiado; en Chromium las barras seguían iguales.
+
+**Arreglo:** `components/flow/DesplazamientoTablero.jsx` envuelve el tablero.
+- En navegadores sin `::-webkit-scrollbar` oculta las barras nativas del contenedor (`scrollbar-width: none`) y dibuja las
+  suyas: horizontal de 20 px al pie y vertical de 12 px, con los mismos colores, siempre visibles y arrastrables. Un clic en
+  la pista avanza o retrocede casi una pantalla.
+- La rueda, el trackpad y el teclado siguen desplazando el contenedor nativo.
+- En Chrome, Edge y Safari no cambia nada: el componente devuelve el mismo `div.board-scroll` de antes.
+
+**Verificación** (evidencia en `_analisis/verificacion-barras-tablero-20261005/`):
+- prueba nueva `tests/erp-tablero-barras.e2e.mjs`, 2/2. En Chromium, las nativas miden 20 y 12 px. Con las barras propias
+  forzadas (`window.__barrasPropias`): las nativas en 0, las propias en 20 y 12 px, la horizontal al pie, el arrastre en los
+  dos ejes y la paginación en la pista;
+- núcleo de navegador 13/13, `npm test` 73/48/0/25, lint y build;
+- capturas en esa carpeta;
+- prueba para David: P-003.
+
+### 11.21 D15 completa: corrección de recepciones contra OC y de consumos (2026-10-05)
+
+David pidió arrancar D15 el 2026-10-05. Su decisión es del 2026-10-04: «los errores de captura deben poder corregirse por
+alguien con privilegios después de que se han capturado». La fase 17 corrigió la recepción general, la carga inicial, la merma
+y el traspaso; quedaban la recepción contra OC y los consumos. Migración `051_correcciones_oc_consumos.sql`.
+
+**Reglas comunes (las de la fase 17):** nada se borra; la corrección es un registro ligado (`inventory_capture_corrections`,
+folio COR) con motivo, responsable y su contramovimiento si mueve existencia; solo sobre lo que queda; privilegio
+`inventario.ajustar`.
+
+#### 11.21.1 Recepción contra OC
+- **Dónde:** en Movimientos («Corregir» en la recepción) o en el detalle de la OC (Recepciones → «Corregir» en cada línea).
+- **Inventario:** un contramovimiento `ajuste` saca la parte equivocada del lote, al costo con que entró, solo de lo que queda en
+  la posición. Las reservas que pierdan cobertura pasan a faltante (D3) y se revisa el reorden.
+- **OC:** lo recibido de la línea baja exactamente lo corregido. La OC vuelve a «parcial», o a «enviada» si ya no queda nada
+  recibido. Una OC cerrada sigue cerrada. El dato correcto se recibe después contra la misma OC.
+  - La base ya no dice «la OC solo acumula recepciones»: lo recibido baja solo si coincide con lo neto de sus recepciones, y una
+    OC solo regresa de estado si sus líneas lo muestran.
+- **Cuentas por pagar:** el valor recibido es lo neto: (recibido − corregido) × costo de la OC (vista
+  `inventory_purchase_receipt_lines_net`). La factura vigente que ampara la recepción no cambia. Finanzas recibe el aviso
+  `finanzas.recepcion_corregida`, y la conciliación informativa muestra la diferencia. Si el proveedor cobró de más, la
+  devolución o la nota del proveedor es D16, sin decidir.
+- **Costo por lote** (identificado por lote): promedia solo lo que quedó, con compras y carga inicial netas de corrección. Antes,
+  una carga inicial corregida seguía contando completa.
+
+#### 11.21.2 Consumos
+- **Dónde:** en «Surtido y consumo» («Corregir» en cada consumo), en Movimientos para el consumo directo y en «Unidades y
+  rendimiento» para las atribuciones de una unidad abierta.
+- **Qué hace:** lo corregido deja de ser consumo. El consumo queda como se capturó y la corrección dice cuánto se quitó.
+  - **Consumo directo de un almacén:** un contramovimiento `ajuste` lo regresa a ese almacén y lote, al costo del consumo.
+  - **Consumo desde la custodia** (sin movimiento de almacén): la bitácora registra «consumo corregido» y la cantidad vuelve a lo
+    asignado del trabajo. Si el trabajo ya no lo usará (retirado, otra versión, orden cancelada o unidad entregada), queda por
+    resolver para Almacén, con aviso.
+- **Cantidades netas** (vista `inventory_consumptions_net`), en:
+  - el consumo real de la línea y lo que satisface la demanda (D20);
+  - los cargos de material de la orden (filas de corrección con signo negativo);
+  - lo usado de una unidad abierta;
+  - el límite de lo inutilizable por retrabajo;
+  - las lecturas por lote, por UP y de Inteligencia.
+
+  La captura, su reserva atendida y sus anotaciones de exceso y de cobertura quedan como historia.
+- **Demanda:** si el consumo directo de un trabajo en curso deja la línea con pendiente, lo que falta se reserva por la vía normal
+  (material adicional). Lo que vuelve a la custodia ya cubre la demanda.
+- **Trabajo ya entregado:** si la línea queda por debajo de lo estimado, Coordinación recibe un aviso
+  (`inventario.consumo_corregido`) para aceptar la diferencia (menor consumo) o registrar el consumo correcto. Mientras tanto, la
+  auditoría lo señala (`TRABAJO_ENTREGADO`).
+- **Límites:**
+  - no más de lo que sigue siendo consumo;
+  - lo inutilizado por retrabajo sigue cubierto;
+  - la atribución de una unidad abierta se corrige completa y solo con la unidad abierta;
+  - el consumo que justifica una sustitución (D20) no se corrige completo;
+  - el almacén del consumo directo debe estar activo.
+
+#### 11.21.3 Base y auditoría
+- **Guardas:**
+  - la corrección corresponde a su captura (recepción contra OC, consumo directo o de custodia);
+  - lo consumido de una custodia solo baja por un «consumo corregido» anotado;
+  - la coherencia al confirmar incluye lo corregido;
+  - lo inutilizado nunca excede el consumo neto.
+- **Auditoría de inventario:** comprobaciones nuevas `OC_RECIBIDO` y `CORRECCION_CONSUMO_CUSTODIA`; `CUSTODIA_BITACORA`,
+  `CONSUMO_CUSTODIA`, `CARGOS_MATERIAL`, `INUTILIZACION` y `UNIDAD_ABIERTA` cuentan lo corregido.
+- **Comando nuevo:** `corregirConsumo`. Rutas `GET`/`POST /api/v1/inventario/consumos/:id/correccion`.
+
+#### 11.21.4 Verificación
+Evidencia en `_analisis/verificacion-d15-oc-consumos-20261005/`:
+- API completa 269/269, con la suite nueva `correccion-oc-consumos.test.js` (6 pruebas):
+  - OC con su costo por lote;
+  - OC con factura;
+  - consumo desde la custodia;
+  - consumo directo con nueva reserva;
+  - trabajo entregado hasta aceptar la diferencia;
+  - unidad abierta.
+- `correccion-capturas.test.js` ajustada: la recepción contra OC ya es corregible.
+- `inteligencia-f2.test.js`: su consulta independiente cuenta los consumos que siguen siéndolo.
+- h021 261/259/0/2 y `npm test` 73/48/0/25.
+- Navegador: suite nueva `erp-correcciones-d15.e2e.mjs` con capturas.
+- Regresión completa (`regresion.sh`), cada suite con su base nueva:
+  - 17 suites de navegador;
+  - los recorridos de configuración (18), Inteligencia (24 pasos), Logística y Rutas (28 pasos);
+  - el barrido de 6 roles;
+  - la instalación desde cero con su auditoría consistente;
+  - lint y build.
+- Base de trabajo: migrada a 51, auditoría consistente, API relanzada y barrido de 6 roles sin errores.
+- Prueba para David: P-004.
+
+#### 11.21.5 Decisiones del mismo día
+- **DEC-5, decidida por David el 2026-10-05.** Ver la ficha DES-01 en `ERP-DECISIONES-PENDIENTES.md`.
+  - Ver pagos y costos se habilita desde Configuración. De fábrica, solo Recepción.
+  - El administrador del laboratorio lo quita y lo da a otro usuario de su laboratorio, incluidos supervisores de estación.
+  - Construida el mismo día (§11.23).
+- **D27:** David eligió la opción 1 y se construyó el mismo día (§11.22).
+
+### 11.22 D27 · Cancelar una orden que ya está en producción (2026-10-05) · migración 052
+
+David eligió la opción 1 el 2026-10-05 («D27, de acuerdo con 1»): cerrar y que Finanzas decida. Antes, `cancelarOrden`
+respondía 409 `ORDEN_EN_PRODUCCION` si la orden tenía unidades. Migración `052_cancelacion_en_produccion.sql`.
+
+#### 11.22.1 Qué hace
+- **Quién y dónde:** Coordinación (`ordenes.cancelar`), con motivo, en la ficha de la orden → «Cancelar orden». Es el mismo
+  comando `cancelarOrden` (`POST /api/v1/tablero/ordenes/:id/cancelacion`).
+- **Una orden terminada NO se cancela** (decisión de David del 2026-10-05: «Una orden terminada NO se cancela»), ni una
+  entregada. Terminada es la orden incorporada sin unidades en flujo: todas listas o entregadas. Ya lo decía R-192 de la
+  SPEC de captura (DEC-CAP-37, aprobada el 2026-10-04).
+  - D27 aplica solo mientras la orden está en producción.
+  - El servidor responde 409 `ORDEN_TERMINADA` y la ficha no ofrece «Cancelar orden».
+  - Las unidades listas que se cancelan son las de una orden que todavía tiene otras en flujo.
+- **Unidades:** las que están en flujo o listas pasan a «cancelada» en la misma operación que la orden, con quién, cuándo,
+  motivo y operación. Conservan su posición, pasos, tiempos, consumos y destajo, y su historia suma el evento `cancelada`.
+  Las ya entregadas no se tocan. Una unidad cancelada ya no avanza (409 `UNIDAD_CANCELADA`).
+- **Dónde dejan de aparecer:** el tablero de Producción, Calidad, Logística, las reservas, la carga por estación, Equipos, el
+  costo en proceso de Inventarios y los indicadores de Inteligencia, que cuentan solo las unidades en flujo o listas. La ficha
+  de la orden dice «Orden cancelada: N unidad(es) cancelada(s), con su historia».
+- **Destajo:** las participaciones de los pasos hechos no cambian: se pagan normal.
+- **Cargo:** no cambia. Finanzas recibe el aviso de siempre (`finanzas.orden_cancelada`), que ahora dice que la orden estaba
+  en producción, y decide la nota de crédito (total, parcial o ninguna).
+  - El choque con DP7 (R-194 de la SPEC de captura) lo resolvió D28, opción 3 (§11.24): en producción decide Finanzas.
+- **Material:** sigue D2 (a): las reservas se cancelan, lo entregado queda por resolver y lo consumido es costo de la orden.
+- **Retrabajos abiertos** (pendientes o en proceso): se cancelan con la orden y ya no cambian de estado. Calidad recibe
+  `calidad.orden_cancelada` si había unidades en su estación o retrabajos.
+- **Logística:**
+  - una partida en un envío abierto sale del envío, con su evento de custodia `unidad_retirada`, y Logística recibe
+    `logistica.orden_cancelada`;
+  - si una unidad va en ruta (409 `UNIDAD_EN_RUTA`) o está en un bulto sellado (409 `BULTO_SELLADO`), no se cancela nada
+    hasta que Logística la retire.
+- **Diálogo:** antes de confirmar dice cuántas unidades se cancelan y qué pasa con el destajo, el material, las unidades
+  entregadas y lo que va en ruta. El aviso al terminar enumera unidades, partidas retiradas y retrabajos.
+
+#### 11.22.2 Base
+- `production_units`: estado «cancelada» con `cancelled_at`, `cancelled_by`, `cancel_reason` y `cancel_operation_id` (todos o
+  ninguno). La guarda solo permite cancelar desde «en flujo» o «lista», sin mover la posición; una unidad cancelada ya no
+  cambia. Una comprobación diferida exige que su orden se cancele en la misma operación.
+- `order_admin`: la orden se cancela solo si ya no le quedan unidades en flujo o listas.
+- La regla de la orden terminada se comprueba con las unidades ya bloqueadas (`cancelarUnidadesDeOrden`), para que ninguna
+  pase a lista mientras se decide.
+- `reworks`: estado «cancelado» con quién, cuándo y motivo, solo para una unidad cancelada.
+- Privilegios del runtime: `src/privilegios/052_cancelacion_en_produccion.js`.
+
+#### 11.22.3 Verificación
+Se verificó junto con DEC-5: ver §11.23.3. Pruebas propias:
+- API: `cancelacion-produccion.test.js` (3):
+  - orden con material;
+  - destajo y retrabajo, con OT-0018 de la semilla; la OT-0020 queda para `semilla-recorridos`;
+  - Logística, con órdenes de dos trabajos que arma la prueba (uno listo y otro en flujo): la partida sale de un envío
+    abierto y un bulto sellado responde 409 `BULTO_SELLADO`;
+  - órdenes terminadas de la semilla (OT-0021 y OT-0022): 409 `ORDEN_TERMINADA`, sin «Cancelar orden» en la ficha y sin
+    cambios.
+- `reservas-aprobacion.test.js`: cancelar con unidades ya responde 200.
+- `inteligencia.test.js`: su consulta independiente de órdenes vencidas excluye las canceladas, como la alerta.
+- Navegador: `erp-cancelacion-d27.e2e.mjs`, Coordinación cancela OT-0016 (UP-11); la ficha de OT-0022, terminada, no ofrece
+  «Cancelar orden». Con capturas.
+- Prueba para David: P-005.
+
+### 11.23 DEC-5 · «Pagos y costos», un rol que el administrador asigna por usuario (2026-10-05)
+
+David lo decidió el 2026-10-05: «Pagos y costos se habilita desde configuración del laboratorio. De fábrica, que quien vea
+pagos y costos solo sea la recepcionista […] el administrador del laboratorio puede quitárselo y darle el permiso a otro
+usuario de su laboratorio, incluidos supervisores de alguna estación». El mismo día confirmó que el permiso incluye aprobar y
+pagar la nómina, y que Coordinación sigue registrando el destajo sin ver montos. No tiene migración: cambian la semilla de
+roles y las lecturas.
+
+#### 11.23.1 Qué cambia
+- **Rol nuevo «Pagos y costos»:** `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina.pagar` e `inventario.costos`.
+  - De fábrica lo tiene solo la cuenta de Recepción.
+  - El administrador lo da o lo quita por usuario en Configuración → Usuarios, roles y permisos → «Gestionar roles…».
+  - El cambio aplica en la siguiente solicitud, sin volver a iniciar sesión.
+  - Nadie cambia sus propios roles (regla anterior): si la cuenta de Administración debe ver pagos, se lo da otro
+    administrador.
+- **Roles sembrados que pierden pagos y costos:** Administración (ya no los recibe con «todos»), Coordinación, Finanzas,
+  Dirección y Almacén.
+- **Coordinación registra el destajo sin montos:**
+  - Producción → Destajo muestra un aviso, y las participaciones dicen «Genera pago: nombres» sin importes;
+  - la API entrega en nulo la tarifa, los montos y el estimado (`montos_visibles: false`) en la lista, el detalle de la
+    unidad y el de la participación;
+  - Coordinación ya no configura las tarifas.
+- **Tarifas del destajo:** las edita Administración (`destajo.configurar`); quien tiene «Pagos y costos» las consulta. Se
+  derivó de «Coordinación sin ver montos» y David lo confirmó el mismo día: «Las tarifas de destajo déjalas así». Quien tiene
+  `configuracion.leer` (Dirección) las sigue viendo en solo lectura, como antes.
+- **Política de nómina:** de fábrica la edita Administración y la consulta Recepción. Finanzas la edita solo si tiene «Pagos y
+  costos».
+- **Recepción:** ve Finanzas solo con Nómina productiva y la valuación del inventario, sin cuentas, cobranza ni rentabilidad.
+  El panel lateral y el subtítulo muestran solo eso.
+- **Textos:** las pantallas que decían «requiere permiso de costos» o «de nómina», y la nota «Finanzas paga el resultado
+  aprobado», ahora nombran «Pagos y costos».
+- **Finanzas sin Destajo:** sigue nombrando las líneas en sus estimaciones. El catálogo de líneas, sin importes, se lee
+  también con `finanzas.configurar`.
+
+#### 11.23.2 Consecuencias que David debe conocer
+- Finanzas ya no ve ni aprueba la nómina, ni ve la valuación, ni el material y la mano de obra de la rentabilidad.
+- Almacén ya no ve costos, tampoco el costo de referencia de los artículos.
+- Dirección ya no ve pagos ni costos.
+- La productividad por persona de Inteligencia la ve solo quien tiene «Pagos y costos». Recepción no tiene Inteligencia de
+  fábrica.
+- Recepción ve los montos en Nómina, pero no en Producción → Destajo, porque no tiene el módulo Producción.
+- Cualquiera de estos perfiles recupera lo suyo si el administrador le da «Pagos y costos».
+
+#### 11.23.3 Verificación de D27 y DEC-5
+Evidencia en `_analisis/verificacion-d27-dec5-20261005/` (`LEEME.md`):
+- **API completa:** 275/275 con el código final.
+  - Suite nueva `pagos-costos.test.js` (3): valores de fábrica; Recepción con montos y Coordinación y Administración sin
+    ellos; el administrador reasigna el rol con la sesión abierta y no se lo da a sí mismo.
+  - Las suites de funciones con pagos o costos dan el rol con el comando real (`pagosYCostos` en `helpers.js`) y lo quitan
+    al terminar. Las que documentan permisos por rol (`destajo`, `configuracion`, `finanzas-fase2` y `rutas`) prueban los
+    valores de fábrica.
+  - En la primera pasada, `rutas.test.js` esperaba 403 de Finanzas en el catálogo de líneas: se actualizó (ver 11.23.1).
+  - Con la regla de la orden terminada, la prueba de Logística de D27 arma sus propias órdenes, y el detalle de hechos de
+    Inteligencia rebasó su tope de 200 filas. `inteligencia.test.js` ahora exige las filas del indicador o, si lo rebasa,
+    el tope con el aviso de truncado. Repetición: 275/275.
+- **h021** 261/259/0/2 y **`npm test`** 73/48/0/25.
+- **Navegador:**
+  - suites nuevas `erp-cancelacion-d27.e2e.mjs` y `erp-pagos-costos-dec5.e2e.mjs`, con capturas;
+  - regresión completa (`regresion.sh`), cada suite con su base nueva: 18 suites de navegador; los recorridos de
+    configuración (18), Inteligencia (24 pasos), Logística y Rutas (28 pasos); el barrido de nueve perfiles y la
+    instalación desde cero con su auditoría;
+  - las suites que comparan cifras de nómina o costos dan el rol al perfil que las revisa: Finanzas en `erp-finanzas` y
+    `erp-custodia`; Dirección y Finanzas en `erp-cierre`; Almacén en `erp-inventario-consultas`; Dirección en
+    `inteligencia-browser`;
+  - `configuracion-browser` (f1-admin-2, f2-roles y f3-visibilidad) prueba los valores de fábrica y a Finanzas con el rol;
+  - `erp-rutas-alternas` falló una vez bajo carga: contaba la insignia antes de que la tabla se volviera a leer. Ahora espera
+    a que desaparezca y sigue exigiendo cero.
+- **Lint y build:** sin errores.
+- **Base de trabajo:** reinstalada desde cero, porque DEC-5 cambia los roles sembrados.
+  - 52 migraciones, auditoría consistente y recetas de referencia recargadas.
+  - «Pagos y costos» solo en Recepción.
+  - API en el PID 66818; barrido de nueve perfiles sin errores.
+- **Pruebas para David:** P-005 (D27) y P-006 (DEC-5). P-001 a P-004 vuelven a empezar desde la semilla.
+
+### 11.24 D28 · El cargo al cancelar, según el avance (2026-10-05)
+
+David eligió la opción 3 el 2026-10-05 («en D28 opción 3»). Reconcilia DP7 de la SPEC de captura (la orden cancelada no
+deja saldo) con D27 (en producción decide Finanzas). Sin migración.
+
+- **Sin unidades en producción y sin pagos aplicados:** al cancelar, en la misma operación, una nota de crédito «Orden …
+  cancelada antes de producción» por todo el saldo deja el cargo en cero. La cuenta del cliente avanza de revisión y el
+  aviso a Finanzas dice el folio de la nota.
+- **Con pagos aplicados, o con unidades en producción:** el cargo no cambia y Finanzas recibe el aviso y decide la nota de
+  crédito, como en D27.
+- **Dónde se ve:** el aviso al cancelar dice «nota de crédito NC-…: el saldo de CAR-… queda en cero», y el diálogo lo
+  explica antes de confirmar. El recibo del comando trae `credit_note` (folio e importe) o `null`.
+- **Código:** `modulos/tablero-ordenes.js` (`cancelarOrden`), con los invariantes de saldo de la 024 comprobados en el
+  comando (`comprobarSaldos`).
+- **Pruebas:**
+  - `reservas-aprobacion.test.js`: la cancelación de D2 (a) emite la nota por todo el saldo; caso nuevo con un pago
+    aplicado: sin nota y con el aviso de que Finanzas decide;
+  - `cancelacion-produccion.test.js`: en producción no hay nota;
+  - `erp-reservas.e2e.mjs`: OT-0005 cancelada desde la interfaz, con la nota en el aviso y en la base.
+- **Prueba para David:** P-007.
+

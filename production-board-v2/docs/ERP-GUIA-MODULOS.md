@@ -1,0 +1,133 @@
+# Guía para construir un módulo del ERP (perfil `erp`)
+
+Esta guía resume las convenciones del backend y del frontend del perfil local `erp`. Todo lo que se escribe es
+**sintético** (ensayo local). Antes de escribir código, lee `AGENTS.md` (raíz del repositorio padre),
+`docs/ERP-DISENO.md` y los ejemplos que se citan aquí.
+
+## 1. Reglas que no se negocian
+
+- Sin datos reales. Semillas con nombres/importes de EJEMPLO y la marca «(ejemplo)» o «EJEMPLO» cuando aplique.
+- La autorización vive en el servidor. La interfaz solo oculta o deshabilita controles para presentar; cada lectura
+  y cada comando vuelve a autorizar con permisos de alcance `laboratorio` (`labScope`).
+- Toda escritura pasa por `commandRoute` (idempotencia con `Idempotency-Key` UUID, CSRF `X-CSRF-Token` + `Origin`,
+  doble autorización y resultado terminal reproducible). Nunca escribas desde una ruta GET.
+- Dinero y cantidades viajan como **texto** y se calculan en `numeric` de PostgreSQL, nunca en flotante.
+- Las políticas de negocio (tarifas, plazos, umbrales, métodos, tolerancias) son **configuración versionada**
+  (`settings_versions`); sin configuración vigente, el comando responde `409 CONFIGURACION_PENDIENTE`. No hay valores
+  por defecto de negocio en el código. Los valores de la semilla son ejemplos y lo dicen.
+- No conviertas datos ficticios o comportamientos defectuosos del prototipo en reglas definitivas. Si una regla de
+  negocio no está documentada, hazla configurable o déjala explícitamente pendiente (y repórtala).
+- Sin reglas fiscales ni identificadores productivos (CFDI, RFC validado, timbrado, bancos reales…).
+- Claves compuestas `(laboratory_id, id)` y FKs compuestas en todas las tablas nuevas.
+- Históricos append-only (`immutable_record()`), revisiones optimistas (`revision` + `expected_revision` → 409
+  `REVISION_CAMBIO`), transiciones de estado declaradas en el módulo y repetidas por un disparador.
+- El runtime (`innovatech_api`) recibe solo los privilegios mínimos (GRANT explícitos en la migración y declarados en
+  el archivo de privilegios). Las tablas protegidas se escriben con funciones `SECURITY DEFINER` controladas (ver 020/021).
+- No modifiques archivos de otros módulos. Si necesitas un cambio en un archivo compartido, descríbelo en tu informe
+  (archivo, cambio y motivo) en lugar de hacerlo.
+- No borres datos existentes. Nunca `docker compose down -v`. No toques los volúmenes `innovatech-*` existentes.
+
+## 2. Piezas de un módulo de backend
+
+| Pieza | Ubicación | Ejemplo |
+|---|---|---|
+| Migración | `apps/api/migrations/0NN_<modulo>.sql` | `023_calidad.sql`, `024_cxc.sql` |
+| Privilegios del runtime | `apps/api/src/privilegios/0NN_<modulo>.js` (`MIGRACION` = nombre exacto del .sql, `PRIVILEGIOS` = transcripción de los GRANT) | `privilegios/023_calidad.js` |
+| Ámbitos de configuración | `apps/api/src/ajustes/<modulo>.js` exporta `AMBITOS` (se cargan solos) | `ajustes/base.js` |
+| Rutas HTTP | `apps/api/src/modulos/<modulo>.js` exporta `registrar({app,pool,config})` (se registran solos) | `modulos/calidad.js` |
+| Dominio reutilizable | `apps/api/src/dominio/<modulo>.js` | `dominio/flujo.js` |
+| Semilla sintética | `apps/api/src/semillas/0NN_<modulo>.js` exporta `sembrar(c, config)`; corre en la primera inicialización del perfil erp, en orden | `semillas/015_catalogo_flujo.js` |
+| Pruebas | `apps/api/test-erp/<modulo>.test.js` con `test-erp/helpers.js` | `test-erp/flujo.test.js` |
+
+Detalles:
+- **Migración**: comentario inicial con propósito y reglas. `GRANT` mínimos al final. El migrador verifica que los
+  privilegios reales coincidan con el archivo de privilegios (si no, falla con deriva declarativa). Comandos nuevos:
+  agrégalos a la tabla `commands` (ver el final de `023_calidad.sql`), porque `operations.command` tiene FK a ella.
+- **Lectura**: `read(path, permisos, async (c, req, auth) => …)`; transacción `REPEATABLE READ READ ONLY`. Valida
+  parámetros con `parse(zodSchema, req.query)` de `contracts.js`. Orden de errores: 401 → 403 → 400 → 404.
+- **Comando**: `command(path, {name, params, schema, permissions, authorize?, receipt, execute})`. `execute` recibe
+  `{client: c, auth, key, params, body}` y devuelve `{status, result}`. `receipt` = `receiptFrom({...})` y define las
+  claves del acuse. **No uses la clave `code` en un acuse exitoso**: `code` está reservada para rechazos.
+  Errores de negocio con `fail(status, CODIGO, detalle)`; restricciones de BD conocidas con `guarded(map, fn)`.
+- Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso).
+- Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
+- Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
+- Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
+  y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
+- Configuración: lectura/escritura genérica en `/api/v1/configuracion/ajustes/:scope` (validada con tu esquema zod).
+
+Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configuracion.leer|gestionar|usuarios`,
+`auditoria.leer`, `ordenes.leer|crear|revisar|gestionar|economia`, `produccion.leer|operar|supervisar|configurar`,
+`calidad.leer|inspeccionar|gestionar|configurar`, `destajo.leer|registrar|configurar`, `nomina.leer|aprobar|pagar`,
+`inventario.leer|ajustar|comprar|configurar|costos` (+ permisos heredados de inventario), `equipos.leer|gestionar|configurar`,
+`logistica.leer|operar|caja|configurar`, `finanzas.leer|facturar|cobranza|cxp|activos|reversar|configurar`,
+`dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. Si necesitas uno nuevo, insértalo en tu migración
+(`INSERT INTO permissions(code) VALUES …`) y asígnalo a los roles de la semilla en tu propia semilla.
+
+Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab` (Administración), `coordinador`,
+`tecnico`, `calidad`, `almacen`, `logistica`, `finanzas`, `direccion`, `recepcion`; además `dentista-a`, `dentista-b`
+(clientes independientes), `capturista`, `sin-vinculo`. Roles y permisos: `semillas/010_base_erp.js`.
+
+## 3. Datos que ya existen (no los dupliques)
+
+- Clientes y dentistas: `customers`, `customer_profiles`, `customer_contacts`, `customer_portal_settings`,
+  `dentists`, `dentist_profiles`, `customer_dentists`, `crm_notes` (021). Escritura por funciones `crm_*`.
+- Órdenes: `orders`, `order_header_versions`, `works`, `work_versions`, `order_admin` (folio, prioridad, revisión,
+  compromiso, importe congelado), `order_events` (bitácora), `order_price_lines`, `order_notes`, `order_deliveries` (022).
+- Producción: `stations`, `production_lines`, `production_routes`, `route_versions`, `route_nodes`,
+  `catalog_item_routing`, `production_units` (una UP por trabajo), `production_unit_events` (022).
+  El cuerpo de `POST /api/v1/produccion/unidades/:id/avance` admite `participacion` (responsable, colaboradores %,
+  complejidad, evidencia, completitud, tiempo) y queda en `production_unit_events.data.participacion` del evento `salida`.
+- Calidad: `quality_checklists`, `quality_inspections`, `nonconformities`, `reworks` (023).
+- Cuentas por cobrar: `charges` (cargo al aprobar la orden), `charge_credits`, `payments` (efectivo/transferencia,
+  contexto `payments.manual.record`), `payment_applications`, `customer_account_state` (024).
+- Base: `sites`, `staff_members`, `user_profiles`, `user_preferences`, `tech_catalog_items`, `audit_entries`,
+  `notifications`, `notification_rules`, `attachments`, `settings_versions/current` (019).
+- Inventario heredado (001–018): `skus`, `lots`, existencias, recepción, cuarentena, surtido, `stock_reservations`.
+
+Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entregarUnidades`, `avanzarUnidad`…),
+`dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…).
+
+## 4. Frontend
+
+- Cliente HTTP: `@/lib/api` (`api(path)`, `command(path, body)`, `upload`, `download`, `describeError`).
+  Las rutas son relativas a `/api/v1`. `command` genera la clave de idempotencia y envía el CSRF.
+- Hooks: `@/lib/useApi` (`useApiQuery(path)` → `{data, loading, error, reload}`; `useCommand()` → `{run, busy}`).
+- Sesión: `@/lib/session` (`useSession()` → `{session, can(...permisos)}`; `useCan(...)`).
+- Reemplaza los «simuladores de estado (demo)» por estados reales: cargando, error (con `describeError`), vacío y
+  sin permiso (403). Quita los datos mock del módulo (`@/data/*.js`) de tus componentes; no borres archivos de
+  `@/data` que usen otros módulos.
+- Conserva el diseño y los flujos del prototipo; cambia solo lo necesario y explica los ajustes en tu informe.
+- Props que `DashboardPage` entrega a cada módulo (no cambian): `onBack`, `quickNav`, `onNavigateModule`,
+  `flowModel`, `orders` (según el módulo). En el modelo real:
+  - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;
+    `order.customerId` = UUID del cliente; `order.clinicaId` = UUID del cliente si es clínica, si no `null`.
+  - `unit.id` = código visible de la UP (`UP-12`); `unit.uuid` = UUID para el API; `unit.orderId` = UUID de la orden.
+  No modifiques `DashboardPage.jsx`, `lib/flow.js`, `data/flow.js`, `App.jsx` ni `components/layout/*`
+  (los integra el responsable del núcleo). Si tu módulo necesita otra prop, repórtalo.
+
+## 5. Entorno de trabajo aislado
+
+Cada módulo trabaja en su **copia** del proyecto, con su base y sus puertos:
+- Pila de desarrollo compartida (ya en ejecución): PostgreSQL `127.0.0.1:55442` (proyecto `labden-erp-dev`),
+  Keycloak `127.0.0.1:58092`. No la detengas ni la recrees.
+- Base propia: `innovatech_erp_local_test_<modulo>` (créala/migra/siembra con el script indicado en tu encargo).
+- Variables: `APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=<tu base> ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
+  ERP_API_PORT=<tu api> ERP_WEB_PORT=<tu web> ERP_COMPOSE_PROJECT=labden-erp-dev`.
+- Node 22: `PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$PATH"`.
+- API: `node apps/api/src/server.js` con esas variables. Web: `npm run dev --prefix apps/web` con `APP_PROFILE=erp`
+  y `ERP_WEB_PORT/ERP_API_PORT` (Vite hace de proxy de `/api` y `/auth`).
+- Login en el navegador: `http://127.0.0.1:<web>/` → «Iniciar sesión» → Keycloak → usuario sintético.
+- Pruebas API: `node --test --test-concurrency=1 apps/api/test-erp/<modulo>.test.js` con las variables de arriba
+  (la base debe estar migrada y sembrada; las pruebas crean sus propios datos y no dependen del orden).
+- Pruebas de navegador: Playwright (`playwright` ya instalado en la raíz, Chromium disponible). Verifica el recorrido
+  completo: interfaz → API → base (consulta la base después de la acción) → recarga → el dato persiste.
+- Build sin dejar artefactos: `npx vite build --outDir <directorio temporal fuera del proyecto> --emptyOutDir`.
+
+## 6. Definición de terminado
+
+Una función está terminada solo si: (1) su comando/lectura tiene prueba de API (éxito, 403 sin permiso, 400/409/422
+según el caso); (2) se ejercitó desde la interfaz contra la base real y el dato persiste tras recargar; (3) los roles
+sin permiso no ven o no pueden ejecutar la acción y el servidor responde 403 si se intenta; (4) la migración aplica
+sobre una base nueva y el migrador no reporta deriva de privilegios. Lo que no se pudo verificar se reporta como
+pendiente, nunca como hecho.

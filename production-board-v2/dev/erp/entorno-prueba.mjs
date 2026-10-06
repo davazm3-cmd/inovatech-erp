@@ -1,0 +1,134 @@
+// Entorno de prueba AISLADO y reproducible del perfil erp. En cada ejecución:
+//   1. recrea una base de prueba propia (innovatech_erp_local_test_<caso>) migrada y sembrada;
+//   2. arranca SU PROPIA API y SU PROPIA web en puertos dedicados (salvo --sin-servidores);
+//   3. ejecuta el comando indicado con las variables de ese entorno;
+//   4. al terminar —con éxito, con error o con Ctrl+C— detiene solo los procesos que lanzó y elimina esa base de prueba
+//      (salvo --conservar, para inspeccionarla).
+// No toca la base de trabajo (innovatech_erp_local), ni otras bases, ni procesos ajenos: los puertos se validan libres.
+// Solo recrea o elimina una base que él mismo creó: la marca con un comentario (`entorno-prueba`) y se niega a borrar una
+// base existente sin esa marca (p. ej., bases de prueba de otras sesiones con el mismo nombre de caso).
+// Puertos admitidos: web 3021–3029 (callbacks registrados en el realm; 3020 es la aplicación de trabajo) y API 3121–3129.
+//
+// Uso (desde production-board-v2):
+//   node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso <c> [--web 3022 --api 3122] [--sin-servidores]
+//        [--conservar] -- <comando> [argumentos…]
+// Ejemplos:
+//   … --caso api --sin-servidores -- npm run erp:test
+//   … --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs
+import {spawn, spawnSync} from 'node:child_process';
+import {mkdtempSync, openSync} from 'node:fs';
+import {createServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const argv = process.argv.slice(2);
+const corte = argv.indexOf('--');
+if (corte < 0 || corte === argv.length - 1) {
+  console.error('uso: node dev/erp/entorno-prueba.mjs --caso <c> [--web 302x --api 312x] [--sin-servidores] [--conservar] -- <comando…>');
+  process.exit(2);
+}
+const opciones = argv.slice(0, corte), comando = argv.slice(corte + 1);
+const valor = (nombre, def = null) => {
+  const i = opciones.indexOf(nombre);
+  return i >= 0 ? opciones[i + 1] : def;
+};
+const caso = valor('--caso');
+if (!caso || !/^[a-z0-9_]{1,40}$/.test(caso)) throw new Error('--caso obligatorio: [a-z0-9_]{1,40}');
+const sinServidores = opciones.includes('--sin-servidores'), conservar = opciones.includes('--conservar');
+const web = Number(valor('--web', '3022')), api = Number(valor('--api', '3122'));
+if (!sinServidores && !(web >= 3021 && web <= 3029)) throw new Error('--web debe estar entre 3021 y 3029 (3020 es la aplicación de trabajo)');
+if (!sinServidores && !(api >= 3121 && api <= 3129)) throw new Error('--api debe estar entre 3121 y 3129 (3120 es la API de trabajo)');
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) throw new Error('ERP_COMPOSE_PROJECT inválido');
+const db = `innovatech_erp_local_test_${caso}`;
+const base = {
+  HOME: process.env.HOME, PATH: process.env.PATH, ERP_COMPOSE_PROJECT: project,
+  ERP_DB_PORT: process.env.ERP_DB_PORT || '55441', ERP_OIDC_PORT: process.env.ERP_OIDC_PORT || '58091',
+};
+const entorno = {...base, APP_MODE: 'local-synthetic', APP_PROFILE: 'erp', ERP_DB_NAME: db, ERP_WEB_PORT: String(web), ERP_API_PORT: String(api)};
+const logs = mkdtempSync(join(tmpdir(), `erp-prueba-${caso}-`));
+const procesos = [];
+
+const libre = puerto => new Promise(ok => {
+  const s = createServer().once('error', () => ok(false)).once('listening', () => s.close(() => ok(true)));
+  s.listen(puerto, '127.0.0.1');
+});
+const esperar = async (url, estado, segundos = 120) => {
+  for (let i = 0; i < segundos; i++) {
+    try {
+      if ((await fetch(url, {redirect: 'manual'})).status === estado) return;
+    } catch {}
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  throw new Error(`${url} no respondió ${estado} en ${segundos} s (registros en ${logs})`);
+};
+const lanzar = (nombre, args, env) => {
+  const salida = openSync(join(logs, `${nombre}.log`), 'a');
+  const p = spawn(args[0], args.slice(1), {cwd: root, env, detached: true, stdio: ['ignore', salida, salida]});
+  procesos.push({nombre, p});
+  return p;
+};
+const psql = sql => {
+  const r = spawnSync('docker', ['exec', `${project}-postgres-1`, 'psql', '-U', 'innovatech_owner', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atc', sql], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(`psql falló: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const MARCA = 'entorno-prueba';
+// '' si la base no existe; si existe, su comentario (la marca de este arnés o cualquier otro texto).
+const estadoBase = () => psql(`SELECT 'existe:'||coalesce(shobj_description(oid,'pg_database'),'') FROM pg_database WHERE datname='${db}'`);
+let creada = false;
+let limpiado = false;
+async function limpiar() {
+  if (limpiado) return;
+  limpiado = true;
+  for (const {p} of procesos) {
+    try { process.kill(-p.pid, 'SIGTERM'); } catch {}
+  }
+  await new Promise(r => setTimeout(r, 1500));
+  for (const {p} of procesos) {
+    try { process.kill(-p.pid, 'SIGKILL'); } catch {}
+  }
+  if (!creada) {
+    console.log(`[entorno] la base ${db} no la creó esta ejecución: no se toca; registros en ${logs}`);
+  } else if (!conservar) {
+    psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='${db}' AND pid<>pg_backend_pid()`);
+    psql(`DROP DATABASE IF EXISTS ${db}`);
+    console.log(`[entorno] base ${db} eliminada; registros de API y web en ${logs}`);
+  } else {
+    console.log(`[entorno] base ${db} conservada (--conservar); registros en ${logs}`);
+  }
+}
+for (const senal of ['SIGINT', 'SIGTERM']) process.on(senal, () => limpiar().then(() => process.exit(130)));
+
+let codigo = 1;
+try {
+  if (!sinServidores) {
+    for (const puerto of [web, api]) if (!(await libre(puerto))) throw new Error(`el puerto ${puerto} está ocupado: elija otro par --web/--api`);
+  }
+  const previa = estadoBase();
+  if (previa && previa !== `existe:${MARCA}`) {
+    throw new Error(`la base ${db} ya existe y no la creó este arnés: no se borra. Elija otro --caso.`);
+  }
+  const preparar = spawnSync(process.execPath, ['dev/erp/base-prueba.mjs', caso, '--recrear'], {cwd: root, env: base, encoding: 'utf8'});
+  creada = true;
+  if (preparar.status !== 0) throw new Error(`no se pudo preparar ${db}:\n${preparar.stdout}${preparar.stderr}`);
+  psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
+  console.log(`[entorno] ${db} recreada, migrada y sembrada`);
+  if (!sinServidores) {
+    lanzar('api', [process.execPath, 'apps/api/src/server.js'], entorno);
+    lanzar('web', ['npm', 'run', 'dev', '--prefix', 'apps/web'], entorno);
+    await esperar(`http://127.0.0.1:${api}/api/v1/session`, 401);
+    await esperar(`http://127.0.0.1:${web}/`, 200);
+    console.log(`[entorno] API http://127.0.0.1:${api} y web http://127.0.0.1:${web} sobre ${db}`);
+  }
+  const r = spawnSync(comando[0], comando.slice(1), {cwd: root, env: {...process.env, ...entorno}, stdio: 'inherit'});
+  codigo = r.status ?? 1;
+} catch (e) {
+  console.error(`[entorno] ${e.message}`);
+} finally {
+  await limpiar();
+}
+process.exit(codigo);

@@ -1,0 +1,293 @@
+import { useEffect, useMemo, useState } from 'react';
+import { TrendingUp, Search, Info, Package, Users, Coins, Percent, Eye } from 'lucide-react';
+import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { useApiQuery } from '@/lib/useApi';
+import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } from './shared';
+
+// Rentabilidad por orden (fase 2): ingreso = cargo congelado de la orden − notas de crédito; material = cargos de material
+// de la orden (consumos directos y desde la custodia de producción, pérdidas y bajas de lo entregado) valorados con el
+// método de costeo de Inventarios; mano de obra = líneas de nómina de destajo de sus
+// participaciones; margen = ingreso − material − mano de obra. Sin prorrateos de costos indirectos. Si falta un costo
+// (sin consumos registrados, movimientos sin costo, participaciones sin calcular o sin permiso) el margen es «—» y se
+// explica por qué. Todo se calcula en el servidor (dominio/rentabilidad.js).
+// Tipos de cargo de material (inventory_material_charges).
+const TIPO_CARGO = {
+  consumo: 'Consumo directo',
+  consumo_corregido: 'Corrección de consumo directo',
+  consumo_custodia: 'Consumo de lo entregado',
+  consumo_custodia_corregido: 'Corrección de consumo de lo entregado',
+  perdida_custodia: 'Pérdida de lo entregado',
+  baja_custodia: 'Baja de lo entregado (no apto)',
+};
+const ESTADO_MO = {
+  final: { label: 'Final (periodo aprobado/pagado)', tone: 'emerald' },
+  calculada: { label: 'Calculada (periodo abierto)', tone: 'sky' },
+  pendiente: { label: 'Pendiente de cálculo', tone: 'amber' },
+  sin_participaciones: { label: 'Sin participaciones', tone: 'slate' },
+  sin_permiso: { label: 'Sin permiso', tone: 'slate' },
+};
+const ESTADO_PART = {
+  final: 'Final', calculada: 'Calculada', excluida: 'Excluida (0)', incidencia: 'Incidencia', sin_calculo: 'Sin cálculo',
+};
+const PERIODOS = [
+  { id: 'ultimos30', label: 'Últimos 30 días' },
+  { id: 'mes', label: 'Mes en curso' },
+  { id: 'mes_anterior', label: 'Mes anterior' },
+  { id: 'ultimos90', label: 'Últimos 90 días' },
+];
+const iso = (d) => d.toISOString().slice(0, 10);
+function rango(id, hoy) {
+  if (!hoy) return {};
+  const h = new Date(`${hoy}T12:00:00Z`);
+  const menos = (n) => { const d = new Date(h); d.setUTCDate(d.getUTCDate() - n); return iso(d); };
+  if (id === 'ultimos30') return { desde: menos(29), hasta: hoy };
+  if (id === 'ultimos90') return { desde: menos(89), hasta: hoy };
+  if (id === 'mes') return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
+  const ini = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 1, 1));
+  const fin = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), 0));
+  return { desde: iso(ini), hasta: iso(fin) };
+}
+const pctTexto = (p) => (p === null || p === undefined ? '—' : `${p}%`);
+
+function DetalleOrdenSheet({ orden, onClose }) {
+  const open = Boolean(orden);
+  const det = useApiQuery(open ? `/finanzas/rentabilidad/ordenes/${orden.order_id}` : null, { keepPrevious: false });
+  return (
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
+        <SheetHeader>
+          <SheetTitle className="text-base">Rentabilidad de {orden?.folio}</SheetTitle>
+          <SheetDescription className="text-xs">{orden?.customer_name} · cargo {orden?.charge_folio} del {orden?.issued_on}</SheetDescription>
+        </SheetHeader>
+        <div className="grid min-w-0 grid-cols-1 gap-4 px-4 py-4 text-[12px]">
+          <ApiEstado query={det} loadingLabel="Cargando desglose…">
+            {(d) => (
+              <>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ['Ingreso', d.orden.ingreso, `cargo ${money(d.orden.cargo)} − notas ${money(d.orden.notas_credito)}`],
+                    ['Material', d.orden.material, d.orden.material_completo ? 'completo' : d.orden.movimientos ? 'incompleto' : 'sin consumos'],
+                    ['Mano de obra', d.orden.mano_obra, ESTADO_MO[d.orden.mano_obra_estado]?.label],
+                    ['Margen', d.orden.margen, d.orden.margen_pct !== null ? `${d.orden.margen_pct}% del ingreso` : 'no calculable'],
+                  ].map(([l, val, sub]) => (
+                    <div key={l} className="rounded-lg border bg-card p-2.5">
+                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{l}</p>
+                      <p className={cn('font-mono text-[14px] font-semibold tabular-nums', l === 'Margen' && val !== null && Number(val) < 0 && 'text-red-700')}>{money(val)}</p>
+                      <p className="text-[10px] leading-tight text-muted-foreground">{sub}</p>
+                    </div>
+                  ))}
+                </div>
+                {d.orden.motivos.length > 0 && (
+                  <ul className="list-disc space-y-0.5 rounded-md border border-amber-200 bg-amber-50 py-2 pl-6 pr-3 text-[11px] text-amber-900">
+                    {d.orden.motivos.map((m) => <li key={m}>{m}</li>)}
+                  </ul>
+                )}
+                <div>
+                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Package className="h-3.5 w-3.5 text-primary" /> Material cargado a la orden (Inventarios, valorado con {d.visibilidad.metodo || 'el método vigente'})</p>
+                  {d.materiales === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos» o sin método de costeo configurado.</p>
+                    : d.materiales.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin consumos de material registrados para esta orden.</p> : (
+                      <div className="overflow-x-auto rounded-md border">
+                        <table className="w-full text-[11px]">
+                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">UP</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
+                          <tbody className="divide-y">
+                            {d.materiales.map((m, i) => (
+                              <tr key={`${m.id}-${i}`}>
+                                <td className="px-2 py-1.5">{TIPO_CARGO[m.movement_type] ?? m.movement_type}</td>
+                                <td className="px-2 py-1.5">{m.sku_code} · {m.lot_code}</td>
+                                <td className="px-2 py-1.5 font-mono">{m.unit_code || '—'}</td>
+                                <td className="px-2 py-1.5 text-right font-mono">{m.quantity} {m.unit}</td>
+                                <td className="px-2 py-1.5 text-right font-mono">{m.unit_cost ?? 'sin costo'}</td>
+                                <td className="px-2 py-1.5 text-right font-mono">{money(m.costo)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  {d.custodia?.length > 0 && (
+                    <div className="mt-2 rounded-md border border-violet-200 bg-violet-50/50 p-2 text-[11px]" data-testid="rent-custodia">
+                      <p className="font-semibold text-violet-800">En custodia de producción (aún no es costo de la orden)</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {d.custodia.map((k) => (
+                          <li key={k.delivery_movement_id} className="font-mono">{k.sku_code} · {k.lot_code} · {k.quantity} {k.unit}{k.valor ? ` · ${money(k.valor)}` : ''}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1 text-muted-foreground">El material completo exige registrar su consumo o resolverlo (devolución, pérdida o baja).</p>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Users className="h-3.5 w-3.5 text-primary" /> Mano de obra (participaciones de destajo)</p>
+                  {d.participaciones === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos».</p>
+                    : d.participaciones.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin participaciones de destajo registradas para esta orden.</p> : (
+                      <div className="overflow-x-auto rounded-md border">
+                        <table className="w-full text-[11px]">
+                          <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Participación</th><th className="px-2 py-1.5 text-left">UP · estación</th><th className="px-2 py-1.5 text-left">Periodo</th><th className="px-2 py-1.5 text-left">Estado</th><th className="px-2 py-1.5 text-right">Monto</th></tr></thead>
+                          <tbody className="divide-y">
+                            {d.participaciones.map((p) => (
+                              <tr key={p.id}>
+                                <td className="px-2 py-1.5 font-mono">{p.code}</td>
+                                <td className="px-2 py-1.5">{p.unit_code} · {p.station}</td>
+                                <td className="px-2 py-1.5">{p.period_code ? `${p.period_code} (${p.period_status})` : '—'}</td>
+                                <td className="px-2 py-1.5">{ESTADO_PART[p.estado] || p.estado}</td>
+                                <td className="px-2 py-1.5 text-right font-mono">{money(p.monto)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                </div>
+              </>
+            )}
+          </ApiEstado>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+const Rentabilidad = ({ hoy }) => {
+  const [periodo, setPeriodo] = useState('ultimos30');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [filtro, setFiltro] = useState('todas');
+  const [detalle, setDetalle] = useState(null);
+  useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 300); return () => clearTimeout(t); }, [search]);
+  const r = rango(periodo, hoy);
+  const params = new URLSearchParams();
+  if (r.desde) params.set('desde', r.desde);
+  if (r.hasta) params.set('hasta', r.hasta);
+  if (q) params.set('q', q);
+  const datos = useApiQuery(`/finanzas/rentabilidad/ordenes?${params}`);
+  useAlCambiarFinanzas(datos.reload);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="fin-rentabilidad">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+        <div className="relative min-w-[180px] flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar orden, cargo o cliente…" className="h-8 pl-8 text-xs" aria-label="Buscar órdenes" />
+        </div>
+        <Select value={periodo} onValueChange={setPeriodo}>
+          <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo de rentabilidad"><SelectValue /></SelectTrigger>
+          <SelectContent>{PERIODOS.map((p) => <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>)}</SelectContent>
+        </Select>
+        <Select value={filtro} onValueChange={setFiltro}>
+          <SelectTrigger className="h-8 w-[200px] text-xs" aria-label="Filtro de rentabilidad"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todas">Todas las órdenes</SelectItem>
+            <SelectItem value="con_margen">Con margen calculable</SelectItem>
+            <SelectItem value="sin_costo">Sin costo completo</SelectItem>
+            <SelectItem value="negativo">Margen negativo</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <ApiEstado query={datos} loadingLabel="Calculando rentabilidad por orden…" restrictedTitle="Rentabilidad restringida">
+          {(d) => <Contenido d={d} filtro={filtro} onDetalle={setDetalle} />}
+        </ApiEstado>
+      </div>
+      <DetalleOrdenSheet orden={detalle} onClose={() => setDetalle(null)} />
+    </div>
+  );
+};
+
+function Contenido({ d, filtro, onDetalle }) {
+  const t = d.totales;
+  const items = useMemo(() => d.items.filter((i) => (filtro === 'con_margen' ? i.margen !== null : filtro === 'sin_costo' ? i.margen === null
+    : filtro === 'negativo' ? i.margen !== null && Number(i.margen) < 0 : true)), [d.items, filtro]);
+  const grafica = useMemo(() => d.items.filter((i) => i.margen_pct !== null).slice(0, 24).map((i) => ({ folio: i.folio, pct: Number(i.margen_pct) })), [d.items]);
+  return (
+    <div className="px-4 py-4 sm:px-6">
+      <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <p className="text-[11px] text-muted-foreground">
+          Órdenes con cargo emitido del {d.periodo.desde} al {d.periodo.hasta} ({d.periodo.criterio}). Ingreso = cargo congelado − notas de crédito; material valorado con
+          el método de Inventarios ({d.visibilidad.metodo || 'sin acceso a costos'}); mano de obra = líneas de nómina de destajo. Margen directo, sin costos indirectos; «—» cuando falta un costo.
+        </p>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {[
+          ['ingreso', Coins, 'Ingreso del periodo', money(t.ingreso), `${t.ordenes} orden(es) con cargo`],
+          ['material', Package, 'Material registrado', d.visibilidad.material ? money(t.material_registrado) : '—', d.visibilidad.material ? `${t.sin_consumos} sin consumos · ${t.material_incompleto} incompleta(s)` : 'Sin «Pagos y costos» o sin método'],
+          ['mano', Users, 'Mano de obra registrada', d.visibilidad.mano_obra ? money(t.mano_obra_registrada) : '—', d.visibilidad.mano_obra ? `${t.mano_obra_pendiente} orden(es) pendientes` : 'Sin «Pagos y costos»'],
+          ['margen', TrendingUp, 'Margen directo', money(t.margen), `Sobre ${money(t.ingreso_con_margen)} de ingreso con costos completos`],
+          ['cobertura', Percent, 'Margen % · cobertura', pctTexto(t.margen_pct), `${t.con_margen} de ${t.ordenes} orden(es) con margen calculable`],
+        ].map(([id, Icon, label, value, sub]) => (
+          <div key={id} className="rounded-xl border bg-card p-4" data-testid={`rent-${id}`}>
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums">{value}</p>
+            <p className="text-[11px] text-muted-foreground">{sub}</p>
+          </div>
+        ))}
+      </div>
+      {grafica.length > 0 && (
+        <div className="mt-4 rounded-xl border bg-card p-4">
+          <h2 className="text-sm font-semibold">Margen % por orden (órdenes con costos completos)</h2>
+          <div className="mt-2 h-48">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={grafica} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                <XAxis dataKey="folio" tick={{ fontSize: 9 }} interval={0} angle={-35} textAnchor="end" height={42} />
+                <YAxis tick={{ fontSize: 10 }} unit="%" />
+                <Tooltip formatter={(v) => [`${v}%`, 'Margen']} />
+                <Bar dataKey="pct" radius={[3, 3, 0, 0]}>
+                  {grafica.map((g) => <Cell key={g.folio} fill={g.pct < 0 ? '#dc2626' : g.pct < 30 ? '#f59e0b' : '#10b981'} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+      <div className="mt-4 overflow-hidden rounded-xl border bg-card">
+        {items.length === 0 ? <EmptyState icon={TrendingUp} title="Sin órdenes en este filtro" description="Cambia el periodo o el filtro. Las órdenes aparecen al emitirse su cargo (al aprobarlas)." /> : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Orden</TableHead>
+                <TableHead className="text-xs">Cargo</TableHead>
+                <TableHead className="text-right text-xs">Ingreso</TableHead>
+                <TableHead className="text-right text-xs">Material</TableHead>
+                <TableHead className="text-right text-xs">Mano de obra</TableHead>
+                <TableHead className="text-right text-xs">Margen</TableHead>
+                <TableHead className="text-right text-xs">%</TableHead>
+                <TableHead className="text-right text-xs" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((i) => (
+                <TableRow key={i.order_id} className="cursor-pointer" onClick={() => onDetalle(i)} data-testid={`rent-orden-${i.folio}`}>
+                  <TableCell className="text-[12px] font-medium">{i.folio}<span className="block text-[10px] font-normal text-muted-foreground">{i.customer_name}{i.entregada ? ' · entregada' : ''}</span></TableCell>
+                  <TableCell className="text-[11px]">{i.charge_folio}<span className="block text-[10px] text-muted-foreground">{i.issued_on}</span></TableCell>
+                  <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(i.ingreso)}{Number(i.notas_credito) > 0 && <span className="block text-[10px] text-muted-foreground">− notas {money(i.notas_credito)}</span>}</TableCell>
+                  <TableCell className="text-right font-mono text-[12px] tabular-nums">
+                    {i.material === null ? '—' : money(i.material)}
+                    {d.visibilidad.material && !i.material_completo && <span className="block"><Badge tone="amber">{i.movimientos ? 'incompleto' : 'sin consumos'}</Badge></span>}
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-[12px] tabular-nums">
+                    {i.mano_obra === null ? '—' : money(i.mano_obra)}
+                    {d.visibilidad.mano_obra && i.mano_obra_estado !== 'final' && <span className="block"><DotBadge tone={ESTADO_MO[i.mano_obra_estado]?.tone}>{ESTADO_MO[i.mano_obra_estado]?.label.split(' (')[0]}</DotBadge></span>}
+                  </TableCell>
+                  <TableCell className={cn('text-right font-mono text-[12px] font-semibold tabular-nums', i.margen !== null && Number(i.margen) < 0 && 'text-red-700')} title={i.motivos.join(' ')}>
+                    {i.margen === null ? <span className="text-muted-foreground">sin costo</span> : money(i.margen)}
+                  </TableCell>
+                  <TableCell className="text-right text-[12px] tabular-nums">{pctTexto(i.margen_pct)}</TableCell>
+                  <TableCell className="text-right"><Button variant="ghost" size="sm" className="h-7 px-2" aria-label={`Ver desglose de ${i.folio}`}><Eye className="h-3.5 w-3.5" /></Button></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {d.truncado && <p className="border-t px-4 py-2 text-[11px] text-amber-700">Se muestran las primeras 500 órdenes; acota el periodo o busca una orden. Los totales sí incluyen todas.</p>}
+      </div>
+    </div>
+  );
+}
+
+export default Rentabilidad;

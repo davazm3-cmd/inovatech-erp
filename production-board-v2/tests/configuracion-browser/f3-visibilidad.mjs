@@ -1,0 +1,122 @@
+// Fase 3 · visibilidad del módulo por permisos (sin ampliar permisos): coordinador, finanzas, almacén, dirección y técnico.
+// DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (de fábrica, Recepción). Coordinación ya no las
+// ve; Finanzas las ve solo cuando el administrador le da el rol (paso 2).
+import assert from 'node:assert/strict';
+import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+const sufijo = Date.now().toString(36).slice(-5);
+const browser = await chromium.launch({ headless: true });
+const ok = (m) => console.log(`✔ ${m}`);
+const USUARIO = { coordinador: 'a0000000-0000-4000-8000-000000000002', finanzas: 'a0000000-0000-4000-8000-000000000007', almacen: 'a0000000-0000-4000-8000-000000000005' };
+const vigente = (scope) => sql(`SELECT v.revision||' | '||v.actor_id||' | '||v.reason FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='${scope}'`);
+const payload = (scope) => JSON.parse(sql(`SELECT v.payload::text FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='${scope}'`));
+async function entrar(usuario) {
+  const s = await abrir(browser, usuario);
+  await s.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await s.page.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button').first().waitFor();
+  await s.page.waitForFunction(() => !document.body.textContent.includes('Cargando las secciones de tu perfil'));
+  const nav = await s.page.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button').allInnerTexts();
+  return { ...s, nav };
+}
+async function guardar(page, motivo) {
+  await page.getByLabel('Motivo del cambio').fill(motivo);
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByRole('region', { name: 'Cambios sin guardar' }).waitFor({ state: 'detached' });
+  await page.getByText('Configuración guardada').first().waitFor();
+}
+try {
+  // 1. Coordinación (produccion.configurar; sin configuracion.leer). Registra el destajo sin ver montos: sin «Nómina por destajo».
+  {
+    const { page, context, errores, nav } = await entrar('coordinador');
+    console.log('coordinador ve:', nav.join(' | '));
+    assert.ok(nav.includes('Estaciones y rutas'));
+    for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad y contacto', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
+    await page.getByText('Puedes modificar lo de tu área', { exact: true }).waitFor();
+    await page.getByText('Ves las secciones que tu perfil puede consultar; las que no puedes modificar se muestran con candado.').waitFor();
+    const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
+    assert.ok(tiles.some((t) => t.includes(String(nav.length)) && t.includes('Categorías visibles')), 'el resumen cuenta las categorías visibles');
+    assert.ok(tiles.some((t) => t.includes('Secciones que puedes editar')) && !tiles.some((t) => /Usuarios activos|Roles|Sede/.test(t)), 'sin cifras de accesos ni sedes');
+    ok(`coordinador: módulo visible con ${nav.length} categorías (sin nómina por destajo, accesos, laboratorio, notificaciones ni auditoría); resumen sin cifras ajenas`);
+    await irA(page, 'Estaciones y rutas');
+    assert.equal(await page.getByRole('region', { name: 'Estaciones del flujo productivo' }).getByRole('button', { name: 'Agregar estación' }).isEnabled(), true);
+    await irA(page, 'Calidad y checklist');
+    await page.getByRole('region', { name: 'No conformidades y retrabajos' }).getByLabel('Solo lectura').waitFor();
+    await shot(page, 'f3-coordinador');
+    ok('coordinador: estaciones editables (produccion.configurar); calidad en solo lectura (candado)');
+    console.log('errores de página (coordinador):', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
+    await context.close();
+  }
+  // 2. Finanzas (finanzas.configurar; sin configuracion.leer). De fábrica no ve la nómina; con «Pagos y costos» (se lo da el
+  //    administrador) ve las tarifas en solo lectura y edita la política de nómina.
+  {
+    const { context, nav } = await entrar('finanzas');
+    console.log('finanzas ve (de fábrica):', nav.join(' | '));
+    for (const c of ['Finanzas y cobranza', 'Inventarios y almacenes']) assert.ok(nav.includes(c), c);
+    assert.ok(!nav.includes('Nómina por destajo'), 'sin «Pagos y costos» no ve la nómina');
+    ok('finanzas de fábrica: ve Finanzas e Inventarios; la nómina por destajo no aparece (DEC-5)');
+    await context.close();
+  }
+  sql(`INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,'${USUARIO.finanzas}',id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING`);
+  try {
+    const { page, context, errores, nav } = await entrar('finanzas');
+    console.log('finanzas ve:', nav.join(' | '));
+    for (const c of ['Finanzas y cobranza', 'Nómina por destajo', 'Inventarios y almacenes']) assert.ok(nav.includes(c), c);
+    for (const c of ['Usuarios, roles y permisos', 'Laboratorio', 'Calidad y checklist', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
+    await irA(page, 'Nómina por destajo');
+    await page.getByRole('region', { name: 'Tarifas por destajo' }).getByLabel('Solo lectura').waitFor();
+    const pol = page.getByRole('region', { name: 'Política de nómina productiva' });
+    const antes = payload('nomina.politica').separar_aprobacion_y_pago;
+    await pol.getByRole('switch', { name: 'Quien aprueba no paga' }).click();
+    await guardar(page, `Política finanzas ${sufijo}`);
+    assert.match(vigente('nomina.politica'), new RegExp(` \\| ${USUARIO.finanzas} \\| Política finanzas ${sufijo}$`));
+    assert.equal(payload('nomina.politica').separar_aprobacion_y_pago, !antes);
+    await irA(page, 'Finanzas y cobranza');
+    const ag = page.getByRole('region', { name: 'Tramos de antigüedad de saldos' });
+    const tramos = payload('finanzas.aging').limites_dias;
+    const extra = tramos.at(-1) + 30;
+    await ag.getByRole('button', { name: 'Agregar tramo' }).click();
+    await ag.getByLabel(`Límite del tramo (días) ${tramos.length + 1}`, { exact: true }).fill(String(extra));
+    await guardar(page, `Tramos finanzas ${sufijo}`);
+    assert.deepEqual(payload('finanzas.aging').limites_dias, [...tramos, extra]);
+    ok(`finanzas con «Pagos y costos»: ve Finanzas, Nómina e Inventarios; tarifas en solo lectura; guarda la política de nómina y el tramo ${extra} (BD, actor finanzas)`);
+    // Las líneas de «Estimaciones» se nombran aunque Finanzas no lea Producción (catálogo de Destajo como respaldo).
+    const est = page.getByRole('region', { name: 'Estimaciones de la economía de flujo' });
+    await page.waitForFunction(() => [...document.querySelectorAll('select[aria-label="Línea 1"] option')].some((o) => o.selected && o.textContent === 'Fija'));
+    assert.equal(await est.locator('option', { hasText: 'no disponible' }).count(), 0);
+    ok('finanzas: las líneas de las estimaciones se muestran con su nombre (sin «no disponible» ni respuestas 403)');
+    console.log('errores de página (finanzas):', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
+    await context.close();
+  } finally {
+    sql(`DELETE FROM user_roles WHERE user_id='${USUARIO.finanzas}' AND role_id=(SELECT id FROM roles WHERE label='Pagos y costos')`);
+  }
+  // 3. Almacén (inventario.configurar): Inventarios editable.
+  {
+    const { page, context, nav } = await entrar('almacen');
+    console.log('almacén ve:', nav.join(' | '));
+    await irA(page, 'Inventarios y almacenes');
+    assert.equal(await page.getByRole('region', { name: 'Almacenes y ubicaciones' }).getByRole('button', { name: 'Agregar almacén' }).isEnabled(), true);
+    await page.getByRole('region', { name: 'Conteos cíclicos' }).locator('[data-scope]').waitFor();
+    assert.equal(await page.getByRole('region', { name: 'Conteos cíclicos' }).getByLabel('Solo lectura').count(), 0);
+    // La política de compras la administra solo inventario.politica_compras (043): Almacén compra, pero la ve en solo lectura.
+    await page.getByRole('region', { name: 'Compras' }).locator('[data-scope]').waitFor();
+    assert.ok(await page.getByRole('region', { name: 'Compras' }).getByLabel('Solo lectura').count() > 0);
+    ok('almacén: administra almacenes y edita las políticas de Inventarios, salvo la de compras (solo lectura)');
+    await context.close();
+  }
+  // 4. Dirección (configuracion.leer): todas las categorías, solo lectura.
+  {
+    const { page, context, nav } = await entrar('direccion');
+    assert.equal(nav.length, 17);
+    await page.getByText('Solo lectura', { exact: true }).first().waitFor();
+    const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
+    assert.ok(!tiles.some((t) => t.includes('Secciones que puedes editar')));
+    ok('dirección: 17 categorías en solo lectura (sin la cifra de secciones editables)');
+    await context.close();
+  }
+  // 5. Técnico (sin permisos de configuración): el módulo no aparece.
+  {
+    const { page, context } = await abrir(browser, 'tecnico');
+    assert.equal(await page.getByRole('button', { name: 'Configuración', exact: true }).count(), 0);
+    ok('técnico: sin el módulo Configuración (Mi cuenta sigue en el menú de cuenta)');
+    await context.close();
+  }
+} finally { await browser.close(); }

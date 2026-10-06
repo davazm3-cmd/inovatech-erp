@@ -1,0 +1,607 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Wallet,
+  Users,
+  CheckCircle2,
+  History as HistoryIcon,
+  Calculator,
+  AlertCircle,
+  ShieldCheck,
+  TrendingUp,
+  Plus,
+  Send,
+  RotateCcw,
+  RefreshCw,
+  Loader2,
+  Lock,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetFooter,
+} from '@/components/ui/sheet';
+import { cn } from '@/lib/utils';
+import { api, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { COMPLETITUD_LABEL } from '@/data/nomina';
+import {
+  dinero, signo, cantidad, porcentaje, fecha, fechaHora, toneBadge, toneDot, ESTADO_PERIODO, ESTADO_CORTE, MOTIVO_LABEL, METODO_PAGO, COMPLEJIDAD_LABEL,
+} from '@/components/destajo/formato';
+import { AbrirPeriodoDialog, PagoDialog, TransicionDialog } from '@/components/destajo/NominaDialogs';
+import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared';
+
+// Finanzas → Nómina productiva. Periodos persistidos en el servidor: abrir, calcular (corridas inmutables trazables a
+// cada participación), enviar a revisión, reabrir con motivo, ajustar con motivo, aprobar (inmutable) y registrar el
+// pago manual por empleado. Sin integración bancaria ni timbrado; sin reglas fiscales.
+
+const EstadoBadge = ({ meta }) => {
+  if (!meta) return null;
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>
+      <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(meta.tone))} />
+      {meta.label}
+    </span>
+  );
+};
+
+// ── Banner de propiedad ──
+const OwnershipBanner = () => (
+  <div className="flex shrink-0 items-start gap-2 border-b bg-muted/30 px-4 py-2.5 sm:px-5">
+    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+    <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <span className="font-semibold text-foreground">Quien tiene «Pagos y costos» paga el resultado aprobado</span>{' '}
+      (de fábrica, Recepción; el administrador del laboratorio decide quién lo tiene). Los cortes se arman con la evidencia que
+      registra Producción y se calculan con las tarifas que define Configuración. Aquí se revisan, ajustan, aprueban y pagan. La
+      productividad (evidencia) y el pago aprobado son cosas distintas. El pago es un registro manual (sin banco ni timbrado).
+    </p>
+  </div>
+);
+
+const montoClase = (texto) => (signo(texto) < 0 ? 'text-red-600' : signo(texto) > 0 ? 'text-emerald-600' : 'text-muted-foreground');
+
+// ── Detalle de un corte (empleado × periodo) ──
+const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => {
+  const { data, loading, error, reload } = useApiQuery(`/nomina/periodos/${periodoId}/empleados/${staffId}`);
+  const [ajuste, setAjuste] = useState({ monto: '', motivo: '' });
+  const [errorAjuste, setErrorAjuste] = useState('');
+  const { run, busy } = useCommand();
+
+  if (error && !data) return <ErrorState description={describeError(error)} onRetry={reload} />;
+  if (!data) return <LoadingState label="Cargando corte…" />;
+
+  const aplicarAjuste = async () => {
+    const monto = ajuste.monto.trim();
+    if (!/^-?(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/.test(monto) || signo(monto) === 0) { setErrorAjuste('Captura un monto distinto de cero (negativo para descuento), con hasta 2 decimales.'); return; }
+    if (!ajuste.motivo.trim()) { setErrorAjuste('El motivo es obligatorio.'); return; }
+    setErrorAjuste('');
+    const r = await run(`/nomina/periodos/${periodoId}/ajustes`, { expected_revision: data.periodo.revision, staff_id: staffId, monto, motivo: ajuste.motivo.trim() }, {
+      success: `Ajuste registrado · ${data.empleado.nombre} · ${dinero(monto)}`,
+      onError: (e) => setErrorAjuste(describeError(e)),
+    });
+    if (r) { setAjuste({ monto: '', motivo: '' }); reload(); onChanged?.(); }
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <SheetHeader className="shrink-0">
+        <SheetTitle className="flex items-center gap-2 text-base">
+          <Wallet className="h-4 w-4 text-primary" /> Corte de nómina
+        </SheetTitle>
+        <SheetDescription className="text-xs">
+          {data.empleado.nombre} · {data.empleado.codigo} · {data.periodo.etiqueta} ({data.periodo.period_code})
+        </SheetDescription>
+      </SheetHeader>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <EstadoBadge meta={ESTADO_CORTE[data.estado]} />
+          {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          {data.pago && <span className="text-[11px] text-muted-foreground">Pago {data.pago.folio} · {fecha(data.pago.fecha)} · {METODO_PAGO[data.pago.metodo]}</span>}
+        </div>
+
+        {/* Resumen de montos */}
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-md border bg-card p-2">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estimado</p>
+            <p className="font-mono text-[14px] font-semibold text-foreground">{dinero(data.estimado)}</p>
+          </div>
+          <div className="rounded-md border bg-card p-2">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Ajustes</p>
+            <p className={cn('font-mono text-[14px] font-semibold', montoClase(data.ajustes_total))}>{dinero(data.ajustes_total)}</p>
+          </div>
+          <div className="rounded-md border bg-primary/5 p-2">
+            <p className="text-[10px] uppercase tracking-wide text-primary/70">Total a pagar</p>
+            <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-600' : 'text-primary')}>{dinero(data.total)}</p>
+          </div>
+        </div>
+        {signo(data.total) < 0 && (
+          <p className="mt-2 rounded-md bg-red-50 px-2 py-1.5 text-[10px] text-red-700">
+            Saldo negativo explícito: no se paga. Su arrastre al siguiente periodo es una decisión pendiente del laboratorio.
+          </p>
+        )}
+
+        {/* Trabajos que componen el pago */}
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold">Trabajos que componen el pago</h3>
+          <p className="text-[11px] text-muted-foreground">
+            Líneas del cálculo vigente, trazables a cada participación y a la configuración aplicada.
+          </p>
+          <div className="mt-2 divide-y rounded-lg border bg-card">
+            {data.lineas.length === 0 && (
+              <p className="px-3 py-4 text-center text-[11px] text-muted-foreground">
+                Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
+              </p>
+            )}
+            {data.lineas.map((l) => (
+              <div key={`${l.participation_id}-${l.rol}`} className="flex items-start gap-2 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-mono text-[11px] font-medium text-foreground">
+                    {l.folio} · {l.unit_code} · {l.estacion} <span className="text-muted-foreground">({l.nodo})</span>
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {l.participation_code} v{l.version} · {fecha(l.fecha_trabajo)} · {l.linea} · {cantidad(l.unidades)} ud(s) · {l.tiempo_min ?? '—'} min · {COMPLETITUD_LABEL[l.completitud]?.label}
+                    {l.visita_numero > 1 ? ` · ${l.visita_numero}ª pasada` : ''}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {l.rol === 'responsable' ? 'Responsable' : 'Colaborador'} {porcentaje(l.porcentaje)} · tarifa {dinero(l.tarifa)} × {cantidad(l.multiplicador)}
+                    {l.complejidad ? ` (${COMPLEJIDAD_LABEL[l.complejidad]?.toLowerCase()})` : ''}
+                    {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `${a.tipo === 'bono' ? '+' : '−'}${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
+                  </p>
+                </div>
+                <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(l.monto)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Ajustes manuales (append-only) */}
+        <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+          <h3 className="text-sm font-semibold">Ajustes manuales</h3>
+          <p className="text-[11px] text-muted-foreground">
+            Bono extra, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {data.ajustes.length === 0 && <li className="text-[11px] text-muted-foreground">Sin ajustes registrados.</li>}
+            {data.ajustes.map((a) => (
+              <li key={a.id} className="flex items-start justify-between gap-2 text-[11px]">
+                <span className="text-foreground/80">{a.motivo} <span className="text-muted-foreground">· {a.registrado_por} · {fechaHora(a.en)}</span></span>
+                <span className={cn('font-mono font-semibold', montoClase(a.monto))}>{dinero(a.monto)}</span>
+              </li>
+            ))}
+          </ul>
+          {presentar && data.acciones.ajustar && (
+            <div className="mt-3 grid gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Input value={ajuste.monto} onChange={(e) => setAjuste({ ...ajuste, monto: e.target.value })} className="h-8 w-32 font-mono text-xs"
+                  placeholder="± 0.00" aria-label="Monto del ajuste" inputMode="decimal" />
+                <Input value={ajuste.motivo} onChange={(e) => setAjuste({ ...ajuste, motivo: e.target.value })} className="h-8 min-w-[12rem] flex-1 text-xs"
+                  placeholder="Motivo del ajuste" maxLength={500} aria-label="Motivo del ajuste" />
+                <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={aplicarAjuste} disabled={busy}>
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Aplicar ajuste
+                </Button>
+              </div>
+              {errorAjuste && <p className="text-[11px] text-red-600" role="alert">{errorAjuste}</p>}
+            </div>
+          )}
+        </div>
+
+        {/* Nota de regla */}
+        <p className="mt-4 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700">
+          <ShieldCheck className="h-3 w-3 shrink-0" />
+          El corte no es pago hasta que se aprueba el periodo. Los trabajos sin evidencia no aparecen aquí; un periodo aprobado ya no cambia.
+        </p>
+      </div>
+
+      {presentar && data.acciones.pagar && (
+        <SheetFooter className="shrink-0 px-4 pb-6">
+          <Button className="gap-1.5" onClick={() => onPagar({ staff_id: staffId, nombre: data.empleado.nombre, total: data.total }, data.periodo)}>
+            <Wallet className="h-4 w-4" /> Marcar como pagado
+          </Button>
+        </SheetFooter>
+      )}
+    </div>
+  );
+};
+
+// ── Vista principal ──
+// Props de FinanzasPage: `sim` y `onRetry` (simulador del prototipo, ya sin efecto: los estados son reales) y
+// `canEdit` (selector de rol del prototipo: solo presentación; si es false se ocultan las acciones). La autoridad
+// es del servidor (nomina.leer/aprobar/pagar).
+const NominaProductiva = ({ canEdit }) => {
+  const { session } = useSession();
+  const lista = useApiQuery('/nomina/periodos');
+  const [periodoId, setPeriodoId] = useState(null);
+  const det = useApiQuery(periodoId ? `/nomina/periodos/${periodoId}` : null, { keepPrevious: false });
+  const [filtroEstado, setFiltroEstado] = useState('all');
+  const [selectedStaff, setSelectedStaff] = useState(null);
+  const [dialogo, setDialogo] = useState(null);
+  const { run, busy } = useCommand();
+  const presentar = canEdit !== false;
+  const zona = session?.laboratory_timezone;
+
+  useEffect(() => {
+    const items = lista.data?.items ?? [];
+    if (!items.length) return;
+    if (!periodoId || !items.some((p) => p.id === periodoId)) {
+      setPeriodoId((items.find((p) => ['abierto', 'en_revision'].includes(p.estado)) ?? items[0]).id);
+    }
+  }, [lista.data, periodoId]);
+
+  const recargar = () => { lista.reload(); det.reload(); };
+  const p = det.data?.periodo;
+  const acciones = det.data?.acciones ?? {};
+  const empleados = useMemo(() => det.data?.empleados ?? [], [det.data]);
+  const filtrados = useMemo(() => (filtroEstado === 'all' ? empleados : empleados.filter((e) => e.estado === filtroEstado)), [empleados, filtroEstado]);
+
+  // Devuelve '' si la transición se aplicó o el mensaje del servidor (409 con su código) para mostrarlo en el diálogo.
+  const transicion = async (ruta, body, success) => {
+    let mensaje = '';
+    const r = await run(`/nomina/periodos/${p.id}/${ruta}`, { expected_revision: p.revision, ...body }, { success, onError: (e) => { mensaje = describeError(e); } });
+    recargar();
+    if (r) { setDialogo(null); return ''; }
+    return mensaje || 'No se pudo completar la acción.';
+  };
+  const calcular = async () => {
+    const r = await run(`/nomina/periodos/${p.id}/calculo`, { expected_revision: p.revision }, {
+      success: (x) => `Cálculo ${x.run}: ${x.participations} participación(es), ${x.incidents} incidencia(s), total ${dinero(x.total)}`,
+    });
+    recargar();
+    return r;
+  };
+  const enviarRevision = async () => {
+    await run(`/nomina/periodos/${p.id}/revision`, { expected_revision: p.revision }, { success: `${p.period_code} enviado a revisión` });
+    recargar();
+  };
+
+  if (lista.error && !lista.data) {
+    if (lista.error.status === 403) {
+      return <RestrictedState title="Nómina restringida" description="Tu perfil no tiene permiso para ver la nómina productiva. Solicita el acceso al responsable del laboratorio." />;
+    }
+    return <ErrorState description={describeError(lista.error)} onRetry={lista.reload} />;
+  }
+  if (!lista.data) return <LoadingState label="Cargando nómina productiva…" />;
+
+  const periodos = lista.data.items;
+  const hoy = lista.data.hoy;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <OwnershipBanner />
+
+      {/* Barra superior: periodo y acciones del periodo */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+        <div className="flex items-center gap-2">
+          <Wallet className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-semibold">Nómina productiva</h2>
+          {p && <EstadoBadge meta={ESTADO_PERIODO[p.estado]} />}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {periodos.length > 0 && (
+            <>
+              <span className="text-[11px] text-muted-foreground">Periodo:</span>
+              <Select value={periodoId ?? undefined} onValueChange={(v) => { setPeriodoId(v); setSelectedStaff(null); }}>
+                <SelectTrigger className="h-8 w-[250px] text-xs" aria-label="Periodo"><SelectValue placeholder="Selecciona un periodo" /></SelectTrigger>
+                <SelectContent>
+                  {periodos.map((x) => (
+                    <SelectItem key={x.id} value={x.id}>{x.etiqueta} · {x.period_code} · {ESTADO_PERIODO[x.estado]?.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          )}
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={recargar} aria-label="Actualizar" title="Actualizar">
+            <RefreshCw className={cn('h-3.5 w-3.5', (lista.loading || det.loading) && 'animate-spin')} />
+          </Button>
+          {presentar && lista.data.puede_abrir && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('abrir')}>
+              <Plus className="h-3.5 w-3.5" /> Abrir periodo
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {periodos.length === 0 ? (
+        <EmptyState icon={Wallet} title="Sin periodos de nómina"
+          description="Abre el primer periodo para calcular el destajo con la evidencia registrada por Producción." />
+      ) : !det.data ? (
+        det.error ? <ErrorState description={describeError(det.error)} onRetry={det.reload} /> : <LoadingState label="Cargando periodo…" />
+      ) : (
+        <>
+          {/* Acciones del periodo y estado del cálculo */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+            <p className="mr-auto text-[11px] text-muted-foreground">
+              {fecha(p.desde)} – {fecha(p.hasta)} ·{' '}
+              {p.calculo
+                ? `Cálculo ${p.corrida} · ${fechaHora(p.calculo.calculado_en, zona)} · ${p.calculo.calculado_por} · ${p.calculo.participaciones} participación(es): ${p.calculo.pagables} pagables, ${p.calculo.excluidas} excluidas, ${p.calculo.incidencias} incidencia(s)`
+                : 'Sin calcular'}
+              {p.revision_por ? ` · enviado a revisión por ${p.revision_por}` : ''}
+              {p.aprobado_por ? ` · aprobado por ${p.aprobado_por} (${fechaHora(p.aprobado_en, zona)})` : ''}
+            </p>
+            {presentar && (
+              <>
+                {acciones.calcular && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={calcular} disabled={busy}>
+                    <Calculator className="h-3.5 w-3.5" /> {p.corrida ? 'Recalcular' : 'Calcular'}
+                  </Button>
+                )}
+                {acciones.enviar_revision && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={enviarRevision} disabled={busy}>
+                    <Send className="h-3.5 w-3.5" /> Enviar a revisión
+                  </Button>
+                )}
+                {acciones.reabrir && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('reabrir')} disabled={busy}>
+                    <RotateCcw className="h-3.5 w-3.5" /> Reabrir
+                  </Button>
+                )}
+                {acciones.aprobar && (
+                  <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('aprobar')} disabled={busy}>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Aprobar periodo
+                  </Button>
+                )}
+                {acciones.pagar && (
+                  <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo({ pagar: [] })} disabled={busy}>
+                    <Wallet className="h-3.5 w-3.5" /> Registrar pagos pendientes
+                  </Button>
+                )}
+                {!acciones.pagar && acciones.cerrar_pagado && (
+                  <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo({ pagar: [] })} disabled={busy}>
+                    <Wallet className="h-3.5 w-3.5" /> Marcar periodo como pagado
+                  </Button>
+                )}
+              </>
+            )}
+            {!presentar && <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Lock className="h-3 w-3" /> Solo lectura</span>}
+          </div>
+
+          {det.data.frescura && !det.data.frescura.vigente && !det.data.frescura.sin_calculo && (
+            <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              El cálculo está desactualizado: {det.data.frescura.nuevas} participación(es) nueva(s), {det.data.frescura.cambiadas} corregida(s)
+              {det.data.frescura.configuracion ? ' y configuración de destajo modificada' : ''}. {p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.
+            </p>
+          )}
+          {det.data.incidencias.length > 0 && (
+            <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
+                <AlertCircle className="h-3.5 w-3.5" /> {det.data.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas (configura la tarifa faltante y recalcula, o anula la participación).
+              </p>
+              <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
+                {det.data.incidencias.map((i) => (
+                  <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle || MOTIVO_LABEL[i.motivo]}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Resumen del periodo */}
+          <div className="grid shrink-0 grid-cols-2 gap-2 border-b bg-muted/20 px-4 py-3 sm:grid-cols-4 sm:px-5">
+            <div className="rounded-md border bg-card px-3 py-2">
+              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <Users className="h-3 w-3" /> Empleados
+              </p>
+              <p className="font-mono text-[16px] font-semibold text-foreground">{p.empleados}</p>
+            </div>
+            <div className="rounded-md border bg-card px-3 py-2">
+              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <Calculator className="h-3 w-3" /> Estimado
+              </p>
+              <p className="font-mono text-[16px] font-semibold text-foreground">{dinero(p.estimado)}</p>
+            </div>
+            <div className="rounded-md border bg-card px-3 py-2">
+              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                <TrendingUp className="h-3 w-3" /> Ajustes
+              </p>
+              <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-600' : 'text-amber-600')}>{dinero(p.ajustes)}</p>
+            </div>
+            <div className="rounded-md border bg-primary/5 px-3 py-2">
+              <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-primary/70">
+                <Wallet className="h-3 w-3" /> Total a pagar
+              </p>
+              <p className="font-mono text-[16px] font-semibold text-primary">{dinero(p.total)}</p>
+            </div>
+          </div>
+          {det.data.excluidas.length > 0 && (
+            <p className="shrink-0 border-b px-4 py-1.5 text-[10px] text-muted-foreground sm:px-5">
+              No pagables por regla en este cálculo: {det.data.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
+            </p>
+          )}
+
+          {/* Sub-pestañas internas: Cortes | Historial */}
+          <NominaTabs
+            cortesFiltrados={filtrados}
+            total={empleados.length}
+            filtroEstado={filtroEstado}
+            setFiltroEstado={setFiltroEstado}
+            onSelectCorte={(id) => setSelectedStaff(id)}
+            zona={zona}
+          />
+
+          {/* Drawer de detalle del corte */}
+          <Sheet open={!!selectedStaff} onOpenChange={(o) => { if (!o) setSelectedStaff(null); }}>
+            <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+              {selectedStaff && (
+                <CorteDetalle
+                  key={`${p.id}-${selectedStaff}-${p.revision}`}
+                  periodoId={p.id}
+                  staffId={selectedStaff}
+                  presentar={presentar}
+                  onChanged={recargar}
+                  onPagar={(empleado, periodo) => setDialogo({ pagar: [empleado], periodo })}
+                />
+              )}
+            </SheetContent>
+          </Sheet>
+        </>
+      )}
+
+      <AbrirPeriodoDialog open={dialogo === 'abrir'} onOpenChange={(o) => { if (!o) setDialogo(null); }} ultimoHasta={lista.data.ultimo_hasta} hoy={hoy}
+        onSaved={(r) => { setPeriodoId(r.period_id); lista.reload(); }} />
+      {p && (
+        <>
+          <TransicionDialog open={dialogo === 'reabrir'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
+            titulo={`Reabrir ${p.period_code}`} accion="Reabrir"
+            descripcion="El periodo vuelve a abierto para recalcular o ajustar; la reapertura queda auditada con su motivo."
+            onConfirm={(motivo) => transicion('reapertura', { motivo }, `${p.period_code} reabierto`)} />
+          <TransicionDialog open={dialogo === 'aprobar'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
+            titulo={`Aprobar ${p.period_code}`} accion="Aprobar periodo"
+            descripcion={`Total ${dinero(p.total)} para ${p.empleados} empleado(s). Al aprobar, el periodo y sus líneas quedan inmutables y las participaciones pagables quedan liquidadas.`}
+            onConfirm={() => transicion('aprobacion', {}, `${p.period_code} aprobado`)} />
+          <PagoDialog open={!!dialogo?.pagar} onOpenChange={(o) => { if (!o) setDialogo(null); }} hoy={hoy}
+            periodo={{ id: p.id, revision: dialogo?.periodo?.revision ?? p.revision, period_code: p.period_code, etiqueta: p.etiqueta }}
+            empleados={dialogo?.pagar ?? []} onSaved={() => { setSelectedStaff(null); recargar(); }} />
+        </>
+      )}
+    </div>
+  );
+};
+
+// ── Sub-pestañas: Cortes por empleado / Historial de pagos ──
+const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onSelectCorte, zona }) => {
+  const [sub, setSub] = useState('cortes');
+  const pagos = useApiQuery(sub === 'historial' ? '/nomina/pagos?limit=50' : null);
+  const [mas, setMas] = useState({ items: [], cursor: null });
+  useEffect(() => { setMas({ items: [], cursor: null }); }, [pagos.data]);
+  const historial = [...(pagos.data?.items ?? []), ...mas.items];
+  const cursor = mas.cursor ?? pagos.data?.next_cursor ?? null;
+  const cargarMas = async () => {
+    const r = await api(`/nomina/pagos?limit=50&cursor=${encodeURIComponent(cursor)}`);
+    setMas((prev) => ({ items: [...prev.items, ...r.items], cursor: r.next_cursor ?? '' }));
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5">
+        <TabBtn active={sub === 'cortes'} onClick={() => setSub('cortes')} icon={Users} label="Cortes por empleado" count={cortesFiltrados.length} />
+        <TabBtn active={sub === 'historial'} onClick={() => setSub('historial')} icon={HistoryIcon} label="Historial de pagos" count={pagos.data ? historial.length : undefined} />
+      </div>
+
+      {sub === 'cortes' && (
+        <>
+          {/* Filtro por estado */}
+          <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
+            <span className="text-[11px] text-muted-foreground">Estado:</span>
+            <Select value={filtroEstado} onValueChange={setFiltroEstado}>
+              <SelectTrigger className="h-7 w-[160px] text-[11px]" aria-label="Estado del corte"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos</SelectItem>
+                <SelectItem value="pendiente">Pendiente</SelectItem>
+                <SelectItem value="en-revision">En revisión</SelectItem>
+                <SelectItem value="aprobado">Aprobado</SelectItem>
+                <SelectItem value="pagado">Pagado</SelectItem>
+                <SelectItem value="sin-pago">Sin pago (total ≤ 0)</SelectItem>
+              </SelectContent>
+            </Select>
+            <span className="ml-auto text-[11px] text-muted-foreground">
+              {cortesFiltrados.length} de {total} cortes
+            </span>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-auto">
+            {cortesFiltrados.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="Ningún corte para este filtro"
+                description="Ajusta el estado o el periodo; un periodo sin calcular aún no tiene cortes."
+              />
+            ) : (
+              <div className="divide-y">
+                {cortesFiltrados.map((c) => (
+                  <button
+                    key={c.staff_id}
+                    onClick={() => onSelectCorte(c.staff_id)}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30 sm:px-5"
+                    data-testid={`corte-${c.codigo}`}
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                      {(c.nombre || '?').split(' ').map((s) => s[0]).slice(0, 2).join('')}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium text-foreground">{c.nombre}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {c.puesto || c.codigo} · {c.trabajos} trabajo(s){c.ajustes_registrados ? ` · ${c.ajustes_registrados} ajuste(s)` : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <EstadoBadge meta={ESTADO_CORTE[c.estado]} />
+                      <span className={cn('font-mono text-[13px] font-semibold', signo(c.total) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(c.total)}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {sub === 'historial' && (
+        <div className="min-h-0 flex-1 overflow-auto">
+          {!pagos.data ? (
+            pagos.error ? <ErrorState description={describeError(pagos.error)} onRetry={pagos.reload} /> : <LoadingState label="Cargando historial…" />
+          ) : historial.length === 0 ? (
+            <EmptyState icon={HistoryIcon} title="Sin pagos registrados" description="Los pagos de periodos aprobados aparecerán aquí como historial." />
+          ) : (
+            <div className="divide-y">
+              {historial.map((x) => (
+                <div key={x.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-[12px] font-medium text-foreground">{x.folio}</p>
+                    <p className="text-[11px] text-muted-foreground">{x.empleado} · {x.periodo} ({x.period_code})</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {fecha(x.fecha)} · {METODO_PAGO[x.metodo] ?? x.metodo}{x.referencia ? ` · ${x.referencia}` : ''} · aprobó {x.aprobado_por ?? '—'} · registró {x.registrado_por} ({fechaHora(x.registrado_en, zona)})
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Pagado
+                    </span>
+                    <span className="font-mono text-[13px] font-semibold text-foreground">{dinero(x.monto)}</span>
+                  </div>
+                </div>
+              ))}
+              {cursor && (
+                <div className="p-3 text-center">
+                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={cargarMas}>Cargar más</Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TabBtn = ({ active, onClick, icon: Icon, label, count }) => (
+  <button
+    onClick={onClick}
+    className={cn(
+      'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors',
+      active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
+    )}
+  >
+    <Icon className="h-4 w-4" strokeWidth={1.9} />
+    {label}
+    {typeof count === 'number' && (
+      <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] font-semibold', active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+        {count}
+      </span>
+    )}
+    {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t-full bg-primary" />}
+  </button>
+);
+
+export default NominaProductiva;

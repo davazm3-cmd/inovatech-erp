@@ -1,0 +1,417 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../../security.js';
+import {parse, uuid} from '../../contracts.js';
+import {receiptFrom, shortText, optionalText, fail, audit, notify, isoText, cursorFor, page, cursorParam, limitParam, KEY, positiveQuantity,
+  labScope, revision} from '../../comun.js';
+import {MODULO, LEER, folio, compara, calcula} from '../../dominio/inventarios.js';
+import {criterioAplicable} from '../../dominio/custodia.js';
+import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
+
+// Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2,
+// E4-2 y E5-2; migración 045; docs/ERP-PENDIENTES.md §11.12).
+// - Aceptar (produccion.aceptar_diferencias; quien registró el consumo puede aceptar su propia diferencia si tiene el
+//   permiso): cierra el pendiente de planificación de una línea (trabajo, versión vigente y artículo) con causa, motivo y
+//   responsable. Antes, lo entregado de ese artículo en la custodia del trabajo debe estar resuelto (consumo, devolución o
+//   pérdida). Salvo una sustitución, cierra todo el pendiente.
+// - Revisión técnica (calidad.revisar_diferencias, Calidad o el responsable técnico autorizado; aceptar no la concede):
+//   obligatoria con consumo cero, sustitución, requisito técnico registrado o material que no puede medirse. Confirma la
+//   diferencia o no la confirma con motivo: la solicitud regresa a quien la registró y la línea sigue pendiente, sin mover
+//   material (no es una devolución de material). «Consumo pendiente de registrar» es un motivo para no confirmar.
+// - Efectos (dominio/diferencias.js, aplicarCierre): solo la planificación. Se libera la reserva que sobra; no hay consumo,
+//   merma, movimiento ni cargo, y la custodia y lo retenido no cambian. No sustituye la aprobación técnica del producto.
+// - Correcciones: una administrativa (cabecera, fechas, prioridad, sede) no cambia la versión del trabajo y lo aceptado sigue
+//   aplicando. Una técnica o de cantidad (variante, cantidad, descripción, instrucciones o datos dentales) crea una versión
+//   nueva: la diferencia sigue siendo historia de su versión, la línea se reevalúa en la vigente (previous_difference_id) y
+//   lo que ya no cierra se reserva de nuevo por la vía normal (modulos/correccion-ordenes.js).
+// - Límites: la aceptación ordinaria cierra todo el pendiente de la línea (la sustitución, solo lo sustituido); una línea
+//   atendida por una unidad abierta queda fuera de D20 mientras D7 siga sin decidir. Un consumo posterior que cubre lo
+//   aceptado deja cobertura duplicada visible (D25 decide qué hacer con la aceptación).
+const ACEPTAR = ['produccion.aceptar_diferencias'];
+const REVISAR = ['calidad.revisar_diferencias'];
+const idParam = z.strictObject({id: uuid});
+const codigo = z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
+const ESTADOS = ['por_cerrar', 'en_revision', 'aceptadas', 'no_confirmadas', 'cobertura_duplicada', 'exceso', 'reevaluar', 'fuera_d20', 'todas'];
+
+const DIF_COLS = `d.id,${folio('DIF', 'd.number')} AS folio,d.order_id,d.work_id,d.work_revision::text AS work_revision,d.sku_id,s.code AS sku_code,d.unit,d.cause,
+  d.quantity::text AS quantity,d.estimated::text AS estimated,d.consumed::text AS consumed,d.pending_before::text AS pending_before,d.reason,d.status,
+  d.review_reasons,d.requirements,d.requirements_confirmed,d.requested_by,ru.display_name AS requested_by_name,${isoText('d.requested_at')} AS requested_at,
+  d.reviewed_by,vu.display_name AS reviewed_by_name,${isoText('d.reviewed_at')} AS reviewed_at,d.review_result,d.review_reason,d.review_note,
+  d.substitute_sku_id,ss.code AS substitute_sku_code,d.substitute_unit,
+  d.requirement_note,d.previous_difference_id,(SELECT ${folio('DIF', 'p.number')} FROM inventory_demand_differences p
+    WHERE p.laboratory_id=d.laboratory_id AND p.id=d.previous_difference_id) AS previous_folio,
+  (d.work_revision=w.work_revision) AS vigente,
+  coalesce((SELECT jsonb_agg(jsonb_build_object('consumption_id',co.id,'folio',${folio('CON', 'co.number')},'quantity',co.quantity::text,'unit',co.unit)
+    ORDER BY co.number) FROM inventory_difference_consumptions x JOIN inventory_consumptions_net co ON (co.laboratory_id,co.id)=(x.laboratory_id,x.consumption_id)
+    WHERE x.laboratory_id=d.laboratory_id AND x.difference_id=d.id),'[]'::jsonb) AS substitute_consumptions`;
+const DIF_FROM = `inventory_demand_differences d JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id)
+  JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id) JOIN users ru ON (ru.laboratory_id,ru.id)=(d.laboratory_id,d.requested_by)
+  LEFT JOIN users vu ON (vu.laboratory_id,vu.id)=(d.laboratory_id,d.reviewed_by) LEFT JOIN skus ss ON (ss.laboratory_id,ss.id)=(d.laboratory_id,d.substitute_sku_id)`;
+const diferencia = r => ({
+  id: r.id, folio: r.folio, work_revision: r.work_revision, vigente: r.vigente, sku_code: r.sku_code, unit: r.unit, cause: r.cause, cause_label: CAUSAS[r.cause],
+  quantity: r.quantity, estimated: r.estimated, consumed: r.consumed, pending_before: r.pending_before, reason: r.reason, status: r.status,
+  review_reasons: r.review_reasons, requirements: r.requirements, requested_by: r.requested_by_name, requested_by_id: r.requested_by, requested_at: r.requested_at,
+  review: r.reviewed_by ? {by: r.reviewed_by_name, by_id: r.reviewed_by, at: r.reviewed_at, result: r.review_result, reason: r.review_reason,
+    reason_label: r.review_reason ? MOTIVOS_NO_CONFIRMACION[r.review_reason] : null, note: r.review_note, requirements_confirmed: r.requirements_confirmed} : null,
+  substitution: r.substitute_sku_id ? {sku_id: r.substitute_sku_id, sku_code: r.substitute_sku_code, unit: r.substitute_unit, quantity: r.quantity,
+    requirement_note: r.requirement_note, consumptions: r.substitute_consumptions} : null,
+  previous: r.previous_difference_id ? {id: r.previous_difference_id, folio: r.previous_folio} : null,
+});
+
+// Trabajo vigente bloqueado (orden común: trabajo → custodias → claves de inventario → reservas) con su producto y cantidad.
+// Primero la fila del trabajo, sola; después, en otra consulta (otra instantánea), su versión vigente. Si una corrección la
+// cambió mientras se esperaba el bloqueo, con un join en la misma consulta PostgreSQL revalidaría la fila nueva contra la
+// versión anterior de work_versions y el trabajo parecería inexistente.
+async function trabajoBloqueado(c, config, workId) {
+  if (!(await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, workId])).rowCount) {
+    fail(404, 'NO_ENCONTRADO', 'trabajo inexistente');
+  }
+  return (await c.query(`SELECT w.id,w.order_id,w.position,w.work_revision::text AS work_revision,(w.retired_at IS NOT NULL) AS retirado,
+      v.catalog_item_id,v.quantity::text AS work_quantity,oa.folio
+    FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
+    WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, workId])).rows[0];
+}
+const demandaEnCurso = async (c, config, w) => (await c.query(`SELECT 1 FROM business_events e WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.type='orden_enviada'
+  AND e.published_at IS NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.content->'work_ids')='array' THEN e.content->'work_ids'
+    ELSE '[]'::jsonb END) x WHERE x=$3::text) LIMIT 1`, [config.labId, w.order_id, w.id])).rowCount > 0;
+// La custodia que impide cerrar es la del material de la línea y, en una sustitución, también la del material utilizado: lo
+// entregado de esos artículos al trabajo (asignado o por resolver) puede ser consumo aún no registrado. La custodia de otras
+// líneas del trabajo no bloquea esta: su control es el de su propia línea y el estado de materiales del trabajo (compuerta
+// de Calidad), que no cambia por aceptar una diferencia.
+async function exigirCustodiaResuelta(c, config, w, sku, rol = 'línea') {
+  const k = await custodiaDeLinea(c, config, w.id, sku.id);
+  if (await compara(c, k.assigned, '>', '0') || await compara(c, k.pending, '>', '0')) {
+    fail(409, 'CUSTODIA_POR_RESOLVER', `${sku.code}${rol === 'sustituto' ? ' (material utilizado en la sustitución)' : ''}: el trabajo ${w.position} tiene `
+      + `${k.assigned} ${sku.unit} asignados y ${k.pending} por resolver en su custodia; regístrelo como consumo, devuélvalo al almacén o resuélvalo antes de `
+      + 'cerrar la diferencia');
+  }
+  return k;
+}
+
+export function registrarDiferencias({read, command, config}) {
+  // ── Aceptar una diferencia ─────────────────────────────────────────────────────────────────────────────────────────
+  command('/api/v1/inventario/diferencias', {
+    name: 'aceptarDiferencia', permissions: ACEPTAR,
+    schema: z.strictObject({
+      // La versión del trabajo y el pendiente que vio quien acepta: una corrección o un consumo que llegue antes se detectan.
+      work_id: uuid, sku_id: uuid, cause: z.enum(Object.keys(CAUSAS)), reason: shortText(1000), expected_work_revision: revision, expected_pending: positiveQuantity,
+      substitution: z.strictObject({sku_id: uuid, quantity: positiveQuantity, consumption_ids: z.array(uuid).min(1).max(20), requirement_note: optionalText(500)})
+        .nullable().optional().default(null),
+      previous_difference_id: uuid.nullable().optional().default(null),
+    }).refine(b => (b.cause === 'sustitucion') === (b.substitution !== null), 'la sustitución lleva el material utilizado, su consumo y la cantidad sustituida'),
+    receipt: receiptFrom({operation_id: z.string(), difference_id: z.string(), folio: z.string(), status: z.string(), quantity: z.string(), unit: z.string(),
+      review_reasons: z.array(z.string()), reservation_released: z.object({reservation_id: z.string(), previous_status: z.string(), quantity: z.string()}).nullable(),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const w = await trabajoBloqueado(c, config, body.work_id);
+      if (w.retirado) fail(409, 'TRABAJO_RETIRADO', `el trabajo ${w.position} está retirado: no tiene demanda que cerrar`);
+      if (w.work_revision !== body.expected_work_revision) {
+        fail(409, 'VERSION_DISTINTA', `el trabajo ${w.position} cambió de versión (corrección): se consultó la ${body.expected_work_revision} y la vigente es la `
+          + `${w.work_revision}; vuelva a consultar la línea`);
+      }
+      const sku = (await c.query('SELECT id,code,unit FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, body.sku_id])).rows[0];
+      if (!sku) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+      if (await demandaEnCurso(c, config, w)) fail(409, 'DEMANDA_PENDIENTE', 'Inventarios aún no procesa la demanda de este trabajo; reintente en unos segundos');
+      const l = await lineaDemanda(c, config, w.id, sku.id);
+      if (!(await compara(c, l.estimated, '>', '0'))) fail(422, 'SIN_DEMANDA', `el trabajo ${w.position} no tiene estimado de ${sku.code}`);
+      if (l.open_unit) fail(409, 'LINEA_UNIDAD_ABIERTA', `${sku.code}: la línea la atendió una unidad abierta (rendimiento estimado, D7 sin decidir); no tiene diferencia que aceptar`);
+      if (!(await compara(c, l.pending, '>', '0'))) {
+        fail(409, 'SIN_DIFERENCIA', `${sku.code}: la línea no tiene pendiente (estimado ${l.estimated}, real ${l.consumed}, aceptado ${l.accepted})`);
+      }
+      if (!(await compara(c, l.pending, '=', body.expected_pending))) fail(409, 'PENDIENTE_CAMBIO', `el pendiente de ${sku.code} cambió: ahora es ${l.pending} ${sku.unit}`);
+      const enRevision = (await c.query(`SELECT ${folio('DIF', 'number')} AS folio FROM inventory_demand_differences WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=$3
+        AND work_revision=$4 AND status='en_revision'`, [config.labId, w.id, sku.id, w.work_revision])).rows[0];
+      if (enRevision) fail(409, 'DIFERENCIA_EN_REVISION', `la diferencia ${enRevision.folio} de esta línea espera su revisión técnica`);
+      await exigirCustodiaResuelta(c, config, w, sku);
+      const cero = !(await compara(c, l.consumed, '>', '0'));
+      if (body.cause === 'menor_consumo' && cero) {
+        fail(422, 'CAUSA_NO_APLICA', 'sin consumo registrado no hay menor consumo: elija «no fue necesario» o sustitución; si falta registrar el consumo, regístrelo');
+      }
+      if (body.cause === 'no_necesario' && !cero) fail(422, 'CAUSA_NO_APLICA', 'con consumo registrado, la diferencia es un menor consumo');
+      // Sustitución: material utilizado (otro artículo), su consumo real en esta versión y la cantidad del previsto que sustituye.
+      let cantidad = l.pending, sustituto = null, consumos = [];
+      if (body.cause === 'sustitucion') {
+        const s = body.substitution;
+        sustituto = (await c.query('SELECT id,code,unit FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, s.sku_id])).rows[0];
+        if (!sustituto || sustituto.id === sku.id) fail(422, 'DATOS_INVALIDOS', 'el material utilizado debe ser otro artículo');
+        await exigirCustodiaResuelta(c, config, w, sustituto, 'sustituto');
+        if (!(await compara(c, s.quantity, '<=', l.pending))) fail(409, 'CANTIDAD_EXCEDE_PENDIENTE', `${sku.code}: pendiente ${l.pending} ${sku.unit}; se pidió sustituir ${s.quantity}`);
+        cantidad = await calcula(c, '$1::numeric(14,4)', [s.quantity]);
+        const ids = [...new Set(s.consumption_ids)];
+        consumos = (await c.query(`SELECT co.id,${folio('CON', 'co.number')} AS folio,co.sku_id,co.work_revision::text AS work_revision,(co.quantity>0) AS vigente,
+            EXISTS(SELECT 1 FROM inventory_difference_consumptions x JOIN inventory_demand_differences y ON (y.laboratory_id,y.id)=(x.laboratory_id,x.difference_id)
+              WHERE x.laboratory_id=co.laboratory_id AND x.consumption_id=co.id AND y.status<>'no_confirmada') AS ligado
+          FROM inventory_consumptions_net co WHERE co.laboratory_id=$1 AND co.work_id=$2 AND co.id=ANY($3::uuid[])`, [config.labId, w.id, ids])).rows;
+        if (consumos.length !== ids.length) fail(422, 'DATOS_INVALIDOS', 'un consumo indicado no pertenece al trabajo');
+        for (const co of consumos) {
+          if (!co.vigente) fail(422, 'DATOS_INVALIDOS', `${co.folio} se corrigió por completo: ya no es consumo`);
+          if (co.sku_id !== sustituto.id) fail(422, 'DATOS_INVALIDOS', `${co.folio} no es consumo de ${sustituto.code}`);
+          if (co.work_revision !== w.work_revision) fail(409, 'VERSION_DISTINTA', `${co.folio} es de otra versión del trabajo`);
+          if (co.ligado) fail(409, 'CONSUMO_YA_LIGADO', `${co.folio} ya justifica otra sustitución`);
+        }
+      }
+      let previa = null;
+      if (body.previous_difference_id) {
+        previa = (await c.query(`SELECT id,${folio('DIF', 'number')} AS folio,work_id,sku_id,work_revision::text AS work_revision FROM inventory_demand_differences
+          WHERE laboratory_id=$1 AND id=$2`, [config.labId, body.previous_difference_id])).rows[0];
+        if (!previa || previa.work_id !== w.id || previa.sku_id !== sku.id || BigInt(previa.work_revision) >= BigInt(w.work_revision)) {
+          fail(422, 'DATOS_INVALIDOS', 'la diferencia que se reevalúa debe ser de esta línea y de una versión anterior del trabajo');
+        }
+      }
+      // Requisitos técnicos registrados: la aceptación no los omite. Un mínimo no se cierra por debajo (salvo que la revisión
+      // técnica autorice una sustitución); toda línea con requisito pasa por revisión.
+      const requisitos = await requisitosAplicables(c, config, {skuId: sku.id, productId: w.catalog_item_id, workQuantity: w.work_quantity});
+      if (body.cause !== 'sustitucion') {
+        for (const r of requisitos.filter(x => x.tipo === 'minimo')) {
+          if (!(await compara(c, l.consumed, '>=', r.minimo))) {
+            fail(409, 'REQUISITO_TECNICO', `${r.codigo}: el requisito técnico exige al menos ${r.minimo} ${sku.unit} de ${sku.code}; el consumo registrado es ${l.consumed}. `
+              + 'Aceptar la diferencia no lo omite');
+          }
+        }
+      }
+      const criterio = await criterioAplicable(c, config, sku.id);
+      const razones = [...(cero ? ['consumo_cero'] : []), ...(body.cause === 'sustitucion' ? ['sustitucion'] : []), ...(requisitos.length ? ['requisito_tecnico'] : []),
+        ...(criterio?.metodo_medicion === 'no_soportado' ? ['no_medible'] : [])];
+      const estado = razones.length ? 'en_revision' : 'aceptada';
+      const id = randomUUID();
+      const fila = (await c.query(`INSERT INTO inventory_demand_differences(laboratory_id,id,order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,pending_before,
+          reason,requested_by,request_operation_id,review_reasons,requirements,status,substitute_sku_id,substitute_unit,requirement_note,previous_difference_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10::numeric,$11::numeric,$12,$13,$14,$15::text[],$16::jsonb,$17,$18,$19,$20,$21)
+        RETURNING ${folio('DIF', 'number')} AS folio,work_revision::text AS work_revision`,
+      [config.labId, id, w.order_id, w.id, sku.id, sku.unit, body.cause, cantidad, l.estimated, l.consumed, l.pending, body.reason, auth.user_id, key, razones,
+        JSON.stringify(requisitos), estado, sustituto?.id ?? null, sustituto?.unit ?? null, body.substitution?.requirement_note || null, previa?.id ?? null])).rows[0];
+      for (const co of consumos) {
+        await c.query('INSERT INTO inventory_difference_consumptions(laboratory_id,difference_id,consumption_id) VALUES($1,$2,$3)', [config.labId, id, co.id]);
+      }
+      let efectos = {liberada: null, adicional: null};
+      if (estado === 'aceptada') {
+        efectos = await aplicarCierre(c, config, {work: {id: w.id, order_id: w.order_id, position: w.position, retirado: false}, skuId: sku.id, folio: fila.folio,
+          causa: body.cause, auth, key});
+      } else {
+        await notify(c, config, {kind: 'inventario.diferencia_revision', severity: 'advertencia', module: MODULO,
+          title: `Diferencia ${fila.folio} por revisar (${w.folio}, trabajo ${w.position})`,
+          body: `${sku.code}: ${CAUSAS[body.cause]} · ${cantidad} ${sku.unit} · revisión por ${razones.map(r => RAZONES_REVISION[r]).join(', ')}`.slice(0, 500),
+          entity: 'orden', entityId: w.order_id, audience: 'calidad.revisar_diferencias'});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: id,
+        action: estado === 'aceptada' ? 'diferencia_aceptada' : 'diferencia_en_revision',
+        data: {folio: fila.folio, order: w.folio, work_id: w.id, work_revision: fila.work_revision, sku: sku.code, cause: body.cause, quantity: cantidad,
+          estimated: l.estimated, consumed: l.consumed, review_reasons: razones, requirements: requisitos.map(r => r.codigo),
+          substitute: sustituto ? {sku: sustituto.code, consumptions: consumos.map(co => co.folio)} : null, previous: previa?.folio ?? null,
+          reservation_released: efectos.liberada, additional_reservation: efectos.adicional}});
+      return {status: 201, result: {operation_id: key, difference_id: id, folio: fila.folio, status: estado, quantity: cantidad, unit: sku.unit, review_reasons: razones,
+        reservation_released: efectos.liberada, additional_reservation: efectos.adicional}};
+    },
+  });
+
+  // ── Revisión técnica ───────────────────────────────────────────────────────────────────────────────────────────────
+  command('/api/v1/inventario/diferencias/:id/revision', {
+    name: 'revisarDiferencia', params: idParam, permissions: REVISAR,
+    schema: z.strictObject({result: z.enum(['confirmada', 'no_confirmada']), reason_code: z.enum(Object.keys(MOTIVOS_NO_CONFIRMACION)).nullable().optional().default(null),
+      note: shortText(1000), requirements_confirmed: z.array(codigo).max(50).optional().default([])})
+      .refine(b => (b.result === 'no_confirmada') === (b.reason_code !== null), 'no confirmar exige el motivo; confirmar no lo lleva'),
+    receipt: receiptFrom({operation_id: z.string(), difference_id: z.string(), folio: z.string(), status: z.string(),
+      reservation_released: z.object({reservation_id: z.string(), previous_status: z.string(), quantity: z.string()}).nullable(),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const pre = (await c.query('SELECT work_id FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!pre) fail(404, 'NO_ENCONTRADO');
+      const w = await trabajoBloqueado(c, config, pre.work_id);
+      const d = (await c.query(`SELECT d.id,${folio('DIF', 'd.number')} AS folio,d.sku_id,s.code AS sku_code,d.unit,d.cause,d.quantity::text AS quantity,
+          d.consumed::text AS consumed,d.status,d.work_revision::text AS work_revision,d.requirements,d.substitute_sku_id,d.substitute_unit,ss.code AS substitute_code
+        FROM inventory_demand_differences d LEFT JOIN skus ss ON (ss.laboratory_id,ss.id)=(d.laboratory_id,d.substitute_sku_id)
+          JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id) WHERE d.laboratory_id=$1 AND d.id=$2 FOR UPDATE OF d`, [config.labId, params.id])).rows[0];
+      if (d.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `la diferencia ${d.folio} ya fue revisada (${d.status})`);
+      const sku = {id: d.sku_id, code: d.sku_code, unit: d.unit};
+      let efectos = {liberada: null, adicional: null};
+      if (body.result === 'confirmada') {
+        if (d.work_revision !== w.work_revision) {
+          fail(409, 'VERSION_DISTINTA', `el trabajo ${w.position} cambió de versión (${w.work_revision}); la diferencia ${d.folio} es de la versión ${d.work_revision}: `
+            + 'no la confirme y reevalúela en la versión vigente');
+        }
+        if (w.retirado) fail(409, 'TRABAJO_RETIRADO', `el trabajo ${w.position} está retirado`);
+        const l = await lineaDemanda(c, config, w.id, d.sku_id);
+        if (l.open_unit || !(await compara(c, l.pending, '>=', d.quantity))) {
+          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud cambió la línea (pendiente ${l.pending}, la diferencia cierra ${d.quantity}); no la confirme y solicite de nuevo`);
+        }
+        if (d.cause !== 'sustitucion' && !(await compara(c, l.consumed, '=', d.consumed))) {
+          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud se registró consumo (${d.consumed} → ${l.consumed}); no la confirme y solicite de nuevo`);
+        }
+        await exigirCustodiaResuelta(c, config, w, sku);
+        if (d.cause === 'sustitucion') await exigirCustodiaResuelta(c, config, w, {id: d.substitute_sku_id, code: d.substitute_code, unit: d.substitute_unit}, 'sustituto');
+        const faltan = d.requirements.map(r => r.codigo).filter(x => !body.requirements_confirmed.includes(x));
+        if (faltan.length) fail(422, 'REQUISITOS_SIN_CONFIRMAR', `confirme el cumplimiento de los requisitos técnicos ${faltan.join(', ')} o no confirme la diferencia`);
+        if (d.cause !== 'sustitucion') {
+          for (const r of d.requirements.filter(x => x.tipo === 'minimo')) {
+            if (!(await compara(c, l.consumed, '>=', r.minimo))) fail(409, 'REQUISITO_TECNICO', `${r.codigo}: exige al menos ${r.minimo} ${d.unit}; consumido ${l.consumed}`);
+          }
+        }
+        await c.query(`UPDATE inventory_demand_differences SET status='aceptada',reviewed_by=$3,review_operation_id=$4,reviewed_at=clock_timestamp(),review_result='confirmada',
+          review_note=$5,requirements_confirmed=$6::text[] WHERE laboratory_id=$1 AND id=$2`, [config.labId, d.id, auth.user_id, key, body.note,
+          d.requirements.length ? d.requirements.map(r => r.codigo) : null]);
+        efectos = await aplicarCierre(c, config, {work: {id: w.id, order_id: w.order_id, position: w.position, retirado: false}, skuId: d.sku_id, folio: d.folio,
+          causa: d.cause, auth, key});
+      } else {
+        // No confirmar: la solicitud regresa a quien la registró. Nada más cambia: ni la línea, ni la custodia, ni existencias.
+        await c.query(`UPDATE inventory_demand_differences SET status='no_confirmada',reviewed_by=$3,review_operation_id=$4,reviewed_at=clock_timestamp(),review_result='no_confirmada',
+          review_reason=$5,review_note=$6 WHERE laboratory_id=$1 AND id=$2`, [config.labId, d.id, auth.user_id, key, body.reason_code, body.note]);
+      }
+      const estado = body.result === 'confirmada' ? 'aceptada' : 'no_confirmada';
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: d.id,
+        action: estado === 'aceptada' ? 'diferencia_confirmada' : 'diferencia_no_confirmada',
+        data: {folio: d.folio, order: w.folio, sku: d.sku_code, result: body.result, reason: body.reason_code, requirements_confirmed: body.requirements_confirmed,
+          reservation_released: efectos.liberada, additional_reservation: efectos.adicional}});
+      return {status: 200, result: {operation_id: key, difference_id: d.id, folio: d.folio, status: estado, reservation_released: efectos.liberada,
+        additional_reservation: efectos.adicional}};
+    },
+  });
+
+  // ── Lecturas ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  // Líneas de material de los trabajos vigentes: las de su demanda, las que tienen consumo en la versión vigente (un artículo
+  // sin estimado es todo exceso) y las que tienen diferencias registradas en cualquier versión.
+  const LINEAS_SQL = `WITH obras AS (
+      SELECT w.laboratory_id,w.id AS work_id,w.order_id,w.position,w.work_revision,cv.display_name AS work_name,oa.folio
+      FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
+      WHERE w.laboratory_id=$1 AND w.retired_at IS NULL AND ($2::uuid IS NULL OR w.id=$2) AND ($3::uuid IS NULL OR w.order_id=$3)),
+    pares AS (SELECT work_id,sku_id,max(route_node) AS route_node FROM (
+        SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
+        CROSS JOIN LATERAL (SELECT d AS dem FROM business_events e
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+          WHERE e.laboratory_id=$1 AND e.type='orden_enviada' AND d->>'work_id'=o.work_id::text AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
+          ORDER BY e.sequence DESC LIMIT 1) u
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.dem->'lines')='array' THEN u.dem->'lines' ELSE '[]'::jsonb END
+          || CASE WHEN jsonb_typeof(u.dem->'material_coverage')='array' THEN u.dem->'material_coverage' ELSE '[]'::jsonb END) l
+        UNION ALL SELECT co.work_id,co.sku_id,NULL FROM inventory_consumptions co JOIN obras o ON o.work_id=co.work_id
+          WHERE co.laboratory_id=$1 AND co.work_revision=o.work_revision
+        UNION ALL SELECT d.work_id,d.sku_id,NULL FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id WHERE d.laboratory_id=$1) x
+      WHERE ($4::uuid IS NULL OR sku_id=$4) GROUP BY work_id,sku_id),
+    base AS (SELECT o.*,p.sku_id,p.route_node,s.code AS sku_code,s.display_name AS sku_name,s.unit,ml.*,
+        coalesce((SELECT jsonb_agg(jsonb_build_object('id',pu.id,'code',pu.code,'status',pu.status) ORDER BY pu.unit_number) FROM production_units pu
+          WHERE pu.laboratory_id=$1 AND pu.work_id=o.work_id),'[]'::jsonb) AS units,
+        EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.work_id=o.work_id AND (pu.status<>'en_flujo'
+          OR EXISTS(SELECT 1 FROM route_nodes rn WHERE (rn.laboratory_id,rn.route_id,rn.version)=(pu.laboratory_id,pu.route_id,pu.route_version)
+            AND rn.node_code=p.route_node AND rn.ordinal<pu.node_ordinal))) AS node_passed,
+        (SELECT jsonb_build_object('assigned',coalesce(sum(k.assigned),0)::numeric(14,4)::text,'pending',coalesce(sum(k.pending),0)::numeric(14,4)::text,
+            'in_return',coalesce(sum(k.in_return),0)::numeric(14,4)::text,'rejected',coalesce(sum(k.rejected),0)::numeric(14,4)::text)
+          FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=o.work_id AND k.sku_id=p.sku_id) AS custody,
+        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
+          AND d.work_revision=o.work_revision AND d.status='en_revision')::int AS en_revision,
+        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
+          AND d.work_revision=o.work_revision AND d.status='aceptada')::int AS aceptadas,
+        (SELECT d.status FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
+          AND d.work_revision=o.work_revision ORDER BY d.number DESC LIMIT 1) AS ultimo,
+        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
+          AND d.work_revision<o.work_revision AND d.status<>'no_confirmada')::int AS anteriores,
+        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id)::int AS registros
+      FROM obras o JOIN pares p ON p.work_id=o.work_id JOIN skus s ON (s.laboratory_id,s.id)=($1,p.sku_id)
+      CROSS JOIN LATERAL inventory_material_line($1,o.work_id,p.sku_id) ml),
+    lineas AS (SELECT b.*,CASE WHEN b.en_revision>0 THEN 'en_revision' WHEN b.open_unit THEN 'unidad_abierta'
+        WHEN b.duplicated>0 THEN 'cobertura_duplicada' WHEN b.pending=0 AND b.accepted>0 THEN 'aceptada' WHEN b.pending=0 THEN 'completa'
+        WHEN b.anteriores>0 AND b.aceptadas=0 AND b.ultimo IS NULL THEN 'reevaluar' WHEN b.ultimo='no_confirmada' THEN 'no_confirmada'
+        WHEN b.node_passed OR b.consumed>0 THEN 'por_cerrar' ELSE 'en_curso' END AS line_status FROM base b)
+    SELECT * FROM lineas WHERE CASE $5::text WHEN 'por_cerrar' THEN line_status IN ('por_cerrar','no_confirmada') WHEN 'en_revision' THEN line_status='en_revision'
+      WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
+      WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
+      WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END
+      AND ($6::text IS NULL OR folio ILIKE $6 OR sku_code ILIKE $6 OR sku_name ILIKE $6 OR work_name ILIKE $6)`;
+  const linea = r => ({work_id: r.work_id, order_id: r.order_id, folio: r.folio, position: r.position, work_name: r.work_name, work_revision: String(r.work_revision),
+    units: r.units, sku: {id: r.sku_id, code: r.sku_code, name: r.sku_name, unit: r.unit}, estimated: String(r.estimated), real: String(r.consumed),
+    accepted: String(r.accepted), accepted_effective: String(r.accepted_effective), duplicated: String(r.duplicated), pending: String(r.pending),
+    excess: String(r.excess), open_unit: r.open_unit, custody: r.custody, status: r.line_status,
+    node_passed: r.node_passed, in_review: r.en_revision, previous_versions: r.anteriores});
+  const filtrosLista = {estado: z.enum(ESTADOS).optional().default('todas'), q: z.string().trim().max(100).optional(), order_id: uuid.optional(), work_id: uuid.optional(),
+    sku_id: uuid.optional()};
+  const args = q => [config.labId, q.work_id ?? null, q.order_id ?? null, q.sku_id ?? null, q.estado, q.q ? `%${q.q}%` : null];
+  const permisos = auth => ({aceptar: labScope(auth, 'produccion.aceptar_diferencias'), revisar: labScope(auth, 'calidad.revisar_diferencias')});
+
+  read('/api/v1/inventario/diferencias', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({...filtrosLista, limit: limitParam(500, 100), cursor: cursorParam}), req.query ?? {});
+    const codec = cursorFor({route: 'diferencias', ...q, limit: undefined, cursor: undefined});
+    const cur = codec.decode(q.cursor, [KEY, KEY, KEY]);
+    const a = args(q);
+    const rows = (await c.query(`SELECT * FROM (${LINEAS_SQL}) x WHERE ($7::text IS NULL OR (x.folio,lpad(x.position::text,6,'0'),x.sku_code)>($7::text,$8::text,$9::text))
+      ORDER BY x.folio,x.position,x.sku_code LIMIT $10`, [...a, cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1])).rows;
+    const cuenta = (await c.query(`SELECT line_status,count(*)::int AS n,count(*) FILTER (WHERE excess>0)::int AS exceso,count(*) FILTER (WHERE duplicated>0)::int AS duplicada
+      FROM (${LINEAS_SQL}) x GROUP BY line_status`, args({...q, estado: 'todas'}))).rows;
+    const fuera = (await c.query(`SELECT count(*)::int AS n FROM (${LINEAS_SQL}) x`, args({...q, estado: 'fuera_d20'}))).rows[0].n;
+    const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
+    return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
+      excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0), excluded_lines: fuera,
+      permissions: permisos(auth)};
+  });
+
+  // Detalle de una línea: cantidades, custodia, reserva abierta, requisitos técnicos aplicables, consumos de la versión vigente
+  // (con su exceso y motivo), historia de sus diferencias y los consumos de otro artículo que podrían justificar una sustitución.
+  read('/api/v1/inventario/diferencias/linea', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({work_id: uuid, sku_id: uuid}), req.query ?? {});
+    const [l] = (await c.query(`SELECT * FROM (${LINEAS_SQL}) x`, [config.labId, q.work_id, null, q.sku_id, 'cualquiera', null])).rows;
+    const w = (await c.query(`SELECT w.id,w.position,w.work_revision::text AS work_revision,v.catalog_item_id,v.quantity::text AS work_quantity,(w.retired_at IS NOT NULL) AS retirado
+      FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.id=$2`,
+    [config.labId, q.work_id])).rows[0];
+    if (!w || !l) throw new ApiError(404, 'NO_ENCONTRADO');
+    const requisitos = await requisitosAplicables(c, config, {skuId: q.sku_id, productId: w.catalog_item_id, workQuantity: w.work_quantity});
+    const criterio = await criterioAplicable(c, config, q.sku_id);
+    const reserva = (await c.query(`SELECT r.id,r.status,r.quantity::text AS quantity,r.fulfilled::text AS fulfilled,(r.quantity-r.fulfilled)::numeric(14,4)::text AS pending,
+        wh.code AS warehouse_code FROM stock_reservations r JOIN warehouses wh ON (wh.laboratory_id,wh.id)=(r.laboratory_id,r.warehouse_id)
+      WHERE r.laboratory_id=$1 AND r.work_id=$2 AND r.sku_id=$3 AND r.status IN ('reservada','faltante')`, [config.labId, q.work_id, q.sku_id])).rows[0] ?? null;
+    const consumos = (await c.query(`SELECT co.id,${folio('CON', 'co.number')} AS folio,co.quantity::text AS quantity,co.captured_quantity::text AS captured_quantity,
+        co.corrected_quantity::text AS corrected_quantity,co.unit,co.excess_quantity::text AS excess_quantity,
+        co.covered_accepted_quantity::text AS covered_accepted_quantity,
+        co.excess_reason_code,t.label AS excess_reason_label,(co.delivery_movement_id IS NOT NULL) AS desde_custodia,co.open_unit_id IS NOT NULL AS unidad_abierta,
+        u.display_name AS registered_by,${isoText('co.created_at')} AS at,pu.code AS unit_code
+      FROM inventory_consumptions_net co JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) JOIN users u ON (u.laboratory_id,u.id)=(co.laboratory_id,co.created_by)
+      LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=(co.laboratory_id,co.production_unit_id)
+      LEFT JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(co.laboratory_id,co.excess_reason_catalog,co.excess_reason_code)
+      WHERE co.laboratory_id=$1 AND co.work_id=$2 AND co.sku_id=$3 AND co.work_revision=w.work_revision ORDER BY co.number`, [config.labId, q.work_id, q.sku_id])).rows;
+    const diferencias = (await c.query(`SELECT ${DIF_COLS} FROM ${DIF_FROM} WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 ORDER BY d.number DESC`,
+      [config.labId, q.work_id, q.sku_id])).rows.map(diferencia);
+    // Consumos de otro artículo en la versión vigente del trabajo que aún no justifican una sustitución vigente.
+    const candidatos = (await c.query(`SELECT co.id,${folio('CON', 'co.number')} AS folio,co.sku_id,s.code AS sku_code,s.display_name AS sku_name,co.quantity::text AS quantity,
+        co.unit,co.excess_quantity::text AS excess_quantity,co.excess_reason_code
+      FROM inventory_consumptions_net co JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) JOIN skus s ON (s.laboratory_id,s.id)=(co.laboratory_id,co.sku_id)
+      WHERE co.laboratory_id=$1 AND co.work_id=$2 AND co.sku_id<>$3 AND co.work_revision=w.work_revision AND co.open_unit_id IS NULL AND co.quantity>0
+        AND NOT EXISTS(SELECT 1 FROM inventory_difference_consumptions x JOIN inventory_demand_differences y ON (y.laboratory_id,y.id)=(x.laboratory_id,x.difference_id)
+          WHERE x.laboratory_id=co.laboratory_id AND x.consumption_id=co.id AND y.status<>'no_confirmada') ORDER BY co.number`, [config.labId, q.work_id, q.sku_id])).rows;
+    return {line: linea(l), requirements: requisitos, measurable: criterio?.metodo_medicion !== 'no_soportado', reservation: reserva, consumptions: consumos,
+      differences: diferencias, substitute_candidates: candidatos, causes: CAUSAS, review_reasons: RAZONES_REVISION, no_confirmation_reasons: MOTIVOS_NO_CONFIRMACION,
+      permissions: permisos(auth)};
+  });
+
+  // Registro de diferencias (CSV): cada solicitud con su línea, causa, responsables, revisión y sustitución. Mismo formato que
+  // las demás exportaciones de Inventarios.
+  read('/api/v1/inventario/diferencias.csv', LEER, async (c, req, auth, reply) => {
+    const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
+    const rows = (await c.query(`SELECT ${DIF_COLS},oa.folio AS order_folio,wk.position,
+        (SELECT ml.duplicated::text FROM inventory_material_line(d.laboratory_id,d.work_id,d.sku_id) ml) AS line_duplicated FROM ${DIF_FROM}
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id) JOIN works wk ON (wk.laboratory_id,wk.id)=(d.laboratory_id,d.work_id)
+      WHERE d.laboratory_id=$1 AND ($2::date IS NULL OR d.requested_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR d.requested_at<(($3::date+1)::timestamp AT TIME ZONE $4))
+      ORDER BY d.number LIMIT 50001`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows;
+    if (rows.length > 50000) fail(422, 'EXPORTACION_EXCEDIDA', 'la exportación excede 50000 filas; acótela con días');
+    const fechaHora = ts => (ts ? new Date(ts).toLocaleString('sv-SE', {timeZone: config.laboratoryTimezone}).slice(0, 16) : '');
+    const celda = v => {
+      let s = v === null || v === undefined ? '' : String(v);
+      if (!/^-?\d+(\.\d+)?$/.test(s) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = ['Folio', 'Orden', 'Trabajo', 'Versión', 'Vigente', 'Artículo', 'Unidad', 'Estimado', 'Consumido al solicitar', 'Cantidad cerrada', 'Causa', 'Motivo',
+      'Solicitó', 'Fecha', 'Estado', 'Revisión requerida por', 'Revisó', 'Fecha de revisión', 'Resultado', 'Motivo de no confirmación', 'Nota de revisión',
+      'Material utilizado', 'Consumos del material utilizado', 'Requisito sustituido', 'Requisitos técnicos', 'Reevalúa a',
+      'Cobertura duplicada de la línea (versión vigente)'];
+    const lineas = [head.map(celda).join(',')];
+    for (const r of rows) {
+      const x = diferencia(r);
+      lineas.push([x.folio, r.order_folio, r.position, x.work_revision, x.vigente ? 'sí' : 'no', x.sku_code, x.unit, x.estimated, x.consumed, x.quantity, x.cause_label,
+        x.reason, x.requested_by, fechaHora(x.requested_at), x.status, x.review_reasons.map(k => RAZONES_REVISION[k]).join(' | '), x.review?.by ?? '',
+        fechaHora(x.review?.at), x.review?.result ?? '', x.review?.reason_label ?? '', x.review?.note ?? '', x.substitution?.sku_code ?? '',
+        (x.substitution?.consumptions ?? []).map(co => `${co.folio} (${co.quantity} ${co.unit})`).join(' | '), x.substitution?.requirement_note ?? '',
+        x.requirements.map(q2 => `${q2.codigo}${q2.minimo ? ` ≥ ${q2.minimo}` : ''}`).join(' | '), x.previous?.folio ?? '',
+        x.vigente && x.status === 'aceptada' && Number(r.line_duplicated) > 0 ? r.line_duplicated : ''].map(celda).join(','));
+    }
+    const hoy = (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
+    reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="diferencias-consumo-${hoy}.csv"`);
+    return reply.send(`\uFEFF${lineas.join('\r\n')}\r\n`);
+  });
+}

@@ -1,0 +1,65 @@
+# Regresión del perfil heredado h021 AISLADA. PostgreSQL, Keycloak y el ejecutor de pruebas comparten un espacio de red
+# propio (servicio `red`) y no publican ningún puerto en el Mac. Dentro de ese espacio, 127.0.0.1:55435 y
+# 127.0.0.1:58083 son de esta verificación, así que no chocan con otra pila h021 que use esos puertos en el Mac. La
+# guarda de destino de la API (127.0.0.1:55435 / 58083, config.js y database-identity.js) se cumple sin modificarla.
+# Los datos de PostgreSQL viven en tmpfs: cada ejecución empieza vacía y `down` no deja volúmenes.
+# Uso: node dev/regresion-h021-aislada.mjs
+name: labden-h021-aislado
+
+services:
+  red:
+    image: node:22.23.3-bookworm-slim
+    command: ["sleep", "infinity"]
+    init: true
+
+  postgres:
+    image: postgres:18
+    network_mode: "service:red"
+    depends_on: [red]
+    environment:
+      POSTGRES_DB: innovatech_alta_local_v2_test_h021
+      POSTGRES_USER: innovatech_owner
+      POSTGRES_PASSWORD: innovatech_local_owner
+      PGPORT: "55435"
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 55435 -U innovatech_owner -d innovatech_alta_local_v2_test_h021"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    network_mode: "service:red"
+    depends_on: [red]
+    command:
+      - start-dev
+      - --import-realm
+      - --hostname=http://127.0.0.1:58083
+      - --http-port=58083
+    environment:
+      KC_HEALTH_ENABLED: "true"
+    volumes:
+      - ./keycloak/innovatech-h021-realm.json:/opt/keycloak/data/import/innovatech-local-realm.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.0\\r\\n\\r\\n\" >&3; head -1 <&3 | grep -q \"200\"'"
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+
+  pruebas:
+    image: node:22.23.3-bookworm-slim
+    network_mode: "service:red"
+    profiles: ["pruebas"]
+    working_dir: /trabajo
+    volumes:
+      - ..:/trabajo
+    environment:
+      HOME: /tmp
+      APP_MODE: local-synthetic
+      APP_PROFILE: h021
+      APP_H021_DATABASE: regression

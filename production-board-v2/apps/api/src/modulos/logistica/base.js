@@ -1,0 +1,223 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {uuid} from '../../contracts.js';
+import {fail, labScope, requireSettings, currentSettings, isoText} from '../../comun.js';
+
+// Piezas comunes del módulo Logística (src/modulos/logistica.js). Orden de bloqueo en TODOS los comandos para evitar
+// interbloqueos: rutas → envíos → bultos → celdas → order_admin → production_units → efectivo. Un comando que parte de
+// un envío y necesita su ruta la lee sin bloqueo, bloquea la ruta y después el envío, y verifica que no cambió.
+
+export const LEER = ['logistica.leer'];
+export const OPERAR = ['logistica.operar'];
+export const CAJA = ['logistica.caja'];
+export const CONFIGURAR = ['logistica.configurar'];
+// La caja la leen quien custodia (logistica.caja) y Finanzas (finanzas.leer); los importes no son economía de órdenes.
+export const CAJA_LEER = ['logistica.caja', 'finanzas.leer'];
+// Confirmar la recepción del efectivo y vincular el pago registrado es de Finanzas (cobranza), nunca de Logística.
+export const FINANZAS = ['finanzas.cobranza'];
+export const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
+
+export const hora = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
+export const idParam = z.strictObject({id: uuid});
+export const tipoIncidencia = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
+// Efectivo en pesos con centavos: hasta 12 enteros y 2 decimales (la columna es numeric(14,2); nunca se redondea en silencio).
+export const efectivo = z.string().max(15).regex(/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/);
+export const efectivoPositivo = efectivo.refine(v => /[1-9]/.test(v), 'importe no positivo');
+
+// Configuración versionada de Logística (ámbitos en src/ajustes/logistica.js).
+export const ajuste = (c, config, scope) => requireSettings(c, config, scope).then(s => s.payload);
+export const ajusteOpcional = async (c, config, scope) => (await currentSettings(c, config, scope))?.payload ?? null;
+
+// ── Validaciones de catálogos y maestros ─────────────────────────────────────────────────────────────
+export async function mensajeroValido(c, config, staffId) {
+  const s = (await c.query(`SELECT id,display_name FROM staff_members WHERE laboratory_id=$1 AND id=$2 AND active AND 'mensajero'=ANY(operational_roles)`,
+    [config.labId, staffId])).rows[0];
+  if (!s) fail(422, 'MENSAJERO_INVALIDO', 'el mensajero debe ser personal activo con rol operativo «mensajero»');
+  return s;
+}
+export async function catalogoValido(c, config, key, code, etiqueta) {
+  const r = (await c.query('SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active', [config.labId, key, code])).rows[0];
+  if (!r) fail(422, 'DATOS_INVALIDOS', `${etiqueta} inexistente o inactivo en el catálogo técnico «${key}»`);
+  return r.label;
+}
+export async function sedeValida(c, config, siteId) {
+  if (!siteId) return;
+  if (!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, siteId])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
+}
+export async function hoy(c, config) {
+  return (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
+}
+
+// Fechas y horas como texto (sin conversión a Date de JavaScript, que dependería de la zona del proceso).
+const RUTA_TXT = `revision::text AS revision_text,route_date::text AS route_date_text,to_char(window_start,'HH24:MI') AS window_start_text,
+  to_char(window_end,'HH24:MI') AS window_end_text`;
+// ── Bloqueos con revisión optimista ──────────────────────────────────────────────────────────────────
+function revisar(row, expected, que) {
+  if (!row) fail(404, 'NO_ENCONTRADO');
+  if (expected !== undefined && row.revision_text !== expected) fail(409, 'REVISION_CAMBIO', `${que} cambió (revisión vigente ${row.revision_text})`);
+  return row;
+}
+export async function rutaBloqueada(c, config, id, expected) {
+  return revisar((await c.query(`SELECT *,${RUTA_TXT} FROM logistics_routes WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`,
+    [config.labId, id])).rows[0], expected, 'la ruta');
+}
+export async function envioBloqueado(c, config, id, expected) {
+  return revisar((await c.query(`SELECT *,revision::text AS revision_text,window_date::text AS window_date_text,to_char(window_start,'HH24:MI') AS window_start_text,
+    to_char(window_end,'HH24:MI') AS window_end_text FROM logistics_shipments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`,
+    [config.labId, id])).rows[0], expected, 'el envío');
+}
+// Bloquea primero la(s) ruta(s) vigente(s) del envío y después el envío; repite si la ruta cambió entre la lectura y el bloqueo.
+export async function envioConRutaBloqueada(c, config, id, expected, extraRouteIds = []) {
+  for (let i = 0; i < 3; i++) {
+    const peek = (await c.query('SELECT route_id FROM logistics_shipments WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+    if (!peek) fail(404, 'NO_ENCONTRADO');
+    const ids = [...new Set([peek.route_id, ...extraRouteIds].filter(Boolean))].sort();
+    const routes = {};
+    for (const rid of ids) routes[rid] = (await c.query(`SELECT *,${RUTA_TXT} FROM logistics_routes WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`,
+      [config.labId, rid])).rows[0];
+    const env = await envioBloqueado(c, config, id, expected);
+    if (env.route_id === peek.route_id) return {env, routes};
+  }
+  fail(409, 'REVISION_CAMBIO', 'el envío cambió de ruta durante la operación; reintente');
+}
+export async function bultoBloqueado(c, config, id, expected) {
+  // Envío antes que bulto (orden global de bloqueo).
+  const peek = (await c.query('SELECT shipment_id FROM logistics_packages WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+  if (!peek) fail(404, 'NO_ENCONTRADO');
+  const env = await envioBloqueado(c, config, peek.shipment_id);
+  const pkg = revisar((await c.query('SELECT *,revision::text AS revision_text FROM logistics_packages WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',
+    [config.labId, id])).rows[0], expected, 'el bulto');
+  return {env, pkg};
+}
+export async function recoleccionBloqueada(c, config, id, expected) {
+  return revisar((await c.query(`SELECT *,revision::text AS revision_text,pickup_date::text AS pickup_date_text,to_char(window_start,'HH24:MI') AS window_start_text,
+    to_char(window_end,'HH24:MI') AS window_end_text FROM logistics_pickups WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`,
+    [config.labId, id])).rows[0], expected, 'la recolección');
+}
+export async function efectivoBloqueado(c, config, id, expected) {
+  return revisar((await c.query('SELECT *,revision::text AS revision_text FROM logistics_cash_custody WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',
+    [config.labId, id])).rows[0], expected, 'el registro de efectivo');
+}
+
+// ── Cadena de custodia (append-only). El llamador ya bloqueó el bulto: la secuencia no compite. ──────────────────
+export async function eventoCustodia(c, config, {packageId, type, custodian, staffId = null, cellId = null, routeId = null, dispatchId = null,
+  receivedBy = null, detail = null, actor, operation = null, data = {}}) {
+  const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2', [config.labId, packageId])).rows[0].s;
+  await c.query(`INSERT INTO logistics_custody_events(laboratory_id,id,package_id,seq,type,custodian_kind,custodian_staff_id,cell_id,route_id,dispatch_id,
+    received_by,detail,actor_id,operation_id,data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+    [config.labId, randomUUID(), packageId, seq, type, custodian, staffId, cellId, routeId, dispatchId, receivedBy, detail ? String(detail).slice(0, 500) : null,
+      actor, operation, data]);
+}
+export async function eventoEfectivo(c, config, {custodyId, type, amount = null, note = null, actor, operation}) {
+  const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_cash_events WHERE laboratory_id=$1 AND custody_id=$2', [config.labId, custodyId])).rows[0].s;
+  await c.query(`INSERT INTO logistics_cash_events(laboratory_id,id,custody_id,seq,type,amount,note,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [config.labId, randomUUID(), custodyId, seq, type, amount, note, actor, operation]);
+}
+
+// Receta de empaque vigente → lista de pasos del bulto (copia; los cambios posteriores de la receta no la alteran).
+export async function recetaVigente(c, config) {
+  const s = await requireSettings(c, config, 'logistica.empaque');
+  return {revision: s.revision, checklist: s.payload.receta.map(r => ({id: r.id, label: r.etiqueta, required: r.obligatorio, done: false, done_by: null, done_at: null}))};
+}
+
+// ── Proyección de envíos (consolidaciones) con partidas, bultos, incidencias abiertas y último acuse ─────────────────
+export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS customer_kind,s.destination_name,s.delivery_address,s.zone_code,
+  s.site_id,si.code AS site_code,si.display_name AS site_name,s.window_date::text AS window_date,to_char(s.window_start,'HH24:MI') AS window_start,
+  to_char(s.window_end,'HH24:MI') AS window_end,s.collect_on_delivery,s.notes,s.route_id,r.code AS route_code,r.status AS route_status,
+  r.route_date::text AS route_date,s.stop_sequence,r.courier_staff_id,cs.display_name AS courier_name,s.revision::text AS revision,
+  ${isoText('s.created_at')} AS created_at,${isoText('s.loaded_at')} AS loaded_at,${isoText('s.delivered_at')} AS delivered_at,
+  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,
+  coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
+ FROM logistics_shipments s
+ JOIN customers cu ON (cu.laboratory_id,cu.id)=(s.laboratory_id,s.customer_id)
+ LEFT JOIN sites si ON (si.laboratory_id,si.id)=(s.laboratory_id,s.site_id)
+ LEFT JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
+ LEFT JOIN staff_members cs ON (cs.laboratory_id,cs.id)=(r.laboratory_id,r.courier_staff_id)
+ LEFT JOIN LATERAL (SELECT json_agg(json_build_object('unit_id',pu.id,'unit_code',pu.code,'unit_status',pu.status,'station_code',st.code,
+     'station_label',st.label,'order_id',pu.order_id,'folio',oa.folio,'priority',oa.priority,'committed_due_date',oa.committed_due_date::text,
+     'work_name',cv.display_name,'package_id',su.package_id) ORDER BY pu.unit_number) AS items
+   FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+   JOIN stations st ON (st.laboratory_id,st.id)=(pu.laboratory_id,pu.station_id)
+   JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+   JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+   JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+   JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+   WHERE su.laboratory_id=s.laboratory_id AND su.shipment_id=s.id AND su.removed_at IS NULL) un ON true
+ LEFT JOIN LATERAL (SELECT json_agg(json_build_object('id',p.id,'code',p.code,'status',p.status,'description',p.description,
+     'weight_kg',p.weight_kg::text,'checklist',p.checklist,'seal_number',p.seal_number,'sealed_at',${isoText('p.sealed_at')},
+     'cell_id',p.cell_id,'cell_code',cl.code,'located_at',${isoText('p.located_at')},'delivered_at',${isoText('p.delivered_at')},
+     'revision',p.revision::text,
+     'custodian',(SELECT json_build_object('kind',e.custodian_kind,'staff',sm.display_name,'cell',ec.code,'received_by',e.received_by,
+        'type',e.type,'at',${isoText('e.at')}) FROM logistics_custody_events e
+        LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.custodian_staff_id)
+        LEFT JOIN logistics_cells ec ON (ec.laboratory_id,ec.id)=(e.laboratory_id,e.cell_id)
+        WHERE e.laboratory_id=p.laboratory_id AND e.package_id=p.id ORDER BY e.seq DESC LIMIT 1)) ORDER BY p.package_number) AS items
+   FROM logistics_packages p LEFT JOIN logistics_cells cl ON (cl.laboratory_id,cl.id)=(p.laboratory_id,p.cell_id)
+   WHERE p.laboratory_id=s.laboratory_id AND p.shipment_id=s.id AND p.status<>'cancelado') pk ON true
+ LEFT JOIN LATERAL (SELECT json_agg(json_build_object('id',i.id,'code',i.code,'stage',i.stage,'type_code',i.type_code,'type_label',tc.label,
+     'description',i.description,'created_at',${isoText('i.created_at')},'revision',i.revision::text) ORDER BY i.created_at) AS items
+   FROM logistics_incidents i LEFT JOIN tech_catalog_items tc ON (tc.laboratory_id,tc.catalog_key,tc.code)=(i.laboratory_id,'incidencias_logistica',i.type_code)
+   WHERE i.laboratory_id=s.laboratory_id AND i.shipment_id=s.id AND i.status='abierta') inc ON true
+ LEFT JOIN LATERAL (SELECT json_build_object('id',d.id,'code',d.code,'status',d.status,'packages_count',d.packages_count,
+     'delivered_count',d.delivered_count,'returned_count',d.returned_count,'received_by',d.received_by,'loaded_at',${isoText('d.loaded_at')},
+     'delivered_at',${isoText('d.delivered_at')},'closed',d.closed_at IS NOT NULL,'revision',d.revision::text) AS dispatch
+   FROM logistics_dispatches d WHERE d.laboratory_id=s.laboratory_id AND d.shipment_id=s.id ORDER BY d.dispatch_number DESC LIMIT 1) dp ON true`;
+
+export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
+  return (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
+}
+
+// Preparación del envío (readiness): la liberación técnica es el estado `lista` de sus UP; la logística exige bultos
+// sellados, ubicados (o ya en ruta) y ventana confirmada. Etapa del Centro DERIVADA de esos hechos, nunca marcada a mano.
+export function preparacion(s) {
+  const activos = s.packages.filter(p => p.status !== 'cancelado');
+  const pendientes = s.units.filter(u => !['lista', 'entregada'].includes(u.unit_status));
+  const sinBulto = s.units.filter(u => !u.package_id);
+  // UP entregada por otro canal (tablero de Órdenes) mientras su bulto no se ha entregado: hay que retirarla del envío.
+  const fuera = s.units.filter(u => u.unit_status === 'entregada' && activos.find(p => p.id === u.package_id)?.status !== 'entregado');
+  return {
+    liberacion_tecnica: s.units.length > 0 && pendientes.length === 0,
+    unidades_no_liberadas: pendientes.map(u => u.unit_code),
+    entregadas_por_otro_canal: fuera.map(u => u.unit_code),
+    empacado: s.units.length > 0 && sinBulto.length === 0 && activos.length > 0 && activos.every(p => p.status !== 'abierto'),
+    ubicado: activos.length > 0 && activos.every(p => p.status !== 'sellado' || p.cell_id),
+    ventana: Boolean(s.window_start),
+    incidencias_abiertas: s.incidents.length,
+  };
+}
+export function etapaEnvio(s) {
+  const p = preparacion(s);
+  if (s.status === 'cancelada') return 'cancelado';
+  if (s.status === 'entregada') return 'entregado';
+  if (p.incidencias_abiertas || !p.liberacion_tecnica || p.entregadas_por_otro_canal.length) return 'resolver';
+  if (s.status === 'en_ruta') return 'entregar';
+  if (!p.empacado) return 'empacar';
+  if (s.route_id && s.route_status && s.route_status !== 'borrador') return 'entregar';
+  if (!p.ubicado) return 'ubicar';
+  return 'rutear';
+}
+export function siguienteAccion(s, etapa) {
+  const p = preparacion(s);
+  switch (etapa) {
+    case 'resolver':
+      if (p.incidencias_abiertas) return 'Resolver la incidencia abierta';
+      if (p.entregadas_por_otro_canal.length) return `Retirar ${p.entregadas_por_otro_canal.join(', ')} del envío: ya se entregó desde el tablero de Órdenes`;
+      return `Revisar ${p.unidades_no_liberadas.join(', ')}: ya no está liberada por Calidad`;
+    case 'empacar': return 'Completar la receta y sellar los bultos';
+    case 'ubicar': return 'Ubicar los bultos sellados en una celda del almacén de salida';
+    case 'rutear': return p.ventana ? 'Asignar a una ruta y publicarla' : 'Confirmar la ventana de entrega y asignar ruta';
+    case 'entregar': return s.status === 'en_ruta' ? 'Confirmar la entrega en la parada' : 'Cargar en la salida del mensajero';
+    default: return null;
+  }
+}
+// Custodio vigente legible (último evento de custodia de los bultos activos).
+export function custodioDe(s) {
+  const kinds = s.packages.map(p => p.custodian).filter(Boolean);
+  if (!kinds.length) return null;
+  const k = kinds[kinds.length - 1];
+  if (k.kind === 'almacen') return `Almacén de salida · celda ${k.cell}`;
+  if (k.kind === 'mensajero') return `Mensajero · ${k.staff}`;
+  if (k.kind === 'cliente') return `Cliente · recibe ${k.received_by}`;
+  if (k.kind === 'laboratorio') return 'Laboratorio · área de empaque';
+  return null;
+}

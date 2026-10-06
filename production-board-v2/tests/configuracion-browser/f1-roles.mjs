@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { chromium, abrir, irA, shot, sql, ORIGIN } from './pw.mjs';
+const sufijo = Date.now().toString(36).slice(-5);
+const browser = await chromium.launch({ headless: true });
+const ok = (m) => console.log(`✔ ${m}`);
+// Comando real desde la página (cookie de sesión + CSRF + clave de idempotencia), como lo haría la interfaz.
+const post = (page, path, body) => page.evaluate(async ({ path, body }) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const r = await fetch(`/api/v1${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token, 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
+}, { path, body });
+try {
+  // ── Dirección: consulta todo, no modifica nada ──
+  const d = await abrir(browser, 'direccion');
+  await d.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await d.page.getByText('Solo lectura', { exact: true }).waitFor();
+  await d.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).waitFor();
+  await irA(d.page, 'Laboratorio');
+  const nombre = d.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
+  await nombre.waitFor();
+  assert.equal(await nombre.isDisabled(), true);
+  assert.equal(await d.page.getByRole('region', { name: 'Sedes' }).getByRole('button', { name: 'Agregar sede' }).isDisabled(), true);
+  ok('Dirección: campos y altas deshabilitados en la interfaz (solo lectura)');
+  await irA(d.page, 'Usuarios, roles y permisos');
+  await d.page.getByRole('region', { name: 'Usuarios del laboratorio' }).getByText('Ana García · Admin SINTÉTICA').first().waitFor();
+  assert.equal(await d.page.getByRole('button', { name: 'Invitar usuario' }).isDisabled(), true);
+  assert.equal(await d.page.getByRole('button', { name: 'Nuevo rol' }).isDisabled(), true);
+  ok('Dirección: ve usuarios y roles; invitar y crear rol deshabilitados');
+  await irA(d.page, 'Precios y segmentos');
+  await d.page.getByRole('region', { name: 'Listas de precios' }).getByText('$2,400.00').first().waitFor();
+  ok('Dirección (con economía): ve los importes en solo lectura');
+  let r = await post(d.page, '/configuracion/ajustes/laboratorio.general', { expected_revision: '1', payload: { nombre: 'X', razon_social: null, rfc: null }, reason: 'intento' });
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
+  r = await post(d.page, '/configuracion/invitaciones', { email: `x-${sufijo}@example.invalid`, display_name: 'X', role_ids: [] });
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
+  r = await post(d.page, '/configuracion/sedes', { code: `x${sufijo}`, display_name: 'X' });
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
+  assert.equal(sql(`SELECT count(*) FROM sites WHERE code='x${sufijo}'`), '0');
+  ok('Dirección: el servidor responde 403 NO_AUTORIZADO a comandos de ajustes, invitaciones y sedes (nada se escribe)');
+  const tiles = await d.page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
+  assert.equal(tiles.length, 4);
+  await d.page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').waitFor();
+  ok('Dirección: el resumen lateral muestra sus 4 métricas y «Tu acceso: solo lectura»');
+  await shot(d.page, 'r4-direccion');
+  await d.context.close();
+
+  // ── Técnico: sin Configuración, pero con Mi cuenta ──
+  const t = await abrir(browser, 'tecnico');
+  assert.equal(await t.page.getByRole('button', { name: 'Configuración', exact: true }).count(), 0);
+  ok('Técnico: la pestaña Configuración no aparece');
+  for (const path of ['/configuracion/usuarios', '/configuracion/ajustes/laboratorio.general', '/configuracion/sedes', '/configuracion/auditoria', '/configuracion/roles']) {
+    const res = await t.context.request.get(`${ORIGIN}/api/v1${path}`);
+    assert.equal(res.status(), 403, path);
+  }
+  r = await post(t.page, '/configuracion/catalogos/tipos_trabajo', { code: `t-${sufijo}`, label: 'X' });
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
+  ok('Técnico: el servidor responde 403 en lecturas y comandos de Configuración');
+  const otra = await abrir(browser, 'tecnico');
+  await t.page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await t.page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
+  await t.page.getByRole('heading', { name: 'Mi cuenta', level: 1 }).waitFor();
+  const puesto = `Técnico CAD ${sufijo}`;
+  await t.page.getByLabel('Puesto').fill(puesto);
+  await t.page.getByLabel('Correo de contacto').fill('no-es-correo');
+  await t.page.getByText('Escribe un correo válido (nombre@dominio).').waitFor();
+  assert.equal(await t.page.getByRole('button', { name: 'Guardar perfil' }).isDisabled(), true);
+  await t.page.getByLabel('Correo de contacto').fill(`tecnico-${sufijo}@example.invalid`);
+  await t.page.getByRole('button', { name: 'Guardar perfil' }).click();
+  await t.page.locator('[data-sonner-toast]').getByText('Perfil guardado').first().waitFor();
+  assert.equal(sql("SELECT position||' | '||contact_email FROM user_profiles WHERE user_id='a0000000-0000-4000-8000-000000000003'"), `${puesto} | tecnico-${sufijo}@example.invalid`);
+  await t.page.getByRole('button', { name: 'Cuenta', exact: true }).getByText(puesto).waitFor();
+  ok('Técnico: Mi cuenta guarda puesto y correo de contacto (BD) y la cabecera muestra el puesto nuevo');
+  const util = "SELECT count(*) FROM sessions WHERE user_id='a0000000-0000-4000-8000-000000000003' AND NOT revoked AND expires_at>now() AND last_seen_at>now()-interval '30 minutes'";
+  const texto = await t.page.getByText(/Otras sesiones activas: \d+/).textContent();
+  const otras = Number(/Otras sesiones activas: (\d+)/.exec(texto)[1]);
+  assert.ok(otras >= 1);
+  assert.equal(otras, Number(sql(util)) - 1, 'la cifra mostrada coincide con la BD (sesiones utilizables menos la actual)');
+  await t.page.getByRole('button', { name: 'Cerrar las demás sesiones' }).click();
+  await t.page.getByRole('alertdialog').getByRole('button', { name: 'Cerrar sesiones' }).click();
+  await t.page.getByText(new RegExp(`Se cerraron ${otras} (sesión|sesiones)`)).waitFor();
+  assert.equal(sql(util), '1', 'solo queda utilizable la sesión actual');
+  await otra.page.reload();
+  await otra.page.getByRole('button', { name: 'Iniciar sesión' }).waitFor();
+  assert.equal((await t.context.request.get(`${ORIGIN}/api/v1/cuenta`)).status(), 200);
+  ok('Técnico: «Cerrar las demás sesiones» revoca la otra sesión (vuelve a pedir inicio de sesión) y conserva la actual');
+  await t.page.reload();
+  await t.page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await t.page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
+  assert.equal(await t.page.getByLabel('Puesto').inputValue(), puesto);
+  ok('Técnico: tras recargar, el perfil persiste');
+  await shot(t.page, 'r5-tecnico-mi-cuenta');
+  console.log('errores de página:', [...t.errores, ...otra.errores].filter((e) => !e.includes('401')).join('\n') || 'ninguno');
+  await otra.context.close();
+} finally { await browser.close(); }

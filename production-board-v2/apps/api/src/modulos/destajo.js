@@ -1,0 +1,633 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {parse, uuid} from '../contracts.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, atText,
+  isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
+import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {ambito} from '../ajustes/index.js';
+import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
+  abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, MOTIVOS, NO_LIQUIDADA} from '../dominio/destajo.js';
+
+// Producción → Destajo (evidencia de participación por visita de la UP a una estación) y Finanzas → Nómina productiva
+// (periodos, cálculo, revisión, aprobación y pago manual). Reglas de negocio y cifras: configuración versionada
+// (src/ajustes/destajo.js). Montos: texto decimal calculado en numeric de PostgreSQL.
+// DEC-5 (David, 2026-10-05): ver pagos es «Pagos y costos» (destajo.leer); quien solo registra el destajo (Coordinación) ve
+// unidades, visitas y participaciones con su resultado, sin montos ni tarifas.
+const VER_REGISTRO = ['destajo.leer', 'destajo.registrar'];
+const verMontos = auth => labScope(auth, 'destajo.leer');
+const sinMontosCalculo = k => k && {...k, tarifa: null, multiplicador: null, monto_estacion: null, configuracion: null,
+  lineas: k.lineas.map(l => ({...l, ajustes: null, ajuste_pct: null, bruto: null, monto: null}))};
+const sinMontosParticipacion = p => p && {...p, calculo: sinMontosCalculo(p.calculo)};
+const sinMontosResumen = r => ({...r, estimado: null, por_persona: r.por_persona.map(x => ({...x, monto: null}))});
+const REGISTRAR = ['destajo.registrar'];
+const LEER_NOMINA = ['nomina.leer'];
+const PREPARAR_NOMINA = ['nomina.aprobar'];
+const PAGAR_NOMINA = ['nomina.pagar'];
+const LEER_CATALOGOS = ['destajo.leer', 'destajo.configurar', 'nomina.leer', 'configuracion.leer'];
+const AMBITOS = ['destajo.tarifas', 'destajo.reglas_especialidad', 'destajo.reglas_empleado', 'destajo.ajustes', 'destajo.reglas_estacion', 'nomina.politica'];
+const idParam = z.strictObject({id: uuid});
+const unidades = z.string().max(14).regex(/^(0|[1-9][0-9]{0,7})(\.[0-9]{1,4})?$/).refine(v => /[1-9]/.test(v), 'unidades no positivas');
+const montoConSigno = z.string().max(14).regex(/^-?(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/).refine(v => /[1-9]/.test(v), 'el ajuste no puede ser cero');
+const marcasUnicas = v => new Set(v.marcas).size === v.marcas.length;
+const CONTENIDO = {
+  responsable_staff_id: uuid,
+  colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: percent.optional()})).max(10).optional().default([]),
+  complejidad: z.enum(['simple', 'media', 'alta']).nullable().optional().default(null),
+  evidencia: z.boolean(),
+  completitud: z.enum(['completa', 'parcial']),
+  unidades: unidades.optional(),
+  tiempo_min: z.number().int().min(0).max(10000).nullable().optional().default(null),
+  marcas: z.array(z.enum(['bono_calidad', 'penalizacion_retrabajo', 'penalizacion_nc'])).max(3).optional().default([]),
+  motivo: shortText(500),
+};
+// Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio.
+const ERRORES_BASE = {COLABORADOR_INVALIDO: 422, PARTICIPACION_LIQUIDADA: 409, PERIODO_NO_ABIERTO: 409, PERIODO_CERRADO: 409, PERIODO_NO_APROBADO: 409, PERIODO_TRASLAPADO: 409};
+async function conGuardas(fn) {
+  try {return await fn();} catch (e) {
+    const m = e?.code === 'P0001' && /^([A-Z_]+): ?(.*)$/.exec(e.message ?? '');
+    if (m && ERRORES_BASE[m[1]]) throw new ApiError(ERRORES_BASE[m[1]], m[1], `${m[1]}: ${m[2]}`);
+    if (e?.code === '23505' && e?.constraint === 'piecework_participations_laboratory_id_source_event_id_key') {
+      throw new ApiError(409, 'PARTICIPACION_EXISTENTE', 'PARTICIPACION_EXISTENTE: la visita ya tiene participación');
+    }
+    throw e;
+  }
+}
+
+// ── Utilidades de presentación ───────────────────────────────────────────────────────────────────────────────────
+async function personal(c, config, ids) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Map();
+  const rows = (await c.query('SELECT id,employee_code,display_name,position,active FROM staff_members WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',
+    [config.labId, unique])).rows;
+  return new Map(rows.map(r => [r.id, r]));
+}
+const persona = (mapa, id) => {
+  const s = mapa.get(id);
+  return {staff_id: id, nombre: s?.display_name ?? 'Personal desconocido', codigo: s?.employee_code ?? null, activo: s?.active ?? false};
+};
+function advertencias(h, reglasEmp, mapa) {
+  if (!reglasEmp?.reglas?.length) return [];
+  const out = [];
+  const regla = id => reglasEmp.reglas.find(r => r.staff_id === id);
+  const r = regla(h.responsible_staff_id);
+  if (r && (r.rol !== 'responsable' || !r.estaciones.includes(h.station_code))) {
+    out.push({staff_id: h.responsible_staff_id, tipo: 'responsable_fuera_de_regla',
+      mensaje: `${persona(mapa, h.responsible_staff_id).nombre} no figura como responsable de ${h.station_label ?? h.station_code} en sus reglas`});
+  }
+  for (const x of h.collaborators ?? []) {
+    const rc = regla(x.staff_id);
+    if (rc && !rc.estaciones.includes(h.station_code)) {
+      out.push({staff_id: x.staff_id, tipo: 'colaborador_fuera_de_regla', mensaje: `${persona(mapa, x.staff_id).nombre} no tiene ${h.station_label ?? h.station_code} entre sus estaciones`});
+    }
+  }
+  return out;
+}
+function vistaParticipacion(h, e, mapa, reglasEmp) {
+  return {
+    id: h.id, participation_code: h.code, unit_id: h.unit_id, unit_code: h.unit_code, order_id: h.order_id, folio: h.folio, visita_id: h.source_event_id,
+    estacion: {code: h.station_code, label: h.station_label}, nodo: {ordinal: h.node_ordinal, code: h.node_code, label: h.node_label},
+    linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, repeticion: h.visit_number > 1, origen: h.origin,
+    trabajado_en: h.work_at, fecha_trabajo: h.work_date, prioridad: h.priority, revision: String(h.revision),
+    responsable: persona(mapa, h.responsible_staff_id),
+    colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
+    complejidad: h.complexity, evidencia: h.evidence_declared, archivos: h.files, completitud: h.completeness, unidades: h.units,
+    tiempo_min: h.work_minutes, marcas: h.marks, anulada: h.voided,
+    ultima_version: {origen: h.version_source, motivo: h.version_reason, en: h.version_at},
+    liquidada: h.liquidada ?? null,
+    calculo: e ? {resultado: e.outcome, motivo: e.reason, detalle: e.detail, tarifa: e.rate, multiplicador: e.multiplier, complejidad_aplicada: e.complexity,
+      unidades: e.outcome === 'pagable' ? e.units : null, monto_estacion: e.station_amount ?? null, configuracion: e.settings,
+      lineas: e.lines.map(l => ({...persona(mapa, l.staff_id), rol: l.role, porcentaje: l.share_pct, ajustes: l.adjustments, ajuste_pct: l.adjustment_pct,
+        bruto: l.gross ?? null, monto: l.amount ?? null}))} : null,
+    advertencias: advertencias(h, reglasEmp, mapa),
+  };
+}
+const idsDe = lista => lista.flatMap(h => [h.responsible_staff_id, ...(h.collaborators ?? []).map(x => x.staff_id)]);
+
+const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,oa.priority,pu.status,pu.quality_status,
+  s.code AS station_code,s.label AS station_label,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,cv.display_name AS work_name,
+  wv.quantity::text AS quantity,h.patient_reference,d.display_name AS dentist_name,${isoText('pu.delivered_at')} AS delivered_at,
+  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida')::int AS visitas,
+  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida'
+    AND NOT EXISTS(SELECT 1 FROM piecework_participations x WHERE x.laboratory_id=e.laboratory_id AND x.source_event_id=e.id))::int AS sin_registro,
+  (SELECT count(*) FROM piecework_quarantine q WHERE q.laboratory_id=pu.laboratory_id AND q.unit_id=pu.id
+    AND NOT EXISTS(SELECT 1 FROM piecework_participations x WHERE x.laboratory_id=q.laboratory_id AND x.source_event_id=q.event_id))::int AS en_cuarentena
+ FROM production_units pu
+ JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+ JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+ JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+ JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+ JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+ JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+ JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+ JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
+ JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+ JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)`;
+// Datos del paciente y del dentista solo para quien lee órdenes o producción (ninguno es detalle clínico).
+const verContextoOrden = auth => labScope(auth, 'ordenes.leer') || labScope(auth, 'produccion.leer');
+function vistaUnidad(u, auth) {
+  const contexto = verContextoOrden(auth);
+  return {unit_id: u.id, unit_code: u.code, order_id: u.order_id, folio: u.folio, prioridad: u.priority, estado: u.status, calidad: u.quality_status,
+    estacion_actual: {code: u.station_code, label: u.station_label, nodo: u.node_label}, linea: {code: u.line_code, label: u.line_label},
+    trabajo: u.work_name, cantidad: u.quantity, paciente: contexto ? u.patient_reference : null, dentista: contexto ? u.dentist_name : null,
+    entregada_en: u.delivered_at, visitas: u.visitas, visitas_sin_registro: u.sin_registro, en_cuarentena: u.en_cuarentena};
+}
+function resumenUnidad(evals, mapa) {
+  const vigentes = evals.filter(x => !x.h.voided);
+  const pagables = vigentes.filter(x => x.e.outcome === 'pagable');
+  const porPersona = new Map();
+  for (const x of pagables) for (const l of x.e.lines) {
+    const cur = porPersona.get(l.staff_id) ?? {...persona(mapa, l.staff_id), monto: [], trabajos: 0};
+    cur.monto.push(l.amount); cur.trabajos += 1; porPersona.set(l.staff_id, cur);
+  }
+  return {
+    registros: vigentes.length, anuladas: evals.length - vigentes.length, pagables: pagables.length,
+    no_pagables: vigentes.filter(x => x.e.outcome === 'excluida').length, incidencias: vigentes.filter(x => x.e.outcome === 'incidencia').length,
+    estimado: sumaTexto(pagables.flatMap(x => x.e.lines.map(l => l.amount))),
+    responsables: [...new Set(vigentes.map(x => persona(mapa, x.h.responsible_staff_id).nombre))],
+    por_persona: [...porPersona.values()].map(p => ({...p, monto: sumaTexto(p.monto)})).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+  };
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+
+  // Evidencia de la participación (archivos). Subir o retirar evidencia es un hecho versionado de la participación;
+  // una participación liquidada ya no cambia su evidencia.
+  registrarEntidadArchivo('participacion_destajo', {modulo: 'destajo', leer: ['destajo.leer', 'nomina.leer', 'destajo.registrar'], subir: REGISTRAR, retirar: REGISTRAR,
+    existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM piecework_participations WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
+    alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => {
+      const p = (await c.query('SELECT revision FROM piecework_participations WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [cfg.labId, entityId])).rows[0];
+      const liquidada = (await c.query(`SELECT 1 FROM piecework_participations p WHERE p.laboratory_id=$1 AND p.id=$2 AND NOT ${NO_LIQUIDADA}`, [cfg.labId, entityId])).rowCount;
+      if (liquidada) fail(409, 'PARTICIPACION_LIQUIDADA', 'la participación ya forma parte de un periodo aprobado; su evidencia no cambia');
+      const next = p.revision + 1;
+      await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
+        evidence_declared,completeness,units,work_minutes,marks,voided,source,reason,actor_id)
+        SELECT laboratory_id,participation_id,$3,responsible_staff_id,collaborators,complexity,evidence_declared,completeness,units,work_minutes,marks,voided,'evidencia',$4,$5
+        FROM piecework_participation_versions WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$6`,
+      [cfg.labId, entityId, next, `Evidencia ${{subido: 'adjuntada', retirado: 'retirada'}[accion] ?? accion}: ${fileName}`.slice(0, 500), actor, p.revision]));
+      await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [cfg.labId, entityId, next]);
+    },
+  });
+
+  // ── Lecturas de Producción → Destajo ─────────────────────────────────────────────────────────────────────────
+  read('/api/v1/destajo/unidades', VER_REGISTRO, async (c, req, auth) => {
+    const q = parse(z.strictObject({filtro: z.enum(['todas', 'pagables', 'no_pagables', 'sin_registro', 'incidencias']).optional().default('todas'),
+      dias_entregadas: z.coerce.number().int().min(0).max(365).optional().default(30), cursor: cursorParam, limit: limitParam(200, 100)}), req.query ?? {});
+    const codec = cursorFor({ruta: 'destajo.unidades', filtro: q.filtro, dias: q.dias_entregadas});
+    const desde = codec.decode(q.cursor, [/^[0-9]{1,19}$/]);
+    const units = (await c.query(`${UNIDAD_SQL} WHERE pu.laboratory_id=$1
+      AND EXISTS(SELECT 1 FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida')
+      AND (pu.status IN ('en_flujo','lista') OR coalesce(pu.delivered_at,pu.cancelled_at)>clock_timestamp()-make_interval(days=>$2)) ORDER BY pu.unit_number DESC`, [config.labId, q.dias_entregadas])).rows;
+    const lista = units.length ? await hechos(c, config, 'p.unit_id=ANY($3::uuid[])', [units.map(u => u.id)]) : [];
+    const evals = await estimar(c, config, lista);
+    const mapa = await personal(c, config, idsDe(lista));
+    const porUnidad = new Map(units.map(u => [u.id, []]));
+    lista.forEach((h, i) => porUnidad.get(h.unit_id).push({h, e: evals[i]}));
+    const montos = verMontos(auth);
+    const filas = units.map(u => {
+      const r = resumenUnidad(porUnidad.get(u.id), mapa);
+      return {...vistaUnidad(u, auth), unit_number: u.unit_number, destajo: montos ? r : sinMontosResumen(r)};
+    });
+    const total = {
+      unidades: filas.length, estimado_total: montos ? sumaTexto(filas.map(f => f.destajo.estimado)) : null,
+      registros: filas.reduce((a, f) => a + f.destajo.registros, 0), pagables: filas.reduce((a, f) => a + f.destajo.pagables, 0),
+      no_pagables: filas.reduce((a, f) => a + f.destajo.no_pagables, 0), incidencias: filas.reduce((a, f) => a + f.destajo.incidencias, 0),
+      visitas_sin_registro: filas.reduce((a, f) => a + f.visitas_sin_registro, 0),
+      unidades_sin_registro: filas.filter(f => f.visitas > 0 && f.destajo.registros === 0 && f.destajo.anuladas === 0).length,
+    };
+    const filtro = {todas: () => true, pagables: f => f.destajo.pagables > 0, no_pagables: f => f.destajo.no_pagables > 0,
+      sin_registro: f => f.visitas_sin_registro > 0, incidencias: f => f.destajo.incidencias > 0}[q.filtro];
+    const visibles = filas.filter(filtro).filter(f => !desde || BigInt(f.unit_number) < BigInt(desde[0]));
+    const items = visibles.slice(0, q.limit);
+    return {items: items.map(({unit_number, ...f}) => f), next_cursor: visibles.length > q.limit ? codec.encode([items.at(-1).unit_number]) : null, resumen: total,
+      filtrados: filas.filter(filtro).length, montos_visibles: montos};
+  });
+
+  read('/api/v1/destajo/unidades/:id', VER_REGISTRO, async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const u = (await c.query(`${UNIDAD_SQL} WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, id])).rows[0];
+    if (!u) throw new ApiError(404, 'NO_ENCONTRADO');
+    const visitas = (await c.query(`SELECT e.id AS visita_id,e.seq,${isoText('e.at')} AS at,(e.at AT TIME ZONE $3)::date::text AS fecha,e.from_node AS node_ordinal,
+      n.node_code,n.label AS node_label,s.code AS station_code,s.label AS station_label,
+      row_number() OVER (PARTITION BY e.from_node ORDER BY e.seq)::int AS visita_numero,
+      tech.display_name AS tecnico,u.display_name AS registrado_por,p.id AS participation_id,q.error AS cuarentena
+      FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
+      LEFT JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,e.from_node)
+      LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
+      LEFT JOIN staff_members tech ON (tech.laboratory_id,tech.id)=(e.laboratory_id,e.technician_staff_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+      LEFT JOIN piecework_participations p ON (p.laboratory_id,p.source_event_id)=(e.laboratory_id,e.id)
+      LEFT JOIN piecework_quarantine q ON (q.laboratory_id,q.event_id)=(e.laboratory_id,e.id)
+      WHERE e.laboratory_id=$1 AND e.unit_id=$2 AND e.type='salida' ORDER BY e.seq`, [config.labId, id, config.laboratoryTimezone])).rows;
+    const lista = await hechos(c, config, 'p.unit_id=$3', [id]);
+    const evals = await estimar(c, config, lista);
+    const mapa = await personal(c, config, idsDe(lista));
+    const reglasEmp = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
+    const montos = verMontos(auth);
+    const porId = new Map(lista.map((h, i) => {
+      const p = vistaParticipacion(h, evals[i], mapa, reglasEmp);
+      return [h.id, montos ? p : sinMontosParticipacion(p)];
+    }));
+    const resumen = resumenUnidad(lista.map((h, i) => ({h, e: evals[i]})), mapa);
+    return {
+      unidad: vistaUnidad(u, auth),
+      visitas: visitas.map(v => ({visita_id: v.visita_id, seq: v.seq, salida_en: v.at, fecha: v.fecha, nodo: {ordinal: v.node_ordinal, code: v.node_code, label: v.node_label},
+        estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, repeticion: v.visita_numero > 1, tecnico: v.tecnico,
+        registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena, participacion: v.participation_id ? porId.get(v.participation_id) : null})),
+      destajo: montos ? resumen : sinMontosResumen(resumen),
+      puede_registrar: labScope(auth, 'destajo.registrar'),
+      montos_visibles: montos,
+    };
+  });
+
+  read('/api/v1/destajo/participaciones/:id', VER_REGISTRO, async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const lista = await hechos(c, config, 'p.id=$3', [id]);
+    if (!lista.length) throw new ApiError(404, 'NO_ENCONTRADO');
+    const versiones = (await c.query(`SELECT v.revision,v.responsible_staff_id,v.collaborators,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,
+      v.work_minutes,v.marks,v.voided,v.source,v.reason,${isoText('v.created_at')} AS created_at,u.display_name AS actor
+      FROM piecework_participation_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id)
+      WHERE v.laboratory_id=$1 AND v.participation_id=$2 ORDER BY v.revision DESC`, [config.labId, id])).rows;
+    const mapa = await personal(c, config, [...idsDe(lista), ...versiones.flatMap(v => [v.responsible_staff_id, ...v.collaborators.map(x => x.staff_id)])]);
+    const [e] = await estimar(c, config, lista);
+    const reglasEmp = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
+    const periodos = (await c.query(`SELECT per.code,per.label,per.status,i.run,i.outcome,i.reason,i.participation_revision,(per.current_run=i.run) AS vigente
+      FROM payroll_run_items i JOIN payroll_periods per ON (per.laboratory_id,per.id)=(i.laboratory_id,i.period_id)
+      WHERE i.laboratory_id=$1 AND i.participation_id=$2 ORDER BY per.starts_on DESC,i.run DESC`, [config.labId, id])).rows;
+    const vista = vistaParticipacion(lista[0], e, mapa, reglasEmp);
+    return {participacion: verMontos(auth) ? vista : sinMontosParticipacion(vista), montos_visibles: verMontos(auth),
+      versiones: versiones.map(v => ({revision: String(v.revision), origen: v.source, motivo: v.reason, en: v.created_at, actor: v.actor,
+        responsable: persona(mapa, v.responsible_staff_id), colaboradores: v.collaborators.map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
+        complejidad: v.complexity, evidencia: v.evidence_declared, completitud: v.completeness, unidades: v.units, tiempo_min: v.work_minutes,
+        marcas: v.marks, anulada: v.voided})),
+      calculos: periodos.map(r => ({periodo: r.code, etiqueta: r.label, estado: r.status, corrida: r.run, vigente: r.vigente, resultado: r.outcome, motivo: r.reason,
+        version: String(r.participation_revision)}))};
+  });
+
+  read('/api/v1/destajo/personal', [...LEER_CATALOGOS, 'destajo.registrar'], async (c) => {
+    const reglas = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
+    const items = (await c.query(`SELECT id,employee_code,display_name,position,operational_roles,specialties,active FROM staff_members
+      WHERE laboratory_id=$1 ORDER BY active DESC,display_name`, [config.labId])).rows;
+    return {aplicacion_reglas: reglas?.aplicacion ?? null,
+      items: items.map(s => ({...s, regla: reglas?.reglas?.find(r => r.staff_id === s.id) ?? null}))};
+  });
+
+  // Configuración enriquecida para las vistas de Configuración → Nómina por destajo (la escritura es el comando genérico
+  // POST /api/v1/configuracion/ajustes/:scope con el esquema de src/ajustes/destajo.js).
+  read('/api/v1/destajo/configuracion', LEER_CATALOGOS, async (c, req, auth) => {
+    const puede = permisos => permisos.some(p => labScope(auth, p));
+    const ambitos = {};
+    for (const scope of AMBITOS) {
+      const def = ambito(scope);
+      if (!puede(def.leer)) continue;
+      const versiones = (await c.query(`SELECT v.revision::text AS revision,v.payload,v.reason,${isoText('v.created_at')} AS created_at,u.display_name AS actor
+        FROM settings_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id) WHERE v.laboratory_id=$1 AND v.scope=$2 ORDER BY v.revision DESC LIMIT 50`,
+      [config.labId, scope])).rows;
+      const vigente = await currentSettings(c, config, scope);
+      ambitos[scope] = {titulo: def.titulo, configurado: !!vigente, revision: vigente?.revision ?? '0', payload: vigente?.payload ?? null,
+        puede_editar: puede(def.escribir),
+        versiones: versiones.map(v => ({revision: v.revision, vigente_desde: v.payload?.vigente_desde ?? null, motivo: v.reason, en: v.created_at, actor: v.actor}))};
+    }
+    const estaciones = (await c.query('SELECT code,label,kind,ordinal,active FROM stations WHERE laboratory_id=$1 ORDER BY ordinal,code', [config.labId])).rows;
+    const lineas = (await c.query('SELECT code,label,active FROM production_lines WHERE laboratory_id=$1 ORDER BY code', [config.labId])).rows;
+    const nodos = (await c.query(`SELECT DISTINCT n.node_code,n.label,s.code AS station_code,pl.code AS line_code FROM route_nodes n
+      JOIN route_versions v ON (v.laboratory_id,v.route_id,v.version)=(n.laboratory_id,n.route_id,n.version)
+      JOIN production_routes r ON (r.laboratory_id,r.id)=(n.laboratory_id,n.route_id) JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE n.laboratory_id=$1 AND v.status='publicada'
+      ORDER BY pl.code,s.code,n.node_code`, [config.labId])).rows;
+    const staff = (await c.query('SELECT id,employee_code,display_name,position,specialties,active FROM staff_members WHERE laboratory_id=$1 ORDER BY display_name', [config.labId])).rows;
+    return {ambitos, catalogos: {estaciones, lineas, nodos, personal: staff}};
+  });
+
+  // ── Comandos de Producción → Destajo ─────────────────────────────────────────────────────────────────────────
+  async function validarContenido(c, {body, fecha, linea, estacion, anterior}) {
+    const ids = [body.responsable_staff_id, ...body.colaboradores.map(x => x.staff_id)];
+    if (new Set(ids).size !== ids.length) fail(422, 'COLABORADOR_INVALIDO', 'una persona aparece dos veces o el responsable también es colaborador');
+    const mapa = await personal(c, config, ids);
+    for (const sid of ids) {
+      const s = mapa.get(sid);
+      if (!s) fail(422, 'PERSONAL_INVALIDO', 'personal inexistente');
+      const yaEstaba = anterior && (anterior.responsible_staff_id === sid || anterior.collaborators.some(x => x.staff_id === sid));
+      if (!s.active && !yaEstaba) fail(422, 'PERSONAL_INVALIDO', `${s.display_name} está inactivo`);
+    }
+    const cfg = await configuracionCalculo(c, config);
+    let defecto;
+    const colaboradores = body.colaboradores.map(x => {
+      if (x.porcentaje === undefined) {
+        defecto ??= porcentajeColaboradorDefault(cfg, linea, fecha);
+        if (defecto === null) fail(409, 'CONFIGURACION_PENDIENTE', 'sin porcentaje de colaborador por defecto vigente: indique el porcentaje');
+      }
+      return {staff_id: x.staff_id, percent: x.porcentaje ?? defecto};
+    });
+    if (colaboradores.reduce((a, x) => a + aEscala(x.percent), 0n) > aEscala('100')) fail(422, 'COLABORADOR_INVALIDO', 'la suma de porcentajes de colaboradores excede 100');
+    const reglasEmp = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
+    if (reglasEmp?.aplicacion === 'bloquear') {
+      const adv = advertencias({responsible_staff_id: body.responsable_staff_id, collaborators: colaboradores, station_code: estacion.code, station_label: estacion.label}, reglasEmp, mapa);
+      if (adv.length) fail(422, 'REGLA_EMPLEADO', adv[0].mensaje);
+    }
+    return colaboradores;
+  }
+  const participacionReceipt = receiptFrom({operation_id: z.string(), participation_id: z.string(), participation_code: z.string(), revision: z.string(), anulada: z.boolean()});
+
+  command('/api/v1/destajo/participaciones', {
+    name: 'registrarParticipacion', permissions: REGISTRAR,
+    schema: z.strictObject({visita_id: uuid, ...CONTENIDO}).refine(marcasUnicas, 'marca repetida'),
+    receipt: participacionReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      const ev = (await c.query(`SELECT e.id,e.unit_id,e.type,e.from_node,e.from_station_id,e.seq,e.at,(e.at AT TIME ZONE $3)::date::text AS fecha,
+        pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,oa.priority,
+        wv.quantity::text AS quantity,pu.code AS unit_code
+        FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
+        JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
+        LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+        JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+        JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        WHERE e.laboratory_id=$1 AND e.id=$2`, [config.labId, body.visita_id, config.laboratoryTimezone])).rows[0];
+      if (!ev) fail(404, 'NO_ENCONTRADO', 'visita inexistente');
+      if (ev.type !== 'salida' || ev.from_node === null || !ev.from_station_id) fail(422, 'VISITA_INVALIDA', 'solo se registra el trabajo de una estación ya completada');
+      if ((await c.query('SELECT 1 FROM piecework_participations WHERE laboratory_id=$1 AND source_event_id=$2', [config.labId, ev.id])).rowCount) {
+        fail(409, 'PARTICIPACION_EXISTENTE', 'la visita ya tiene participación: corríjala');
+      }
+      const colaboradores = await validarContenido(c, {body, fecha: ev.fecha, linea: ev.line_code, estacion: {code: ev.station_code, label: ev.station_label}});
+      const visita = (await c.query(`SELECT count(*)::int+1 AS n FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='salida' AND from_node=$3 AND seq<$4`,
+        [config.labId, ev.unit_id, ev.from_node, ev.seq])).rows[0].n;
+      const id = randomUUID();
+      const row = await conGuardas(async () => {
+        const r = (await c.query(`INSERT INTO piecework_participations(laboratory_id,id,unit_id,order_id,work_id,line_id,route_id,route_version,node_ordinal,station_id,
+          source_event_id,visit_number,work_at,priority,origin) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'registro') RETURNING code`,
+        [config.labId, id, ev.unit_id, ev.order_id, ev.work_id, ev.line_id, ev.route_id, ev.route_version, ev.from_node, ev.from_station_id, ev.id, visita, ev.at, ev.priority])).rows[0];
+        await c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,evidence_declared,
+          completeness,units,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,false,'registro',$11,$12,$13)`,
+        [config.labId, id, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud, body.unidades ?? ev.quantity,
+          body.tiempo_min, body.marcas, body.motivo, auth.user_id, key]);
+        return r;
+      });
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'destajo', entity: 'participacion', entityId: id, action: 'participacion_registrada',
+        data: {code: row.code, unit: ev.unit_code, station: ev.station_code, visita_id: ev.id, motivo: body.motivo}});
+      return {status: 201, result: {operation_id: key, participation_id: id, participation_code: row.code, revision: '1', anulada: false}};
+    },
+  });
+
+  command('/api/v1/destajo/participaciones/:id/correccion', {
+    name: 'corregirParticipacion', params: idParam, permissions: REGISTRAR,
+    schema: z.strictObject({expected_revision: revision, anulada: z.boolean().optional().default(false), ...CONTENIDO}).refine(marcasUnicas, 'marca repetida'),
+    receipt: participacionReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = (await c.query(`SELECT p.id,p.code,p.revision,p.line_id,pl.code AS line_code,s.code AS station_code,s.label AS station_label,(p.work_at AT TIME ZONE $3)::date::text AS fecha
+        FROM piecework_participations p JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(p.laboratory_id,p.line_id)
+        JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id) WHERE p.laboratory_id=$1 AND p.id=$2 FOR UPDATE OF p`,
+      [config.labId, params.id, config.laboratoryTimezone])).rows[0];
+      if (!p) fail(404, 'NO_ENCONTRADO');
+      if (String(p.revision) !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la participación cambió (revisión vigente ${p.revision})`);
+      if ((await c.query(`SELECT 1 FROM piecework_participations p WHERE p.laboratory_id=$1 AND p.id=$2 AND NOT ${NO_LIQUIDADA}`, [config.labId, p.id])).rowCount) {
+        fail(409, 'PARTICIPACION_LIQUIDADA', 'ya forma parte de un periodo aprobado: registre la diferencia como ajuste del periodo abierto');
+      }
+      const anterior = (await c.query(`SELECT responsible_staff_id,collaborators,units::text AS units,voided FROM piecework_participation_versions
+        WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$3`, [config.labId, p.id, p.revision])).rows[0];
+      const colaboradores = await validarContenido(c, {body, fecha: p.fecha, linea: p.line_code, estacion: {code: p.station_code, label: p.station_label}, anterior});
+      const next = p.revision + 1;
+      await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
+        evidence_declared,completeness,units,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'correccion',$13,$14,$15)`,
+      [config.labId, p.id, next, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud,
+        body.unidades ?? anterior.units, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
+      await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, p.id, next]);
+      const accion = body.anulada && !anterior.voided ? 'participacion_anulada' : !body.anulada && anterior.voided ? 'participacion_restaurada' : 'participacion_corregida';
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'destajo', entity: 'participacion', entityId: p.id, action: accion,
+        data: {code: p.code, revision: String(next), motivo: body.motivo}});
+      return {status: 200, result: {operation_id: key, participation_id: p.id, participation_code: p.code, revision: String(next), anulada: body.anulada}};
+    },
+  });
+
+  // ── Finanzas → Nómina productiva: lecturas ──────────────────────────────────────────────────────────────────
+  const PERIODOS_SQL = `SELECT p.id,p.code,p.label,p.starts_on::text AS desde,p.ends_on::text AS hasta,p.status,p.current_run,p.revision::text AS revision,
+    ${isoText('p.opened_at')} AS abierto_en,${isoText('p.review_at')} AS revision_en,${isoText('p.approved_at')} AS aprobado_en,${isoText('p.paid_at')} AS pagado_en,
+    uo.display_name AS abierto_por,ur.display_name AS revision_por,ua.display_name AS aprobado_por,
+    r.participations,r.payable,r.excluded,r.incidents,r.lines,${isoText('r.calculated_at')} AS calculado_en,uc.display_name AS calculado_por,
+    coalesce(r.total,0)::numeric(14,4)::text AS estimado,
+    (SELECT coalesce(sum(a.amount),0) FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id)::numeric(14,4)::text AS ajustes,
+    (coalesce(r.total,0)+(SELECT coalesce(sum(a.amount),0) FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id))::numeric(14,4)::text AS total,
+    (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id)::int AS pagos,
+    (SELECT count(*) FROM (SELECT l.staff_id FROM payroll_lines l WHERE l.laboratory_id=p.laboratory_id AND l.period_id=p.id AND l.run=p.current_run
+      UNION SELECT a.staff_id FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id) x)::int AS empleados
+    FROM payroll_periods p LEFT JOIN payroll_runs r ON (r.laboratory_id,r.period_id,r.run)=(p.laboratory_id,p.id,p.current_run)
+    JOIN users uo ON (uo.laboratory_id,uo.id)=(p.laboratory_id,p.opened_by) LEFT JOIN users ur ON (ur.laboratory_id,ur.id)=(p.laboratory_id,p.review_by)
+    LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(p.laboratory_id,p.approved_by) LEFT JOIN users uc ON (uc.laboratory_id,uc.id)=(r.laboratory_id,r.calculated_by)`;
+  const vistaPeriodo = p => ({id: p.id, period_code: p.code, etiqueta: p.label, desde: p.desde, hasta: p.hasta, estado: p.status, revision: p.revision,
+    corrida: p.current_run === null ? null : String(p.current_run), abierto_en: p.abierto_en, abierto_por: p.abierto_por, revision_en: p.revision_en,
+    revision_por: p.revision_por, aprobado_en: p.aprobado_en, aprobado_por: p.aprobado_por, pagado_en: p.pagado_en,
+    calculo: p.current_run === null ? null : {calculado_en: p.calculado_en, calculado_por: p.calculado_por, participaciones: p.participations, pagables: p.payable,
+      excluidas: p.excluded, incidencias: p.incidents, lineas: p.lines},
+    estimado: p.estimado, ajustes: p.ajustes, total: p.total, empleados: p.empleados, pagos: p.pagos});
+  // Estado del corte (empleado × periodo): el del periodo, salvo el pago registrado; con total ≤ 0 en un periodo aprobado
+  // no hay pago (saldo negativo explícito; su arrastre es decisión pendiente).
+  const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'abierto' ? 'pendiente' : periodoEstado === 'en_revision' ? 'en-revision'
+    : aEscala(t.total) <= 0n ? 'sin-pago' : periodoEstado === 'aprobado' ? 'aprobado' : 'pagado');
+  const acciones = (auth, p, totales = []) => {
+    const preparar = labScope(auth, 'nomina.aprobar'), pagar = labScope(auth, 'nomina.pagar');
+    return {calcular: preparar && p.status === 'abierto', enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null,
+      reabrir: preparar && p.status === 'en_revision', aprobar: preparar && p.status === 'en_revision',
+      ajustar: preparar && ['abierto', 'en_revision'].includes(p.status),
+      pagar: pagar && p.status === 'aprobado' && totales.some(t => aEscala(t.total) > 0n && !t.payment_id),
+      cerrar_pagado: pagar && p.status === 'aprobado'};
+  };
+
+  read('/api/v1/nomina/periodos', LEER_NOMINA, async (c, req, auth) => {
+    const rows = (await c.query(`${PERIODOS_SQL} WHERE p.laboratory_id=$1 ORDER BY p.starts_on DESC`, [config.labId])).rows;
+    const ultimo = (await c.query('SELECT max(ends_on)::text AS hasta FROM payroll_periods WHERE laboratory_id=$1', [config.labId])).rows[0].hasta;
+    const hoy = (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
+    return {items: rows.map(vistaPeriodo), hoy, ultimo_hasta: ultimo,
+      puede_abrir: labScope(auth, 'nomina.aprobar') && !rows.some(r => ['abierto', 'en_revision'].includes(r.status))};
+  });
+
+  read('/api/v1/nomina/resumen', LEER_NOMINA, async (c) => {
+    const curso = (await c.query(`${PERIODOS_SQL} WHERE p.laboratory_id=$1 AND p.status IN ('abierto','en_revision')`, [config.labId])).rows[0] ?? null;
+    const pendientes = (await c.query(`WITH t AS (SELECT p.id,l.staff_id,sum(l.amount) AS lineas FROM payroll_periods p
+        JOIN payroll_lines l ON (l.laboratory_id,l.period_id,l.run)=(p.laboratory_id,p.id,p.current_run) WHERE p.laboratory_id=$1 AND p.status='aprobado' GROUP BY p.id,l.staff_id
+      UNION ALL SELECT p.id,a.staff_id,sum(a.amount) FROM payroll_periods p JOIN payroll_adjustments a ON (a.laboratory_id,a.period_id)=(p.laboratory_id,p.id)
+        WHERE p.laboratory_id=$1 AND p.status='aprobado' GROUP BY p.id,a.staff_id),
+      e AS (SELECT id,staff_id,sum(lineas) AS total FROM t GROUP BY id,staff_id)
+      SELECT count(*)::int AS n,coalesce(sum(e.total),0)::numeric(14,4)::text AS monto FROM e
+      WHERE e.total>0 AND NOT EXISTS(SELECT 1 FROM payroll_payments pp WHERE pp.laboratory_id=$1 AND pp.period_id=e.id AND pp.staff_id=e.staff_id)`, [config.labId])).rows[0];
+    return {periodo_en_curso: curso ? vistaPeriodo(curso) : null, pagos_pendientes: pendientes.n, monto_pendiente: pendientes.monto};
+  });
+
+  read('/api/v1/nomina/periodos/:id', LEER_NOMINA, async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const row = (await c.query(`${PERIODOS_SQL} WHERE p.laboratory_id=$1 AND p.id=$2`, [config.labId, id])).rows[0];
+    if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
+    const p = await periodo(c, config, id);
+    const totales = await totalesPeriodo(c, config, p);
+    const incidencias = p.current_run === null ? [] : (await c.query(`SELECT i.participation_id,x.code AS participation_code,pu.code AS unit_code,oa.folio,s.label AS estacion,
+      n.label AS nodo,pl.label AS linea,i.work_date::text AS fecha_trabajo,i.reason AS motivo,i.detail AS detalle
+      FROM payroll_run_items i JOIN piecework_participations x ON (x.laboratory_id,x.id)=(i.laboratory_id,i.participation_id)
+      JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id) JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(x.laboratory_id,x.line_id)
+      JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(x.laboratory_id,x.route_id,x.route_version,x.node_ordinal)
+      WHERE i.laboratory_id=$1 AND i.period_id=$2 AND i.run=$3 AND i.outcome='incidencia' ORDER BY i.work_date,x.participation_number LIMIT 500`,
+    [config.labId, id, p.current_run])).rows;
+    const excluidas = p.current_run === null ? [] : (await c.query(`SELECT reason AS motivo,count(*)::int AS n FROM payroll_run_items
+      WHERE laboratory_id=$1 AND period_id=$2 AND run=$3 AND outcome='excluida' GROUP BY reason ORDER BY reason`, [config.labId, id, p.current_run])).rows
+      .map(r => ({...r, detalle: MOTIVOS[r.motivo] ?? r.motivo}));
+    const f = ['abierto', 'en_revision'].includes(p.status) ? await frescura(c, config, p) : null;
+    return {periodo: vistaPeriodo(row), frescura: f, incidencias, excluidas,
+      empleados: totales.map(t => ({staff_id: t.staff_id, codigo: t.employee_code, nombre: t.display_name, puesto: t.position, activo: t.active,
+        trabajos: t.trabajos, ajustes_registrados: t.ajustes_registrados, estimado: t.lineas, ajustes: t.ajustes, total: t.total,
+        estado: estadoCorte(p.status, t), pago: t.payment_id ? {folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null})),
+      acciones: acciones(auth, p, totales)};
+  });
+
+  read('/api/v1/nomina/periodos/:id/empleados/:staffId', LEER_NOMINA, async (c, req, auth) => {
+    const {id, staffId} = parse(z.strictObject({id: uuid, staffId: uuid}), req.params);
+    const p = await periodo(c, config, id);
+    const staff = (await c.query('SELECT id,employee_code,display_name,position,active FROM staff_members WHERE laboratory_id=$1 AND id=$2', [config.labId, staffId])).rows[0];
+    if (!staff) throw new ApiError(404, 'NO_ENCONTRADO');
+    const totales = await totalesPeriodo(c, config, p);
+    const t = totales.find(x => x.staff_id === staffId) ?? {lineas: '0.0000', ajustes: '0.0000', total: '0.0000', trabajos: 0, payment_id: null};
+    const lineas = p.current_run === null ? [] : (await c.query(`SELECT l.participation_id,x.code AS participation_code,pu.code AS unit_code,oa.folio,s.label AS estacion,
+      n.label AS nodo,pl.label AS linea,i.work_date::text AS fecha_trabajo,v.units::text AS unidades,v.work_minutes AS tiempo_min,v.completeness AS completitud,
+      x.visit_number AS visita_numero,l.role AS rol,l.share_pct::text AS porcentaje,i.rate::text AS tarifa,i.multiplier::text AS multiplicador,i.complexity AS complejidad,
+      i.station_amount::text AS monto_estacion,l.gross::text AS bruto,l.adjustments AS ajustes,l.adjustment_pct::text AS ajuste_pct,l.amount::text AS monto,
+      l.rounding AS redondeo,i.participation_revision::text AS version,i.settings AS configuracion
+      FROM payroll_lines l JOIN payroll_run_items i ON (i.laboratory_id,i.period_id,i.run,i.participation_id)=(l.laboratory_id,l.period_id,l.run,l.participation_id)
+      JOIN piecework_participations x ON (x.laboratory_id,x.id)=(l.laboratory_id,l.participation_id)
+      JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(i.laboratory_id,i.participation_id,i.participation_revision)
+      JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id) JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(x.laboratory_id,x.line_id)
+      JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(x.laboratory_id,x.route_id,x.route_version,x.node_ordinal)
+      WHERE l.laboratory_id=$1 AND l.period_id=$2 AND l.run=$3 AND l.staff_id=$4 ORDER BY i.work_date,x.participation_number`,
+    [config.labId, id, p.current_run, staffId])).rows;
+    const ajustes = (await c.query(`SELECT a.id,a.amount::text AS monto,a.reason AS motivo,${isoText('a.created_at')} AS en,u.display_name AS registrado_por
+      FROM payroll_adjustments a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.created_by)
+      WHERE a.laboratory_id=$1 AND a.period_id=$2 AND a.staff_id=$3 ORDER BY a.created_at`, [config.labId, id, staffId])).rows;
+    return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on},
+      empleado: {staff_id: staff.id, codigo: staff.employee_code, nombre: staff.display_name, puesto: staff.position, activo: staff.active},
+      estado: estadoCorte(p.status, t), estimado: t.lineas, ajustes_total: t.ajustes, total: t.total, trabajos: t.trabajos,
+      pago: t.payment_id ? {folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null,
+      lineas, ajustes, acciones: {...acciones(auth, p, totales), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n}};
+  });
+
+  read('/api/v1/nomina/pagos', LEER_NOMINA, async (c, req) => {
+    const q = parse(z.strictObject({periodo: uuid.optional(), cursor: cursorParam, limit: limitParam(100, 50)}), req.query ?? {});
+    const codec = cursorFor({ruta: 'nomina.pagos', periodo: q.periodo});
+    const after = codec.decode(q.cursor, [AT, ID]);
+    const rows = (await c.query(`SELECT pp.id,pp.folio,pp.amount::text AS monto,pp.paid_on::text AS fecha,pp.method AS metodo,pp.reference AS referencia,
+      ${isoText('pp.created_at')} AS registrado_en,${atText('pp.created_at')} AS cursor_at,sm.id AS staff_id,sm.display_name AS empleado,sm.employee_code AS codigo,
+      per.id AS period_id,per.code AS period_code,per.label AS periodo,ua.display_name AS aprobado_por,ur.display_name AS registrado_por
+      FROM payroll_payments pp JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(pp.laboratory_id,pp.staff_id)
+      JOIN payroll_periods per ON (per.laboratory_id,per.id)=(pp.laboratory_id,pp.period_id)
+      LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(per.laboratory_id,per.approved_by) JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by)
+      WHERE pp.laboratory_id=$1 AND ($2::uuid IS NULL OR pp.period_id=$2)
+        AND ($3::timestamptz IS NULL OR (pp.created_at,pp.id)<($3::timestamptz,$4::uuid))
+      ORDER BY pp.created_at DESC,pp.id DESC LIMIT $5`, [config.labId, q.periodo ?? null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
+    const items = rows.slice(0, q.limit);
+    return {items: items.map(({cursor_at, ...r}) => r), next_cursor: rows.length > q.limit ? codec.encode([items.at(-1).cursor_at, items.at(-1).id]) : null};
+  });
+
+  // ── Nómina productiva: comandos ─────────────────────────────────────────────────────────────────────────────
+  const periodoReceipt = receiptFrom({operation_id: z.string(), period_id: z.string(), period_code: z.string(), status: z.string(), revision: z.string()});
+  const estadoActual = async (c, id) => (await c.query('SELECT code,status,revision::text AS revision FROM payroll_periods WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+
+  command('/api/v1/nomina/periodos', {
+    name: 'abrirPeriodoNomina', permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({desde: isoDate, hasta: isoDate, etiqueta: shortText(80)}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      const r = await conGuardas(() => abrirPeriodo(c, config, {actor: auth.user_id, operation: key, desde: body.desde, hasta: body.hasta, etiqueta: body.etiqueta}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: r.id, action: 'periodo_abierto',
+        data: {code: r.code, desde: body.desde, hasta: body.hasta}});
+      return {status: 201, result: {operation_id: key, period_id: r.id, period_code: r.code, status: 'abierto', revision: '1'}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/calculo', {
+    name: 'calcularPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), run: z.string(), participations: z.number(), payable: z.number(), excluded: z.number(),
+      incidents: z.number(), lines: z.number(), total: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => calcularPeriodo(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_calculado',
+        data: {code: p.code, run: r.run, participations: String(r.participations), incidents: String(r.incidents), total: r.total}});
+      return {status: 200, result: {operation_id: key, period_id: p.id, ...r, revision: (await estadoActual(c, p.id)).revision}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/revision', {
+    name: 'enviarPeriodoRevision', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      await enviarRevision(c, config, {periodo: p, actor: auth.user_id});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_en_revision', data: {code: p.code}});
+      await notify(c, config, {kind: 'nomina.revision', module: 'nomina', title: `Nómina ${p.code} lista para revisión`, body: p.label, entity: 'periodo_nomina',
+        entityId: p.id, audience: 'nomina.aprobar'});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/reapertura', {
+    name: 'reabrirPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      await reabrirPeriodo(c, config, {periodo: p});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_reabierto',
+        data: {code: p.code, motivo: body.motivo}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/ajustes', {
+    name: 'registrarAjusteNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, staff_id: uuid, monto: montoConSigno, motivo: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), adjustment_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const adj = await conGuardas(() => registrarAjuste(c, config, {periodo: p, actor: auth.user_id, operation: key, staffId: body.staff_id, monto: body.monto, motivo: body.motivo}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'ajuste_registrado',
+        data: {code: p.code, staff_id: body.staff_id, monto: body.monto, motivo: body.motivo}});
+      return {status: 201, result: {operation_id: key, period_id: p.id, adjustment_id: adj, revision: (await estadoActual(c, p.id)).revision}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/aprobacion', {
+    name: 'aprobarPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      await aprobarPeriodo(c, config, {periodo: p, actor: auth.user_id});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_aprobado', data: {code: p.code}});
+      await notify(c, config, {kind: 'nomina.aprobado', module: 'nomina', title: `Nómina ${p.code} aprobada`, body: `${p.label}: lista para registrar pagos`,
+        entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.pagar'});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  command('/api/v1/nomina/periodos/:id/pagos', {
+    name: 'registrarPagoNomina', params: idParam, permissions: PAGAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, staff_ids: z.array(uuid).min(1).max(200).optional(), pagado_el: isoDate.optional(),
+      metodo: z.enum(['transferencia', 'efectivo']), referencia: optionalText(120)})
+      .refine(v => !v.staff_ids || new Set(v.staff_ids).size === v.staff_ids.length, 'empleado repetido'),
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), status: z.string(), revision: z.string(), pendientes: z.number(),
+      pagos: z.array(z.object({staff_id: z.string(), folio: z.string(), amount: z.string()}))}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => registrarPagos(c, config, {periodo: p, actor: auth.user_id, operation: key, staffIds: body.staff_ids ?? null,
+        pagadoEl: body.pagado_el ?? null, metodo: body.metodo, referencia: body.referencia}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'pagos_registrados',
+        data: {code: p.code, pagos: r.pagos.map(x => x.folio).join(',') || 'ninguno', metodo: body.metodo, pagado: r.pagado}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, status: s.status, revision: s.revision, pendientes: r.pendientes, pagos: r.pagos}};
+    },
+  });
+
+}

@@ -1,0 +1,16 @@
+# Dependencias, compilados y cachés
+node_modules/
+dist/
+apps/web/dist/
+.vite/
+*.log
+.DS_Store
+
+# Configuración local (copiar de .env.example; nunca versionar secretos)
+.env
+.env.*
+!.env.example
+
+# Artefactos locales del perfil erp
+respaldos/
+dev/erp/generado/

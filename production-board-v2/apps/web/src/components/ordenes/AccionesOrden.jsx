@@ -1,0 +1,581 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { AlertTriangle, Ban, CalendarClock, CheckCircle2, Factory, Loader2, PencilLine, Undo2, XCircle } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { api, command, describeError } from '@/lib/api';
+import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { PRIORITIES, PRIORITY_ORDER } from '@/lib/orderConfig';
+import { formatCurrency } from '@/lib/format';
+import { evaluarTopeCredito } from '@/lib/credito';
+import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
+
+const mensajeRechazo = (e) => {
+  const extra = {
+    CLIENTE_BLOQUEADO: 'El estado del cliente bloquea nuevas aprobaciones (Configuración → Estados de clínica).',
+    CLIENTE_CON_VENCIDO: 'El cliente tiene cargos vencidos y la política de crédito bloquea la aprobación.',
+    PRECIOS_PENDIENTES: 'Faltan precios en la lista del cliente: captúralos o indica un importe manual con motivo.',
+    CONFIGURACION_PENDIENTE: 'Falta configuración del laboratorio para completar esta acción.',
+    REVISION_CAMBIO: 'La orden cambió mientras la revisabas; se recargó.',
+    INCORPORACION_COMPLETA_REQUERIDA: 'La configuración exige incorporar la orden completa.',
+    RUTA_NO_ASIGNADA: 'Hay trabajos sin ruta de producción asignada (Producción → Rutas).',
+    RUTA_NO_COMPATIBLE: 'Solo se puede cambiar a una ruta alterna que el laboratorio declaró para el producto (Producción → Rutas → Ruteo del catálogo).',
+    MOTIVO_REQUERIDO: 'Cambiar la ruta de un trabajo exige motivo.',
+    ESTACION_INICIAL_INACTIVA: 'La ruta elegida empieza en una estación inactiva.',
+    COBERTURA_INCOMPLETA: 'Cada trabajo de la orden debe quedar confirmado como no afectado.',
+    CAMBIO_PRODUCTIVO_PENDIENTE: 'Un cambio que afecta la fabricación no se registra aquí: está pendiente de definir.',
+    SIN_CAMBIOS: 'Las fechas no cambian.',
+    ORDEN_ENTREGADA: 'La orden ya fue entregada.',
+    ORDEN_CANCELADA: 'La orden está cancelada: ya no admite cambios.',
+    ORDEN_TERMINADA: 'Una orden terminada (todas sus unidades listas o entregadas) ya no se cancela.',
+  }[e.code];
+  toast.error(describeError(e), extra ? { description: extra } : undefined);
+};
+
+// Revisión del laboratorio antes de producción: aprobar (prioridad, fecha compromiso confirmada, sede; importe congelado
+// y cargo al cliente) o devolver con observaciones. La fecha sugerida sale de `produccion.plazos`; el revisor la confirma.
+export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const { can } = useSession();
+  const cot = useApiQuery(open ? `/tablero/ordenes/${order.id}/cotizacion` : null, { keepPrevious: false });
+  const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
+  const rutasQ = useApiQuery(open ? `/tablero/ordenes/${order.id}/rutas` : null, { keepPrevious: false });
+  const [eleccion, setEleccion] = useState({});
+  const [modo, setModo] = useState('aprobar');
+  const [priority, setPriority] = useState(order.priority || 'normal');
+  const [fecha, setFecha] = useState('');
+  const [site, setSite] = useState('none');
+  const [incorporar, setIncorporar] = useState(true);
+  const [manual, setManual] = useState(false);
+  const [monto, setMonto] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [obs, setObs] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setModo('aprobar'); setPriority(order.priority || 'normal'); setFecha(''); setSite('none'); setIncorporar(true);
+    setManual(false); setMonto(''); setMotivo(''); setObs(''); setEleccion({});
+  }, [open, order.id, order.priority]);
+  useEffect(() => { if (cot.data?.suggested_committed_due_date && !fecha) setFecha(cot.data.suggested_committed_due_date); }, [cot.data, fecha]);
+  const c = cot.data;
+  const economia = c?.pricing?.visible !== false;
+  const sinRuta = (c?.routes || []).filter((r) => !r.route_id || !r.published);
+  // Aviso de tope de crédito (informativo; no bloquea): solo con permiso de economía, porque la API entrega saldo,
+  // límite e importes únicamente a quien lo tiene. Importe de la orden: el manual, si se fija; si no, el de la lista.
+  const avisoCredito = economia ? evaluarTopeCredito({ avisar: c?.credit_policy?.avisar_tope_credito, saldo: c?.customer?.balance,
+    limite: c?.customer?.credit_limit, importe: manual ? monto.trim() : c?.pricing?.total }) : null;
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      if (modo === 'observar') {
+        await command(`/tablero/ordenes/${order.id}/revision`, { expected_revision: c.revision, observations: obs.trim() });
+        toast.message(`${order.code} devuelta con observaciones`);
+      } else {
+        const r = await command(`/tablero/ordenes/${order.id}/aprobacion`, {
+          expected_revision: c.revision, priority, committed_due_date: fecha, site_id: site === 'none' ? null : site, incorporar,
+          ...(manual ? { manual_amount: monto.trim(), manual_reason: motivo.trim() } : {}),
+          ...(incorporar && rutasParaEnviar(rutasQ.data?.works, eleccion) ? { rutas: rutasParaEnviar(rutasQ.data?.works, eleccion) } : {}),
+        });
+        toast.success(`${order.code} aprobada`, {
+          description: [r.charge_folio ? `Cargo ${r.charge_folio}${r.amount ? ` · ${formatCurrency(Number(r.amount))}` : ''}` : null,
+            r.units?.length ? `${r.units.length} UP en producción` : 'Pendiente de incorporar'].filter(Boolean).join(' · '),
+        });
+      }
+      onOpenChange(false);
+      onDone?.();
+    } catch (e) {
+      mensajeRechazo(e);
+      if (e.code === 'REVISION_CAMBIO') { cot.reload(); onDone?.(); }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && (!manual || (/^\d{1,12}(\.\d{1,2})?$/.test(monto.trim()) && motivo.trim()))
+    && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Revisión de {order.code}</DialogTitle>
+          <DialogDescription>{order.patient} · {order.doctor} · {order.customerName || 'cliente no indicado'}</DialogDescription>
+        </DialogHeader>
+        {cot.loading && !c ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando cotización…</p>
+        ) : cot.error ? (
+          <p className="text-sm text-destructive">{describeError(cot.error)}</p>
+        ) : c && (
+          <div className="grid gap-3">
+            <div className="flex rounded-lg border p-0.5 text-xs">
+              <button type="button" onClick={() => setModo('aprobar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'aprobar' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Aprobar</button>
+              <button type="button" onClick={() => setModo('observar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'observar' ? 'bg-amber-600 text-white' : 'text-muted-foreground'}`}>Requiere corrección</button>
+            </div>
+            {c.customer && (
+              <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+                Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
+                {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
+                {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-red-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
+              </div>
+            )}
+            {modo === 'observar' ? (
+              <div className="grid gap-1.5">
+                <Label className="text-xs">Observaciones para corregir</Label>
+                <Textarea value={obs} maxLength={4000} onChange={(e) => setObs(e.target.value)} className="min-h-[100px] text-sm" placeholder="Qué falta o qué se debe corregir" />
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">Prioridad</Label>
+                    <Select value={priority} onValueChange={setPriority}>
+                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                      <SelectContent>{PRIORITY_ORDER.map((p) => <SelectItem key={p} value={p}>{PRIORITIES[p].label}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">Fecha compromiso</Label>
+                    <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
+                    <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date || '—'} (plazos configurados)</span>
+                  </div>
+                  <div className="grid gap-1.5 sm:col-span-2">
+                    <Label className="text-xs">Sede</Label>
+                    <Select value={site} onValueChange={setSite}>
+                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Sin sede asignada</SelectItem>
+                        {(opciones.data?.sites || []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                {economia ? (
+                  <div className="rounded-lg border px-3 py-2 text-xs">
+                    <p className="font-medium">Importe según la lista de precios del cliente{c.pricing?.segment_name ? ` · segmento ${c.pricing.segment_name}` : ''}</p>
+                    {(c.pricing?.lines || []).map((l) => (
+                      <p key={l.work_id} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
+                    ))}
+                    <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
+                    {c.pricing?.missing_prices?.length > 0 && <p className="mt-1 text-[11px] text-amber-700">Sin precio: {c.pricing.missing_prices.map((m) => m.display_name).join(', ')}</p>}
+                    {can('ordenes.economia', 'finanzas.leer') && (
+                      <label className="mt-2 flex items-center gap-2 text-[11px]"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual (con motivo)</label>
+                    )}
+                    {manual && (
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN)" className="h-8 text-xs" inputMode="decimal" />
+                        <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" className="h-8 text-xs" />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).
+                    {c.pricing?.missing_prices?.length > 0 && <span className="text-amber-700"> Hay trabajos sin precio en la lista: la aprobación será rechazada hasta capturarlos.</span>}</p>
+                )}
+                {avisoCredito && (
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aviso-tope-credito"
+                    data-saldo={avisoCredito.saldo} data-importe={avisoCredito.importe ?? ''} data-total={avisoCredito.total} data-limite={avisoCredito.limite}>
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Tope de crédito: el saldo del cliente ({formatCurrency(Number(avisoCredito.saldo))})
+                      {avisoCredito.importe != null ? <> más esta orden ({formatCurrency(Number(avisoCredito.importe))}) suma {formatCurrency(Number(avisoCredito.total))}</> : null}
+                      {' '}y supera su límite de {formatCurrency(Number(avisoCredito.limite))} por {formatCurrency(Number(avisoCredito.exceso))}. Es un aviso: puedes aprobar.
+                    </span>
+                  </p>
+                )}
+                {sinRuta.length > 0 && (
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {sinRuta.length} trabajo(s) sin ruta publicada: no se podrán incorporar a producción hasta asignarla.</p>
+                )}
+                <label className="flex items-center gap-2 text-xs"><Checkbox checked={incorporar} onCheckedChange={(v) => setIncorporar(!!v)} /> Incorporar a producción al aprobar (una UP por trabajo)</label>
+                {incorporar && tieneAlternas(rutasQ.data?.works) && (
+                  <RutasTrabajos works={rutasQ.data.works} eleccion={eleccion} onChange={(id, v) => setEleccion((p) => ({ ...p, [id]: v }))} />
+                )}
+              </>
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
+          <Button disabled={busy || !c || !valido} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : modo === 'observar' ? <XCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+            {modo === 'observar' ? 'Devolver con observaciones' : 'Aprobar orden'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Incorporar a producción una orden aprobada (todos sus trabajos, o según la configuración de incorporación). Con `rutas`,
+// cada trabajo entra por la ruta elegida (la propuesta o una alterna declarada, con motivo).
+export async function incorporarOrden(order, onDone, { rutas, revision } = {}) {
+  try {
+    const r = await command(`/tablero/ordenes/${order.id}/incorporacion`, { expected_revision: revision ?? order.revision, ...(rutas ? { rutas } : {}) });
+    toast.success(`${order.code} incorporada`, { description: `${r.units.length} UP: ${r.units.map((u) => u.unit_code).join(', ')}` });
+  } catch (e) {
+    mensajeRechazo(e);
+  } finally {
+    onDone?.();
+  }
+}
+
+// Incorporación cuando algún trabajo tiene rutas alternas declaradas (bloque D, opción c): quien revisa confirma la ruta de
+// cada trabajo antes de incorporar. Sin alternas, «Incorporar a producción» incorpora directo con la ruta propuesta.
+export function IncorporarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const rutasQ = useApiQuery(open ? `/tablero/ordenes/${order.id}/rutas` : null, { keepPrevious: false });
+  const [eleccion, setEleccion] = useState({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) setEleccion({}); }, [open, order.id]);
+  const works = rutasQ.data?.works;
+  const confirmar = async () => {
+    setBusy(true);
+    await incorporarOrden(order, onDone, { rutas: rutasParaEnviar(works, eleccion), revision: rutasQ.data?.revision });
+    setBusy(false);
+    onOpenChange(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="incorporar-dialogo">
+        <DialogHeader>
+          <DialogTitle>Incorporar {order.code} a producción</DialogTitle>
+          <DialogDescription>Una UP por trabajo, por la ruta que quede elegida.</DialogDescription>
+        </DialogHeader>
+        {rutasQ.loading && !works ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando rutas…</p>
+        ) : rutasQ.error ? (
+          <p className="text-sm text-destructive">{describeError(rutasQ.error)}</p>
+        ) : works && <RutasTrabajos works={works} eleccion={eleccion} onChange={(id, v) => setEleccion((p) => ({ ...p, [id]: v }))} />}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
+          <Button disabled={busy || !works || !ajustesValidos(works, eleccion)} onClick={confirmar} className="gap-1.5" data-testid="incorporar-confirmar">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Factory className="h-4 w-4" />} Incorporar
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Cambios controlados tras aprobar: prioridad, fecha compromiso y sede, siempre con motivo (quedan en la bitácora).
+export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
+  const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
+  const [priority, setPriority] = useState(order.priority);
+  const [fecha, setFecha] = useState(order.committedDueDate || '');
+  const [site, setSite] = useState('keep');
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setPriority(order.priority); setFecha(order.committedDueDate || ''); setSite('keep'); setMotivo(''); } }, [open, order]);
+  const cambios = {
+    ...(priority !== order.priority ? { priority } : {}),
+    ...(fecha && fecha !== order.committedDueDate ? { committed_due_date: fecha } : {}),
+    ...(site !== 'keep' ? { site_id: site === 'none' ? null : site } : {}),
+  };
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      await command(`/tablero/ordenes/${order.id}/datos`, { expected_revision: order.revision, ...cambios, reason: motivo.trim() });
+      toast.success(`${order.code} actualizada`);
+      onOpenChange(false);
+      onDone?.();
+    } catch (e) {
+      mensajeRechazo(e);
+      if (e.code === 'REVISION_CAMBIO') onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><PencilLine className="h-4 w-4" /> Cambiar datos de {order.code}</DialogTitle>
+          <DialogDescription>Cada cambio queda en la actividad de la orden con su motivo.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Prioridad</Label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <SelectContent>{PRIORITY_ORDER.map((p) => <SelectItem key={p} value={p}>{PRIORITIES[p].label}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Fecha compromiso</Label>
+              <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">Sede</Label>
+            <Select value={site} onValueChange={setSite}>
+              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="keep">Sin cambio ({order.sedeNombre || 'sin sede'})</SelectItem>
+                <SelectItem value="none">Sin sede asignada</SelectItem>
+                {(opciones.data?.sites || []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-1.5">
+            <Label className="text-xs">Motivo</Label>
+            <Textarea value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-sm" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
+          <Button disabled={busy || !Object.keys(cambios).length || !motivo.trim()} onClick={enviar} className="gap-1.5">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Guardar cambios
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Fecha y hora local del navegador (valor de <input type="datetime-local">) ⇄ instante ISO.
+const aLocal = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+// Cambio controlado de fechas (SPEC-02 v0.6 y §9.5.2): fecha solicitada por el cliente y fecha de recepción declarada,
+// antes o después de incorporar. Solo administrativo: cada trabajo se confirma como «no afectado», con justificación.
+// Lo que afecta la fabricación no se registra aquí (pendiente de decisión).
+export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
+  const [solicitada, setSolicitada] = useState('');
+  const [recepcion, setRecepcion] = useState('');
+  const [cubiertos, setCubiertos] = useState({});
+  const [justificacion, setJustificacion] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setSolicitada(order.requestedDueDate || ''); setRecepcion(aLocal(order.receivedAt)); setCubiertos({}); setJustificacion(''); setMotivo('');
+  }, [open, order]);
+  const works = order.works || [];
+  const cambios = {
+    ...((solicitada || null) !== (order.requestedDueDate || null) ? { requested_due_date: solicitada || null } : {}),
+    ...(recepcion !== aLocal(order.receivedAt) ? { received_at: recepcion ? new Date(recepcion).toISOString() : null } : {}),
+  };
+  const completo = works.length > 0 && works.every((w) => cubiertos[w.work_id]);
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      await command(`/tablero/ordenes/${order.id}/cabecera`, { expected_revision: order.revision, ...cambios, reason: motivo.trim(),
+        coverage: works.map((w) => ({ work_id: w.work_id, affected: false, justification: justificacion.trim() })) });
+      toast.success(`${order.code}: fechas actualizadas`);
+      onOpenChange(false);
+      onDone?.();
+    } catch (e) {
+      mensajeRechazo(e);
+      if (e.code === 'REVISION_CAMBIO') onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><CalendarClock className="h-4 w-4" /> Cambiar fechas de {order.code}</DialogTitle>
+          <DialogDescription>Cambio administrativo: no cambia qué se fabrica ni cómo, ni la fecha compromiso. Queda en la actividad de la orden.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1.5">
+            <Label htmlFor="fecha-solicitada" className="text-xs">Fecha solicitada por el cliente</Label>
+            <div className="flex items-center gap-2">
+              <Input id="fecha-solicitada" type="date" value={solicitada} onChange={(e) => setSolicitada(e.target.value)} className="h-9" />
+              <Button type="button" variant="ghost" size="sm" disabled={!solicitada} onClick={() => setSolicitada('')}>Sin fecha</Button>
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="fecha-recepcion" className="text-xs">Fecha de recepción declarada (hora local)</Label>
+            <div className="flex items-center gap-2">
+              <Input id="fecha-recepcion" type="datetime-local" value={recepcion} onChange={(e) => setRecepcion(e.target.value)} className="h-9" />
+              <Button type="button" variant="ghost" size="sm" disabled={!recepcion} onClick={() => setRecepcion('')}>Sin fecha</Button>
+            </div>
+          </div>
+          <div className="grid gap-1.5 rounded-md border p-2.5">
+            <p className="text-xs font-medium">Impacto en la fabricación</p>
+            {works.map((w) => (
+              <label key={w.work_id} className="flex items-center gap-2 text-xs">
+                <Checkbox checked={Boolean(cubiertos[w.work_id])} onCheckedChange={(v) => setCubiertos((c) => ({ ...c, [w.work_id]: v === true }))}
+                  aria-label={`No afecta al trabajo ${w.position}`} />
+                No afecta al trabajo {w.position} · {w.name}
+              </label>
+            ))}
+            <Textarea value={justificacion} maxLength={1000} onChange={(e) => setJustificacion(e.target.value)} className="min-h-[56px] text-sm"
+              placeholder="Por qué el cambio no afecta lo que se fabrica" aria-label="Justificación del impacto" />
+            <p className="text-[11px] text-muted-foreground">Si el cambio afecta la fabricación, no se registra aquí: su evaluación está pendiente de definir.</p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="fechas-motivo" className="text-xs">Motivo</Label>
+            <Textarea id="fechas-motivo" value={motivo} maxLength={2000} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-sm" />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
+          <Button disabled={busy || !Object.keys(cambios).length || !completo || !justificacion.trim() || !motivo.trim()} onClick={enviar} className="gap-1.5">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Guardar fechas
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// Barra de acciones de una orden según su estado y los permisos de la sesión.
+// D2 (a) (David, 2026-10-04): Coordinación cancela una orden abandonada, con motivo. Libera sus reservas, deja por resolver el
+// material entregado y avisa en el momento a Almacén; si hay cargo, avisa a Finanzas, que decide la nota de crédito. Nada se
+// libera solo. D27, opción 1 (David, 2026-10-05): también una orden en producción; sus unidades pasan a «cancelada» y salen del
+// tablero, de Calidad y de Logística, y el destajo de lo hecho se paga normal.
+export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const enProduccion = (order.unitsInFlow ?? 0) + (order.unitsReady ?? 0);
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) setMotivo(''); }, [open]);
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      const r = await command(`/tablero/ordenes/${order.id}/cancelacion`, { expected_revision: order.revision, reason: motivo.trim() });
+      const partes = [r.units_cancelled?.length ? `${r.units_cancelled.length} unidad(es) cancelada(s)` : null,
+        r.shipments?.length ? `${r.shipments.length} partida(s) retirada(s) de envíos` : null,
+        r.reworks_cancelled?.length ? `${r.reworks_cancelled.length} retrabajo(s) cancelado(s)` : null,
+        r.reservations_cancelled.length ? `${r.reservations_cancelled.length} reserva(s) liberada(s)` : null,
+        r.material_to_resolve.length ? `${r.material_to_resolve.length} entrega(s) por resolver en Almacén` : null,
+        r.credit_note ? `nota de crédito ${r.credit_note.folio}: el saldo de ${r.charge_folio} queda en cero`
+          : r.charge_folio ? `cargo ${r.charge_folio}: Finanzas decide la nota de crédito` : null].filter(Boolean);
+      toast.success(`${order.code} cancelada`, partes.length ? { description: partes.join(' · ') } : undefined);
+      onOpenChange(false);
+      onDone?.();
+    } catch (e) {
+      mensajeRechazo(e);
+      if (e.code === 'REVISION_CAMBIO') onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md" data-testid="cancelar-orden-dialogo">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Ban className="h-4 w-4 text-red-600" /> Cancelar {order.code}</DialogTitle>
+          <DialogDescription>
+            Libera sus reservas de material y deja por resolver lo ya entregado; Almacén recibe el aviso en el momento. Si la orden tiene cargo y no
+            llegó a producción ni tiene pagos, una nota de crédito deja su saldo en cero; si no, Finanzas recibe el aviso y decide la nota de crédito.
+            La cancelación no se deshace.
+          </DialogDescription>
+        </DialogHeader>
+        {enProduccion > 0 && (
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900" data-testid="cancelar-orden-produccion">
+            <p className="font-semibold">La orden está en producción: {enProduccion} unidad{enProduccion === 1 ? '' : 'es'} se cancela{enProduccion === 1 ? '' : 'n'}.</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              <li>Salen del tablero, de Calidad y de Logística; su historia se conserva.</li>
+              <li>El destajo de los pasos ya hechos se paga normal.</li>
+              <li>Lo consumido queda como costo de la orden; lo entregado sin consumir queda por resolver para Almacén.</li>
+              {(order.unitsDelivered ?? 0) > 0 && <li>Las {order.unitsDelivered} unidad(es) ya entregada(s) no cambian.</li>}
+              <li>Si una unidad va en ruta o en un bulto sellado, Logística la retira antes.</li>
+            </ul>
+          </div>
+        )}
+        <div className="grid gap-1.5">
+          <Label htmlFor="motivo-cancelacion">Motivo</Label>
+          <Textarea id="motivo-cancelacion" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Por qué se cancela (p. ej., el dentista no volvió con el caso)" />
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
+          <Button variant="destructive" disabled={busy || !motivo.trim()} onClick={enviar} data-testid="cancelar-orden-confirmar">
+            {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Cancelar orden
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AccionesOrden({ order, onChanged, onEntregar, compact = false }) {
+  const { can } = useSession();
+  const captura = useContextosCaptura();
+  const [revisar, setRevisar] = useState(false);
+  const [datos, setDatos] = useState(false);
+  const [fechas, setFechas] = useState(false);
+  const [cancelar, setCancelar] = useState(false);
+  const [incorporando, setIncorporando] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const revisor = can('ordenes.revisar');
+  const viva = !order.cancelledAt;
+  const enRevision = order.estadoGeneral === 'en-revision';
+  const porIncorporar = viva && order.reviewStatus === 'revisada_conforme' && order.incorporationStatus !== 'incorporada' && !order.deliveredAt;
+  const editable = viva && order.reviewStatus === 'revisada_conforme' && !order.deliveredAt && can('ordenes.gestionar', 'ordenes.revisar');
+  const entregable = viva && (order.unitsReady ?? 0) > 0 && can('ordenes.gestionar', 'logistica.operar');
+  // R-192 (DEC-CAP-37): una orden terminada (todas sus unidades listas o entregadas) o entregada ya no se cancela.
+  const cancelable = viva && !order.deliveredAt && order.estadoGeneral !== 'terminada' && can('ordenes.cancelar');
+  // Orden devuelta: la corrige y la reenvía quien captura para su cliente (ACC-01: Recepción o el dentista, con contexto de
+  // captura con alta y lectura). El permiso de laboratorio `ordenes.crear` sin contexto no basta: la acción no se ofrece.
+  const corregible = viva && order.reviewStatus === 'requiere_correccion' && captura.puedeCapturarPara(order.customerId);
+  const fechasEditables = viva && !order.deliveredAt && can('ordenes.gestionar', 'ordenes.revisar');
+  const size = compact ? 'sm' : 'sm';
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {enRevision && revisor && (
+          <Button size={size} className="gap-1.5" onClick={() => setRevisar(true)}><CheckCircle2 className="h-4 w-4" /> Revisar</Button>
+        )}
+        {corregible && (
+          <Button size={size} variant="outline" className="gap-1.5" data-testid="corregir-reenviar"
+            onClick={() => { window.location.href = `/ordenes?corregir=${encodeURIComponent(order.id)}&cliente=${encodeURIComponent(order.customerId || '')}`; }}>
+            <Undo2 className="h-4 w-4" /> Corregir y reenviar
+          </Button>
+        )}
+        {porIncorporar && revisor && (
+          <Button size={size} variant="outline" className="gap-1.5" disabled={busy} data-testid="incorporar-orden" onClick={async () => {
+            setBusy(true);
+            const rutas = await api(`/tablero/ordenes/${order.id}/rutas`).catch(() => null);
+            if (rutas && tieneAlternas(rutas.works)) setIncorporando(true);
+            else await incorporarOrden(order, onChanged);
+            setBusy(false);
+          }}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Factory className="h-4 w-4" />} Incorporar a producción
+          </Button>
+        )}
+        {entregable && onEntregar && (
+          <Button size={size} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700" onClick={() => onEntregar(order)}><CheckCircle2 className="h-4 w-4" /> Entregar ({order.unitsReady})</Button>
+        )}
+        {editable && (
+          <Button size={size} variant="ghost" className="gap-1.5" onClick={() => setDatos(true)}><PencilLine className="h-4 w-4" /> Cambiar datos</Button>
+        )}
+        {fechasEditables && (
+          <Button size={size} variant="ghost" className="gap-1.5" onClick={() => setFechas(true)}><CalendarClock className="h-4 w-4" /> Cambiar fechas</Button>
+        )}
+        {cancelable && (
+          <Button size={size} variant="ghost" className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => setCancelar(true)} data-testid="cancelar-orden">
+            <Ban className="h-4 w-4" /> Cancelar orden
+          </Button>
+        )}
+      </div>
+      {revisar && <RevisarOrdenDialog order={order} open={revisar} onOpenChange={setRevisar} onDone={onChanged} />}
+      {datos && <CambiarDatosDialog order={order} open={datos} onOpenChange={setDatos} onDone={onChanged} />}
+      {fechas && <CambiarFechasDialog order={order} open={fechas} onOpenChange={setFechas} onDone={onChanged} />}
+      {cancelar && <CancelarOrdenDialog order={order} open={cancelar} onOpenChange={setCancelar} onDone={onChanged} />}
+      {incorporando && <IncorporarOrdenDialog order={order} open={incorporando} onOpenChange={setIncorporando} onDone={onChanged} />}
+    </>
+  );
+}

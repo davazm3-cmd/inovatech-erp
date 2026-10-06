@@ -1,0 +1,30 @@
+# Material privado del proyecto (levantamiento con el laboratorio, notas internas): no se versiona ni se sube a GitHub.
+_privado/
+
+# Respaldos de la base de trabajo y evidencia histórica: archivados fuera del repositorio (decisión de David, 2026-10-05).
+_respaldos/
+_analisis/
+*.dump
+*.dump.parcial
+
+# Configuración local de agentes y skills de terceros.
+.agents/
+.claude/
+skills-lock.json
+
+# Sistema, dependencias, compilados y configuración local.
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Resultados de pruebas y evidencia que escriben las pruebas de navegador heredadas.
+test-results/
+playwright-report/
+coverage/
+docs/evidence/
+docs/auditoria/

@@ -1,0 +1,2777 @@
+# ERP · Decisiones de negocio pendientes
+
+**Proyecto:** LAB INOVATECH · `production-board-v2` (perfil `erp`), árbol integrado al 2026-10-03.
+**Tipo de documento:** documento de trabajo para decidir. **Ninguna decisión de este documento está aprobada.** Cada
+recomendación es una propuesta del análisis y va rotulada *(recomendación, no aprobada)*.
+**Método:** lectura de código, migraciones, semillas, pruebas y documentos. No se levantaron servicios ni se ejecutaron
+pruebas para este documento; las pruebas se citan por nombre.
+
+> **Actualización de la fase 4 (2026-10-03):** `docs/ERP-PENDIENTES.md` reconcilia este documento con la matriz y el
+> código. Clasifica cada pendiente en defecto, implementación con comportamiento definido, decisión, configuración u
+> opcional, y ordena las 5 decisiones prioritarias (DEC-1 a DEC-5).
+> - Pasan a defecto: DES-08 (b), INV-03 e INT-20.
+> - Pasan a implementación: CFG-01, la parte administrativa de ORD-02, el aviso de FIN-01 y LOG-17.
+> - Ninguna decisión se aprobó: las fichas siguen siendo preguntas abiertas.
+
+---
+
+## 0. Cómo leer este documento
+
+### 0.1 Qué cuenta como acordado (y nada más)
+
+| Origen | Contenido | Dónde consta |
+|---|---|---|
+| **Acordado en la conversación** | 1) El cargo de CxC nace al aprobar la orden (importe congelado con la lista de precios del cliente; anticipos = pagos sin aplicar que se aplican al crear el cargo; vencimiento = fecha del cargo + días de crédito del cliente o el valor configurado). **Sustituido el 2026-10-04 por decisión de David (DEC-CAP-36, §4.12):** el cargo nace al pasar la orden a producción, con el importe congelado; aceptar no crea cargo y hay un solo cargo por orden. 2) Portal de clínica: solo vista interna del laboratorio, sin acceso externo. **Sustituido el 2026-10-04 por decisión de David:** el alcance de Captura de orden incluye los pedidos desde el portal de la clínica, con acceso externo (ficha E-10). 3) Restricciones del encargo: «No añadas módulos, microservicios ni servicios de pago sin necesidad demostrada»; «No conviertas datos ficticios ni comportamientos defectuosos del MVP en reglas definitivas»; «Pregunta únicamente por decisiones que cambien materialmente el negocio, la seguridad o el modelo de datos». 4) Política general de correcciones y materiales, aprobada por David el 2026-10-04: tratamiento por estado y cantidad del material entregado al corregir o retirar trabajos (ficha INV-10). 5) Recargo de urgencia, decidido por David: el dentista marca la urgencia y el laboratorio fija el % en cada orden, sin porcentaje por defecto (`_analisis/aprendizajes-labden/errores-y-mejoras.md`); y, el 2026-10-04, el recargo se calcula después de obtener el costo del trabajo con los precios del segmento del cliente o dentista. También el 2026-10-04: el recargo va al final, después de todos los descuentos (segmento, dentista cuando el laboratorio lo activa, y descuento por línea) (`docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, DP2). 6) Portal de la clínica y captura, decidido por David el 2026-10-04: el personal de la clínica hace pedidos directo al laboratorio sin ver precios; las cuentas que generan las órdenes de los dentistas solo las ve el administrador de la clínica, en el portal de clínicas que definirá la SPEC de Captura de orden; la SPEC contempla las órdenes de repetición; cada archivo de escaneo admite hasta 60 MB; ninguna prueba se cobra. 7) Captura de orden (registradas como DEC-CAP-01 a DEC-CAP-112 en §4.12; el 2026-10-05 David resolvió las 70 que seguían abiertas), respuestas de David del 2026-10-04 (detalle y estado de cada una en `docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, tabla 9.3 y sección 9.0): redondeo al centavo por línea, mitad hacia arriba; dentistas y clínicas pertenecen a segmentos; el descuento del dentista se suma solo si el laboratorio lo activa; puente provisional de las dos formas; la orden cancelada no cuenta para finanzas; renglón del removible fuera de la tabla: aviso en un modal y activación a decisión del usuario; fecha de recepción distinta de la de captura; repetición iniciada por el laboratorio, cobrada según el motivo y sin plazo; caso agrupado con urgencia y fecha por trabajo; un duplicado no se puede guardar; ayuda y asistente desde el inicio; archivar por actor: la clínica, antes de la aprobación; el laboratorio, siempre; no hay órdenes sin dentista; la clínica no ve notas internas, la cotización previa ni la lista de clientes; nada en una orden cerrada, ni chat; al menos un elemento enviado, con lista por tipo; un dentista trabaja con un solo laboratorio; no se importan órdenes de LABDEN; la fecha compromiso cuenta desde la llegada del trabajo físico; solo un administrador descancela, reabre o corrige estados; precios congelados al pasar a producción; implantes como tipo de trabajo; fotos sin girar al subirse; un descuento mayor que la línea se bloquea con un mensaje; la total exige subtipo y arcada, sin marcar dientes; «total» se sugiere con las posiciones 1 a 7 de ambos lados, sin terceros molares; límites de longitud con contador y mensaje claro; cada concepto declara sus días hábiles; la fecha compromiso no tiene hora de corte y no la mueven las pruebas ni la urgencia; antes de producción solo el laboratorio vuelve a cotizar; duplicado = mismo dentista, paciente, tipo y dientes o conceptos dentro de una ventana que configura el laboratorio; servicios digitales en un apartado de Servicios; el portal también es para dentistas independientes; odontograma estilo exocad con todas sus funciones: seleccionar varios dientes y aplicarles a todos el mismo tratamiento y material, selección por rango con Shift y arrastre, botones de cuadrante, arcada o todos, «copiar a», tipo de póntico por diente, tipo de pilar (corona completa o cofia), conectores puestos a mano, e implante y color por diente; exportación de la orden a exocad (`.dentalProject`) como función del módulo de captura, pendiente de probar que exocad abre el archivo generado; solo un administrador descancela, reabre o corrige un estado, y solo hasta que la orden está terminada; el personal de la clínica no ve precios y las cuentas de los dentistas solo las ve el administrador de la clínica, sin ocultar nada más; las pruebas pueden ir una tras otra o en paralelo; guardas, tabla del removible y estados por diente según las recomendaciones de la investigación de mercado, que David aceptó (radiografía §9.5); el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (resuelve DEC-2 para el laboratorio y sustituye ahí a O-2); el segmento que manda es el del cliente que paga y el precio especial lo reemplaza (DEC-CAP-51); la clínica edita su pedido antes de la aceptación y después pide cambios que el laboratorio aplica o rechaza (DEC-CAP-67); no hay precio manual por línea (DEC-CAP-86; en el ERP de pruebas sigue habilitado el importe manual con motivo cuando falta un precio, por decisión de David del 2026-10-05: FIN-16 d). Se registrarán como fichas DEC-CAP en la SPEC. | `production-board-v2/docs/ERP-DISENO.md` §2.1; `_analisis/integracion/ENCARGO-COMUN.md:9-24` (las dos primeras restricciones; la tercera consta en el encargo de esta tarea); INV-10 y `docs/ERP-PENDIENTES.md` §9 (política del 2026-10-04) |
+| **Decisión documentada del usuario** (no se reabre aquí salvo que usted lo pida) | SPEC-02 §9.1 (alcance confirmado: una orden con varios trabajos, revisión antes de producción, líneas Fija/Removible/Implanto, «Orden completa» por defecto, cambios controlados de fechas e instrucciones); §9.1.1 ACC-01…07 («decisión vigente de David, 2026-09-25»); O-2 D1–D7 (lectura dental solo del dentista solicitante, aprobada el 2026-09-28); recepción de material: «solo lotes vigentes con vencimiento conocido» (confirmada el 2026-09-27). | `lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:247-277`; `lab-inovatech/docs/auditoria/piloto-inventario/registro-decisiones.md:30`; `apps/api/migrations/016_material_reception.sql:2-5` |
+| **Regla del repositorio** | «No crear reglas fiscales, comerciales, clínicas ni identificadores productivos sin información confirmada»; «No activar CI con escrituras, despliegues, cron, servicios pagados o recursos de infraestructura sin autorización explícita». | `lab-inovatech/AGENTS.md` (Seguridad y dominio; Infraestructura y publicación) |
+
+Todo lo demás —incluidas las «decisiones técnicas reversibles» de `ERP-DISENO.md` §2.3 y las que tomaron los módulos en sus
+informes— es **pendiente** o **reversible**, aunque hoy funcione.
+
+### 0.2 Clases de decisión
+
+- **[M] Material**: cambia el negocio, la seguridad o privacidad, o el modelo de datos. Conforme a la restricción del
+  encargo, **solo estas son preguntas para usted**; la sección 1 las ordena por prioridad.
+- **[C] Configurable**: ya funciona como ámbito versionado y editable en Configuración (con motivo, historial y
+  restauración); hoy tiene **valores de EJEMPLO sintéticos**. El laboratorio puede confirmarlos o cambiarlos sin
+  desarrollo.
+- **[O] Otra**: requiere código, pero no cambia materialmente el negocio; se lista para no perder pendientes y puede
+  esperar.
+
+**Tipo de cambio** de cada ficha: «Configuración» (sin desarrollo), «Código» o «Código + migración».
+
+### 0.3 Convenciones de evidencia
+
+- Código: rutas relativas a `production-board-v2/` con `archivo:línea`. Pruebas: archivo + nombre exacto entre comillas.
+- Matriz: `docs/ERP-MATRIZ-COBERTURA.md:línea` (abreviada «matriz :línea»). Las líneas corresponden a la versión del
+  2026-10-03 al cierre de la fase 3, que ya incluye «E2E:cierre», Logística y Estimaciones, la reconciliación de la fase 4, los bloques A a G, los pendientes técnicos y la política de materiales del 2026-10-04 (390 líneas). Cada fila también se nombra por su texto, por si la
+  matriz vuelve a cambiar.
+- Informes de módulos: `_analisis/informes-modulos/<módulo>.md`.
+- Formato: las decisiones [M] van en ficha con viñetas; las [C] y [O] en tablas (una fila = una ficha, con las mismas
+  columnas: pregunta, situación actual con evidencia, impacto, recomendación, tipo de cambio y filas de la matriz).
+
+---
+
+## 1. Resumen
+
+- **246 decisiones** en 12 áreas: **132 [M]**, **35 [C]** y **79 [O]** (al integrar la fase 3 se añadieron 3 [O] de Logística y 1 [M] + 6 [O] de Estimaciones; el 2026-10-04, INV-10: política de materiales aprobada, con su validación operativa por material o familia pendiente).
+- **Captura de orden (DEC-CAP), 2026-10-05:** 112 fichas (71 [M], 6 [C] y 35 [O]), **ninguna abierta**: 41 aprobadas el 2026-10-04, 70 resueltas el 2026-10-05 y DEC-CAP-77 retirada (§4.12).
+- **23 decisiones bloquean directamente** las 6 filas «pendiente de decisión» de la matriz (sección 2.1); otras 13 las
+  condicionan.
+- **Valores de ejemplo que ya funcionan como configuración editable:** las 29 [C], repartidas en los **47 ámbitos**
+  registrados hoy en `apps/api/src/ajustes/*.js` (base 21, destajo 6, finanzas 4, inventarios 5, logística 5,
+  inteligencia 3, equipos 2, dentistas 1) y en catálogos técnicos. Además, varias [M] se resuelven solo con
+  configuración: método de costeo (INV-01), depreciación (FIN-09) y catálogo real de rutas (RUT-06). *Nota:* la matriz
+  y `ERP-DISENO.md` hablan de «37
+  ámbitos»; el código registra 47 (la cifra de los documentos es anterior a la fase 3).
+- **Exclusiones (sección 5):** 1 acordada en la conversación (acceso externo al portal); 2 respaldadas por documento
+  (reglas fiscales; cobros manuales solo en efectivo o transferencia, ACC-04); 1 condicionada a autorización explícita
+  (tareas programadas, AGENTS.md); 1 con respaldo parcial (acciones de borrado masivo); **11 son alcance por confirmar**.
+
+### 1.1 Decisiones por área
+
+| Área | Total | [M] | [C] | [O] |
+|---|---|---|---|---|
+| Transversales (TRV) | 5 | 5 | 0 | 0 |
+| Órdenes y detalle clínico (CLI, ORD) | 8 | 7 | 1 | 0 |
+| Producción, rutas y calidad (RUT, CAL, PRO) | 19 | 8 | 8 | 3 |
+| Equipos (EQU) | 8 | 4 | 1 | 3 |
+| Destajo y nómina (DES) | 14 | 10 | 3 | 1 |
+| Inventarios (INV) | 10 | 5 | 2 | 3 |
+| Finanzas (FIN) | 16 | 11 | 2 | 3 |
+| Logística (LOG) | 17 | 4 | 6 | 7 |
+| Dentistas / CRM (DEN) | 9 | 3 | 2 | 4 |
+| Configuración (CFG) | 6 | 1 | 1 | 4 |
+| Inteligencia (INT) | 22 | 3 | 3 | 16 |
+| Captura de orden (DEC-CAP) | 112 | 71 | 6 | 35 |
+| **Total** | **246** | **132** | **35** | **79** |
+
+### 1.2 Responder primero
+
+La priorización vigente es la de `docs/ERP-PENDIENTES.md` §4. Agrupa las fichas en 5 decisiones, ordenadas por
+integridad de datos, permisos, fabricación y pagos:
+
+| # | Decisión | Fichas | Por qué primero |
+|---|---|---|---|
+| DEC-1 | Qué significa cada tipo de paso de una ruta *(Captura de orden, 2026-10-05: Sigue abierta; define el ciclo de prueba en producción (la salida y el regreso físico de la prueba). DEC-CAP-47, decidida por David el 2026-10-05, no la cierra: fija quién responde una prueba y que terminar o entregar con una prueba abierta pide confirmar con motivo. Fichas: DEC-CAP-47; R-142; R-143.)* | RUT-01 a RUT-05, RUT-07 | Hoy se pagan, consumen y estiman pasos que pueden no ocurrir. Hay que distinguir opcional, condicional, bifurcación, ejecución paralela con sincronización, tiempo de máquina y lote |
+| DEC-2 | Datos del paciente: detalle clínico, archivos clínicos y nombre en exportaciones. **Resuelta para el laboratorio por David el 2026-10-04:** el laboratorio ve exactamente lo mismo que el dentista (SPEC de Captura de orden, R-24) *(Captura de orden, 2026-10-05: **Resuelta para el laboratorio por David el 2026-10-04:** el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (R-24). La lectura del portal la decidió David el 2026-10-05 (DEC-CAP-65): la clínica lee el detalle clínico y las instrucciones de las órdenes que alcanza (R-21, R-36). Fichas: DEC-CAP-45, DEC-CAP-65; R-24.)* *(Segunda ronda, 2026-10-05: David decidió CLI-03, CLI-04, CLI-05 y la exportación de TRV-05: el laboratorio reclasifica archivos con motivo; se registran impresiones y descargas; el nombre del paciente se ve en pantalla para quien fabrica o entrega y el CSV con nombre exige `ordenes.exportar_pacientes`; retención y disociación siguen pendientes de criterio legal.)* | CLI-01 a CLI-05, exportación de TRV-05 | Fabricación sin datos en el sistema; CSV con nombres de paciente para cualquier lector de órdenes |
+| DEC-3 | Qué visitas de destajo se pagan y quién las declara *(Captura de orden, 2026-10-05: Sigue abierta; destajo de UP canceladas y de repeticiones. Fichas: DEC-CAP-37, DEC-CAP-54.)* *(D27, 2026-10-05: el destajo de los pasos hechos de una UP cancelada se paga normal; sigue abierta la parte de las repeticiones.)* | DES-03, DES-07, DES-08 (a), CAL-01 | Las repeticiones se pagan completas aunque el error sea propio |
+| DEC-4 | Qué hace un equipo bloqueado | EQU-01 a EQU-04 | Se trabaja con equipos fuera de servicio sin aviso; un bloqueo por estación pararía todo |
+| DEC-5 | Quién ve remuneración y costos internos. **Decidida por David el 2026-10-05:** se habilita desde la configuración del laboratorio; de fábrica solo la recepcionista; el administrador del laboratorio la reasigna a cualquier usuario (detalle en DES-01). **Construida el mismo día:** rol «Pagos y costos» (ERP-PENDIENTES §11.23) | DES-01, INT-02, TRV-01 (a) | ACC-03 los dejó sin definir; el técnico no ve lo suyo |
+
+Las decisiones posteriores, la configuración y los opcionales están en `docs/ERP-PENDIENTES.md` §1.2.
+
+<details><summary>Lista anterior «Responder primero» (fase 3), conservada como antecedente</summary>
+
+
+| # | ID | Tema | Por qué primero |
+|---|---|---|---|
+| 1 | CLI-01, CLI-02, CLI-03 | Quién del laboratorio lee el detalle clínico, el texto libre y los archivos clínicos | Bloquea la fila «Detalle clínico»; privacidad de datos de salud |
+| 2 | RUT-01 a RUT-05 | Qué hacen los nodos opcional, condicional, paralelo y decisión; si se publican mientras tanto | Bloquea la fila «Tipos de nodo»; hoy hay pagos, consumos y plazos sobre pasos que pueden no ocurrir |
+| 3 | EQU-01, EQU-02 | Si un bloqueo de equipo detiene la producción y a qué alcanza | Bloquea la fila «Bloqueo»; riesgo de parar toda una estación por una máquina |
+| 4 | DES-01 y TRV-01 | Vista «mis participaciones» y permisos sobre remuneración (ACC-03: «sin definir») | Bloquea la fila del técnico; privacidad de pagos |
+| 5 | CFG-01 | Retirar un precio de una lista | Bloquea la fila de precios; cambia la cotización |
+| 6 | INV-02 | Artículos sin caducidad y números de serie | Bloquea la fila de Inventarios; reabre la decisión confirmada de 2026-09-27 |
+| 7 | TRV-02 | Mensajería externa (correo, WhatsApp, push) | Bloquea OC por correo y recall externo; define 4 exclusiones |
+| 8 | TRV-03 | Autorizar o no tareas programadas | AGENTS.md exige autorización explícita; condiciona avisos de 4 módulos |
+| 9 | TRV-05 | Retención y exportación de datos de pacientes | Hoy el CSV con nombre de paciente lo descarga cualquier usuario con `ordenes.leer` |
+| 10 | INV-01, FIN-09 | Método de costeo y depreciación | Cambian cifras de valuación, margen y activos (hoy de ejemplo) |
+| 11 | DES-08 | Quién declara la participación pagable al completar una estación | La API acepta la participación del avance de cualquier usuario con `produccion.operar`, sin `destajo.registrar` (la interfaz no la envía, pero el comando sí la admite): riesgo de declarar pagos sin el permiso de destajo |
+
+El resto de las [M] es prioridad 2.
+
+</details>
+
+---
+
+## 2. Reconciliación
+
+### 2.1 Las 6 filas «pendiente de decisión» de la matriz
+
+| # | Fila (módulo · texto · línea) | Situación actual (evidencia) | Decisiones que la **bloquean** | Decisiones que la condicionan | Después de decidir |
+|---|---|---|---|---|---|
+| 1 | Órdenes · «Detalle clínico (dientes, colores, instrucciones)» · matriz :102 · **Resuelta para el laboratorio por David el 2026-10-04 (R-24 de la SPEC de captura); la matriz la pasa a «sin implementar · definido» el 2026-10-05** | El tablero devuelve `clinical_details: {status:'pending_read_policy'}` y no proyecta `details` ni instrucciones (`apps/api/src/modulos/tablero-ordenes.js:11-13,113`). Solo el dentista solicitante lo lee, en `/ordenes` (O-2). | CLI-01, CLI-02, CLI-03, CLI-04, CLI-05 | TRV-01 (P5), TRV-05, ORD-01 (P1), ORD-02 (P7), RUT-02 | Código + migración (permiso de lectura clínica, clase de archivo «clínica», bitácora de lectura) |
+| 2 | Producción · «Tipos de nodo opcional/condicional/paralelo/decisión» · matriz :157 | Se guardan; el motor pasa siempre al siguiente nodo sin leer el tipo (`apps/api/src/dominio/flujo.js:59-74`). | RUT-01, RUT-02, RUT-03, RUT-04, RUT-05, RUT-06 | DES-03, DES-08, INV-03, LOG-04, CLI-01 | Según la opción: solo código (omisión controlada, tiempo desatendido) o código + migración (ramas paralelas, resultados de decisión) |
+| 3 | Destajo · «Vista "mis participaciones" del técnico» · matriz :176 | El rol técnico no tiene `destajo.leer` (`apps/api/src/semillas/010_base_erp.js:14-15`); recibe 403 (prueba `apps/api/test-erp/destajo.test.js` «permisos de lectura por rol (el servidor responde 403 sin permiso)»). | DES-01, TRV-01 | DES-02, DES-03, DES-04, DES-05 | Código + migración (lectura filtrada por persona y permiso nuevo) |
+| 4 | Equipos · «Bloqueo que impide avanzar UP en el tablero» · matriz :193 | Informativo: `equipment_blocks` solo se usa en `apps/api/src/modulos/equipos.js` (y su privilegio y semilla); el motor no lo consulta. | EQU-01, EQU-02, EQU-03, EQU-04 | EQU-05 (`bloquear_en_falla_critica`), TRV-03 | Código (validación al entrar a la estación); migración solo si el bloqueo se liga a nodos o tipos de equipo |
+| 5 | Configuración · «Retirar un precio de una lista» e «Importar precios desde archivo» (antes una sola fila) · matriz :222 | No existe retirar precio (`price_list_items` sin estado: `apps/api/migrations/021_clientes.sql:20-27`); importar está deshabilitado. | CFG-01, CFG-02 | FIN-16 | CFG-01: código + migración (y ajuste de `cotizar`); CFG-02: código (CSV) o dependencia nueva (Excel) |
+| 6 | Inventarios · «Números de serie y artículos sin caducidad» y «Envío de OC por correo y aviso externo de recall» (antes una sola fila) · matriz :360 | «Enviar» la OC es un registro interno (`apps/api/src/modulos/inventarios/abastecimiento.js:403`); el recall no avisa fuera; todo lote exige vencimiento y no hay series (`apps/api/migrations/016_material_reception.sql:2-5,36-43`). | TRV-02, INV-02, INV-04, INV-05 | — | Correo: servicio externo + código; series: código + migración (y reabrir la decisión 016) |
+
+Las filas 5 y 6 tenían en la matriz el estado mixto «fuera de alcance / pendiente de decisión»; desde la fase 3 la
+matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confirmar (E-12, E-13), como aquí.
+
+### 2.2 Reconciliación con las decisiones enumeradas en el reporte final
+
+| Decisión enumerada | ID | Fila que bloquea | Clase |
+|---|---|---|---|
+| Método de costeo de inventario | INV-01 | ninguna (afecta «Valor y método de costeo» :357, «Rentabilidad» :323, «Valuación» :324) | [M], solo configuración |
+| Método de depreciación, valor residual y fecha base | FIN-09 | ninguna («…método de depreciación: decisión pendiente» :322) | [M], solo configuración |
+| Días de crédito de proveedores | FIN-10 | ninguna | [C] |
+| Destajo: porcentaje de colaboradores | DES-02 | condiciona la fila 3 | [M] |
+| Destajo: redondeo | DES-04 | condiciona la fila 3 | [M] |
+| Destajo: repeticiones | DES-03 | condiciona las filas 2 y 3 | [M] |
+| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos, captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
+| Vista de participaciones del técnico | DES-01 | fila 3 | [M] |
+| Equipo bloqueado impide avanzar | EQU-01 (y EQU-02 a EQU-04) | fila 4 | [M] |
+| Tipos de nodo opcional, condicional, paralelo y decisión | RUT-01 a RUT-05 | fila 2 | [M] |
+| Política de lectura del detalle clínico | CLI-01 a CLI-05 | fila 1 | [M] |
+| Valores de Logística | LOG-09 a LOG-14 | ninguna | [C] |
+| Severidades de alertas e importes de metas (Inteligencia) | INT-04, INT-05 | ninguna | [C] |
+| Exclusiones del reporte (fiscal, correo/WhatsApp/push, GPS y mapas, cámara, acceso externo al portal, cobros solo efectivo o transferencia, alta manual en Keycloak) | E-02, E-05, E-06, E-09, E-10, E-08, E-11 | — | sección 5 |
+| Finanzas f2: depreciación; días de crédito de proveedores; otros métodos de pago a proveedores; tolerancia de conciliación; mermas por orden; precio de reposición; ajustes de nómina por persona | FIN-09, FIN-10, FIN-11, FIN-12, FIN-13, FIN-14, FIN-15 | — | |
+| Finanzas f1: DSO; incobrables; anticipos y notas de cargo; límite de crédito; reembolsos; avisos automáticos; otros métodos; comprobante; tramos y estimaciones | FIN-07, FIN-03, FIN-02, FIN-01, FIN-04, TRV-03, FIN-05, FIN-06, FIN-08 | — | |
+| Inteligencia f1/f2 (inactividad y riesgo; severidades; cobertura; metas; rangos; acuse y ventana; origen de NC; Dirección con gestión; saldos con `finanzas.leer`; pronóstico; frescura; entrega anticipada; rotación; comparación por persona y muestra mínima; MTBF/MTTR; proveedores; ventana de caducidad duplicada) | INT-01, INT-04, INT-07, INT-05, INT-08, INT-09, CAL-01, INT-10, INT-03, INT-11, INT-12, INT-09, INT-13, INT-02, INT-14, INT-15, INV-06 | — | |
+| Configuración f3 (Coordinación ve solo lo editable; dos ventanas «por caducar»; frecuencia de conteos; método de costeo; SKUs críticos) | CFG-03, INV-06, INV-07, INV-01, INV-08 | — | |
+| Logística (valores de ejemplo; catálogo de incidencias; faltantes de caja; destino de devoluciones; etiquetas; recolecciones; cobro en entrega; transferencias; mensajeros; recepción; almacén de salida) | LOG-01 a LOG-14 | — | |
+| Otros pendientes de los informes: Rutas, Equipos, Inventarios, Dentistas, Configuración f1 | RUT-06 a RUT-10, EQU-03 a EQU-08, INV-03, DEN-01 a DEN-09, CFG-02 a CFG-06, TRV-04, TRV-05 | — | |
+
+Pendientes de los informes que **ya no son decisiones** (se verificó en el código):
+- «Interfaz para capturar capacidad y plazos de estaciones y líneas nuevas» (informe Rutas §6): resuelta en
+  Configuración fase 2 (clave desde catálogo y «Otras líneas»).
+- «Caducidad de sesión configurable» (informe Configuración f1 §6): implementada, 4, 8 o 24 h según
+  `accesos.politica` (`apps/api/src/oidc.js:60-65`); queda solo el valor (CFG-06).
+- «Solicitar repuesto» (informe Equipos, entonces fuera de alcance): implementado (matriz :192).
+
+### 2.3 Pendientes P1–P7 de SPEC-02 §10.3
+
+| Pendiente | Estado documental | Dónde queda en este documento |
+|---|---|---|
+| P1 · Datos mínimos y evidencia por variante para envío y revisión | Abierto (recomendación propuesta) | ORD-01; condiciona CLI-01 |
+| P2 · Catálogo inicial: variantes, rutas, primer paso. Recomendación propuesta: «rutas secuenciales con inicio inequívoco; si una variante necesita paralelismo/decisiones desde el inicio, definirlos o mantenerla no incorporable» | Abierto | RUT-06 y RUT-01 a RUT-05 |
+| P3, P4 | Resueltos por SPEC-02 v0.5 (una UP por trabajo) | — |
+| P5 · Usuarios facultados y alcance por objeto | Parcialmente resuelto por ACC-01…07; «costes/remuneración/precios/reembolsos/borrado» pendientes | TRV-01, DES-01, CLI-01, FIN-04, INT-03 |
+| P6 · Backend propio | Implementado con la elección técnica propuesta en SPEC-03 §2 (Fastify + PostgreSQL + Keycloak); SPEC-03 deja pendiente «quién operará» Keycloak | TRV-04 |
+| P7 · Punto de aplicación de cambios que alteran fabricación en curso | Abierto | ORD-02 |
+
+---
+
+## 3. Decisiones destacadas
+
+### 3.1 Nodos opcional, condicional, paralelo y decisión: hoy se recorren en secuencia
+
+#### a) Qué significa cada tipo hoy
+
+| Tipo | En el prototipo | En la base | En las rutas de ejemplo (semilla) | En los documentos |
+|---|---|---|---|---|
+| obligatorio | Etiqueta azul | Valor por defecto. Es el único tipo con efecto: Calidad y Entrega deben serlo para publicar (`apps/api/migrations/032_rutas.sql:18-38`) | Casi todos los nodos | — |
+| opcional | Etiqueta gris. Comentario: un nodo «puede … ser opcional, condicional o paralelo» | Valor admitido por el CHECK (`apps/api/migrations/022_flujo.sql:82`); sin efecto | Ningún nodo | Sin definición |
+| condicional | Etiqueta ámbar | Admitido; sin efecto | «Caracterización estética» (R-FIJA-001); «Revestimiento composite» (R-IMP-001) | Sin definición |
+| paralelo | Etiqueta violeta | Admitido; sin efecto | «Sinterizado», 90 min (R-FIJA-001) | SPEC-02 §9.6 y SPEC-03 §1: el paralelismo quedó fuera del primer corte, pero «no se eliminan esas necesidades del ERP» |
+| decisión | Etiqueta naranja; ni siquiera aparece en el comentario | Admitido; sin efecto | «Prueba de estructura» (R-FIJA-002); «Prueba de dientes» (R-REM-001) | Sin definición. ACC-06: «Laboratorio envía prueba; dentista relacionado, independiente o de clínica, aprueba/solicita ajustes en su alcance» (posible relación, por confirmar) |
+
+El prototipo declara que eran solo etiquetas: «Las rutas son definiciones visuales editables; el motor que las ejecuta no
+está implementado aquí» y `NODE_TYPES` solo tiene etiqueta y color
+(`lab-inovatech/production-board-v2/apps/web/src/data/rutas.js:1-36`). Su propia partida de ejemplo P-2441-01 muestra el
+sinterizado «paralelo» ejecutado en serie antes de la caracterización (mismo archivo, líneas 160-170).
+
+#### b) Qué hace hoy el motor
+
+- **Incorporar:** toda UP empieza en el primer nodo de la versión publicada, sea del tipo que sea
+  (`apps/api/src/dominio/flujo.js:125-143`; `first = nodes[0]` en la línea 133).
+- **Completar estación:** la UP pasa siempre al siguiente ordinal (`dominio/flujo.js:59-74`; `next = nodes[idx + 1]` en la
+  línea 62). `nodosRuta` lee `node_type` (línea 13), pero `avanzarUnidad` no lo usa. Permiso: `produccion.operar`
+  (`apps/api/src/modulos/produccion.js:285-286`).
+- **Saltar un nodo:** solo con «Adelantar a…», que exige `produccion.supervisar` y motivo y deja un evento `excepcion`
+  (`dominio/flujo.js:77-93`; `modulos/produccion.js:300-301`). El rol técnico no tiene `produccion.supervisar`
+  (`semillas/010_base_erp.js:15`).
+- **Volver atrás:** «Regresar» con tipo y causa; reinicia la inspección (`dominio/flujo.js:96-116`).
+- **Modelo:** una UP ocupa un solo nodo y una sola estación a la vez (`migrations/022_flujo.sql:230-249`); los eventos
+  admiten 12 tipos y ninguno es «omitido» (`022_flujo.sql:269-270`).
+- **Lo que el usuario ve:** el editor lo advierte: «el motor actual recorre todos los nodos en secuencia»
+  (`apps/web/src/components/produccion/rutas/EditorRuta.jsx:304`).
+- **Efectos laterales verificables:**
+  - La ETA y el riesgo de entrega suman todos los nodos restantes, de cualquier tipo, en serie: espera base de la
+    estación + minutos estándar (`apps/web/src/lib/flow.js:158-171`; espera base tomada de `produccion.capacidad` en
+    `apps/web/src/lib/operacion.js:180`).
+  - El material de la receta se planifica por nodo. Al completar una estación con material pendiente en el nodo actual se
+    ofrece registrar el consumo (matriz :124). Si el material no se consume, Calidad exige justificación para liberar, o
+    bloquea si `materiales_incompletos` vale «bloquear» (`apps/api/src/modulos/calidad.js:89-95`).
+  - Destajo: cada salida de estación queda en Destajo como una «visita» (`apps/api/src/modulos/destajo.js:103-104,200`).
+    Si el avance trae `data.participacion`, nace una participación pagable
+    (`apps/api/migrations/025_destajo.sql:293-335`). La interfaz del tablero hoy no la envía
+    (`apps/web/src/components/produccion/ProduccionPage.jsx:116,421`), así que la visita aparece «sin registro» y la
+    participación se registra después en Destajo. La tarifa es por estación × línea, con excepción opcional por nodo
+    (`apps/api/src/dominio/destajo.js:118`); una segunda visita al mismo nodo es «repetición» (`dominio/destajo.js:29`).
+  - Logística solo consolida UP `lista`, es decir, liberadas por Calidad y en Entrega
+    (`apps/api/src/modulos/logistica/comandos-salida.js:30-31`).
+
+#### c) Ejemplos concretos con las rutas de ejemplo
+
+Rutas sembradas en `apps/api/src/semillas/015_catalogo_flujo.js:15-71`. Son ejemplos sintéticos (P2 sigue abierto);
+4 de las 7 rutas usan tipos no obligatorios.
+
+- **R-FIJA-001 «Corona de zirconio»** (variantes: corona de zirconio, puente de zirconio, carilla de porcelana, inlay de
+  composite): escaneo → recepción → diseño CAD → fresado → **Sinterizado (paralelo, 90 min, Producción)** →
+  **Caracterización estética (condicional, 25 min, Acabado)** → verificación de ajuste → Calidad → Entrega.
+  - El colorante de la corona (0.2), la porcelana de la carilla (2) y la resina del inlay (2) se planifican en
+    «caracterización».
+  - Si a una corona no le corresponde caracterización, el técnico tiene dos caminos. Puede «completar» un paso que no hizo:
+    queda en Destajo una visita «sin registro», que invita a pagarla como paso realizado, y se le ofrece consumir
+    colorante. O puede pedir a supervisión «Adelantar», que deja un evento `excepcion`.
+  - En una carilla, omitir ese nodo deja sin consumir la porcelana planificada, y Calidad exige justificación.
+  - La ETA de esa corona suma unas 6,2 h por estos dos nodos con los valores de ejemplo: Producción 2,4 h de espera base
+    + 90 min; Acabado 1,9 h + 25 min. Las suma aunque el sinterizado sea tiempo de horno sin atención o la
+    caracterización no aplique. Resultado posible: falsos «en riesgo».
+- **R-FIJA-002 «Puente metal-cerámica»**: fundición → **Prueba de estructura (decisión)** → cerámica.
+  **R-REM-001 «Prótesis total»** (también parcial acrílica, esquelético, rebase y parcial flexible): montaje →
+  **Prueba de dientes (decisión)** → procesado.
+  - Hoy la UP «completa» la prueba como cualquier estación.
+  - Si el resultado es negativo, se registra un regreso manual con tipo y causa, y la segunda visita cuenta como
+    repetición para destajo.
+  - Si «prueba» significa enviar la prueba al dentista (inferencia por las etiquetas; ACC-06): no hay estado «en
+    clínica», el tiempo fuera se cuenta como espera en Acabado y Logística no puede despachar la prueba porque la UP no
+    está `lista`.
+- **R-IMP-001 «Barra de fijación sobre implantes»** (variantes: barra de fijación, prótesis híbrida): verificación de
+  tornillos → **Revestimiento composite (condicional)**. La resina de la prótesis híbrida (25) se planifica en ese nodo.
+
+#### d) Riesgos de la situación actual
+
+1. **Una UP pasa por un nodo opcional o condicional que no aplica.** Quedan dos salidas. Completarlo sin hacerlo deja una
+   visita falsa, que puede pagarse a destajo, contamina el WIP, la espera y la capacidad de la estación, y ofrece consumir
+   material. Adelantar exige supervisión, genera una «excepción» por algo normal y crea un cuello de botella, porque el
+   técnico no puede hacerlo.
+2. **Material planificado en un nodo condicional:** si se omite, la reserva queda pendiente y Calidad pide justificación
+   (o bloquea).
+3. **Tiempo de máquina contado como tiempo de persona:** el sinterizado (90 min de horno) ocupa la estación Producción en
+   el tablero y suma a la ETA como si una persona trabajara; se sobrestiman plazos y utilización. Esto es un problema de
+   tiempo desatendido o de lote, no de paralelismo de la ruta (ver RUT-03).
+4. **Decisión sin resultado estructurado:** el «no aprobado» se modela como regreso manual. No hay a dónde enviar la UP
+   según el resultado, ni registro del resultado, ni ciclo de prueba con el dentista.
+5. **Condiciones que dependen del detalle clínico** (p. ej., si se pidió caracterización): hoy el laboratorio no ve ese
+   detalle en el sistema (sección 3.3), así que no puede evaluarlas con datos.
+
+#### e) Opciones y qué cambiaría
+
+| Tipo | Opción | Qué cambia | Tipo de cambio | Riesgo |
+|---|---|---|---|---|
+| Todos | 0. Mantener la secuencia y declararlo (hoy) | Nada | — | Los riesgos 1 a 5 permanecen |
+| Todos | 1. Política transitoria: no publicar rutas con tipos distintos de «obligatorio» hasta definirlos, o pedir confirmación explícita | Regla de validación al publicar | Código | Las rutas de ejemplo tendrían que rehacerse; las alternativas se modelan como rutas o variantes distintas |
+| Opcional, condicional | 2. Omisión controlada: «Omitir nodo» con motivo por quien opera (o por supervisión), con evento propio (no `excepcion`), sin participación de destajo, liberando la reserva de material de ese nodo y sin exigir justificación en Calidad por ese material | Comando, evento, reservas, Calidad y ETA | Código + migración (nuevo tipo de evento en el CHECK de 022) | Abuso de la omisión: exige motivo y auditoría |
+| Condicional | 3. Condición automática según los datos del trabajo (variante, detalle) | Reglas por nodo evaluadas al incorporar | Código + migración + reglas clínicas confirmadas + lectura clínica (CLI-01) | Inventar reglas clínicas (AGENTS.md lo prohíbe sin información confirmada) |
+| (Ninguno: no es un tipo de flujo) | 4. Tiempo de máquina desatendido como atributo del paso (horno, sinterizado): la pieza sigue en ese paso, en secuencia, sin ocupar a una persona | ETA, capacidad de personal, eficiencia | Código (+ columna en el nodo) | No es ejecución paralela. Aplica si el laboratorio usó «paralelo» para decir «máquina» |
+| (Ninguno: no es un tipo de flujo) | 4b. Lote: varias UP comparten un ciclo de máquina (el horno sinteriza varias coronas juntas) | Capacidad por ciclo, espera de lote | Código + migración | Tampoco es ejecución paralela de una UP |
+| Paralelo | 5. Ejecución paralela real con sincronización: la UP, o partes de ella, está en dos pasos a la vez y un paso de unión espera a que terminen todas las ramas | Modelo de UP (varias posiciones), definición de ramas y unión en la ruta, tablero, Calidad, destajo, capacidad | Código + migración amplia | Complejidad alta; riesgo en las compuertas de Calidad. Es la única opción que implementa «paralelo» como flujo |
+| Decisión | 6. Resultado estructurado definido en la ruta (p. ej., «aprobado → siguiente», «ajuste → nodo X») | Definición de ruta y comando de resultado | Código + migración | Requiere que el laboratorio liste los resultados |
+| Decisión | 7. Ciclo de prueba con el dentista (ACC-06): estado «en prueba», envío y retorno por Logística, respuesta registrada por el laboratorio (no hay acceso externo) | Producción, Logística, Órdenes | Código + migración amplia | Alcance grande; si se quiere avisar al dentista, depende de TRV-02 |
+
+#### f) Recomendación (recomendación, no aprobada)
+
+- **Ahora:** opción 1. Además, pedir al laboratorio el catálogo real (RUT-06) marcando qué nodos de cada ruta no siempre
+  aplican.
+- **Después:**
+  - opción 2 para opcional y condicional (decisión humana con motivo, sin reglas clínicas inventadas);
+  - para lo marcado «paralelo», preguntar primero qué significa en la práctica. Si es horno o máquina, no es paralelismo: el paso se reclasifica como obligatorio con tiempo de máquina (opción 4) o con capacidad por lote (4b). Solo si una variante fabrica partes a la vez y las une después, opción 5 con su sincronización;
+  - opción 6 para decisión, solo cuando el laboratorio liste los resultados posibles;
+  - la opción 7, como fase aparte.
+- **Justificación:** es lo mínimo que elimina pagos, consumos y excepciones por pasos que no ocurren. Además, coincide con
+  la recomendación P2 de SPEC-02 y no obliga a definir reglas clínicas.
+- **Preguntas concretas:** RUT-01 a RUT-05 (sección 4.3).
+
+### 3.2 Bloqueo de equipos
+
+#### a) Qué hace hoy
+
+- Un bloqueo nace de dos formas:
+  - a mano, con «Registrar bloqueo»;
+  - solo, al registrar una falla de severidad alta, si `equipos.mantenimiento.bloquear_en_falla_critica` es verdadero
+    (`apps/api/src/modulos/equipos.js:806`). El valor de ejemplo es verdadero (`semillas/060_equipos.js:79`).
+- Al crearlo, el sistema (`modulos/equipos.js:167-188`):
+  - copia la estación del equipo;
+  - cuenta las UP no entregadas que están **hoy en esa estación**;
+  - deja un evento en el historial;
+  - avisa con severidad crítica a quien tenga `equipos.leer`.
+- La consulta `/equipos/bloqueos` muestra como «UP afectadas» las UP no entregadas de la estación, «no atribuidas a una
+  máquina concreta», y aparte cuántas son de la misma sede (`modulos/equipos.js:465-489`).
+- **Nada más.** `equipment_blocks` no aparece en el motor (`dominio/flujo.js`) ni en Producción. Una UP entra, se inicia y
+  sale de una estación bloqueada sin aviso en el tablero. Inteligencia lo dice en su catálogo: «Son informativos: el
+  tablero de producción no se detiene por ellos» (`apps/api/src/dominio/inteligencia-kpis.js:151-152`).
+- **Quién crea y libera:** `equipos.gestionar` (`modulos/equipos.js:15-16,786-787`). En la propuesta de roles lo tienen
+  Administración y Almacén; el técnico solo lee.
+- **Prueba:** `apps/api/test-erp/equipos.test.js` «falla crítica: bloqueo automático de la estación, UP afectadas desde la
+  base, aviso y liberación al cerrar». Incluye que el técnico recibe 403 al registrar la falla.
+
+#### b) Qué UP se afectarían
+
+Depende de la regla que se elija:
+
+1. Las que ya están en la estación (lo que hoy se cuenta).
+2. Las que tienen su **siguiente** nodo en la estación. Se detendrían al «Completar» la estación anterior. Es la
+   propuesta del informe de Equipos, §7: validar el destino en avance, adelanto y regreso con un 409
+   `ESTACION_BLOQUEADA`, condicionado a una opción nueva de `equipos.mantenimiento`.
+3. Las que pasarán por ella más adelante (solo afecta la ETA y el riesgo).
+
+**Ejemplo con la semilla:**
+- La estación «Producción» agrupa cuatro equipos: EQ-01 Fresadora Norte, EQ-03 Fresadora industrial Sur, EQ-04 Horno de
+  sinterización Norte y EQ-07 Sinterizador Sur (`semillas/060_equipos.js:15-21`).
+- EQ-03 tiene una falla crítica con bloqueo vigente (`060_equipos.js:221-225`).
+- Todas las rutas de ejemplo pasan por «Producción»: fresado, sinterizado, encerado, fundición, procesado acrílico,
+  termoformado y vaciado.
+- Con un bloqueo duro por estación, la falla de una fresadora de la Sede Sur detendría el trabajo de todas las líneas y
+  sedes, aunque la fresadora de Norte y los hornos estén disponibles. En la semilla, «Producción» es una sola estación,
+  sin sede, que agrupa equipos de Norte y Sur; la sede de una estación es opcional
+  (`apps/api/migrations/022_flujo.sql:17`) y las rutas no distinguen sede.
+
+#### c) Opciones
+
+| Opción | Qué hace | Tipo de cambio | Riesgos |
+|---|---|---|---|
+| A. Informativo (hoy) | Nada en el tablero | — | Se trabaja con un equipo fuera de servicio sin aviso; posibles reprocesos; el bloqueo pierde utilidad |
+| A+. Informativo visible | Aviso en la tarjeta de la UP y en la columna de la estación; confirmación al completar hacia una estación con bloqueo | Código | No impide; depende de la disciplina |
+| B. Bloqueo duro por estación | 409 al entrar a una estación bloqueada, activable con una opción nueva de `equipos.mantenimiento` | Código (amplía el esquema del ámbito; sin migración) | Sobrebloqueo en estaciones con varias máquinas o sedes; colas; presión para liberar bloqueos «en falso» |
+| B+. Duro con excepción | B, más «forzar» con `produccion.supervisar` y motivo (evento `excepcion`) | Código | Excepciones frecuentes si la estación agrupa equipos |
+| C. Por requisito de equipo | Cada nodo declara el tipo de equipo que necesita; solo se bloquea si no queda ningún equipo disponible de ese tipo (opcionalmente por sede) | Código + migración | Requiere el catálogo real de equipos por nodo |
+| D. Capacidad reducida | El bloqueo resta capacidad a la estación y alimenta ETA y riesgo, sin impedir | Código | No evita usar el equipo dañado |
+
+#### d) Recomendación (recomendación, no aprobada)
+
+- **Ahora:** A+ (visibilidad y confirmación).
+- **Después:** elegir entre B y C cuando el laboratorio confirme cómo agrupa sus equipos por estación. Si una estación
+  equivale a un equipo, basta B+; si no, conviene C.
+- **Antes de cualquier bloqueo duro:** resolver EQU-03 (hoy el técnico que detecta la falla no puede registrarla) y
+  revisar el valor de `bloquear_en_falla_critica` (EQU-05). Con un bloqueo duro, ese valor detendría la producción de
+  forma automática.
+- **Preguntas concretas:** EQU-01 a EQU-04 (sección 4.4).
+
+### 3.3 Permisos sobre el detalle clínico
+
+#### a) Qué datos existen (SPEC-03 §12 y migraciones)
+
+- **Detalle estructurado por trabajo** en `work_versions.details` (JSONB): variante, arcada, colores de trabajo,
+  sustrato y encía (guía y tono), y posiciones (diente FDI, ausente, soporte, función, tratamientos, material, componente,
+  `confirmed`) (`apps/api/migrations/001_capture.sql:108-110`; SPEC-03 §12).
+- **Texto libre del dentista:** `instructions` de la cabecera (`001_capture.sql:92`) y de cada trabajo, y `description`
+  del trabajo (`001_capture.sql:108-109`).
+- **Identificación del paciente:** `patient_reference`, el nombre en la cabecera (`001_capture.sql:91`; ACC-01).
+- **Archivos** de la orden y de la UP: el sistema admite STL, PLY, DICOM e imágenes (`apps/api/src/dominio/archivos.js:19-28`).
+- **Texto libre del laboratorio:** observaciones de revisión y notas internas de la orden.
+
+#### b) Quién los ve hoy
+
+| Dato | Quién lo ve | Evidencia |
+|---|---|---|
+| Detalle estructurado (captura) | Solo el dentista solicitante, en su contexto de dentista, en `GET /api/v1/orders/:id` (O-2, D1–D7). Recepción, administración del laboratorio, técnico y administrador de clínica reciben `not_authorized` (D5). | `apps/api/src/order-access.js:84-90`; `apps/api/src/orders.js:125`; pruebas `apps/api/test/clinical-read.test.js` «O2-7 recepción que capturó, personal del laboratorio y administrador de clínica: sin lectura dental» y `tests/lectura-clinica-oidc-browser.test.mjs` |
+| Detalle estructurado (ERP) | Nadie. El tablero responde `pending_read_policy`. | `modulos/tablero-ordenes.js:11-13,113`; texto en la interfaz (`apps/web/src/components/produccion/orden/Resumen.jsx:160`) |
+| Instrucciones y descripción | Nadie: se excluyen de toda proyección | SPEC-02 §9.1.1 («Los campos libres no clasificados … se excluyen conservadoramente … para impedir que transporten importes») |
+| Nombre del paciente | Todo usuario con `ordenes.leer`, incluidos técnico, recepción, logística, almacén y calidad: listado, detalle, impresión y CSV de hasta 20 000 órdenes | `modulos/tablero-ordenes.js:21,416-428`; `apps/web/src/components/ordenes/impresion.js:21,35` |
+| Archivos de la orden | Quien tenga `ordenes.leer`, `produccion.leer` o `calidad.leer`. Las clases de visibilidad son operacional, comercial e interna; no hay «clínica» | `modulos/tablero-ordenes.js:68`; `apps/api/src/modulos/archivos.js:17` |
+| Observaciones de revisión | `ordenes.leer`, en el detalle del tablero | `modulos/tablero-ordenes.js:102` |
+
+**Observación:** el texto de la interfaz de Producción remite a «Órdenes → captura». Pero ahí el personal del laboratorio
+recibe `not_authorized` (D5), y técnico, coordinación y calidad ni siquiera tienen contexto de órdenes (en las semillas,
+solo administración y finanzas tienen contexto `lab_admin` y recepción `lab_staff`). En la práctica, **nadie del
+laboratorio lee el detalle clínico en el sistema**.
+
+#### c) Qué debe decidir la política
+
+- **Quién:** qué roles, o solo quien tiene la UP en su estación.
+- **Qué campos:** estructurados, texto libre, archivos, nombre del paciente.
+- **Dónde:** detalle de orden o de UP, inspección, impresión, exportación.
+- **Cuándo:** p. ej., solo mientras la UP está en flujo.
+- **Con qué registro:** bitácora de lecturas.
+- **Retención:** cuánto tiempo se conserva (TRV-05).
+
+D5 se decidió para la lectura de la captura «en este corte». No se reinterpreta aquí: dar lectura interna requiere una
+decisión explícita nueva.
+
+#### d) Riesgos de privacidad y de operación
+
+- **Sin lectura interna:** el taller fabrica e inspecciona sin ver dientes ni colores en el sistema. Se usan canales
+  paralelos (papel, mensajería, capturas de pantalla) sin control ni auditoría, con riesgo de errores de fabricación.
+- **Con lectura amplia:** cualquier rol con `ordenes.leer` vería datos de salud unidos al nombre del paciente; la
+  impresión y la exportación multiplican copias.
+- **El texto libre puede llevar importes** (el motivo original de excluirlo) u otros datos personales.
+- **Los archivos clínicos** (fotos intraorales, escaneos, DICOM) ya los lee cualquier rol con `produccion.leer` u
+  `ordenes.leer` si se suben como «operacional». La política de archivos y la del detalle deben coincidir.
+- **Sin bitácora de lectura** no se puede demostrar quién vio qué.
+- **La política de privacidad configurada no se aplica:** `seguridad.privacidad` (retención, anonimizar, permitir
+  exportación) no tiene efecto en el código (TRV-05).
+
+#### e) Opciones
+
+| Opción | Quién | Qué ve | Tipo de cambio |
+|---|---|---|---|
+| A. Sin lectura interna (hoy) | Nadie del laboratorio | — | — |
+| B. Lectura estructurada por permiso explícito | Roles que fabrican o inspeccionan (técnico, coordinación, calidad) con un permiso nuevo, p. ej. `ordenes.clinico` | Los campos aprobados en D4 (sin texto libre ni `confirmed`), revisión vigente; en el detalle de orden/UP y en la inspección; nunca en listados ni CSV | Código + migración (permiso; reutiliza la proyección cerrada `projectDentalRead`) |
+| C. B más instrucciones | Igual que B | Además el texto libre, una vez clasificado | Código (+ migración si se guarda la clasificación) |
+| D. Por asignación | Solo quien tiene la UP en su estación o asignada | Igual que B | Código + modelo de asignación |
+
+Complementos para cualquier opción distinta de A: bitácora de lecturas (migración), clase de archivo «clínica» (CLI-03) y
+minimizar el nombre del paciente (CLI-05).
+
+#### f) Recomendación (recomendación, no aprobada)
+
+- **Opción B**, con bitácora de lectura, sin CSV y con la clase «clínica» para archivos.
+- **Opción C en una segunda etapa**, si el laboratorio confirma que el taller necesita las instrucciones y define cómo
+  separar lo económico.
+- **Justificación:** mínimo privilegio, y reutiliza la proyección ya aprobada para el dentista (D4) sin tocar D1–D7.
+- **Preguntas concretas:** CLI-01 a CLI-05 (sección 4.2).
+
+---
+
+## 4. Catálogo de decisiones
+
+### 4.1 Transversales
+
+**TRV-01 [M] · Matriz de roles y permisos (P5)**
+- **Pregunta:** ¿Acepta como base la propuesta de 9 roles sembrada o la ajusta? En particular:
+  - (a) quién ve costos internos y remuneración (ACC-03: «sus permisos siguen sin definirse»). **Decidida por David el
+    2026-10-05 (DEC-5):** de fábrica solo Recepción; el administrador lo reasigna por usuario (ver DES-01);
+  - (b) si el técnico lee órdenes completas, incluido el CSV con pacientes;
+  - (c) si Dirección es solo lectura;
+  - (d) si Almacén gestiona Equipos;
+  - (e) si Recepción gestiona órdenes.
+- **Hoy:** propuesta de ensayo editable en Configuración → Roles, «P5 sigue abierto»
+  (`apps/api/src/semillas/010_base_erp.js:5-6,9-26`). Cada petición vuelve a autorizar. `configuracion.usuarios` solo lo
+  concede el propietario.
+- **Impacto:** seguridad y privacidad (alto); operativo. Sin cambio de modelo, salvo permisos nuevos.
+- **Recomendación (no aprobada):** revisar rol por rol con el laboratorio, empezando por remuneración (DES-01), clínico
+  (CLI-01) y exportación (TRV-05).
+- **Alternativa:** mantener la propuesta hasta tener usuarios reales; no se recomienda con datos reales.
+- **Cambio:** Configuración (Roles); migración si se crean permisos.
+- **Filas:** «Módulos visibles por permiso» (:68), «Roles» (:208); condiciona las filas 1 y 3.
+
+**TRV-02 [M] · Mensajería externa (correo, WhatsApp, push)**
+- **Pregunta:** ¿En esta fase el sistema debe enviar mensajes fuera del laboratorio? Si sí:
+  - ¿por qué canal: correo propio por SMTP, WhatsApp, push?
+  - ¿para qué eventos: OC al proveedor, recall a clínicas, cobranza, invitaciones?
+  - ¿con qué datos? Nunca clínicos.
+- **Hoy:**
+  - Solo hay avisos en el panel. La preferencia de correo se guarda pero no se envía: `notificaciones.canales` vale
+    {panel: true, correo: false, push: false} (`semillas/010_base_erp.js:153`; `ERP-DISENO.md` §2.3).
+  - «Enviar» una OC es un registro interno (`modulos/inventarios/abastecimiento.js:403`).
+  - El recall no avisa fuera y no hay chat.
+- **Impacto:**
+  - operativo;
+  - infraestructura: proveedor externo; si es de pago, la restricción del encargo exige necesidad demostrada;
+  - privacidad: los datos salen del sistema;
+  - modelo: bitácora de envíos.
+- **Recomendación (no aprobada):** mantenerlo fuera en esta fase. Si hay necesidad, empezar por correo SMTP del
+  laboratorio solo para OC y recall, sin datos clínicos y con bitácora.
+- **Alternativas:** WhatsApp Business (servicio de pago); comunicación siempre manual.
+- **Cambio:** Código + migración + servicio externo.
+- **Filas:** 6 (:360); «Avisos (campana)» (:70); exclusiones E-01, E-04, E-05 y E-13.
+
+**TRV-03 [M] · Tareas programadas (planificador local)**
+- **Pregunta:** ¿Autoriza explícitamente un planificador dentro de la API, sin servicios externos, que evalúe y emita
+  avisos sin intervención? ¿Con qué frecuencia y para qué: saldos vencidos, alertas de Equipos y Logística, pronóstico
+  semanal, retención de datos?
+- **Hoy:**
+  - El único proceso periódico es el despachador de eventos de reservas de material
+    (`apps/api/src/dispatcher.js:78-81`).
+  - Equipos emite avisos al abrir Alertas o al registrar uso; Logística, con el botón «Evaluar y avisar».
+  - La regla de aviso `finanzas.vencido` existe (`010_base_erp.js:106`). Desde el bloque F (2026-10-03) se evalúa bajo
+    demanda con «Evaluar y avisar vencidos» en Finanzas › Cuentas por cobrar; la evaluación periódica sigue siendo esta decisión.
+  - El pronóstico se registra a mano (`apps/api/src/modulos/inteligencia.js:513-514`).
+  - AGENTS.md: «No activar … cron … sin autorización explícita».
+- **Impacto:** operativo (avisos tardíos u olvidados); seguridad e infraestructura (proceso en segundo plano); datos
+  (retención).
+- **Recomendación (no aprobada):** autorizar un único planificador interno, con registro de ejecuciones y desactivable
+  en Configuración.
+- **Alternativa:** seguir manual y documentar quién evalúa y cuándo.
+- **Cambio:** Código (+ migración si se registra cada ejecución).
+- **Filas:** «Alertas» de Logística (:295); «Bloqueos…; alertas» de Equipos (:190); «Pronóstico semanal» (:384);
+  exclusión E-14.
+
+**TRV-04 [M] · Identidad: operación de Keycloak, alta de cuentas y segundo factor**
+- **Pregunta:** ¿Quién opera Keycloak? ¿Las cuentas se siguen creando a mano (hoy) o las debe crear la invitación? ¿Se
+  exige segundo factor a algún rol (administración, finanzas, dirección)?
+- **Hoy:**
+  - La invitación registra la intención. Crear el usuario en Keycloak y vincular `(issuer, subject)` son pasos manuales
+    del propietario (`apps/api/migrations/020_administracion_accesos.sql:10-11`; informe Configuración §6).
+  - El correo de acceso y el segundo factor viven en el proveedor de identidad (matriz :226).
+  - SPEC-03 §2: «sigue pendiente confirmar quién operará ese servicio».
+  - `accesos.politica.verificacion_automatica` no tiene efecto en el código.
+- **Impacto:** seguridad (altas, bajas, segundo factor); operativo.
+- **Recomendación (no aprobada):** mantener el alta manual documentada en esta fase y activar OTP en Keycloak para
+  administración y finanzas. Es configuración del proveedor, sin desarrollo. Automatizar el alta obligaría a guardar una
+  credencial administrativa del proveedor dentro de la API.
+- **Cambio:** configuración del proveedor; automatizar = Código.
+- **Filas:** «Usuarios…» (:207), «Correo de acceso y 2FA» (:226); exclusiones E-03 y E-11.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Siguen abiertas; ahora hay usuarios externos. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada). Fichas: DEC-CAP-39; R-17.
+
+**TRV-05 [M] · Datos personales: retención, disociación y exportación**
+- **Pregunta:** ¿Cuánto tiempo se conservan las órdenes y los datos del paciente? ¿Se disocia el nombre del paciente al
+  vencer ese plazo? ¿Quién puede exportar listados con el nombre del paciente?
+- **Hoy:**
+  - `seguridad.privacidad` = {retencion_anios: 3, anonimizar_pacientes: false, permitir_exportacion: true}. Son valores de
+    ejemplo y ningún código los aplica: solo aparecen en `010_base_erp.js:154` y en el esquema
+    (`apps/api/src/ajustes/base.js:80`).
+  - El CSV de órdenes incluye el nombre del paciente para cualquier usuario con `ordenes.leer`
+    (`modulos/tablero-ordenes.js:416-428`).
+  - La historia es inmutable: tablas solo de alta.
+- **Impacto:** legal y privacidad (alto); modelo (disociar sobre historia inmutable); operativo.
+- **Recomendación (no aprobada):** pedir criterio legal. Mientras tanto, exigir un permiso explícito para exportar con
+  nombre de paciente.
+- **Cambio:** Código (exportación). Retención y disociación = Código + migración + TRV-03.
+- **Filas:** «Exportar» (:87); fila 1.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** La exportación a exocad es otra salida de datos del paciente. Para ella, DEC-CAP-45 (aprobada por David el 2026-10-05) fija quién exporta (lectura clínica y permiso de exportación), el registro de cada exportación y si el archivo lleva el nombre del paciente o el folio; fuera de exocad siguen abiertas. Fichas: DEC-CAP-45.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** sustituye a «fuera de exocad siguen abiertas» en la exportación. Se aprueba la recomendación: exportar listados (CSV) con el nombre del paciente exige un permiso explícito, `ordenes.exportar_pacientes` [I nombre]; el nombre se ve en pantalla para quien fabrica o entrega (CLI-05). La retención y la disociación quedan pendientes de criterio legal y no se fija plazo. Fichas: DEC-CAP-45; R-34, R-158.
+- **Decidida por David (2026-10-05):** [O] se aprueba la recomendación, junto con CLI-05: permiso explícito para exportar con nombre de paciente; retención y disociación, pendientes de criterio legal, sin plazo.
+
+### 4.2 Órdenes y detalle clínico
+
+**CLI-01 [M] · Lectura interna del detalle clínico estructurado**
+- **Resuelta para el laboratorio por David el 2026-10-04 (DEC-2; R-24 de `docs/specs/SPEC-CAPTURA-ORDEN.md`):** todo usuario
+  del laboratorio con acceso a la orden (captura, revisión, producción, calidad y exportación) ve lo mismo que el dentista.
+  Equivale a la opción (d). Falta construirla con la captura de orden. Nota del 2026-10-05: esta ficha no se había
+  actualizado.
+- **Pregunta:** ¿Qué roles del laboratorio pueden ver dientes, colores, soportes y materiales de cada trabajo?
+  - (a) nadie, como hoy;
+  - (b) técnico, coordinación y calidad, con un permiso explícito;
+  - (c) solo quien tiene la UP en su estación;
+  - (d) otro.
+- **Hoy:** ver la sección 3.3. Solo el dentista solicitante lo lee (O-2); el ERP no lo proyecta
+  (`modulos/tablero-ordenes.js:11-13,113`).
+- **Impacto:** privacidad (datos de salud); operativo (fabricación e inspección); modelo (permiso nuevo).
+- **Recomendación (no aprobada):** (b), con bitácora de lectura.
+- **Alternativa:** (c), si se quiere mínimo privilegio estricto.
+- **Cambio:** Código + migración.
+- **Filas:** 1 (:102).
+
+**CLI-02 [M] · Instrucciones y descripción (texto libre)**
+- **Resuelta para el laboratorio (R-24, 2026-10-04):** el laboratorio ve las instrucciones y la descripción igual que el
+  dentista, sin clasificarlas antes. Lo que lee el portal es DEC-CAP-65.
+- **Pregunta:** ¿Quien lea el detalle clínico debe ver también las instrucciones del dentista (de la orden y de cada
+  trabajo) y la descripción? ¿Hay que clasificarlas antes, separando indicaciones técnicas de comentarios con importes o
+  datos personales?
+- **Hoy:** se excluyen de toda proyección (SPEC-02 §9.1.1). SPEC-03 §11 (entrega v0.3) deja como siguiente paso «Definir
+  devolución clasificada de instrucciones sin exposición económica».
+- **Impacto:** operativo; privacidad; posible exposición de economía (ACC-03).
+- **Recomendación (no aprobada):** no mostrarlas hasta definir la clasificación. Si el taller las necesita, capturar
+  aparte unas «indicaciones de fabricación».
+- **Cambio:** Código (+ migración si se agrega un campo clasificado).
+- **Filas:** 1.
+
+**CLI-03 [M] · Archivos clínicos**
+- **Resuelta para el laboratorio (R-24, 2026-10-04):** los archivos de la orden los ve todo usuario del laboratorio con
+  acceso a la orden. La clase de los archivos que ve el portal sigue en DEC-CAP-42.
+- **Pregunta:** ¿Escaneos STL/PLY, DICOM y fotos de pacientes deben tener una visibilidad «clínica» sujeta a la misma
+  regla que CLI-01?
+- **Hoy:**
+  - Los archivos de la orden los lee cualquiera con `ordenes.leer`, `produccion.leer` o `calidad.leer`
+    (`modulos/tablero-ordenes.js:68`).
+  - Las clases de visibilidad son operacional, comercial e interna (`modulos/archivos.js:17`).
+  - El sistema admite STL, PLY y DICOM (`dominio/archivos.js:19-28`).
+- **Impacto:** privacidad (alto si hay fotos o tomografías); modelo.
+- **Recomendación (no aprobada):** agregar la clase «clínica» con la regla de CLI-01.
+- **Alternativa:** no subir archivos clínicos al ERP en esta fase.
+- **Cambio:** Código + migración.
+- **Filas:** 1; «Archivos: adjuntar, abrir, retirar» (:101).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Sigue abierta en el registro del ERP. DEC-CAP-42 (aprobada por David el 2026-10-05) decidió que hay archivos internos, que nunca salen al portal, y comerciales, que solo ve quien ve dinero (R-147). La recomendación aprobada no respondió si se reclasifican los archivos viejos para que salgan al portal, quién lo hace y desde qué clase: eso sigue abierto en CLI-03, que es del registro del ERP. Mientras tanto ningún archivo viejo sale al portal y `attachment_visibility_changes` no se crea [I]. Fichas: DEC-CAP-42.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** resuelta para la captura; sustituye a la viñeta anterior. El laboratorio puede reclasificar un archivo, viejo o nuevo, para que salga al portal (de interno o comercial a compartido) o al revés, con motivo de 1 a 500 caracteres. El cambio queda en un registro de solo alta, `attachment_visibility_changes` [I], con quién y cuándo, y exige el permiso `ordenes.gestionar` [I]. La clínica nunca reclasifica. Fichas: DEC-CAP-42; R-147; §5.10; §5.15.
+- **Decidida por David (2026-10-05):** [O] sí se reclasifica: solo el laboratorio, en ambos sentidos, con motivo y registro de solo alta.
+
+**CLI-04 [M] · Dónde se muestra el detalle y si se registra la lectura**
+- **En parte resuelta (R-24, 2026-10-04):** el detalle se muestra donde se trabaja la orden: captura, revisión, producción,
+  calidad, la hoja de producción (R-189) y la exportación a exocad (R-150). Sigue abierto si se registra cada lectura; el
+  CSV va con CLI-05.
+- **Pregunta:** Si se aprueba la lectura interna:
+  - ¿en qué pantallas? Detalle de orden, tarjeta o línea de tiempo de la UP, inspección de Calidad, hoja de trabajo
+    impresa, CSV.
+  - ¿Se registra cada lectura: quién, cuándo y qué orden?
+- **Hoy:**
+  - Ninguna pantalla interna lo muestra.
+  - La impresión y el CSV llevan el paciente, pero no el detalle (`apps/web/src/components/ordenes/impresion.js:21,35`;
+    `modulos/tablero-ordenes.js:425-428`).
+  - La bitácora solo registra cambios, no lecturas.
+- **Impacto:** privacidad (copias impresas o exportadas); modelo (bitácora).
+- **Recomendación (no aprobada):** detalle de orden o UP e inspección; sin CSV; impresión solo si se decide una hoja de
+  trabajo interna; bitácora de lectura.
+- **Cambio:** Código + migración.
+- **Filas:** 1; «Imprimir orden» (:86); «Exportar» (:87).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Imprimir y descargar son lecturas: se registran si CLI-04 decide la bitácora de lectura.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** se registran las impresiones y las descargas del detalle clínico, de la hoja de producción (R-189) y de los archivos: quién, cuándo, qué orden y qué salió; la exportación a exocad ya se registra (R-150). No se registra cada vez que alguien abre la pantalla. Tabla de solo alta [I], consultable desde la historia de la orden [I]. Fichas: DEC-CAP-45; R-150, R-189; §5; §14.
+- **Decidida por David (2026-10-05):** [O] se registran impresiones y descargas (quién, cuándo, qué orden y qué salió); no se registra abrir la pantalla.
+
+**CLI-05 [M] · Nombre del paciente en listados y exportación**
+- **Sigue abierta:** R-24 no la resuelve. La SPEC de captura la deja aquí y en TRV-05. *(Decidida por David el 2026-10-05: ver abajo.)*
+- **Pregunta:** ¿Todos los roles con `ordenes.leer` deben ver el nombre del paciente en listado, detalle, impresión y
+  CSV? ¿O a algunos (técnico, logística, almacén) les basta el folio?
+- **Hoy:** lo ve todo usuario con `ordenes.leer`, y el CSV lo incluye (`modulos/tablero-ordenes.js:21,425-428`).
+- **Impacto:** privacidad; operativo (identificar trabajos).
+- **Recomendación (no aprobada):** mantenerlo en pantalla para quien fabrica o entrega, y quitarlo del CSV salvo permiso
+  explícito (TRV-05).
+- **Cambio:** Código.
+- **Filas:** «Listado» (:80); «Exportar» (:87).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** La exportación a exocad es otra salida de datos del paciente. Para ella, DEC-CAP-45 (aprobada por David el 2026-10-05) fija quién exporta (lectura clínica y permiso de exportación), el registro de cada exportación y si el archivo lleva el nombre del paciente o el folio; fuera de exocad siguen abiertas. Fichas: DEC-CAP-45.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** deja de estar abierta. Se aprueba la recomendación: el nombre del paciente se ve en pantalla para quien fabrica o entrega; exportar listados (CSV) con el nombre del paciente exige `ordenes.exportar_pacientes` [I nombre]. Retención y disociación siguen en TRV-05, pendientes de criterio legal. Fichas: DEC-CAP-45; R-34, R-158.
+- **Decidida por David (2026-10-05):** [O] se aprueba la recomendación: nombre en pantalla para quien fabrica o entrega; CSV con nombre solo con permiso explícito.
+
+**ORD-01 [M] · P1: datos mínimos por variante para aprobar**
+- **Pregunta:** ¿Qué datos deben estar completos para aprobar cada variante (p. ej., colores en coronas, arcada en
+  prótesis totales)? ¿Quién los define?
+- **Hoy:** la captura dental valida formato y compatibilidades, pero «sin mínimos clínicos nuevos» (SPEC-03 §12). El
+  revisor aprueba sin comprobación por variante. P1 sigue abierto.
+- **Impacto:** operativo (órdenes incompletas pasan a producción); clínico. Sin cambio de modelo.
+- **Recomendación (no aprobada):** una matriz de mínimos por variante, validada por el laboratorio, que el servidor
+  aplique al aprobar. Requiere información clínica confirmada (AGENTS.md).
+- **Cambio:** Código (+ configuración por variante).
+- **Filas:** «Revisar: aprobar» (:88); condiciona la fila 1.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Cubierta en parte: cada concepto declara los datos clínicos que pide y si los del implante son obligatorios; V-253 aplica lo que el concepto declare y, sin declaración, nada bloquea. Que un mínimo bloquee requiere criterios clínicos del laboratorio. Fichas: DEC-CAP-15, DEC-CAP-24.
+
+**ORD-02 [M] · P7: cambios de instrucciones con el trabajo en curso**
+- **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** los cambios administrativos de fecha solicitada y de recepción están definidos por SPEC-02 v0.6 y §9.5.2 y pasan a implementación (IMP-02). Siguen pendientes los cambios que alteran fabricación: requieren que el laboratorio vea las instrucciones (DEC-2) y la regla P7 para trabajo en curso. **Bloque C (2026-10-03):** implementado el cambio administrativo de fecha solicitada y de recepción; las instrucciones comunes y los cambios productivos siguen pendientes de DEC-2 y P7.
+- **Pregunta:** Cuando el dentista cambia las instrucciones de un trabajo ya en producción, ¿desde qué paso se aplica el
+  cambio, quién lo evalúa y cómo se avisa al taller?
+- **Hoy:**
+  - El tablero solo cambia prioridad, fecha compromiso y sede, con motivo (`modulos/tablero-ordenes.js:291-294`).
+  - La API de captura no tiene comando para cambiar instrucciones después del envío (`apps/api/src/orders.js:12,67,83,105`).
+  - SPEC-02 v0.6 confirma que se permiten cambios controlados de fechas e instrucciones; el punto de aplicación (P7)
+    sigue abierto.
+- **Impacto:** operativo y de calidad; modelo (enmiendas por trabajo).
+- **Recomendación (no aprobada):** aplicar desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la
+  estación (propuesta P7). Depende de CLI-02: hoy el taller no ve las instrucciones.
+- **Cambio:** Código + migración.
+- **Filas:** «Cambiar datos con motivo» (:91).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Sigue abierta en el registro del ERP, para el módulo de producción. La tocan la edición con versiones de §4 y la solicitud de cambio después de aceptar; incluye cambiar instrucciones y datos clínicos con el trabajo en curso (el contenido incorporado es inmutable: `migrations/035_correccion_ordenes.sql:32`). DEC-CAP-67 (aprobada, 2026-10-04) adopta para captura la propuesta de P7: producción aplica el cambio desde el siguiente paso no iniciado. Fichas: DEC-CAP-67.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** deja de estar abierta; sustituye a la viñeta anterior. Un cambio a un trabajo ya en producción se aplica desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la estación; es lo que DEC-CAP-67 ya adoptaba para la captura. Lo que Producción debe construir se pide en §14.12 de la SPEC. Fichas: DEC-CAP-67; R-172, R-175, V-018, V-263; §4.5; §14.
+- **Decidida por David (2026-10-05):** [O] se aprueba la recomendación (propuesta P7).
+
+**Configurable (Órdenes)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| ORD-03 [C] | ¿Prefijo y largo del folio de orden? | `ordenes.folio` = {prefijo «OT-», relleno 4} (`010_base_erp.js:113`) | Operativo (identificación) | Usar el formato que ya emplea el laboratorio | «Listado…» (:80) |
+
+### 4.3 Producción, rutas y calidad
+
+**RUT-01 [M] · Qué significa «opcional»**
+- **Pregunta:** ¿Un nodo opcional puede omitirlo quien opera la estación (con motivo) o solo supervisión? Si se omite,
+  ¿no se paga destajo ni se consume el material de ese nodo?
+- **Hoy:**
+  - Se recorre siempre (`dominio/flujo.js:62`).
+  - Omitir = «Adelantar» con `produccion.supervisar` y evento `excepcion` (`dominio/flujo.js:77-93`).
+  - Ninguna ruta de ejemplo usa «opcional».
+- **Impacto:** operativo; destajo (pago por pasos no hechos); inventario; métricas de estación.
+- **Recomendación (no aprobada):** omisión controlada (opción 2 de la sección 3.1) por `produccion.operar`, con motivo y
+  sin participación de destajo.
+- **Cambio:** Código + migración (tipo de evento).
+- **Filas:** 2 (:157).
+
+**RUT-02 [M] · Qué significa «condicional»**
+- **Pregunta:** ¿La condición la decide una persona al llegar al nodo o se calcula con los datos del trabajo? Si se
+  calcula, ¿cuál es la condición exacta de cada nodo (p. ej., «caracterización estética», «revestimiento composite»)?
+- **Hoy:** se recorre siempre. Las rutas de ejemplo R-FIJA-001 y R-IMP-001 tienen material planificado en esos nodos
+  (`semillas/015_catalogo_flujo.js:21-22,40,53-68`).
+- **Impacto:**
+  - operativo;
+  - inventario: justificación en Calidad (`modulos/calidad.js:89-95`);
+  - destajo;
+  - clínico, si la condición depende del detalle (CLI-01).
+- **Recomendación (no aprobada):** decisión humana con motivo, igual que RUT-01, hasta que el laboratorio defina las
+  condiciones. No inventar reglas clínicas.
+- **Cambio:** Código + migración. La condición automática exige además reglas confirmadas.
+- **Filas:** 2.
+
+**RUT-03 [M] · Qué significa «paralelo»**
+- **Pregunta:** en la práctica del laboratorio, ¿qué quiere decir «paralelo» en «Sinterizado»? Las respuestas posibles
+  llevan a implementaciones distintas y **no son equivalentes**:
+  - (a) **ejecución paralela real**: la pieza, o una parte de ella, avanza por otro paso al mismo tiempo, y un paso de
+    **sincronización** espera a que terminen todas las ramas;
+  - (b) **tiempo de máquina desatendido**: el horno trabaja sin ocupar a una persona; la pieza sigue en ese paso, en
+    secuencia. No es paralelismo de la ruta;
+  - (c) **lote**: el horno procesa varias piezas juntas. Afecta la capacidad, no el camino;
+  - (d) otro.
+- **Hoy:**
+  - Se ejecuta en secuencia: «Sinterizado», 90 min, en R-FIJA-001 (`015_catalogo_flujo.js:21`).
+  - El propio prototipo lo mostraba en serie (`lab-inovatech/production-board-v2/apps/web/src/data/rutas.js:160-170`).
+  - La ETA lo suma con espera base (`apps/web/src/lib/flow.js:164`).
+- **Impacto:** plazos y ETA; capacidad. Con (a), también el modelo de datos (UP en dos pasos, ramas y unión).
+- **Recomendación (no aprobada):** confirmar el significado ruta por ruta (RUT-06). Si es (b) o (c), el paso deja de ser
+  «paralelo» y se modela como paso obligatorio con tiempo de máquina (opción 4) o capacidad por lote (4b). Si es (a),
+  implementar ramas con sincronización (opción 5) solo para las variantes que lo necesiten (P2). Ver la tabla de conceptos
+  en `docs/ERP-PENDIENTES.md`, DEC-1.
+- **Cambio:** (a) Código + migración amplia; (b) Código (+ columna en el nodo); (c) Código + migración.
+- **Filas:** 2.
+
+**RUT-04 [M] · Qué significa «decisión»**
+- **Pregunta:** ¿Qué resultados admite un nodo de decisión y a qué nodo lleva cada uno? ¿Las «pruebas» (de estructura,
+  de dientes) son pruebas que se envían al dentista (ACC-06)? Si lo son, ¿deben salir y volver por Logística, con la
+  respuesta del dentista registrada?
+- **Hoy:**
+  - Se completa como cualquier nodo.
+  - Un resultado negativo se registra como regreso manual con tipo y causa (`dominio/flujo.js:96-116`).
+  - Destajo cuenta ese regreso como repetición (`dominio/destajo.js:29`).
+  - Logística solo despacha UP `lista` (`modulos/logistica/comandos-salida.js:30-31`).
+- **Impacto:** operativo, logístico, plazos y destajo; modelo de datos.
+- **Recomendación (no aprobada):** primero confirmar el significado. Si el laboratorio lista los resultados, usar
+  resultados estructurados (opción 6); el ciclo de prueba con el dentista (opción 7), como fase aparte.
+- **Cambio:** Código + migración.
+- **Filas:** 2; relaciona «Entregar» (:97) y Logística.
+
+**RUT-05 [M] · Publicación mientras los tipos no tengan semántica**
+- **Pregunta:** Mientras RUT-01 a RUT-04 no estén resueltas, ¿se siguen publicando rutas con nodos no obligatorios (como
+  hoy, con un aviso en el editor), o se bloquea la publicación?
+- **Hoy:** se permite. Solo Calidad y Entrega deben ser obligatorios (`migrations/032_rutas.sql:18-38`;
+  `EditorRuta.jsx:304`). 4 de las 7 rutas de ejemplo usan otros tipos.
+- **Impacto:** evita los riesgos de la sección 3.1 en rutas nuevas.
+- **Recomendación (no aprobada):** bloquear, o pedir confirmación explícita, hasta definir la semántica. Es coherente con
+  la recomendación P2.
+- **Cambio:** Código (regla de validación al publicar).
+- **Filas:** 2; «Validar y publicar» (:150).
+
+**RUT-06 [M] · Catálogo real de rutas, estaciones, variantes y recetas (P2)**
+- **Pregunta:** ¿Cuáles son las rutas, estaciones, variantes y recetas reales del laboratorio? ¿Qué nodos de cada ruta
+  no siempre aplican?
+- **Hoy:** todo es ejemplo sintético; «No son rutas aprobadas por el laboratorio (P2 sigue abierto)»
+  (`semillas/015_catalogo_flujo.js:3-5`).
+- **Impacto:** todo el flujo; destajo (tarifas por estación); inventario (recetas); capacidad; equipos por estación
+  (EQU-02).
+- **Recomendación (no aprobada):** levantar el catálogo por línea con el laboratorio y usarlo para responder RUT-01 a
+  RUT-04 y EQU-02.
+- **Cambio:** Configuración (Rutas, Estaciones, Ruteo del catálogo); sin desarrollo.
+- **Filas:** 2; «Ruteo del catálogo» (:154).
+
+**RUT-07 [M] · Nodos de trabajo entre Calidad y Entrega**
+- **Pregunta:** ¿Se permite hacer trabajo después de la inspección final sin volver a inspeccionar?
+- **Hoy:** se permite (informe Rutas §6). La UP conserva la inspección aprobada al salir de Calidad y llega a Entrega
+  como `lista` (`dominio/flujo.js:64-70` y `colocar`, líneas 38-45).
+- **Impacto:** calidad: se puede entregar trabajo no inspeccionado.
+- **Recomendación (no aprobada):** no permitirlo al publicar, o exigir una nueva inspección.
+- **Cambio:** Código.
+- **Filas:** «Validar y publicar» (:150).
+
+**CAL-01 [M] · Estación de origen de cada no conformidad**
+- **Pregunta:** ¿Calidad debe registrar, además de dónde se detectó el defecto, la estación donde se originó?
+- **Hoy:** solo se guarda la estación de detección. Inteligencia advierte que «la estación de origen confirmada aún no se
+  captura, así que no se atribuye causa» (`apps/api/src/dominio/inteligencia.js:626`).
+- **Impacto:** datos de calidad; penalizaciones de destajo (DES-07); indicadores; modelo (columna nueva).
+- **Recomendación (no aprobada):** sí, como campo opcional, elegido de la lista de estaciones.
+- **Cambio:** Código + migración.
+- **Filas:** «No conformidades» (:137).
+
+**Otras (Producción y rutas)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| RUT-08 [O] | ¿Se puede quitar la ruta asignada a una variante (estado «pendiente de enrutamiento»)? | No: una ruta asignada no se desactiva ni cambia de línea (informe Rutas §6) | Operativo | Permitirlo con estado que impida aprobar o incorporar (propuesta de SPEC-02 §9.4) | Código | «Ruteo del catálogo» (:154) |
+| RUT-09 [O] | ¿Cómo se sustituye la única estación de Calidad o de Entrega? | Solo se puede renombrar; índices únicos (`022_flujo.sql:22-23`) | Operativo | Procedimiento de sustitución que reasigne las rutas publicadas | Código | «Estaciones» (:152) |
+| RUT-10 [O] | ¿La tolerancia del 10 % de Supervisión debe ser configurable? | Fija en el código, heredada del prototipo (informe Rutas §6) | Presentación | Moverla a `produccion.restricciones` | Código | «Supervisión de rutas» (:155) |
+
+**Configurables (Producción y calidad)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| CAL-02 [C] | ¿Cuáles son los criterios reales del checklist de inspección por línea? | Checklist «Inspección final» con criterios genéricos (`semillas/015_catalogo_flujo.js:132-133`); AGENTS.md prohíbe inventar reglas clínicas | Calidad | Definirlos con el laboratorio por línea o variante | «Checklist versionado» (:132), «Checklist de calidad» (:215) |
+| CAL-03 [C] | ¿Política de no conformidades? | `calidad.no_conformidades` = {exigir_causa: no, retrabajo regresa a estación: sí, materiales incompletos: advertir} (`010_base_erp.js:151`) | Calidad, inventario | Confirmar; valorar «exigir causa» cuando exista CAL-01 | «Liberar calidad» (:133), «No conformidades» (:137) |
+| PRO-01 [C] | ¿Plazos de compromiso por línea y prioridad? | `produccion.plazos` = días fija 6, removible 8, implanto 9, otros 7; factor por prioridad 1 / 0,85 / 0,7; riesgo 18 h; incumplimiento 6 h; jornada 8 h; 5 días por semana (`010_base_erp.js:125`) | Compromisos con clientes | Usar los plazos que ya promete el laboratorio *(Captura de orden, 2026-10-05: Deja de proponer la fecha compromiso de las órdenes de la SPEC; `factor_prioridad` tampoco la propone: la urgencia no cambia sola la propuesta; el laboratorio puede adelantar el compromiso de un trabajo urgente con motivo, y ese trabajo pasa antes que cualquier trabajo normal en producción (DEC-CAP-84, R-234). Fichas: DEC-CAP-08, DEC-CAP-14, DEC-CAP-84.)* | «Revisar: aprobar» (:88), «Capacidad, restricciones, riesgo…» (:116) |
+| PRO-02 [C] | ¿Capacidad y estándares por estación? | `produccion.capacidad`: capacidad por día, minutos estándar, espera base, personal y turno por estación (`010_base_erp.js:127-134`) | ETA, riesgo, cuello de botella | Medir 2 a 4 semanas y ajustar | :116 |
+| PRO-03 [C] | ¿Pesos de restricción, umbrales de saturación y meta de entregas a tiempo? | `produccion.restricciones` = pesos 45/25/15/15; saturación 60/85/100; meta 95 % (`010_base_erp.js:135`) | Indicadores | Confirmar la meta; dejar los pesos | :116 |
+| PRO-04 [C] | ¿Costos de referencia del flujo? | `produccion.costos` = demora 310 por UP y día; espera 42/h; margen 540; retrabajo 420; restricción 1150/h (`010_base_erp.js:136`) | Estimaciones económicas (rotuladas) | Que los fije Finanzas o se oculten hasta tenerlos | :116, «Resumen de retrabajos» (:139) |
+| PRO-05 [C] | ¿Acciones sugeridas por restricción? | `produccion.acciones_restriccion`: lista rotulada «· ejemplo» (`010_base_erp.js:138-150`) | Presentación | Reemplazarlas por las del laboratorio o vaciarlas | :116 |
+| PRO-06 [C] | ¿Reglas del tablero? | `produccion.tablero` = avance automático al liberar: sí; permitir devolución: sí; mostrar entregadas: no; medir tiempo por estación: sí (`010_base_erp.js:124`) | Operativo | Confirmar | «Completar estación» (:110) |
+
+### 4.4 Equipos
+
+**EQU-01 [M] · ¿Un bloqueo vigente impide avanzar UP?**
+- **Pregunta:** Si un equipo está bloqueado, ¿el sistema impide que las UP entren a su estación (con o sin excepción de
+  supervisión), solo avisa, o solo reduce capacidad?
+- **Hoy:** es informativo (sección 3.2). El motor no consulta los bloqueos
+  (`dominio/inteligencia-kpis.js:151-152`; `dominio/flujo.js:59-74`).
+- **Impacto:** operativo (paros o trabajo con equipo dañado); calidad.
+- **Recomendación (no aprobada):** A+ ahora (aviso visible y confirmación); B, B+ o C según EQU-02.
+- **Cambio:** Código.
+- **Filas:** 4 (:193).
+
+**EQU-02 [M] · ¿A qué alcanza un bloqueo?**
+- **Pregunta:** ¿Afecta solo a los nodos que necesitan ese equipo, a toda la estación, o a la estación solo en la misma
+  sede?
+- **Hoy:** las «UP afectadas» son todas las de la estación, sin atribuirlas a una máquina; aparte se cuentan las de la
+  misma sede (`modulos/equipos.js:465-489`). En la semilla, una estación agrupa varios equipos de distintas sedes
+  (`semillas/060_equipos.js:15-21`), y las rutas no distinguen sede.
+- **Impacto:** operativo (sobrebloqueo); modelo (requisito de equipo por nodo).
+- **Recomendación (no aprobada):** por requisito de equipo (opción C) si las estaciones agrupan equipos; por estación si
+  una estación equivale a un equipo.
+- **Cambio:** por estación = Código; por equipo o nodo = Código + migración.
+- **Filas:** 4; «Bloqueos con UP afectadas» (:190).
+
+**EQU-03 [M] · ¿Quién registra fallas y bloqueos?**
+- **Pregunta:** ¿Puede el técnico que detecta la falla registrarla (sin poder liberar bloqueos)? ¿Existirá un rol de
+  mantenimiento?
+- **Hoy:**
+  - Se exige `equipos.gestionar`, que tienen Administración y Almacén. El técnico recibe 403 (prueba «falla crítica…»).
+  - El rol «Técnico de mantenimiento» del prototipo no existe, y MTO-01 no tiene usuario (informe Equipos §6).
+- **Impacto:** operativo (fallas registradas tarde); seguridad (permiso amplio si se da `equipos.gestionar`).
+- **Recomendación (no aprobada):** un permiso nuevo para «reportar falla», que se conceda al técnico.
+- **Cambio:** Código + migración (permiso). Alternativa: Configuración (dar `equipos.gestionar`, más amplio).
+- **Filas:** «Planes preventivos y órdenes de trabajo» (:188), :190.
+
+**EQU-04 [M] · Excepción y liberación**
+- **Pregunta:** Si EQU-01 decide bloquear, ¿quién puede forzar el avance y con qué registro? ¿Quién libera el bloqueo?
+- **Hoy:** liberar exige `equipos.gestionar` y una nota. Cerrar la orden correctiva con la opción «liberar bloqueos»
+  también lo libera (prueba «falla crítica…»).
+- **Impacto:** operativo; control.
+- **Recomendación (no aprobada):** forzar con `produccion.supervisar` y motivo (evento de excepción); liberar, quien
+  gestione Equipos.
+- **Cambio:** Código.
+- **Filas:** 4.
+
+**Configurable (Equipos)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| EQU-05 [C] | ¿Valores de mantenimiento y vida útil? | `equipos.mantenimiento` = recordatorio activo, 7 días; aviso de uso al 85 %; evidencia obligatoria al cerrar; **bloqueo automático en falla crítica**. `equipos.vida_util` = 5 años; evaluar al 75 %; evaluar con desgaste alto; estimar reposición (`semillas/060_equipos.js:79-81`) | Operativo; si los bloqueos se vuelven duros, el bloqueo automático detiene la producción | Confirmar; revisar el bloqueo automático junto con EQU-01 | :188, :190, «Vida útil y Financiero» (:191) |
+
+**Otras (Equipos)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| EQU-06 [O] | ¿El uso se registra por incrementos diarios o por lectura de horómetro? | Registro manual de horas y ciclos, con ajustes con motivo; trabajos de la estación derivados de los eventos de UP, por estación y no por máquina (informe Equipos §1 y §6) | Mantenimiento por uso | Lectura de horómetro donde exista | Código (+ migración) | «Uso real» (:189) |
+| EQU-07 [O] | ¿De dónde sale el dato de desgaste? | Evaluación manual (`equipment.wear_level`, `apps/api/migrations/027_equipos.sql:36-37`) | Reposición | Mantener manual con fecha y nota | — | :191 |
+| EQU-08 [O] | ¿Cerrar una orden de mantenimiento exige el checklist completo? | No se exige (informe Equipos §6) | Calidad del mantenimiento | Exigirlo en preventivos, como opción configurable | Código | :188 |
+
+### 4.5 Destajo y nómina
+
+**DES-01 [M] · Vista «mis participaciones» del técnico**
+> **Decidida por David el 2026-10-05 (DEC-5) y construida el mismo día (ERP-PENDIENTES §11.23):** «Pagos y costos se habilita desde configuración del
+> laboratorio. De fábrica, que quien vea pagos y costos solo sea la recepcionista que da de alta la orden directo en el
+> laboratorio y que además reparte el trabajo en fija, removible e implante. Sin embargo, el administrador del laboratorio
+> puede quitárselo y darle el permiso a otro usuario de su laboratorio, incluidos supervisores de alguna estación. Eso lo
+> decide el administrador del laboratorio.»
+> - Lectura para construir:
+>   - «pagos» es la remuneración: destajo (`destajo.leer`) y nómina (`nomina.leer`); «costos» son los costos internos
+>     (`inventario.costos`). Los precios y saldos de los clientes (`ordenes.economia`) no entran;
+>   - de fábrica, solo el rol de Recepción («Atención a clientes») los tiene. Se quitan de los demás roles sembrados
+>     (Coordinación, Finanzas, Dirección y Almacén) y Administración no los recibe con «todos»;
+>   - el administrador los quita y los asigna por usuario desde Configuración.
+> - Al construirla hay que revisar lo que hoy depende de esos permisos: aprobar y pagar la nómina, registrar y configurar
+>   el destajo, la valuación de inventario y los costos de la orden.
+> - **Confirmado por David el 2026-10-05** («De acuerdo con el alcance de permiso que recomiendas» y «OK»):
+>   1. el mismo permiso incluye aprobar y pagar la nómina. De fábrica lo hace Recepción; si el administrador quiere que lo
+>      haga Finanzas, le da el permiso;
+>   2. Coordinación sigue registrando el destajo, pero sin ver montos.
+> - **Construida (2026-10-05):** rol «Pagos y costos» con `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina.pagar` e
+>   `inventario.costos`; de fábrica solo en la cuenta de Recepción; se da o se quita en Configuración → Usuarios. Las tarifas
+>   del destajo las edita Administración, las consulta quien tiene «Pagos y costos» y Dirección las ve en solo lectura.
+>   **Confirmado por David el 2026-10-05:** «Las tarifas de destajo déjalas así».
+> - El técnico no ve pagos de fábrica. DEC-5 no pide una vista de «solo las propias»; si el administrador le da el permiso,
+>   ve los pagos de todos.
+- **Pregunta:** ¿El técnico debe ver sus propias participaciones? Si sí, ¿qué ve?
+  - (a) visitas y unidades;
+  - (b) además la estimación;
+  - (c) además los montos de nómina del periodo.
+  - Y siempre: ¿solo las suyas?
+- **Hoy:**
+  - El técnico no tiene `destajo.leer` (`010_base_erp.js:20-21`) y recibe 403 (prueba «permisos de lectura por rol…»).
+  - Existe el vínculo persona ↔ cuenta (`staff_members.user_id`, `apps/api/migrations/019_base_modulos.sql:41,53`).
+  - Las lecturas de destajo no filtran por persona (`apps/api/src/modulos/destajo.js:174,207,244`): dar `destajo.leer`
+    mostraría la remuneración de todos.
+- **Impacto:**
+  - laboral y privacidad: remuneración ajena; ACC-03 deja esos permisos «sin definir»;
+  - operativo: aclaraciones de pago;
+  - modelo: permiso nuevo.
+- **Recomendación (no aprobada):** (a) o (b), con un permiso nuevo de «participaciones propias» filtrado por
+  `staff_members.user_id`. Nunca dar `destajo.leer` al técnico. Mostrar montos solo cuando DES-02 a DES-05 dejen de ser
+  valores de ejemplo.
+- **Cambio:** Código + migración.
+- **Filas:** 3 (:176).
+
+**DES-02 [M] · Reparto con colaboradores**
+- **Pregunta:** ¿El colaborador cobra un porcentaje del monto de la estación (como hoy) o su propia tarifa de
+  «colaborador»? ¿Qué porcentaje por defecto?
+- **Hoy:**
+  - Se reparte por porcentaje: 30 % de ejemplo (`semillas/050_destajo.js:51-52`).
+  - El responsable cobra 100 % menos la suma de colaboradores (`dominio/destajo.js:127`).
+  - La tarifa «colaborador» se guarda, pero «NO interviene» (`apps/api/src/ajustes/destajo.js:26-27`; R-DES-05).
+- **Impacto:** financiero (pago); laboral.
+- **Recomendación (no aprobada):** confirmar el modelo con el laboratorio. Si es tarifa propia, habilitarla en el cálculo.
+- **Cambio:** porcentaje = Configuración; tarifa propia = Código.
+- **Filas:** «Registrar visita…; corregir» (:171), «Configuración de tarifas» (:175).
+
+**DES-03 [M] · Repeticiones**
+- **Pregunta:** Cuando una UP vuelve a pasar por el mismo nodo (regreso, retrabajo, prueba no aprobada), ¿esa visita paga
+  completa, paga menos, no paga o descuenta?
+- **Hoy:** la regla «repetición» está inactiva, así que la repetición paga completa (`semillas/050_destajo.js:61`;
+  condición `visit_number > 1` en `dominio/destajo.js:29`). `payroll.contract.md` §3 la deja pendiente.
+- **Impacto:** financiero; incentivos de calidad. Interactúa con RUT-04.
+- **Recomendación (no aprobada):** no pagar la repetición imputable al mismo responsable y pagar la no imputable (requiere
+  CAL-01 y DES-07).
+- **Alternativa:** un porcentaje reducido, que el sistema ya soporta.
+- **Cambio:** Configuración (porcentaje y activación); imputabilidad = Código.
+- **Filas:** :175.
+
+**DES-04 [M] · Redondeo**
+- **Pregunta:** ¿Se redondea cada línea (como hoy) o el total del periodo por persona? ¿A qué unidad?
+- **Hoy:** por línea, a «entero» de ejemplo (`semillas/050_destajo.js:63`; `dominio/destajo.js:14`). La suma de las
+  líneas puede diferir del monto de la estación: ejemplo real 17 + 6 = 23 frente a 22 (informe Destajo §6).
+- **Impacto:** financiero.
+- **Recomendación (no aprobada):** «centavo» por línea, que elimina diferencias visibles y es solo configuración.
+  Redondear el total, solo si el laboratorio lo exige.
+- **Cambio:** modo = Configuración; por total = Código.
+- **Filas:** :175.
+
+**DES-05 [M] · Unidades de pago**
+- **Pregunta:** ¿Se paga por la cantidad del trabajo de la UP o por las piezas que registra cada técnico?
+- **Hoy:** por defecto, la cantidad del trabajo (informe Destajo §6). R-DES-18 advierte riesgo de doble pago si se
+  registran piezas además de UP.
+- **Impacto:** financiero.
+- **Recomendación (no aprobada):** la cantidad del trabajo, coherente con «una UP por trabajo» (decisión confirmada en
+  SPEC-02 v0.5). Piezas, solo para trabajo parcial.
+- **Cambio:** Código, si cambia.
+- **Filas:** «Detalle por UP» (:169), :171.
+
+**DES-06 [M] · Saldo negativo**
+- **Pregunta:** Si las penalizaciones dejan a una persona con saldo negativo en el periodo, ¿se arrastra al siguiente, se
+  condona o se descuenta de otro concepto?
+- **Hoy:** se muestra como «sin pago». El cálculo no lo recorta a cero (`dominio/destajo.js:138-139`); el arrastre está
+  pendiente (informe Destajo §6).
+- **Impacto:** financiero; laboral y legal (descuentos al salario).
+- **Recomendación (no aprobada):** no arrastrar automáticamente; requiere criterio laboral.
+- **Cambio:** Código + migración, si se arrastra.
+- **Filas:** «Nómina: periodos, cálculo…» (:173).
+
+**DES-07 [M] · Bonos y penalizaciones automáticos desde Calidad**
+- **Pregunta:** ¿Las penalizaciones por retrabajo o NC imputables y el bono de calidad deben aplicarse solos a partir de
+  Calidad, o seguir con marcas manuales?
+- **Hoy:** son marcas manuales en la participación (`ajustes/destajo.js:51-52`). `payroll.contract.md` §1 preveía el
+  evento «trabajo rechazado» como origen.
+- **Impacto:** financiero; laboral. Depende de CAL-01.
+- **Recomendación (no aprobada):** mantener las marcas manuales hasta tener CAL-01 y un criterio de imputabilidad.
+- **Cambio:** Código.
+- **Filas:** :171, :175.
+
+**DES-08 [M] · Captura de la participación al completar una estación**
+- **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** (b) es un defecto, no una decisión (DEF-01): registrar una participación ya exige `destajo.registrar` y la vía del avance lo evita. Cerrarla aplica la regla existente; ampliar quién declara sería una decisión nueva. (a) entra en DEC-3. **Bloque A (2026-10-03):** corregido; el avance con participación exige `destajo.registrar` (403 sin efectos).
+- **Pregunta:**
+  - (a) ¿La participación (responsable, colaboradores, complejidad, evidencia) se captura en el tablero al completar la
+    estación, o se sigue registrando después en Destajo?
+  - (b) Si se captura al completar, ¿puede declararla quien avanza la UP con `produccion.operar` aunque no tenga
+    `destajo.registrar`?
+- **Hoy:**
+  - La API lo admite: si el avance trae `data.participacion`, el disparador la crea en la misma transacción
+    (`apps/api/migrations/025_destajo.sql:293-335`), sin exigir `destajo.registrar`.
+  - La interfaz del tablero no la envía: «Completar» llama al avance sin participación
+    (`apps/web/src/components/produccion/ProduccionPage.jsx:116,421`; `apps/web/src/pages/DashboardPage.jsx:72`).
+  - Cada salida queda en Destajo como «visita sin registro» (`apps/api/src/modulos/destajo.js:103-104,185-186`). La
+    registra después quien tenga `destajo.registrar` (Coordinación, en la propuesta de roles).
+  - La matriz, en la fila «Participación desde el avance del tablero», remite a este documento: capturarla al completar
+    es decisión pendiente. El informe Destajo §6 dejaba (b) «por confirmar».
+- **Impacto:** operativo (doble captura, o visitas sin registrar al cierre del periodo); control interno (con (b),
+  alguien declara su propio pago); financiero.
+- **Recomendación (no aprobada):** capturarla al completar, porque reduce olvidos, pero que no sea pagable hasta que la
+  revise alguien con `destajo.registrar`, o activar la segregación de `nomina.politica`.
+- **Alternativa:** mantener el registro posterior en Destajo (hoy).
+- **Cambio:** Código (diálogo en el tablero y regla de revisión).
+- **Filas:** «Participación desde el avance del tablero» (:170).
+
+**DES-09 [M] · Periodicidad y aprobador de la nómina productiva**
+- **Pregunta:** ¿Periodos semanales, quincenales o mensuales? ¿Quién calcula, quién aprueba y quién paga?
+- **Hoy:**
+  - No hay regla; solo un límite técnico de 63 días (`dominio/destajo.js:184`) y un solo periodo en curso.
+  - Aprobar exige `nomina.aprobar` y pagar `nomina.pagar`. La segregación está desactivada (DES-13).
+- **Impacto:** financiero; laboral.
+- **Recomendación (no aprobada):** quincenal, con segregación de cálculo, aprobación y pago si hay personas suficientes.
+- **Cambio:** Configuración (roles y `nomina.politica`); Código si se fija la periodicidad.
+- **Filas:** :173, «Ajustes con motivo y pagos» (:174).
+
+**DES-10 [M] · Pago por tiempo**
+- **Pregunta:** ¿Habrá pago por minuto trabajado («tiempo como trabajo»)?
+- **Hoy:** no se puede activar (`ajustes/destajo.js:71`, valor fijo «falso»); los minutos son informativos. Además, ninguna
+  de las 146 salidas sembradas tiene inicio registrado (informe Inteligencia §6).
+- **Impacto:** financiero; laboral; modelo (tiempos fiables).
+- **Recomendación (no aprobada):** no, mientras el inicio de trabajo no se registre de forma fiable.
+- **Cambio:** Código.
+- **Filas:** :175.
+
+**Configurables (Destajo y nómina)** · Tipo de cambio: Configuración. Todas las cifras son de ejemplo y no están
+confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
+| DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
+| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? | `nomina.politica` = sin segregación; métodos transferencia y efectivo (`semillas/050_destajo.js:64`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
+
+**Otras (Destajo)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| DES-14 [O] | ¿La prioridad que da bono es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
+
+### 4.6 Inventarios
+
+**Estado tras la autorización consolidada de David del 2026-10-04** (`ERP-PENDIENTES.md` §11):
+- **Decididas y construidas:**
+  - surtir frente a consumir: custodia de producción (DEC-INV-1);
+  - compras con aprobación y permisos separados (DEC-INV-12, parte de compras);
+  - devolución según la demanda vigente (DEC-INV-6 (c));
+  - evaluación sin omitir restricciones;
+  - cuantificación parcial;
+  - consumo distinto de lo estimado (D20, aprobada el 2026-10-04 con E1-2, E2-1, E3-2, E4-2 y E5-2; construida en las
+    fases 14 y 15, `ERP-PENDIENTES.md` §11.12 y §11.13);
+  - material de clientes (2026-10-04): el laboratorio nunca lo custodia; cierra D24 (`ERP-PENDIENTES.md` §11.14).
+- **Decididas el 2026-10-04 y construidas en la fase 17** (`ERP-PENDIENTES.md` §11.15 y §11.16):
+  - D1, D2 (a) y (b), D3, D7, D8, D9, D11 (INV-01), D17, D18 (INV-02, sin los números de serie) y D26;
+  - D15, salvo la corrección de recepciones contra OC y de consumos (pendiente técnico);
+  - DEC-INV-10 no aplica;
+  - requisito de David: un recuadro de aviso en cada pantalla que necesite datos que solo da el laboratorio;
+  - recetas de referencia investigadas para fija, removible, implante y guarda, por confirmar con el laboratorio.
+- **Abiertas:** las que siguen sin decidir, con ejemplo, opciones y recomendación, están en
+  `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`: D4–D6, D10, D12–D14, D16, D19, D21–D23, D25 y D27. De D20 nacieron D25
+  (aceptación contradicha por un consumo posterior) y D26 (ya decidida); de D2 (a) nació D27 (cancelar una orden en
+  producción).
+
+**INV-01 [M] · Método de costeo**
+- **Decidida por David el 2026-10-04 (D11):** promedio ponderado como valor inicial, y el laboratorio elige su método en
+  Configuración (David lo corrigió el mismo día). Una nota previa a la captura explica cada método. Construida en la fase
+  17 (`ERP-PENDIENTES.md` §11.16).
+- **Pregunta:** ¿Costo estándar, promedio ponderado o identificado por lote?
+- **Hoy:**
+  - Es configurable (`apps/api/src/ajustes/inventarios.js:13-17`). La semilla usa promedio ponderado como ejemplo
+    (`semillas/055_inventarios.js:306`).
+  - El prototipo usaba costo fijo por artículo, y Finanzas lo rotulaba «FIFO ilustrativo».
+  - El método se usa en valor de inventario, valuación de Finanzas, rentabilidad e Inteligencia
+    (`dominio/rentabilidad.js:9-13`).
+- **Impacto:** financiero (valor de inventario y margen). Cambiarlo con historia cambia cifras ya vistas.
+- **Recomendación (no aprobada):** promedio ponderado, si no hay costos estándar confiables. Identificado por lote, si se
+  compran lotes a precios muy distintos y se quiere el costo exacto por lote.
+- **Cambio:** Configuración.
+- **Filas:** «Valor y método de costeo» (:357), «Rentabilidad…» (:323), «Valuación…» (:324).
+
+**INV-02 [M] · Artículos sin caducidad y números de serie**
+- **Decidida en parte por David el 2026-10-04 (D18):** «no caduca» explícito por categoría configurada, distinto de «sin
+  dato». Construida en la fase 17 (`ERP-PENDIENTES.md` §11.16). Los números de serie siguen sin decidir.
+- **Pregunta:** ¿Hay artículos no perecederos (herramientas, componentes) que deban registrarse sin vencimiento? ¿Algún
+  artículo, p. ej. componentes de implante, requiere número de serie?
+- **Hoy:** todo lote exige vencimiento conocido, por decisión confirmada por el usuario el 2026-09-27
+  (`migrations/016_material_reception.sql:2-5,36-43`). El inventario no maneja números de serie (los equipos sí).
+- **Impacto:** modelo de datos; trazabilidad (recall por serie). Reabre una decisión documentada.
+- **Recomendación (no aprobada):** mantener la decisión de 016. Si hay no perecederos, agregar un tipo de artículo «sin
+  caducidad» explícito. Series, solo si hay obligación de trazabilidad.
+- **Cambio:** Código + migración.
+- **Filas:** 6 (:360).
+
+**INV-03 [M] · Cierre de unidades abiertas por el técnico**
+- **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** es un defecto (DEF-02): registrar una merma ya exige `inventario.ajustar` y el cierre de una unidad abierta la registra con `produccion.operar`. Cerrarla aplica la regla existente. **Bloque A (2026-10-03):** corregido; con remanente, cerrar exige `inventario.ajustar` (403 sin efectos) y la interfaz oculta el control. Sigue abierta la pregunta de fondo (¿debe el técnico poder cerrar con merma?), que ahora parte de la regla vigente.
+- **Pregunta:** ¿El técnico puede cerrar una unidad abierta, con el remanente registrado como merma, o debe hacerlo
+  Almacén?
+- **Hoy:** basta `produccion.operar` para abrir, atribuir y cerrar
+  (`apps/api/src/modulos/inventarios/operaciones.js:16,657-658`).
+- **Impacto:** control de inventario (mermas sin revisión); financiero.
+- **Recomendación (no aprobada):** el técnico abre y atribuye; el cierre con merma, solo Almacén o con aprobación.
+- **Cambio:** Código.
+- **Filas:** «Unidades abiertas» (:354).
+
+**INV-04 [M] · Aviso externo de recall**
+- **Pregunta:** Al abrir un recall, ¿el laboratorio avisa a las clínicas afectadas desde el sistema? ¿Quién avisa y por
+  qué canal?
+- **Hoy:** el recall calcula los clientes afectados con las tablas del núcleo, pero no avisa fuera (informe Inventarios
+  §6). Depende de TRV-02.
+- **Impacto:** seguridad del paciente; legal; privacidad.
+- **Recomendación (no aprobada):** registrar dentro del recall el aviso manual (quién avisó, cuándo y a quién). El envío
+  automático, solo con TRV-02.
+- **Cambio:** Código + migración.
+- **Filas:** 6; «Recall por lote» (:353).
+
+**INV-10 [M] · Material entregado al corregir o retirar trabajos**
+- **Política general: aprobada por David (2026-10-04).**
+  - Al corregir, las reservas pendientes se ajustan a la demanda corregida descontando el material útil que sigue asignado,
+    sin duplicar reservas, salidas ni consumos.
+  - Lo entregado se resuelve por cantidad:
+    - conservarlo, si sigue siendo compatible, confirmando cantidad y compatibilidad;
+    - devolverlo, ligado a la entrega original; hasta que Almacén lo recibe sigue en custodia de producción y no está
+      disponible;
+    - declararlo consumido o perdido.
+  - Lo no resuelto queda pendiente: no desaparece ni se libera solo.
+  - Almacén confirma la cantidad y la recepción física. Si requiere evaluación, lo recibido queda retenido y fuera del
+    disponible, y solo lo libera Calidad o un responsable técnico designado con permiso específico, registrando quién,
+    cuándo y con qué justificación. Sin criterio aplicable o sin responsable habilitado, permanece retenido.
+  - Se conservan consumos, pérdidas, mermas y costos históricos, cada concepto por separado, sin restituir existencias ni
+    generar cargos o descuentos automáticos.
+  - Lo adicional sigue la reserva, la entrega y el consumo normales.
+  - Al retirar un trabajo se liberan sus reservas pendientes y su material sigue visible para Almacén, sin reasignarse.
+- **Decisiones de la autorización de construcción (David, 2026-10-04)**, que resuelven las preguntas 2 a 5 de la validación y
+  revisan la regla de conservar:
+  - **Cuarentena:** un almacén de tipo cuarentena. Todo lo que entra en él queda en evaluación, fuera del disponible, hasta
+    una liberación autorizada.
+  - **Liberación técnica:** `calidad.liberar_material` para el rol Calidad, sin designar a nadie más por ahora. Un
+    administrador puede asignarlo después a otro responsable. Se registra quién evalúa, la cantidad, el resultado, la
+    justificación y la fecha.
+  - **Criterios:** por material o familia. Sin criterio definido, Calidad evalúa manualmente con resultado y justificación
+    obligatorios; no hay liberación automática.
+  - **Revisión de «nada se conserva»:** lo entregado puede seguir asignado al trabajo corregido cuando Calidad confirma
+    cantidad, condición y compatibilidad, sin devolución ni salida ficticias. Si no puede confirmarse, queda pendiente de
+    evaluación y no disponible.
+  - **Medición:** en la unidad de existencia y con conversiones fijas, registrando cantidad, unidad, método y responsable. Un
+    método aún no soportado deja el registro pendiente de cuantificar, sin cantidad inventada. En discos se distingue el
+    rendimiento estimado, lo atribuido y el remanente realmente aprovechable.
+  - **No apto:** Calidad dictamina y Almacén ejecuta la baja con el permiso de bajas, una sola vez, con motivo y referencia
+    a la evaluación. Mientras tanto queda retenido y excluido del disponible.
+- **Implementación: hecha y verificada (2026-10-04).** Migraciones 040, 041 y 042; comandos `resolverMaterialEntregado`,
+  `evaluarMaterial`, `recibirDevolucion`, `cuantificarDevolucion` y `darDeBajaNoApto`; Inventarios → «Material
+  entregado» (entregas, devoluciones, cuarentena y no aptos); criterios en Configuración. Detalle y evidencia en
+  `docs/ERP-PENDIENTES.md` §9 y §10. `liberarDevolucion` quedó retirado. Desde el 2026-10-04 el modelo está consolidado en
+  las migraciones 040–044 (`ERP-PENDIENTES.md` §11.0).
+- **Validación operativa: pendiente.** Son hechos que el laboratorio debe aportar; no bloquean el código:
+  1. **Criterios reales** por material o familia: qué se verifica y si lo devuelto exige evaluación. Hoy no hay ninguno, así
+     que todo se evalúa manualmente.
+  2. **Mediciones reales:** qué materiales se pesan o se miden por volumen y con qué factor a la unidad de existencia. Hoy
+     solo hay conversión a la presentación de compra; para lo demás existe el criterio «método no soportado».
+  3. **Área física de cuarentena** que corresponda al almacén CUARENTENA.
+  4. **Otros responsables** con `calidad.liberar_material`, si los hay.
+- **Relación con la auditoría de Inventarios** (`ERP-AUDITORIA-INVENTARIOS.md`, del mismo día):
+  - resuelve DEC-INV-6 (e) y, para la cuarentena general y este flujo, la parte de (b);
+  - corrigió DEF-INV-01 a 06 y DEF-INV-10 a 12, y la corrección mínima de DEF-INV-08 (§10.4 de `ERP-PENDIENTES.md`);
+  - DEF-INV-07 y DEF-INV-09 se corrigieron con las decisiones del 2026-10-04 (migraciones 043 y 040 del modelo consolidado); las demás DEC-INV
+    abiertas están en `ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`.
+- **Cambio:** hecho (Código + migraciones + datos de la base de trabajo, mediante comandos). Lo pendiente es Configuración
+  (criterios reales) y datos operativos.
+- **Filas:** las de «Material entregado…» en Inventarios.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Se aplican a la cancelación (DEC-CAP-37, aprobada) y a la demanda de la captura, que nace al aceptar el pedido (DEC-CAP-38, aprobada el 2026-10-05). Fichas: DEC-CAP-37, DEC-CAP-38, DEC-CAP-88.
+
+**Configurables (Inventarios)** · Tipo de cambio: Configuración (y datos de reorden en Inventarios).
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| INV-08 [C] | ¿Qué es un SKU crítico? | Los puntos de reorden que Inventarios marca como críticos (`critico_pct_minimo` 50 %), más la regla `skus_reorden` de Inteligencia con severidad «advertencia» (`semillas/096_inteligencia_f2.js:26-28`). El campo «skus-criticos» del prototipo no se usa (informe Inteligencia §7.3) | Abasto | Cargar mínimos y máximos reales por artículo y almacén | «Reorden y compras» (:356), «Hoy: alertas…» (:380) |
+| INV-09 [C] | ¿Valores de caducidad, reorden, conteos y compras? | Caducidad: ventana 90 días, crítico 30. Reorden: 30 días de historial, crítico 50 %. Conteos: aprobación sí, aprobador distinto no, tolerancia 0 %, conteo ciego no. Compras: aprobación sí, aprobador distinto no, tolerancia de recepción 0 % (`semillas/055_inventarios.js:307-310`) | Control interno | Activar «aprobador distinto» si hay personal; tolerancias reales | :340, :355, :356 |
+
+**Otras (Inventarios)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| INV-05 [O] | ¿La OC se envía al proveedor desde el sistema? | «Enviar» la registra como enviada (`modulos/inventarios/abastecimiento.js:403`); la interfaz dice «no disponible» | Operativo menor; depende de TRV-02 | Registro interno, más PDF o impresión para enviarla por fuera | Código (+ servicio externo) | 6 (:360) |
+| INV-06 [O] | ¿Una sola ventana «por caducar» para Inventarios e Inteligencia? | Hay dos ámbitos independientes, ambos con 90 días: `inventario.caducidad.ventana_dias` e `inteligencia.tablero.dias_por_caducar` (`apps/web/src/components/configuracion/estructura.js:728`) | Coherencia de cifras | Unificar: que Inteligencia lea la de Inventarios | Código | :218 |
+| INV-07 [O] | ¿Hace falta un calendario de conteos cíclicos? | La frecuencia no es un ajuste: «cada conteo se crea en Inventarios cuando se necesita» (`estructura.js:530`) | Control de existencias | Calendario por clase de artículo si el laboratorio lo pide (con TRV-03) | Código | :355 |
+
+### 4.7 Finanzas
+
+**FIN-01 [M] · Límite de crédito**
+- **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** el aviso ya lo define el ajuste `finanzas.credito.avisar_tope_credito` («Avisa si una orden excede el tope de crédito») y pasa a implementación en la revisión (IMP-05). Solo queda como decisión si se quiere bloquear o pedir autorización. **Bloque A (2026-10-03):** aviso implementado (informativo, solo con permiso de economía).
+- **Pregunta:** Al aprobar una orden de un cliente que supera su límite de crédito, ¿se bloquea, se pide autorización o
+  solo se avisa?
+- **Hoy:**
+  - Solo hay un aviso en Finanzas (`apps/api/src/modulos/finanzas.js:187,196`); la aprobación no consulta el límite.
+  - Sí puede bloquear por saldo vencido, si `bloquear_con_vencido` está activo (ejemplo: no)
+    (`modulos/tablero-ordenes.js:204-212`).
+- **Impacto:** financiero (exposición); operativo (órdenes detenidas).
+- **Recomendación (no aprobada):** aviso al revisor, con confirmación y motivo; no bloqueo duro.
+- **Cambio:** Código + configuración.
+- **Filas:** «Revisar: aprobar» (:88).
+
+**FIN-02 [M] · Anticipos y notas de cargo**
+- **Pregunta:** ¿Los anticipos también se aplican solos a las notas de cargo, o solo al cargo de la orden (como dice la
+  decisión acordada)?
+- **Hoy:** solo al cargo de orden (`apps/api/src/dominio/ordenes.js:88-113`). La nota de cargo vence hoy + días de
+  crédito y no aplica anticipos (informe Finanzas §6).
+- **Impacto:** financiero (saldos).
+- **Recomendación (no aprobada):** que no sea automático; aplicarlos desde Pagos.
+- **Cambio:** Código, si se automatiza.
+- **Filas:** «Notas de crédito y de cargo» (:314).
+
+**FIN-03 [M] · Incobrables**
+- **Pregunta:** ¿Cuándo se declara incobrable un saldo, quién lo autoriza y cómo se refleja?
+- **Hoy:** «incobrable» es solo una marca de cobranza, sin efecto en el saldo (informe Finanzas §6).
+- **Impacto:** financiero y contable; lo fiscal queda fuera (E-02).
+- **Recomendación (no aprobada):** castigo mediante nota de crédito con motivo, permiso específico y aprobación.
+- **Cambio:** Código.
+- **Filas:** «Cobranza» (:315).
+
+**FIN-04 [M] · Reembolsos**
+- **Pregunta:** ¿Se devuelve dinero a clientes (pago de más, anticipo no usado)? ¿Quién lo autoriza?
+- **Hoy:** no existe. ACC-04: «Leer economía no concede registrar pagos, cambiar precios, borrar ni reembolsar».
+- **Impacto:** financiero; control; modelo (salida de dinero).
+- **Recomendación (no aprobada):** registro de reembolso con permiso propio y segregación.
+- **Cambio:** Código + migración.
+- **Filas:** «Pagos» (:313).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** La necesitan las canceladas con pagos. Fichas: DEC-CAP-10.
+
+**FIN-05 [M] · Otros métodos de cobro**
+- **Pregunta:** ¿Se mantienen solo efectivo y transferencia en esta fase? ¿Cheque, depósito o tarjeta se registran de
+  algún modo?
+- **Hoy:**
+  - El CHECK solo admite «efectivo» y «transferencia» (`apps/api/migrations/024_cxc.sql:67`).
+  - Tarjeta responde 400 (prueba `apps/api/test-erp/finanzas.test.js` «pagos: registrar con aplicación, idempotencia,
+    conflictos y validaciones del servidor»).
+  - ACC-04 limita el registro manual a efectivo o transferencia. ACC-05 prevé pagos en línea, con proveedor pendiente.
+- **Impacto:** financiero; modelo. Ampliarlo reabre ACC-04.
+- **Recomendación (no aprobada):** mantener ACC-04. Registrar un depósito bancario como transferencia con referencia.
+- **Cambio:** Código + migración, si se amplía.
+- **Filas:** «Tarjeta, cheque, depósito» (:320); exclusión E-08.
+
+**FIN-09 [M] · Depreciación de activos**
+- **Pregunta:** ¿Línea recta o saldos decrecientes (y con qué factor)? ¿Qué valor residual? ¿Desde la compra o desde la
+  instalación? ¿Se necesita la depreciación «acelerada» del prototipo?
+- **Hoy:**
+  - Línea recta, residual 5 %, factor 2 y fecha base «compra», todo de EJEMPLO (`semillas/095_finanzas_cxp.js:16`).
+  - El esquema dice «decisión PENDIENTE del negocio» (`apps/api/src/ajustes/finanzas.js:31-40`).
+  - Prueba: `apps/api/test-erp/finanzas-fase2.test.js` «activos: depreciación en línea recta y por saldos decrecientes
+    según finanzas.depreciacion; baja congelada».
+- **Impacto:** financiero y contable, sin reglas fiscales.
+- **Recomendación (no aprobada):** la que use el contador del laboratorio; línea recta si no hay criterio.
+- **Cambio:** Configuración; otro método = Código.
+- **Filas:** «Días de crédito de proveedores y método de depreciación» (:322), «Activos y reposición» (:325).
+
+**FIN-11 [M] · Métodos de pago a proveedores**
+- **Pregunta:** ¿Se paga a proveedores con algo más que transferencia o efectivo?
+- **Hoy:** el CHECK solo admite esos dos (`apps/api/migrations/034_finanzas_cxp.sql:107`). ACC-04 no regula los pagos a
+  proveedores.
+- **Impacto:** financiero; modelo.
+- **Recomendación (no aprobada):** mantener los dos y agregar cheque solo si el laboratorio lo usa.
+- **Cambio:** Código + migración.
+- **Filas:** «Compras y CxP» (:321).
+
+**FIN-13 [M] · Mermas atribuibles a una orden**
+- **Pregunta:** ¿Las mermas causadas por una orden (rotura, repetición) se suman al costo de material de esa orden?
+- **Hoy:** no: «Las mermas no se cargan a la orden» (`apps/api/src/dominio/rentabilidad.js:12-13`). La merma ya puede
+  guardar la orden y la UP (`apps/api/migrations/026_inventarios.sql:292`).
+- **Impacto:** financiero (margen por orden).
+- **Recomendación (no aprobada):** sí, cuando la merma indique la orden o la UP; las mermas generales, no.
+- **Cambio:** Código.
+- **Filas:** «Rentabilidad…» (:323).
+
+**FIN-14 [M] · Precio de reposición de equipos**
+- **Pregunta:** ¿Se registra el precio de reposición actual de cada equipo para planear su reemplazo?
+- **Hoy:** el dato no existe. El equipo tiene costo de adquisición, vida útil, desgaste y fecha objetivo de reposición
+  (`migrations/027_equipos.sql:34-38`).
+- **Impacto:** financiero (planeación); modelo.
+- **Recomendación (no aprobada):** campo opcional, con la fecha de la cotización.
+- **Cambio:** Código + migración.
+- **Filas:** «Activos y reposición» (:325).
+
+**FIN-15 [M] · Ajustes de nómina por persona en la rentabilidad**
+- **Pregunta:** ¿Los bonos o descuentos por persona del periodo se reparten entre las órdenes en que trabajó?
+- **Hoy:** no se atribuyen a órdenes (`dominio/rentabilidad.js:19`).
+- **Impacto:** financiero (margen).
+- **Recomendación (no aprobada):** no repartirlos (son de la persona, no de la orden) y mostrarlos aparte.
+- **Cambio:** Código, si se reparten.
+- **Filas:** :323.
+
+**FIN-16 [M] · Detalles de aplicación de la decisión acordada sobre el cargo**
+- **(d) confirmada para pruebas por David el 2026-10-05:** mientras se prueba, el revisor puede capturar el importe a mano,
+  con motivo, cuando falta un precio. DEC-CAP-86 (sin precio manual por línea) rige la captura de orden. Antes de operar
+  con datos reales hay que decidir si el importe manual se retira o se conserva. (a), (b) y (c) siguen sin confirmar.
+- **Pregunta:** La decisión dice «lista de precios del cliente». ¿Confirma estas cuatro reglas de aplicación?
+  - (a) si el cliente no tiene lista propia, se usa la del segmento y luego la predeterminada;
+  - (b) el total se redondea según `comercial.precios`;
+  - (c) los anticipos se aplican del más antiguo al más reciente;
+  - (d) si falta un precio, el revisor captura el importe con motivo.
+- **Hoy:** así está implementado (`dominio/ordenes.js:31-61,88-113`; `ERP-DISENO.md` §2.1).
+- **Impacto:** financiero.
+- **Recomendación (no aprobada):** confirmar las cuatro tal cual; son extensiones razonables de la decisión, pero no
+  estaban dichas.
+- **Cambio:** ninguno, si se confirman.
+- **Filas:** «Revisar: aprobar» (:88).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** (a) queda sustituida por la regla del segmento con excepciones (C3) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada). Fichas: DEC-CAP-36, DEC-CAP-51, DEC-CAP-86.
+
+**Configurables (Finanzas)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| FIN-08 [C] | ¿Tramos de antigüedad, estimaciones del flujo y política de crédito? | `finanzas.aging` = [30, 60, 90] (`semillas/070_finanzas.js:13`). `finanzas.estimaciones_flujo` = material por línea 34 / 28 / 40 / 32 %, mano de obra 1,8 por minuto (`070_finanzas.js:14`). `finanzas.credito` = 30 días; avisar tope: sí; bloquear con vencido: no (`010_base_erp.js:123`) | Cartera e indicadores | Tramos 30/60/90 si son los que usa cobranza; estimaciones: valores reales o retirarlas | «Antigüedad de saldos» (:316), «Configuración financiera» (:317), «Economía del flujo» (:318) |
+| FIN-10 [C] | ¿Días de crédito de cada proveedor? | `finanzas.cxp` = 30 por defecto; PRV-A 15, PRV-C 21 (`semillas/095_finanzas_cxp.js:14`) | Vencimientos de CxP | Cargar los reales | :321, :322 |
+
+**Otras (Finanzas)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| FIN-06 [O] | ¿El comprobante de pago es obligatorio? | Opcional; archivo de la entidad «pago» (`modulos/finanzas.js:95`) | Control interno | Obligatorio para transferencias | Código | :313 |
+| FIN-07 [O] | ¿Qué fórmula usa el DSO? | (saldo al cierre ÷ cargos del periodo) × días del periodo (`apps/api/src/dominio/inteligencia-kpis.js:108-109`) | Indicador | Confirmarla, o usar saldo promedio | Código | «Producción, Calidad, Clientes, Finanzas» (:374) |
+| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
+
+### 4.8 Logística
+
+**LOG-01 [M] · Cobro en la entrega**
+- **Pregunta:** ¿Quién marca que un envío se cobra al entregar, cuánto se cobra y si el mensajero puede ver el saldo?
+- **Hoy:**
+  - El mensajero declara lo que recibió; Logística no ve saldos, por la regla de economía (informe Logística §6).
+  - El efectivo queda en custodia; Finanzas lo confirma con segregación y luego lo concilia con un pago suyo.
+- **Impacto:** financiero; seguridad (economía); operativo.
+- **Recomendación (no aprobada):** Finanzas fija en el envío el importe a cobrar; el mensajero ve ese importe, no el
+  saldo.
+- **Cambio:** Código.
+- **Filas:** «Mensajero…» (:290), «Caja» (:294).
+
+**LOG-02 [M] · Transferencias en ruta**
+- **Pregunta:** ¿El mensajero puede recibir comprobantes de transferencia?
+- **Hoy:** la custodia solo admite efectivo (`apps/api/migrations/028_logistica.sql:460`).
+- **Impacto:** financiero; modelo.
+- **Recomendación (no aprobada):** no; las transferencias las registra Finanzas.
+- **Cambio:** Código + migración, si se aceptan.
+- **Filas:** :294.
+
+**LOG-03 [M] · Cuenta propia por mensajero**
+- **Pregunta:** ¿Cada mensajero tendrá su cuenta y verá solo sus rutas?
+- **Hoy:** el rol «Logística» opera todas las rutas (`010_base_erp.js:19`).
+- **Impacto:** seguridad (custodia de efectivo); trazabilidad.
+- **Recomendación (no aprobada):** sí, con un rol de mensajero limitado a sus rutas.
+- **Cambio:** Código + migración (alcance por persona).
+- **Filas:** :290.
+
+**LOG-04 [M] · Destino de las devoluciones**
+- **Pregunta:** Cuando un bulto vuelve (no entregado, o rechazado por la clínica), ¿regresa al almacén de salida, genera
+  un retrabajo o NC, o depende del motivo?
+- **Hoy:** el envío vuelve a «abierta», con el bulto pendiente de ubicar (informe Logística 2 §6). No hay vínculo con
+  Calidad.
+- **Impacto:** calidad; operativo.
+- **Recomendación (no aprobada):** según el motivo. No entregado: al almacén. Rechazo clínico: NC y regreso de la UP.
+- **Cambio:** Código.
+- **Filas:** «Recepción · salida: acuses» (:292).
+
+**Configurables (Logística)** · Tipo de cambio: Configuración. Valores de EJEMPLO de `semillas/065_logistica.js:23-33`.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| LOG-09 [C] | ¿Receta de empaque y sello? | `logistica.empaque` = 5 pasos (caja rígida, bolsa anti-humedad, etiqueta, foto opcional, sello numerado); número de sello no obligatorio | Calidad del envío | Ajustar a la práctica real; exigir el número si hay sellos numerados | «Empaque» (:287) |
+| LOG-10 [C] | ¿Capacidad de ruta, política al exceder, ubicación previa y ventanas? | `logistica.despacho` = consolidar por ruta; 6 bultos por ruta; **«bloquear»** al exceder; ubicación exigida antes de rutear; ventana preferida «am»; ventanas 09–11, 13–15 y 16–18 | Operativo | Capacidad real por vehículo; «advertir» si hay rutas flexibles | «Despacho» (:289), «Consolidar» (:285) |
+| LOG-11 [C] | ¿Evidencia y entrega parcial? | `logistica.entrega` = evidencia obligatoria; entrega parcial permitida | Prueba de entrega | Confirmar | :290, :297 |
+| LOG-12 [C] | ¿Umbrales de alerta? | `logistica.alertas` = 4 h bulto sin ubicar; 8 h en ruta sin acuse; 24 h efectivo en custodia; 6 h de riesgo de entrega; 1 día de recolección sin vincular | Avisos | Confirmar | «Alertas» (:295) |
+| LOG-13 [C] | ¿Tránsito por zona? | `logistica.transito` = norte 95, centro 40, sur 120 min; 60 por defecto | ETA del seguimiento | Medir tiempos reales | :284 |
+| LOG-14 [C] | ¿Catálogo de incidencias, y plazo y responsable para vincular recolecciones? | Catálogo `incidencias_logistica` con 6 tipos (semilla 065); plazo de 1 día (LOG-12); el responsable no está definido | Operativo | Plazo y rol (p. ej., Recepción) definidos por el laboratorio; el rol se asigna en Roles | «Incidencias» (:296), «Recepción · entrada» (:291) |
+
+**Otras (Logística)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| LOG-05 [O] | ¿Qué se hace con un faltante de caja (quién lo absorbe, si requiere aprobación)? | La diferencia exige motivo y genera aviso (`apps/api/src/modulos/logistica/comandos-caja.js:57-76`) | Financiero menor; sería **material** si implica descontarlo al mensajero (laboral) | Procedimiento fuera del sistema; registrar la resolución | Código, si se registra | :294 |
+| LOG-06 [O] | ¿Recepción (mostrador) opera recolecciones? | Requiere `logistica.operar`; Recepción solo lee (`010_base_erp.js:25`) | Permisos | Un permiso específico, si se necesita | Configuración o migración | :291 |
+| LOG-07 [O] | ¿El almacén de salida se vincula con Inventarios? | Independientes: ubicar no mueve existencias (informe Logística §6) | Trazabilidad | Mantener independientes | Código + migración | «Almacén de salida» (:288) |
+| LOG-08 [O] | ¿Impresión física de etiquetas? | Solo hay vista de etiqueta (informe Logística 2 §6) | Operativo | Impresión desde el navegador con formato de etiqueta | Código | :287 |
+| LOG-15 [O] | Fase 3: ¿el tablero debe ocultar «Entregar» para UP que están en un envío vigente, o mostrar «en envío CONS-x, entregar desde Logística»? | Se ofrece «Entregar» y el servidor siempre responde 409 `UNIDAD_EN_ENVIO_LOGISTICO` con el envío (`tests/logistica-cierre-browser.mjs` paso 4) | Operativo (un intento fallido evitable) | Mostrar el envío y dirigir a Logística | Código | «Entrega duplicada tablero ↔ Logística» |
+| LOG-16 [O] | Fase 3: para roles de solo lectura, ¿los controles se ocultan o se muestran deshabilitados? | En el cierre de Logística se ocultaron los de bultos, paradas y entrega (Consolidador, Despacho, Mensajero); el resto del módulo los muestra deshabilitados. Sin convención única | Usabilidad; el servidor autoriza igual (403) | Una convención única para todo el ERP | Código | Logística |
+| LOG-17 [O] | **Reclasificada (fase 4): comportamiento definido por la configuración → IMP-08. Bloque G (2026-10-03): implementado.** Fase 3: si la configuración no permite entregas parciales, ¿la interfaz debe impedir desmarcar bultos? | Hoy se pueden desmarcar y el servidor responde 409 con mensaje visible | Usabilidad | Reflejar la configuración en el diálogo de entrega | Código | «Editar contenido/peso…; entrega parcial» |
+
+### 4.9 Dentistas (CRM)
+
+**DEN-01 [M] · Aprobación por la clínica**
+- **Pregunta:** ¿La clínica matriz debe aprobar órdenes o cargos de sus dentistas antes de producción? Si sí, ¿quién la
+  registra? Sin acceso externo, sería el laboratorio.
+- **Hoy:**
+  - `clientes.matriz.matriz_aprueba_ordenes` (ejemplo: no) no tiene efecto. La interfaz lo dice: «El flujo de aprobación
+    por la clínica no existe todavía» (`apps/web/src/components/configuracion/estructura.js:215`).
+  - El botón «Aprobar» del prototipo era un aviso de demostración.
+- **Impacto:** operativo; comercial; modelo.
+- **Recomendación (no aprobada):** no en esta fase. Si se necesita, registrar dentro del sistema la aprobación de la
+  clínica, con evidencia.
+- **Cambio:** Código + migración.
+- **Filas:** «Aprobación por la clínica…» (:272); exclusión E-04.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Quedan resueltas para la captura por la Decisión de David (2026-10-05, DEC-CAP-40): las casillas tienen efecto solo en clínicas, y la clínica aprueba sus pedidos y sus importes antes que el laboratorio si su política lo pide (R-229, R-230). Se pide al registro anotarlo; aquí no se editan sus fichas. Fichas: DEC-CAP-40.
+- **Captura de orden (SPEC §15.4, segunda ronda, 2026-10-05):** sustituye a la parte de importes de la viñeta anterior. **Solo el laboratorio aprueba cargos:** se retira la política «Quién aprueba cargos» (`who_approves_charges`), que queda fija en el laboratorio y sale de la pantalla, y se retira el paso de la clínica que aprueba importes (la parte de importes de R-230, V-309 y `order_clinic_approvals`, las restricciones a T11, los eventos `importe_aprobado_clinica`/`importe_rechazado_clinica`, P14 en lo que toca a importes y lo que R-116 decía sobre volver a aprobar); lo retirado conserva su número con la marca de retiro. **La clínica acepta el costo al guardar:** el dentista independiente, o el administrador de la clínica, ve el precio del laboratorio de cada renglón al capturar en el portal; guardar o enviar la orden es aceptar ese costo, y la cotización vista se guarda como cotización inicial (R-115) con quién la aceptó y cuándo. El personal y los dentistas de clínica no ven precios; si capturan ellos, la orden se envía sin aceptación de costo [I]. Si el laboratorio cambia la cotización antes de producción, la clínica recibe aviso con las diferencias (R-116), sin aprobarlas. Se conserva «La matriz aprueba órdenes» (R-229). Fichas: DEC-CAP-40.
+- **Decidida por David (2026-10-05):** [O] la clínica no aprueba cargos: solo el laboratorio. La matriz sí aprueba órdenes antes de que lleguen al laboratorio, si su política lo pide.
+
+**DEN-02 [M] · Cuenta de dentista independiente con un solo dentista**
+- **Pregunta:** ¿Una cuenta de dentista independiente admite un solo dentista? Es una inferencia del módulo a partir de
+  ACC-01, no una decisión confirmada.
+- **Hoy:** está implementado así (informe Dentistas §6).
+- **Impacto:** modelo de datos; comercial.
+- **Recomendación (no aprobada):** confirmarlo. Si un consultorio factura a varios dentistas, debería darse de alta como
+  clínica.
+- **Cambio:** Código, si cambia.
+- **Filas:** «Alta de clínica … y de doctor (con cuenta independiente)» (:263).
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Resuelta para la captura por DEC-CAP-68 (aprobada, 2026-10-05): el dentista independiente no tiene personal; si trabaja con personal, se da de alta como clínica. Fichas: DEC-CAP-68.
+
+**DEN-03 [M] · Dueño de las condiciones comerciales**
+- **Pregunta:** ¿Quién edita días de crédito, límite, lista de precios y segmento de un cliente: Finanzas o Dentistas?
+- **Hoy:** se editan en la ficha de Dentistas con `dentistas.gestionar` más un permiso de economía
+  (`apps/api/src/modulos/dentistas.js:700-701`). En la propuesta de roles, solo Administración reúne ambos.
+- **Impacto:** control financiero; seguridad.
+- **Recomendación (no aprobada):** que las edite Finanzas; Dentistas, solo lectura.
+- **Cambio:** Código (+ migración si hay permiso nuevo).
+- **Filas:** «Fichas y edición» (:264).
+
+**Configurables (Dentistas)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| DEN-08 [C] | ¿Criterios de segmento de doctores y clientes? | Segmentos de ejemplo (premium, estándar, independiente, riesgo) con listas y descuentos sintéticos (`semillas/020_clientes.js:4,17-32,52`) | Precios y descuentos | Definir criterios y descuentos reales | «Segmentos, listas…» (:212) |
+| DEN-09 [C] | ¿Estados, transiciones, efecto en la aprobación y visibilidad del portal por defecto? | `clientes.transiciones`: alta como prospecto o activo; prospecto → activo o inactivo; activo → suspendido o inactivo; suspendido → activo o inactivo; inactivo → activo (`semillas/075_crm.js:7-15`). `clientes.estados`: suspendido e inactivo bloquean la aprobación (`010_base_erp.js:119-121`). Portal por defecto: solo «Órdenes» | Comercial | Confirmar | «Cambio de estado con motivo» (:264), «Portal de clínica» (:270) |
+
+**Otras (Dentistas)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| DEN-04 [O] | ¿Qué ve la clínica en la vista previa del portal (estado comercial, % de avance, límite de crédito)? | Vista interna según la configuración del portal (informe Dentistas §6) | Ninguno mientras no haya acceso externo | Definirlo cuando se planee el acceso externo | Código | :270 |
+| DEN-05 [O] | ¿Habrá portal para dentistas independientes? **Decidida por David el 2026-10-04: sí; el portal de Captura de orden también es para dentistas independientes.** | `clientes.independientes.portal_independientes` = no, sin efecto | Ninguno hoy | Mismo criterio que el portal de clínica *(Captura de orden, 2026-10-05: Ya decidida; agregar la referencia. Fichas: DEC-CAP-01.)* | Código | :270 |
+| DEN-06 [O] | ¿Qué permite exactamente `dentistas.notas`? | Registrar notas y resolver alertas (informe Dentistas §3) | Permisos | Confirmar | — | «Notas y alertas» (:266) |
+| DEN-07 [O] | ¿Los nombres de clínica deben ser únicos? | No se exige (informe Dentistas §6) | Calidad de datos | Advertir duplicados, sin impedir | Código | :262, :263 |
+
+### 4.10 Configuración
+
+**CFG-01 [M] · Retirar un precio de una lista**
+- **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** el comportamiento ya está definido y pasa a implementación (IMP-04): retiro lógico con motivo (la política del repositorio no borra) y un precio retirado se trata como faltante, con el importe manual y motivo que ya existen. No queda decisión indispensable. **Bloque E (2026-10-03):** implementado.
+- **Pregunta:** ¿Se puede quitar un precio de una lista? Si sí:
+  - ¿se borra o queda «retirado» con su historia?
+  - ¿qué pasa al cotizar una orden cuyo precio se retiró?
+- **Hoy:**
+  - No existe. `price_list_items` no tiene estado ni fecha de baja (`apps/api/migrations/021_clientes.sql:20-27`).
+  - `cotizar` toma el precio de la lista del cliente, luego la del segmento y luego la predeterminada. No revisa si la
+    lista del cliente o del segmento está activa (`dominio/ordenes.js:31-51`).
+  - Si falta un precio, el revisor captura el importe con motivo.
+- **Impacto:** comercial y financiero; modelo.
+- **Recomendación (no aprobada):** retiro lógico, con motivo y auditoría, sin borrar. Que `cotizar` ignore precios
+  retirados y listas inactivas (cambio descrito en el informe Configuración §7).
+- **Cambio:** Código + migración.
+- **Filas:** 5 (:222).
+
+**Configurable (Configuración)** · Tipo de cambio: Configuración.
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| CFG-06 [C] | ¿Datos del laboratorio, identidad visual, política de acceso, archivos, canales y reglas de precio? | `laboratorio.general` (sin razón social ni RFC); `laboratorio.operacion` (MXN, semana desde lunes); `identidad.*`; `accesos.politica` (invitar: sí; verificación automática: no; sesión de 8 h); `archivos.politica` (10 MiB imágenes y PDF; 60 MiB STL, PLY y DICOM desde el 2026-10-05, por decisión de David; antes 30 MiB; 20 por entidad); `notificaciones.canales` (panel); `comercial.precios` (precio por segmento: sí; redondeo: ninguno; «mostrar IVA incluido»: no, sin efecto) (`010_base_erp.js:111-122,152-153`) | Operativo; seguridad (vigencia de sesión) | Cargar los datos reales. La vigencia de sesión admite 4, 8 o 24 h (`oidc.js:60-65`) | «Ámbitos de configuración» (:213) |
+
+**Otras (Configuración)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| CFG-02 [O] | ¿Se necesita importar precios desde archivo? ¿Excel (.xlsx) o CSV? | Botón deshabilitado; el motivo es técnico: «falta librería» (informe Configuración §4). Los precios ya se cambian en lote con motivo | Comodidad; carga inicial | CSV con vista previa, usando el mismo lote con motivo y sin dependencia nueva. Excel exigiría una librería nueva | Código | 5 (:222) |
+| CFG-03 [O] | ¿Los perfiles de área (p. ej., Coordinación) ven en Configuración solo lo que pueden editar, o también lo que pueden leer, con candado? | Ven lo legible con candado (matriz :220: coordinación 12 categorías) | Presentación; mínimo privilegio | Mantener la lectura con candado | Código | :220 |
+| CFG-04 [O] | ¿Idioma inglés y tema visual? | No existen (informe Configuración §6) | Presentación | Posponer | Código | — |
+| CFG-05 [O] | ¿Carga del logotipo? | No disponible (informe Configuración §4) | Presentación | Posponer o subirlo como archivo | Código | :213 |
+
+### 4.11 Inteligencia
+
+**INT-02 [M] · Comparación por persona y muestra mínima**
+> **DEC-5 (David, 2026-10-05):** quién ve pagos por persona ya está decidido: de fábrica solo Recepción, y el administrador
+> lo reasigna (ver DES-01). Siguen abiertas la muestra mínima y si se publican destacados.
+- **Pregunta:** ¿Se permiten indicadores de productividad por persona? ¿Quién los ve? ¿Con qué muestra mínima se publican
+  destacados?
+- **Hoy:**
+  - Por persona, solo con `destajo.leer` o `nomina.leer` (`apps/api/src/dominio/inteligencia-modulos.js:21`). Sin rankings
+    ni montos.
+  - Muestra mínima 5 de ejemplo (`semillas/090_inteligencia.js:28`). Sin muestra configurada no se publican destacados
+    (`dominio/inteligencia.js:616-618`).
+- **Impacto:** laboral y privacidad.
+- **Recomendación (no aprobada):** por estación para Coordinación; por persona, solo quien administra nómina; sin
+  rankings.
+- **Cambio:** Configuración (roles y muestra); Código si cambia la regla.
+- **Filas:** «Productividad por estación y por empleado» (:375).
+
+**INT-03 [M] · ¿Los saldos exigen solo `finanzas.leer`?**
+- **Pregunta:** ¿Saldos y cobranza deben exigir `finanzas.leer`, en lugar de «`ordenes.economia` o `finanzas.leer`»?
+- **Hoy:** basta cualquiera de los dos, la misma convención en todo el núcleo (`ERP-DISENO.md` §2.3; informe Inteligencia
+  §6). Cambiarlo afecta Órdenes, Producción y Archivos.
+- **Impacto:** seguridad (quién ve saldos).
+- **Recomendación (no aprobada):** mantener la convención y revisar quién tiene `ordenes.economia` (TRV-01).
+- **Cambio:** Código (varios módulos).
+- **Filas:** «Monto, saldo, cobranza» (:82), «Acceso y economía por permiso» (:372).
+
+**INT-17 [M] · Tiempo de proceso: horario laboral y pausas (fase 3)**
+- **Pregunta:** ¿El tiempo de proceso se mide en horario laboral (lo que requiere un calendario del laboratorio) y se
+  registran pausas dentro de una visita?
+- **Hoy:** la eficiencia de flujo medida usa tiempo corrido entre «Iniciar en estación» y la salida
+  (`apps/api/src/modulos/produccion.js`, `MEDICION_FLUJO_SQL`); no hay calendario ni eventos de pausa
+  (`docs/ERP-ESTIMACIONES.md` §2).
+- **Impacto:** indicadores de desempeño; modelo de datos (un tipo de evento nuevo); posible efecto en destajo si algún
+  día se paga por minuto (DES-10).
+- **Recomendación (no aprobada):** mantener el tiempo corrido, rotulado, hasta que el laboratorio defina su calendario y
+  si quiere registrar pausas.
+- **Cambio:** Código + migración.
+- **Filas:** «Eficiencia de flujo».
+- **Captura de orden (SPEC §15.4, 2026-10-05):** Un solo calendario por laboratorio sirve a ambas (DEC-CAP-56, aprobada el 2026-10-05). Fichas: DEC-CAP-56.
+
+**Configurables (Inteligencia)** · Tipo de cambio: Configuración. Valores de EJEMPLO tomados del prototipo
+(`semillas/090_inteligencia.js:10,27-41`; `semillas/096_inteligencia_f2.js:26-28`).
+
+| ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
+|---|---|---|---|---|---|
+| INT-04 [C] | ¿Severidades y umbrales de las alertas? | Cartera vencida: crítica, desde 61 días y **5 000 MXN**. Clientes inactivos: advertencia, rango 31–60. Clientes nuevos: info. Órdenes vencidas: crítica. Materiales faltantes: advertencia. Falla de equipo: crítica. Mantenimiento vencido: advertencia. SKU bajo reorden: advertencia | Atención de Dirección | Fijar el importe con Finanzas; dejar las severidades | «Hoy (KPI, alertas)» (:373), :380 |
+| INT-05 [C] | ¿Valores de las metas? | Entregas por día 12; margen 35 % (meta económica). El tiempo de ciclo se fija desde la pantalla | Seguimiento | Metas reales del plan del laboratorio | «Metas versionadas» (:383) |
+| INT-06 [C] | ¿Parámetros del tablero? | Periodo «mes»; clientes activos 90 días; muestra mínima 5; por caducar 90 días; pronóstico con 4 semanas; cobertura mínima 90 %; umbrales de retrabajo, precisión y capacidad libre | Indicadores | Confirmar | «Hoy» (:373), «Salud del dato» (:381) |
+
+**Otras (Inteligencia)**
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
+|---|---|---|---|---|---|---|
+| INT-01 [O] | ¿Qué es un cliente inactivo y debe existir un «riesgo por cliente»? | Alerta de inactivos con el rango 31–60 días; el «riesgo» del prototipo se retiró (informe Inteligencia §4) | Analítico; regla comercial (AGENTS.md: no inventarla) | No crear «riesgo» hasta definir criterios (mora, caída de volumen, NC) | Código | «Producción, Calidad, Clientes, Finanzas» (:374) |
+| INT-07 [O] | ¿La cobertura global se pondera? | Promedio simple: varía según el rol, 83,3 % con economía y 80,0 % sin ella (`dominio/inteligencia-kpis.js:155-156`; informe Inteligencia §6) | Indicador | Ponderar por fuente crítica, o mostrar solo las coberturas por fuente | Código | :381 |
+| INT-08 [O] | ¿Un solo juego de rangos de antigüedad para Finanzas e Inteligencia? | Dos ámbitos: `finanzas.aging` [30, 60, 90] e `inteligencia.alertas.rangos_cartera` (1–30, 31–60, 61–90, 91+) (`semillas/090_inteligencia.js:6-9`) | Coherencia de cifras | Unificar: que Inteligencia use los de Finanzas | Código | :316, :373 |
+| INT-09 [O] | ¿Una entrega anterior al inicio de la ventana cuenta como «dentro»? | Cuenta como «antes», fuera de ventana (`dominio/inteligencia-modulos.js:133-137`) | Indicador de servicio | Definirlo con el laboratorio; con frecuencia la entrega anticipada se acepta | Código | :379 |
+| INT-10 [O] | ¿Dirección puede gestionar estrategias y metas? | No tiene `inteligencia.gestionar` (`010_base_erp.js:24`) | Permisos | Darlo, si Dirección es dueña de las metas | Configuración (Roles) | «Estrategias» (:382), :383 |
+| INT-11 [O] | ¿Quién registra el pronóstico semanal y cuándo? | Registro manual con `inteligencia.gestionar` antes de la semana (`modulos/inteligencia.js:513-514`) | Precisión del pronóstico | Un responsable, el viernes; o automático con TRV-03 | Código, si se automatiza | :384, «Precisión del pronóstico» (:118) |
+| INT-12 [O] | ¿Se retira el campo «frescura esperada»? | No aplica, porque Inteligencia lee en línea (`estructura.js:723`) | Ninguno | Retirarlo | Código | — |
+| INT-13 [O] | ¿Cómo se calcula la rotación? | Estimación con el valor al corte (Inventarios no guarda valor histórico) (`dominio/inteligencia-kpis.js:123-125`) | Indicador (rotulado) | Mantener la estimación rotulada o guardar valor mensual | Código + migración | «Inventario y compras» (:378) |
+| INT-14 [O] | ¿Se requieren MTBF y MTTR de equipos? | No se calculan; hay fallas y órdenes correctivas con fechas (informe Equipos §1) | Mantenimiento | Definir la fórmula si se necesita | Código | «Logística y activos» (:379) |
+| INT-15 [O] | ¿Se evalúa el desempeño de proveedores? | No: «sin evaluación de desempeño» (`apps/web/src/components/inteligencia/InventarioCompras.jsx:104`) | Compras | Definir criterios (puntualidad, calidad, precio) | Código | :378 |
+| INT-16 [O] | Fase 3: ¿la barra ejecutiva fija debe mostrar también la precisión del pronóstico y la eficiencia de flujo? | Por diseño muestra 5 indicadores y la restricción; ambos se ven en Producción › Analítica y en el resumen lateral (`tests/estimaciones-browser.mjs`) | Visibilidad | Mantener la barra corta; decidir con Dirección | Código | «Precisión del pronóstico», «Eficiencia de flujo» |
+| INT-18 [O] | Fase 3: ¿el trabajo de un paso que termina en regreso cuenta como proceso? ¿La estancia en Entrega es espera? | Solo cuentan como proceso las visitas que terminan en «salida»; el resto suma al ciclo (`docs/ERP-ESTIMACIONES.md` §2) | Definición del indicador | Mantener y documentar | Código | «Eficiencia de flujo» |
+| INT-19 [O] | Fase 3: ¿validar el pronóstico (backtest y deriva, que pide el contrato de origen de Inteligencia), cómo tratar las semanas con pronóstico 0 y si se mantiene la ventana de 26 instantáneas? | Se excluyen las semanas con pronóstico 0 y se promedian las 26 instantáneas más recientes (`dominio/inteligencia.js`, `LIMITE_INSTANTANEAS`) | Confianza en el pronóstico | Backtest cuando haya historia real suficiente | Código | «Precisión del pronóstico» |
+| INT-20 [O] | **Reclasificada (fase 4): defecto DEF-05 (valores supuestos sin configuración; AGENTS.md). Bloque G (2026-10-03): corregido (sin configuración, «configuración pendiente»; sin el factor ½).** Fase 3: sin configuración, ¿se usan valores por defecto del código o se muestra «configuración pendiente»? | Hay respaldos en código: jornada 8 h, umbrales 18 h y 6 h, 5 días hábiles, pesos y umbrales de saturación y el factor ½ del costo de retraso (`docs/ERP-ESTIMACIONES.md`) | Riesgo de presentar valores supuestos como configurados | Mostrar «configuración pendiente» cuando falte el ámbito | Código | Producción › Analítica, Riesgo de entrega |
+| INT-21 [O] | Fase 3: `produccion.tablero.medir_tiempo_estacion` no tiene efecto: ¿se retira o debe controlar algo? | Los tiempos por estación se registran siempre con los eventos; el ajuste lleva la marca «pendiente» desde la fase 3 | Ninguno operativo | Retirarlo si no hay un uso definido | Código | «Reglas del tablero» |
+| INT-22 [O] | Fase 3: valores de partida de la simulación (20 %, 15 %, +2 UP/día) y el modelo de capacidad con la estación de menor capacidad | Decisiones técnicas reversibles, documentadas en `docs/ERP-ESTIMACIONES.md` y probadas en `tests/estimaciones-simulacion.test.mjs` | Ninguno: es un escenario editable | Confirmar o ajustar los valores de partida | Configuración (si se vuelven ámbito) o código | «Simulación…» |
+
+### 4.12 Captura de orden (DEC-CAP)
+
+Fichas de la SPEC de Captura de orden (`docs/specs/SPEC-CAPTURA-ORDEN.md`, §15.2 y §15.3), insertadas el
+2026-10-05 como pide su §15.5. **Ninguna está abierta:** 41 aprobadas por David el 2026-10-04; 70 resueltas el
+2026-10-05 (50 aprobadas tal cual y 20 decididas con su respuesta, con su lectura aplicada); DEC-CAP-77, retirada.
+La SPEC es la fuente: si esta copia y la SPEC difieren, vale la SPEC. Las referencias R-, CA-, V-, S- y § de estas
+fichas son de la SPEC; las rutas de Inovatech son relativas a `apps/api/` y las de LABDEN, a su repositorio (solo
+lectura).
+
+#### 4.12.1 Decisiones aprobadas por David (2026-10-04)
+
+#### Material [M]
+
+**DEC-CAP-01 [M] · Pedidos desde el portal, con acceso externo, para clínicas y dentistas independientes**
+- **Decisión: aprobada por David (2026-10-04).** El alcance de la captura incluye los pedidos desde el portal de la
+  clínica, con acceso desde fuera del laboratorio. El portal también es para dentistas independientes. Para este alcance se
+  retira «sin accesos externos».
+- **Pregunta:** ¿La captura incluye pedidos de la clínica hechos desde fuera del laboratorio? ¿También de dentistas
+  independientes?
+- **Fuente:** radiografía §9.0 («Pedidos desde el portal de la clínica»); `ERP-DISENO.md` §2.1 (actualizado el
+  2026-10-04); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 2, E-10 (sustituida) y DEN-05 (decidida).
+- **Hoy:** el portal es una vista previa interna (matriz, fila «Portal de clínica…»: «verificado (sin acceso externo, por
+  decisión)»); `clientes.independientes.portal_independientes` no tiene efecto.
+- **Cambio:** Código + migración + infraestructura (R-17, R-25, R-33, R-180 y R-216).
+- **Correcciones:** C13, C18. · **Queda abierto:** — (DEC-CAP-39 la aprobó David el 2026-10-04; DEC-CAP-40 la decidió el
+  2026-10-05).
+
+**DEC-CAP-02 [M] · Quién pide y quién ve dinero en el portal**
+- **Decisión: aprobada por David (2026-10-04).** El personal de la clínica hace pedidos directo al laboratorio, pero no ve
+  precios. Las cuentas que generan las órdenes de los dentistas solo las ve el administrador de la clínica, en el portal. No
+  se oculta nada más. El dentista que actúa para una clínica tampoco ve importes: lo dice ACC-03 (decisión vigente del
+  2026-09-25, `lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:263`).
+- **Pregunta:** DP21: qué oculta el rol restringido además de los precios, si puede crear pedidos y quién ve importes.
+- **Fuente:** radiografía §9.0 («Portal: quién pide y quién ve dinero») y §9.3 DP21; `ERP-DECISIONES-PENDIENTES.md` §0.1
+  punto 6; responde PV-27.
+- **Hoy:** economía solo para dentista independiente y administrador de clínica (`src/order-access.js:57-60`); no existe el
+  personal de clínica.
+- **Cambio:** Código + migración (R-20 y R-25).
+- **Correcciones:** C18.
+
+**DEC-CAP-03 [M] · Lo que la clínica no ve y la orden cerrada**
+- **Decisión: aprobada por David (2026-10-04).** La clínica no ve las notas internas, la cotización previa (ve el precio
+  cuando el laboratorio guarda la orden) ni la lista de dentistas o clientes. En una orden cerrada no se puede hacer nada,
+  ni chatear.
+- **Pregunta:** DP26: archivos internos y qué se permite en una orden cerrada.
+- **Fuente:** radiografía §9.3 DP26; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** las notas internas son del laboratorio (`migrations/022_flujo.sql:307` — «Notas internas de la orden (privadas del
+  laboratorio)»); los archivos tienen clase «interna» (`migrations/019_base_modulos.sql:195`).
+- **Cambio:** Código.
+- **Correcciones:** C16, C18. · **Resueltas el 2026-10-05:** DEC-CAP-42 (archivos internos, aprobada) y DEC-CAP-44
+  (chat; la decidió David: entra el chat de la orden, R-238). **Queda abierto:** nada en la captura; la reclasificación de
+  archivos viejos sigue en CLI-03, que es del registro del ERP.
+
+**DEC-CAP-04 [M] · Redondeo**
+- **Decisión: aprobada por David (2026-10-04).** Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar
+  la cotización: lo que se muestra es lo que se guarda.
+- **Pregunta:** DP1: regla de redondeo, en qué punto se redondea el recargo y precisión del % de urgencia.
+- **Fuente:** radiografía §9.3 DP1; §6.11 (diferencias de un centavo por flotante en LABDEN).
+- **Hoy:** cada línea se redondea a centavos en PostgreSQL (`src/dominio/ordenes.js:47`), pero además el total se redondea a peso
+  o decena según `comercial.precios` (`src/dominio/ordenes.js:57`).
+- **Cambio:** Código (R-96).
+- **Correcciones:** C11. · **Resuelto después:** DEC-CAP-62 (Decisión de David, 2026-10-05: el % de urgencia admite
+  hasta 2 decimales).
+
+**DEC-CAP-05 [M] · Urgencia y base del recargo**
+- **Decisión: aprobada por David.** Quién marca y quién fija (decisión documentada en el análisis del 2026-10-03): el
+  dentista marca la urgencia y el laboratorio fija el % en cada orden, sin porcentaje por defecto. Base del recargo
+  (2026-10-04): va al final, después de todos los descuentos: precio del segmento, descuento del dentista (cuando el
+  laboratorio lo activa) y descuento por línea.
+- **Pregunta:** C11 y DP2 (base del recargo).
+- **Fuente:** `_analisis/aprendizajes-labden/errores-y-mejoras.md` («Decisión ya tomada por David: Urgencia»); radiografía
+  §9.0 y §9.3 DP2; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 5.
+- **Nota:** el LEEME de Vértice dice «sobre el subtotal, antes de descuentos»; DP2 lo sustituye. CASO-007 y CASO-024, los dos
+  urgentes, no tienen descuentos: su total no cambia (radiografía §6.12, P6).
+- **Hoy:** prioridad normal, alta o urgente que fija el laboratorio, `normal` por defecto en la tabla y sin recargo
+  (`migrations/022_flujo.sql:121`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C3, C11. · **Resuelto después:** DEC-CAP-50 (Decisión de David, 2026-10-05: la base es el importe
+  ya calculado completo, sin excluir líneas, y el recargo se suma al final como renglón propio).
+
+**DEC-CAP-06 [M] · Segmentos y descuento del dentista**
+- **Decisión: aprobada por David (2026-10-04).** Dentistas y clínicas pertenecen a segmentos, como en LABDEN. El descuento del
+  dentista se suma solo si el laboratorio lo activa.
+- **Pregunta:** DP3: si el descuento del dentista y el segmento se acumulan o uno reemplaza al otro.
+- **Fuente:** radiografía §9.3 DP3; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** el segmento está en el perfil del cliente (`migrations/021_clientes.sql:63`); no hay descuento del dentista.
+- **Cambio:** Código + migración + configuración (R-96; R-101 y R-107).
+- **Correcciones:** C3. Qué segmento manda y cómo se combina con el precio especial lo resolvió DEC-CAP-51 (aprobada,
+  2026-10-04).
+
+**DEC-CAP-07 [M] · Puente provisional**
+- **Decisión: aprobada por David (2026-10-04).** Las dos formas: mano de obra propia por tipo de provisional, o puente
+  genérico más material.
+- **Pregunta:** DP4.
+- **Fuente:** radiografía §9.3 DP4.
+- **Hoy:** no hay puente provisional; solo variantes de ensayo (`migrations/005_dental_catalog.sql:8-10`).
+- **Cambio:** Código (catálogo y cálculo).
+- **Correcciones:** C1, C8.
+
+**DEC-CAP-08 [M] · Días hábiles por concepto y calendario laboral**
+- **Decisión: aprobada por David (2026-10-04).** DP5 se retira («Elimina esto»). Cada concepto del catálogo declara sus días
+  hábiles, así siempre hay fecha propuesta. El calendario laboral sigue como configuración del laboratorio (C10).
+- **Pregunta:** DP5: calendario laboral y conceptos sin días.
+- **Fuente:** radiografía §9.0 (interpretaciones confirmadas) y §9.3 DP5; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** ver R-125.
+- **Cambio:** Código + migración + configuración.
+- **Correcciones:** C10. · **Resuelto después:** DEC-CAP-56 (forma del calendario), aprobada por David el 2026-10-05.
+
+**DEC-CAP-09 [M] · Descuento mayor que la línea**
+- **Decisión: aprobada por David (2026-10-04).** Se bloquea con un mensaje (opción A).
+- **Pregunta:** DP6: bloquear o tope visible.
+- **Fuente:** radiografía §9.3 DP6; prueba negativa P7 (§6.12).
+- **Hoy:** no hay descuentos por línea.
+- **Cambio:** Código.
+- **Correcciones:** C3, C17.
+
+**DEC-CAP-10 [M] · Importe de una orden cancelada**
+- **Decisión: aprobada por David (2026-10-04).** La orden cancelada no cuenta para finanzas ni contabilidad: no conserva
+  importe ni saldo. Su desglose queda en la historia (C16). Si tenía pagos, cobranza decide el reembolso o el saldo a favor;
+  eso queda fuera de la captura.
+- **Pregunta:** DP7.
+- **Fuente:** radiografía §9.3 DP7 y §9.0 (interpretación confirmada); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** no hay cancelación; no hay reembolsos (FIN-04).
+- **Cambio:** Código (Órdenes y Finanzas: R-194).
+- **Correcciones:** C16. · **Relación:** FIN-04 (reembolsos), abierta.
+
+**DEC-CAP-11 [M] · Removible: tabla tipo × tamaño y celda faltante**
+- **Decisión: aprobada por David (2026-10-04).** Cada tipo de removible y cada variante de su base tienen su tabla: extensión
+  (si el laboratorio la separa) × rango de piezas por puntos de corte. Cada celda activa declara precio, días hábiles,
+  unidad («por prótesis» o «por pieza»), piezas incluidas y ganchos incluidos; no hay valores por defecto. El sistema deduce
+  la celda de dientes y ganchos (C5). Si la celda no existe o está inactiva, avisa en un modal y la activa solo quien
+  administra el catálogo; mientras tanto la prótesis queda sin precio y la orden no se aprueba. Entran desde la primera
+  versión la unidad «por pieza» y «piezas incluidas más pieza adicional». Lo incluido se declara «incluido», no $0. Los
+  extras tienen unidad cerrada. La estructura de Vértice (cortes en 3 y 7, unilateral y bilateral) se ofrece como plantilla
+  opcional sin precios ni días.
+- **Pregunta:** DP9 (renglón inexistente) y DP23 (tabla tipo × tamaño).
+- **Fuente:** radiografía §9.3 DP9 y DP23; radiografía §9.5 (DP23 y su tabla de preguntas); `mercado/dp23-removible-decision.md`.
+- **Hoy:** no existe (R-75).
+- **Cambio:** Código + migración.
+- **Correcciones:** C1, C5. · **Prueba:** con esa tabla, los 13 removibles de los casos dan la misma base y el mismo total
+  (radiografía §9.5).
+
+**DEC-CAP-12 [M] · Removible: total, terceros molares, inmediata y avisos**
+- **Decisión: aprobada por David (2026-10-04).**
+  - La total exige subtipo y arcada, sin marcar dientes (DP8). Total y sobredentadura van por arcada, sin tamaño; «ambas»
+    son dos prótesis (en la SPEC, dos trabajos, uno por arcada: R-71).
+  - Se sugiere «total» cuando están marcadas las posiciones 1 a 7 de ambos lados de la arcada, sin contar terceros molares;
+    sugiere, no impone (DP11). Un gancho en un tercer molar impide la sugerencia: queda parcial de 8 o más. Un tercer molar
+    marcado para reponer cuenta como pieza, con aviso.
+  - Con conector mayor y deducción unilateral, el sistema avisa y sugiere «diseño bilateral».
+  - Entran la parcial inmediata y el cobro por diente por extraer: diente presente más diente repuesto con el motivo «se
+    extraerá».
+  - Sin precio propio para la pareja de totales. La sobredentadura sobre implantes va donde el laboratorio ponga el
+    concepto. El aviso clínico de la unilateral es una opción de cada laboratorio, sin valor por defecto.
+  - Ejemplos: CASO-019 → unilateral 1 a 3; CASO-022 → bilateral 4 a 7; CASO-025 → superior, 8 o más, no total.
+- **Pregunta:** DP8, DP11 y las preguntas de DP23 de la radiografía §9.5.
+- **Fuente:** radiografía §9.3 (DP8 y DP11), §9.5 y §6.7; C5.
+- **Hoy:** solo la total superior de ensayo; la arcada incompatible es un error (`production-board-v2/shared/dental-model.mjs:14`).
+- **Cambio:** Código + migración + configuración (aviso clínico).
+- **Correcciones:** C5.
+
+**DEC-CAP-13 [M] · Fecha de recepción**
+- **Decisión: aprobada por David (2026-10-04).** Sí: la fecha de recepción puede ser distinta de la fecha de captura.
+- **Pregunta:** DP10.
+- **Fuente:** radiografía §9.3 DP10.
+- **Hoy:** la cabecera tiene `received_at` (`migrations/001_capture.sql:92`) y se cambia con motivo (`migrations/036_cambios_cabecera.sql`).
+- **Cambio:** ninguno de modelo; la propuesta de fecha la usa (DEC-CAP-14, R-123).
+- **Correcciones:** C10.
+
+**DEC-CAP-14 [M] · Fecha compromiso: base, corte, pruebas y urgencia**
+- **Decisión: aprobada por David (2026-10-04).** La propuesta cuenta desde la llegada del trabajo físico, sin hora de corte;
+  ni las pruebas ni la urgencia la mueven. La fecha compromiso nunca queda vacía, se edita con motivo y la fecha deseada de
+  la clínica va aparte y el laboratorio la acepta (C10).
+- **Cambio posterior (2026-10-05):** DEC-CAP-84: la urgencia sí puede mover la fecha compromiso y un trabajo urgente
+  pasa antes que cualquier trabajo normal; las pruebas siguen sin moverla y la propuesta no cambia sola (R-234).
+- **Pregunta:** DP16.
+- **Fuente:** radiografía §9.3 DP16; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** vacía hasta aprobar; sugerida desde hoy en días naturales y acortada por prioridad (`src/dominio/ordenes.js:67-79`).
+- **Cambio:** Código + migración + configuración (R-125 y R-128).
+- **Correcciones:** C10, C11, C15. · **Resuelto después:** DEC-CAP-53 y DEC-CAP-56, aprobadas por David el 2026-10-05.
+
+**DEC-CAP-15 [M] · Guardas**
+- **Decisión: aprobada por David (2026-10-04).**
+  - Cada guarda es un aparato por arcada: una línea con concepto, arcada obligatoria y cantidad. Los precios por arcada no
+    cambian.
+  - «Ambas arcadas» es un atajo que crea dos líneas, cada una con su material; desaparecen el ×2 y el «material inferior».
+    Un aparato de doble arcada con precio propio es un concepto aparte.
+  - Los dientes son opcionales y solo anotan excepciones; todo diente es de la arcada de su línea (lo valida el servidor).
+  - Cada concepto declara las arcadas que admite (si no admite la elegida, se bloquea), su cobertura y sus datos clínicos.
+  - Una orden puede ser solo un servicio sobre una guarda existente (reparación, rebase o ajuste), en Servicios.
+  - En guardas, la arcada entra en la llave del duplicado.
+  - Las arcadas de los 8 conceptos de guarda de Vértice se configuran como ejemplo «(ejemplo)».
+- **Cómo la aplica la SPEC (lectura confirmada por David el 2026-10-05, DEC-CAP-111):** «línea» se lee como «guarda»: «Ambas» crea dos trabajos, uno
+  por arcada, cada uno con su línea principal (R-29, R-80, R-81). La decisión dice «dos líneas», y David aceptó que
+  «Ambas» «se guarda como dos guardas»; por DP14, la urgencia, el % de recargo, la fecha compromiso, el plan de pruebas y
+  la UP son de cada trabajo, y cada aparato avanza aparte. El importe no cambia.
+- **Pregunta:** DP12.
+- **Fuente:** radiografía §9.3 DP12; radiografía §9.5 (DP12 y su tabla de preguntas); `mercado/dp12-guardas-decision.md`.
+- **Hoy:** las guardas no tienen esquema clínico (`src/dental-contract.js:11`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C1, C6, C9, C14.
+
+**DEC-CAP-16 [M] · Repeticiones**
+- **Decisión: aprobada por David (2026-10-04).** Hoy no hay forma de manejar repeticiones y la SPEC debe contemplarlas. La
+  repetición referencia la original, lleva motivo de catálogo, se cobra según el motivo, la inicia el laboratorio y no tiene
+  plazo después de la entrega; enlaza con los retrabajos.
+- **Pregunta:** PV-39 y DP13.
+- **Fuente:** radiografía §9.0 («Repeticiones») y §9.3 DP13; `ERP-DECISIONES-PENDIENTES.md` §0.1 puntos 6 y 7; C19.
+- **Hoy:** solo hay retrabajo dentro de la UP antes de entregar (`migrations/023_calidad.sql:86-122`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C19. · **Queda abierto:** — (DEC-CAP-48 y DEC-CAP-54 las aprobó David el 2026-10-05).
+
+**DEC-CAP-17 [M] · Caso agrupado**
+- **Decisión: aprobada por David (2026-10-04).** Un caso puede ser una orden con varios trabajos y también un agrupador de
+  órdenes del mismo paciente. La urgencia y la fecha van por trabajo.
+- **Pregunta:** DP14.
+- **Fuente:** radiografía §9.3 DP14 y §9.0 (interpretación confirmada); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** una orden con varios trabajos (`works`); no hay agrupador; prioridad y fecha por orden (`migrations/022_flujo.sql:121-122`).
+- **Cambio:** Código + migración (Órdenes, Producción y Destajo: R-128 y R-131).
+- **Correcciones:** C10, C11, C13. · **Queda abierto:** — (DEC-CAP-49 la aprobó David el 2026-10-05).
+
+**DEC-CAP-18 [M] · Duplicados**
+- **Decisión: aprobada por David (2026-10-04).** El sistema identifica el duplicado (mismo dentista, paciente, tipo y dientes o
+  conceptos dentro de una ventana que configura el laboratorio; en guardas, también la arcada), alerta y no deja guardarlo.
+- **Pregunta:** DP15.
+- **Fuente:** radiografía §9.3 DP15 y §9.5 (DP12: la arcada entra en la llave); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** solo idempotencia técnica (`src/commands.js:48` — `OPERACION_REUTILIZADA`); sin aviso de negocio.
+- **Cambio:** Código + configuración.
+- **Correcciones:** C14. · **Queda abierto:** — (DEC-CAP-52 la aprobó David el 2026-10-05).
+
+**DEC-CAP-19 [M] · Ayuda y asistente**
+- **Decisión: aprobada por David (2026-10-04).** Inovatech tendrá ayuda y asistente desde el inicio. Los archivos de ayuda y su
+  índice se crean al terminar el proyecto.
+- **Pregunta:** DP17.
+- **Fuente:** radiografía §9.0 (responde PV-26) y §9.3 DP17.
+- **Hoy:** no existen.
+- **Cambio:** Código (+ servicio, que se elige al escribir los archivos de ayuda: DEC-CAP-46).
+- **Correcciones:** C12. · **Queda abierto:** nada (DEC-CAP-46 la aprobó David el 2026-10-05).
+
+**DEC-CAP-20 [M] · Archivar por actor**
+- **Decisión: aprobada por David (2026-10-04).** Archivan el usuario de la clínica, el administrador de la clínica y el
+  laboratorio, cada uno en su propia vista. La clínica, antes de que el laboratorio apruebe; el laboratorio, en cualquier
+  momento. Archivar no cambia el dinero.
+- **Pregunta:** DP18.
+- **Fuente:** radiografía §9.3 DP18 y §9.0 (interpretación confirmada).
+- **Hoy:** no se archivan órdenes.
+- **Cambio:** Código + migración.
+- **Correcciones:** C13, C16. · **Relacionada:** DEC-CAP-69, decidida por David el 2026-10-05 (en el laboratorio,
+  una vista por usuario; el dentista independiente archiva como la clínica).
+
+**DEC-CAP-21 [M] · Descancelar, reabrir y corregir un estado**
+- **Decisión: aprobada por David (2026-10-04).** Solo un administrador descancela, reabre o corrige un estado, con motivo, y
+  solo mientras la orden no esté terminada.
+- **Pregunta:** DP19.
+- **Fuente:** radiografía §9.3 DP19; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7. Respaldo: en LABDEN hay 3
+  `order.status_corrected` y 1 `order.status_restored_manual` hechos a mano (radiografía §8.3).
+- **Hoy:** no existe.
+- **Cambio:** Código + migración (permiso `ordenes.administrar`, propuesto en §4).
+- **Correcciones:** C12, C16. · **Relacionada:** DEC-CAP-37, aprobada por David el 2026-10-04 (quién cancela, R-192);
+  DEC-CAP-71 (qué son reabrir y corregir un estado, y la restricción en producción) y DEC-CAP-101 (quién tiene
+  `ordenes.administrar`), decididas por David el 2026-10-05.
+
+**DEC-CAP-22 [M] · No hay órdenes sin dentista**
+- **Decisión: aprobada por David (2026-10-04).** No se permite una orden sin dentista.
+- **Pregunta:** DP20.
+- **Fuente:** radiografía §9.3 DP20.
+- **Hoy:** el dentista solicitante es obligatorio (`migrations/001_capture.sql:91`; `src/order-access.js:101-106`).
+- **Cambio:** ninguno (se conserva).
+- **Correcciones:** C13, C14.
+
+**DEC-CAP-23 [M] · Congelamiento del precio**
+- **Decisión: aprobada por David (2026-10-04).** Antes de pasar a producción solo el laboratorio puede volver a cotizar; al
+  pasar a producción el precio se congela para siempre.
+- **Pregunta:** DP22.
+- **Fuente:** radiografía §9.3 DP22 y §9.0 (interpretación confirmada); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** el importe se congela al aprobar (`migrations/022_flujo.sql:154-162`).
+- **Cambio:** Código + migración (R-117).
+- **Correcciones:** C2, C3. · **Relacionada:** DEC-CAP-36, aprobada por David el 2026-10-04 (cargo al pasar a producción; la
+  orden se congela completa en el primer paso; edición con precios vigentes antes de producción, R-115).
+
+**DEC-CAP-24 [M] · Estados por diente, papeles y dentición**
+- **Decisión: aprobada por David (2026-10-04).**
+  - Dos ejes. Estado en la boca: Normal, Ausente o Implante; excluyentes; uno por orden y posición; nunca cobra; el implante
+    guarda su sistema y su conexión. Papel en cada línea: unidad, pilar de puente, póntico, diente repuesto, pilar de
+    removible, anclaje o componente. «Pilar» es un papel sobre Normal o Implante.
+  - Se bloquea lo imposible (ausente con corona, pilar, gancho o anclaje) y se avisa con motivo lo raro (implante con
+    póntico; diente presente con póntico o con diente repuesto).
+  - Puente sobre implantes = puente normal. El puente mixto se permite, donde el laboratorio ponga el concepto. El precio
+    del puente es igual por unidad o por papel, según elija cada laboratorio al crear el concepto, sin valor por defecto.
+  - No hay estado «por extraer». Los datos del implante son obligatorios o no según cada concepto.
+  - Dentición por orden: adulta (11 a 48), infantil (51 a 85) o mixta. Un diente puede llevar definitiva y provisional, cada
+    una en su línea con su material (C8).
+- **Pregunta:** DP24.
+- **Fuente:** radiografía §9.3 DP24; radiografía §9.5 (DP24 y su tabla); `mercado/dp24-estados-diente-decision.md`.
+- **Hoy:** ausente, soporte y función repartidos por posición; solo adulto; un material por posición
+  (`src/dental-contract.js:7`; `production-board-v2/shared/dental-catalog.mjs:2-3`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C7, C8. · **Queda abierto:** nada (DEC-CAP-63 la aprobó David el 2026-10-05: papel «sitio planeado», R-250).
+
+**DEC-CAP-26 [M] · Pruebas**
+- **Decisión: aprobada por David (2026-10-04).** Ningún laboratorio cobra las pruebas: ninguna se cobra. Son parte de la orden,
+  no órdenes aparte; no mueven la fecha compromiso; pueden ir una tras otra o en paralelo. Su catálogo es configurable por
+  tipo y subtipo (C15).
+- **Pregunta:** PV-34 y DP27.
+- **Fuente:** radiografía §9.0 («Pruebas»; interpretación «van dentro de orden») y §9.3 DP27; `ERP-DECISIONES-PENDIENTES.md`
+  §0.1 puntos 6 y 7.
+- **Hoy:** no hay pruebas; solo su autorización (`src/order-access.js:65-76`).
+- **Cambio:** Código + migración + catálogo (R-136 y R-143).
+- **Correcciones:** C10, C15. · **Relacionada:** DEC-CAP-47, decidida por David el 2026-10-05 (quién responde una
+  prueba y confirmar con motivo al terminar o entregar con una prueba abierta: R-140 y R-142).
+
+**DEC-CAP-27 [M] · Elementos enviados**
+- **Decisión: aprobada por David (2026-10-04).** Al menos un elemento es obligatorio; el escaneo cuenta como elemento; la lista
+  cambia por tipo de trabajo, es cerrada y «Otro» es el único texto libre. Los elementos nunca se cobran.
+- **Pregunta:** DP28.
+- **Fuente:** radiografía §9.3 DP28; C4.
+- **Hoy:** no existe (R-132).
+- **Cambio:** Código + migración + catálogo.
+- **Correcciones:** C4. · **Relacionadas:** DEC-CAP-82, aprobada por David el 2026-10-05 (no se exige en el borrador
+  ni en el presupuesto, R-133), y DEC-CAP-94, decidida por David el 2026-10-05 (elementos de la orden; corrección
+  después de recibir, R-135).
+
+**DEC-CAP-28 [M] · Implantes y Servicios**
+- **Decisión: aprobada por David (2026-10-04).** Implantes es un tipo de trabajo, como fija y removible. Los servicios
+  digitales (guía quirúrgica, modelo impreso, diseño, escaneo) y los servicios sobre un trabajo existente van en un apartado
+  de Servicios. Cada concepto vive solo en su tipo, con búsqueda por nombre (C9).
+- **Pregunta:** DP29.
+- **Fuente:** radiografía §9.3 DP29; radiografía §9.5 (DP12: un servicio sobre una guarda existente va en Servicios).
+- **Hoy:** las categorías `implante` y `servicios` existen (`migrations/001_capture.sql:58`), sin esquema clínico
+  (`src/dental-contract.js:11`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C9. · **Queda abierto:** nada (DEC-CAP-63 la aprobó David el 2026-10-05: papel «sitio planeado», R-250).
+
+**DEC-CAP-29 [M] · Un dentista, un laboratorio**
+- **Decisión: aprobada por David (2026-10-04).** Un dentista trabaja con un solo laboratorio.
+- **Pregunta:** DP30.
+- **Fuente:** radiografía §9.3 DP30 («No»); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** una instalación por laboratorio (`migrations/001_capture.sql:1-3`).
+- **Cambio:** ninguno (R-18).
+- **Correcciones:** C13. · **Queda abierto:** — (la parte de DP30 sobre sucursales la decidió David el 2026-10-05,
+  DEC-CAP-55).
+
+**DEC-CAP-30 [M] · No se importan órdenes de LABDEN**
+- **Decisión: aprobada por David (2026-10-04).** Inovatech no importa órdenes de LABDEN.
+- **Pregunta:** DP31.
+- **Fuente:** radiografía §9.3 DP31; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Consecuencia:** los casos de LABDEN con el mismo `caseId` (PV-40) no se migran y H-103 no afecta a la captura.
+- **Cambio:** ninguno.
+- **Correcciones:** C2, C3, C10.
+
+**DEC-CAP-32 [M] · Archivos de escaneo de hasta 60 MB**
+- **Decisión: aprobada por David (2026-10-04).** Cada archivo de escaneo admite hasta 60 MB.
+- **Pregunta:** PV-28: ¿alcanzan 30 MB para los escaneos reales?
+- **Fuente:** radiografía §9.0 («Archivos de escaneo» y «Límite de 60 MB»); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 6.
+- **Hoy:** 30 MiB en cinco lugares (R-145).
+- **Cambio:** Código + migración + configuración. Cambia una restricción de la base.
+- **Correcciones:** —. · **Resuelta el 2026-10-05:** DEC-CAP-61 (aprobada): 60 MiB para STL, PLY y DICOM; el
+  laboratorio puede fijar menos.
+
+**DEC-CAP-34 [M] · Odontograma estilo exocad, con todas sus funciones**
+- **Decisión: aprobada por David (2026-10-04).** Seleccionar varios dientes y aplicarles el mismo tratamiento y material;
+  selección por rango (Shift y arrastre); botones de cuadrante, arcada o todos; «copiar a»; tipo de póntico por diente
+  (anatómico, reducido o prensado); tipo de pilar (corona completa o cofia); conectores puestos a mano (puentes en
+  extensión, Maryland o de incrustación); implante y color por diente.
+- **Pregunta:** los tres bloques del cuestionario de agosto (LABDEN `22764fe:ops/research/exocad/README.md` §4). En agosto
+  David había elegido dos opciones: aplicar el mismo tratamiento y material a varios dientes, y tipo de póntico por diente.
+- **Fuente:** radiografía §9.0 («Odontograma estilo exocad»); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
+- **Hoy:** odontograma de ensayo (`src/dental-contract.js:5-7`).
+- **Cambio:** Código + migración.
+- **Correcciones:** C7, C8.
+
+**DEC-CAP-35 [M] · Exportación de la orden a exocad**
+- **Decisión: aprobada por David (2026-10-04).** La exportación de la orden a exocad (archivo `.dentalProject`) es función del
+  módulo de captura. Falta probar que exocad abre el archivo generado y confirmar la regla de conectores en un puente
+  posterior.
+- **Pregunta:** bloque 3 del cuestionario de agosto («Export XML»).
+- **Fuente:** radiografía §9.0; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7; `DENTALPROJECT-FORMAT.md` §5.
+- **Hoy:** no existe.
+- **Cambio:** Código (+ migración si se registra cada exportación, como propone R-150).
+- **Correcciones:** —. · **Resueltas el 2026-10-05:** DEC-CAP-45, 57, 58, 59 y 60 (aprobadas). Las pruebas de
+  DEC-CAP-58 y DEC-CAP-59 siguen por hacer con el laboratorio piloto.
+
+**DEC-CAP-36 [M] · Momento del cargo frente al congelamiento al pasar a producción**
+- **Decisión: aprobada por David (2026-10-04).** El cargo nace al pasar a producción, con el importe congelado; aceptar no crea cargo. Antes de producción, el laboratorio edita la orden (agrega o cambia conceptos del catálogo, descuentos y recargo de urgencia) viendo la cotización inicial junto a la nueva, línea por línea, y guarda con el catálogo, los precios, los descuentos y el recargo vigentes en una versión nueva; si el total cambia, indica el motivo (R-115). Con incorporación «Por trabajos», la orden se congela completa en el primer paso a producción y hay un solo cargo por orden (R-117 y R-119). Desde producción nada se recotiza (409 `PRECIO_CONGELADO`). La clínica nunca cotiza.
+- **Pregunta:** El acuerdo del 2026-10-02 dice que el cargo nace al aprobar, con el importe congelado. DP22 dice que el
+  precio se congela al pasar a producción y que antes solo el laboratorio vuelve a cotizar. En Inovatech aprobar y pasar a
+  producción pueden ser dos pasos, y la incorporación puede ser por trabajos. ¿El cargo nace al pasar a producción, con el
+  importe congelado? Con incorporación «Por trabajos», ¿se congela cada trabajo al entrar (como decía antes R-117) o toda la orden en el primer paso, y nace un cargo por orden o uno por trabajo? ¿Qué pasa si el laboratorio
+  recotiza entre la aprobación y la producción?
+- **Hoy:** `aprobarOrden` congela importe y líneas y crea el cargo (`src/modulos/tablero-ordenes.js:215-229`); la incorporación es otro
+  comando (`src/modulos/tablero-ordenes.js:278`) y puede ser parcial (`:256`); hay un solo cargo por orden (`migrations/024_cxc.sql:38`).
+- **Impacto:** financiero (cargos que habría que corregir si se recotiza después de aprobar); modelo.
+- **Recomendación (aprobada por David el 2026-10-04):** que el cargo nazca en el mismo comando que congela el importe, al
+  pasar a producción; aceptar no crea cargo. Así se cumplen las dos decisiones: el cargo sigue naciendo con el importe
+  congelado. Con «Orden completa» no hay más que decidir. Con «Por trabajos» se adopta congelar toda la orden en el primer
+  paso, con un cargo único; los trabajos que aún no entran ya no se recotizan. (La otra lectura, congelar cada trabajo al
+  entrar, obligaba a esperar al último trabajo para el cargo único o a crear un cargo por trabajo.) Los
+  anticipos esperan sin aplicar hasta que nace el cargo (en los casos de Vértice: CASO-023, CASO-025, CASO-026, CASO-049 y
+  CASO-050).
+- **Alternativas:** cargo al aceptar, ajustado con nota de cargo o de crédito en cada recotización (más movimientos y
+  saldos que cambian); o que aceptar y pasar a producción sean el mismo paso.
+- **Cambio:** Código + migración (`order_admin`, `guard_order_admin`, momento de `crearCargoDeOrden`, cobranza).
+- **Relación:** R-115, R-117, R-118 y R-119; FIN-16. Reúne P-FLU-01, P-DAT-01, DEC-CAP-PRE-1 y PEND-ACT-11 de
+  los borradores.
+
+**DEC-CAP-37 [M] · Quién cancela en cada estado, en producción y un trabajo suelto**
+- **Decisión: aprobada por David (2026-10-04).** Se acepta la recomendación (tabla de R-192; R-193 y R-195).
+- **2026-10-05 (D27):** David lo reconfirmó: «Una orden terminada NO se cancela». En producción la cancela Coordinación con
+  motivo y el destajo de lo hecho se paga normal (D27, opción 1; `ERP-PENDIENTES.md` §11.22). El dinero de la cancelación
+  lo decidió David en D28, opción 3 (2026-10-05; §11.24): sin unidades en producción y sin pagos, nota de crédito automática
+  por el saldo (DP7); con pagos o en producción, decide Finanzas.
+- **Pregunta:** DP19 decidió quién descancela, reabre y corrige, pero no quién cancela. ¿Quién cancela en cada estado y con
+  qué efecto? ¿Se puede cancelar en producción, quién y qué pasa con las UP? ¿La política INV-10 de trabajos retirados
+  aplica a la cancelación? ¿Se puede cancelar o retirar un solo trabajo de una orden ya aceptada (DP14)?
+- **Hoy:** no hay cancelación; un trabajo con UP no se retira (`migrations/039_altas_retiros_trabajos.sql:7`); la UP no tiene un
+  cierre distinto de la entrega (`migrations/022_flujo.sql:237`). En LABDEN el dentista cancela una orden aceptada sin que el
+  laboratorio intervenga (RL-241) y cancela sin motivo, con reglas distintas por lado (H-60).
+- **Impacto:** operativo (trabajo en curso), inventario (material entregado), destajo (visitas hechas), dinero (DP7).
+- **Recomendación (aprobada por David el 2026-10-04):** la tabla de R-192: la clínica cancela su pedido antes de la
+  aceptación; después solo pide la cancelación (como una solicitud de cambio) y el laboratorio decide. El laboratorio
+  cancela con motivo de catálogo y aviso a la otra parte. En producción cancela solo el laboratorio, con motivo y a
+  petición de la clínica si viene de ella; la UP se cierra con un evento propio, no como entregada; las reservas
+  pendientes se liberan y el material entregado sigue INV-10; las visitas hechas las resuelve DEC-3. Terminada y entregada
+  no se cancelan. Antes de producción, el laboratorio retira un trabajo con motivo (como en la corrección, 039) y la
+  aceptación se actualiza; un trabajo suelto se cancela si la orden conserva otro vigente.
+- **Cambio:** Código + migración (Órdenes, Producción, Inventarios).
+- **Relación:** R-195; R-192 y R-193; DEC-3; INV-10. Reúne P-FLU-02, P-FLU-03, PEND-ACT-4 y P-VAL-01 de los
+  borradores.
+
+**DEC-CAP-39 [M] · Alta de usuarios del portal y alcance del personal de la clínica**
+- **Decisión: aprobada por David (2026-10-04).** Se acepta la recomendación, con la restricción opcional del personal a ciertos dentistas o sucursales; si no se asigna nada, la persona ve toda la clínica.
+- **Pregunta:** ¿Quién da de alta a los usuarios del portal: el laboratorio o el administrador de la clínica? ¿El
+  administrador de la clínica también pide (A2)? ¿El personal pide por cualquier dentista de su clínica o solo por
+  algunos, por qué sucursales, y qué órdenes ve? ¿Quién opera Keycloak y se exige segundo factor a quien ve dinero
+  (TRV-04)?
+- **Hoy:** nadie crea contextos desde la aplicación: solo el propietario o la semilla; las invitaciones registran la
+  intención y la cuenta se crea a mano en Keycloak (`migrations/020_administracion_accesos.sql:10-11`); §5 propone el contexto
+  `clinic_staff`, que pide por cualquier dentista con vínculo activo (R-25); Vevidental permite restringir al usuario a
+  ciertos doctores y centros (VEVI-21, sin probar).
+- **Impacto:** seguridad (accesos externos); operativo (alta de clínicas).
+- **Recomendación (aprobada por David el 2026-10-04):** el laboratorio da de alta las cuentas del portal con el comando
+  controlado de A9, con su rol y, para el personal, los dentistas y sucursales por los que puede pedir (restricción
+  opcional por usuario; vacía, toda la clínica); el administrador de la clínica solicita las altas de su personal y sí
+  puede pedir; el personal ve las órdenes de los dentistas por los que puede pedir (sin asignación, toda la clínica); alta manual documentada
+  en Keycloak mientras TRV-04 siga abierta; segundo factor para el administrador de la clínica y el dentista independiente,
+  que ven dinero. Delegar el alta al administrador de la clínica, después.
+- **Alternativa:** que el administrador de la clínica invite a su personal desde el portal.
+- **Cambio:** Código + migración; configuración del proveedor de identidad.
+- **Relación:** R-17, R-25 y R-28; §3.6 (A1, A2 y A9); TRV-04, E-11; VEVI-21. Reúne PEND-ACT-6, PEND-ACT-7 y P-FLU-08 (sin la
+  parte de la cédula: DEC-CAP-72, que David decidió el 2026-10-05 retirando la cédula).
+
+#### Otras [O]
+
+| ID | Pregunta | Decisión: aprobada por David (2026-10-04) | Fuente | Hoy (evidencia) | Cambio |
+|---|---|---|---|---|---|
+| DEC-CAP-25 [O] | DP25: límites de longitud por campo | Contador visible y mensaje claro, sin truncar: paciente 300, instrucciones 10,000, notas internas 4,000, motivos 500, nombre de archivo 200, folio externo 40 (retirado el 2026-10-05: no hay folio externo, DEC-CAP-81), texto de «Otro» 100 y enlace de escaneo 2,048 | Radiografía §9.3 DP25; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7 | El contrato ya limita paciente a 300 y textos a 10,000 (`src/contracts.js:9` y `:6`); notas a 4,000 (`migrations/022_flujo.sql:310`); nombre de archivo a 200 (`migrations/019_base_modulos.sql:191`); el rechazo es genérico (`src/contracts.js:24`) y algunos resúmenes se recortan sin marca (`src/modulos/tablero-ordenes.js:179`) | Código |
+| DEC-CAP-31 [O] | DP32: re-medición en producción de LABDEN | Hecha el 2026-10-04, con autorización de David y solo lectura; no crea reglas | Radiografía §8.3 y §9.3 DP32; `_analisis/captura-orden-20261004/produccion/LEEME.md` | — | Ninguno |
+| DEC-CAP-33 [O] | PV-29: impacto de las fotos que quedan giradas | Las fotos no deben quedar giradas al subirse | Radiografía §9.0 («Fotos»); `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7 | Inovatech no recodifica (`src/modulos/archivos.js:58-61`) | Prueba de aceptación y código: se limpian los metadatos aplicando antes la orientación (DEC-CAP-43, aprobada el 2026-10-05) |
+
+#### 4.12.2 Decisiones resueltas por David (2026-10-05)
+
+Ya no queda ninguna ficha DEC-CAP abierta. David respondió el 2026-10-05 las 70 fichas que seguían aquí: aprobó 50 tal
+cual y decidió 20 con su propia respuesta. Cada ficha conserva su número y su lugar y dice su estado. Las aprobadas tal
+cual llevan «aprobada por David (2026-10-05)» en su estado o en su recomendación; si la ficha no traía recomendación, lo
+aprobado es su «Mientras tanto» o la recomendación de la página de decisiones, y queda [O] con origen «Decisión de David
+(2026-10-05, DEC-CAP-nn)» (DEC-CAP-93 y DEC-CAP-106). Las decididas con su respuesta llevan la respuesta de David y la
+lectura aplicada, con lo que es [O] y lo que es interpretación [I].
+
+| Estado al 2026-10-05 | [M] | [C] | [O] | Fichas |
+|---|---|---|---|---|
+| Aprobadas tal cual | 21 | 5 | 24 | DEC-CAP-38, 42, 43, 45, 46, 48, 49, 52, 53, 54, 56 a 61, 63 a 66, 68, 70, 71, 73 a 76, 79, 80, 82, 87 a 90, 92, 93, 96, 98, 99 y 102 a 112 |
+| Decididas con su respuesta | 12 | 1 | 7 | DEC-CAP-40, 41, 44, 47, 50, 55, 62, 69, 72, 78, 81, 83, 84, 85, 91, 94, 95, 97, 100 y 101 |
+| Aprobadas el 2026-10-04 que se quedaron aquí | 3 | — | — | DEC-CAP-51, 67 y 86, con «Estado (2026-10-04): aprobada por David» |
+| Retirada | — | — | 1 | DEC-CAP-77: reabría DP26 |
+
+- Ya no hay fichas que «responder primero» ni lecturas por confirmar: DEC-CAP-38 (demanda de material) y DEC-CAP-42
+  (archivos internos), que bloqueaban dependencias, y las lecturas de DP28 (DEC-CAP-82), de «línea» en DP12 (DEC-CAP-111)
+  y de reabrir en DP19 (DEC-CAP-71) quedaron aprobadas.
+- DEC-CAP-58 y DEC-CAP-59 no eran preguntas sino pruebas: David las aprobó y quedan por hacer con el laboratorio piloto y
+  exocad.
+- DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), que surgieron aquí, las aprobó David el
+  2026-10-04 y sus fichas están en §15.2.
+- DEC-CAP-65 a DEC-CAP-108 vienen de los pendientes de las demás secciones (§15.3.5 a §15.3.7); DEC-CAP-109 a
+  DEC-CAP-112, de la revisión final.
+
+**Dependencias que siguen abiertas fuera de la captura.** No son fichas de la captura y esta SPEC no las decide: las
+decide el dueño de cada una. La regla que toca cada una dice qué hace la captura mientras tanto (§14 y §15.4).
+
+| Dónde | Ficha abierta | Qué queda abierto | Dónde la toca la SPEC |
+|---|---|---|---|
+| Registro del ERP | CLI-03 | Si se reclasifican los archivos viejos para que salgan al portal, quién lo hace y desde qué clase: la recomendación aprobada de DEC-CAP-42 no lo respondió. Mientras tanto, ningún archivo viejo sale al portal [I] *(Decidida por David el 2026-10-05: el laboratorio reclasifica, en ambos sentidos, con motivo; ver CLI-03.)* | R-147; §5.10; §14.6 |
+| Registro del ERP | ORD-02 | Cambios con el trabajo en curso, para el módulo de producción; DEC-CAP-67 solo adopta para captura la propuesta de P7 *(Decidida por David el 2026-10-05: se aprueba P7; lo que construye Producción, en §14.12 de la SPEC; ver ORD-02.)* | R-36 y R-172 a R-175; §15.4 |
+| Registro del ERP | DEC-2, en lo que no decidió David | El laboratorio ve lo mismo que el dentista (R-24) y el portal lee según DEC-CAP-65; siguen abiertos el registro de lecturas (CLI-04) y quién ve el nombre del paciente en listados y exportaciones (CLI-05) *(Decididas por David el 2026-10-05: ver CLI-04 y CLI-05.)* | R-24, R-34, R-150 y R-189; §15.4 |
+| Registro del ERP | TRV-04 y E-11 | Acceso externo; mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39) | R-17 |
+| Registro del ERP | TRV-05 y CLI-05 | Salidas de datos del paciente fuera de exocad; la de exocad la fijó DEC-CAP-45 *(2026-10-05: CSV con nombre solo con `ordenes.exportar_pacientes`; retención y disociación, pendientes de criterio legal.)* | R-34 y R-158 |
+| Registro del ERP | FIN-04 | Reembolso o saldo a favor de una orden cancelada con pagos | R-194 |
+| Producción | DEC-1 (RUT-04) | Ciclo de prueba en producción (la salida y el regreso físico de la prueba); DEC-CAP-47 no lo cierra | R-142 y R-143 |
+| Producción | RUT-06 | Catálogo real de rutas | §14.3 |
+| Destajo | DEC-3 y DES-14 | Destajo de UP canceladas y de repeticiones; qué prioridad da bono | R-131, R-193 y R-195; §14.3 |
+| Calidad | CAL-01 | Estación de origen del defecto | R-206 |
+| Inventarios | D1 y D2 | Cuándo nace la reserva (D1); qué pasa con reservas y material entregado al descancelar (D2). DEC-CAP-38 fija cuándo emite la captura la demanda, no cuándo reserva Inventarios. También decide Inventarios qué hace con sus reservas al reabrir la revisión y el esquema nuevo del evento (DEC-CAP-88) | R-178, R-197 y R-198; §5.14 |
+
+*Nota (Decisión de David, 2026-10-05):* DEC-1, DEC-3, TRV-04, D1 y D2 ya están creados en sus módulos y ya no se presentan como decisiones abiertas de la captura: al construir el módulo de Órdenes, investigar en el código y la documentación de cada módulo cómo quedaron DEC-1 (rutas y ciclo de prueba en Producción), DEC-3 (destajo), TRV-04 (cuentas en Keycloak), D1 y D2 (reservas de Inventarios), para conectar la captura con ellos; no bloquean la SPEC.
+
+##### 4.12.2.1 Material [M]: surgen de las dependencias
+
+DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), que surgieron aquí, las aprobó David el
+2026-10-04: sus fichas se trasladaron a §15.2.
+
+**DEC-CAP-38 [M] · Momento en que la captura emite la demanda de material**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿La demanda que reserva material se emite al enviar el pedido (hoy, y así lo describe §1.3) o al aceptarlo?
+  En cualquier caso, ¿se confirma que un borrador o un presupuesto no la emiten?
+- **Hoy:** el alta emite `orden_enviada` con la demanda y el despachador reserva (`src/orders.js:59-62`; `src/dispatcher.js:3`); la
+  corrección cancela reservas y la vuelve a emitir (`src/modulos/correccion-ordenes.js:214-228`); D20 la usa como lo estimado (`045`).
+- **Impacto:** inventario (reservas de pedidos que el laboratorio todavía no acepta, ahora que el portal abre el envío a
+  usuarios de fuera); planeación.
+- **Recomendación (aprobada por David el 2026-10-05):** emitirla al aceptar el pedido, que es la puerta explícita del laboratorio
+  (C13); un borrador o un presupuesto nunca la emiten. Si se mantiene «al enviar», que una devolución sin corrección libere
+  lo reservado.
+- **Alternativa:** mantener «al enviar», como hoy.
+- **Cambio:** Código.
+- **Relación:** R-178; §1.3; D20 e INV-10.
+
+**DEC-CAP-40 [M] · Políticas del portal que hoy no tienen efecto**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** `customer_portal_settings` guarda quién crea pedidos (dentistas, solo clínica o ambos), quién aprueba cargos y
+  la visibilidad; `clientes.matriz` guarda si la matriz aprueba órdenes; `clientes.independientes.portal_independientes`
+  dice si el portal es para independientes. Nada se aplica. ¿Cuáles se conservan y qué valor tienen sin configurar?
+- **Hoy:** `migrations/021_clientes.sql:104-117` (valores por defecto en la tabla: `who_creates_orders … DEFAULT 'dentistas'`);
+  `src/ajustes/base.js:28-32`; inovatech-modelo-H21; DEN-01 y E-04 siguen abiertas; DEN-05 ya decidió que el portal también es
+  para independientes.
+- **Impacto:** seguridad y operación del portal (la pantalla promete lo que el servidor no hace).
+- **Recomendación original:** aplicar en el servidor «quién crea pedidos» (personal, dentistas o ambos),
+  elegido al dar de alta la clínica y sin valor por omisión en la tabla (R-26); retirar de la pantalla «quién aprueba
+  cargos» y «la matriz aprueba órdenes» hasta decidir DEN-01; la visibilidad la fijan DP21 y DP26, no casillas; dar efecto
+  o retirar los ajustes sin efecto, no dejarlos como interruptores que no hacen nada.
+- **Respuesta de David (2026-10-05):** «Hacer que funcionen todas las casillas solo para clínicas. El dentista
+  independiente no tiene intermediarios entre el LAB y él, mientras que la clínica puede tener dentistas,
+  recepcionistas, etc.»
+- **Lectura aplicada:** [O] Todas las políticas del portal que hoy se guardan sin efecto (customer_portal_settings:
+  quién crea pedidos, quién aprueba cargos, visibilidad; clientes.matriz: la matriz aprueba órdenes) tienen efecto en
+  el servidor y aplican SOLO a clientes clínica; el dentista independiente no tiene estas políticas porque no hay
+  intermediarios entre él y el laboratorio (él pide, ve y responde lo suyo). [O, recomendación no objetada] Cada
+  política se elige al dar de alta la clínica, sin valor de fábrica. [I] El efecto de cada casilla se define desde su
+  significado en Inovatech (migración 021, src/ajustes/base.js, ERP-DISENO, DEN-01 y E-04) y nunca contradice una
+  decisión explícita de David: el personal no ve precios salvo la excepción de presupuestos de DEC-CAP-41; solo el
+  administrador de la clínica ve las cuentas (DP21); detalle clínico según DEC-CAP-65; restricción opcional del
+  personal (DEC-CAP-39); solo el laboratorio acepta (DEC-CAP-100). Si una opción de una casilla contradijera una de
+  esas decisiones, esa opción no se ofrece y se dice por qué. [I] «La matriz aprueba órdenes»: activa, un pedido de un
+  dentista o del personal de la clínica no llega al laboratorio hasta que el administrador de la clínica lo aprueba en
+  el portal (paso del portal antes de «En revisión»; rechazar lo regresa a quien lo capturó con motivo). [I] «Quién
+  aprueba cargos»: se define según su significado en Inovatech, sin crear un cobro distinto al de DEC-CAP-36 (el cargo
+  nace al pasar a producción) ni dar a la clínica la cotización (la clínica nunca cotiza). DEN-01 y E-04 del registro
+  del ERP quedan resueltas para la captura: se dice en §15.4 como cambio que se pide al registro, sin editarlo.
+  Se aplica en R-26, R-229 y R-230.
+- **Cambio:** Código + migración.
+- **Relación:** R-25; DEN-01, E-04, DEN-05. Reúne P-DAT-14 y PEND-ACT-13.
+- **Cambio posterior (Decisión de David, 2026-10-05, segunda ronda):** [O] solo el laboratorio aprueba cargos: «Quién aprueba cargos» se retira (queda fija en el laboratorio y sale de la pantalla) y, con ella, la lectura [I] de arriba y la parte de importes de R-230. [O] La clínica acepta el costo al guardar o enviar la orden: quien ve precios (dentista independiente o administrador de la clínica) ve el precio de cada renglón al capturar, y la cotización vista queda como inicial (R-115), con quién y cuándo. Se conserva «La matriz aprueba órdenes». Detalle en DEN-01.
+
+**DEC-CAP-41 [M] · Presupuesto en el portal: quién lo ve y quién lo convierte**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** El presupuesto lleva precios (VEVI-08) y la clínica lo convierte en pedido (C13). ¿Quién de la clínica lo
+  ve y quién lo convierte?
+- **Hoy:** no hay presupuesto (inovatech-modelo-H22).
+- **Impacto:** privacidad comercial (C18); operación.
+- **Recomendación original:** lo ven todos los usuarios de la clínica con acceso a esa orden; los
+  importes, solo el administrador de la clínica o el dentista independiente; lo convierte quien puede enviar pedidos según
+  DEC-CAP-40.
+- **Respuesta de David (2026-10-05):** «Debe existir en configuración del portal del laboratorio si autoriza que todos
+  sus colaboradores vean el presupuesto o si designa quién es la única persona encargada de ver presupuestos.»
+- **Lectura aplicada:** [O] Nueva política del portal, por clínica, que fija el laboratorio en la configuración del
+  portal de esa clínica (como las de DEC-CAP-40): «Quién ve los presupuestos»: (a) todos los usuarios de la clínica
+  con acceso a la orden, o (b) una sola persona designada. Sin valor de fábrica: se elige al dar de alta la clínica.
+  [I] Quien la política autoriza ve el presupuesto con sus importes: es la única excepción a que el personal no vea
+  precios, y vale solo dentro del presupuesto. [I] El administrador de la clínica siempre lo ve (ya ve las cuentas,
+  DP21). [I] Lo convierte en pedido quien lo ve y además puede enviar pedidos según la política «quién crea pedidos»
+  (DEC-CAP-40). [O] No aplica al dentista independiente: él ve y convierte los suyos.
+  Se aplica en R-231.
+- **Cambio:** Código.
+- **Relación:** §4.3 (R-165 y R-166); DEC-CAP-02.
+
+**DEC-CAP-42 [M] · Archivos internos del laboratorio frente al portal**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** DP26 preguntaba también si el laboratorio necesita archivos que la clínica no vea; la respuesta nombra las
+  notas internas, no los archivos. ¿Hay archivos internos? Y, como la clase de un archivo es inmutable
+  (`migrations/019_base_modulos.sql:206-213`), ¿se pueden reclasificar los archivos de hoy para que salgan al portal, con
+  un registro de solo alta (`attachment_visibility_changes`, §5.10), quién lo hace y desde qué clase?
+- **Hoy:** `attachments.visibility` admite `operacional`, `comercial` e `interna` (`migrations/019_base_modulos.sql:195`); en LABDEN todo
+  archivo del laboratorio lo ve el dentista (RL-270; H-140). §4 ya los propone (R-147).
+- **Impacto:** privacidad; operación.
+- **Recomendación (aprobada por David el 2026-10-05):** sí: un archivo «interno» nunca sale al portal, igual que una nota interna;
+  uno «comercial», solo a quien ve dinero; cada archivo muestra autor y lado.
+- **Cambio:** Código.
+- **Relación:** R-147; DEC-CAP-03; CLI-03 (archivos clínicos; decidida el 2026-10-05).
+- **Cambio posterior (Decisión de David, 2026-10-05, CLI-03):** [O] el laboratorio puede reclasificar un archivo, viejo o nuevo, para que salga al portal (de interno o comercial a compartido) o al revés, con motivo de 1 a 500 caracteres, en `attachment_visibility_changes` [I] (solo alta, con quién y cuándo) y con `ordenes.gestionar` [I]; la clínica nunca reclasifica.
+
+**DEC-CAP-43 [M] · Metadatos de las fotos y archivo original**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿Se limpian los metadatos (EXIF, ubicación) de las fotos al subirlas? Si se limpian, ¿se conserva el
+  original?
+- **Hoy:** Inovatech guarda el contenido tal como llega (`src/modulos/archivos.js:58-61`), con sus metadatos. LABDEN los borra al
+  recodificar, sin aplicar la orientación, y no guarda el original (RL-263; H-149).
+- **Impacto:** privacidad (ubicación en la foto); fidelidad del archivo; dependencia nueva de una biblioteca de imágenes.
+- **Recomendación (aprobada por David el 2026-10-05):** limpiar los metadatos aplicando antes la orientación (H-106 y H-149),
+  guardar solo la versión limpia y su huella, y probarlo con una foto Orientation=6.
+- **Alternativa:** guardar el original sin tocarlo, como hoy, y limpiar solo al mostrar o descargar.
+- **Cambio:** Código.
+- **Relación:** R-146; DEC-CAP-33.
+
+**DEC-CAP-44 [M] · Chat de la orden**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** DP26 dice «en una orden cerrada no se puede hacer nada, ni chatear», pero E-01 (chat con el dentista) sigue
+  «alcance por confirmar» y §1.3 deja el chat fuera mientras tanto. ¿Entra el chat de la orden?
+- **Hoy:** Inovatech no tiene chat (matriz, fila «Chat con el dentista»: «alcance por confirmar (E-01)»). LABDEN tiene un hilo
+  por orden, de solo alta, con 2,000 caracteres y cierre en orden cerrada (RL-279; H-110 acierto).
+- **Impacto:** alcance; modelo; avisos.
+- **Recomendación original:** decidirlo explícitamente. Si entra, copiar el modelo de LABDEN (solo alta,
+  autor tomado de la sesión, límite con mensaje, cierre con la orden) con lectura por persona (RL-282) y sin canales
+  externos (E-05).
+- **Respuesta de David (2026-10-05):** «Sí habrá chat por cada orden entre clínica o dentista independiente y el laboratorio.»
+- **Lectura aplicada:** [O] Entra el chat de la orden: un hilo por orden entre la clínica (sus usuarios con acceso a esa orden) o el dentista independiente, y el laboratorio. [O, recomendación no objetada] Modelo: conserva LABDEN (RL-279, H-110 acierto): mensajes de solo alta (no se editan ni se borran), el autor lo pone el servidor según la sesión, límite de 2,000 caracteres con contador y mensaje claro, y el hilo se cierra con la orden (DP26: en una orden cerrada no se chatea); agrega lectura por persona (RL-282) y sin canales externos (E-05). [I] Detalle: modelo de datos append-only con labScope y llave compuesta, avisos (R-216), pantallas, validaciones y criterios. §1.3 deja de excluir el chat; E-01 del registro del ERP queda resuelta para la captura: se dice en §15.4 como cambio que se pide al registro, sin editarlo.
+- **Cambio:** Código + migración.
+- **Relación:** E-01; DEC-CAP-03; R-216; R-238 a R-240.
+
+**DEC-CAP-45 [M] · Exportación a exocad y datos del paciente**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** El `.dentalProject` lleva el nombre del paciente y el del consultorio. ¿Quién puede exportar? ¿Va el nombre
+  del paciente o el folio? ¿Queda registrada cada exportación?
+- **Hoy:** no existe; DEC-2 ya la resolvió David para el laboratorio (2026-10-04, R-24) y siguen abiertas CLI-04, CLI-05 y
+  TRV-05; `seguridad.privacidad.permitir_exportacion` no tiene efecto. §4
+  propone que exportar sea un comando con registro y que exporte solo quien tiene lectura clínica (R-150 y R-157).
+- **Impacto:** privacidad (datos personales que salen del sistema).
+- **Recomendación (aprobada por David el 2026-10-05):** solo personal del laboratorio con lectura clínica (DEC-2) y un permiso de
+  exportación; cada exportación queda registrada con quién, cuándo y qué versión; el laboratorio configura si el archivo
+  lleva el nombre del paciente o el folio, sin valor por defecto.
+- **Cambio:** Código + migración (permiso y registro) + configuración.
+- **Relación:** R-158; DEC-2, TRV-05, CLI-05.
+
+**DEC-CAP-46 [M] · Asistente: servicio y datos que usa**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿El asistente usa un servicio externo de lenguaje, posiblemente de pago? ¿Qué datos puede leer?
+- **Hoy:** no hay ayuda ni asistente en Inovatech. En LABDEN, respuestas fijas más un modelo de lenguaje que redacta con
+  extractos de las guías (RL-341). Restricción del encargo sobre servicios de pago (`ERP-DECISIONES-PENDIENTES.md` §0.1,
+  punto 3).
+- **Impacto:** costo; privacidad; infraestructura.
+- **Recomendación (aprobada por David el 2026-10-05):** que responda solo con la ayuda publicada de la misma versión, sin datos de
+  órdenes, pacientes ni precios; elegir el servicio cuando se escriban los archivos de ayuda, al terminar el proyecto
+  (DP17).
+- **Cambio:** Código + servicio externo.
+- **Relación:** R-227 y R-228; DEC-CAP-19; TRV-02.
+
+**DEC-CAP-47 [M] · Pruebas abiertas al terminar o entregar; respuesta de un dentista sin portal**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Una prueba enviada o pendiente impide terminar o entregar el trabajo, o solo avisa? ¿El laboratorio registra
+  la respuesta de un dentista que no usa el portal? ¿Y la de un dentista que sí tiene acceso al portal?
+- **Hoy:** Inovatech solo tiene la autorización de ACC-06 (decisión vigente del 2026-09-25): envía el laboratorio; aprueba
+  o pide ajuste el dentista solicitante (`src/order-access.js:65-76`). En LABDEN las pruebas no se relacionan con el estado
+  (RL-202; H-128) y el laboratorio no puede registrar la respuesta de un dentista sin portal (H-89). DP27 no lo resolvió.
+- **Impacto:** operativo y de calidad; quién responde por la aprobación.
+- **Recomendación original:** terminar o entregar con una prueba abierta avisa a quien revisa
+  (R-142) y exige confirmar con motivo, sin bloqueo duro; el laboratorio registra la respuesta en nombre del dentista
+  sin portal, separando quién decide de quién captura: canal, persona, fecha y nota (H-89, R-140); por un dentista con
+  portal, también, con el mismo registro; la salida y el regreso físico de la prueba, en DEC-1 (RUT-04).
+- **Respuesta de David (2026-10-05):** «El laboratorio solo puede aprobar una prueba para un dentista sin portal. Para dentistas independientes o dentistas dentro de una clínica, solo ellos pueden aceptar o rechazar las pruebas que les envía el laboratorio.»
+- **Lectura aplicada:** [O, recomendación no objetada] Terminar o entregar con una prueba abierta avisa a quien revisa y exige confirmar con motivo, sin bloqueo duro (R-142). [O] El laboratorio registra la respuesta de una prueba solo por un dentista sin portal, separando quién decide de quién captura: canal, persona, fecha y nota. [O] Si el dentista (independiente o de clínica) tiene portal, solo él acepta o rechaza sus pruebas: ni el laboratorio, ni el personal, ni el administrador de la clínica responden por él. [I] «Sin portal» = sin cuenta activa en el portal. La salida y el regreso físico de la prueba siguen en DEC-1 (RUT-04).
+- **Cambio:** Código + migración.
+- **Relación:** R-140, R-142 y R-143; V-234, V-335 a V-337; DEC-1, RUT-04; H-131. Reúne PEND-ACT-9, PEND-CLI-09,
+  PEND-CLI-11, P-DAT-15 y P-VAL-26.
+
+##### 4.12.2.2 Material [M]: subpreguntas de decisiones ya tomadas que la radiografía dejó sin respuesta
+
+David respondió la pregunta central de cada DP. Estas fichas recogen las subpreguntas que la tabla 9.3 de la radiografía enumeraba y la
+respuesta no cubre. Si otra sección de la SPEC ya las resuelve como regla, se retiran o se marcan «resuelta por la SPEC, sin
+aprobar».
+
+**DEC-CAP-48 [M] · Repetición: lo que DP13 dejó abierto**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Preguntas:** (a) ¿la original debe estar entregada?; (b) ¿se puede repetir una cancelada?; (c) ¿se repite solo parte de
+  las líneas?; (d) ¿número propio o derivado?; (e) ¿hereda la fecha deseada o recibe propuesta nueva?; (f) una reparación por
+  falla del laboratorio, ¿es repetición o reparación con precio explícito?; (g) ¿el catálogo de motivos distingue la causa
+  (laboratorio, clínica, paciente)?; (h) ¿puede cambiar el dentista?; (i) ¿qué se copia de la original: archivos, enlaces,
+  elementos enviados, pruebas?
+- **Hoy:** no existe la repetición; el retrabajo vive en la UP antes de entregar (R-205).
+- **Recomendación (aprobada por David el 2026-10-05):** (a) sí: antes de entregar, rehacer es retrabajo de la misma UP; (b) no;
+  (c) sí, se eligen trabajos y líneas; (d) folio propio de la serie normal, con la referencia a la original visible (H-174);
+  (e) propuesta nueva desde la llegada del trabajo físico (DP16), con fecha deseada nueva; (f) lo decide el motivo, que
+  declara su trato de cobro (DP13); (g) sí, cada motivo declara su causa; (h) puede cambiar dentro del mismo cliente;
+  (i) se copian elementos enviados y pruebas; archivos y enlaces, por referencia, sin copiarlos.
+- **Cambio:** Código + migración + catálogo.
+- **Relación:** DEC-CAP-16; §4.11; H-78, H-158, H-173 a H-175. Reúne P-FLU-05, P-DAT-17 y P-VAL-20.
+
+**DEC-CAP-49 [M] · Caso agrupado: lo que DP14 dejó abierto**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Preguntas:** (a) ¿dos trabajos del mismo tipo en una orden?; (b) ¿aceptar o devolver un trabajo sin tocar el resto?;
+  (c) ¿instrucciones, elementos enviados y archivos son de la orden, del trabajo o de ambos? (el folio externo ya no
+  existe: DEC-CAP-81); (d) ¿una hoja de
+  producción por trabajo?; (e) ¿agregar o quitar trabajos tras aceptar?; (f) ¿quién crea el agrupador de órdenes y qué
+  comparten?; (g) si el paciente normalizado de las órdenes difiere, ¿se bloquea (propuesta de §5 y §8: V-285) o el
+  laboratorio confirma con motivo (propuesta del borrador de flujos)?
+- **Hoy:** orden con varios trabajos que avanzan como UP propias; altas y retiros de trabajos solo al corregir una orden
+  devuelta (039); instrucciones en la cabecera y en cada trabajo (`migrations/001_capture.sql:92` y `:105-117`).
+- **Recomendación (aprobada por David el 2026-10-05):** (a) sí; en LABDEN hubo un caso de fija más fija (PV-40); (b) devolver por
+  trabajo, como la corrección por trabajo que ya existe (IMP-01); la cancelación de un trabajo, como decidió DEC-CAP-37 (R-192); (c) en ambos niveles, como
+  hoy; los datos comunes del caso, una sola vez en la orden (H-170); (d) sí, una hoja por trabajo en un solo documento
+  (R-189); (f) el laboratorio lo crea, comparte paciente y cliente, y cada orden conserva su ciclo; la clínica ve el
+  caso; (g) bloquear, como dice R-208.
+- **(e), resuelta por DEC-CAP-36 y DEC-CAP-37 (aprobadas, 2026-10-04):** antes de producción, el laboratorio agrega o
+  cambia conceptos del catálogo al editar la orden (R-115; DEC-CAP-36) y retira un trabajo con motivo, como en la
+  corrección (039), con lo que la aceptación se actualiza (R-192; DEC-CAP-37). Quitar no es solo cancelar ese trabajo: un
+  trabajo suelto se cancela solo si la orden conserva otro vigente; si no, se cancela la orden. Desde la primera
+  incorporación no se agregan trabajos: lo que falte se pide en otra orden (R-175).
+- **Cambio:** Código + migración.
+- **Relación:** DEC-CAP-17, DEC-CAP-36, DEC-CAP-37; §4.12; H-93, H-170, H-176. Reúne P-FLU-17.
+
+**DEC-CAP-50 [M] · Recargo de urgencia: lo que DP2 dejó abierto**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Preguntas:** (a) ¿un precio manual por línea entra en la base del recargo?; (b) ¿se excluye alguna línea?; (c) ¿es una
+  línea del desglose o un cargo aparte?; (d) si la base cambia antes de producción, ¿se recalcula? (La pregunta de si el %
+  es por trabajo o por orden ya la decidió DP14: la urgencia es por trabajo. No se pregunta.)
+- **Hoy:** no hay recargo (`migrations/022_flujo.sql:121`).
+- **Recomendación original:** (b) ninguna dentro del trabajo urgente;
+  (c) una línea propia al final del desglose del trabajo, que guarda %, base y monto (H-8, H-163). La respuesta de David
+  coincide con (b) y (c), que quedan [O] (lectura aplicada); R-109 ya no rotula (c) como [I].
+- **Respuesta de David (2026-10-05):** «No te entendí, así que dejo la regla una vez más: el costo por urgencia es después del cálculo de TODA la orden (esto incluye si por su segmento el cliente tiene un precio con descuento especial), así que si el monto bruto es 1500, a eso se le agrega costo por urgencia.»
+- **Lectura aplicada:** [O] (b) No se excluye ninguna línea: la base del recargo es el importe ya calculado completo, después de todo (precio del segmento o precio especial, descuento del dentista si está activo, descuentos y ajustes por línea). [O] (c) El recargo se suma al final, como renglón propio con %, base y monto (R-109 deja de ser [I] en eso). [I] Como la urgencia es por trabajo (DP14), la base es el importe completo de cada trabajo urgente; en una orden de un solo trabajo, o si todos sus trabajos son urgentes, es toda la orden. Ejemplo de David: importe calculado 1,500; con 20 % se agregan 300 y el total es 1,800. No cambia ningún total de los 70 casos. (R-108, R-109; sonda S-42.)
+- **(a), resuelta por DEC-CAP-86 (aprobada, 2026-10-04):** ya no aplica: no hay precio manual por línea; lo que falte se
+  resuelve en el catálogo, como DP9 (R-106).
+- **(d), resuelta por DEC-CAP-36 (aprobada, 2026-10-04):** antes de producción, cada guardado cotiza la orden con el
+  recargo vigente en una versión nueva: se recalcula con el mismo % y se muestra antes de guardar (R-109, R-115; DP1).
+- **Cambio:** Código + migración.
+- **Relación:** DEC-CAP-05; §5.8 y §5.9; H-8, H-11, H-160, H-163.
+
+**DEC-CAP-51 [M] · Segmentos: qué segmento manda y cómo se combina con el precio especial; FIN-16**
+- **Estado (2026-10-04):** **aprobada por David**: se acepta la recomendación.
+- **Preguntas:** (a) en un pedido de un dentista de clínica, si la clínica y el dentista tienen segmentos distintos, ¿cuál
+  manda? ¿Un dentista de clínica puede tener un segmento propio que prevalezca sobre el de la clínica?; (b) ¿el precio
+  especial del cliente excluye el segmento o se acumulan?; (c) ¿cómo queda FIN-16 (lista del cliente → segmento →
+  predeterminada; redondeo del total; anticipos)?
+- **Hoy:** el segmento es del cliente (`migrations/021_clientes.sql:63`); el % del segmento también se aplica sobre la lista especial
+  (`src/dominio/ordenes.js:42-43`; inovatech-modelo-H2); el total se redondea según `comercial.precios`
+  (`src/dominio/ordenes.js:57`). §5 fija que cotice el segmento del cliente que paga (R-101; decidido en esta ficha).
+- **Impacto:** financiero.
+- **Recomendación (aprobada por David el 2026-10-04):** (a) el segmento del cliente que paga (R-101); el dentista de
+  clínica aporta solo su descuento, que se suma si el laboratorio lo activa (DP3); no hay segmento propio del dentista de
+  clínica que prevalezca sobre el de la clínica; (b) el precio especial excluye el
+  segmento (R-98; Vevidental: VEVI-44, el precio especial gana sobre la tarifa [O]); (c) FIN-16 (a) queda sustituida
+  por la regla del segmento con excepciones (C3); (b), por DP1: no se redondea el total; (c) sin cambio. El precio manual
+  de FIN-16 (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual por línea.
+- **Cambio:** Código + migración.
+- **Relación:** DEC-CAP-04, DEC-CAP-06; R-96; FIN-16. Reúne P-DAT-05 y DEC-CAP-PRE-2.
+
+**DEC-CAP-52 [M] · Duplicados: lo que DP15 dejó abierto**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Preguntas:** (a) ¿unidad de la ventana: horas corridas, días naturales o días hábiles en la zona del laboratorio?;
+  (b) ¿se compara contra canceladas y archivadas?; (c) ¿cómo se compara el paciente (acentos, mayúsculas, apellidos en otro
+  orden)?; (d) ¿cruza canales (portal contra laboratorio)?; (e) ¿qué pasa sin ventana configurada?; (f) ¿una repetición
+  creada desde la original se bloquea?; (g) ¿la ventana se cuenta desde que la candidata dejó de ser privada o desde que se
+  creó?; (h) ¿se excluyen los trabajos de la misma orden?
+- **Hoy:** sin aviso de negocio. En LABDEN, entre las dos órdenes duplicadas pasan de 0.2 a 47.9 minutos (mediana 3.6) y el
+  día cuenta igual en UTC que en la zona del laboratorio (PV-41).
+- **Recomendación (aprobada por David el 2026-10-05):** (a) el laboratorio elige el valor y la unidad (horas, días calendario o
+  días hábiles; ámbito `ordenes.duplicados`, R-05); las horas corridas con la hora del servidor evitan partir un
+  duplicado por el cambio de día (H-180); (b) no contra canceladas; sí contra archivadas, porque archivar es solo una
+  vista; (c) la llave normalizada de §5 (R-34; RL-335); el orden de los apellidos, sin resolver automáticamente;
+  (d) sí; (e) 409 `CONFIGURACION_PENDIENTE` (regla del proyecto), con un valor «(ejemplo)» en la semilla; (f) no: la
+  repetición ya liga su original (H-174); (g) desde que dejó de ser privada (envío, registro o publicación), como dice
+  R-209; (h) sí.
+- **Cambio:** Código + configuración.
+- **Relación:** DEC-CAP-18; §4.13; H-178 a H-181. Reúne P-FLU-07, P-DAT-18 y P-VAL-10.
+
+**DEC-CAP-53 [M] · Fecha propuesta de un pedido solo digital**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** DP16 cuenta la propuesta desde la llegada del trabajo físico y DP28 cuenta el escaneo como elemento enviado.
+  Si un pedido solo trae escaneo, ¿desde cuándo se cuenta?
+- **Hoy:** la fecha de recepción es un dato declarado de la cabecera (`migrations/001_capture.sql:92`).
+- **Recomendación (aprobada por David el 2026-10-05):** desde que el laboratorio recibe el escaneo completo (archivo subido o
+  enlace registrado), que se toma como la fecha de recepción del pedido, editable con motivo.
+- **Cambio:** Código.
+- **Relación:** DEC-CAP-14, DEC-CAP-27; R-123.
+
+**DEC-CAP-54 [M] · El defecto de un trabajo entregado en Calidad**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** C19 dice que la repetición enlaza con los retrabajos, pero una UP entregada ya no admite no conformidades ni
+  retrabajos. ¿Calidad registra el defecto de un trabajo entregado (no conformidad de cliente) y lo liga a la repetición?
+- **Hoy:** `registrarNoConformidad` rechaza la UP entregada (`src/modulos/calidad.js:159`; `src/dominio/flujo.js:31`); CAL-01 (estación de
+  origen) sigue abierta.
+- **Recomendación (aprobada por David el 2026-10-05):** sí: una no conformidad posterior a la entrega, ligada al trabajo original
+  y no a una UP activa, que la repetición referencia; su estación de origen, cuando exista CAL-01.
+- **Cambio:** Código + migración (Calidad).
+- **Relación:** R-206; DEC-CAP-16; CAL-01; DEC-3.
+
+**DEC-CAP-55 [M] · DP30 y las sucursales: ¿un dentista pide por cualquier sucursal de su clínica?**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Ya decidido (no se reabre):** DP30 preguntaba si un dentista puede pedir por varias clínicas o sucursales, o trabajar
+  con varios laboratorios, y David respondió «No» (radiografía §9.3). Para las clínicas la SPEC lo aplica tal cual: un
+  dentista pide por una sola clínica o por su cuenta independiente (R-18, R-30). `ERP-DECISIONES-PENDIENTES.md` §0.1 registró
+  solo la parte del laboratorio; al insertar las fichas se completa.
+- **Pregunta abierta:** dentro de su única clínica, ¿el dentista pide por cualquier sucursal en cada pedido, o queda ligado
+  a una sucursal?
+- **Hoy:** dentistas y clientes se unen N:M (`migrations/002_order_customers.sql:8-13`); no hay sucursales.
+- **Impacto:** modelo (sucursal libre por pedido o ligada al dentista); portal.
+- **Recomendación original:** cualquier sucursal activa de su clínica en cada pedido.
+- **Respuesta de David (2026-10-05):** «Cada dentista queda fijo en cada clínica.»
+- **Lectura aplicada:** [O] El dentista de clínica no elige sucursal en cada pedido. [I] «Clínica» se lee como la
+  sucursal: cuando la clínica tiene sucursales, cada dentista queda ligado a una sucursal en su vínculo con la clínica
+  y el pedido toma esa sucursal; cambiarla es un cambio del vínculo que hace el laboratorio, con auditoría, y las
+  órdenes ya enviadas conservan la sucursal copiada. Con DEC-CAP-80 (aprobada: cada clínica decide si la sucursal es
+  obligatoria, sin valor de fábrica): si es obligatoria, cada vínculo dentista-clínica lleva sucursal. DP30 (un
+  dentista, una sola clínica) no cambia.
+  Se aplica en R-30 y R-33.
+- **Cambio:** Código + migración (el vínculo único ya lo pide R-30).
+- **Relación:** DEC-CAP-29; R-33; DEN-02.
+
+##### 4.12.2.3 Configurables [C]
+
+Tipo de cambio: Configuración (y código mínimo para que exista el ámbito).
+
+| ID | Pregunta | Hoy | Impacto | Recomendación o decisión | Reglas |
+|---|---|---|---|---|---|
+| DEC-CAP-56 [C] | Calendario laboral: ¿uno por laboratorio o por sede? ¿Quién captura los feriados? Al cambiar el calendario o los días de un concepto, ¿se recalculan las propuestas abiertas? | No hay calendario; `dias_habiles_semana` sin uso (`src/ajustes/base.js:49`); INT-17 abierta | Fechas compromiso; indicadores | **Aprobada por David (2026-10-05).** Un ámbito por laboratorio con días que abre y feriados, que sirva también a INT-17; las fechas compromiso ya fijadas no cambian solas: solo se recalculan las propuestas que nadie confirmó | R-125; DEC-CAP-08, DEC-CAP-14 |
+| DEC-CAP-57 [C] | Equivalencias con exocad: ¿quién carga los códigos de material de la instalación del laboratorio? ¿Qué `ImplantType` corresponde a cada forma de retención? ¿Hace falta el bloque `WorkParams`, y dónde se guarda? | No existe; la investigación copia el par `Material`/`MaterialName` del archivo y dice que el `ImplantType` por omisión es «decisión de producto» (`DENTALPROJECT-FORMAT.md` §2.2 y §2.4) | Exportación | **Aprobada por David (2026-10-05).** El laboratorio declara las equivalencias en el catálogo, sin valores por defecto; la retención se captura en la línea del implante y define el `ImplantType`; el bloque `WorkParams` se sube como archivo de configuración solo si la prueba de apertura lo exige | R-151 y R-153 |
+
+##### 4.12.2.4 Otras [O]
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación o decisión | Cambio | Reglas |
+|---|---|---|---|---|---|---|
+| DEC-CAP-58 [O] | ¿exocad abre un `.dentalProject` generado por Inovatech? | Sin probar; hay dos variantes listas para la prueba: mínima (`<Parameters />` vacío) y con parámetros copiados de un archivo donante (`DENTALPROJECT-FORMAT.md` §5) | La exportación no se libera sin esto | **Aprobada por David (2026-10-05).** Una ida y vuelta con el laboratorio piloto: abrir las dos variantes en su DentalDB; si abre la mínima, el generador es simple. Comprobar también qué hace DentalDB al importar dos veces la misma orden | Prueba | R-157 |
+| DEC-CAP-59 [O] | ¿Se confirma la regla de `MesialConnector` en un puente posterior? | Medida en un solo puente de línea media (12-11-21): marca verdadero si el diente contiguo hacia la línea media está en el puente; para 16-15-14 predice verdadero, verdadero y falso (`DENTALPROJECT-FORMAT.md` §2.1, «NO CONFIRMADO») | Puentes exportados mal | **Aprobada por David (2026-10-05).** Pedir al laboratorio piloto un `.dentalProject` de un puente posterior real, limpiando paciente y consultorio, y no construir los conectores sobre la regla hasta verlo | Prueba | R-153 y R-157 |
+| DEC-CAP-60 [O] | ¿Qué tipos de trabajo exporta la primera versión? | Verificados en archivos reales: corona, póntico e implante; plausibles sin muestra: carilla, incrustación, onlay y Maryland; guardas con mapeo tentativo (`BiteSplint`); sin dato: chip cerámico y removibles (`DENTALPROJECT-FORMAT.md` §4; `README.md` §2) | Alcance de la función | **Aprobada por David (2026-10-05).** Primero fija e implantes con mapeo verificado; lo demás, cuando haya una muestra por tipo. La pantalla dice por qué un trabajo no se exporta | Código | R-153 |
+| DEC-CAP-61 [O] | 60 MB: ¿MB o MiB? ¿Qué extensiones son «de escaneo»? ¿El laboratorio puede fijar un límite menor? | Todo el sistema mide en MiB (`src/ajustes/base.js:91`; `production-board-v2/apps/web/src/components/configuracion/estructura.js:873`); STL, PLY y DICOM comparten hoy el límite de 30 MiB (`src/semillas/010_base_erp.js:164`) | Rechazo de escaneos de entre 57.2 y 60 MiB si se lee como MB | **Aprobada por David (2026-10-05).** 60 MiB (62,914,560 bytes), que cubre cualquier archivo que un sistema operativo muestre como «60 MB»; aplica a STL, PLY y DICOM; el laboratorio puede fijar menos en `archivos.politica` | Código + migración | R-145 |
+| DEC-CAP-62 [O] | DP1: ¿qué precisión tiene el % de urgencia? | El servidor ya tiene un formato de porcentaje con hasta 4 decimales (`src/comun.js:104`); en LABDEN el % se recorta distinto en cada pieza (H-161) | Recargo | **Decisión de David (2026-10-05):** «Aceptar hasta 2 decimales.». Lectura aplicada: [O] El % de urgencia admite de 0 a 100 con hasta 2 decimales, igual en el servidor y en la pantalla; uno con más decimales o fuera de rango se rechaza con mensaje y nunca se recorta. Recomendación original: Usar ese formato en el servidor y en la pantalla, sin recortes | Código | DEC-CAP-04, DEC-CAP-05 |
+| DEC-CAP-63 [O] | ¿Cómo se marca un sitio de implante planeado para una guía quirúrgica (Servicios)? | La investigación de DP24 no lo revisó; propone un papel «sitio planeado» admitido en Ausente (`mercado/dp24-estados-diente-decision.md` §7) | Servicios digitales | **Aprobada por David (2026-10-05).** Agregar el papel «sitio planeado», solo en Ausente, para conceptos de Servicios que lo declaren | Código | R-63 y R-250; DEC-CAP-24, DEC-CAP-28 |
+| DEC-CAP-64 [O] | ¿Con qué criterio avisa el catálogo de un nombre de concepto «parecido»? | H-122 deja el criterio como decisión pendiente; en LABDEN hay 12 pares casi iguales en 5 laboratorios (PV-01) | Catálogo limpio | **Aprobada por David (2026-10-05).** Avisar del nombre igual normalizado (RL-335) y de una distancia de edición pequeña dentro del mismo tipo, sin impedir guardar; el umbral, configurable | Código | R-62 |
+
+##### 4.12.2.5 Material [M]: preguntas que traían los demás borradores
+
+Vienen de los pendientes de las secciones de actores, flujos, modelo, precio, captura clínica y validaciones. Cada ficha
+dice de qué pendientes viene (correspondencia completa en §15.6).
+
+**DEC-CAP-65 [M] · Lectura del detalle clínico y de las instrucciones en el portal**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Estado (2026-10-04):** deja de ser bloqueante. Para el laboratorio, David decidió que ve exactamente lo mismo que el dentista (R-24, DEC-2). Sigue abierta solo la parte del portal, con su recomendación.
+- **Pregunta:** ¿El personal y el administrador de la clínica leen el detalle clínico (odontograma, colores, implantes) de
+  los pedidos de su clínica? ¿Quién del portal lee las instrucciones?
+- **Hoy:** O-2 (D2, D5) da el detalle solo al dentista solicitante, en su contexto (`src/order-access.js:84-90`), y las
+  instrucciones no se proyectan a nadie (`lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:273`). DP21 dice «No se oculta
+  nada más», pero respondía sobre dinero.
+- **Impacto:** privacidad del paciente; el personal no puede pedir, convertir presupuestos ni corregir sin ver lo que pide.
+- **Recomendación (aprobada por David el 2026-10-05):** detalle: sí, para las órdenes de su clínica; el dentista de clínica, solo
+  las suyas. Instrucciones: visibles para la clínica y el laboratorio, con autor y versiones (propuesta de H-120), una vez
+  resuelto CLI-02; como mínimo, quien las escribe las lee. Mientras tanto se aplica O-2 tal como está.
+- **Ya no es bloqueante:** el laboratorio ve todo (R-24). La lectura del portal quedó decidida el 2026-10-05 (R-21 y
+  R-36); CLI-02 ya estaba resuelta para el laboratorio (R-24), así que no queda «mientras tanto». La SPEC lee DP21 sobre
+  dinero y no como respuesta a esta pregunta (R-21).
+- **Cambio:** Código.
+- **Relación:** R-21 y R-24; DEC-2 (CLI-02); O-2. Viene de PEND-ACT-2 y de la parte del portal de P-VAL-13.
+
+**DEC-CAP-66 [M] · Contexto de recepción: uno por cliente o uno para todos los clientes activos**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿Recepción tiene un contexto de captura por cliente, como hoy, o uno para todos los clientes activos,
+  eligiendo el cliente en cada alta?
+- **Hoy:** la semilla crea un contexto por cliente (`src/semillas/020_clientes.js:120-126`) y ninguna función lo
+  crea al dar de alta un cliente. Con la semilla de ensayo nadie podría publicar un presupuesto ni «Registrar y aceptar»:
+  Recepción captura sin economía ni `ordenes.revisar`, y Administración y Coordinación no tienen contexto de captura.
+- **Impacto:** operativo: un cliente nuevo no se puede capturar.
+- **Recomendación (aprobada por David el 2026-10-05):** uno para todos los clientes activos, con el cliente elegido de forma
+  explícita y validado en cada alta (cumple ACC-01).
+- **Cambio:** Código + migración.
+- **Relación:** R-27; §3.6 (A8). Viene de PEND-ACT-3. Lo que dice «Hoy» de la semilla describe Inovatech hoy: con
+  esta ficha, DEC-CAP-100 («Registrar y aceptar» solo en el laboratorio, por roles con `ordenes.revisar`, R-160) y
+  DEC-CAP-101 (permisos asignados a los roles de ejemplo, como muestra), ya está decidido cómo se corrige (§3.4, nota ¹).
+
+**DEC-CAP-67 [M] · Cambios del pedido desde el portal, antes y después de aceptar**
+- **Estado (2026-10-04):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿La clínica edita el pedido que envió mientras el laboratorio no lo acepta? ¿Cómo pide un cambio después
+  de la aceptación, qué puede pedir y cómo se aplica?
+- **Hoy:** Inovatech solo corrige pedidos devueltos y cambia fechas con motivo; ORD-02 (P7) sigue abierto.
+- **Impacto:** modelo (solicitudes de cambio); producción (cambios con el trabajo en curso).
+- **Recomendación (aprobada por David el 2026-10-04):** antes de la aceptación, la clínica edita el pedido que ella envió y la
+  cotización guardada deja de mostrarse hasta que el laboratorio guarde otra (R-173); después, una solicitud de cambio
+  con texto, archivos o una versión propuesta, que el laboratorio aplica con una versión nueva o rechaza con motivo
+  (R-174, `order_change_requests`, R-174; H-70); producción la aplica desde el siguiente paso no iniciado (propuesta
+  de P7). La clínica también guarda borradores (R-163).
+- **Cambio:** Código + migración.
+- **Relación:** R-173 y R-174; ORD-02, que sigue abierta en el registro del ERP: esta ficha solo adopta para captura la
+  propuesta de P7. Viene de PEND-ACT-5, P-DAT-12 y P-VAL-12.
+
+**DEC-CAP-71 [M] · Qué son «reabrir» y «corregir un estado»**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** DP19 dice que solo un administrador descancela, reabre o corrige un estado. ¿Qué son «reabrir» y «corregir
+  un estado» en un estado que se deriva de registros?
+- **Hoy:** no existen; `order_reviews` solo admite dos resultados (`migrations/022_flujo.sql:205`).
+- **Impacto:** qué errores se pueden deshacer y cuáles no.
+- **Recomendación (aprobada por David el 2026-10-05):** descancelar, reabrir la revisión (anular la aceptación antes de
+  producción) y anular una devolución (R-198). La restricción «reabrir solo antes de producción» acorta DP19, que permite
+  reabrir mientras la orden no esté terminada: se propone porque el precio congelado y las UP no se revierten (DP22). En
+  producción sí caben descancelar (DEC-CAP-37 permite cancelar ahí), cambiar fechas con motivo y responder
+  solicitudes de cambio. Consecuencia que se debe confirmar: una entrega registrada por error no se
+  corrige por esta vía (la orden ya está terminada y los registros de entrega son inmutables, `migrations/022_flujo.sql:298`)
+  (confirmada con la aprobación del 2026-10-05).
+- **Cambio:** Código + migración.
+- **Relación:** DEC-CAP-21; R-197 y R-198. Viene de P-FLU-04.
+
+**DEC-CAP-72 [M] · Cédula del dentista: obligatoriedad y longitud**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿La cédula profesional del dentista es obligatoria para enviar un pedido o para aceptarlo? ¿Qué longitud
+  admite?
+- **Hoy:** la ficha del dentista no tiene cédula (`migrations/021_clientes.sql:120-139`). C13 pide registrarla; DP25 no fija su
+  límite. Mientras tanto, falta de cédula solo avisa (V-047).
+- **Impacto:** registro de quién pidió (C13).
+- **Recomendación original:** obligatoria en los pedidos del portal; el límite lo confirma David; sin
+  reglas de formato: no se inventan identificadores.
+- **Respuesta de David (2026-10-05):** «Ni siquiera debe existir un campo para pedir la cédula profesional. El
+  laboratorio ya tiene años trabajando con sus dentistas y esto, lejos de ayudar, uno que otro hasta lo puede tomar a
+  broma u ofensa.»
+- **Lectura aplicada:** [O] No existe ningún campo de cédula profesional: ni en la ficha del dentista, ni en la orden,
+  ni en el portal, ni en eventos, avisos, pantallas o impresiones. [O] La parte de la cédula de C13 queda retirada por
+  David (C13 sigue: quién pidió = usuario y dentista). Se retiran las columnas propuestas (requesting_dentist_license,
+  dentist_profiles.professional_license), V-047 y la cédula del mensaje de V-048; §13 dice que la cédula de Vevidental
+  (VEVI-18, VEVI-20) no se copia, por decisión de David.
+  Se aplica en R-30 y R-33 y en §5, §8, §10 y §13.
+- **Cambio:** Código + migración.
+- **Relación:** R-30 y R-33. Viene de P-DAT-03, P-VAL-03 y de la parte de la cédula de P-FLU-08.
+
+**DEC-CAP-74 [M] · Restaurar un archivo retirado y deshacer el retiro de un trabajo**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿Se puede restaurar un archivo retirado y deshacer el retiro de un trabajo?
+- **Hoy:** Inovatech los hace irreversibles (`migrations/019_base_modulos.sql:187` — «Retirar un archivo es irreversible»;
+  `migrations/039_altas_retiros_trabajos.sql:7`). C16 pide que nada sea irreversible.
+- **Impacto:** cambia una restricción de la base del núcleo de Archivos.
+- **Recomendación (aprobada por David el 2026-10-05):** sí, con un registro de restauración de solo alta, con motivo y quién
+  (`attachment_withdrawals`, R-144).
+- **Aplicación:** el «sí» aprobado responde las dos preguntas. Un archivo retirado se restaura con
+  `attachment_withdrawals` (R-148). El retiro de un trabajo (hoy, `order_state_changes` con `retiro_trabajo`) también se
+  deshace con otro registro de solo alta, con motivo y quién (R-192); quién lo hace, cuándo y con qué registro es [I].
+- **Cambio:** Código + migración.
+- **Relación:** R-148; R-192 y R-198 (retiro de un trabajo). Viene de P-FLU-12.
+
+**DEC-CAP-76 [M] · ¿Quien acepta debe ver importes?**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿Quien acepta un pedido debe poder ver los importes que acepta?
+- **Hoy:** Inovatech deja aprobar a quien no ve el importe que congela (`src/modulos/tablero-ordenes.js:158-162`; inovatech-modelo-H30).
+- **Impacto:** responsabilidad sobre el precio aceptado.
+- **Recomendación (aprobada por David el 2026-10-05):** quien guarda o cambia una cotización visible para la clínica, sí
+  (R-113). Aceptar sin ver importes solo si la cotización guardada está completa.
+- **Cambio:** Código.
+- **Relación:** R-113 y R-170. Viene de P-FLU-15.
+
+**DEC-CAP-78 [M] · ¿Aceptar exige la recepción registrada?**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Se acepta un pedido cuyo trabajo físico no ha llegado? Es decir, ¿aceptar exige la fecha de recepción
+  registrada (V-052) o se puede aceptar antes, con una fecha compromiso escrita a mano y su motivo?
+- **Hoy:** la recepción es un dato declarado de la cabecera (`migrations/001_capture.sql:92`). DP16 cuenta la propuesta desde la
+  llegada del trabajo físico; sin recepción no hay propuesta (R-126).
+- **Impacto:** un pedido del portal a veces se acepta antes de que llegue el trabajo.
+- **Recomendación original:** ninguna fuente recomendaba una opción: (1) exigir la recepción para aceptar
+  (propuesta de §8, V-052); (2) aceptar antes, con una fecha compromiso escrita a mano y su motivo (propuesta de R-127).
+  Si se adoptaba (1), un pedido solo digital necesitaba la regla de DEC-CAP-53.
+- **Respuesta de David (2026-10-05):** «Sí se puede aceptar un pedido antes de que llegue el trabajo.»
+- **Lectura aplicada:** [O] Aceptar no exige la recepción registrada. [I] Como sin llegada no hay propuesta (DP16 cuenta
+  desde la llegada física), al aceptar antes de la llegada el laboratorio escribe la fecha compromiso a mano, con motivo
+  (opción 2 de la ficha, R-127); al registrar la llegada, el sistema calcula la propuesta y la muestra junto a la fecha
+  vigente, y el laboratorio la deja o la cambia con motivo. V-052 deja de bloquear. Un pedido solo digital sigue
+  DEC-CAP-53 (aprobada).
+- **Cambio:** Código.
+- **Relación:** R-123, R-126, R-127 y R-171; DEC-CAP-53. Viene de P-FLU-18 y PEND-CLI-25.
+
+**DEC-CAP-85 [M] · Enlaces de escaneo: varios vigentes, tope y dominios permitidos**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Una orden admite varios enlaces de escaneo vigentes a la vez? ¿Con tope? ¿Hay una lista de dominios
+  permitidos?
+- **Hoy:** Inovatech no tiene enlace de escaneo; LABDEN tiene uno solo por orden, que ninguna pantalla deja corregir, y no
+  tiene lista de dominios (H-98, H-108). Un escaneo nuevo o vencido termina hoy en el chat.
+- **Impacto:** seguridad (enlaces externos); modelo.
+- **Recomendación original:** varios enlaces con autor, fecha e historial, como propone H-98 y admite el
+  modelo (R-149), sin tope en el código; si hace falta un tope o una lista de dominios, configurables sin valor por
+  defecto.
+- **Respuesta de David (2026-10-05):** «Permitir varios enlaces, pero cuando se cargue un segundo, que exista una opción
+  para habilitarlo; de lo contrario vamos a estar llenos de enlaces.»
+- **Lectura aplicada:** [O] Una orden puede tener varios enlaces de escaneo, pero un segundo enlace solo queda si se
+  habilita. [I] La orden tiene un enlace vigente; al cargar otro, por omisión reemplaza al anterior, que queda en el
+  historial con autor y fecha; para que quede como enlace adicional vigente, quien lo carga activa la opción «Agregar
+  como enlace adicional». Sin tope en el código; cada enlace con autor, fecha e historial (R-149). Regla R-246; V-346 y
+  V-347; CA-246.
+- **Cambio:** Código + configuración.
+- **Relación:** R-149. Viene de P-DAT-11, PEND-CLI-08, PEND-CLI-23 y P-VAL-19.
+
+**DEC-CAP-86 [M] · Precio manual por línea**
+- **Estado (2026-10-04):** **aprobada por David**: no hay precio manual por línea; lo que falte se resuelve en el catálogo.
+- **Pregunta:** ¿Se permite un precio manual por línea, con motivo, para aceptar una orden sin esperar al catálogo? El
+  importe manual de toda la orden de hoy desaparece (R-106).
+- **Hoy:** Inovatech permite un importe manual de toda la orden con motivo (`src/modulos/tablero-ordenes.js:217`; FIN-16 d, sin
+  confirmar), que H-13 e inovatech-modelo-H8 corrigen. DP9 decidió, para el removible, que la orden no se aprueba hasta
+  activar la celda.
+- **Impacto:** financiero; origen visible del precio (C1, C3).
+- **Recomendación (aprobada por David el 2026-10-04):** no hay precio manual por línea: lo que falte se resuelve en el
+  catálogo, como DP9 (la orden no se acepta hasta que el concepto tenga precio). Sigue sin haber importe manual de toda la
+  orden (R-106).
+- **Cambio:** Código + migración.
+- **Relación:** R-102 y R-106; FIN-16 (d); DEC-CAP-51. Viene de P-DAT-19, DEC-CAP-PRE-4 y P-VAL-30.
+
+**DEC-CAP-90 [M] · Quién retira archivos desde el portal y hasta cuándo**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿Qué archivos puede retirar la clínica desde el portal, y hasta cuándo?
+- **Hoy:** el portal no sube ni retira archivos (`src/modulos/tablero-ordenes.js:68-70`).
+- **Impacto:** la clínica sube archivos por primera vez; integridad de lo que recibió el laboratorio.
+- **Recomendación (aprobada por David el 2026-10-05):** la clínica retira los suyos mientras puede editar su pedido; después, lo
+  pide al laboratorio (R-148).
+- **Cambio:** Código.
+- **Relación:** R-147 y R-148. Viene de PEND-CLI-07.
+
+**DEC-CAP-93 [M] · Marcar o quitar la urgencia después del alta**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** ¿El laboratorio puede marcar o quitar la urgencia de un trabajo después del alta, por ejemplo por
+  teléfono? ¿Qué pasa con el % ya fijado si se quita?
+- **Hoy:** el dentista no marca urgencia en Inovatech; en LABDEN el laboratorio la marca al crear a nombre del dentista
+  (RL-158) y un % enviado a una orden no urgente se ignora sin error (RL-159).
+- **Impacto:** un recargo sin pedido del dentista.
+- **Recomendación (aprobada por David el 2026-10-05):** resuelta en parte por DEC-CAP-36 (aprobada, 2026-10-04): antes de
+  producción el laboratorio, con economía y motivo, marca o quita la urgencia de un trabajo al editar la orden y fija su
+  %; la orden se cotiza en una versión nueva y la clínica recibe aviso (R-115, R-116); desde producción, 409
+  `PRECIO_CONGELADO`. Lo que pasa con el % ya fijado si se quita la marca no tenía recomendación en la SPEC; David
+  aprobó la de la página de decisiones (Decisión de David, 2026-10-05, DEC-CAP-93) [O]: «borrar el porcentaje al quitar
+  la marca: el recargo desaparece de la nueva cotización y, si después vuelve a ser urgente, el laboratorio fija el
+  porcentaje otra vez; el porcentaje anterior queda en la versión anterior de la cotización». Coincide con V-088. El
+  aviso (V-320) y el valor anterior también en la auditoría son [I] (R-130).
+- **Cambio:** Código.
+- **Relación:** R-115, R-129 y R-130; DEC-CAP-36. Viene de PEND-CLI-15 y P-VAL-16.
+
+**DEC-CAP-94 [M] · Elementos enviados: de la orden o de cada trabajo, y su corrección después de recibir**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Los elementos enviados son de la orden o de cada trabajo? ¿Se editan después de recibir el trabajo, y quién?
+  ¿Un archivo de escaneo adjunto cuenta como elemento, además del enlace?
+- **Hoy:** no existen (inovatech-modelo-H14). DP14 no lo dijo; DP28 dice que el escaneo cuenta.
+- **Impacto:** trazabilidad de lo recibido.
+- **Recomendación original:** de la orden, con la unión de las listas de los tipos de sus trabajos
+  (R-132); un archivo de escaneo adjunto cuenta, como el enlace (lectura de DP28; R-133). Quién los edita después de
+  recibir: sin recomendación.
+- **Respuesta de David (2026-10-05):** «Los elementos son de la orden, y se eligen de la unión de las listas de los tipos de trabajo que trae. Un archivo de escaneo adjunto cuenta como elemento, igual que el enlace. Quién los corrige después: solamente el laboratorio, a petición del dentista independiente, del dentista de clínica o del personal intermediario designado por la clínica entre sus dentistas y el laboratorio.»
+- **Lectura aplicada:** [O] Los elementos son de la orden, de la unión de las listas de los tipos de sus trabajos; un archivo de escaneo adjunto cuenta como elemento, igual que el enlace. [O] Después de recibir el trabajo, solo el laboratorio los corrige, a petición del dentista independiente, del dentista de la clínica o del personal que la clínica designó como intermediario. Antes de la aceptación, la clínica edita su propio pedido (DEC-CAP-67).
+- **Cambio:** Código.
+- **Relación:** R-132, R-133 y R-135; V-338 a V-340; DEC-CAP-67. Viene de PEND-CLI-19, P-VAL-07 y P-VAL-09.
+
+**DEC-CAP-95 [M] · Fecha deseada por trabajo**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Hace falta una fecha deseada distinta por trabajo?
+- **Hoy:** la fecha deseada es de la cabecera (`migrations/001_capture.sql:92`). DP14 fija por trabajo la urgencia y la fecha
+  compromiso; la deseada queda por orden.
+- **Impacto:** cambia la cabecera y el portal.
+- **Recomendación original:** ninguna fuente daba recomendación; mientras tanto, una fecha deseada por orden
+  (R-122).
+- **Respuesta de David (2026-10-05):** «En órdenes que tienen varios trabajos se debe activar un modal que indique la fecha
+  deseada, para diferenciar fechas de entrega por trabajo. Si la orden solo consta de un trabajo, este modal no debe
+  activarse.»
+- **Lectura aplicada:** [O] En una orden con varios trabajos, la captura abre una ventana para indicar la fecha deseada de
+  cada trabajo; en una orden de un solo trabajo no aparece y vale la fecha deseada de la orden. [I] La fecha deseada pasa a
+  ser por trabajo en órdenes con varios trabajos; la ventana parte de la fecha deseada de la orden y quien pide cambia la de
+  cada trabajo; quién la pone y cuándo la cambia siguen R-122. Se aplica en R-237.
+- **Cambio:** Código + migración.
+- **Relación:** R-121 y R-122. Viene de PEND-CLI-21.
+
+**DEC-CAP-101 [M] · Permisos internos de la captura**
+- **Estado (2026-10-05):** **decidida por David** con su respuesta.
+- **Pregunta:** ¿Quién del laboratorio fija el % de urgencia y los descuentos, quién vuelve a cotizar, quién inicia
+  repeticiones, quién exporta a exocad y qué administrador aplica DP19?
+- **Hoy:** el importe manual exige permiso de economía (`src/modulos/tablero-ordenes.js:193`); quien cambia importes debe poder verlos
+  (`src/modulos/configuracion.js:661`); no hay permiso para DP19. Con la semilla de ensayo nadie publicaría un presupuesto ni
+  «Registrar y aceptar» (§3.4, nota 1).
+- **Impacto:** seguridad; quién mueve el dinero.
+- **Recomendación original:** la de la SPEC: % de urgencia, descuentos, ajustes y recotizar con
+  `ordenes.revisar` y economía (R-120); repeticiones con la autoridad de captura del cliente de la orden original
+  (R-202); exportar con lectura clínica (DEC-2; DEC-CAP-45); DP19 con la adición `ordenes.administrar`, solo para
+  Administración (R-197). Asignar los permisos a los roles de la semilla como ejemplo (TRV-01).
+- **Respuesta de David (2026-10-05):** «Recargo, descuentos, ajustes y recotizar: quien revisa pedidos y además ve importes. Repeticiones: quien puede capturar pedidos de ese cliente. Exportar a exocad: solamente personal del laboratorio, quien tiene permiso de leer el detalle clínico. Corregir estados: un permiso nuevo del administrador del laboratorio o de quien designe en roles para administración de órdenes. Y asignar estos permisos a los roles de ejemplo, como muestra.»
+- **Lectura aplicada:** [O] % de urgencia, descuentos, ajustes y recotizar: ordenes.revisar más ver importes (economía). [O] Repeticiones: autoridad de captura del cliente de la orden original. [O] Exportar a exocad: solo personal del laboratorio con lectura del detalle clínico; nunca un usuario del portal. [O] Corregir estados (DP19): permiso nuevo ordenes.administrar, que tiene el administrador del laboratorio o quien él designe en roles para administrar órdenes (ya no «solo Administración»). [O] Se asignan a los roles de ejemplo de la semilla, como muestra.
+- **Cambio:** Código + migración (permisos).
+- **Relación:** §3.4 a §3.6. Viene de P-VAL-15.
+
+**DEC-CAP-106 [M] · Total inmediata: dientes por extraer**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación. La ficha de la SPEC no traía
+  recomendación; David aprobó la de la página de decisiones, que decía: «Mientras decides, sigue la regla de la total: va
+  sin dientes, y el sistema avisa si alguien los marca». Lo que decía queda [O] (Decisión de David, 2026-10-05,
+  DEC-CAP-106): la total inmediata sigue la regla de la total, sin dientes por extraer ni su cobro, y V-157 avisa si los
+  trae (R-77).
+- **Pregunta:** ¿La total inmediata marca los dientes que se extraerán y los cobra? DP23 aceptó la parcial inmediata y el
+  cobro por diente por extraer; la total no se preguntó.
+- **Hoy:** Vértice tiene «Total provisional inmediata»; Inovatech solo tiene la total superior de ensayo.
+- **Impacto:** precio y captura del removible.
+- **Mientras tanto (aprobado por David el 2026-10-05):** sigue la regla de la total: sin dientes; V-157 avisa si los trae. La SPEC no traía recomendación: la dio la página de decisiones (ver «Estado»).
+- **Cambio:** Código.
+- **Relación:** R-74 y R-77. Viene de P-VAL-31.
+
+**DEC-CAP-110 [M] · Descuento de línea cuando cambia su concepto, su material o su celda**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** un descuento o un ajuste pasa a la cotización siguiente mientras la línea de precio exista (R-104). Si
+  cambia el concepto, el material o la celda del removible de esa línea, ¿el descuento sigue o se pierde?
+- **Hoy:** no hay descuento por línea en Inovatech; en LABDEN el descuento se busca por código (H-21).
+- **Impacto:** precio; un descuento dado con un motivo sobre un precio puede quedar aplicado a otro.
+- **Recomendación (aprobada por David el 2026-10-05):** se pierde, y la pantalla lo dice antes de guardar («El descuento de
+  {línea} se quitará porque cambió {qué}»); el laboratorio lo vuelve a aplicar con su motivo. Si sigue, un descuento
+  heredado que deje la línea en negativo se rechaza (R-105).
+- **Cambio:** Código.
+- **Relación:** R-104, R-105 y R-235; V-319; DP6; sonda S-44. Viene de la revisión del cálculo (§7.11, sonda S-41).
+
+**DEC-CAP-111 [M] · «Ambas arcadas»: dos trabajos (lectura de «línea» en DP12)**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** DP12 dice «"Ambas arcadas" es solo un atajo que crea dos líneas, una por arcada», y David aceptó que
+  «Ambas» «se guarda como dos guardas». Esta SPEC lo aplica como **dos trabajos**, uno por arcada, cada uno con su línea
+  principal (R-29, R-65, R-71, R-80, R-81). ¿Lo confirma David?
+- **Por qué:** DP14 hace de cada trabajo la unidad de urgencia, % de recargo, fecha compromiso, plan de pruebas y UP. Cada
+  guarda y cada prótesis avanzan aparte en el taller. Con dos líneas en un trabajo, las dos arcadas tendrían que llevar la
+  misma urgencia y la misma fecha.
+- **Impacto:** número de UP, de fechas y de recargos; el importe no cambia (dos aparatos al mismo precio por arcada;
+  CASO-046 en «ambas», 3,600; CASO-063, 5,800).
+- **Recomendación (aprobada por David el 2026-10-05):** confirmar dos trabajos.
+- **Cambio:** Código + migración.
+- **Relación:** R-29, R-65, R-71, R-80, R-81; §7.5, §7.6 y §7.10; DP12, DP14, DP23.
+
+**DEC-CAP-112 [M] · «Duplicar orden»: qué se copia**
+- **Estado (2026-10-05):** **aprobada por David**: se acepta la recomendación.
+- **Pregunta:** «Duplicar orden» precarga paciente, dentista y trabajos y no copia archivos, cotización, fechas ni vínculo
+  (R-212b). ¿Copia también el estado de la boca, las instrucciones, los elementos enviados y el plan de pruebas?
+- **Hoy:** Inovatech precarga paciente y trabajos (`ERP-MATRIZ-COBERTURA.md`, fila «Duplicar orden»).
+- **Impacto:** captura más rápida frente a datos que son de cada envío.
+- **Recomendación (aprobada por David el 2026-10-05):** estado de la boca e instrucciones sí, editables; elementos enviados y
+  pruebas no, porque son de cada envío.
+- **Cambio:** Código.
+- **Relación:** R-212b; V-224.
+
+##### 4.12.2.6 Configurables [C]: preguntas que traían los demás borradores
+
+| ID | Pregunta | Hoy | Impacto | Recomendación o decisión | Reglas | Viene de |
+|---|---|---|---|---|---|---|
+| DEC-CAP-75 [C] | Presupuesto: ¿caduca? ¿La clínica lo rechaza de forma explícita o basta con archivarlo? ¿Lo puede copiar? | No hay presupuesto (inovatech-modelo-H22); Vevidental deja a la clínica editar, eliminar o copiar el presupuesto (VEVI-12) | Presupuestos viejos en el portal | **Aprobada por David (2026-10-05).** Vigencia configurable por laboratorio, sin valor por defecto; la clínica solo archiva | R-165 y R-166 | P-FLU-13, P-VAL-21 |
+| DEC-CAP-80 [C] | Si la clínica tiene sucursales, ¿la orden debe indicar una? | Una sola dirección por cliente (`migrations/021_clientes.sql:58`) | Entrega en la sucursal correcta | **Aprobada por David (2026-10-05).** Configurable por cliente, sin valor por defecto; mientras tanto se valida si se elige (V-044). Ya no hay «mientras tanto»: la sucursal no se elige en el pedido, sale del vínculo del dentista (DEC-CAP-55); V-044 valida esa sucursal y V-313, la que exige la clínica (R-33) | R-33 | P-DAT-02, P-VAL-02 |
+| DEC-CAP-89 [C] | En una repetición con «cobro completo», ¿el precio de referencia es el vigente o el congelado de la original? | No hay repetición | Dinero de la repetición | **Aprobada por David (2026-10-05).** El vigente, como en cualquier orden nueva; la repetición congela sus propias líneas | R-203 | DEC-CAP-PRE-3 |
+| DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
+
+##### 4.12.2.7 Otras [O]: preguntas que traían los demás borradores
+
+| ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación o decisión | Cambio | Reglas | Viene de |
+|---|---|---|---|---|---|---|---|
+| DEC-CAP-68 [O] | ¿Un dentista independiente puede tener personal que pida por él? | DEN-02: una cuenta independiente tiene un solo dentista (inferencia, sin confirmar) | Portal | **Aprobada por David (2026-10-05).** No: si trabaja con personal, se da de alta como clínica (recomendación de DEN-02) | Código | R-25 | PEND-ACT-8 |
+| DEC-CAP-69 [O] | ¿La vista archivada del laboratorio es una para todo el laboratorio o una por usuario? ¿El dentista independiente archiva como la clínica? | DP18 dice «cada actor en su propia vista», «el laboratorio» y «el usuario de la clínica» | Listas del laboratorio | **Decisión de David (2026-10-05):** «Una vista por usuario en el laboratorio, igual que en la clínica. El dentista independiente archiva y no afecta al laboratorio y viceversa: el laboratorio archiva y no afecta la vista del dentista.». Lectura aplicada: [O] Archivar es por usuario en el laboratorio, igual que en la clínica. [O] El dentista independiente archiva sin afectar la vista del laboratorio, y lo que archiva un usuario del laboratorio no afecta la vista del dentista ni la de la clínica. Recomendación original: una vista por usuario, como en la clínica; el independiente, como la clínica | Código | R-200 y R-201 | PEND-ACT-10, P-FLU-06, P-DAT-10 |
+| DEC-CAP-70 [O] | ¿Qué eventos de la bitácora ve el portal? | `order_events` solo lo lee el laboratorio (`src/modulos/tablero-ordenes.js:124`) | Lo que la clínica ve de su orden | **Aprobada por David (2026-10-05).** Adoptar el catálogo de §9.8, con la columna «La clínica lo ve» | Código | R-215 | PEND-ACT-15 |
+| DEC-CAP-73 [O] | Datos de exocad sin muestra: `CustomAbutment`, pónticos reducido y prensado, carilla, incrustación, overlay, provisionales, Maryland, cementada y pilar prefabricado, dientes temporales; valores de `PracticeId`, `PatientId`, `TrayNo`, `Notes` y formato de `DateTime`; cómo exportar un diente con definitiva y provisional | `DENTALPROJECT-FORMAT.md` §2.2, §3, §4 y §5 | Esos casos no se exportan | **Aprobada por David (2026-10-05).** Vacíos los datos que la captura no tiene (`TrayNo`, banderas de escaneo); no exportar lo que no tenga muestra hasta probarlo | Código y configuración | R-153 | PEND-CLI-04, P-FLU-10 (4) |
+| DEC-CAP-77 [O] | **Retirada** (el ID no se reutiliza): preguntaba si se agregan notas internas en una orden entregada, y DP26 ya lo decidió («en una orden cerrada no se puede hacer nada»). Si alguien quiere una excepción para seguir quejas, se registra como propuesta de cambio a DP26, no como hueco | Inovatech hoy permite notas en cualquier estado (`src/modulos/tablero-ordenes.js:425-438`): cambia | — | Retirada: no se pregunta | — | R-185 | P-FLU-16 |
+| DEC-CAP-79 [O] | Confirmar que un borrador no consume folio del laboratorio | El folio nace al insertar (`migrations/022_flujo.sql:187-200`); R-35 y R-163 ya proponen que no | Numeración que ve el laboratorio: sin esto salta los borradores privados de las clínicas | **Aprobada por David (2026-10-05).** Folio solo cuando la orden deja de ser privada (publicar, enviar o registrar), como proponen R-35 y R-163; antes se identifica por su id. Exige mover la asignación del folio del alta al envío | Código y migración | R-35 y R-163 | P-FLU-19 |
+| DEC-CAP-81 [O] | ¿El folio externo debe ser único por laboratorio? | `origin_reference` admite 10,000 caracteres y no es único (`src/contracts.js:6,10`) | Identificación de la hoja en papel | **Decisión de David (2026-10-05):** «¡NO debe existir un folio externo! Si un dentista manda su orden en folios que ya tenía del laboratorio antes de esta aplicación, se captura la orden pero NO el folio. El folio lo da el sistema al capturar la orden.». Lectura aplicada: [O] No existe folio externo: la captura no lo pide, no lo guarda ni lo muestra en ninguna pantalla, hoja o impresión. [O] Si el pedido llega en una hoja con un folio anterior, se captura la orden sin ese folio; el único folio es el que da el sistema al registrar (R-35). [I] `order_header_versions.origin_reference` deja de usarse para esto (cambio de modelo descrito en §5 y §14, sin código). Se retiran V-036, la fila del glosario y el límite de 40 de DP25 para ese campo; CA-035 se ajusta; DEC-CAP-49 (c) ya no menciona el folio externo. Recomendación original: avisar si se repite, sin impedir | Código | R-35 | P-DAT-04 |
+| DEC-CAP-82 [O] | **Confirmación de una regla decidida, no un hueco:** DP28 (al menos un elemento, «sin él no se guarda») se aplica al enviar, registrar y convertir. ¿Confirma David que no se exige al guardar un borrador privado ni al publicar un presupuesto? | DP28 dice «sin él no se guarda»; un presupuesto se hace para decidir si se pide, casi siempre antes de que llegue nada | Presupuestos | **Aprobada por David (2026-10-05).** Confirmar la lectura de R-133: exigirlo al enviar, registrar y convertir (V-292), no en el borrador ni en el presupuesto | Código | R-133 | P-DAT-06 |
+| DEC-CAP-83 [O] | Motivos del descuento por línea y del cambio de fecha compromiso: ¿salen de un catálogo o son texto? | H-21 propone catálogo para el descuento; R-104 y el modelo usan texto; R-199 propone catálogo para el cambio de fecha | Motivos comparables | **Decisión de David (2026-10-05):** «Una lista de motivos general propuesta por el sistema, más un campo de texto de hasta 500 caracteres.» Lectura aplicada: [O] Los motivos del descuento por línea y del cambio de fecha compromiso salen de una lista general que propone el sistema (igual para todos los laboratorios), más un texto de hasta 500 caracteres. [I] Elegir un motivo de la lista es obligatorio; el texto es opcional, salvo con «Otro», donde es obligatorio (1 a 500). [I] El contenido inicial de cada lista es una propuesta sacada de la evidencia (H-21, R-199, LABDEN, Vevidental, investigación) para que David la confirme; siempre incluye «Otro». En el cambio de fecha, la lista incluye la urgencia (DEC-CAP-84). Recomendación original: texto obligatorio de 1 a 500; un catálogo de motivos solo si el laboratorio lo pide | Código | R-104, R-127, R-199 y R-236 | P-DAT-07 |
+| DEC-CAP-84 [O] | ¿Un trabajo urgente sube la prioridad de producción? | `order_admin.priority` con «normal» por defecto (`migrations/022_flujo.sql:121`) | Producción | **Decisión de David (2026-10-05):** «La fecha sí se puede mover en urgencia, pues en cualquier lugar, si se trata de urgencia, se le da prioridad y pasa antes que todos los formados en la fila; así que un trabajo urgente sí puede mover fecha de entrega y debe pasar antes que cualquier trabajo normal, pues de eso se trata la urgencia, y por ende se cobra más.». Lectura aplicada: [O] Un trabajo urgente pasa antes que cualquier trabajo normal en producción, y su urgencia sí puede mover la fecha de entrega. Esto cambia DP16 en la parte de urgencia («ni las pruebas ni la urgencia la mueven»): las pruebas siguen sin moverla. [I] Al marcar la urgencia o fijar su %, el laboratorio puede adelantar la fecha compromiso de ese trabajo por debajo de la propuesta, con la urgencia como motivo de la lista (DEC-CAP-83); la propuesta en días hábiles no cambia sola, porque no hay días de urgencia configurados. [I] La prioridad: la urgencia de cada trabajo viaja con su UP a Producción, que la atiende antes que cualquier trabajo normal; el orden de la fila lo aplica Producción y se pide en §14 como cambio a ese módulo, sin editarlo. R-130 deja de decir «La urgencia no mueve la fecha compromiso» y «si la urgencia la sube es DEC-CAP-84». Recomendación original: Es interfaz con Producción: lo decide Producción | Código | R-130 y R-234 | P-DAT-08 |
+| DEC-CAP-87 [O] | ¿La fecha deseada y la fecha compromiso llevan hora? | Vértice trae horas en 6 casos; DP16 solo quitó la hora de corte; los borradores las admitían opcionales en R-122 y R-127 | Fechas | **Aprobada por David (2026-10-05).** Solo fecha | Código | R-121, R-122 y R-127 | P-DAT-21, P-VAL-18 |
+| DEC-CAP-88 [O] (lo decide Inventarios) | ¿La demanda de material de un trabajo suma también la receta del concepto de material de sus líneas? | La demanda es la receta del concepto del trabajo por su cantidad (`src/inventory.js:20-27`); el evento esquema 2 lleva una sola versión de receta por trabajo | Inventario | **Aprobada por David (2026-10-05).** Sí, con una versión nueva del esquema del evento que acuerde Inventarios; mientras tanto nada cambia en la demanda | Código | R-178 | P-DAT-22 |
+| DEC-CAP-92 [O] | Con 0 días hábiles y recepción en un día cerrado, ¿cuál es la propuesta? | No hay calendario | Fechas | **Aprobada por David (2026-10-05).** La de R-126: el mismo día si abre; si no, el siguiente día que abre (deducción) | Código | R-126 | PEND-CLI-14 |
+| DEC-CAP-96 [O] | ¿Qué límite tienen los textos que DP25 no nombra: descripción del trabajo, observaciones al devolver, cédula y datos clínicos de texto? (El «Otro» de cualquier lista ya es 100 por DP25: V-037 y V-039.) | Descripción 10,000 (`src/contracts.js:6`); observaciones 1 a 4,000 (`src/modulos/tablero-ordenes.js:167`) | Validación | **Aprobada por David (2026-10-05).** Conservar los valores de Inovatech (§8.3) y fijar los demás con el mismo criterio. La parte de la cédula queda **retirada por decisión de David (2026-10-05, DEC-CAP-72):** no existe ningún campo de cédula y no se le fija límite | Código | R-220 | P-VAL-04 |
+| DEC-CAP-97 [O] | ¿Hay un tope de cantidad por línea? | En LABDEN se recorta a 99 en silencio (H-133) | Validación | **Decisión de David (2026-10-05):** «Un tope fijado por el laboratorio en su configuración, con un mensaje claro como «La cantidad máxima es 50».». Lectura aplicada: [O] El tope de cantidad por línea lo fija el laboratorio en su configuración, con mensaje claro («La cantidad máxima es {tope}»); nunca se recorta en silencio. [I] Sin tope configurado, solo se valida el formato (R-222). Recomendación original: mientras tanto, solo el formato del proyecto (R-222) | Código | R-222 y R-248 | P-VAL-05 |
+| DEC-CAP-98 [O] | ¿El plan de pruebas es de cada trabajo o de la orden? | No hay pruebas | Pruebas | **Aprobada por David (2026-10-05).** De cada trabajo, porque el catálogo es por tipo y subtipo (C15) | Código | R-137 | P-VAL-08 |
+| DEC-CAP-99 [O] | Una fecha compromiso anterior a la recepción, ¿se bloquea? ¿Cómo se captura CASO-064 en las pruebas? | CASO-064 tiene compromiso anterior a la entrada y LABDEN lo acepta (RL-207) | Pruebas con los casos | **Aprobada por David (2026-10-05).** Bloquear (V-055); en las pruebas, CASO-064 espera el bloqueo (A-14) | Código | R-127 | P-VAL-11 |
+| DEC-CAP-100 [O] | Las capturas del laboratorio, ¿pasan por aceptación o nacen aceptadas? | Todo nace en revisión en LABDEN (H-113) | Bandeja | **Decisión de David (2026-10-05):** «El estado de una orden creada por cualquier canal de la clínica o del dentista independiente es «En revisión». El único que puede pasar una orden de «En revisión» a «Aceptada» es el laboratorio. Y el único que puede pasar de capturar la orden a «Aceptada» inmediatamente después de salvar es el laboratorio, por medio de quien está autorizado a capturar. Es el laboratorio quien tiene la prerrogativa en todo momento de que la orden pase de «En revisión» a «Aceptada». Aun los dentistas cometen errores al capturar y su único filtro es el laboratorio.». Lectura aplicada: [O] Toda orden que crea la clínica o el dentista independiente, por cualquier canal, nace «En revisión»; solo el laboratorio la pasa a «Aceptada»; nadie del portal acepta. [O] Solo el laboratorio puede registrar y aceptar en el mismo paso, por medio de quien está autorizado a capturar. [I] Se conservan las cuatro maneras de guardar de R-160; «Registrar y aceptar» la tiene el personal del laboratorio autorizado a capturar, según los roles que fija el laboratorio. Recomendación original: las cuatro maneras de R-160: «Registrar orden» espera en la bandeja; «Registrar y aceptar», con `ordenes.revisar` | Código | R-160 | P-VAL-14 |
+| DEC-CAP-102 [O] | ¿El personal de la clínica marca la urgencia en nombre del dentista? | El dentista no marca urgencia en Inovatech | Recargo | **Aprobada por David (2026-10-05).** Sí, y queda registrado quién | Código | R-129 | P-VAL-17 |
+| DEC-CAP-103 [O] | ¿Cada conector mayor del removible declara su arcada? | No hay conectores en el catálogo (H-14, RL-105) | Avisos del removible | **Aprobada por David (2026-10-05).** Sí (R-79); mientras tanto no se filtra por arcada | Código | R-79 | P-VAL-24 |
+| DEC-CAP-104 [O] | ¿Cada concepto declara los materiales que admite? | CASO-031 y CASO-044: incrustación metálica con cerómero | Validación | **Aprobada por David (2026-10-05).** Mientras tanto, solo se exige material activo de su tipo | Código | R-66 | P-VAL-25 |
+| DEC-CAP-105 [O] | ¿Qué datos pide un servicio sobre un trabajo existente? | No existe | Servicios | **Aprobada por David (2026-10-05).** La orden y el trabajo originales, si los hizo el laboratorio, o una descripción (R-89); V-184 pide la descripción | Código | R-89 | P-VAL-28 |
+| DEC-CAP-107 [O] | ¿El plan de pruebas puede marcar que una prueba espera a la anterior? | Las secciones de la SPEC difieren: sin orden impuesto (R-138 y R-139) o con la marca «espera a la anterior» (propuesta de R-138, V-232) | Pruebas | **Aprobada por David (2026-10-05).** Las dos cumplen DP27; mientras tanto, sin espera obligatoria | Código | R-138 | Diferencia entre borradores |
+| DEC-CAP-108 [O] | Exocad: ¿qué se libera antes de pasar las dos pruebas? | Las secciones de la SPEC difieren: todo espera a las dos pruebas (R-157); coronas y cofias sueltas tras la primera (R-157); «pendiente de verificación» visible (R-157); puentes posteriores con aviso (V-303) | Alcance de la exportación | **Aprobada por David (2026-10-05).** Mientras tanto, nada se presenta como terminado y las estructuras no se exportan (R-154 y R-157) | Código | R-157 | Diferencia entre borradores |
+| DEC-CAP-109 [O] | Calculadora de verificación (`calc-spec.mjs`): ¿se rehace para probar la forma, además del dinero? | Arma un trabajo por **tipo**, no por UP; usa las categorías de Vértice en lugar de las clases de la SPEC; cobra la zirconia de fija dentro de Implantes; modela CASO-003 y CASO-028 como forma (b) con material en $0; usa cantidad 1 sin arcada en los servicios por arcada; las sondas S-38 a S-41 se calcularon a mano | Verificación: el 70/70 de dinero no prueba R-29, R-45/§5.7, C9 ni el alcance de R-96 | **Aprobada por David (2026-10-05). Hecha el mismo día:** calc-spec v2, con 79 trabajos (uno por UP), total 70/70 y sondas 44/44. Rehacerla con un trabajo por UP, las clases de §5.5, los materiales dados de alta en Implantes, la forma (a) de CASO-003 y CASO-028, la arcada como dato faltante y las sondas S-38 a S-41; el total no debe cambiar | Código (de verificación, no del sistema) | R-29, R-45, R-96, R-104; §7.10 | Revisión del cálculo |
+
+---
+
+## 5. Alcance excluido
+
+**Estados:**
+- **Acordada:** consta en la conversación.
+- **Respaldada por documento:** decisión documentada del usuario o regla del repositorio.
+- **Condicionada:** la regla del repositorio exige autorización explícita.
+- **Alcance por confirmar:** no se encontró evidencia de acuerdo; la razón que se dio fue técnica o del encargo a los
+  agentes.
+
+En todos los casos, mientras no se confirme, la función sigue fuera de esta fase, y la interfaz ya lo indica.
+
+| ID | Exclusión | Dónde aparece | Evidencia de acuerdo (cita) | Estado | Pregunta para confirmar |
+|---|---|---|---|---|---|
+| E-01 | Chat con el dentista | Matriz :103 («fuera de alcance: sin mensajería externa») | Parcial. El portal es «solo vista interna del laboratorio (sin acceso externo)» (conversación), así que el dentista no tiene acceso. *(2026-10-04: E-10 se sustituyó para los pedidos desde el portal de la clínica; el chat sigue por confirmar.)* Restricción del encargo: «No añadas … servicios de pago sin necesidad demostrada». SPEC-03 §1 dejó fuera del primer corte notificaciones y portal, pero dice: «No se eliminan esas necesidades del ERP». No hay acuerdo explícito sobre el chat | **Alcance por confirmar** *(Captura de orden, 2026-10-05: Resuelta para la captura por decisión de David (2026-10-05, DEC-CAP-44): entra el chat de la orden (R-238 a R-240). Se pide al registro del ERP anotarla así; esta SPEC no lo edita. Fichas: DEC-CAP-44.)* | ¿Confirma que en esta fase no habrá chat con el dentista, ni dentro del sistema ni por canal externo, y que la comunicación sigue fuera del ERP? |
+| E-02 | Reglas fiscales: IVA, CFDI, retenciones, ISR e IMSS de nómina, facturación electrónica | Matriz :177; reporte; informe Configuración f1 («Facturación y reglas fiscales»); Dentistas («Datos fiscales no se capturan»); `comercial.precios.mostrar_iva_incluido` sin efecto | AGENTS.md: «No crear reglas fiscales, comerciales, clínicas ni identificadores productivos sin información confirmada». `ERP-DISENO.md` §2.2: «Sin reglas fiscales (IVA, CFDI, retenciones) ni identificadores productivos inventados». `payroll.contract.md` §3: «Cualquier retención o cálculo fiscal: fuera de este módulo hasta definición legal confirmada». *Matiz:* es «fuera mientras no haya información confirmada», no un descarte; `ORIGEN_Y_SEPARACION.md` lista la facturación como pendiente P1 | **Respaldada por documento** | ¿Confirma que facturación (CFDI), IVA, retenciones e ISR/IMSS quedan fuera de esta fase y se especificarán con asesoría fiscal más adelante? |
+| E-03 | Correo de acceso y segundo factor en «Mi cuenta» | Matriz :226 («proveedor de identidad») | Solo técnica. SPEC-03 §2 propone Keycloak para «separa[r] gestión de credenciales de reglas ERP» y deja pendiente «quién operará ese servicio». No hay acuerdo sobre la función | **Alcance por confirmar** | ¿Acepta que el correo de acceso y el segundo factor se administren solo en Keycloak, fuera de la app? ¿Exige segundo factor a algún rol? (TRV-04) |
+| E-04 | Aprobación por la clínica | Matriz :272 («no definido») | El acceso externo **sí** está acordado fuera (conversación), así que la clínica no puede aprobar dentro del sistema. *(2026-10-04: E-10 se sustituyó; los pedidos desde el portal de la clínica ya están dentro del alcance de Captura de orden.)* La regla de negocio no está definida: `matriz_aprueba_ordenes` no tiene efecto (`estructura.js:215`) | **Alcance por confirmar** (la regla); el acceso externo para pedidos ya está dentro (E-10, 2026-10-04) *(Captura de orden, 2026-10-05: Quedan resueltas para la captura por la Decisión de David (2026-10-05, DEC-CAP-40): las casillas tienen efecto solo en clínicas, y la clínica aprueba sus pedidos y sus importes antes que el laboratorio si su política lo pide (R-229, R-230). Se pide al registro anotarlo; aquí no se editan sus fichas. Fichas: DEC-CAP-40.)* *(Segunda ronda, 2026-10-05: solo el laboratorio aprueba cargos; se retiran «Quién aprueba cargos» y el paso de importes de la clínica (R-230, V-309); la clínica acepta el costo al guardar o enviar la orden, y quien ve precios los ve al capturar; se conserva «La matriz aprueba órdenes». Fichas: DEC-CAP-40; DEN-01.)* | ¿Confirma que en esta fase la clínica no aprueba órdenes ni cargos dentro del sistema? (DEN-01) *(David, 2026-10-05: cargos, no; órdenes, sí, si la política de la clínica lo pide.)* |
+| E-05 | Correo, WhatsApp, llamadas y push hacia afuera | Matriz :272, :299; reporte | `ERP-DISENO.md` §2.3 lo registra como decisión técnica reversible («Se guarda la preferencia; el entorno local no envía correo»; motivo: «Sin servicios externos»), no como acuerdo. Restricción del encargo sobre servicios de pago. SPEC-03 §1: «No se eliminan esas necesidades» | **Alcance por confirmar** | ¿Confirma que en esta fase el sistema no envía mensajes fuera del laboratorio? (TRV-02) |
+| E-06 | GPS y mapas | Matriz :299; reporte | Solo la restricción del encargo sobre servicios de pago, que exige necesidad demostrada pero no excluye la función | **Alcance por confirmar** | ¿Necesita seguimiento GPS o mapas de mensajeros en esta fase? |
+| E-07 | Modo sin conexión (mensajero) | Matriz :299 | Ninguna | **Alcance por confirmar** | ¿Los mensajeros necesitan registrar entregas sin conexión? |
+| E-08 | Cobro con tarjeta, cheque o depósito | Matriz :320 («ACC-04»); reporte («pagos solo efectivo o transferencia») | ACC-04 (decisión vigente, 2026-09-25): «Administrador de Innovatech puede conceder/retirar a usuarios internos el permiso de registrar pagos manuales en efectivo o transferencia». ACC-05: pagos en línea futuros, «Proveedor pendiente». *Matiz:* ACC-04 regula los cobros a clientes; no cubre pagos a proveedores (`034_finanzas_cxp.sql:107`) ni nómina (`nomina.politica`) | **Respaldada por documento** (cobros). **Alcance por confirmar** (proveedores y nómina) | ¿Confirma que efectivo y transferencia son los únicos métodos en esta fase también para proveedores y nómina? (FIN-05, FIN-11) |
+| E-09 | Escáner con cámara (códigos de barras o QR) | Matriz :355 («cámara: fuera de alcance»); reporte | Ninguna. No es un servicio de pago | **Alcance por confirmar** | ¿Necesita leer códigos con la cámara del celular en conteos o recepción? |
+| E-10 | Acceso externo al portal | Matriz :270 («sin acceso externo, por decisión»); reporte | Conversación: «Portal de clínica: solo vista interna del laboratorio (sin acceso externo)»; `ERP-DISENO.md` §2.1 | **Sustituida el 2026-10-04 (David).** Antes: acordada sin acceso externo. Ahora el alcance de Captura de orden incluye los pedidos desde el portal de la clínica, con acceso externo *(Captura de orden, 2026-10-05: Ya sustituida el 2026-10-04; agregar la referencia. Fichas: DEC-CAP-01.)* | Ninguna sobre el acceso. El 2026-10-04 David decidió además que el portal también es para dentistas independientes (DEN-05). Sigue abierto lo que definirá `docs/specs/SPEC-CAPTURA-ORDEN.md`: identidad y roles de los usuarios de la clínica y qué ve cada uno |
+| E-11 | Alta manual de la cuenta en Keycloak tras invitar | Matriz :207; reporte | Solo técnica: «Las identidades OIDC siguen fuera del runtime: una invitación registra la intención y queda pendiente de que la herramienta controlada del propietario cree y vincule la identidad» (`020_administracion_accesos.sql:10-11`) | **Alcance por confirmar** *(Captura de orden, 2026-10-05: Siguen abiertas; ahora hay usuarios externos. Mientras tanto, alta manual documentada en Keycloak y segundo factor para quien ve dinero (DEC-CAP-39, aprobada). Fichas: DEC-CAP-39; R-17.)* | ¿Acepta el alta manual documentada en esta fase? (TRV-04) |
+| E-12 | Importar precios desde Excel | Matriz :222 | Motivo técnico: «falta librería» (informe Configuración §4). La regla de no instalar dependencias era del encargo a los agentes (`ENCARGO-COMUN.md:74`), no del usuario | **Alcance por confirmar** | ¿Necesita importar precios desde archivo? ¿Le sirve CSV? (CFG-02) |
+| E-13 | Envío de OC por correo y aviso externo de recall | Matriz :360 | Ninguna; la interfaz dice «no disponible en este entorno» | **Alcance por confirmar** | ¿Confirma que en esta fase la OC y el recall se comunican fuera del sistema? (TRV-02, INV-04, INV-05) |
+| E-14 | Planificador automático de avisos (tareas programadas) | Informe Logística 2 §4 («fuera de alcance»); Equipos §6.4; Finanzas §6 | AGENTS.md: «No activar CI con escrituras, despliegues, cron, servicios pagados o recursos de infraestructura sin autorización explícita» | **Condicionada a autorización explícita** | ¿Autoriza un planificador interno? (TRV-03) |
+| E-15 | Descontar del inventario las refacciones usadas en mantenimiento | Informe Equipos §4 («el consumo de stock queda fuera de alcance»); no figura en la matriz | Ninguna: exclusión declarada solo por el módulo | **Alcance por confirmar** | ¿Las refacciones que se usan al cerrar una orden de mantenimiento deben descontarse del inventario? |
+| E-16 | Acciones de borrado masivo o «reiniciar datos» | Informe Configuración §4 («Acciones peligrosas … No disponibles por diseño») | Parcial. Regla textual del usuario en el encargo común: «No ejecutes operaciones que borren datos existentes sin mi autorización» (referida a las operaciones de los agentes). `ERP-DISENO.md` §2.3 retiró «Reiniciar demo» por la política de no borrar | **Respaldo parcial** | ¿Confirma que la aplicación no ofrecerá borrados masivos ni reinicio de datos, y que solo se restauran versiones y respaldos? |
+
+---
+
+## 6. Notas, discrepancias y límites
+
+- **Cifra de ámbitos:** `ERP-DISENO.md` §6 y la matriz (:198) decían «37 ámbitos»; el código registra 47 (sección 1).
+  *Corregido en la fase 3:* ambos documentos dicen ahora 47; la prueba `tests/configuracion-formularios.test.mjs` recorre
+  el registro completo.
+- **Ajustes guardados sin efecto en el código** (búsqueda en `apps/api/src`): `clientes.matriz.*`,
+  `clientes.independientes.portal_independientes`, `comercial.precios.mostrar_iva_incluido`,
+  `accesos.politica.verificacion_automatica` y `seguridad.privacidad.*`. Están cubiertos por DEN-01, DEN-05, E-02,
+  TRV-04 y TRV-05. La interfaz de Configuración marca los primeros como «pendiente».
+  *Fase 3:* había cuatro ajustes más sin efecto que la pantalla presentaba como activos: `produccion.tablero.mostrar_entregadas`,
+  `produccion.tablero.medir_tiempo_estacion`, `calidad.no_conformidades.retrabajo_regresa_a_estacion` y
+  `logistica.despacho.ventana_preferida`. Ahora llevan su marca «pendiente», y `tests/configuracion-formularios.test.mjs`
+  «ajustes sin efecto…» falla si un campo cuya clave no lee ningún código queda sin esa marca. Si alguno debe tener
+  efecto, es una decisión (p. ej., INT-21 para medir el tiempo por estación). *Bloque G (2026-10-03):* `mostrar_entregadas`
+  y `ventana_preferida` ya tienen efecto (IMP-07), igual que el nombre, la identidad visual y «Aceptar doctores sin clínica».
+- **Diseño frente a código, en la salida de Calidad:** `ERP-DISENO.md` §2.3 decía «excepción con permiso
+  produccion.supervisar y motivo auditado», pero «Adelantar» nunca omite Calidad sin inspección aprobada
+  (`dominio/flujo.js:83`). No es una decisión de negocio pendiente; es una diferencia documental. *Corregido en la fase
+  3:* el diseño describe el comportamiento real y `apps/api/test-erp/flujo.test.js` «orden de punta a punta con
+  compuertas del servidor» comprueba el 403 sin `produccion.supervisar` y el 409 `NO_SE_PUEDE_OMITIR_CALIDAD` sin mover
+  la UP.
+- **Texto de la interfaz sobre el detalle clínico:** remitía a «Órdenes → captura», donde el personal del laboratorio
+  recibe `not_authorized` (sección 3.3). *Corregido en la fase 3:* el resumen de la orden dice ahora que hoy solo el
+  dentista solicitante la consulta y que el personal del laboratorio no tiene esa lectura (la política sigue pendiente,
+  CLI-01).
+- **Regla de aviso sin emisor (fase 3):** «Saldo vencido» (`finanzas.vencido`) se puede configurar, pero ningún proceso
+  la emite (TRV-03). La pantalla Configuración → Notificaciones ya lo advierte junto a la regla, y
+  `tests/configuracion-formularios.test.mjs` «avisos: las reglas configurables que ningún código de la API emite…» exige
+  que esa advertencia coincida con el código. No se creó ningún disparador: depende de TRV-03. *Bloque F (2026-10-03):*
+  se evalúa bajo demanda en Cuentas por cobrar y ya no lleva la advertencia; el disparador periódico sigue en TRV-03.
+- **Fecha compromiso al cambiar datos (fase 3):** la aprobación ya rechazaba una fecha compromiso anterior a hoy, pero
+  «Cambiar datos» permitía fijarla justo después de aprobar. En la fase 3 el cambio de datos aplica la misma validación
+  (422) para cerrar ese rodeo. Si el laboratorio necesita registrar fechas pasadas (p. ej., regularizaciones), debe
+  pedirse como decisión explícita.
+- **Estado mixto en la matriz:** las filas :222 y :360 decían «fuera de alcance / pendiente de decisión» y la matriz las
+  cuenta entre las 6 pendientes. Aquí se separaron la parte de decisión (sección 2.1) y la de exclusión (E-12, E-13).
+  *Fase 3:* la matriz usa ya esa misma separación y rotula «alcance por confirmar» las exclusiones sin acuerdo
+  documentado (E-01, E-03 a E-07, E-12, E-13).
+- **Límites de este análisis:**
+  - No se ejecutaron pruebas ni se levantaron servicios; las pruebas se citan por nombre, con su archivo.
+  - Las líneas citadas corresponden al árbol `production-board-v2` del 2026-10-03.
+  - Los informes de las fases f2 y f3 de Finanzas, Inteligencia y Configuración no están en
+    `_analisis/informes-modulos/`; sus pendientes se tomaron del resumen del encargo y se verificaron en el código.

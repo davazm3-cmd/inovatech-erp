@@ -1,0 +1,2541 @@
+{
+  "meta": {
+    "generado": "2026-10-03",
+    "descripcion": "Laboratorio profesional ficticio para el sistema de un solo laboratorio de lab-inovatech-mancilla (piloto; después base de LABDEN 2.0). Catálogo diseñado tomando lo mejor de 7 laboratorios reales; 70 casos reales anonimizados, traducidos a este catálogo. Precios inventados.",
+    "moneda": "MXN",
+    "notacion_dental": "FDI (11-48)",
+    "totales": {
+      "casos": 70,
+      "por_tipo": {
+        "fija": 51,
+        "removible": 13,
+        "oclusal": 2,
+        "ortodoncia": 4
+      },
+      "doctores": 32,
+      "conceptos_catalogo": 175
+    },
+    "anonimizacion": "Nombres, correos, folios, enlaces, instrucciones y precios inventados; fechas desplazadas -364 días (-52 semanas) para no coincidir con las órdenes reales. Contenido clínico, estados, pagos proporcionales y estructura sin cambios."
+  },
+  "laboratorio": {
+    "nombre": "Laboratorio Dental Vértice",
+    "ciudad": "Ciudad de México",
+    "estado": "CDMX",
+    "correo": "contacto@laboratorio-vertice.test",
+    "modo_trabajo": "taller",
+    "folio_personalizado": true,
+    "prefijo_folio": "V-",
+    "moneda": "MXN",
+    "zona_horaria": "America/Mexico_City",
+    "estaciones": [
+      "Recepción y registro",
+      "Modelos y yesos",
+      "Escaneo y diseño CAD",
+      "Fresado e impresión 3D",
+      "Hornos (sinterizado y cristalización)",
+      "Cerámica y maquillaje",
+      "Removibles y acrílicos",
+      "Ortodoncia",
+      "Ajuste y pulido",
+      "Control de calidad",
+      "Entrega"
+    ],
+    "politicas": {
+      "credito_dias": {
+        "convenio": 15,
+        "general": 0
+      },
+      "precios": "Fija = mano de obra (tratamiento) + material. Provisionales y pilares incluyen su material. Removible: precio completo en el material de base. Guardas: precio por arcada. Ortodoncia: precio por aparato."
+    },
+    "segmentos": [
+      {
+        "nombre": "Convenio clínicas",
+        "descripcion": "Clínicas con convenio de volumen: 10 % menos en restauraciones, prótesis, guardas y aparatos. Crédito a 15 días.",
+        "precios": [
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona",
+            "precio": 360
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona_implante_atornillada",
+            "precio": 1080
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona_implante_cementada",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "incrustacion",
+            "precio": 230
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "overlay",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "carilla",
+            "precio": 540
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "maryland",
+            "precio": 590
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "puente",
+            "precio": 410
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "munon_colado",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "pilar_personalizado",
+            "precio": 990
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "encerado_diagnostico",
+            "precio": 140
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_pmma",
+            "precio": 410
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_pmma_multicapa",
+            "precio": 500
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_impreso",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_acrilico_termo",
+            "precio": 540
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_monolitica",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_multicapa",
+            "precio": 1080
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_estratificada",
+            "precio": 1530
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "disilicato_maquillado",
+            "precio": 1170
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "disilicato_estratificado",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "feldespatica",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "ceramica_hibrida",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "metal_porcelana",
+            "precio": 630
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "metal_colado",
+            "precio": 270
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "titanio",
+            "precio": 990
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "ceromero",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "total_termo",
+            "precio": 2340
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "total_alto_impacto",
+            "precio": 2880
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "total_flexible",
+            "precio": 3060
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "total_provisional",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "sobredentadura_retencion",
+            "precio": 5850
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "pa_uni_1_3",
+            "precio": 1350
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "pa_bi_hasta_3",
+            "precio": 1710
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "pa_bi_4_7",
+            "precio": 2070
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "pa_bi_8_mas",
+            "precio": 2430
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "es_uni_1_3",
+            "precio": 2340
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "es_bi_hasta_3",
+            "precio": 2970
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "es_bi_4_7",
+            "precio": 3420
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "es_bi_8_mas",
+            "precio": 3870
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "es_peek",
+            "precio": 6480
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fx_uni_1_3",
+            "precio": 1530
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fx_bi_hasta_3",
+            "precio": 2070
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fx_bi_4_7",
+            "precio": 2610
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fx_bi_8_mas",
+            "precio": 3060
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fxc_bi_hasta_3",
+            "precio": 3510
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "fxc_bi_4_mas",
+            "precio": 4140
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "prov_1_3",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "removible",
+            "codigo": "prov_4_mas",
+            "precio": 1170
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "guarda_acetato_rigido",
+            "precio": 410
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "guarda_bilaminada",
+            "precio": 590
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "guarda_michigan",
+            "precio": 1170
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "ferula_fresada",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "guarda_impresa",
+            "precio": 990
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "protector_deportivo",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "guarda_blanqueamiento",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "oclusal",
+            "codigo": "desprogramador",
+            "precio": 630
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "hawley_simple",
+            "precio": 630
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "hawley_tornillo",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "placa_expansion_abanico",
+            "precio": 900
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "schwarz",
+            "precio": 860
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "placa_trampa_lingual",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "placa_tucat",
+            "precio": 810
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "placa_distalacion",
+            "precio": 900
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "bionator",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "twin_block",
+            "precio": 2070
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "frankel",
+            "precio": 2250
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "bimler",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "klammt",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "andresen",
+            "precio": 1440
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "bite_block",
+            "precio": 720
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "hyrax_2_bandas",
+            "precio": 1260
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "hyrax_4_bandas",
+            "precio": 1530
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "hass",
+            "precio": 1620
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "mcnamara",
+            "precio": 1710
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "quad_helix",
+            "precio": 990
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "bi_helix",
+            "precio": 900
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "mantenedor_banda_ansa",
+            "precio": 410
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "mantenedor_corona_ansa",
+            "precio": 500
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "arco_lingual",
+            "precio": 680
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "boton_nance",
+            "precio": 720
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "barra_transpalatina",
+            "precio": 680
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "lip_bumper",
+            "precio": 860
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "pendex",
+            "precio": 1710
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "distalador_telescopico",
+            "precio": 1530
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "trampa_lingual_fija",
+            "precio": 860
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "trampa_digital",
+            "precio": 860
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "retenedor_hawley",
+            "precio": 630
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "retenedor_circunferencial",
+            "precio": 680
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "retenedor_essix",
+            "precio": 410
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "retenedor_fijo",
+            "precio": 590
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "banda_tubo",
+            "precio": 140
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "reparacion_aparato",
+            "precio": 360
+          },
+          {
+            "tipo_trabajo": "ortodoncia",
+            "codigo": "set_up",
+            "precio": 1350
+          }
+        ]
+      },
+      {
+        "nombre": "Maquila laboratorios",
+        "descripcion": "Otros laboratorios que maquilan fija: 20 % menos en restauraciones.",
+        "precios": [
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona",
+            "precio": 320
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona_implante_atornillada",
+            "precio": 960
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "corona_implante_cementada",
+            "precio": 720
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "incrustacion",
+            "precio": 200
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "overlay",
+            "precio": 280
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "carilla",
+            "precio": 480
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "maryland",
+            "precio": 520
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "puente",
+            "precio": 360
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "munon_colado",
+            "precio": 280
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "pilar_personalizado",
+            "precio": 880
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "encerado_diagnostico",
+            "precio": 120
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_pmma",
+            "precio": 360
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_pmma_multicapa",
+            "precio": 440
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_impreso",
+            "precio": 280
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "provisional_acrilico_termo",
+            "precio": 480
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_monolitica",
+            "precio": 720
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_multicapa",
+            "precio": 960
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "zirconia_estratificada",
+            "precio": 1360
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "disilicato_maquillado",
+            "precio": 1040
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "disilicato_estratificado",
+            "precio": 1440
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "feldespatica",
+            "precio": 1440
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "ceramica_hibrida",
+            "precio": 720
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "metal_porcelana",
+            "precio": 560
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "metal_colado",
+            "precio": 240
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "titanio",
+            "precio": 880
+          },
+          {
+            "tipo_trabajo": "fija",
+            "codigo": "ceromero",
+            "precio": 280
+          }
+        ]
+      }
+    ]
+  },
+  "elementos_enviados": [
+    {
+      "codigo": "antagonista",
+      "nombre": "Antagonista"
+    },
+    {
+      "codigo": "registro_mordida",
+      "nombre": "Registro de mordida"
+    },
+    {
+      "codigo": "impresion",
+      "nombre": "Impresión / cucharilla"
+    },
+    {
+      "codigo": "archivo_stl",
+      "nombre": "Archivo de escaneo (STL)"
+    },
+    {
+      "codigo": "fotografias",
+      "nombre": "Fotografías"
+    },
+    {
+      "codigo": "modelo_estudio",
+      "nombre": "Modelo de estudio"
+    },
+    {
+      "codigo": "muestra_color",
+      "nombre": "Muestra de color"
+    },
+    {
+      "codigo": "prototipo",
+      "nombre": "Prototipo de prueba en resina"
+    },
+    {
+      "codigo": "componentes_implante",
+      "nombre": "Componentes de implante (análogo, transfer, tornillo)"
+    },
+    {
+      "codigo": "articulador",
+      "nombre": "Articulador del consultorio"
+    },
+    {
+      "codigo": "otro",
+      "nombre": "Otro"
+    }
+  ],
+  "catalogo": [
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "corona",
+      "nombre": "Corona",
+      "precio": 400,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "corona_implante_atornillada",
+      "nombre": "Corona sobre implante atornillada",
+      "precio": 1200,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "corona_implante_cementada",
+      "nombre": "Corona sobre implante cementada",
+      "precio": 900,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "incrustacion",
+      "nombre": "Incrustación (inlay u onlay)",
+      "precio": 250,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "overlay",
+      "nombre": "Overlay / table top",
+      "precio": 350,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "carilla",
+      "nombre": "Carilla",
+      "precio": 600,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "maryland",
+      "nombre": "Puente Maryland (por unidad)",
+      "precio": 650,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "puente",
+      "nombre": "Puente (por unidad)",
+      "precio": 450,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "munon_colado",
+      "nombre": "Muñón colado",
+      "precio": 350,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "pilar_personalizado",
+      "nombre": "Pilar personalizado de titanio o zirconia (incluye material)",
+      "precio": 1100,
+      "dias_habiles": 6,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "encerado_diagnostico",
+      "nombre": "Encerado diagnóstico analógico o digital (por pieza)",
+      "precio": 150,
+      "dias_habiles": 3,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "provisional_pmma",
+      "nombre": "Provisional PMMA fresado (incluye material)",
+      "precio": 450,
+      "dias_habiles": 2,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "provisional_pmma_multicapa",
+      "nombre": "Provisional PMMA multicapa (incluye material)",
+      "precio": 550,
+      "dias_habiles": 2,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "provisional_impreso",
+      "nombre": "Provisional en resina impresa (incluye material)",
+      "precio": 350,
+      "dias_habiles": 1,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "tratamiento",
+      "codigo": "provisional_acrilico_termo",
+      "nombre": "Provisional de acrílico termocurable de larga duración (incluye material)",
+      "precio": 600,
+      "dias_habiles": 3,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "zirconia_monolitica",
+      "nombre": "Zirconia monolítica",
+      "precio": 900,
+      "dias_habiles": 5,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "zirconia_multicapa",
+      "nombre": "Zirconia multicapa de alta translucidez",
+      "precio": 1200,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "zirconia_estratificada",
+      "nombre": "Zirconia estratificada con cerámica",
+      "precio": 1700,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "disilicato_maquillado",
+      "nombre": "Disilicato de litio (e.max) maquillado",
+      "precio": 1300,
+      "dias_habiles": 6,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "disilicato_estratificado",
+      "nombre": "Disilicato de litio (e.max) estratificado",
+      "precio": 1800,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "feldespatica",
+      "nombre": "Cerámica feldespática",
+      "precio": 1800,
+      "dias_habiles": 8,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "ceramica_hibrida",
+      "nombre": "Cerámica híbrida",
+      "precio": 900,
+      "dias_habiles": 4,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "metal_porcelana",
+      "nombre": "Metal-porcelana",
+      "precio": 700,
+      "dias_habiles": 7,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "metal_colado",
+      "nombre": "Metal colado (Cr-Co)",
+      "precio": 300,
+      "dias_habiles": 5,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "titanio",
+      "nombre": "Titanio fresado",
+      "precio": 1100,
+      "dias_habiles": 6,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "ceromero",
+      "nombre": "Cerómero / composite de laboratorio",
+      "precio": 350,
+      "dias_habiles": 4,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "material_provisional",
+      "nombre": "Material de provisional (incluido en el tratamiento)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "material",
+      "codigo": "cera_diagnostico",
+      "nombre": "Cera o resina de diagnóstico (incluida)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "escaneo_intraoral",
+      "nombre": "Escaneo intraoral en consultorio",
+      "precio": 600,
+      "dias_habiles": 1,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "escaneo_modelos",
+      "nombre": "Escaneo de modelos en laboratorio (por arcada)",
+      "precio": 200,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "diseno_cad",
+      "nombre": "Diseño CAD para fresado externo (por pieza)",
+      "precio": 250,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "modelo_impreso",
+      "nombre": "Modelo impreso 3D (por arcada)",
+      "precio": 350,
+      "dias_habiles": 2,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "modelo_yeso",
+      "nombre": "Vaciado de modelo en yeso tipo IV (por arcada)",
+      "precio": 100,
+      "dias_habiles": 1,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "montaje_articulador",
+      "nombre": "Montaje en articulador semiajustable",
+      "precio": 200,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "mock_up",
+      "nombre": "Mock-up / guía de silicón (por arcada)",
+      "precio": 800,
+      "dias_habiles": 3,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "guia_quirurgica_1_2",
+      "nombre": "Guía quirúrgica impresa (1 a 2 implantes)",
+      "precio": 1900,
+      "dias_habiles": 4,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "guia_quirurgica_3_mas",
+      "nombre": "Guía quirúrgica impresa (3 o más implantes)",
+      "precio": 2600,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "caracterizacion_gingival",
+      "nombre": "Caracterización gingival con cerámica rosa (por unidad)",
+      "precio": 250,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "hibrida_pmma",
+      "nombre": "Prótesis híbrida sobre implantes en PMMA con barra (por arcada)",
+      "precio": 19500,
+      "dias_habiles": 15,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "hibrida_zirconia",
+      "nombre": "Prótesis híbrida sobre implantes en zirconia (por arcada)",
+      "precio": 34000,
+      "dias_habiles": 15,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "extra",
+      "codigo": "cucharilla_individual",
+      "nombre": "Cucharilla individual",
+      "precio": 250,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "prueba",
+      "codigo": "prueba_estructura",
+      "nombre": "Prueba de estructura (metal o cofia)",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "prueba",
+      "codigo": "prueba_bizcocho",
+      "nombre": "Prueba de bizcocho",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "prueba",
+      "codigo": "prueba_prototipo",
+      "nombre": "Prueba de prototipo en resina",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "fija",
+      "categoria": "prueba",
+      "codigo": "prueba_pilar",
+      "nombre": "Prueba de pilar / llave de posición",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "total",
+      "nombre": "Total",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "parcial_acrilica",
+      "nombre": "Parcial acrílica",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "esqueletico",
+      "nombre": "Esquelético",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "flexible",
+      "nombre": "Flexible",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "provisional",
+      "nombre": "Provisional / transicional",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "subtipo",
+      "codigo": "sobredentadura",
+      "nombre": "Sobredentadura sobre implantes",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "total_termo",
+      "nombre": "Total en acrílico termocurable (por arcada)",
+      "precio": 2600,
+      "dias_habiles": 10,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "total_alto_impacto",
+      "nombre": "Total en acrílico de alto impacto (por arcada)",
+      "precio": 3200,
+      "dias_habiles": 10,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "total_flexible",
+      "nombre": "Total flexible (por arcada)",
+      "precio": 3400,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "total_provisional",
+      "nombre": "Total provisional inmediata (por arcada)",
+      "precio": 1800,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "sobredentadura_retencion",
+      "nombre": "Sobredentadura con sistema de retención, sin aditamentos (por arcada)",
+      "precio": 6500,
+      "dias_habiles": 12,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "pa_uni_1_3",
+      "nombre": "Parcial acrílica termocurable unilateral (1 a 3 piezas)",
+      "precio": 1500,
+      "dias_habiles": 7,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "pa_bi_hasta_3",
+      "nombre": "Parcial acrílica termocurable bilateral (hasta 3 piezas)",
+      "precio": 1900,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "pa_bi_4_7",
+      "nombre": "Parcial acrílica termocurable bilateral (4 a 7 piezas)",
+      "precio": 2300,
+      "dias_habiles": 7,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "pa_bi_8_mas",
+      "nombre": "Parcial acrílica termocurable bilateral (8 o más piezas)",
+      "precio": 2700,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "es_uni_1_3",
+      "nombre": "Esquelético Cr-Co unilateral (1 a 3 piezas)",
+      "precio": 2600,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "es_bi_hasta_3",
+      "nombre": "Esquelético Cr-Co bilateral (hasta 3 piezas)",
+      "precio": 3300,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "es_bi_4_7",
+      "nombre": "Esquelético Cr-Co bilateral (4 a 7 piezas)",
+      "precio": 3800,
+      "dias_habiles": 10,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "es_bi_8_mas",
+      "nombre": "Esquelético Cr-Co bilateral (8 o más piezas)",
+      "precio": 4300,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "es_peek",
+      "nombre": "Esquelético en PEEK (bilateral)",
+      "precio": 7200,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fx_uni_1_3",
+      "nombre": "Flexible sin metal unilateral (1 a 3 piezas)",
+      "precio": 1700,
+      "dias_habiles": 7,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fx_bi_hasta_3",
+      "nombre": "Flexible sin metal bilateral (hasta 3 piezas)",
+      "precio": 2300,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fx_bi_4_7",
+      "nombre": "Flexible sin metal bilateral (4 a 7 piezas)",
+      "precio": 2900,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fx_bi_8_mas",
+      "nombre": "Flexible sin metal bilateral (8 o más piezas)",
+      "precio": 3400,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fxc_bi_hasta_3",
+      "nombre": "Flexible combinado con estructura Cr-Co, bilateral (hasta 3 piezas)",
+      "precio": 3900,
+      "dias_habiles": 10,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "fxc_bi_4_mas",
+      "nombre": "Flexible combinado con estructura Cr-Co, bilateral (4 o más piezas)",
+      "precio": 4600,
+      "dias_habiles": 10,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "prov_1_3",
+      "nombre": "Parcial provisional autocurable (1 a 3 piezas)",
+      "precio": 900,
+      "dias_habiles": 3,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "material",
+      "codigo": "prov_4_mas",
+      "nombre": "Parcial provisional autocurable (4 o más piezas)",
+      "precio": 1300,
+      "dias_habiles": 3,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "barra_palatina",
+      "nombre": "Barra palatina",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "placa_palatina",
+      "nombre": "Placa palatina",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "herradura_palatina",
+      "nombre": "Herradura palatina (U)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "barra_lingual",
+      "nombre": "Barra lingual",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "placa_lingual",
+      "nombre": "Placa lingual",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "conector",
+      "codigo": "doble_barra_kennedy",
+      "nombre": "Doble barra lingual (Kennedy)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "ackers",
+      "nombre": "Retenedor Ackers circunferencial (incluido en el esquelético)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "rpi",
+      "nombre": "Retenedor RPI (incluido en el esquelético)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "barra_i",
+      "nombre": "Retenedor en I (incluido en el esquelético)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "barra_t",
+      "nombre": "Retenedor en T (incluido en el esquelético)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "continuo",
+      "nombre": "Retenedor continuo (incluido en el esquelético)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "gancho_forjado",
+      "nombre": "Gancho de alambre forjado (incluido en acrílica y provisional)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "gancho_colado_adicional",
+      "nombre": "Gancho colado adicional en parcial acrílica",
+      "precio": 300,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "gancho",
+      "codigo": "gancho_estetico",
+      "nombre": "Gancho estético de acetal o flexible",
+      "precio": 400,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "repuesto",
+      "codigo": "dientes_stock",
+      "nombre": "Dientes de acrílico de stock (incluidos)",
+      "precio": 0,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "repuesto",
+      "codigo": "dientes_alta_estetica",
+      "nombre": "Dientes de alta estética multicapa (por pieza)",
+      "precio": 120,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "a1",
+      "nombre": "Vita A1",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "a2",
+      "nombre": "Vita A2",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "a3",
+      "nombre": "Vita A3",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "a3_5",
+      "nombre": "Vita A3.5",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "a4",
+      "nombre": "Vita A4",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "b1",
+      "nombre": "Vita B1",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "b2",
+      "nombre": "Vita B2",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "b3",
+      "nombre": "Vita B3",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "b4",
+      "nombre": "Vita B4",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "c1",
+      "nombre": "Vita C1",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "c2",
+      "nombre": "Vita C2",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "c3",
+      "nombre": "Vita C3",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "c4",
+      "nombre": "Vita C4",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "d2",
+      "nombre": "Vita D2",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "d3",
+      "nombre": "Vita D3",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_diente",
+      "codigo": "d4",
+      "nombre": "Vita D4",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_encia",
+      "codigo": "rosa_claro",
+      "nombre": "Rosa claro",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_encia",
+      "codigo": "rosa_medio",
+      "nombre": "Rosa medio",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_encia",
+      "codigo": "rosa_oscuro",
+      "nombre": "Rosa oscuro",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "color_encia",
+      "codigo": "veteado",
+      "nombre": "Veteado (caracterizado)",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "rebase",
+      "nombre": "Rebase en laboratorio (por arcada)",
+      "precio": 800,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "cambio_base",
+      "nombre": "Cambio de base",
+      "precio": 1300,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "compostura",
+      "nombre": "Compostura de fractura",
+      "precio": 450,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "agregar_diente",
+      "nombre": "Agregar diente",
+      "precio": 400,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "agregar_gancho",
+      "nombre": "Agregar gancho",
+      "precio": 350,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "soldadura_esqueletico",
+      "nombre": "Soldadura en esquelético",
+      "precio": 650,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "pegar_diente",
+      "nombre": "Pegar diente desprendido",
+      "precio": 300,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "malla_refuerzo",
+      "nombre": "Malla metálica de refuerzo",
+      "precio": 600,
+      "dias_habiles": null,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "placa_base_rodillos",
+      "nombre": "Placa base con rodillos de cera",
+      "precio": 300,
+      "dias_habiles": 2,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "cucharilla_individual",
+      "nombre": "Cucharilla individual",
+      "precio": 250,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "escaneo_intraoral",
+      "nombre": "Escaneo intraoral en consultorio",
+      "precio": 600,
+      "dias_habiles": 1,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "extra",
+      "codigo": "modelo_yeso",
+      "nombre": "Vaciado de modelo en yeso tipo IV (por arcada)",
+      "precio": 100,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "prueba",
+      "codigo": "prueba_rodillos",
+      "nombre": "Prueba de rodillos de cera",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "prueba",
+      "codigo": "prueba_estructura_metalica",
+      "nombre": "Prueba de estructura metálica",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "prueba",
+      "codigo": "prueba_dientes_cera",
+      "nombre": "Prueba de dientes en cera (enfilado)",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "removible",
+      "categoria": "prueba",
+      "codigo": "prueba_terminado",
+      "nombre": "Prueba de terminado",
+      "precio": null,
+      "dias_habiles": null,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "guarda_acetato_rigido",
+      "nombre": "Guarda de acetato rígido",
+      "precio": 450,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "guarda_bilaminada",
+      "nombre": "Guarda bilaminada (blanda por dentro, rígida por fuera)",
+      "precio": 650,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "guarda_michigan",
+      "nombre": "Guarda miorrelajante tipo Michigan en acrílico termocurable",
+      "precio": 1300,
+      "dias_habiles": 5,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "ferula_fresada",
+      "nombre": "Férula de descarga fresada en PMMA",
+      "precio": 1800,
+      "dias_habiles": 4,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "guarda_impresa",
+      "nombre": "Guarda impresa 3D",
+      "precio": 1100,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "protector_deportivo",
+      "nombre": "Protector bucal deportivo",
+      "precio": 900,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "guarda_blanqueamiento",
+      "nombre": "Guarda para blanqueamiento",
+      "precio": 350,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "material",
+      "codigo": "desprogramador",
+      "nombre": "Desprogramador / Jig de Lucia",
+      "precio": 700,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "extra",
+      "codigo": "ajuste_guarda",
+      "nombre": "Ajuste de guarda",
+      "precio": 250,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "extra",
+      "codigo": "reparacion_guarda",
+      "nombre": "Reparación de guarda",
+      "precio": 400,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "extra",
+      "codigo": "rebase_guarda",
+      "nombre": "Rebase de guarda",
+      "precio": 450,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "extra",
+      "codigo": "escaneo_intraoral",
+      "nombre": "Escaneo intraoral en consultorio",
+      "precio": 600,
+      "dias_habiles": 1,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "oclusal",
+      "categoria": "extra",
+      "codigo": "modelo_impreso",
+      "nombre": "Modelo impreso 3D (por arcada)",
+      "precio": 350,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "hawley_simple",
+      "nombre": "Placa Hawley simple",
+      "precio": 700,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "hawley_tornillo",
+      "nombre": "Placa Hawley con tornillo de expansión",
+      "precio": 900,
+      "dias_habiles": 5,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "placa_expansion_abanico",
+      "nombre": "Placa de expansión con tornillo de abanico",
+      "precio": 1000,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "schwarz",
+      "nombre": "Placa de Schwarz",
+      "precio": 950,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "placa_trampa_lingual",
+      "nombre": "Placa con trampa lingual",
+      "precio": 900,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "placa_tucat",
+      "nombre": "Placa con perla de Tucat",
+      "precio": 900,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "placa_distalacion",
+      "nombre": "Placa de distalación",
+      "precio": 1000,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "bionator",
+      "nombre": "Bionator",
+      "precio": 1800,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "twin_block",
+      "nombre": "Twin block",
+      "precio": 2300,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "frankel",
+      "nombre": "Regulador de función de Fränkel",
+      "precio": 2500,
+      "dias_habiles": 8,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "bimler",
+      "nombre": "Bimler (A, B o C)",
+      "precio": 1800,
+      "dias_habiles": 7,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "klammt",
+      "nombre": "Activador abierto elástico de Klammt",
+      "precio": 1800,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "andresen",
+      "nombre": "Activador de Andresen (monoblock)",
+      "precio": 1600,
+      "dias_habiles": 7,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "bite_block",
+      "nombre": "Bite block / plano de mordida",
+      "precio": 800,
+      "dias_habiles": 4,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "hyrax_2_bandas",
+      "nombre": "Hyrax con 2 bandas",
+      "precio": 1400,
+      "dias_habiles": 5,
+      "usado_en_casos": true
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "hyrax_4_bandas",
+      "nombre": "Hyrax con 4 bandas",
+      "precio": 1700,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "hass",
+      "nombre": "Expansor tipo Hass",
+      "precio": 1800,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "mcnamara",
+      "nombre": "Expansor McNamara (acrílico adherido)",
+      "precio": 1900,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "quad_helix",
+      "nombre": "Quad-helix",
+      "precio": 1100,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "bi_helix",
+      "nombre": "Bi-helix",
+      "precio": 1000,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "mantenedor_banda_ansa",
+      "nombre": "Mantenedor de espacio banda-ansa",
+      "precio": 450,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "mantenedor_corona_ansa",
+      "nombre": "Mantenedor de espacio corona-ansa",
+      "precio": 550,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "arco_lingual",
+      "nombre": "Arco lingual",
+      "precio": 750,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "boton_nance",
+      "nombre": "Botón de Nance",
+      "precio": 800,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "barra_transpalatina",
+      "nombre": "Barra transpalatina",
+      "precio": 750,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "lip_bumper",
+      "nombre": "Lip bumper",
+      "precio": 950,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "pendex",
+      "nombre": "Péndulo de Hilgers (Pendex)",
+      "precio": 1900,
+      "dias_habiles": 6,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "distalador_telescopico",
+      "nombre": "Distalador con tubos telescópicos",
+      "precio": 1700,
+      "dias_habiles": 6,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "trampa_lingual_fija",
+      "nombre": "Trampa lingual fija",
+      "precio": 950,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "trampa_digital",
+      "nombre": "Trampa para succión digital",
+      "precio": 950,
+      "dias_habiles": 4,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "retenedor_hawley",
+      "nombre": "Retenedor Hawley",
+      "precio": 700,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "retenedor_circunferencial",
+      "nombre": "Retenedor circunferencial",
+      "precio": 750,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "retenedor_essix",
+      "nombre": "Retenedor Essix de acetato",
+      "precio": 450,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "retenedor_fijo",
+      "nombre": "Retenedor fijo lingual (3 a 3)",
+      "precio": 650,
+      "dias_habiles": 3,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "banda_tubo",
+      "nombre": "Banda de ortodoncia con tubo (por pieza)",
+      "precio": 150,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "reparacion_aparato",
+      "nombre": "Reparación de aparato",
+      "precio": 400,
+      "dias_habiles": 2,
+      "usado_en_casos": false
+    },
+    {
+      "tipo_trabajo": "ortodoncia",
+      "categoria": "extra",
+      "codigo": "set_up",
+      "nombre": "Set-up diagnóstico",
+      "precio": 1500,
+      "dias_habiles": 5,
+      "usado_en_casos": false
+    }
+  ],
+  "doctores": [
+    {
+      "id": "DOC-01",
+      "nombre": "Dr. Mauricio Guerrero Contreras",
+      "correo": "mauricio.guerrero@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-02",
+      "nombre": "Dr. Armando Mendoza López",
+      "correo": "armando.mendoza@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-03",
+      "nombre": "Dra. Guadalupe Cortés Gómez",
+      "correo": "guadalupe.cortes@consultorio-ejemplo.test",
+      "segmento": "Convenio clínicas",
+      "dias_credito": 15,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-04",
+      "nombre": "Dra. Beatriz Cervantes Rivera",
+      "correo": "beatriz.cervantes@consultorio-ejemplo.test",
+      "segmento": "Convenio clínicas",
+      "dias_credito": 15,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-05",
+      "nombre": "Dr. Raúl Ortega Medina",
+      "correo": "raul.ortega@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-06",
+      "nombre": "Dra. Leticia Díaz Ramos",
+      "correo": "leticia.diaz@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-07",
+      "nombre": "Dra. Isabel García Rodríguez",
+      "correo": "isabel.garcia@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-08",
+      "nombre": "Dr. Iván Campos García",
+      "correo": "ivan.campos@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-09",
+      "nombre": "Dra. Irma Solís Cervantes",
+      "correo": "irma.solis@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-10",
+      "nombre": "Dra. Lucía González Herrera",
+      "correo": "lucia.gonzalez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-11",
+      "nombre": "Dr. Gerardo Ávila Mendoza",
+      "correo": "gerardo.avila@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-12",
+      "nombre": "Dra. Verónica Fuentes Juárez",
+      "correo": "veronica.fuentes@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-13",
+      "nombre": "Dra. Susana Gómez Tapia",
+      "correo": "susana.gomez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-14",
+      "nombre": "Dra. Claudia Vega Guzmán",
+      "correo": "claudia.vega@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-15",
+      "nombre": "Dr. Rafael Tapia Montes",
+      "correo": "rafael.tapia@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-16",
+      "nombre": "Dr. Gustavo Moreno Ibarra",
+      "correo": "gustavo.moreno@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-17",
+      "nombre": "Dra. Verónica Martínez Peña",
+      "correo": "veronica.martinez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-18",
+      "nombre": "Dra. Leticia Lara Pérez",
+      "correo": "leticia.lara@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-19",
+      "nombre": "Dr. Raúl Rivera Vargas",
+      "correo": "raul.rivera@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-20",
+      "nombre": "Dr. Mauricio Flores Álvarez",
+      "correo": "mauricio.flores@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-21",
+      "nombre": "Dr. Sergio Juárez Rodríguez",
+      "correo": "sergio.juarez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-22",
+      "nombre": "Dra. Adriana Rodríguez Fuentes",
+      "correo": "adriana.rodriguez@consultorio-ejemplo.test",
+      "segmento": "Convenio clínicas",
+      "dias_credito": 15,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-23",
+      "nombre": "Dr. Óscar Domínguez Ibarra",
+      "correo": "oscar.dominguez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-24",
+      "nombre": "Dra. Silvia Ortiz Velázquez",
+      "correo": "silvia.ortiz@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-25",
+      "nombre": "Dr. Rubén Santiago Santiago",
+      "correo": "ruben.santiago@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-26",
+      "nombre": "Dra. Mónica Aguilar Cortés",
+      "correo": "monica.aguilar@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-27",
+      "nombre": "Dra. Diana Hernández Navarro",
+      "correo": "diana.hernandez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-28",
+      "nombre": "Dr. Andrés Flores Gutiérrez",
+      "correo": "andres.flores@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-29",
+      "nombre": "Dra. Diana Acosta Velázquez",
+      "correo": "diana.acosta@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-30",
+      "nombre": "Dra. Adriana Rodríguez Herrera",
+      "correo": "adriana.rodriguez@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-31",
+      "nombre": "Dr. Emilio Cervantes Ortiz",
+      "correo": "emilio.cervantes@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    },
+    {
+      "id": "DOC-32",
+      "nombre": "Dra. Ana Sofía Hernández Rodríguez",
+      "correo": "ana.sofia@consultorio-ejemplo.test",
+      "segmento": null,
+      "dias_credito": 0,
+      "descuento_pct": 0
+    }
+  ]
+}

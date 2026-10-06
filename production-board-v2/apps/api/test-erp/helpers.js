@@ -1,0 +1,72 @@
+import pg from 'pg';
+import {randomUUID} from 'node:crypto';
+import {createApp} from '../src/app.js';
+import {localConfig, ownerDb} from '../src/config.js';
+import {digest, secret} from '../src/security.js';
+
+// Pruebas del perfil erp sobre PostgreSQL real. Solo se ejecutan contra una base de PRUEBA ya migrada y sembrada
+// (innovatech_erp_local_test_<caso>): nunca contra la base de trabajo innovatech_erp_local.
+export const config = localConfig();
+if (config.profile !== 'erp' || !/_test_/.test(config.db.database)) {
+  throw new Error('Las pruebas erp requieren APP_PROFILE=erp y ERP_DB_NAME=innovatech_erp_local_test_<caso> (base migrada y sembrada).');
+}
+export const owner = new pg.Pool(ownerDb(config));
+export const USERS = {
+  admin: 'a0000000-0000-4000-8000-000000000001', coordinador: 'a0000000-0000-4000-8000-000000000002', tecnico: 'a0000000-0000-4000-8000-000000000003',
+  calidad: 'a0000000-0000-4000-8000-000000000004', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
+  finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009',
+};
+// Sesión sintética explícita para un usuario sembrado (no sustituye la prueba OIDC del navegador).
+export async function sesion(user) {
+  const token = secret(), csrf = secret();
+  await owner.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",
+    [digest(token), config.labId, USERS[user] ?? user, csrf]);
+  return {token, csrf, user: USERS[user] ?? user};
+}
+export async function nuevaApp() {return createApp(config);}
+export function cliente(app) {
+  const headers = (s, extra = {}) => ({cookie: `innovatech_session=${s.token}`, origin: config.origin, 'x-csrf-token': s.csrf, ...extra});
+  const json = r => (String(r.headers['content-type'] ?? '').includes('json') ? r.json() : r.body);
+  return {
+    async get(s, url) {const r = await app.inject({url, headers: headers(s)}); return {status: r.statusCode, body: json(r)};},
+    async post(s, url, body, {key = randomUUID(), extraHeaders = {}} = {}) {
+      const r = await app.inject({method: 'POST', url, payload: body, headers: headers(s, {'idempotency-key': key, ...extraHeaders})});
+      return {status: r.statusCode, body: json(r), key};
+    },
+    async raw(s, opts) {const r = await app.inject({...opts, headers: headers(s, opts.headers ?? {})}); return {status: r.statusCode, body: json(r), headers: r.headers};},
+  };
+}
+// Alta real de una orden (contrato v2) capturada por Recepción para el cliente indicado.
+export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', patient = 'Paciente de prueba · SINTÉTICO', variant = 'Corona de zirconio · EJEMPLO', quantity = '1'} = {}) {
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
+  const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
+  const item = (await owner.query(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
+    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [config.labId, variant])).rows[0];
+  const r = await http.post(recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
+    header: {patient_reference: patient, requesting_dentist_id: dentist},
+    works: [{client_work_key: randomUUID(), category: item.category, catalog_item_id: item.id, catalog_item_version: String(item.current_version),
+      quantity, unit: item.unit, details_schema_version: item.details_schema_version, details: {}}]}, {extraHeaders: {'x-order-context': ctx.context_id}});
+  if (r.status !== 201) throw new Error(`alta fallida ${r.status} ${JSON.stringify(r.body)}`);
+  return {orderId: r.body.order_id, customerId: ctx.customer_id};
+}
+
+// DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que de fábrica solo tiene Recepción y el
+// administrador asigna por usuario. Las pruebas de funciones de pagos o costos con otro perfil se lo otorgan como lo haría el
+// administrador (comando real asignarRol) y se lo retiran al terminar; los valores de fábrica los prueba pagos-costos.test.js.
+export async function pagosYCostos(http, admin, users, miembro = true) {
+  const rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [config.labId])).rows[0]?.id;
+  if (!rol) throw new Error('falta el rol de fábrica «Pagos y costos»');
+  for (const u of users) {
+    const id = USERS[u] ?? u;
+    // Nadie se asigna roles a sí mismo (AUTOMODIFICACION_NO_PERMITIDA): a la cuenta de Administración se lo daría otro
+    // administrador; la prueba lo deja así directamente.
+    if (id === admin.user) {
+      await owner.query(miembro ? 'INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING'
+        : 'DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id=$2 AND role_id=$3', [config.labId, id, rol]);
+      continue;
+    }
+    const r = await http.post(admin, `/api/v1/configuracion/usuarios/${id}/roles`, {role_id: rol, miembro});
+    if (r.status !== 200) throw new Error(`asignarRol ${u}: ${r.status} ${JSON.stringify(r.body)}`);
+  }
+}

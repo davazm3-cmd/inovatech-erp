@@ -1,0 +1,607 @@
+// Bloques B a G (docs/ERP-PENDIENTES.md): recorridos de interfaz con inicio de sesión real en Keycloak, llamadas a la API con
+// la sesión del navegador (casos permitidos y denegados) y consulta a la base. MODIFICA datos: solo contra una base de
+// PRUEBA, con el arnés aislado:
+//   node dev/erp/entorno-prueba.mjs --caso bloques --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-bloques.e2e.mjs
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import {chromium} from 'playwright';
+import {hexAHsl} from '../apps/web/src/lib/marca.js';
+
+const env = process.env;
+const DB = env.ERP_DB_NAME || '';
+if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
+  throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
+const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
+const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+const tag = randomUUID().slice(0, 6).toUpperCase();
+let browser;
+before(async () => {browser = await chromium.launch();});
+after(async () => {await browser?.close(); await db.end();});
+
+async function login(usuario) {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  return {context, page, errores};
+}
+// Comando con la sesión del navegador (CSRF + clave de idempotencia); devuelve la clave para buscarla en `operations`.
+const comando = (page, path, body, {method = 'POST', headers = {}} = {}) => page.evaluate(async ({path, body, method, headers}) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const key = crypto.randomUUID();
+  const r = await fetch(`/api/v1${path}`, {method, headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token, 'Idempotency-Key': key, ...headers},
+    body: JSON.stringify(body)});
+  return {status: r.status, body: await r.json().catch(() => null), key};
+}, {path, body, method, headers});
+const lectura = (page, path) => page.evaluate(async (p) => {
+  const r = await fetch(`/api/v1${p}`);
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, path);
+const operaciones = async key => (await q('SELECT count(*)::int AS n FROM operations WHERE operation_id=$1', [key]))[0].n;
+// D1 (David, 2026-10-04): la reserva nace al aprobar. Aprobación por la API con la fecha compromiso sugerida.
+async function aprobarPorApi(page, orderId) {
+  const cot = (await lectura(page, `/tablero/ordenes/${orderId}/cotizacion`)).body;
+  const [{revision}] = await q('SELECT revision::text FROM order_admin WHERE order_id=$1', [orderId]);
+  return comando(page, `/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: revision, priority: 'normal', committed_due_date: cot.suggested_committed_due_date});
+}
+const sinPublicar = async orderId => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [orderId]))[0].n === 0;
+async function abrirOrden(page, folio) {
+  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.locator('table tbody tr').filter({hasText: folio}).first().click();
+  await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
+}
+async function esperar(condicion, mensaje, ms = 30000) {
+  const fin = Date.now() + ms;
+  while (Date.now() < fin) { if (await condicion()) return; await new Promise(r => setTimeout(r, 500)); }
+  assert.fail(mensaje);
+}
+// Alta real (contrato 2) con la sesión de Recepción en su contexto del cliente; el despachador de la API reserva la receta.
+async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zirconio · EJEMPLO', variants = [variant], patient}) {
+  const yo = (await lectura(page, '/session')).body.user_id;
+  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code=$2`, [yo, customerCode]);
+  const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
+  const works = [];
+  for (const v of variants) {
+    const [it] = await q(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
+      JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name=$1`, [v]);
+    works.push({client_work_key: randomUUID(), category: it.category, catalog_item_id: it.id, catalog_item_version: it.version, quantity: '1', unit: it.unit,
+      details_schema_version: it.details_schema_version, details: {}});
+  }
+  const r = await comando(page, '/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
+    header: {patient_reference: patient, requesting_dentist_id: dentista.dentist_id}, works}, {headers: {'X-Order-Context': ctx.context_id}});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const [oa] = await q('SELECT folio FROM order_admin WHERE order_id=$1', [r.body.order_id]);
+  await esperar(async () => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [r.body.order_id]))[0].n === 0,
+    'el despachador procesa la demanda de la orden');
+  return {id: r.body.order_id, folio: oa.folio, ctx};
+}
+
+test('B · corregir y reenviar: Recepción corrige desde el tablero la orden devuelta; quien no captura no ve la acción y la API lo rechaza sin escribir', async () => {
+  const rec = await login('recepcion');
+  const orden = await capturar(rec.page, {patient: `Paciente ${tag} B · SINTÉTICO`});
+  const [w] = await q('SELECT id FROM works WHERE order_id=$1', [orden.id]);
+  // D1: la captura congela la demanda (disco y colorante) sin reservar; la reserva nace al aprobar.
+  assert.equal((await q('SELECT count(*)::int AS n FROM stock_reservations WHERE work_id=$1', [w.id]))[0].n, 0, 'en revisión no se reserva');
+  const [dem] = await q("SELECT jsonb_array_length(content->'demand'->0->'lines') AS n FROM business_events WHERE order_id=$1 AND type='orden_enviada'", [orden.id]);
+  assert.equal(dem.n, 2, 'la captura congeló la demanda de disco y colorante');
+
+  // Coordinación la devuelve desde la interfaz.
+  const coord = await login('coordinador');
+  await abrirOrden(coord.page, orden.folio);
+  await coord.page.getByRole('button', {name: 'Revisar'}).click();
+  const dialogo = coord.page.getByRole('dialog').filter({hasText: `Revisión de ${orden.folio}`});
+  await dialogo.getByRole('button', {name: 'Requiere corrección'}).click();
+  const observacion = `La cantidad es 2 coronas (e2e ${tag})`;
+  await dialogo.getByPlaceholder('Qué falta o qué se debe corregir').fill(observacion);
+  await dialogo.getByRole('button', {name: 'Devolver con observaciones'}).click();
+  await coord.page.waitForSelector(`text=${orden.folio} devuelta con observaciones`);
+  assert.deepEqual(coord.errores, []);
+
+  // Denegado: el técnico no ve «Corregir y reenviar» y la API le responde 403 sin registrar la operación.
+  const tec = await login('tecnico');
+  await abrirOrden(tec.page, orden.folio);
+  assert.equal(await tec.page.getByTestId('corregir-reenviar').count(), 0);
+  const [{revision}] = await q('SELECT revision::text FROM order_admin WHERE order_id=$1', [orden.id]);
+  const huella = async () => (await q(`SELECT (SELECT revision::text FROM orders WHERE id=$1) AS rev,(SELECT review_status FROM order_admin WHERE order_id=$1) AS estado,
+    (SELECT count(*)::int FROM work_versions WHERE work_id=$2) AS versiones,(SELECT count(*)::int FROM stock_reservations WHERE work_id=$2 AND status='cancelada') AS canceladas`,
+  [orden.id, w.id]))[0];
+  const antes = await huella();
+  const [it] = await q(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
+    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Corona de zirconio · EJEMPLO'`);
+  const no = await comando(tec.page, `/orders/${orden.id}`, {contract_version: '2', customer_id: orden.ctx.customer_id, context_id: orden.ctx.context_id,
+    expected_revision: revision, reason: 'Sin permiso (e2e)', works: [{work_id: w.id, category: it.category, catalog_item_id: it.id, catalog_item_version: it.version,
+      quantity: '2', unit: it.unit, details_schema_version: it.details_schema_version}]}, {method: 'PATCH', headers: {'X-Order-Context': orden.ctx.context_id}});
+  assert.equal(no.status, 403, JSON.stringify(no.body));
+  assert.deepEqual(await huella(), antes);
+  assert.equal(await operaciones(no.key), 0);
+  assert.deepEqual(tec.errores, []);
+  await tec.context.close();
+
+  // Permitido: Recepción abre la orden en el tablero, ve las observaciones, corrige la cantidad y reenvía.
+  await rec.page.reload();
+  await rec.page.waitForSelector('text=Entorno local sintético');
+  await abrirOrden(rec.page, orden.folio);
+  await rec.page.getByTestId('corregir-reenviar').click();
+  await rec.page.getByRole('heading', {name: `Corregir y reenviar la orden ${orden.folio}`}).waitFor({timeout: 30000});
+  assert.equal((await rec.page.getByTestId('correccion-observaciones').innerText()).trim(), observacion);
+  await rec.page.getByLabel('Corregir el trabajo 1').check();
+  await rec.page.getByLabel('Cantidad del trabajo 1').fill('2');
+  await rec.page.getByLabel('Motivo de la corrección').fill(`Cantidad corregida según la observación (e2e ${tag})`);
+  await rec.page.getByRole('button', {name: 'Enviar corrección y reenviar a revisión'}).click();
+  await rec.page.getByText(`Orden ${orden.folio} corregida y reenviada a revisión.`).waitFor();
+  const [tras] = await q(`SELECT oa.review_status,w.work_revision::text AS rev,v.quantity::text AS cantidad FROM order_admin oa JOIN works w ON w.order_id=oa.order_id
+    JOIN work_versions v ON (v.work_id,v.work_revision)=(w.id,w.work_revision) WHERE oa.order_id=$1`, [orden.id]);
+  assert.deepEqual(tras, {review_status: 'en_revision', rev: '2', cantidad: '2'});
+  await esperar(() => sinPublicar(orden.id), 'el despachador procesa la demanda corregida');
+  assert.equal((await q('SELECT count(*)::int AS n FROM stock_reservations WHERE work_id=$1', [w.id]))[0].n, 0, 'la demanda corregida aún no se reserva');
+  assert.deepEqual(rec.errores, []);
+  await rec.context.close();
+
+  // Vuelve a la bandeja de revisión: Coordinación la ve con «Revisar».
+  await coord.page.reload();
+  await coord.page.waitForSelector('text=Entorno local sintético');
+  await abrirOrden(coord.page, orden.folio);
+  await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
+  // D1: al aprobarla se reserva la demanda corregida (2 coronas).
+  const ap = await aprobarPorApi(coord.page, orden.id);
+  assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  const nuevas = await q("SELECT quantity::text AS q FROM stock_reservations WHERE work_id=$1 AND status<>'cancelada' ORDER BY quantity", [w.id]);
+  assert.deepEqual(nuevas.map(r => r.q), ['0.4000', '2.0000']);
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
+  const [orden] = await q(`SELECT oa.order_id AS id,oa.folio FROM order_admin oa WHERE oa.review_status='en_revision' AND oa.delivered_at IS NULL
+    ORDER BY (SELECT count(*) FROM works w WHERE w.order_id=oa.order_id) DESC,oa.folio_number LIMIT 1`);
+  assert.ok(orden, 'una orden en revisión');
+  const works = await q('SELECT id,position FROM works WHERE order_id=$1 ORDER BY position', [orden.id]);
+  const huella = async () => (await q(`SELECT (SELECT header_revision::text FROM orders WHERE id=$1) AS hrev,(SELECT count(*)::int FROM order_header_changes WHERE order_id=$1) AS cambios`,
+    [orden.id]))[0];
+
+  // Denegado: el técnico no ve la acción y la API le responde 403 sin registrar la operación.
+  const tec = await login('tecnico');
+  await abrirOrden(tec.page, orden.folio);
+  assert.equal(await tec.page.getByRole('button', {name: 'Cambiar fechas'}).count(), 0);
+  const antes = await huella();
+  const [{revision}] = await q('SELECT revision::text FROM order_admin WHERE order_id=$1', [orden.id]);
+  const no = await comando(tec.page, `/tablero/ordenes/${orden.id}/cabecera`, {expected_revision: revision, requested_due_date: '2099-01-01', reason: 'Sin permiso (e2e)',
+    coverage: works.map(w => ({work_id: w.id, affected: false, justification: 'No aplica'}))});
+  assert.equal(no.status, 403, JSON.stringify(no.body));
+  assert.deepEqual(await huella(), antes);
+  assert.equal(await operaciones(no.key), 0);
+  assert.deepEqual(tec.errores, []);
+  await tec.context.close();
+
+  // Permitido: Coordinación, desde la hoja de la orden.
+  const coord = await login('coordinador');
+  await abrirOrden(coord.page, orden.folio);
+  await coord.page.getByRole('button', {name: 'Cambiar fechas'}).click();
+  const dlg = coord.page.getByRole('dialog').filter({hasText: `Cambiar fechas de ${orden.folio}`});
+  await dlg.getByLabel('Fecha solicitada por el cliente').fill('2099-04-15');
+  await dlg.getByLabel('Fecha de recepción declarada (hora local)').fill('2026-10-02T10:15');
+  const guardar = dlg.getByRole('button', {name: 'Guardar fechas'});
+  await dlg.getByLabel('Motivo', {exact: true}).fill(`El cliente aclaró la fecha que pidió (e2e ${tag})`);
+  await dlg.getByLabel('Justificación del impacto').fill('Las fechas no cambian el diseño, el material ni la ruta');
+  assert.equal(await guardar.isDisabled(), true, 'sin confirmar cada trabajo no se guarda');
+  for (const w of works) await dlg.getByLabel(`No afecta al trabajo ${w.position}`).check();
+  await guardar.click();
+  await coord.page.waitForSelector(`text=${orden.folio}: fechas actualizadas`);
+  const esperado = await coord.page.evaluate(() => new Date('2026-10-02T10:15').toISOString());
+  const [h] = await q(`SELECT h.requested_due_date::text AS f,to_char(h.received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS rec FROM orders o
+    JOIN order_header_versions h ON (h.order_id,h.header_revision)=(o.id,o.header_revision) WHERE o.id=$1`, [orden.id]);
+  assert.deepEqual(h, {f: '2099-04-15', rec: esperado});
+  const [cambio] = await q(`SELECT c.classification,c.reason,(SELECT count(*)::int FROM order_header_change_works x WHERE x.change_id=c.id AND NOT x.affected) AS cubiertos
+    FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
+  assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
+  // Visible: la hoja muestra la fecha solicitada nueva y la actividad registra el cambio.
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
+  const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
+  assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+test('E · retirar precio: Administración lo retira con motivo desde Configuración; la revisión lo muestra sin precio; recapturarlo lo reactiva; Finanzas no puede', async () => {
+  const rec = await login('recepcion');
+  const orden = await capturar(rec.page, {variant: 'Puente de zirconio · EJEMPLO', patient: `Paciente ${tag} E · SINTÉTICO`});
+  await rec.context.close();
+  const adm = await login('admin-lab');
+  const cot = (await lectura(adm.page, `/tablero/ordenes/${orden.id}/cotizacion`)).body;
+  assert.ok(cot.pricing.total, 'la variante tiene precio en la lista del cliente');
+  const listId = cot.pricing.price_list_id;
+  const [lista] = await q('SELECT name FROM price_lists WHERE id=$1', [listId]);
+  const [item] = await q(`SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+    WHERE v.display_name='Puente de zirconio · EJEMPLO'`);
+  const fila = async () => (await q(`SELECT price::text AS price,revision::text AS revision,retired_at IS NOT NULL AS retirado,retire_reason FROM price_list_items
+    WHERE price_list_id=$1 AND catalog_item_id=$2`, [listId, item.id]))[0];
+  const antes = await fila();
+
+  // Denegado: Finanzas ve importes pero no gestiona la configuración.
+  const fin = await login('finanzas');
+  const no = await comando(fin.page, '/configuracion/precios/retiro', {reason: 'Sin permiso (e2e)', retiros: [{price_list_id: listId, catalog_item_id: item.id, expected_revision: antes.revision}]});
+  assert.equal(no.status, 403, JSON.stringify(no.body));
+  assert.equal(await operaciones(no.key), 0);
+  assert.deepEqual(await fila(), antes);
+  await fin.context.close();
+
+  // Permitido: Administración, desde Configuración › Precios y segmentos.
+  await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios y segmentos', exact: true}).click();
+  const listas = adm.page.getByRole('region', {name: 'Listas de precios'});
+  await listas.getByRole('button', {name: 'Retirar precio de Puente de zirconio · EJEMPLO'}).click();
+  const dlg = adm.page.getByRole('dialog').filter({hasText: 'Retirar precio de Puente de zirconio · EJEMPLO'});
+  await dlg.getByLabel(`Retirar de ${lista.name}`).check();
+  const motivo = `Variante fuera de esta lista (e2e ${tag})`;
+  await dlg.getByLabel('Motivo').fill(motivo);
+  await dlg.getByRole('button', {name: 'Retirar precio', exact: true}).click();
+  await adm.page.locator('[data-sonner-toast]').getByText('Precio retirado').first().waitFor();
+  const retirada = await fila();
+  assert.deepEqual([retirada.retirado, retirada.retire_reason, retirada.price], [true, motivo, antes.price]);
+  const celda = listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`);
+  await listas.locator(`input[data-retirado="si"][aria-label="Precio de Puente de zirconio · EJEMPLO en ${lista.name}"]`).waitFor();
+  assert.deepEqual([await celda.getAttribute('data-retirado'), await celda.getAttribute('placeholder'), await celda.inputValue()], ['si', 'Retirado', '']);
+
+  // La revisión de la orden lo muestra sin precio.
+  await adm.page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
+  await abrirOrden(adm.page, orden.folio);
+  await adm.page.getByRole('button', {name: 'Revisar'}).click();
+  await adm.page.getByRole('dialog').filter({hasText: `Revisión de ${orden.folio}`}).getByText('Sin precio: Puente de zirconio · EJEMPLO').waitFor();
+
+  // Recapturar el importe en la matriz lo reactiva. Se cierran el diálogo de revisión y la hoja de la orden.
+  for (let i = 0; i < 3 && await adm.page.locator('[role="dialog"]').count(); i++) {
+    await adm.page.keyboard.press('Escape');
+    await adm.page.waitForTimeout(300);
+  }
+  await adm.page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+  await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios y segmentos', exact: true}).click();
+  await listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`).fill(String(Number(antes.price)));
+  await listas.getByLabel('Motivo del cambio de precios').fill(`Vuelve a la lista (e2e ${tag})`);
+  await listas.getByRole('button', {name: 'Guardar precios'}).click();
+  await adm.page.locator('[data-sonner-toast]').getByText('Precios guardados').first().waitFor();
+  const reactivada = await fila();
+  assert.deepEqual([reactivada.retirado, reactivada.price], [false, antes.price]);
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
+test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas por cobrar; el aviso llega a su panel sin importes; Dirección no puede evaluar', async () => {
+  const hoy = (await q("SELECT (clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date::text AS d"))[0].d;
+  const vencidos = await q(`SELECT DISTINCT ch.customer_id FROM charges ch WHERE ch.due_date<$1::date
+    AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)`, [hoy]);
+  const yaHoy = new Set((await q(`SELECT entity_id FROM notifications WHERE kind='finanzas.vencido' AND (created_at AT TIME ZONE 'America/Mexico_City')::date=$1::date`, [hoy]))
+    .map(r => r.entity_id));
+  const nuevos = vencidos.filter(v => !yaHoy.has(v.customer_id));
+  const cuantos = async () => (await q("SELECT count(*)::int AS n FROM notifications WHERE kind='finanzas.vencido'"))[0].n;
+
+  // Denegado: Dirección ve Cuentas por cobrar pero no gestiona la cobranza: sin botón y 403 sin registrar la operación.
+  const dir = await login('direccion');
+  await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await dir.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await dir.page.getByLabel('Buscar en cuentas por cobrar').waitFor();
+  assert.equal(await dir.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).count(), 0);
+  const antes = await cuantos();
+  const no = await comando(dir.page, '/finanzas/avisos-vencidos/evaluacion', {});
+  assert.equal(no.status, 403, JSON.stringify(no.body));
+  assert.equal(await operaciones(no.key), 0);
+  assert.equal(await cuantos(), antes);
+  assert.deepEqual(dir.errores, []);
+  await dir.context.close();
+
+  // Permitido: Finanzas evalúa desde la interfaz.
+  const fin = await login('finanzas');
+  await fin.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await fin.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · ${nuevos.length} aviso(s) nuevo(s)`).waitFor();
+  assert.equal(await cuantos(), antes + nuevos.length);
+  const emitidos = await q(`SELECT title,body FROM notifications WHERE kind='finanzas.vencido' AND entity_id=ANY($1::uuid[])
+    AND (created_at AT TIME ZONE 'America/Mexico_City')::date=$2::date AND title LIKE 'Saldo vencido: %'`, [nuevos.map(v => v.customer_id), hoy]);
+  assert.equal(emitidos.length, nuevos.length);
+  assert.ok(emitidos.every(a => !/\$|\d+\.\d{2}/.test(a.body)), 'sin importes');
+  // Visible en su panel de avisos.
+  await fin.page.getByRole('button', {name: 'Notificaciones'}).click();
+  if (emitidos.length) await fin.page.locator('li').filter({hasText: emitidos[0].title}).first().waitFor();
+  // Repetir el mismo día no duplica.
+  await fin.page.keyboard.press('Escape');
+  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · 0 aviso(s) nuevo(s)`).waitFor();
+  assert.equal(await cuantos(), antes + nuevos.length);
+  assert.deepEqual(fin.errores, []);
+  await fin.context.close();
+});
+
+// ── Bloque G: efectos de configuración ─────────────────────────────────────────────────────────────────────────────
+async function irAConfiguracion(page, categoria) {
+  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: categoria, exact: true}).click();
+}
+// Espera el guardado PROPIO: la barra «Cambios sin guardar» desaparece solo cuando el servidor confirma este guardado. El aviso
+// «Configuración guardada» no basta: el de un guardado anterior puede seguir en pantalla (causa comprobada de la falla
+// intermitente del mapa de calor, _analisis/verificacion-fase14-inventarios/mapa-calor/).
+async function guardarConfiguracion(page, motivo) {
+  await page.getByLabel('Motivo del cambio').fill(motivo);
+  await page.getByRole('button', {name: 'Guardar cambios'}).click();
+  await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor({state: 'detached'});
+  await page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor();
+}
+// Cambio por API con la sesión del navegador (preparación y restauración); devuelve el contenido anterior.
+async function ajuste(page, scope, cambios, motivo) {
+  const cur = (await lectura(page, `/configuracion/ajustes/${scope}`)).body;
+  const r = await comando(page, `/configuracion/ajustes/${scope}`, {expected_revision: cur.revision, payload: {...cur.payload, ...cambios}, reason: motivo});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return cur.payload;
+}
+const cssVar = (page, nombre) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), nombre);
+async function recargar(page) {
+  await page.reload();
+  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+}
+
+test('G · nombre e identidad visual: Administración los cambia en Configuración y la interfaz los aplica sin volver a entrar; otro usuario también los ve', async () => {
+  const adm = await login('admin-lab');
+  const general = (await lectura(adm.page, '/configuracion/ajustes/laboratorio.general')).body.payload;
+  const marca = (await lectura(adm.page, '/configuracion/ajustes/identidad.marca')).body.payload;
+  assert.equal(await adm.page.getByTestId('nombre-laboratorio').innerText(), general.nombre, 'la cabecera ya muestra el nombre configurado');
+  assert.equal(await cssVar(adm.page, '--primary'), hexAHsl(marca.color_primario), 'y el color primario configurado');
+  const nombre = `Laboratorio ${tag} · SINTÉTICO`;
+  try {
+    await irAConfiguracion(adm.page, 'Laboratorio');
+    await adm.page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio').fill(nombre);
+    await guardarConfiguracion(adm.page, `Nombre en la cabecera (e2e ${tag})`);
+    await adm.page.getByTestId('nombre-laboratorio').filter({hasText: nombre}).waitFor();
+    await irAConfiguracion(adm.page, 'Identidad y contacto');
+    const visual = adm.page.getByRole('region', {name: 'Identidad visual'});
+    await visual.getByLabel('Color primario').fill('#aa3300');
+    await visual.getByLabel('Tipografía').selectOption('system');
+    await guardarConfiguracion(adm.page, `Identidad visual (e2e ${tag})`);
+    await adm.page.waitForFunction((v) => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() === v, hexAHsl('#aa3300'));
+    assert.match(await adm.page.evaluate(() => getComputedStyle(document.body).fontFamily), /^ui-sans-serif/);
+    const [v] = await q(`SELECT v.payload FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='identidad.marca'`);
+    assert.deepEqual([v.payload.color_primario, v.payload.fuente], ['#aa3300', 'system']);
+    const tec = await login('tecnico');
+    assert.equal(await tec.page.getByTestId('nombre-laboratorio').innerText(), nombre);
+    assert.equal(await cssVar(tec.page, '--primary'), hexAHsl('#aa3300'));
+    assert.deepEqual(tec.errores, []);
+    await tec.context.close();
+  } finally {
+    await ajuste(adm.page, 'laboratorio.general', general, `Restaurar (e2e ${tag})`);
+    await ajuste(adm.page, 'identidad.marca', marca, `Restaurar (e2e ${tag})`);
+  }
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
+test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para consulta; el inicio de semana (DEF-04) ordena el mapa de calor semanal', async () => {
+  const [ent] = await q(`SELECT code FROM production_units WHERE status='entregada' AND delivered_at>now()-interval '29 days' ORDER BY delivered_at DESC LIMIT 1`);
+  assert.ok(ent, 'una UP entregada en los últimos 30 días');
+  const [{dow}] = await q("SELECT extract(dow FROM (clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date)::int AS dow");
+  const adm = await login('admin-lab');
+  const tablero = (await lectura(adm.page, '/configuracion/ajustes/produccion.tablero')).body.payload;
+  const operacion = (await lectura(adm.page, '/configuracion/ajustes/laboratorio.operacion')).body.payload;
+  assert.deepEqual([tablero.mostrar_entregadas, operacion.dia_inicio_semana], [false, 'lunes']);
+  const tarjeta = () => adm.page.locator(`article[aria-label="Unidad de Producción ${ent.code}"]`);
+  const aProduccion = async () => {
+    await adm.page.getByRole('button', {name: 'Producción'}).first().click();
+    await adm.page.waitForSelector('section[aria-label^="Estación"]');
+  };
+  const cabeceraHoy = async (primero, hoy) => {
+    await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
+    await adm.page.getByTestId('heatmap-dia-0').waitFor();
+    assert.equal((await adm.page.getByTestId('heatmap-dia-0').innerText()).slice(0, 3), primero);
+    assert.match(await adm.page.getByTestId(`heatmap-dia-${hoy}`).innerText(), /· hoy$/);
+  };
+  try {
+    await aProduccion();
+    assert.equal(await tarjeta().count(), 0, 'apagado: la UP entregada no está en el tablero');
+    await cabeceraHoy('Lun', (dow + 6) % 7);
+    await irAConfiguracion(adm.page, 'Estaciones y rutas');
+    await adm.page.getByRole('region', {name: 'Reglas del tablero'}).getByRole('switch', {name: 'Mostrar entregadas en el tablero'}).click();
+    await guardarConfiguracion(adm.page, `Mostrar entregadas (e2e ${tag})`);
+    await irAConfiguracion(adm.page, 'Laboratorio');
+    await adm.page.getByRole('region', {name: 'Parámetros de operación'}).getByLabel('Inicio de semana').selectOption('domingo');
+    await guardarConfiguracion(adm.page, `Semana desde el domingo (e2e ${tag})`);
+    await recargar(adm.page);
+    await aProduccion();
+    await tarjeta().waitFor();
+    assert.equal(await tarjeta().locator('button:disabled').filter({hasText: 'Entregada'}).count(), 1, 'acción «Entregada» deshabilitada: solo consulta');
+    assert.equal(await tarjeta().locator('button:enabled').filter({hasText: /Completar estación|Inspeccionar|Entregar$/}).count(), 0);
+    assert.equal(await tarjeta().getByRole('button', {name: /^Más acciones/}).count(), 0);
+    await cabeceraHoy('Dom', dow);
+  } finally {
+    await ajuste(adm.page, 'produccion.tablero', tablero, `Restaurar (e2e ${tag})`);
+    await ajuste(adm.page, 'laboratorio.operacion', operacion, `Restaurar (e2e ${tag})`);
+  }
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
+test('G · ventana preferida: al crear un envío, Logística propone la franja de la ventana preferida (Matutina → Mañana, Vespertina → Mediodía)', async () => {
+  const log = await login('logistica');
+  const despacho = (await lectura(log.page, '/configuracion/ajustes/logistica.despacho')).body.payload;
+  assert.equal(despacho.ventana_preferida, 'am');
+  const abrirCrear = async () => {
+    await log.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: 'Logística', exact: true}).click();
+    await log.page.getByTestId('tab-consolidador').click();
+    const crear = log.page.locator('[data-testid^="crear-envio-"]').first();
+    await crear.waitFor({timeout: 20000});
+    await crear.click();
+    return log.page.getByRole('dialog');
+  };
+  try {
+    let dlg = await abrirCrear();
+    assert.equal((await dlg.getByTestId('ventana-franja').innerText()).trim(), 'Mañana · 09:00–11:00');
+    await dlg.getByText('Ventana preferida del laboratorio: Matutina (se sugiere Mañana). Puede cambiarla.').waitFor();
+    await log.page.keyboard.press('Escape');
+    await ajuste(log.page, 'logistica.despacho', {ventana_preferida: 'pm'}, `Ventana vespertina (e2e ${tag})`);
+    await recargar(log.page);
+    dlg = await abrirCrear();
+    assert.equal((await dlg.getByTestId('ventana-franja').innerText()).trim(), 'Mediodía · 13:00–15:00');
+    await log.page.keyboard.press('Escape');
+  } finally {
+    await ajuste(log.page, 'logistica.despacho', despacho, `Restaurar (e2e ${tag})`);
+  }
+  assert.deepEqual(log.errores, []);
+  await log.context.close();
+});
+
+test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica en la interfaz y la API lo rechaza sin crear el doctor', async () => {
+  const adm = await login('admin-lab');
+  const antes = await ajuste(adm.page, 'clientes.independientes', {permitir_independientes: false}, `Sin doctores sin clínica (e2e ${tag})`);
+  try {
+    const rec = await login('recepcion');
+    const nombre = `Dra. Sin clínica ${tag} · SINTÉTICA`;
+    const no = await comando(rec.page, '/dentistas/doctores', {nombre, codigo: `DSC-${tag}`, especialidad: null, segmento: null, telefono: null, email: null, canal: null,
+      clinicas: [], cuenta_independiente: null});
+    assert.equal(no.status, 409, JSON.stringify(no.body));
+    assert.equal(no.body.code, 'DOCTOR_SIN_CLINICA');
+    assert.equal((await q('SELECT count(*)::int AS n FROM dentists WHERE display_name=$1', [nombre]))[0].n, 0);
+    await rec.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: /Dentistas/}).click();
+    await rec.page.getByRole('tablist').first().getByRole('tab', {name: /^Doctores/}).click();
+    await rec.page.getByRole('button', {name: 'Nuevo doctor'}).click();
+    const dlg = rec.page.getByRole('dialog', {name: 'Nuevo doctor'});
+    await dlg.getByLabel(/^Nombre( \*)?$/).fill(nombre);
+    await dlg.getByTestId('doctor-exige-clinica').waitFor();
+    const registrar = dlg.getByRole('button', {name: 'Registrar doctor'});
+    assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
+    await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
+    assert.equal(await registrar.isDisabled(), false, 'con una clínica sí');
+    await registrar.click();
+    await rec.page.locator('[data-sonner-toast]').getByText('Doctor registrado').first().waitFor();
+    const [d] = await q(`SELECT (SELECT count(*)::int FROM customer_dentists cd JOIN customers cu ON cu.id=cd.customer_id WHERE cd.dentist_id=d.id AND cd.active AND cu.kind='clinic') AS clinicas
+      FROM dentists d WHERE d.display_name=$1`, [nombre]);
+    assert.equal(d.clinicas, 1);
+    assert.deepEqual(rec.errores, []);
+    await rec.context.close();
+  } finally {
+    await ajuste(adm.page, 'clientes.independientes', antes, `Restaurar (e2e ${tag})`);
+  }
+  await adm.context.close();
+});
+
+test('G · sin plazos ni restricciones configurados, Producción no supone valores (DEF-05): «configuración pendiente» y «—»', async () => {
+  const coord = await login('coordinador');
+  // Se simula un laboratorio sin esos dos ámbitos quitándolos de la respuesta real de la estructura (la base no cambia).
+  await coord.page.route('**/api/v1/produccion/estructura', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    body.settings['produccion.plazos'] = null;
+    body.settings['produccion.restricciones'] = null;
+    await route.fulfill({response: r, json: body});
+  });
+  await recargar(coord.page);
+  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await coord.page.waitForSelector('section[aria-label^="Estación"]');
+  await coord.page.getByText('Configuración pendiente: produccion.plazos, produccion.restricciones.').waitFor();
+  const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
+  await estacion.locator('p').filter({hasText: 'Índice de Restricción —'}).first().waitFor();
+  await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
+  await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
+  // Con la configuración real vuelven los valores calculados.
+  await coord.page.unroute('**/api/v1/produccion/estructura');
+  await recargar(coord.page);
+  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await coord.page.waitForSelector('section[aria-label^="Estación"]');
+  assert.equal(await coord.page.getByText('Configuración pendiente: produccion.plazos').count(), 0);
+  assert.match(await coord.page.locator('section[aria-label^="Estación"]').first().locator('p').filter({hasText: 'Índice de Restricción'}).first().innerText(), /Índice de Restricción \d+/);
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+// ── Pendientes técnicos de la corrección ────────────────────────────────────────────────────────────────────────────
+async function devolverPorApi(page, orderId, observaciones) {
+  const [{revision}] = await q('SELECT revision::text FROM order_admin WHERE order_id=$1', [orderId]);
+  const r = await comando(page, `/tablero/ordenes/${orderId}/revision`, {expected_revision: revision, observations: observaciones});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+}
+
+test('B · agregar y retirar trabajos al corregir: Recepción retira uno y agrega otro desde la interfaz; el retirado conserva su historia y no reserva al aprobar', async () => {
+  const rec = await login('recepcion');
+  const orden = await capturar(rec.page, {variants: ['Corona de zirconio · EJEMPLO', 'Puente de zirconio · EJEMPLO'], patient: `Paciente ${tag} B2 · SINTÉTICO`});
+  const [w1, w2] = await q('SELECT id,position FROM works WHERE order_id=$1 ORDER BY position', [orden.id]);
+  const coord = await login('coordinador');
+  await devolverPorApi(coord.page, orden.id, `Sobra el puente y falta una carilla (e2e ${tag})`);
+  await coord.context.close();
+
+  await rec.page.reload();
+  await rec.page.waitForSelector('text=Entorno local sintético');
+  await abrirOrden(rec.page, orden.folio);
+  await rec.page.getByTestId('corregir-reenviar').click();
+  await rec.page.getByRole('heading', {name: `Corregir y reenviar la orden ${orden.folio}`}).waitFor({timeout: 30000});
+  await rec.page.getByLabel('Retirar el trabajo 2').check();
+  await rec.page.getByTestId('correccion-retiro-2').waitFor();
+  assert.equal(await rec.page.getByLabel('Corregir el trabajo 2').isDisabled(), true, 'retirar excluye corregir');
+  await rec.page.getByRole('button', {name: 'Agregar trabajo'}).click();
+  await rec.page.getByLabel('Variante del trabajo agregado 1').selectOption({label: 'Carilla de porcelana · EJEMPLO'});
+  await rec.page.getByLabel('Cantidad del trabajo agregado 1').fill('2');
+  await rec.page.getByLabel('Motivo de la corrección').fill(`Retiro del puente y alta de dos carillas (e2e ${tag})`);
+  await rec.page.getByRole('button', {name: 'Enviar corrección y reenviar a revisión'}).click();
+  await rec.page.getByText(`Orden ${orden.folio} corregida y reenviada a revisión.`).waitFor();
+  await rec.page.getByText('Trabajos agregados: 3.').waitFor();
+  await rec.page.getByText('Trabajos retirados: 2 (conservan su historia).').waitFor();
+  const filas = await q(`SELECT position,retired_at IS NOT NULL AS retirado,retire_reason,(SELECT count(*)::int FROM work_versions v WHERE v.work_id=w.id) AS versiones
+    FROM works w WHERE order_id=$1 ORDER BY position`, [orden.id]);
+  assert.deepEqual(filas.map(f => [f.position, f.retirado, f.versiones]), [[1, false, 1], [2, true, 1], [3, false, 1]]);
+  assert.match(filas[1].retire_reason, new RegExp(tag));
+  const [{estado}] = await q("SELECT review_status AS estado FROM order_admin WHERE order_id=$1", [orden.id]);
+  assert.equal(estado, 'en_revision');
+  // D1: en revisión nada se reserva; al aprobar se reservan los trabajos vigentes (1 y el agregado), nunca el retirado.
+  await esperar(() => sinPublicar(orden.id), 'el despachador procesa la demanda del trabajo agregado');
+  assert.equal((await q('SELECT count(*)::int AS n FROM stock_reservations r JOIN works w ON w.id=r.work_id WHERE w.order_id=$1', [orden.id]))[0].n, 0);
+  const coord2 = await login('coordinador');
+  const ap = await aprobarPorApi(coord2.page, orden.id);
+  assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  await coord2.context.close();
+  const porTrabajo = await q(`SELECT w.position,count(r.id)::int AS n FROM works w LEFT JOIN stock_reservations r ON r.work_id=w.id AND r.status<>'cancelada'
+    WHERE w.order_id=$1 GROUP BY w.position ORDER BY w.position`, [orden.id]);
+  assert.deepEqual(porTrabajo.map(x => [x.position, x.n]), [[1, 2], [2, 0], [3, 1]], 'el retirado no reserva; el trabajo 1 y el agregado sí');
+  void w1; void w2;
+  // El tablero ya no muestra el retirado.
+  const det = (await lectura(rec.page, `/tablero/ordenes/${orden.id}`)).body;
+  assert.deepEqual(det.works.map(w => w.position), [1, 3]);
+  assert.deepEqual(rec.errores, []);
+  await rec.context.close();
+});
+
+test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Duplicar» y «Nueva orden» (ACC-01): Coordinación no tiene contexto de captura', async () => {
+  const rec = await login('recepcion');
+  const orden = await capturar(rec.page, {patient: `Paciente ${tag} B3 · SINTÉTICO`});
+  const coord = await login('coordinador');
+  await devolverPorApi(coord.page, orden.id, `Revisar la cantidad (e2e ${tag})`);
+  const contextos = (await lectura(coord.page, '/order-contexts')).body.items;
+  assert.deepEqual(contextos.filter(c => c.permissions.includes('orders.create')), [], 'Coordinación no tiene contextos de captura');
+  await coord.page.reload();
+  await coord.page.waitForSelector('text=Entorno local sintético');
+  await abrirOrden(coord.page, orden.folio);
+  await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
+  assert.equal(await coord.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
+  const hoja = coord.page.getByRole('dialog').filter({hasText: orden.folio});
+  assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');
+  assert.equal(await coord.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).count(), 0, 'sin «Nueva orden»');
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+  // Recepción, con contexto del cliente, sí ve las tres.
+  await rec.page.reload();
+  await rec.page.waitForSelector('text=Entorno local sintético');
+  await rec.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).first().waitFor();
+  await abrirOrden(rec.page, orden.folio);
+  await rec.page.getByTestId('corregir-reenviar').waitFor();
+  await rec.page.getByRole('dialog').filter({hasText: orden.folio}).getByRole('button', {name: 'Duplicar'}).waitFor();
+  assert.deepEqual(rec.errores, []);
+  await rec.context.close();
+});

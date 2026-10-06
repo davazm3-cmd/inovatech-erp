@@ -1,0 +1,38 @@
+// Crea (si no existe), migra y siembra una base de PRUEBA del perfil erp en la pila de Compose indicada.
+// Solo admite nombres innovatech_erp_local_test_<caso>; nunca toca la base de trabajo innovatech_erp_local.
+// Uso: node --env-file-if-exists=.env dev/erp/base-prueba.mjs <caso> [--recrear]
+//   --recrear: elimina y vuelve a crear ESA base de prueba (desechable por definición) antes de migrar y sembrar.
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+const [caso, ...flags] = process.argv.slice(2);
+if (!caso || !/^[a-z0-9_]{1,40}$/.test(caso)) {
+  console.error('uso: node dev/erp/base-prueba.mjs <caso: [a-z0-9_]{1,40}> [--recrear]');
+  process.exit(2);
+}
+const db = `innovatech_erp_local_test_${caso}`;
+const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) throw new Error('ERP_COMPOSE_PROJECT inválido');
+const container = `${project}-postgres-1`;
+const psql = sql => {
+  const r = spawnSync('docker', ['exec', container, 'psql', '-U', 'innovatech_owner', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atc', sql], {encoding: 'utf8'});
+  if (r.status !== 0) throw new Error(`psql falló: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const existe = psql(`SELECT 1 FROM pg_database WHERE datname='${db}'`) === '1';
+if (existe && flags.includes('--recrear')) {
+  psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='${db}' AND pid<>pg_backend_pid()`);
+  psql(`DROP DATABASE ${db}`);
+  console.log(`Base de prueba ${db} eliminada para recrearla.`);
+}
+if (!existe || flags.includes('--recrear')) {
+  psql(`CREATE DATABASE ${db} OWNER innovatech_owner`);
+  console.log(`Base de prueba ${db} creada en ${container}.`);
+}
+const env = {...process.env, APP_MODE: 'local-synthetic', APP_PROFILE: 'erp', ERP_DB_NAME: db};
+const root = fileURLToPath(new URL('../../', import.meta.url));
+for (const step of ['migrate.js', 'seed.js']) {
+  const r = spawnSync(process.execPath, [`apps/api/src/${step}`], {cwd: root, env, stdio: 'inherit'});
+  if (r.status !== 0) process.exit(r.status ?? 1);
+}
+console.log(`Lista: ERP_DB_NAME=${db}`);

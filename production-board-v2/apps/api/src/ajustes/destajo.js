@@ -1,0 +1,81 @@
+import {z} from 'zod';
+import {uuid} from '../contracts.js';
+
+// Ámbitos de configuración del destajo y de la nómina productiva (Configuración → Nómina por destajo). Toda cifra es
+// política del laboratorio y NO está confirmada (payroll.contract.md §3): la semilla carga valores de EJEMPLO del
+// prototipo. Los ámbitos de cálculo llevan `vigente_desde`: a cada participación se le aplica la versión con la mayor
+// fecha de vigencia que no supere la fecha de su trabajo (empate: la revisión más reciente, que corrige a la anterior).
+// Dinero, factores y porcentajes viajan como texto decimal y se calculan en numeric de PostgreSQL.
+const fecha = z.iso.date();
+const codigo = z.string().regex(/^[a-z][a-z0-9_]{1,30}$/);
+const nodo = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/);
+const dinero = z.string().max(15).regex(/^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$/);
+const factor = z.string().max(9).regex(/^(0|[1-9][0-9]{0,2})(\.[0-9]{1,4})?$/);
+const porcentaje = z.string().max(8).regex(/^(100(\.0{1,4})?|[1-9]?[0-9](\.[0-9]{1,4})?)$/);
+const complejidad = z.enum(['simple', 'media', 'alta']);
+const multiplicadores = z.strictObject({simple: factor, media: factor, alta: factor});
+const unico = (lista, clave) => new Set(lista.map(clave)).size === lista.length;
+
+const LEER = ['configuracion.leer', 'destajo.leer', 'destajo.configurar', 'nomina.leer'];
+const ESCRIBIR = ['configuracion.gestionar', 'destajo.configurar'];
+
+export const CONDICIONES_AJUSTE = ['prioridad_urgente', 'prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
+
+export const AMBITOS = {
+  // Tarifa por unidad de pago (pieza) por estación × línea, con excepción opcional por nodo de ruta. La complejidad
+  // entra por su multiplicador (destajo.reglas_especialidad). `colaborador` es la tarifa de referencia del prototipo:
+  // NO interviene mientras el reparto entre colaboradores sea por porcentaje (decisión pendiente R-DES-05).
+  'destajo.tarifas': {modulo: 'destajo', titulo: 'Tarifas de destajo', leer: LEER, escribir: ESCRIBIR,
+    esquema: z.strictObject({
+      vigente_desde: fecha,
+      tarifas: z.array(z.strictObject({estacion: codigo, linea: codigo, nodo: nodo.nullable(), responsable: dinero, colaborador: dinero.nullable()})).max(600),
+    }).refine(v => unico(v.tarifas, t => `${t.estacion}|${t.linea}|${t.nodo ?? ''}`), 'tarifa repetida para la misma estación, línea y nodo')},
+  // Multiplicadores de complejidad (globales y, si se indica, por línea/especialidad), complejidad que se usa cuando la
+  // participación no la indica y porcentaje de colaborador que se propone cuando no se captura uno explícito.
+  'destajo.reglas_especialidad': {modulo: 'destajo', titulo: 'Reglas por especialidad', leer: LEER, escribir: ESCRIBIR,
+    esquema: z.strictObject({
+      vigente_desde: fecha,
+      complejidad_por_defecto: complejidad,
+      multiplicadores,
+      porcentaje_colaborador_default: porcentaje,
+      por_linea: z.record(codigo, z.strictObject({multiplicadores: multiplicadores.optional(), porcentaje_colaborador_default: porcentaje.optional()})),
+    })},
+  // Dónde puede ser responsable cada persona y su complejidad habitual. No es un permiso de acceso: al registrar o
+  // corregir una participación se advierte (o se bloquea, según `aplicacion`) si alguien queda fuera de su regla.
+  'destajo.reglas_empleado': {modulo: 'destajo', titulo: 'Reglas por empleado', leer: LEER, escribir: ESCRIBIR,
+    esquema: z.strictObject({
+      aplicacion: z.enum(['advertir', 'bloquear']),
+      reglas: z.array(z.strictObject({staff_id: uuid, rol: z.enum(['responsable', 'colaborador']), estaciones: z.array(codigo).max(30),
+        complejidad_base: complejidad.nullable()})).max(500),
+    }).refine(v => unico(v.reglas, r => r.staff_id), 'una regla por persona')},
+  // Bonos y penalizaciones porcentuales sobre el monto de cada línea. La condición es un hecho registrado (prioridad de
+  // la orden, marca de la participación o repetición del nodo); su imputación automática desde Calidad está pendiente.
+  'destajo.ajustes': {modulo: 'destajo', titulo: 'Bonos y penalizaciones de destajo', leer: LEER, escribir: ESCRIBIR,
+    esquema: z.strictObject({
+      vigente_desde: fecha,
+      reglas: z.array(z.strictObject({
+        codigo: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/), etiqueta: z.string().trim().min(1).max(120), descripcion: z.string().trim().max(300).nullable(),
+        tipo: z.enum(['bono', 'penalizacion']), condicion: z.enum(CONDICIONES_AJUSTE), porcentaje,
+        aplica_a: z.enum(['todos', 'responsable', 'colaboradores']), activo: z.boolean(),
+      })).max(50),
+    }).refine(v => unico(v.reglas, r => r.codigo), 'código de regla repetido')},
+  // Comportamiento del cálculo (Configuración → «Reglas por estación»): qué evidencia hace pagable una participación,
+  // si se paga el trabajo parcial (por las unidades registradas) y el redondeo de cada línea. El pago por minuto
+  // («tiempo como trabajo») es una decisión pendiente y no puede activarse.
+  'destajo.reglas_estacion': {modulo: 'destajo', titulo: 'Reglas de cálculo por estación', leer: LEER, escribir: ESCRIBIR,
+    esquema: z.strictObject({
+      vigente_desde: fecha,
+      evidencia: z.enum(['ninguna', 'declarada', 'archivo']),
+      pagar_parcial: z.boolean(),
+      redondeo: z.enum(['exacto', 'centavo', 'entero', 'decena']),
+      tiempo_como_trabajo: z.literal(false),
+    })},
+  // Política de la nómina productiva: separación de funciones y métodos con que se registra un pago (sin banco).
+  'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
+    escribir: ['configuracion.gestionar', 'finanzas.configurar'],
+    esquema: z.strictObject({
+      separar_calculo_y_aprobacion: z.boolean(),
+      separar_aprobacion_y_pago: z.boolean(),
+      metodos_pago: z.array(z.enum(['transferencia', 'efectivo'])).min(1).max(2).refine(v => new Set(v).size === v.length, 'método repetido'),
+    })},
+};

@@ -1,0 +1,185 @@
+import {labScope} from '../comun.js';
+
+// Rentabilidad DIRECTA por orden y por unidad de producción (Finanzas fase 2). Reutilizable (Inteligencia la usará para
+// su margen de contribución): las funciones reciben el cliente de la transacción y banderas explícitas de visibilidad,
+// nunca la petición HTTP. Todo el dinero se calcula en numeric de PostgreSQL y sale como texto.
+//
+// Componentes (nada se prorratea: sin costos indirectos ni repartos inventados):
+//  · ingreso de la orden = cargo de la orden (024, kind 'orden', congelado al aprobar) − Σ notas de crédito de ese cargo;
+//    ingreso de una UP = importe congelado de su trabajo (order_price_lines.line_amount; NULL si el importe se capturó a
+//    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP.
+//  · material = Σ cargos de material de la orden (o del trabajo de la UP) de inventory_material_charges (042), valorados con
+//    el método vigente de inventario.costeo: consumo directo, consumo desde la custodia de producción al costo de su
+//    entrega, pérdidas y bajas de esa custodia. El surtido es una entrega a custodia y la devolución vuelve al almacén al
+//    costo de su entrega: ninguno es un cargo. Las mermas de almacén no se cargan a la orden. Completo si hay cargos, todos tienen costo y no queda material en custodia sin resolver; sin cargos =
+//    «sin costo» (nunca se supone cero).
+//  · mano de obra = Σ líneas de nómina de destajo (payroll_lines.amount) de la corrida que cuenta para cada participación
+//    de la orden/UP: la liquidada (pagable en un periodo aprobado o pagado) o, si no, la del periodo más reciente que la
+//    calculó. Excluida o anulada = 0. Sin cálculo o con incidencia = pendiente. Estado: final (todas liquidadas),
+//    calculada (alguna en un periodo abierto o en revisión: puede cambiar al recalcular), pendiente, sin participaciones.
+//    Los ajustes por persona del periodo (bonos, descuentos) no se atribuyen a órdenes.
+//  · margen = ingreso − material − mano de obra, SOLO si el material y la mano de obra están completos; margen % =
+//    margen ÷ ingreso × 100 (1 decimal). Si falta algo, el margen es null («sin costo») y se dice por qué.
+
+export const TIPOS_MATERIAL = ['consumo', 'consumo_corregido', 'consumo_custodia', 'consumo_custodia_corregido', 'perdida_custodia', 'baja_custodia'];
+
+// Visibilidad por permisos (alcance laboratorio): importes de órdenes con finanzas.leer u ordenes.economia; material con
+// inventario.costos y un método de costeo configurado; mano de obra con nomina.leer.
+export function visibilidad(auth, metodo) {
+  const costos = labScope(auth, 'inventario.costos'), nomina = labScope(auth, 'nomina.leer');
+  return {
+    ingreso: labScope(auth, 'finanzas.leer') || labScope(auth, 'ordenes.economia'),
+    material: costos && Boolean(metodo), metodo: costos ? metodo ?? null : null,
+    material_motivo: !costos ? 'sin_permiso' : !metodo ? 'sin_metodo' : null,
+    mano_obra: nomina, mano_obra_motivo: nomina ? null : 'sin_permiso',
+  };
+}
+
+// Material: `col` es la columna de stock_movements que agrupa (order_id o work_id); `filtro` un SELECT de esas claves.
+const materialCte = (col, filtro, metodo) => `mov AS (SELECT ch.${col} AS k,ch.quantity,ch.unit_cost FROM inventory_material_charges($1,${metodo}::text) ch
+    WHERE ch.${col} IN (${filtro})),
+  custodia AS (SELECT k.${col} AS k,count(*)::int AS n FROM inventory_delivery_custody k WHERE k.laboratory_id=$1
+    AND k.assigned+k.pending+k.in_return+k.rejected>0 AND k.${col} IN (${filtro}) GROUP BY k.${col}),
+  mat AS (SELECT coalesce(m.k,cu.k) AS k,count(m.k)::int AS movimientos,count(m.k) FILTER (WHERE m.unit_cost IS NULL)::int AS sin_costo,
+      round(sum(m.quantity*m.unit_cost),2) AS material,coalesce(max(cu.n),0)::int AS en_custodia
+    FROM mov m FULL JOIN custodia cu ON cu.k=m.k GROUP BY coalesce(m.k,cu.k))`;
+const sinMaterial = metodo => `mat AS (SELECT NULL::uuid AS k,0 AS movimientos,0 AS sin_costo,NULL::numeric AS material,0 AS en_custodia WHERE ${metodo}::text IS NULL AND false)`;
+
+// Participaciones con la corrida que cuenta y su monto (ver arriba). `col`: order_id o unit_id de la participación.
+const participacionesCte = (col, filtro) => `part AS (SELECT p.id,p.${col} AS k,p.unit_id,p.station_id,p.work_at,p.code,v.voided
+    FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
+    WHERE p.laboratory_id=$1 AND p.${col} IN (${filtro})),
+  corrida AS (SELECT DISTINCT ON (i.participation_id) i.participation_id,i.period_id,i.run,i.outcome,per.status AS period_status,per.code AS period_code
+    FROM payroll_run_items i JOIN payroll_periods per ON (per.laboratory_id,per.id,per.current_run)=(i.laboratory_id,i.period_id,i.run)
+    WHERE i.laboratory_id=$1 AND i.participation_id IN (SELECT id FROM part)
+    ORDER BY i.participation_id,(i.outcome='pagable' AND per.status IN ('aprobado','pagado')) DESC,per.starts_on DESC,per.id),
+  pmo AS (SELECT p.*,cr.period_code,cr.period_status,cr.outcome,
+      CASE WHEN cr.outcome='pagable' THEN (SELECT coalesce(sum(l.amount),0.00) FROM payroll_lines l WHERE l.laboratory_id=$1 AND l.period_id=cr.period_id AND l.run=cr.run
+          AND l.participation_id=p.id)
+        WHEN cr.outcome='excluida' OR (cr.participation_id IS NULL AND p.voided) THEN 0 END AS monto,
+      CASE WHEN cr.outcome='pagable' AND cr.period_status IN ('aprobado','pagado') THEN 'final' WHEN cr.outcome='pagable' THEN 'calculada'
+        WHEN cr.outcome='excluida' OR (cr.participation_id IS NULL AND p.voided) THEN 'excluida' WHEN cr.outcome='incidencia' THEN 'incidencia'
+        ELSE 'sin_calculo' END AS estado
+    FROM part p LEFT JOIN corrida cr ON cr.participation_id=p.id)`;
+const manoObraCte = (col, filtro) => `${participacionesCte(col, filtro)},
+  mo AS (SELECT k,count(*)::int AS participaciones,count(*) FILTER (WHERE estado IN ('incidencia','sin_calculo'))::int AS pendientes,
+    count(*) FILTER (WHERE estado='calculada')::int AS calculadas,round(sum(monto),2) AS mano_obra FROM pmo GROUP BY k)`;
+const sinManoObra = `mo AS (SELECT NULL::uuid AS k,0 AS participaciones,0 AS pendientes,0 AS calculadas,NULL::numeric AS mano_obra WHERE false)`;
+
+// Columnas derivadas comunes sobre `f` (con ingreso, movimientos, sin_costo, material, participaciones, pendientes,
+// calculadas, mano_obra) → `r`.
+const derivadas = (material, manoObra) => `r AS (SELECT f.*,
+    (${material ? 'true' : 'false'} AND f.movimientos>0 AND f.sin_costo=0 AND f.en_custodia=0) AS material_completo,
+    (${manoObra ? 'true' : 'false'} AND f.participaciones>0 AND f.pendientes=0) AS mano_obra_completa,
+    CASE WHEN NOT ${manoObra ? 'true' : 'false'} THEN 'sin_permiso' WHEN f.participaciones=0 THEN 'sin_participaciones' WHEN f.pendientes>0 THEN 'pendiente'
+      WHEN f.calculadas>0 THEN 'calculada' ELSE 'final' END AS mano_obra_estado
+  FROM f),
+  x AS (SELECT r.*,CASE WHEN r.ingreso IS NOT NULL AND r.material_completo AND r.mano_obra_completa THEN r.ingreso-r.material-r.mano_obra END AS margen FROM r)`;
+const proyeccion = `x.ingreso::text AS ingreso,x.material::text AS material,x.movimientos,x.sin_costo AS movimientos_sin_costo,x.material_completo,
+  x.en_custodia AS material_en_custodia,
+  x.mano_obra::text AS mano_obra,x.participaciones,x.pendientes AS participaciones_pendientes,x.mano_obra_estado,x.mano_obra_completa,x.margen::text AS margen,
+  CASE WHEN x.margen IS NOT NULL AND x.ingreso>0 THEN round(x.margen*100/x.ingreso,1)::text END AS margen_pct`;
+const totales = `count(*)::int AS ordenes,coalesce(sum(x.ingreso),0.00)::text AS ingreso,sum(x.material)::text AS material_registrado,
+  sum(x.mano_obra)::text AS mano_obra_registrada,count(*) FILTER (WHERE x.margen IS NOT NULL)::int AS con_margen,
+  coalesce(sum(x.ingreso) FILTER (WHERE x.margen IS NOT NULL),0)::text AS ingreso_con_margen,
+  coalesce(sum(x.material) FILTER (WHERE x.margen IS NOT NULL),0)::text AS material_con_margen,
+  coalesce(sum(x.mano_obra) FILTER (WHERE x.margen IS NOT NULL),0)::text AS mano_obra_con_margen,
+  sum(x.margen)::text AS margen,
+  CASE WHEN sum(x.ingreso) FILTER (WHERE x.margen IS NOT NULL)>0 THEN round(sum(x.margen)*100/sum(x.ingreso) FILTER (WHERE x.margen IS NOT NULL),1)::text END AS margen_pct,
+  count(*) FILTER (WHERE x.movimientos=0)::int AS sin_consumos,count(*) FILTER (WHERE x.sin_costo>0 OR x.en_custodia>0)::int AS material_incompleto,
+  count(*) FILTER (WHERE x.en_custodia>0)::int AS material_en_custodia,
+  count(*) FILTER (WHERE x.mano_obra_estado IN ('pendiente','sin_participaciones'))::int AS mano_obra_pendiente`;
+
+// Órdenes cuyo cargo se emitió entre `desde` y `hasta` (fechas del laboratorio, inclusive). $1 lab, $2 desde, $3 hasta,
+// $4 órdenes (uuid[] o NULL), $5 método, $6 búsqueda (patrón ILIKE o NULL).
+function cteOrdenes({material, manoObra}) {
+  return `WITH b AS (SELECT ch.order_id AS k,ch.id AS charge_id,ch.folio AS charge_folio,ch.issued_on,ch.amount AS cargo,ch.customer_id,
+      coalesce((SELECT sum(cc.amount) FROM charge_credits cc WHERE cc.laboratory_id=ch.laboratory_id AND cc.charge_id=ch.id),0.00) AS notas,
+      oa.folio,cu.display_name AS customer_name,oa.delivered_at
+    FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+    JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
+    WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND ch.issued_on BETWEEN $2::date AND $3::date AND ($4::uuid[] IS NULL OR ch.order_id=ANY($4::uuid[]))
+      AND ($6::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $6)),
+  ${material ? materialCte('order_id', 'SELECT k FROM b', '$5') : sinMaterial('$5')},
+  ${manoObra ? manoObraCte('order_id', 'SELECT k FROM b') : sinManoObra},
+  f AS (SELECT b.*,b.cargo-b.notas AS ingreso,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,
+      coalesce(mat.en_custodia,0) AS en_custodia,
+      coalesce(mo.participaciones,0) AS participaciones,coalesce(mo.pendientes,0) AS pendientes,coalesce(mo.calculadas,0) AS calculadas,mo.mano_obra
+    FROM b LEFT JOIN mat ON mat.k=b.k LEFT JOIN mo ON mo.k=b.k),
+  ${derivadas(material, manoObra)}`;
+}
+
+// Rentabilidad por orden en un periodo: {items (máx. `limite`), truncado, totales}. `vis` = visibilidad(...) o banderas
+// equivalentes {material, metodo, mano_obra}.
+export async function rentabilidadOrdenes(c, {lab, desde, hasta, orderIds = null, busqueda = null, vis, limite = 500, orden = 'fecha'}) {
+  const cte = cteOrdenes({material: vis.material, manoObra: vis.mano_obra});
+  const args = [lab, desde, hasta, orderIds, vis.material ? vis.metodo : null, busqueda];
+  const ord = {margen: 'x.margen ASC NULLS LAST,x.issued_on DESC,x.folio', fecha: 'x.issued_on DESC,x.folio', ingreso: 'x.ingreso DESC,x.folio'}[orden] ?? 'x.issued_on DESC';
+  const filas = (await c.query(`${cte} SELECT x.k AS order_id,x.folio,x.customer_id,x.customer_name,x.charge_id,x.charge_folio,x.issued_on::text AS issued_on,
+      x.cargo::text AS cargo,x.notas::text AS notas_credito,${proyeccion},x.delivered_at IS NOT NULL AS entregada
+    FROM x ORDER BY ${ord} LIMIT ${Number(limite) + 1}`, args)).rows;
+  const t = (await c.query(`${cte} SELECT ${totales} FROM x`, args)).rows[0];
+  return {items: filas.slice(0, limite).map(conMotivos(vis)), truncado: filas.length > limite, totales: t};
+}
+
+// Totales del periodo (para indicadores): mismo cálculo, sin filas.
+export async function costoDirectoPeriodo(c, {lab, desde, hasta, vis}) {
+  const cte = cteOrdenes({material: vis.material, manoObra: vis.mano_obra});
+  return (await c.query(`${cte} SELECT ${totales} FROM x`, [lab, desde, hasta, null, vis.material ? vis.metodo : null, null])).rows[0];
+}
+
+// Rentabilidad por UP. $1 lab, $2 UP (uuid[]), $3 método.
+export async function rentabilidadUnidades(c, {lab, unitIds, vis}) {
+  if (!unitIds.length) return [];
+  const material = vis.material, manoObra = vis.mano_obra;
+  const sql = `WITH b AS (SELECT pu.id AS k,pu.work_id,pu.order_id,pu.code,pu.status,oa.folio,pl.code AS line_code,pli.line_amount AS ingreso
+      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
+      LEFT JOIN order_price_lines pli ON (pli.laboratory_id,pli.order_id,pli.work_id)=(pu.laboratory_id,pu.order_id,pu.work_id)
+      WHERE pu.laboratory_id=$1 AND pu.id=ANY($2::uuid[])),
+    ${material ? materialCte('work_id', 'SELECT work_id FROM b', '$3') : sinMaterial('$3')},
+    ${manoObra ? manoObraCte('unit_id', 'SELECT k FROM b') : sinManoObra},
+    f AS (SELECT b.*,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,coalesce(mat.en_custodia,0) AS en_custodia,
+        coalesce(mo.participaciones,0) AS participaciones,coalesce(mo.pendientes,0) AS pendientes,coalesce(mo.calculadas,0) AS calculadas,mo.mano_obra
+      FROM b LEFT JOIN mat ON mat.k=b.work_id LEFT JOIN mo ON mo.k=b.k),
+    ${derivadas(material, manoObra)}
+    SELECT x.k AS unit_id,x.code,x.order_id,x.folio,x.work_id,x.line_code,x.status,${proyeccion} FROM x ORDER BY x.code`;
+  return (await c.query(sql, [lab, unitIds, material ? vis.metodo : null])).rows.map(conMotivos(vis));
+}
+
+// Desglose de una orden: cargos de material valorizados (con su concepto) y participaciones con su monto y estado.
+export async function detalleOrden(c, {lab, orderId, vis}) {
+  const materiales = vis.material ? (await c.query(`SELECT coalesce(ch.movement_id,ch.consumption_id,ch.delivery_movement_id) AS id,ch.kind AS movement_type,
+      s.code AS sku_code,s.display_name AS sku_name,l.code AS lot_code,ch.quantity::numeric(14,4)::text AS quantity,s.unit,
+      ch.unit_cost::numeric(14,4)::text AS unit_cost,round(ch.quantity*ch.unit_cost,2)::text AS costo,pu.code AS unit_code,
+      to_char(ch.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at
+    FROM inventory_material_charges($1,$3::text) ch JOIN skus s ON (s.laboratory_id,s.id)=($1,ch.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,ch.lot_id)
+    LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=($1,ch.production_unit_id)
+    WHERE ch.order_id=$2 ORDER BY ch.at,ch.kind`, [lab, orderId, vis.metodo])).rows : null;
+  const custodia = vis.material ? (await c.query(`SELECT v.delivery_movement_id,s.code AS sku_code,l.code AS lot_code,v.open_qty::numeric(14,4)::text AS quantity,s.unit,
+      v.unit_cost::numeric(14,4)::text AS unit_cost,round(v.open_qty*v.unit_cost,2)::text AS valor
+    FROM inventory_custody_value($1,$3::text) v JOIN skus s ON (s.laboratory_id,s.id)=($1,v.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,v.lot_id)
+    WHERE v.order_id=$2 ORDER BY s.code`, [lab, orderId, vis.metodo])).rows : null;
+  const participaciones = vis.mano_obra ? (await c.query(`WITH ${participacionesCte('order_id', 'SELECT $2::uuid')}
+    SELECT p.id,p.code,pu.code AS unit_code,s.label AS station,to_char(p.work_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS work_at,
+      p.period_code,p.period_status,p.estado,round(p.monto,2)::text AS monto
+    FROM pmo p JOIN production_units pu ON (pu.laboratory_id,pu.id)=($1,p.unit_id) JOIN stations s ON (s.laboratory_id,s.id)=($1,p.station_id)
+    ORDER BY p.work_at,p.code`, [lab, orderId])).rows : null;
+  return {materiales, custodia, participaciones};
+}
+
+// Motivos legibles cuando no hay margen (presentación; las cifras ya vienen del servidor).
+function conMotivos(vis) {
+  return r => {
+    const motivos = [];
+    if (r.ingreso === null || r.ingreso === undefined) motivos.push('Sin importe congelado (capturado sin desglose).');
+    if (!vis.material) motivos.push(vis.material_motivo === 'sin_metodo' ? 'Método de costeo de inventario sin configurar.' : 'Sin permiso de costos de inventario.');
+    else if (r.movimientos === 0) motivos.push('Sin consumos de material registrados.');
+    else if (r.movimientos_sin_costo > 0) motivos.push(`${r.movimientos_sin_costo} movimiento(s) de material sin costo conocido.`);
+    if (vis.material && r.material_en_custodia > 0) motivos.push(`${r.material_en_custodia} entrega(s) en custodia de producción sin consumo ni devolución registrados.`);
+    if (!vis.mano_obra) motivos.push('Sin permiso de nómina (mano de obra).');
+    else if (r.mano_obra_estado === 'sin_participaciones') motivos.push('Sin participaciones de destajo registradas.');
+    else if (r.mano_obra_estado === 'pendiente') motivos.push(`${r.participaciones_pendientes} participación(es) sin cálculo de nómina o con incidencia.`);
+    return {...r, motivos: r.margen === null ? motivos : []};
+  };
+}

@@ -1,0 +1,1027 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../../security.js';
+import {parse, uuid} from '../../contracts.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID,
+  quantity, positiveQuantity, labScope} from '../../comun.js';
+import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
+  compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, heldSql, enCuarentenaSql, estadoSql,
+  ESTADOS_PERDIDA, estadoMaterialesSql, RESERVA_SATISFECHA_SQL} from '../../dominio/inventarios.js';
+import {anotar, moverCustodia, reponerNecesidad, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
+import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
+import {degradarReservas} from '../../dominio/reservas.js';
+
+// Operaciones que mueven existencia (transferencia, merma/baja, consumo y devolución por UP, unidades abiertas) o la
+// retienen (cuarentena, bloqueo, dañado), y las acciones sobre reservas heredadas. Protocolo de cada comando:
+// lectura sin bloqueo → bloquearClaves (orden global) → fecha del laboratorio → validaciones definitivas → movimientos.
+const idParam = z.strictObject({id: uuid});
+const dia = z.iso.date();
+const SALIDA = ['inventario.ajustar', 'inventario.surtir'];
+const CONSUMIR = ['inventario.surtir', 'produccion.operar'];
+const AJUSTAR = ['inventario.ajustar'];
+
+const sumar = async (c, valores) => calcula(c, `coalesce((SELECT sum(v::numeric) FROM unnest($1::text[]) v),0)::numeric(14,4)`, [valores]);
+const motivoCodigo = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
+
+// Verificación de cobertura por clave (almacén, SKU), igual que el surtido heredado: R = parte que consume una reserva
+// protegida de ese mismo almacén; F = parte que sale de existencia libre. Se exige F ≤ max(0, E − C) y E − R − F ≥ C − R.
+async function verificarCobertura(c, config, warehouseId, fecha, partes) {
+  if (!partes.length) return;
+  const disp = await disponibilidad(c, config, warehouseId, partes.map(p => p.sku_id), fecha);
+  for (const p of partes) {
+    const d = disp.get(p.sku_id);
+    const ok = (await c.query(`SELECT ($4::numeric<=greatest(0,$1::numeric-$2::numeric)) AND ($1::numeric-$3::numeric-$4::numeric>=$2::numeric-$3::numeric) AS ok`,
+      [d.e, d.c, p.r, p.f])).rows[0].ok;
+    if (!ok) fail(409, 'COBERTURA_INSUFICIENTE', `${p.code ?? p.sku_id}: utilizable ${d.e}, comprometido ${d.c}; la salida dejaría sin cobertura reservas protegidas o excede la existencia libre`);
+  }
+}
+
+// Consumo de material para una UP: valida lotes, aplica primero a la reserva abierta del trabajo (mismo SKU) y deja el
+// resto como consumo adicional sobre existencia libre. Devuelve las líneas registradas.
+async function aplicarConsumo(c, config, {up, warehouse, lineas, auth, key, extra = {}}) {
+  const loteIds = lineas.map(l => l.lot_id);
+  if (new Set(loteIds).size !== loteIds.length) fail(422, 'DATOS_INVALIDOS', 'lote repetido en el consumo');
+  // El trabajo se bloquea antes que las claves de existencia (como el surtido): el consumo queda en la versión vigente del
+  // trabajo sin cruzarse con una corrección concurrente.
+  await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, up.work_id]);
+  const lotes = new Map((await c.query('SELECT l.id,l.sku_id,s.unit,s.code FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=ANY($2::uuid[])',
+    [config.labId, loteIds])).rows.map(r => [r.id, r]));
+  for (const id of loteIds) if (!lotes.has(id)) fail(422, 'DATOS_INVALIDOS', `lote ${id} inexistente`);
+  const skuIds = [...new Set([...lotes.values()].map(l => l.sku_id))];
+  const pre = (await c.query(`SELECT id,sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=ANY($3::uuid[])
+    AND status IN ('reservada','faltante')`, [config.labId, up.work_id, skuIds])).rows;
+  await bloquearClaves(c, config, [...skuIds.map(s => ({sku_id: s, warehouse_id: warehouse.id})), ...pre.map(r => ({sku_id: r.sku_id, warehouse_id: r.warehouse_id}))]);
+  const fecha = await fechaLaboratorio(c, config);
+  const reservas = (await c.query(`SELECT id,sku_id,warehouse_id,status,(quantity-fulfilled)::text AS pending FROM stock_reservations WHERE laboratory_id=$1 AND work_id=$2
+    AND sku_id=ANY($3::uuid[]) AND status IN ('reservada','faltante') ORDER BY id FOR UPDATE`, [config.labId, up.work_id, skuIds])).rows;
+  // Validación de cada lote en el almacén de salida.
+  const info = new Map();
+  for (const l of lineas) {
+    const r = await loteEnAlmacen(c, config, l.lot_id, warehouse.id, fecha);
+    if (!r.sku_active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${r.sku_code} está inactivo`);
+    if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${r.code} está en un almacén de cuarentena: solo sale por la evaluación de Calidad o la baja de lo no apto`);
+    if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${r.code} tiene una retención activa (${r.retenciones})`);
+    if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${r.code} ${r.expires_at ? `venció el ${r.expires_at}` : 'no tiene fecha de vencimiento'} (fecha del laboratorio ${fecha})`);
+    if (!(await compara(c, l.quantity, '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${r.code}: solicitado ${l.quantity}, existencia ${r.on_hand}`);
+    info.set(l.lot_id, r);
+  }
+  // Reparto por SKU: reserva abierta del trabajo (mismo almacén primero) y verificación de cobertura.
+  const partes = [], aplicar = new Map();
+  for (const skuId of skuIds) {
+    const delSku = lineas.filter(l => info.get(l.lot_id).sku_id === skuId);
+    const total = await sumar(c, delSku.map(l => l.quantity));
+    const reserva = reservas.find(r => r.sku_id === skuId && r.warehouse_id === warehouse.id) ?? reservas.find(r => r.sku_id === skuId) ?? null;
+    const aplicado = reserva ? await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [total, reserva.pending]) : '0.0000';
+    const protegido = reserva && reserva.warehouse_id === warehouse.id && reserva.status === 'reservada' ? aplicado : '0.0000';
+    partes.push({sku_id: skuId, code: info.get(delSku[0].lot_id).sku_code, r: protegido, f: await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [total, protegido])});
+    aplicar.set(skuId, {reserva, restante: aplicado});
+  }
+  await verificarCobertura(c, config, warehouse.id, fecha, partes);
+  const registradas = [];
+  for (const l of lineas) {
+    const r = info.get(l.lot_id), a = aplicar.get(r.sku_id);
+    // D20: la parte que excede el estimado de la línea lleva un motivo del catálogo (E5-2); la que cubre lo aceptado como
+    // diferencia exige la constancia de quien consume (regla 8). La atribución de una unidad abierta es una estimación de
+    // rendimiento (D7 sin decidir) y no se compara con el estimado.
+    const ex = extra.open_unit_id ? {exceso: '0', cubierto: '0'} : await excesoDeConsumo(c, config, {workId: up.work_id, skuId: r.sku_id, quantity: l.quantity});
+    const motivo = await motivoDeExceso(c, config, {exceso: ex.exceso, motivo: extra.excess_reason_code ?? null, sku: {code: r.sku_code, unit: r.unit},
+      estimado: ex.estimated});
+    const cubierto = await constanciaDeCobertura(c, config, {cubierto: ex.cubierto, confirmado: extra.acknowledge_accepted_difference === true,
+      sku: {code: r.sku_code, unit: r.unit}, workId: up.work_id, skuId: r.sku_id});
+    const porReserva = a.reserva ? await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [l.quantity, a.restante]) : '0.0000';
+    if (a.reserva) a.restante = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [a.restante, porReserva]);
+    const mov = await insertarMovimiento(c, config, {type: 'consumo', sku_id: r.sku_id, lot_id: l.lot_id, warehouse_id: warehouse.id, quantity: `-${l.quantity}`,
+      unit: r.unit, order_id: up.order_id, work_id: up.work_id, actor: auth.user_id, operation: key,
+      reason: `consumo ${up.code}${extra.open_unit_folio ? ` · ${extra.open_unit_folio}` : ''}${extra.rework_code ? ` · retrabajo ${extra.rework_code}` : ''}`});
+    const id = randomUUID();
+    const exceso = motivo ? ex.exceso : '0.0000';
+    const numero = (await c.query(`INSERT INTO inventory_consumptions(laboratory_id,id,movement_id,order_id,work_id,production_unit_id,sku_id,lot_id,warehouse_id,unit,quantity,
+      reservation_id,applied_to_reservation,station_id,staff_id,rework_id,open_unit_id,pieces,note,created_by,operation_id,excess_quantity,excess_reason_code,
+      covered_accepted_quantity)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::numeric,$12,$13::numeric,$14,$15,$16,$17,$18::numeric,$19,$20,$21,$22::numeric,$23,$24::numeric)
+      RETURNING ${folio('CON', 'number')} AS folio`,
+    [config.labId, id, mov.id, up.order_id, up.work_id, up.id, r.sku_id, l.lot_id, warehouse.id, r.unit, l.quantity, a.reserva?.id ?? null, porReserva,
+      extra.station_id ?? null, extra.staff_id ?? null, extra.rework_id ?? null, extra.open_unit_id ?? null, extra.pieces ?? null, extra.note ?? null, auth.user_id, key,
+      exceso, motivo, cubierto])).rows[0].folio;
+    registradas.push({consumption_id: id, folio: numero, movement_id: mov.id, sku_id: r.sku_id, sku_code: r.sku_code, lot_id: l.lot_id, lot_code: r.code,
+      quantity: (await calcula(c, '$1::numeric(14,4)', [l.quantity])), unit: r.unit, applied_to_reservation: porReserva, reservation_id: a.reserva?.id ?? null,
+      excess_quantity: await calcula(c, '$1::numeric(14,4)', [exceso]), excess_reason_code: motivo, covered_accepted_quantity: cubierto});
+  }
+  const reservasActualizadas = [];
+  for (const [skuId, a] of aplicar) {
+    if (!a.reserva) continue;
+    const total = await sumar(c, registradas.filter(x => x.sku_id === skuId).map(x => x.applied_to_reservation));
+    if (!(await compara(c, total, '>', '0'))) continue;
+    const row = (await c.query(`UPDATE stock_reservations SET fulfilled=fulfilled+$3::numeric,status=CASE WHEN fulfilled+$3::numeric=quantity THEN 'surtida' ELSE status END
+      WHERE laboratory_id=$1 AND id=$2 RETURNING id,fulfilled::text AS fulfilled,quantity::text AS quantity,status`, [config.labId, a.reserva.id, total])).rows[0];
+    reservasActualizadas.push({reservation_id: row.id, fulfilled: row.fulfilled, quantity: row.quantity, status: row.status});
+  }
+  return {fecha, lineas: registradas, reservas: reservasActualizadas, claves: skuIds.map(s => ({sku_id: s, warehouse_id: warehouse.id}))};
+}
+
+// Consumo desde la custodia de producción del trabajo (040): descuenta de lo asignado (por orden de entrega) sin movimiento de
+// almacén; el registro de consumo se liga a su entrega y queda valorado al costo de esa entrega. No toca reservas: la entrega
+// ya las atendió. Orden de bloqueo común: trabajo → custodias.
+async function consumirDeCustodia(c, config, {up, lineas, auth, key, extra = {}}) {
+  const loteIds = lineas.map(l => l.lot_id);
+  if (new Set(loteIds).size !== loteIds.length) fail(422, 'DATOS_INVALIDOS', 'lote repetido en el consumo');
+  await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, up.work_id]);
+  const filas = (await c.query(`SELECT k.delivery_movement_id,k.sku_id,k.lot_id,k.warehouse_id,k.unit,k.assigned::text AS assigned,l.code AS lot_code,s.code AS sku_code
+    FROM inventory_delivery_custody k JOIN stock_lots l ON (l.laboratory_id,l.id)=(k.laboratory_id,k.lot_id) JOIN skus s ON (s.laboratory_id,s.id)=(k.laboratory_id,k.sku_id)
+    WHERE k.laboratory_id=$1 AND k.work_id=$2 AND k.lot_id=ANY($3::uuid[]) ORDER BY k.delivery_movement_id FOR UPDATE OF k`, [config.labId, up.work_id, loteIds])).rows;
+  const registradas = [];
+  for (const l of lineas) {
+    // Lo entregado de un lote que después venció o quedó retenido (recall, bloqueo, dañado) no se consume: Calidad lo evalúa.
+    await exigirSinRestricciones(c, config, {lotId: l.lot_id, accion: 'no se registra su consumo; Calidad lo evalúa (no apto) o Almacén lo resuelve'});
+    const delLote = filas.filter(k => k.lot_id === l.lot_id);
+    const asignado = await sumar(c, delLote.map(k => k.assigned));
+    if (!(await compara(c, l.quantity, '<=', asignado))) {
+      fail(409, 'CUSTODIA_INSUFICIENTE', `en custodia del trabajo para ${up.code}${delLote[0] ? ` (lote ${delLote[0].lot_code})` : ''}: ${asignado}; se pidieron ${l.quantity}`);
+    }
+    let resta = await calcula(c, '$1::numeric(14,4)', [l.quantity]);
+    for (const k of delLote) {
+      if (!(await compara(c, resta, '>', '0'))) break;
+      const x = await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [k.assigned, resta]);
+      if (!(await compara(c, x, '>', '0'))) continue;
+      const r0 = await consumoDeCustodia(c, config, {k: {...k, order_id: up.order_id, work_id: up.work_id}, quantity: x, up, extra,
+        nota: `consumo de ${up.code}${extra.rework_code ? ` · retrabajo ${extra.rework_code}` : ''}`, auth, key});
+      const {consumption_id: id, folio: numero, fila} = r0;
+      k.assigned = fila.assigned;
+      resta = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [resta, x]);
+      registradas.push({consumption_id: id, folio: numero, movement_id: null, delivery_movement_id: k.delivery_movement_id, sku_id: k.sku_id, sku_code: k.sku_code,
+        lot_id: k.lot_id, lot_code: k.lot_code, quantity: x, unit: k.unit, applied_to_reservation: '0.0000', reservation_id: null,
+        excess_quantity: r0.excess_quantity, excess_reason_code: r0.excess_reason_code, covered_accepted_quantity: r0.covered_accepted_quantity});
+    }
+  }
+  return registradas;
+}
+
+const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(), unit_code: z.string(),
+  lines: z.array(z.object({consumption_id: z.string(), folio: z.string(), movement_id: z.string().nullable(), sku_code: z.string(), lot_code: z.string(), quantity: z.string(),
+    unit: z.string(), applied_to_reservation: z.string(), delivery_movement_id: z.string().nullable().optional(), excess_quantity: z.string().optional(),
+    excess_reason_code: z.string().nullable().optional(), covered_accepted_quantity: z.string().optional()})), reservations: z.array(z.object({reservation_id: z.string(), fulfilled: z.string(), quantity: z.string(), status: z.string()})),
+  open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
+
+export function registrarOperaciones({read, command, config}) {
+  // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
+  // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
+  const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net
+      WHERE laboratory_id=$1 AND open_unit_id=$2),0)+coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0)))>0 AS merma
+    FROM inventory_open_units WHERE laboratory_id=$1 AND id=$2 AND status='abierta'`, [config.labId, id])).rows[0]?.merma === true;
+  // ── Transferencias ──────────────────────────────────────────────────────────────────────────────────────────────
+  command('/api/v1/inventario/transferencias', {
+    name: 'transferirMaterial', permissions: SALIDA,
+    schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500),
+      location_id: uuid.nullable().optional().default(null)}),
+    receipt: receiptFrom({operation_id: z.string(), transfer_id: z.string(), folio: z.string(), quantity: z.string(), unit: z.string(), out_movement_id: z.string(), in_movement_id: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      if (body.from_warehouse_id === body.to_warehouse_id) fail(422, 'DATOS_INVALIDOS', 'el almacén destino debe ser distinto del origen');
+      const origen = await almacenActivo(c, config, body.from_warehouse_id), destino = await almacenActivo(c, config, body.to_warehouse_id);
+      const t = await transferir(c, config, {lotId: body.lot_id, origen, destino, quantity: body.quantity, reason: body.reason, purpose: 'traspaso', auth, key});
+      if (body.location_id) {
+        const l = (await c.query('SELECT 1 FROM inventory_locations WHERE laboratory_id=$1 AND id=$2 AND warehouse_id=$3 AND active', [config.labId, body.location_id, destino.id])).rowCount;
+        if (!l) fail(422, 'DATOS_INVALIDOS', 'la ubicación no pertenece al almacén destino o está inactiva');
+        await c.query(`INSERT INTO inventory_lot_locations(laboratory_id,lot_id,warehouse_id,location_id,updated_by) VALUES($1,$2,$3,$4,$5)
+          ON CONFLICT (laboratory_id,lot_id,warehouse_id) DO UPDATE SET location_id=EXCLUDED.location_id,revision=inventory_lot_locations.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()`,
+        [config.labId, body.lot_id, destino.id, body.location_id, auth.user_id]);
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'transferencia', entityId: t.id, action: 'transferencia_registrada',
+        data: {folio: t.folio, lot_id: body.lot_id, from: origen.code, to: destino.code, quantity: t.quantity}});
+      await avisarReorden(c, config, [{sku_id: t.sku_id, warehouse_id: origen.id}], t.fecha);
+      return {status: 201, result: {operation_id: key, transfer_id: t.id, folio: t.folio, quantity: t.quantity, unit: t.unit, out_movement_id: t.out, in_movement_id: t.in}};
+    },
+  });
+
+  read('/api/v1/inventario/transferencias', LEER, async (c, req) => {
+    const q = parse(z.strictObject({lot_id: uuid.optional(), limit: limitParam(200, 50)}), req.query ?? {});
+    const items = (await c.query(`SELECT t.id,${folio('TR', 't.number')} AS folio,${isoText('t.created_at')} AS at,t.purpose,t.reason,t.quantity::text AS quantity,t.unit,
+        s.code AS sku_code,s.display_name AS sku_name,l.code AS lot_code,fw.code AS from_code,tw.code AS to_code,u.display_name AS actor
+      FROM inventory_transfers t JOIN skus s ON (s.laboratory_id,s.id)=(t.laboratory_id,t.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(t.laboratory_id,t.lot_id)
+      JOIN warehouses fw ON (fw.laboratory_id,fw.id)=(t.laboratory_id,t.from_warehouse_id) JOIN warehouses tw ON (tw.laboratory_id,tw.id)=(t.laboratory_id,t.to_warehouse_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(t.laboratory_id,t.created_by) WHERE t.laboratory_id=$1 AND ($2::uuid IS NULL OR t.lot_id=$2)
+      ORDER BY t.created_at DESC LIMIT $3`, [config.labId, q.lot_id ?? null, q.limit])).rows;
+    return {items};
+  });
+
+  // ── Retenciones de lote ─────────────────────────────────────────────────────────────────────────────────────────
+  read('/api/v1/inventario/retenciones', LEER, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['activas', 'liberadas', 'todas']).optional().default('activas'), lot_id: uuid.optional()}), req.query ?? {});
+    const items = (await c.query(`SELECT h.id,${folio('RET', 'h.number')} AS folio,h.kind,h.reason,h.lot_id,l.code AS lot_code,s.code AS sku_code,s.display_name AS sku_name,
+        h.warehouse_id,w.code AS warehouse_code,h.recall_id,${folio('RC', 'rc.number')} AS recall_folio,${isoText('h.created_at')} AS created_at,cu.display_name AS created_by,
+        ${isoText('h.released_at')} AS released_at,ru.display_name AS released_by,h.release_reason
+      FROM inventory_lot_holds h JOIN stock_lots l ON (l.laboratory_id,l.id)=(h.laboratory_id,h.lot_id) JOIN skus s ON (s.laboratory_id,s.id)=(h.laboratory_id,h.sku_id)
+      LEFT JOIN warehouses w ON (w.laboratory_id,w.id)=(h.laboratory_id,h.warehouse_id) LEFT JOIN inventory_recalls rc ON (rc.laboratory_id,rc.id)=(h.laboratory_id,h.recall_id)
+      JOIN users cu ON (cu.laboratory_id,cu.id)=(h.laboratory_id,h.created_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=(h.laboratory_id,h.released_by)
+      WHERE h.laboratory_id=$1 AND ($2='todas' OR ($2='activas')=(h.released_at IS NULL)) AND ($3::uuid IS NULL OR h.lot_id=$3)
+      ORDER BY h.created_at DESC LIMIT 500`, [config.labId, q.estado, q.lot_id ?? null])).rows;
+    return {items};
+  });
+
+  command('/api/v1/inventario/retenciones', {
+    name: 'retenerLote', permissions: AJUSTAR,
+    schema: z.strictObject({lot_id: uuid, warehouse_id: uuid.nullable(), kind: z.enum(['cuarentena', 'bloqueo', 'danado']), reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), hold_id: z.string(), folio: z.string(), kind: z.string(), reservations_short: z.number()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const lot = (await c.query('SELECT id,sku_id,code FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, body.lot_id])).rows[0];
+      if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+      if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
+      const almacenes = body.warehouse_id ? [body.warehouse_id] : (await c.query('SELECT warehouse_id FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2', [config.labId, lot.id])).rows.map(r => r.warehouse_id);
+      await bloquearClaves(c, config, almacenes.map(w => ({sku_id: lot.sku_id, warehouse_id: w})));
+      const dup = (await c.query(`SELECT 1 FROM inventory_lot_holds WHERE laboratory_id=$1 AND lot_id=$2 AND kind=$3 AND released_at IS NULL
+        AND warehouse_id IS NOT DISTINCT FROM $4`, [config.labId, lot.id, body.kind, body.warehouse_id])).rowCount;
+      if (dup) fail(409, 'RETENCION_EXISTENTE', `el lote ${lot.code} ya tiene una retención activa de tipo ${body.kind} con ese alcance`);
+      const id = randomUUID();
+      const f = (await c.query(`INSERT INTO inventory_lot_holds(laboratory_id,id,lot_id,sku_id,warehouse_id,kind,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        RETURNING ${folio('RET', 'number')} AS folio`, [config.labId, id, lot.id, lot.sku_id, body.warehouse_id, body.kind, body.reason, auth.user_id, key])).rows[0].folio;
+      // D3: si la retención deja lo protegido sin cobertura, las reservas con la fecha compromiso más lejana pasan a faltante.
+      const degradadas = await degradarReservas(c, config, {claves: almacenes.map(w => ({sku_id: lot.sku_id, warehouse_id: w})),
+        motivo: `retención ${f} del lote ${lot.code}`, actor: auth.user_id, operation: key});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'lote', entityId: lot.id, action: 'lote_retenido',
+        data: {folio: f, kind: body.kind, warehouse_id: body.warehouse_id, reason: body.reason, reservations_short: String(degradadas.length)}});
+      return {status: 201, result: {operation_id: key, hold_id: id, folio: f, kind: body.kind, reservations_short: degradadas.length}};
+    },
+  });
+
+  command('/api/v1/inventario/retenciones/:id/liberacion', {
+    name: 'liberarLote', params: idParam, permissions: AJUSTAR,
+    schema: z.strictObject({reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), hold_id: z.string(), folio: z.string(), released: z.boolean()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const h = (await c.query(`SELECT h.id,h.lot_id,h.kind,h.released_at,h.recall_id,rc.status AS recall_status,${folio('RET', 'h.number')} AS folio FROM inventory_lot_holds h
+        LEFT JOIN inventory_recalls rc ON (rc.laboratory_id,rc.id)=(h.laboratory_id,h.recall_id) WHERE h.laboratory_id=$1 AND h.id=$2 FOR UPDATE OF h`, [config.labId, params.id])).rows[0];
+      if (!h) fail(404, 'NO_ENCONTRADO');
+      if (h.released_at) fail(409, 'RETENCION_LIBERADA', 'la retención ya fue liberada');
+      if (h.recall_id && h.recall_status === 'abierto') fail(409, 'RECALL_ABIERTO', 'la retención pertenece a un recall abierto: ciérrelo para liberar el lote');
+      await c.query('UPDATE inventory_lot_holds SET released_at=clock_timestamp(),released_by=$3,release_reason=$4,release_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
+        [config.labId, h.id, auth.user_id, body.reason, key]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'lote', entityId: h.lot_id, action: 'lote_liberado',
+        data: {folio: h.folio, kind: h.kind, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, hold_id: h.id, folio: h.folio, released: true}};
+    },
+  });
+
+  // ── Merma y baja ────────────────────────────────────────────────────────────────────────────────────────────────
+  command('/api/v1/inventario/mermas', {
+    name: 'registrarMerma', permissions: AJUSTAR,
+    schema: z.strictObject({kind: z.enum(['merma', 'baja']), lot_id: uuid, warehouse_id: uuid, quantity: positiveQuantity,
+      reason_code: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/), station_id: uuid.nullable().optional().default(null),
+      staff_id: uuid.nullable().optional().default(null), unit_id: uuid.nullable().optional().default(null), note: optionalText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), loss_id: z.string(), folio: z.string(), kind: z.string(), quantity: z.string(), unit: z.string(), movement_id: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const w = (await c.query('SELECT id,code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, body.warehouse_id])).rows[0];
+      if (!w) fail(422, 'DATOS_INVALIDOS', 'almacén inexistente');
+      const loss = await registrarPerdida(c, config, {kind: body.kind, lotId: body.lot_id, warehouse: w, quantity: body.quantity, reasonCode: body.reason_code,
+        stationId: body.station_id, staffId: body.staff_id, unitId: body.unit_id, note: body.note, auth, key});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'merma', entityId: loss.id, action: `${body.kind}_registrada`,
+        data: {folio: loss.folio, lot_id: body.lot_id, warehouse: w.code, quantity: loss.quantity, reason_code: body.reason_code}});
+      await avisarReorden(c, config, [{sku_id: loss.sku_id, warehouse_id: w.id}], loss.fecha);
+      return {status: 201, result: {operation_id: key, loss_id: loss.id, folio: loss.folio, kind: body.kind, quantity: loss.quantity, unit: loss.unit, movement_id: loss.movement_id}};
+    },
+  });
+
+  read('/api/v1/inventario/mermas', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({motivo: z.string().max(40).optional(), station_id: uuid.optional(), staff_id: uuid.optional(), kind: z.enum(['merma', 'baja']).optional(),
+      dia_desde: dia.optional(), dia_hasta: dia.optional(), limit: limitParam(500, 200), cursor: cursorParam}), req.query ?? {});
+    const metodo = await metodoCosteo(c, config, auth);
+    const codec = cursorFor({route: 'mermas', ...q, limit: undefined, cursor: undefined});
+    const cur = codec.decode(q.cursor, [AT, ID]);
+    const filtro = `lo.laboratory_id=$1 AND ($2::text IS NULL OR lo.reason_code=$2) AND ($3::uuid IS NULL OR lo.station_id=$3) AND ($4::uuid IS NULL OR lo.staff_id=$4)
+      AND ($5::text IS NULL OR lo.kind=$5) AND ($6::date IS NULL OR lo.created_at>=($6::date::timestamp AT TIME ZONE $8))
+      AND ($7::date IS NULL OR lo.created_at<(($7::date+1)::timestamp AT TIME ZONE $8))`;
+    const base = [config.labId, q.motivo ?? null, q.station_id ?? null, q.staff_id ?? null, q.kind ?? null, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone, metodo];
+    const costoJoin = 'LEFT JOIN inventory_movement_costs($1,$9::text) mc ON mc.movement_id=lo.movement_id';
+    const rows = (await c.query(`SELECT lo.id,${folio('MER', 'lo.number')} AS folio,lo.kind,${isoText('lo.created_at')} AS at,${atText('lo.created_at')} AS at_key,
+        s.code AS sku_code,s.display_name AS sku_name,lo.unit,lo.quantity::text AS quantity,l.id AS lot_id,l.code AS lot_code,w.code AS warehouse_code,
+        lo.reason_code,t.label AS reason_label,st.label AS station,sm.display_name AS staff,oa.folio AS order_folio,pu.code AS unit_code,lo.note,u.display_name AS created_by,
+        ${folio('RC', 'rc.number')} AS recall_folio,${folio('UA', 'ou.number')} AS open_unit_folio,
+        ${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost,${metodo ? 'round(lo.quantity*mc.unit_cost,2)::text' : 'NULL::text'} AS value
+      FROM inventory_losses lo JOIN skus s ON (s.laboratory_id,s.id)=(lo.laboratory_id,lo.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(lo.laboratory_id,lo.lot_id)
+      JOIN warehouses w ON (w.laboratory_id,w.id)=(lo.laboratory_id,lo.warehouse_id)
+      JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(lo.laboratory_id,lo.reason_catalog,lo.reason_code)
+      LEFT JOIN stations st ON (st.laboratory_id,st.id)=(lo.laboratory_id,lo.station_id) LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(lo.laboratory_id,lo.staff_id)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(lo.laboratory_id,lo.order_id) LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=(lo.laboratory_id,lo.production_unit_id)
+      LEFT JOIN inventory_recalls rc ON (rc.laboratory_id,rc.id)=(lo.laboratory_id,lo.recall_id) LEFT JOIN inventory_open_units ou ON (ou.laboratory_id,ou.id)=(lo.laboratory_id,lo.open_unit_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(lo.laboratory_id,lo.created_by) ${metodo ? costoJoin : ''}
+      WHERE ${filtro} ${metodo ? '' : 'AND $9::text IS NULL'} AND ($10::timestamptz IS NULL OR (lo.created_at,lo.id)<($10::timestamptz,$11::uuid))
+      ORDER BY lo.created_at DESC,lo.id DESC LIMIT $12`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
+    const agrupa = async (expr, label) => (await c.query(`SELECT ${expr} AS key,${label} AS label,count(*)::int AS registros,
+        ${metodo ? 'round(sum(lo.quantity*mc.unit_cost),2)::text' : 'NULL::text'} AS valor
+      FROM inventory_losses lo JOIN tech_catalog_items t ON (t.laboratory_id,t.catalog_key,t.code)=(lo.laboratory_id,lo.reason_catalog,lo.reason_code)
+      LEFT JOIN stations st ON (st.laboratory_id,st.id)=(lo.laboratory_id,lo.station_id) LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(lo.laboratory_id,lo.staff_id)
+      ${metodo ? costoJoin : ''} WHERE ${filtro} ${metodo ? '' : 'AND $9::text IS NULL'}
+      GROUP BY 1,2 ORDER BY ${metodo ? 'sum(lo.quantity*mc.unit_cost) DESC NULLS LAST' : 'count(*) DESC'}`, base)).rows;
+    const total = (await c.query(`SELECT count(*)::int AS registros,${metodo ? 'round(sum(lo.quantity*mc.unit_cost),2)::text' : 'NULL::text'} AS valor
+      FROM inventory_losses lo ${metodo ? costoJoin : ''} WHERE ${filtro} ${metodo ? '' : 'AND $9::text IS NULL'}`, base)).rows[0];
+    const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
+    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, total,
+      by_reason: await agrupa('lo.reason_code', 't.label'), by_station: await agrupa("coalesce(st.code,'sin-etapa')", "coalesce(st.label,'Sin etapa')"),
+      by_staff: await agrupa("coalesce(sm.employee_code,'sin-responsable')", "coalesce(sm.display_name,'Sin responsable')"),
+      items: out.items, next_cursor: out.next_cursor};
+  });
+
+  // ── Consumo y devolución por unidad de producción ────────────────────────────────────────────────────────────────
+  // Consumo de una UP. Sin almacén (warehouse_id nulo): desde la custodia de producción de su trabajo (lo surtido). Con
+  // almacén: consumo directo (salida y consumo en un paso, aplicado a la reserva del trabajo).
+  command('/api/v1/inventario/consumos', {
+    name: 'consumirMaterial', permissions: CONSUMIR,
+    schema: z.strictObject({unit_id: uuid, warehouse_id: uuid.nullable(), lines: z.array(z.strictObject({lot_id: uuid, quantity: positiveQuantity})).min(1).max(50),
+      station_id: uuid.nullable().optional().default(null), staff_id: uuid.nullable().optional().default(null), rework_id: uuid.nullable().optional().default(null),
+      note: optionalText(1000), excess_reason_code: motivoCodigo.nullable().optional().default(null),
+      // Constancia de quien consume: este consumo cubre material que una diferencia aceptada declaró no consumido (D20).
+      acknowledge_accepted_difference: z.boolean().optional().default(false)}),
+    receipt: consumoReceipt,
+    execute: async ({client: c, auth, key, body}) => {
+      const up = await unidadProduccion(c, config, body.unit_id);
+      if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
+      if (body.warehouse_id === null) {
+        await existeActivo(c, config, 'stations', body.station_id, 'estación');
+        await existeActivo(c, config, 'staff_members', body.staff_id, 'personal');
+        let reworkCode = null;
+        if (body.rework_id) {
+          const rw = (await c.query('SELECT code FROM reworks WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3', [config.labId, body.rework_id, up.id])).rows[0];
+          if (!rw) fail(422, 'DATOS_INVALIDOS', 'el retrabajo no corresponde a la unidad');
+          reworkCode = rw.code;
+        }
+        const lineas = await consumirDeCustodia(c, config, {up, lineas: body.lines, auth, key,
+          extra: {station_id: body.station_id ?? up.station_id, staff_id: body.staff_id, rework_id: body.rework_id, note: body.note, rework_code: reworkCode,
+            excess_reason_code: body.excess_reason_code, acknowledge_accepted_difference: body.acknowledge_accepted_difference}});
+        await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad', entityId: up.id, action: 'material_consumido',
+          data: {unit: up.code, origen: 'custodia', lines: lineas.map(l => ({lot: l.lot_code, quantity: l.quantity, delivery: l.delivery_movement_id})), rework: reworkCode}});
+        return {status: 201, result: {operation_id: key, unit_id: up.id, unit_code: up.code, lines: lineas, reservations: [], open_unit_id: null, remaining: null}};
+      }
+      const w = await almacenActivo(c, config, body.warehouse_id);
+      await existeActivo(c, config, 'stations', body.station_id, 'estación');
+      await existeActivo(c, config, 'staff_members', body.staff_id, 'personal');
+      let reworkCode = null;
+      if (body.rework_id) {
+        const rw = (await c.query('SELECT code FROM reworks WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3', [config.labId, body.rework_id, up.id])).rows[0];
+        if (!rw) fail(422, 'DATOS_INVALIDOS', 'el retrabajo no corresponde a la unidad');
+        reworkCode = rw.code;
+      }
+      const r = await aplicarConsumo(c, config, {up, warehouse: w, lineas: body.lines, auth, key,
+        extra: {station_id: body.station_id ?? up.station_id, staff_id: body.staff_id, rework_id: body.rework_id, note: body.note, rework_code: reworkCode,
+          excess_reason_code: body.excess_reason_code, acknowledge_accepted_difference: body.acknowledge_accepted_difference}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad', entityId: up.id, action: 'material_consumido',
+        data: {unit: up.code, warehouse: w.code, lines: r.lineas.map(l => ({lot: l.lot_code, quantity: l.quantity})), rework: reworkCode}});
+      await avisarReorden(c, config, r.claves, r.fecha);
+      return {status: 201, result: {operation_id: key, unit_id: up.id, unit_code: up.code, lines: r.lineas, reservations: r.reservas, open_unit_id: null, remaining: null}};
+    },
+  });
+
+  // Devolución por UP: lo que sigue asignado al trabajo (su custodia de producción) vuelve al almacén. Nunca se devuelve lo
+  // consumido (directo o desde la custodia), lo perdido ni lo que está por resolver, en devolución o no apto: una devolución no
+  // borra consumo real ni crea existencia sin material entregado detrás. Sale de las entregas del lote en orden de entrega;
+  // cada entrega devuelve con su propio movimiento, al costo de esa entrega (042), y su custodia pasa de asignado a devuelto.
+  // Motivo (decisión del 2026-10-04): «excedente» no genera una necesidad adicional; «sustitucion» (el trabajo mantiene su
+  // necesidad y devuelve para reemplazar) deja pendiente lo que el trabajo necesita, que se reserva por la vía normal. La
+  // reducción o el retiro del trabajo se resuelven al corregir la orden.
+  command('/api/v1/inventario/devoluciones', {
+    name: 'devolverMaterial', permissions: ['inventario.surtir'],
+    schema: z.strictObject({unit_id: uuid, lot_id: uuid, warehouse_id: uuid, quantity: positiveQuantity, note: optionalText(1000),
+      motivo: z.enum(['excedente', 'sustitucion']).optional().default('excedente')}),
+    receipt: receiptFrom({operation_id: z.string(), quantity: z.string(), unit: z.string(), motivo: z.string(),
+      returns: z.array(z.object({folio: z.string(), delivery_movement_id: z.string(), movement_id: z.string(), quantity: z.string()})),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const up = await unidadProduccion(c, config, body.unit_id);
+      const w = await almacenActivo(c, config, body.warehouse_id);
+      const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
+        [config.labId, body.lot_id])).rows[0];
+      if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+      // Orden común: trabajo → custodias → claves de inventario. El trabajo serializa sus devoluciones (DEF-INV-01).
+      await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, up.work_id]);
+      const custodias = (await c.query(`SELECT delivery_movement_id,assigned::text AS assigned FROM inventory_delivery_custody
+        WHERE laboratory_id=$1 AND work_id=$2 AND lot_id=$3 ORDER BY created_at,delivery_movement_id FOR UPDATE`, [config.labId, up.work_id, lot.id])).rows;
+      const asignado = await sumar(c, custodias.map(k => k.assigned));
+      if (!(await compara(c, body.quantity, '<=', asignado))) {
+        fail(409, 'DEVOLUCION_EXCEDE', `${up.code} tiene ${asignado} ${lot.unit} del lote ${lot.code} entregados sin consumir: solo eso puede volver al almacén`);
+      }
+      await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: w.id}]);
+      const devueltas = [];
+      let resta = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
+      for (const k of custodias) {
+        if (!(await compara(c, resta, '>', '0'))) break;
+        const x = await calcula(c, 'least($1::numeric,$2::numeric)::numeric(14,4)', [k.assigned, resta]);
+        if (!(await compara(c, x, '>', '0'))) continue;
+        const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: w.id, quantity: x, unit: lot.unit,
+          order_id: up.order_id, work_id: up.work_id, actor: auth.user_id, operation: key, reason: `devolución ${up.code}`});
+        const f = await anotar(c, config, {delivery: k.delivery_movement_id, kind: 'devuelto_up', quantity: x, movementId: mov.id,
+          note: `${body.motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${w.code}${body.note ? ` · ${body.note}` : ''}`.slice(0, 1000), auth, key});
+        await moverCustodia(c, config, k.delivery_movement_id, {assigned: `-${x}`, returned: x});
+        devueltas.push({folio: f, delivery_movement_id: k.delivery_movement_id, movement_id: mov.id, quantity: x});
+        resta = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [resta, x]);
+      }
+      let adicional = null;
+      if (body.motivo === 'sustitucion') {
+        const work = (await c.query('SELECT id,order_id,position,(retired_at IS NOT NULL) AS retirado FROM works WHERE laboratory_id=$1 AND id=$2', [config.labId, up.work_id])).rows[0];
+        adicional = await reponerNecesidad(c, config, {work, skuId: lot.sku_id, motivo: `Sustitución del material devuelto por ${up.code} (${devueltas.map(d => d.folio).join(', ')})`.slice(0, 200),
+          auth, key});
+      }
+      const cantidad = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad', entityId: up.id, action: 'material_devuelto',
+        data: {unit: up.code, lot: lot.code, warehouse: w.code, quantity: cantidad, motivo: body.motivo, returns: devueltas,
+          additional_reservation: adicional ? adicional.additional : null}});
+      return {status: 201, result: {operation_id: key, quantity: cantidad, unit: lot.unit, motivo: body.motivo, returns: devueltas,
+        additional_reservation: adicional ? {sku_code: adicional.sku_code, quantity: adicional.quantity, additional: adicional.additional} : null}};
+    },
+  });
+
+  // Consumo inutilizado por un retrabajo que obliga a rehacer: el consumo conserva su historia y su costo, pero deja de
+  // satisfacer la demanda del trabajo; lo que el trabajo necesita de nuevo se reserva por la vía normal (sin existencias
+  // nuevas ni consumos borrados). Lo registra Calidad (o la supervisión de Producción).
+  command('/api/v1/inventario/trabajos/:id/inutilizacion', {
+    name: 'inutilizarConsumo', params: idParam, permissions: ['calidad.gestionar', 'produccion.supervisar'],
+    schema: z.strictObject({sku_id: uuid, quantity: positiveQuantity, reason: shortText(500), rework_id: uuid.nullable().optional().default(null)}),
+    receipt: receiptFrom({operation_id: z.string(), inutilization_id: z.string(), folio: z.string(), work_id: z.string(), sku_code: z.string(), quantity: z.string(),
+      need: z.string(), additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const work = (await c.query('SELECT id,order_id,position,(retired_at IS NOT NULL) AS retirado FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',
+        [config.labId, params.id])).rows[0];
+      if (!work) fail(404, 'NO_ENCONTRADO');
+      if (work.retirado) fail(409, 'TRABAJO_RETIRADO', `el trabajo ${work.position} está retirado: no se rehace`);
+      const sku = (await c.query('SELECT id,code,unit FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, body.sku_id])).rows[0];
+      if (!sku) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
+      if (body.rework_id) {
+        const rw = (await c.query(`SELECT 1 FROM reworks r JOIN production_units pu ON (pu.laboratory_id,pu.id)=(r.laboratory_id,r.unit_id)
+          WHERE r.laboratory_id=$1 AND r.id=$2 AND pu.work_id=$3`, [config.labId, body.rework_id, work.id])).rowCount;
+        if (!rw) fail(422, 'DATOS_INVALIDOS', 'el retrabajo no pertenece a una unidad del trabajo');
+      }
+      // Solo se inutiliza consumo registrado de la versión vigente del trabajo que aún no se inutilizó; la base lo vuelve a
+      // exigir (inventory_guard_inutilization).
+      const consumido = (await c.query(`SELECT (coalesce((SELECT sum(co.quantity) FROM inventory_consumptions_net co JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id)
+          WHERE co.laboratory_id=$1 AND co.work_id=$2 AND co.sku_id=$3 AND co.work_revision=w.work_revision),0)
+        -coalesce((SELECT sum(i.quantity) FROM inventory_consumption_inutilizations i JOIN works w ON (w.laboratory_id,w.id)=(i.laboratory_id,i.work_id)
+          WHERE i.laboratory_id=$1 AND i.work_id=$2 AND i.sku_id=$3 AND i.work_revision=w.work_revision),0))::numeric(14,4)::text AS q`,
+      [config.labId, work.id, sku.id])).rows[0].q;
+      if (!(await compara(c, body.quantity, '<=', consumido))) fail(409, 'INUTILIZACION_EXCEDE', `el trabajo ${work.position} tiene ${consumido} ${sku.unit} de ${sku.code} consumidos en su versión vigente que aún satisfacen su demanda`);
+      const id = randomUUID();
+      const f = (await c.query(`INSERT INTO inventory_consumption_inutilizations(laboratory_id,id,order_id,work_id,sku_id,unit,quantity,reason,rework_id,created_by,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11) RETURNING ${folio('INU', 'number')} AS folio`,
+      [config.labId, id, work.order_id, work.id, sku.id, sku.unit, body.quantity, body.reason, body.rework_id, auth.user_id, key])).rows[0].folio;
+      // Necesidad que deja la inutilización (antes de reservarla: la reserva la crea Inventarios al procesar su evento).
+      const n = (await c.query(NECESIDAD_SQL, [config.labId, work.id, sku.id])).rows[0];
+      const adicional = await reponerNecesidad(c, config, {work, skuId: sku.id, motivo: `Retrabajo del trabajo ${work.position}: ${body.reason}`.slice(0, 200), auth, key});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'trabajo', entityId: work.id, action: 'consumo_inutilizado',
+        data: {folio: f, sku: sku.code, quantity: body.quantity, reason: body.reason, rework_id: body.rework_id, additional: adicional ? adicional.additional : null}});
+      return {status: 201, result: {operation_id: key, inutilization_id: id, folio: f, work_id: work.id, sku_code: sku.code,
+        quantity: await calcula(c, '$1::numeric(14,4)', [body.quantity]), need: n.need,
+        additional_reservation: adicional ? {sku_code: adicional.sku_code, quantity: adicional.quantity, additional: adicional.additional} : null}};
+    },
+  });
+
+  // Material por UP: demanda (reservas), surtido, consumo, devolución, neto y costo (con costos). Solo hechos persistidos.
+  read('/api/v1/inventario/consumo-up', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({estado: z.enum(['activas', 'todas']).optional().default('activas'), q: z.string().trim().max(100).optional(),
+      dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
+    const metodo = await metodoCosteo(c, config, auth);
+    const units = (await c.query(`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name,ci.category,pu.status,pu.quality_status,
+        s.id AS station_id,s.code AS station_code,s.label AS station_label,${isoText('pu.delivered_at')} AS delivered_at,
+        (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks,
+        ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status
+      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      WHERE pu.laboratory_id=$1 AND ($2='todas' OR pu.status IN ('en_flujo','lista') OR coalesce(pu.delivered_at,pu.cancelled_at)>clock_timestamp()-make_interval(days=>$3))
+        AND ($4::text IS NULL OR pu.code ILIKE $4 OR oa.folio ILIKE $4 OR cv.display_name ILIKE $4)
+      ORDER BY pu.unit_number`, [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
+    const workIds = units.map(u => u.work_id);
+    // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
+    // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
+    // pérdidas y bajas de su custodia). Costos con el método vigente.
+    const mats = workIds.length ? (await c.query(`WITH ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,kind,quantity,unit_cost,rework_id
+        FROM inventory_material_charges($1,$3::text,NULL) WHERE work_id=ANY($2::uuid[])),
+      mv AS (SELECT m.work_id,m.sku_id,m.lot_id,m.movement_type,m.quantity FROM stock_movements m
+        WHERE m.laboratory_id=$1 AND m.work_id=ANY($2::uuid[]) AND m.movement_type IN ('surtido','devolucion')),
+      co AS (SELECT work_id,sku_id,lot_id,quantity,rework_id FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])),
+      cu AS (SELECT work_id,sku_id,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])
+        GROUP BY work_id,sku_id),
+      dem AS (SELECT r.work_id,r.sku_id,sum(r.quantity) FILTER (WHERE r.status<>'cancelada') AS demanda,string_agg(DISTINCT r.status,',') AS statuses
+        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=ANY($2::uuid[]) GROUP BY r.work_id,r.sku_id),
+      keys AS (SELECT work_id,sku_id FROM mv UNION SELECT work_id,sku_id FROM dem UNION SELECT work_id,sku_id FROM co UNION SELECT work_id,sku_id FROM ch)
+      SELECT k.work_id,k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,dem.demanda::text AS demand,dem.statuses AS reservation_status,
+        coalesce((SELECT -sum(x.quantity) FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.movement_type='surtido'),0)::numeric(14,4)::text AS surtido,
+        coalesce((SELECT sum(x.quantity) FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id)),0)::numeric(14,4)::text AS consumo,
+        coalesce((SELECT sum(x.quantity) FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.movement_type='devolucion'),0)::numeric(14,4)::text AS devuelto,
+        coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
+        coalesce((SELECT sum(x.quantity) FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id)),0)::numeric(14,4)::text AS neto,
+        coalesce((SELECT sum(x.quantity) FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.rework_id IS NOT NULL),0)::numeric(14,4)::text AS retrabajo,
+        (SELECT array_agg(DISTINCT l.code ORDER BY l.code) FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id IN
+          (SELECT x.lot_id FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) UNION SELECT x.lot_id FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id))) AS lots,
+        ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id))' : 'NULL::text'} AS costo,
+        ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.rework_id IS NOT NULL)' : 'NULL::text'} AS costo_retrabajo
+      FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN dem ON (dem.work_id,dem.sku_id)=(k.work_id,k.sku_id)
+      LEFT JOIN cu ON (cu.work_id,cu.sku_id)=(k.work_id,k.sku_id) ORDER BY s.code`, [config.labId, workIds, metodo])).rows : [];
+    const porTrabajo = new Map();
+    for (const m of mats) porTrabajo.set(m.work_id, [...(porTrabajo.get(m.work_id) ?? []), m]);
+    // Costo cargado por UP sumado en PostgreSQL (numeric), nunca en el navegador.
+    const costoUp = workIds.length && metodo ? new Map((await c.query(`SELECT work_id,round(sum(quantity*unit_cost),2)::text AS costo
+      FROM inventory_material_charges($1,$3::text,NULL) WHERE work_id=ANY($2::uuid[]) GROUP BY work_id`, [config.labId, workIds, metodo])).rows.map(r => [r.work_id, r.costo])) : new Map();
+    const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null, materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
+    // Agregados exactos en PostgreSQL sobre las mismas UP listadas.
+    const kpi = workIds.length && metodo ? (await c.query(`WITH ch AS (SELECT work_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
+        WHERE work_id=ANY($2::uuid[]))
+      SELECT round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE pu.status IN ('en_flujo','lista')),2)::text AS en_proceso,round(sum(ch.quantity*ch.unit_cost),2)::text AS total,
+        round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE ch.rework_id IS NOT NULL),2)::text AS retrabajo,count(DISTINCT pu.id)::int AS ups_con_material
+      FROM production_units pu JOIN ch ON ch.work_id=pu.work_id WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[])`, [config.labId, workIds, metodo])).rows[0] : null;
+    const porEstacion = workIds.length && metodo ? (await c.query(`SELECT s.code,s.label,round(sum(ch.quantity*ch.unit_cost),2)::text AS costo
+      FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      JOIN inventory_material_charges($1,$3::text,NULL) ch ON ch.work_id=pu.work_id
+      WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[]) AND pu.status IN ('en_flujo','lista')
+      GROUP BY s.code,s.label,s.ordinal ORDER BY s.ordinal`, [config.labId, workIds, metodo])).rows : [];
+    const lotes = workIds.length ? (await c.query(`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
+      AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
+    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},
+      kpis: {ups: units.length, ups_en_flujo: units.filter(u => ['en_flujo', 'lista'].includes(u.status)).length, lotes_consumidos: lotes,
+        costo_en_proceso: kpi?.en_proceso ?? (metodo ? '0.00' : null), costo_total: kpi?.total ?? (metodo ? '0.00' : null),
+        costo_retrabajo: kpi?.retrabajo ?? (metodo ? '0.00' : null), ups_con_material: kpi?.ups_con_material ?? null,
+        retrabajos: units.reduce((a, u) => a + u.reworks, 0)},
+      by_station: porEstacion, items};
+  });
+
+  // Materiales de UNA UP (diálogo de consumo por estación del tablero de Producción y detalle en Inventarios): demanda por
+  // artículo con su nodo de ruta (congelado en el evento orden_enviada de la orden), reserva vigente, entregado y pendiente.
+  read('/api/v1/inventario/consumo-up/:id', ['inventario.leer', 'produccion.operar'], async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const metodo = await metodoCosteo(c, config, auth);
+    const up = (await c.query(`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,pu.status,pu.quality_status,s.id AS station_id,s.code AS station_code,s.label AS station_label,
+        n.node_code,n.label AS node_label,cv.display_name AS work_name
+      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)
+      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+      WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, id])).rows[0];
+    if (!up) throw new ApiError(404, 'NO_ENCONTRADO');
+    // La demanda vigente del trabajo es la del ÚLTIMO evento completo que lo incluye: corregir producto o cantidad de una orden
+    // devuelta congela una demanda nueva (035) y la anterior deja de aplicar entera, también los artículos que ya no lleva.
+    // Con material entregado (040) esa demanda es lo que el evento reserva más lo que cubre el material por resolver
+    // (material_coverage); un evento de material adicional solo vuelve a reservar parte de esa misma demanda.
+    const materiales = (await c.query(`WITH ultimo AS (
+        SELECT e.id FROM business_events e
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+        WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.type='orden_enviada' AND d->>'work_id'=$3::text
+          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional' ORDER BY e.sequence DESC LIMIT 1),
+      partes AS (
+        SELECT (l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node,(l->>'quantity')::numeric AS q
+        FROM business_events e JOIN ultimo u ON u.id=e.id
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END
+          || CASE WHEN jsonb_typeof(d->'material_coverage')='array' THEN d->'material_coverage' ELSE '[]'::jsonb END) l
+        WHERE e.laboratory_id=$1 AND d->>'work_id'=$3::text),
+      snap AS (SELECT sku_id,max(route_node) AS route_node,sum(q)::numeric(14,4)::text AS snapshot_qty FROM partes GROUP BY sku_id),
+      res AS (SELECT r.sku_id,
+          (array_agg(r.id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS id,
+          (array_agg(r.warehouse_id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS warehouse_id,
+          sum(r.quantity) AS quantity,sum(r.fulfilled) AS fulfilled,
+          CASE WHEN bool_or(r.status='faltante') THEN 'faltante' WHEN bool_or(r.status='reservada') THEN 'reservada' ELSE 'surtida' END AS status
+        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$3::uuid AND r.status<>'cancelada' GROUP BY r.sku_id),
+      mv AS (SELECT m.sku_id,m.movement_type,m.quantity,m.id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.work_id=$3::uuid AND m.movement_type IN ('surtido','devolucion')),
+      co AS (SELECT sku_id,quantity FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=$3::uuid),
+      ch AS MATERIALIZED (SELECT sku_id,kind,quantity,unit_cost FROM inventory_material_charges($1,$5::text,$3::uuid)),
+      cu AS (SELECT sku_id,sum(assigned) AS asignado,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$3::uuid
+        GROUP BY sku_id),
+      keys AS (SELECT sku_id FROM snap UNION SELECT sku_id FROM res UNION SELECT sku_id FROM mv UNION SELECT sku_id FROM co UNION SELECT sku_id FROM cu)
+      SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,snap.route_node,snap.snapshot_qty,
+        res.id AS reservation_id,res.warehouse_id AS reservation_warehouse_id,w.code AS reservation_warehouse_code,res.quantity::text AS reserved,res.fulfilled::text AS fulfilled,
+        (res.quantity-res.fulfilled)::text AS pending,res.status AS reservation_status,
+        coalesce((SELECT -sum(x.quantity) FROM mv x WHERE x.sku_id=k.sku_id AND x.movement_type='surtido'),0)::numeric(14,4)::text AS surtido,
+        coalesce((SELECT sum(x.quantity) FROM co x WHERE x.sku_id=k.sku_id),0)::numeric(14,4)::text AS consumo,
+        coalesce((SELECT sum(x.quantity) FROM mv x WHERE x.sku_id=k.sku_id AND x.movement_type='devolucion'),0)::numeric(14,4)::text AS devuelto,
+        coalesce(cu.asignado,0)::numeric(14,4)::text AS asignado,coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
+        coalesce((SELECT sum(x.quantity) FROM ch x WHERE x.sku_id=k.sku_id),0)::numeric(14,4)::text AS neto,
+        ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE x.sku_id=k.sku_id)' : 'NULL::text'} AS costo,
+        (snap.route_node IS NOT NULL AND snap.route_node=$4) AS current_node,
+        ml.estimated::text AS estimated,ml.consumed::text AS real,ml.accepted::text AS accepted,ml.accepted_effective::text AS accepted_effective,
+        ml.duplicated::text AS duplicated,ml.pending::text AS por_consumir,ml.excess::text AS excess,
+        ml.open_unit,(SELECT count(*) FROM inventory_demand_differences d JOIN works dw ON (dw.laboratory_id,dw.id)=(d.laboratory_id,d.work_id)
+          WHERE d.laboratory_id=$1 AND d.work_id=$3::uuid AND d.sku_id=k.sku_id AND d.status='en_revision' AND d.work_revision=dw.work_revision)::int AS in_review
+      FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN snap ON snap.sku_id=k.sku_id LEFT JOIN res ON res.sku_id=k.sku_id
+      LEFT JOIN cu ON cu.sku_id=k.sku_id LEFT JOIN warehouses w ON (w.laboratory_id,w.id)=($1,res.warehouse_id)
+      CROSS JOIN LATERAL inventory_material_line($1,$3::uuid,k.sku_id) ml ORDER BY s.code`,
+    [config.labId, up.order_id, up.work_id, up.node_code, metodo])).rows;
+    // Custodia del trabajo: lo entregado y aún asignado, por lote, para consumir desde ella o devolverlo.
+    const custodia = (await c.query(`SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,k.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,k.unit,
+        sum(k.assigned)::numeric(14,4)::text AS assigned FROM inventory_delivery_custody k JOIN skus s ON (s.laboratory_id,s.id)=(k.laboratory_id,k.sku_id)
+        JOIN stock_lots l ON (l.laboratory_id,l.id)=(k.laboratory_id,k.lot_id)
+      WHERE k.laboratory_id=$1 AND k.work_id=$2 AND k.assigned>0 GROUP BY k.sku_id,s.code,s.display_name,k.lot_id,l.code,l.expires_at,k.unit ORDER BY s.code,l.expires_at,l.code`,
+    [config.labId, up.work_id])).rows;
+    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, unit: up, materials: materiales, custody: custodia,
+      default_warehouse_id: config.defaultWarehouseId};
+  });
+
+  // Lotes de un artículo en un almacén, en orden FEFO, con elegibilidad para salir hacia producción y la disponibilidad de la
+  // clave (E, C, L). Orienta el surtido/consumo; el comando vuelve a decidir bajo bloqueo.
+  read('/api/v1/inventario/lotes-elegibles', ['inventario.leer', 'inventario.surtir', 'produccion.operar'], async (c, req) => {
+    const q = parse(z.strictObject({sku_id: uuid, warehouse_id: uuid}), req.query ?? {});
+    const fecha = await fechaLaboratorio(c, config);
+    const sku = (await c.query('SELECT id,code,display_name AS name,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, q.sku_id])).rows[0];
+    const wh = (await c.query('SELECT id,code,display_name AS name,active FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, q.warehouse_id])).rows[0];
+    if (!sku || !wh) throw new ApiError(404, 'NO_ENCONTRADO');
+    const lots = (await c.query(`SELECT l.id AS lot_id,l.code,l.expires_at::text AS expires_at,CASE WHEN isfinite(l.expires_at) THEN (l.expires_at-$4::date) END AS days_to_expiry,b.on_hand::text AS on_hand,
+        (l.expires_at IS NOT NULL AND l.expires_at>=$4::date AND NOT ${heldSql('b.laboratory_id', 'b.lot_id', 'b.warehouse_id')}) AS eligible,
+        CASE WHEN l.expires_at IS NULL THEN 'sin fecha de vencimiento' WHEN l.expires_at<$4::date THEN 'vencido el '||l.expires_at::text
+          WHEN ${enCuarentenaSql('b.laboratory_id', 'b.warehouse_id')} THEN 'en evaluación (almacén de cuarentena)'
+          ELSE (SELECT 'retenido ('||string_agg(DISTINCT h.kind,', ')||')' FROM inventory_lot_holds h WHERE h.laboratory_id=b.laboratory_id AND h.lot_id=b.lot_id
+            AND h.released_at IS NULL AND (h.warehouse_id IS NULL OR h.warehouse_id=b.warehouse_id)) END AS ineligible_reason
+      FROM stock_balances b JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id)
+      WHERE b.laboratory_id=$1 AND b.sku_id=$2 AND b.warehouse_id=$3 AND b.on_hand>0 ORDER BY l.expires_at NULLS LAST,l.code`,
+    [config.labId, sku.id, wh.id, fecha])).rows.map(r => ({...r, days_to_expiry: r.days_to_expiry === null ? null : Number(r.days_to_expiry)}));
+    const d = (await disponibilidad(c, config, wh.id, [sku.id], fecha)).get(sku.id);
+    return {lab_date: fecha, sku, warehouse: wh, availability: {e: d.e, c: d.c, l: d.l}, lots};
+  });
+
+  // Surtido, consumo y devolución ligados a órdenes (pestaña «Surtido y consumo»). El surtido entrega a la custodia de
+  // producción y el consumo sale de esa custodia sin movimiento de almacén (source 'custodia', al costo de su entrega) o directo
+  // de un almacén. Los totales separan lo consumido (cargado a órdenes) de lo entregado, que sigue siendo inventario hasta
+  // consumirse, y de lo devuelto.
+  read('/api/v1/inventario/surtido-consumo', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({q: z.string().trim().max(100).optional(), tipo: z.enum(['surtido', 'consumo', 'devolucion']).optional(), station_id: uuid.optional(),
+      unit_id: uuid.optional(), limit: limitParam(500, 100), cursor: cursorParam}), req.query ?? {});
+    const metodo = await metodoCosteo(c, config, auth);
+    const codec = cursorFor({route: 'surtido-consumo', ...q, limit: undefined, cursor: undefined});
+    const cur = codec.decode(q.cursor, [AT, ID]);
+    const ev = `WITH ev AS (
+        SELECT m.id,m.created_at AS at,m.movement_type AS kind,m.quantity,m.unit,m.sku_id,m.lot_id,m.warehouse_id,m.order_id,m.work_id,m.actor_id,
+          co.id AS consumption_id,m.id AS cost_movement_id,'almacen'::text AS source
+        FROM stock_movements m LEFT JOIN inventory_consumptions co ON (co.laboratory_id,co.movement_id)=(m.laboratory_id,m.id)
+        WHERE m.laboratory_id=$1 AND m.movement_type IN ('surtido','consumo','devolucion')
+        UNION ALL
+        SELECT co.id,co.created_at,'consumo',-co.quantity,co.unit,co.sku_id,co.lot_id,co.warehouse_id,co.order_id,co.work_id,co.created_by,
+          co.id,co.delivery_movement_id,'custodia'
+        FROM inventory_consumptions co WHERE co.laboratory_id=$1 AND co.movement_id IS NULL
+        UNION ALL
+        -- D15 (051): corrección de un consumo, al costo del consumo que deshace (su movimiento o su entrega).
+        SELECT cc.id,cc.created_at,'correccion',cc.quantity,co.unit,co.sku_id,co.lot_id,co.warehouse_id,co.order_id,co.work_id,cc.created_by,
+          co.id,coalesce(co.movement_id,co.delivery_movement_id),CASE WHEN co.movement_id IS NULL THEN 'custodia' ELSE 'almacen' END
+        FROM inventory_capture_corrections cc JOIN inventory_consumptions co ON (co.laboratory_id,co.id)=(cc.laboratory_id,cc.consumption_id)
+        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')`;
+    const filtro = `($2::text IS NULL OR e.kind=$2 OR ($2='consumo' AND e.kind='correccion')) AND ($3::uuid IS NULL OR co.station_id=$3) AND ($4::uuid IS NULL OR pu.id=$4)
+      AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR l.code ILIKE $5 OR coalesce(oa.folio,'') ILIKE $5 OR coalesce(pu.code,'') ILIKE $5
+        OR coalesce(sm.display_name,'') ILIKE $5 OR u.display_name ILIKE $5)`;
+    const joins = `FROM ev e JOIN skus s ON (s.laboratory_id,s.id)=($1,e.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,e.lot_id)
+      JOIN warehouses w ON (w.laboratory_id,w.id)=($1,e.warehouse_id) JOIN users u ON (u.laboratory_id,u.id)=($1,e.actor_id)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,e.order_id) LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=($1,e.work_id)
+      LEFT JOIN inventory_consumptions_net co ON (co.laboratory_id,co.id)=($1,e.consumption_id)
+      LEFT JOIN inventory_capture_corrections ccx ON e.kind='correccion' AND (ccx.laboratory_id,ccx.id)=($1,e.id)
+      LEFT JOIN stations st ON (st.laboratory_id,st.id)=(co.laboratory_id,co.station_id) LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(co.laboratory_id,co.staff_id)
+      LEFT JOIN reworks rw ON (rw.laboratory_id,rw.id)=(co.laboratory_id,co.rework_id) LEFT JOIN inventory_open_units ou ON (ou.laboratory_id,ou.id)=(co.laboratory_id,co.open_unit_id)
+      ${metodo ? 'LEFT JOIN inventory_movement_costs($1,$6::text) mc ON mc.movement_id=e.cost_movement_id' : ''}`;
+    const base = [config.labId, q.tipo ?? null, q.station_id ?? null, q.unit_id ?? null, q.q ? `%${q.q}%` : null, metodo];
+    const rows = (await c.query(`${ev} SELECT e.id,${isoText('e.at')} AS at,${atText('e.at')} AS at_key,e.kind,e.quantity::text AS quantity,e.unit,e.source,
+        s.code AS sku_code,s.display_name AS sku_name,l.id AS lot_id,l.code AS lot_code,w.code AS warehouse_code,oa.folio AS order_folio,e.order_id,pu.id AS unit_id,pu.code AS unit_code,
+        st.label AS station,coalesce(sm.display_name,u.display_name) AS responsible,rw.code AS rework_code,${folio('UA', 'ou.number')} AS open_unit_folio,co.captured_pieces::text AS pieces,
+        co.applied_to_reservation::text AS applied_to_reservation,${folio('CON', 'co.number')} AS folio,co.id AS consumption_id,
+        CASE WHEN e.kind='consumo' THEN co.corrected_quantity::text END AS corrected,${folio('COR', 'ccx.number')} AS correction_folio,ccx.reason AS correction_reason,
+        ${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost,${metodo ? 'round(-e.quantity*mc.unit_cost,2)::text' : 'NULL::text'} AS cost
+      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
+      ORDER BY e.at DESC,e.id DESC LIMIT $9`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
+    const tot = (await c.query(`${ev} SELECT count(*)::int AS registros,
+        ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind IN ('consumo','correccion')),2)::text" : 'NULL::text'} AS costo_consumido,
+        ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind='surtido'),2)::text" : 'NULL::text'} AS costo_entregado,
+        ${metodo ? "round(sum(e.quantity*mc.unit_cost) FILTER (WHERE e.kind='devolucion'),2)::text" : 'NULL::text'} AS costo_devuelto
+      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'}`, base)).rows[0];
+    const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
+    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, total: tot, items: out.items, next_cursor: out.next_cursor};
+  });
+
+  // Órdenes con reservas abiertas (selector del surtido heredado por orden).
+  read('/api/v1/inventario/ordenes-surtido', LEER, async (c, req, auth) => {
+    const pacientes = verPacientes(auth);
+    const items = (await c.query(`SELECT o.id AS order_id,oa.folio,${pacientes ? 'h.patient_reference' : 'NULL::text'} AS patient,d.display_name AS dentist,cu.display_name AS customer,
+        oa.priority,oa.committed_due_date::text AS committed_due_date,
+        count(*) FILTER (WHERE r.status IN ('reservada','faltante'))::int AS open_reservations,count(*) FILTER (WHERE r.status='faltante')::int AS shortages,
+        count(*) FILTER (WHERE r.status='surtida')::int AS fulfilled,count(*)::int AS reservations
+      FROM stock_reservations r JOIN orders o ON (o.laboratory_id,o.id)=(r.laboratory_id,r.order_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      WHERE r.laboratory_id=$1 GROUP BY o.id,oa.folio,h.patient_reference,d.display_name,cu.display_name,oa.priority,oa.committed_due_date
+      HAVING count(*) FILTER (WHERE r.status IN ('reservada','faltante'))>0 ORDER BY oa.committed_due_date NULLS LAST,oa.folio LIMIT 300`, [config.labId])).rows;
+    return {items, patients_visible: pacientes};
+  });
+
+  // ── Reservas (heredadas: las crea el consumidor del evento orden_enviada según la receta) ─────────────────────────────
+  read('/api/v1/inventario/reservas', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({q: z.string().trim().max(100).optional(), estado: z.enum(['reservada', 'faltante', 'surtida', 'cancelada']).optional(),
+      warehouse_id: uuid.optional(), order_id: uuid.optional(), limit: limitParam(500, 200), cursor: cursorParam}), req.query ?? {});
+    const pacientes = verPacientes(auth);
+    const codec = cursorFor({route: 'reservas', ...q, limit: undefined, cursor: undefined});
+    const cur = codec.decode(q.cursor, [AT, ID]);
+    const filtro = `r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2) AND ($3::uuid IS NULL OR r.warehouse_id=$3) AND ($4::uuid IS NULL OR r.order_id=$4)
+      AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR oa.folio ILIKE $5 OR coalesce(pu.code,'') ILIKE $5 OR d.display_name ILIKE $5
+        ${pacientes ? "OR h.patient_reference ILIKE $5" : ''})`;
+    const joins = `FROM stock_reservations r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.warehouse_id)
+      JOIN orders o ON (o.laboratory_id,o.id)=(r.laboratory_id,r.order_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id) JOIN works wk ON (wk.laboratory_id,wk.id)=(r.laboratory_id,r.work_id)
+      LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(r.laboratory_id,r.work_id)`;
+    const base = [config.labId, q.estado ?? null, q.warehouse_id ?? null, q.order_id ?? null, q.q ? `%${q.q}%` : null];
+    const rows = (await c.query(`SELECT r.id,${isoText('r.created_at')} AS created_at,${atText('r.created_at')} AS at_key,${isoText('r.updated_at')} AS updated_at,
+        r.status,r.quantity::text AS quantity,r.fulfilled::text AS fulfilled,(r.quantity-r.fulfilled)::text AS pending,r.unit,
+        s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,w.id AS warehouse_id,w.code AS warehouse_code,r.order_id,oa.folio,wk.position AS work_position,
+        pu.id AS unit_id,pu.code AS unit_code,${pacientes ? 'h.patient_reference' : 'NULL::text'} AS patient,d.display_name AS dentist,
+        (SELECT json_build_object('action',a.action,'reason',a.reason,'at',${isoText('a.created_at')},'actor',au.display_name) FROM inventory_reservation_actions a
+          JOIN users au ON (au.laboratory_id,au.id)=(a.laboratory_id,a.actor_id) WHERE a.laboratory_id=r.laboratory_id AND a.reservation_id=r.id ORDER BY a.created_at DESC LIMIT 1) AS last_action
+      ${joins} WHERE ${filtro} AND ($6::timestamptz IS NULL OR (r.created_at,r.id)<($6::timestamptz,$7::uuid)) ORDER BY r.created_at DESC,r.id DESC LIMIT $8`,
+    [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
+    const counts = (await c.query(`SELECT r.status,count(*)::int AS n ${joins} WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR true) AND ($3::uuid IS NULL OR r.warehouse_id=$3)
+      AND ($4::uuid IS NULL OR r.order_id=$4) AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR oa.folio ILIKE $5 OR coalesce(pu.code,'') ILIKE $5
+        OR d.display_name ILIKE $5 ${pacientes ? "OR h.patient_reference ILIKE $5" : ''}) GROUP BY r.status`, base)).rows;
+    const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
+    return {patients_visible: pacientes, counts: Object.fromEntries(counts.map(x => [x.status, x.n])), items: out.items, next_cursor: out.next_cursor};
+  });
+
+  command('/api/v1/inventario/reservas/:id/cancelacion', {
+    name: 'cancelarReserva', params: idParam, permissions: AJUSTAR,
+    schema: z.strictObject({reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), reservation_id: z.string(), status: z.string(), previous_status: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const pre = (await c.query('SELECT sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!pre) fail(404, 'NO_ENCONTRADO');
+      await bloquearClaves(c, config, [pre]);
+      const r = (await c.query('SELECT id,status,order_id,sku_id FROM stock_reservations WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
+      if (!['reservada', 'faltante'].includes(r.status)) fail(409, 'TRANSICION_INVALIDA', `la reserva está ${r.status}`);
+      await c.query("UPDATE stock_reservations SET status='cancelada' WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id]);
+      await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,reason,actor_id,operation_id)
+        VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, body.reason, auth.user_id, key]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'reserva', entityId: r.id, action: 'reserva_cancelada',
+        data: {order_id: r.order_id, previous_status: r.status, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, reservation_id: r.id, status: 'cancelada', previous_status: r.status}};
+    },
+  });
+
+  // Protege faltantes (más antiguas primero) cuando la existencia libre ya cubre su cantidad pendiente completa: misma regla
+  // del consumidor de reservas (cantidad completa ≤ L), con E sin lotes retenidos.
+  command('/api/v1/inventario/reservas/proteccion', {
+    name: 'protegerReservas', permissions: ['inventario.surtir', 'inventario.ajustar'],
+    schema: z.strictObject({warehouse_id: uuid.nullable().optional().default(null), sku_id: uuid.nullable().optional().default(null)}),
+    receipt: receiptFrom({operation_id: z.string(), evaluated: z.number(), protected: z.number(), reservations: z.array(z.string())}),
+    execute: async ({client: c, auth, key, body}) => {
+      const pre = (await c.query(`SELECT DISTINCT sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante'
+        AND ($2::uuid IS NULL OR warehouse_id=$2) AND ($3::uuid IS NULL OR sku_id=$3)`, [config.labId, body.warehouse_id, body.sku_id])).rows;
+      await bloquearClaves(c, config, pre);
+      const fecha = await fechaLaboratorio(c, config);
+      const faltantes = (await c.query(`SELECT id,sku_id,warehouse_id,(quantity-fulfilled)::text AS pending FROM stock_reservations WHERE laboratory_id=$1 AND status='faltante'
+        AND ($2::uuid IS NULL OR warehouse_id=$2) AND ($3::uuid IS NULL OR sku_id=$3) ORDER BY created_at,id FOR UPDATE`, [config.labId, body.warehouse_id, body.sku_id])).rows;
+      const protegidas = [];
+      for (const r of faltantes) {
+        const d = (await disponibilidad(c, config, r.warehouse_id, [r.sku_id], fecha)).get(r.sku_id);
+        if (!(await compara(c, r.pending, '<=', d.l))) continue;
+        await c.query("UPDATE stock_reservations SET status='reservada' WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id]);
+        await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,actor_id,operation_id)
+          VALUES($1,$2,$3,'protegida','faltante',$4,$5)`, [config.labId, randomUUID(), r.id, auth.user_id, key]);
+        protegidas.push(r.id);
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'reserva', action: 'faltantes_reevaluados',
+        data: {evaluated: String(faltantes.length), protected: String(protegidas.length)}});
+      return {status: 200, result: {operation_id: key, evaluated: faltantes.length, protected: protegidas.length, reservations: protegidas}};
+    },
+  });
+
+  // D3 (David, 2026-10-04): revisión de reservas contra la existencia utilizable. Cubre lo que no tiene un evento propio, como
+  // un lote que caducó: en cada clave donde lo protegido ya no cabe, las reservas con la fecha compromiso más lejana pasan a
+  // faltante, con su acción y el aviso a Almacén. No hay planificador en este entorno: la dispara Almacén desde Reservas.
+  command('/api/v1/inventario/reservas/revision', {
+    name: 'revisarReservas', permissions: ['inventario.surtir', 'inventario.ajustar'],
+    schema: z.strictObject({}),
+    receipt: receiptFrom({operation_id: z.string(), evaluated: z.number(), degraded: z.number(), reservations: z.array(z.string())}),
+    execute: async ({client: c, auth, key}) => {
+      const claves = (await c.query("SELECT DISTINCT sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND status='reservada'", [config.labId])).rows;
+      const degradadas = await degradarReservas(c, config, {claves, motivo: 'revisión de reservas (caducidades y retenciones vigentes)', actor: auth.user_id, operation: key});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'reserva', action: 'reservas_revisadas',
+        data: {evaluated: String(claves.length), degraded: String(degradadas.length)}});
+      return {status: 200, result: {operation_id: key, evaluated: claves.length, degraded: degradadas.length, reservations: degradadas.map(d => d.reservation_id)}};
+    },
+  });
+
+  // ── Unidades abiertas y rendimiento ─────────────────────────────────────────────────────────────────────────────
+  read('/api/v1/inventario/unidades-abiertas', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({estado: z.enum(['abiertas', 'cerradas', 'todas']).optional().default('abiertas'), q: z.string().trim().max(100).optional()}), req.query ?? {});
+    const metodo = await metodoCosteo(c, config, auth);
+    // Costos de las atribuciones con el costo de SU movimiento (mismo criterio que el consumo por UP); el remanente cerrado
+    // se valora con el costo de su merma. Todo en PostgreSQL; el navegador solo formatea.
+    const items = (await c.query(`${metodo ? 'WITH mc AS MATERIALIZED (SELECT movement_id,unit_cost FROM inventory_movement_costs($1,$4::text))' : ''}
+      SELECT ou.id,${folio('UA', 'ou.number')} AS folio,ou.status,ou.capacity::text AS capacity,ou.yield_label,ou.machine,ou.note,ou.close_note,
+        ${isoText('ou.opened_at')} AS opened_at,${isoText('ou.closed_at')} AS closed_at,ou.revision::text AS revision,ou.unit,
+        s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,sp.photo_key,sp.category_code,l.id AS lot_id,l.code AS lot_code,
+        w.id AS warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,u.display_name AS opened_by,cu.display_name AS closed_by,
+        ua.q::numeric(14,4)::text AS used,ua.p::numeric(14,4)::text AS pieces,um.q::numeric(14,4)::text AS waste,(1-ua.q-um.q)::numeric(14,4)::text AS remaining,
+        ${metodo ? 'lc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost,
+        ${metodo ? 'ua.v::text' : 'NULL::text'} AS used_value,${metodo ? 'um.v::text' : 'NULL::text'} AS waste_value,
+        ou.reusable_pieces::text AS reusable_pieces,ou.reusable_basis,ou.reusable_note,${isoText('ou.reusable_at')} AS reusable_at,ru.display_name AS reusable_by,
+        (SELECT json_agg(json_build_object('id',co.id,'folio',${folio('CON', 'co.number')},'unit_code',pu.code,'order_folio',oa.folio,'quantity',co.captured_quantity::text,
+          'corrected',co.corrected_quantity::text,'pieces',co.captured_pieces::text,'at',${isoText('co.created_at')}) ORDER BY co.created_at)
+          FROM inventory_consumptions_net co LEFT JOIN production_units pu ON (pu.laboratory_id,pu.id)=(co.laboratory_id,co.production_unit_id)
+          LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(co.laboratory_id,co.order_id) WHERE co.laboratory_id=ou.laboratory_id AND co.open_unit_id=ou.id) AS attributions
+      FROM inventory_open_units ou JOIN skus s ON (s.laboratory_id,s.id)=(ou.laboratory_id,ou.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(ou.laboratory_id,ou.lot_id)
+      JOIN warehouses w ON (w.laboratory_id,w.id)=(ou.laboratory_id,ou.warehouse_id) LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(ou.laboratory_id,ou.sku_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(ou.laboratory_id,ou.opened_by) LEFT JOIN users cu ON (cu.laboratory_id,cu.id)=(ou.laboratory_id,ou.closed_by)
+      LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=(ou.laboratory_id,ou.reusable_by)
+      CROSS JOIN LATERAL (SELECT coalesce(sum(co.quantity),0) AS q,coalesce(sum(co.pieces),0) AS p,${metodo ? 'round(sum(co.quantity*mc.unit_cost),2)' : 'NULL::numeric'} AS v
+        FROM inventory_consumptions_net co ${metodo ? 'LEFT JOIN mc ON mc.movement_id=co.movement_id' : ''} WHERE co.laboratory_id=ou.laboratory_id AND co.open_unit_id=ou.id) ua
+      CROSS JOIN LATERAL (SELECT coalesce(sum(lo.quantity),0) AS q,${metodo ? 'round(sum(lo.quantity*mc.unit_cost),2)' : 'NULL::numeric'} AS v
+        FROM inventory_losses lo ${metodo ? 'LEFT JOIN mc ON mc.movement_id=lo.movement_id' : ''} WHERE lo.laboratory_id=ou.laboratory_id AND lo.open_unit_id=ou.id) um
+      ${metodo ? 'LEFT JOIN inventory_lot_costs($1,$4::text) lc ON lc.lot_id=ou.lot_id' : ''}
+      WHERE ou.laboratory_id=$1 AND ($2='todas' OR ($2='abiertas')=(ou.status='abierta'))
+        AND ($3::text IS NULL OR s.code ILIKE $3 OR s.display_name ILIKE $3 OR l.code ILIKE $3 OR coalesce(ou.machine,'') ILIKE $3) ${metodo ? '' : 'AND $4::text IS NULL'}
+      ORDER BY ou.status,ou.opened_at DESC`, [config.labId, q.estado, q.q ? `%${q.q}%` : null, metodo])).rows;
+    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, items};
+  });
+
+  command('/api/v1/inventario/unidades-abiertas', {
+    name: 'abrirUnidad', permissions: CONSUMIR,
+    schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, machine: optionalText(120), note: optionalText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), transfer_folio: z.string().nullable(), capacity: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const lot = (await c.query(`SELECT l.id,l.sku_id,l.code,s.unit,s.code AS sku_code,sp.yield_per_unit::text AS capacity,sp.yield_label FROM stock_lots l
+        JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(l.laboratory_id,l.sku_id)
+        WHERE l.laboratory_id=$1 AND l.id=$2`, [config.labId, body.lot_id])).rows[0];
+      if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+      if (!lot.capacity) fail(409, 'SIN_RENDIMIENTO', `el artículo ${lot.sku_code} no tiene rendimiento por unidad configurado en el catálogo`);
+      const origen = await almacenActivo(c, config, body.from_warehouse_id), destino = await almacenActivo(c, config, body.to_warehouse_id);
+      let transfer = null;
+      if (origen.id !== destino.id) {
+        transfer = await transferir(c, config, {lotId: lot.id, origen, destino, quantity: '1', reason: 'apertura de unidad física', purpose: 'apertura_unidad', auth, key});
+      } else {
+        await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}]);
+        const fecha = await fechaLaboratorio(c, config);
+        const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
+        if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en un almacén de cuarentena`);
+        if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa`);
+        if (!r.vigente) fail(409, 'LOTE_NO_ELEGIBLE', `el lote ${lot.code} no está vigente`);
+        if (!(await compara(c, '1', '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `el lote ${lot.code} no tiene una unidad completa en ${origen.code}`);
+      }
+      const id = randomUUID();
+      const f = (await c.query(`INSERT INTO inventory_open_units(laboratory_id,id,sku_id,lot_id,unit,warehouse_id,transfer_id,capacity,yield_label,machine,note,opened_by,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13) RETURNING ${folio('UA', 'number')} AS folio`,
+      [config.labId, id, lot.sku_id, lot.id, lot.unit, destino.id, transfer?.id ?? null, lot.capacity, lot.yield_label, body.machine, body.note, auth.user_id, key])).rows[0].folio;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: id, action: 'unidad_abierta',
+        data: {folio: f, lot: lot.code, from: origen.code, to: destino.code, capacity: lot.capacity, transfer: transfer?.folio ?? null}});
+      return {status: 201, result: {operation_id: key, open_unit_id: id, folio: f, transfer_folio: transfer?.folio ?? null, capacity: lot.capacity}};
+    },
+  });
+
+  command('/api/v1/inventario/unidades-abiertas/:id/atribucion', {
+    name: 'atribuirUnidad', params: idParam, permissions: CONSUMIR,
+    schema: z.strictObject({unit_id: uuid, pieces: positiveQuantity.optional(), quantity: positiveQuantity.optional(), station_id: uuid.nullable().optional().default(null),
+      staff_id: uuid.nullable().optional().default(null), note: optionalText(1000)}).refine(v => (v.pieces === undefined) !== (v.quantity === undefined), 'indique piezas o fracción, no ambas'),
+    receipt: consumoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const ou = (await c.query(`SELECT ou.id,ou.sku_id,ou.lot_id,ou.warehouse_id,ou.capacity::text AS capacity,ou.status,${folio('UA', 'ou.number')} AS folio
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
+      if (!ou) fail(404, 'NO_ENCONTRADO');
+      if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} está cerrada`);
+      const up = await unidadProduccion(c, config, body.unit_id);
+      if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
+      await existeActivo(c, config, 'stations', body.station_id, 'estación');
+      await existeActivo(c, config, 'staff_members', body.staff_id, 'personal');
+      // Por piezas: fracción = redondeo(acumulado después) − redondeo(acumulado antes), y la última pieza toma exactamente lo
+      // que resta. Así la suma de todas las piezas es la unidad entera, sin residuo de redondeo (DEF-INV-06).
+      let cantidad = body.quantity;
+      if (body.pieces !== undefined) {
+        const previas = (await c.query(`SELECT coalesce(sum(pieces),0)::text AS p FROM inventory_consumptions_net WHERE laboratory_id=$1 AND open_unit_id=$2 AND pieces IS NOT NULL`,
+          [config.labId, ou.id])).rows[0].p;
+        cantidad = await calcula(c, `CASE WHEN $1::numeric+$2::numeric>=$3::numeric THEN NULL
+          ELSE round(($1::numeric+$2::numeric)/$3::numeric,4)-round($1::numeric/$3::numeric,4) END`, [previas, body.pieces, ou.capacity]);
+      }
+      const usado = (await c.query(`SELECT (coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=$1 AND open_unit_id=$2),0)
+        +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0))::text AS u`, [config.labId, ou.id])).rows[0].u;
+      const restante = await calcula(c, '(1-$1::numeric)::numeric(14,4)', [usado]);
+      if (cantidad === null) cantidad = restante;
+      if (!(await compara(c, cantidad, '>', '0'))) fail(409, 'FRACCION_EXCEDE', `la unidad ${ou.folio} ya no tiene fracción por atribuir`);
+      if (!(await compara(c, cantidad, '<=', restante))) fail(409, 'FRACCION_EXCEDE', `la unidad ${ou.folio} tiene ${restante} disponible; se pidió ${cantidad}`);
+      const w = await almacenActivo(c, config, ou.warehouse_id);
+      const r = await aplicarConsumo(c, config, {up, warehouse: w, lineas: [{lot_id: ou.lot_id, quantity: cantidad}], auth, key,
+        extra: {station_id: body.station_id ?? up.station_id, staff_id: body.staff_id, note: body.note, open_unit_id: ou.id, open_unit_folio: ou.folio, pieces: body.pieces ?? null}});
+      const queda = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [restante, cantidad]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: ou.id, action: 'unidad_atribuida',
+        data: {folio: ou.folio, unit: up.code, quantity: cantidad, pieces: body.pieces ?? null, remaining: queda}});
+      return {status: 201, result: {operation_id: key, unit_id: up.id, unit_code: up.code, lines: r.lineas, reservations: r.reservas, open_unit_id: ou.id, remaining: queda}};
+    },
+  });
+
+  // D8 (David, 2026-10-04; migración 047): remanente reutilizable de una unidad abierta. Quien consume registra cuántas piezas
+  // estima (o midió) que aún salen del remanente. Es una estimación rotulada, nunca existencia genérica: la unidad sigue abierta,
+  // se puede seguir atribuyendo y al cerrarla solo lo no usado pasa a merma. Registrarlo otra vez reemplaza la estimación (la
+  // anterior queda en la bitácora).
+  command('/api/v1/inventario/unidades-abiertas/:id/remanente', {
+    name: 'registrarRemanente', params: idParam, permissions: CONSUMIR,
+    schema: z.strictObject({expected_revision: revision, pieces: quantity, basis: z.enum(['estimacion', 'medicion']), note: optionalText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), reusable_pieces: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const ou = (await c.query(`SELECT ou.id,ou.status,ou.revision::text AS revision,ou.reusable_pieces::text AS previas,${folio('UA', 'ou.number')} AS folio
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
+      if (!ou) fail(404, 'NO_ENCONTRADO');
+      if (ou.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la unidad abierta cambió (revisión vigente ${ou.revision})`);
+      if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} ya está cerrada`);
+      const r = (await c.query(`UPDATE inventory_open_units SET reusable_pieces=$3::numeric,reusable_basis=$4,reusable_note=$5,reusable_by=$6,reusable_at=clock_timestamp(),
+          reusable_operation_id=$7,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING reusable_pieces::text AS p,revision::text AS revision`,
+      [config.labId, ou.id, body.pieces, body.basis, body.note, auth.user_id, key])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: ou.id, action: 'remanente_registrado',
+        data: {folio: ou.folio, pieces: r.p, previous: ou.previas, basis: body.basis, note: body.note}});
+      return {status: 200, result: {operation_id: key, open_unit_id: ou.id, folio: ou.folio, reusable_pieces: r.p, revision: r.revision}};
+    },
+  });
+
+  command('/api/v1/inventario/unidades-abiertas/:id/cierre', {
+    name: 'cerrarUnidad', params: idParam, permissions: CONSUMIR,
+    schema: z.strictObject({expected_revision: revision, reason_code: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/), note: optionalText(1000)}),
+    // Si el remanente genera merma, cerrar exige además `inventario.ajustar`: la misma regla que registrar una merma
+    // (`registrarMerma`). Se comprueba antes de reservar la operación (un rechazo no escribe nada); cerrar sin
+    // remanente conserva el permiso de consumir. El remanente solo baja (las atribuciones lo consumen), así que no
+    // puede aparecer entre esta comprobación y el cierre; aun así `execute` la repite.
+    authorize: async ({client: c, auth, params}) => {
+      if (labScope(auth, 'inventario.ajustar')) return;
+      if (await remanenteGeneraMerma(c, params.id)) fail(403, 'NO_AUTORIZADO', 'cerrar con remanente registra una merma y exige inventario.ajustar');
+    },
+    receipt: receiptFrom({operation_id: z.string(), open_unit_id: z.string(), folio: z.string(), waste: z.string(), loss_folio: z.string().nullable()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const ou = (await c.query(`SELECT ou.id,ou.sku_id,ou.lot_id,ou.warehouse_id,ou.status,ou.revision::text AS revision,${folio('UA', 'ou.number')} AS folio
+        FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
+      if (!ou) fail(404, 'NO_ENCONTRADO');
+      if (ou.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la unidad abierta cambió (revisión vigente ${ou.revision})`);
+      if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} ya está cerrada`);
+      const usado = (await c.query(`SELECT (coalesce((SELECT sum(quantity) FROM inventory_consumptions_net WHERE laboratory_id=$1 AND open_unit_id=$2),0)
+        +coalesce((SELECT sum(quantity) FROM inventory_losses WHERE laboratory_id=$1 AND open_unit_id=$2),0))::text AS u`, [config.labId, ou.id])).rows[0].u;
+      const restante = await calcula(c, '(1-$1::numeric)::numeric(14,4)', [usado]);
+      let loss = null;
+      if (await compara(c, restante, '>', '0')) {
+        if (!labScope(auth, 'inventario.ajustar')) fail(403, 'NO_AUTORIZADO', 'cerrar con remanente registra una merma y exige inventario.ajustar');
+        const w = (await c.query('SELECT id,code FROM warehouses WHERE laboratory_id=$1 AND id=$2', [config.labId, ou.warehouse_id])).rows[0];
+        loss = await registrarPerdida(c, config, {kind: 'merma', lotId: ou.lot_id, warehouse: w, quantity: restante, reasonCode: body.reason_code, note: `${body.note ? `${body.note} · ` : ''}remanente contable de ${ou.folio}: 1 − lo atribuido (calculado, no medido)`.slice(0, 1000),
+          openUnitId: ou.id, auth, key, permitirRetenido: true});
+      }
+      await c.query(`UPDATE inventory_open_units SET status='cerrada',closed_by=$3,closed_at=clock_timestamp(),close_operation_id=$4,close_note=$5,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2`, [config.labId, ou.id, auth.user_id, key, body.note]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad_abierta', entityId: ou.id, action: 'unidad_cerrada',
+        data: {folio: ou.folio, waste: restante, loss: loss?.folio ?? null}});
+      return {status: 200, result: {operation_id: key, open_unit_id: ou.id, folio: ou.folio, waste: restante, loss_folio: loss?.folio ?? null}};
+    },
+  });
+}
+
+// Transferencia (par de movimientos 'ajuste' ligados). Un lote retenido no se transfiere; si el lote es elegible en el
+// origen, la salida no puede tomar existencia protegida por reservas (cantidad ≤ L del origen).
+export async function transferir(c, config, {lotId, origen, destino, quantity, reason, purpose, auth, key}) {
+  const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
+    [config.labId, lotId])).rows[0];
+  if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: origen.id}, {sku_id: lot.sku_id, warehouse_id: destino.id}]);
+  const fecha = await fechaLaboratorio(c, config);
+  const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
+  if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en ${origen.code} (cuarentena): solo sale por la evaluación de Calidad o la baja de lo no apto`);
+  if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa (${r.retenciones}); libérelo o regístrelo como merma`);
+  if (!(await compara(c, quantity, '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${origen.code}: solicitado ${quantity}, existencia ${r.on_hand}`);
+  if (r.vigente) await verificarCobertura(c, config, origen.id, fecha, [{sku_id: lot.sku_id, code: r.sku_code, r: '0', f: quantity}]);
+  const salida = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: origen.id, quantity: `-${quantity}`, unit: lot.unit,
+    actor: auth.user_id, operation: key, reason: `transferencia a ${destino.code}${reason ? `: ${reason}` : ''}`});
+  const entrada = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: destino.id, quantity, unit: lot.unit,
+    actor: auth.user_id, operation: key, reason: `transferencia desde ${origen.code}${reason ? `: ${reason}` : ''}`});
+  const id = randomUUID();
+  const f = (await c.query(`INSERT INTO inventory_transfers(laboratory_id,id,sku_id,lot_id,unit,from_warehouse_id,to_warehouse_id,quantity,out_movement_id,in_movement_id,purpose,reason,created_by,operation_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9,$10,$11,$12,$13,$14) RETURNING ${folio('TR', 'number')} AS folio`,
+  [config.labId, id, lot.sku_id, lot.id, lot.unit, origen.id, destino.id, quantity, salida.id, entrada.id, purpose, reason ?? null, auth.user_id, key])).rows[0].folio;
+  return {id, folio: f, quantity: entrada.quantity, unit: lot.unit, out: salida.id, in: entrada.id, sku_id: lot.sku_id, fecha};
+}
+
+// Merma o baja: movimiento 'merma' (negativo) ligado a su registro con motivo del catálogo motivos_merma. Una merma puede
+// salir de un lote retenido o vencido (es justamente cómo se da de baja); nunca deja el saldo negativo.
+export async function registrarPerdida(c, config, {kind, lotId, warehouse, quantity, reasonCode, stationId = null, staffId = null, unitId = null, note = null,
+  recallId = null, openUnitId = null, auth, key, bajaPorEvaluacion = false}) {
+  await codigoCatalogo(c, config, 'motivos_merma', reasonCode, 'motivo');
+  await existeActivo(c, config, 'stations', stationId, 'estación');
+  await existeActivo(c, config, 'staff_members', staffId, 'personal');
+  let up = null;
+  if (unitId) up = await unidadProduccion(c, config, unitId);
+  const lot = (await c.query('SELECT l.id,l.sku_id,l.code,s.unit FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.id=$2',
+    [config.labId, lotId])).rows[0];
+  if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
+  await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: warehouse.id}]);
+  const fecha = await fechaLaboratorio(c, config);
+  const saldo = (await c.query('SELECT coalesce(on_hand,0)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND sku_id=$2 AND lot_id=$3 AND warehouse_id=$4',
+    [config.labId, lot.sku_id, lot.id, warehouse.id])).rows[0]?.q ?? '0';
+  if (kind === 'baja' && !bajaPorEvaluacion) {
+    const estado = (await c.query(`SELECT ${estadoSql('$1', '$4', '$2', '$3', 'l.expires_at')} AS estado FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id=$2`,
+      [config.labId, lot.id, warehouse.id, fecha])).rows[0].estado;
+    if (!ESTADOS_PERDIDA.includes(estado)) {
+      fail(409, 'BAJA_NO_APLICA', `la baja es para material no apto (caducado, dañado o bloqueado); el lote ${lot.code} en ${warehouse.code} está ${estado}${estado === 'cuarentena' ? ': lo no apto en cuarentena lo dictamina Calidad y la baja se ejecuta desde su evaluación' : ''}`);
+    }
+  }
+  if (!(await compara(c, quantity, '<=', saldo))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${warehouse.code}: solicitado ${quantity}, existencia ${saldo}`);
+  const mov = await insertarMovimiento(c, config, {type: 'merma', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: warehouse.id, quantity: `-${quantity}`, unit: lot.unit,
+    actor: auth.user_id, operation: key, reason: `${kind} (${reasonCode})${note ? `: ${note.slice(0, 200)}` : ''}`});
+  const id = randomUUID();
+  const f = (await c.query(`INSERT INTO inventory_losses(laboratory_id,id,movement_id,kind,sku_id,lot_id,warehouse_id,unit,quantity,reason_code,station_id,staff_id,order_id,production_unit_id,
+    recall_id,open_unit_id,note,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING ${folio('MER', 'number')} AS folio`,
+  [config.labId, id, mov.id, kind, lot.sku_id, lot.id, warehouse.id, lot.unit, quantity, reasonCode, stationId, staffId, up?.order_id ?? null, up?.id ?? null,
+    recallId, openUnitId, note, auth.user_id, key])).rows[0].folio;
+  // D3: una merma o baja de existencia utilizable puede dejar reservas protegidas sin cobertura.
+  await degradarReservas(c, config, {claves: [{sku_id: lot.sku_id, warehouse_id: warehouse.id}], fecha, motivo: `${kind} ${f} del lote ${lot.code}`,
+    actor: auth.user_id, operation: key});
+  return {id, folio: f, quantity: (await calcula(c, '$1::numeric(14,4)', [quantity])), unit: lot.unit, movement_id: mov.id, sku_id: lot.sku_id, fecha};
+}
+
+void ApiError; void notify;

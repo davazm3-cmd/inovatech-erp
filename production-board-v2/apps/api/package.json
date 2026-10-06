@@ -1,0 +1,23 @@
+{
+  "name": "@lab-inovatech/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "dev": "node src/server.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "test:db-isolation": "node --test test-db/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "fastify": "^5.6.0",
+    "openid-client": "^6.8.0",
+    "pg": "^8.16.3",
+    "zod": "^4.4.3"
+  }
+}

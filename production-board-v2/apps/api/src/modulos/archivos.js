@@ -1,0 +1,119 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {parse, uuid} from '../contracts.js';
+import {commandRunner} from '../commands.js';
+import {readRoute, commandRoute, receiptFrom, requireAny, labScope, shortText, fail, audit, requireSettings, isoText} from '../comun.js';
+import {entidadArchivo, TIPOS, extension} from '../dominio/archivos.js';
+
+// Archivos adjuntos de cualquier entidad registrada (órdenes, clientes, dentistas, equipos…). Metadatos y contenido en
+// PostgreSQL; subida binaria (application/octet-stream) con metadatos en la consulta; descarga re-autorizada.
+// Tope técnico del cuerpo = máximo del esquema de `archivos.politica` (60 MiB, decisión de David del 2026-10-05).
+const MAX_BYTES = 62914560;
+const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
+const meta = z.strictObject({
+  entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
+  nombre: z.string().trim().min(1).max(200).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
+  categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
+  visibilidad: z.enum(['operacional', 'comercial', 'interna']),
+});
+const listQuery = z.strictObject({entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid, incluir_retirados: z.enum(['0', '1']).optional()});
+const receipt = receiptFrom({operation_id: z.string(), attachment_id: z.string(), file_name: z.string(), byte_size: z.string(), sha256: z.string()});
+const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
+const SAFE_INLINE = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
+
+function definicion(entity) {
+  const def = entidadArchivo(entity);
+  if (!def) throw new ApiError(404, 'NO_ENCONTRADO');
+  return def;
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config), runCommand = commandRunner(pool, config);
+  app.addContentTypeParser('application/octet-stream', {parseAs: 'buffer', bodyLimit: MAX_BYTES}, (req, body, done) => done(null, body));
+
+  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES}, (req, reply) => {
+    const m = parse(meta, req.query ?? {});
+    const key = parse(uuid, req.headers['idempotency-key']);
+    const content = req.body;
+    if (!Buffer.isBuffer(content) || !content.length) throw new ApiError(400, 'DATOS_INVALIDOS', 'El archivo está vacío.');
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    return runCommand({req, reply, name: 'subirArchivo', key, receipt,
+      body: {...m, categoria: m.categoria ?? null, byte_size: String(content.length), sha256},
+      authorize: async ({auth}) => {
+        requireAny(auth, ...definicion(m.entidad).subir);
+        if (m.visibilidad === 'comercial' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
+      },
+      execute: async ({client: c, auth, key: op}) => {
+        const def = definicion(m.entidad);
+        if (!(await def.existe(c, config, m.id))) fail(404, 'NO_ENCONTRADO', 'entidad inexistente');
+        const politica = (await requireSettings(c, config, 'archivos.politica')).payload;
+        const ext = extension(m.nombre), tipo = TIPOS[ext], limite = politica.limites_mib?.[ext];
+        if (!tipo || !limite) fail(415, 'TIPO_NO_ADMITIDO', `extensión .${ext ?? '?'} no admitida`);
+        if (content.length > limite * 1048576) fail(413, 'ARCHIVO_DEMASIADO_GRANDE', `máximo ${limite} MiB para .${ext}`);
+        if (!tipo.firma(content)) fail(422, 'CONTENIDO_NO_COINCIDE', `el contenido no corresponde a .${ext}`);
+        const count = Number((await c.query(`SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity=$2 AND entity_id=$3 AND withdrawn_at IS NULL`,
+          [config.labId, m.entidad, m.id])).rows[0].count);
+        if (count >= politica.maximo_por_entidad) fail(409, 'LIMITE_ARCHIVOS', `máximo ${politica.maximo_por_entidad} archivos por registro`);
+        const id = randomUUID();
+        await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [config.labId, id, m.entidad, m.id, m.nombre, tipo.mime, content.length, sha256, m.visibilidad, m.categoria ?? null, auth.user_id, op]);
+        await c.query('INSERT INTO attachment_contents(laboratory_id,attachment_id,content) VALUES($1,$2,$3)', [config.labId, id, content]);
+        await audit(c, config, {actor: auth.user_id, operation: op, module: def.modulo ?? 'archivos', entity: m.entidad, entityId: m.id,
+          action: 'archivo_subido', data: {attachment_id: id, file_name: m.nombre, byte_size: String(content.length), visibility: m.visibilidad}});
+        if (def.alCambiar) await def.alCambiar(c, config, {entityId: m.id, actor: auth.user_id, accion: 'subido', fileName: m.nombre, attachmentId: id});
+        return {status: 201, result: {operation_id: op, attachment_id: id, file_name: m.nombre, byte_size: String(content.length), sha256}};
+      },
+    });
+  });
+
+  read('/api/v1/archivos', null, async (c, req, auth) => {
+    const q = parse(listQuery, req.query ?? {});
+    requireAny(auth, ...definicion(q.entidad).leer);
+    const rows = (await c.query(`SELECT a.id,a.file_name,a.media_type,a.byte_size::text AS byte_size,a.sha256,a.visibility,a.category,
+      ${isoText('a.uploaded_at')} AS uploaded_at,u.display_name AS uploaded_by,${isoText('a.withdrawn_at')} AS withdrawn_at,a.withdraw_reason
+      FROM attachments a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.uploaded_by)
+      WHERE a.laboratory_id=$1 AND a.entity=$2 AND a.entity_id=$3 AND ($4::boolean OR a.withdrawn_at IS NULL)
+        AND ($5::boolean OR a.visibility<>'comercial')
+      ORDER BY a.uploaded_at DESC LIMIT 200`, [config.labId, q.entidad, q.id, q.incluir_retirados === '1', verEconomia(auth)])).rows;
+    return {items: rows};
+  });
+
+  read('/api/v1/archivos/:id/contenido', null, async (c, req, auth, reply) => {
+    const id = parse(uuid, req.params.id);
+    const row = (await c.query(`SELECT a.entity,a.file_name,a.media_type,a.visibility,a.withdrawn_at,x.content FROM attachments a
+      JOIN attachment_contents x ON (x.laboratory_id,x.attachment_id)=(a.laboratory_id,a.id) WHERE a.laboratory_id=$1 AND a.id=$2`, [config.labId, id])).rows[0];
+    if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
+    requireAny(auth, ...definicion(row.entity).leer);
+    if (row.visibility === 'comercial' && !verEconomia(auth)) throw new ApiError(404, 'NO_ENCONTRADO');
+    if (row.withdrawn_at) throw new ApiError(410, 'ARCHIVO_RETIRADO');
+    const inline = req.query?.ver === '1' && SAFE_INLINE.has(row.media_type);
+    reply.header('Content-Type', SAFE_INLINE.has(row.media_type) ? row.media_type : 'application/octet-stream')
+      .header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.file_name)}`)
+      .header('Content-Security-Policy', "default-src 'none'; sandbox");
+    return reply.send(row.content);
+  });
+
+  command('/api/v1/archivos/:id/retiro', {
+    name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,
+    schema: z.strictObject({reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), attachment_id: z.string(), withdrawn: z.boolean()}),
+    authorize: async ({client: c, auth, params}) => {
+      const row = (await c.query('SELECT entity FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
+      requireAny(auth, ...definicion(row.entity).retirar);
+    },
+    execute: async ({client: c, auth, key, params, body}) => {
+      const row = (await c.query('SELECT entity,entity_id,file_name,withdrawn_at FROM attachments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
+      if (row.withdrawn_at) fail(409, 'ARCHIVO_RETIRADO', 'el archivo ya fue retirado');
+      await c.query('UPDATE attachments SET withdrawn_at=clock_timestamp(),withdrawn_by=$3,withdraw_reason=$4 WHERE laboratory_id=$1 AND id=$2',
+        [config.labId, params.id, auth.user_id, body.reason]);
+      const def = definicion(row.entity);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: def.modulo ?? 'archivos', entity: row.entity, entityId: row.entity_id,
+        action: 'archivo_retirado', data: {attachment_id: params.id, reason: body.reason}});
+      if (def.alCambiar) await def.alCambiar(c, config, {entityId: row.entity_id, actor: auth.user_id, accion: 'retirado', fileName: row.file_name, attachmentId: params.id});
+      return {status: 200, result: {operation_id: key, attachment_id: params.id, withdrawn: true}};
+    },
+  });
+}

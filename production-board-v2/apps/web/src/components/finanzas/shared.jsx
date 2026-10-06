@@ -1,0 +1,240 @@
+import { useEffect } from 'react';
+import {
+  SearchX,
+  Loader2,
+  AlertTriangle,
+  Lock,
+  GitBranch,
+  Settings2,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/lib/format';
+import { describeError } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+// Piezas visuales compartidas del módulo Finanzas. Los datos vienen del servidor (importes como texto decimal); aquí
+// solo se presentan. Los catálogos de etiquetas y tonos son de presentación, no reglas de negocio.
+
+export const TONE_BADGE = {
+  slate: 'border-slate-200 bg-slate-50 text-slate-700',
+  blue: 'border-blue-200 bg-blue-50 text-blue-700',
+  sky: 'border-sky-200 bg-sky-50 text-sky-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  amber: 'border-amber-200 bg-amber-50 text-amber-700',
+  orange: 'border-orange-200 bg-orange-50 text-orange-700',
+  red: 'border-red-200 bg-red-50 text-red-700',
+  violet: 'border-violet-200 bg-violet-50 text-violet-700',
+};
+export const TONE_DOT = {
+  slate: 'bg-slate-400', blue: 'bg-blue-500', sky: 'bg-sky-500', emerald: 'bg-emerald-500',
+  amber: 'bg-amber-500', orange: 'bg-orange-500', red: 'bg-red-500', violet: 'bg-violet-500',
+};
+export const TONE_BAR = TONE_DOT;
+
+export const ESTADO_CARGO = {
+  corriente: { label: 'Corriente', tone: 'emerald' },
+  vencido: { label: 'Vencido', tone: 'red' },
+  pagado: { label: 'Pagado', tone: 'slate' },
+};
+export const ESTADO_PAGO = {
+  aplicado: { label: 'Aplicado', tone: 'emerald' },
+  parcial: { label: 'Aplicación parcial', tone: 'sky' },
+  sin_aplicar: { label: 'Remanente sin aplicar', tone: 'amber' },
+  reversado: { label: 'Reversado', tone: 'red' },
+};
+export const METODO_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
+export const PRIORIDAD = {
+  alta: { label: 'Alta', tone: 'red' },
+  media: { label: 'Media', tone: 'amber' },
+  baja: { label: 'Baja', tone: 'slate' },
+};
+// Estado de cobranza de una cuenta (derivado en el servidor).
+export const ESTADO_COBRANZA = {
+  pendiente: { label: 'Pendiente', tone: 'amber' },
+  promesa: { label: 'Promesa de pago', tone: 'sky' },
+  pagado: { label: 'Pagado (saldo cero)', tone: 'emerald' },
+  incobrable: { label: 'Marcada incobrable', tone: 'red' },
+};
+// Resultado que se captura en una gestión. «Pagado» no se captura: resulta de los pagos aplicados.
+export const RESULTADO_GESTION = {
+  pendiente: { label: 'Pendiente (sin compromiso)', tone: 'amber' },
+  promesa: { label: 'Promesa de pago', tone: 'sky' },
+  incobrable: { label: 'Marcar incobrable (solo gestión, sin efecto contable)', tone: 'red' },
+};
+export const ESTADO_PROMESA = {
+  vigente: { label: 'Compromiso vigente', tone: 'sky' },
+  cumplida: { label: 'Compromiso cumplido', tone: 'emerald' },
+  incumplida: { label: 'Compromiso incumplido', tone: 'red' },
+};
+export const MOV_TIPOS = {
+  cargo: { label: 'Cargo', sign: '+', tone: 'blue' },
+  nota_cargo: { label: 'Nota de cargo', sign: '+', tone: 'violet' },
+  nota_credito: { label: 'Nota de crédito', sign: '−', tone: 'violet' },
+  pago: { label: 'Pago', sign: '−', tone: 'emerald' },
+  reverso_pago: { label: 'Reverso de pago', sign: '+', tone: 'orange' },
+};
+// Tono por tramo de antigüedad (posición): corriente verde, el último rojo.
+export const toneTramo = (indice, total) => {
+  if (indice === 0) return 'emerald';
+  if (indice === total - 1) return 'red';
+  return ['sky', 'amber', 'orange'][Math.min(indice - 1, 2)];
+};
+
+// Importe del servidor (texto) o número → moneda. Sin valor: «—» (p. ej. sin permiso o sin configuración).
+export const money = (n) => (n === null || n === undefined || n === '' ? '—' : formatCurrency(Number(n), { currency: 'MXN', locale: 'es-MX' }));
+export const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
+export const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
+
+export const Badge = ({ tone = 'slate', children, className }) => (
+  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(tone), className)}>
+    {children}
+  </span>
+);
+export const DotBadge = ({ tone = 'slate', children }) => (
+  <Badge tone={tone}>
+    <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(tone))} />
+    {children}
+  </Badge>
+);
+const MetaBadge = ({ meta }) => (meta ? <DotBadge tone={meta.tone}>{meta.label}</DotBadge> : null);
+export const EstadoCargoBadge = ({ estado }) => <MetaBadge meta={ESTADO_CARGO[estado]} />;
+export const EstadoPagoBadge = ({ estado }) => <MetaBadge meta={ESTADO_PAGO[estado]} />;
+export const PrioridadBadge = ({ prioridad }) => <MetaBadge meta={PRIORIDAD[prioridad]} />;
+export const EstadoCobranzaBadge = ({ estado }) => <MetaBadge meta={ESTADO_COBRANZA[estado]} />;
+export const EstadoPromesaBadge = ({ estado }) => <MetaBadge meta={ESTADO_PROMESA[estado]} />;
+export const MovTipoBadge = ({ tipo }) => {
+  const meta = MOV_TIPOS[tipo];
+  if (!meta) return null;
+  return (
+    <Badge tone={meta.tone}>
+      <span className="font-mono font-semibold">{meta.sign}</span>
+      {meta.label}
+    </Badge>
+  );
+};
+
+// Semáforo de vencimiento con texto y días (no solo color).
+export const VencimientoSemaforo = ({ dias }) => {
+  const d = Number(dias) || 0;
+  let tone = 'emerald';
+  if (d > 90) tone = 'red';
+  else if (d > 60) tone = 'orange';
+  else if (d > 30) tone = 'amber';
+  else if (d > 0) tone = 'sky';
+  return <DotBadge tone={tone}>{d > 0 ? `Vencido ${d} ${d === 1 ? 'día' : 'días'}` : 'Sin vencido'}</DotBadge>;
+};
+
+// ── Estados visuales ────────────────────────────────────────────────────────────────────────────────────────────
+export const EmptyState = ({ icon: Icon = SearchX, title, description, action }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border bg-card text-muted-foreground">
+      <Icon className="h-5 w-5" />
+    </div>
+    <p className="mt-4 text-sm font-semibold">{title}</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">{description}</p>
+    {action}
+  </div>
+);
+export const LoadingState = ({ label = 'Cargando información financiera…' }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center" role="status">
+    <Loader2 className="h-6 w-6 animate-spin text-primary" />
+    <p className="mt-3 text-xs text-muted-foreground">{label}</p>
+  </div>
+);
+export const ErrorState = ({ title = 'No se pudo cargar la información', description, onRetry }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center" role="alert">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
+      <AlertTriangle className="h-5 w-5" />
+    </div>
+    <p className="mt-4 text-sm font-semibold">{title}</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+      {description || 'Ocurrió un error al consultar los datos financieros. Intenta nuevamente.'}
+    </p>
+    {onRetry && (
+      <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={onRetry}>Reintentar</Button>
+    )}
+  </div>
+);
+export const RestrictedState = ({ title = 'Acceso restringido', description }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+      <Lock className="h-5 w-5" />
+    </div>
+    <p className="mt-4 text-sm font-semibold">{title}</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+      {description || 'Tu perfil no tiene permiso para ver esta información. El servidor respondió 403; solicita el acceso al responsable del laboratorio.'}
+    </p>
+  </div>
+);
+export const ConflictState = ({ title = 'El saldo de la cuenta cambió', description, action }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-orange-200 bg-orange-50 text-orange-600">
+      <GitBranch className="h-5 w-5" />
+    </div>
+    <p className="mt-4 text-sm font-semibold">{title}</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+      {description || 'Otro movimiento modificó la cuenta mientras preparabas la operación. Vuelve a consultar los saldos y confirma de nuevo.'}
+    </p>
+    {action}
+  </div>
+);
+export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
+  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+      <Settings2 className="h-5 w-5" />
+    </div>
+    <p className="mt-4 text-sm font-semibold">Configuración pendiente</p>
+    <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
+      El laboratorio no ha configurado <span className="font-mono">{ambito}</span>. Esta vista no se calcula con valores supuestos.
+    </p>
+    {onConfigurar && <Button variant="outline" size="sm" className="mt-4 bg-card" onClick={onConfigurar}>Ir a Configuración financiera</Button>}
+  </div>
+);
+// Envoltorio de una consulta: carga, error (con reintento), 403 restringido y 409 de configuración pendiente.
+// `children(data)` se llama solo con datos.
+export function ApiEstado({ query, loadingLabel, restrictedTitle, restrictedDescription, onConfigurar, children }) {
+  if (query.loading && !query.data) return <LoadingState label={loadingLabel} />;
+  if (query.error && !query.data) {
+    if (query.error.status === 403) return <RestrictedState title={restrictedTitle} description={restrictedDescription} />;
+    if (query.error.code === 'CONFIGURACION_PENDIENTE') {
+      const ambito = /configurado ([a-z0-9_.]+)/.exec(query.error.message || '')?.[1] || 'esta política';
+      return <ConfigPendienteState ambito={ambito} onConfigurar={onConfigurar} />;
+    }
+    return <ErrorState description={describeError(query.error)} onRetry={query.reload} />;
+  }
+  if (!query.data) return null;
+  return children(query.data);
+}
+
+// Compatibilidad con vistas de otros módulos que aún reciben el antiguo simulador (`sim`). Ya no hay estados simulados:
+// la vista se muestra tal cual y sus estados reales salen de sus propias consultas.
+export const EstadoVista = ({ sim, onRetry, restrictedDescription, children }) => {
+  if (sim === 'cargando') return <LoadingState />;
+  if (sim === 'error') return <ErrorState onRetry={onRetry} />;
+  if (sim === 'restringido') return <RestrictedState description={restrictedDescription} />;
+  return children;
+};
+
+export const Field = ({ label, value }) => (
+  <div className="min-w-0">
+    <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 truncate text-[13px] text-foreground">{value}</dd>
+  </div>
+);
+
+// Aviso entre vistas del módulo (y su panel lateral) para volver a leer después de un comando.
+export const CAMBIO_FINANZAS = 'finanzas:cambio';
+export const avisarCambioFinanzas = () => window.dispatchEvent(new Event(CAMBIO_FINANZAS));
+export function useAlCambiarFinanzas(fn) {
+  useEffect(() => {
+    const h = () => fn();
+    window.addEventListener(CAMBIO_FINANZAS, h);
+    return () => window.removeEventListener(CAMBIO_FINANZAS, h);
+  }, [fn]);
+}
+
+// Mensaje del rechazo del servidor sin el prefijo del código («SALDO_CAMBIO: …» → «…»).
+export const mensajeServidor = (e) => {
+  const m = String(e?.message || '');
+  return e?.code && m.startsWith(`${e.code}: `) ? m.slice(e.code.length + 2) : describeError(e);
+};

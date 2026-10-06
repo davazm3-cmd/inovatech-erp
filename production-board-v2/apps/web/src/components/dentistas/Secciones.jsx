@@ -1,0 +1,159 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { StickyNote, Lock, FileText, Download, Eye, Upload, CheckCircle2, Trash2, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useApiQuery } from '@/lib/useApi';
+import { describeError, download } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { fechaHora, Badge } from './shared';
+import { useEnvio, NotaDialog, SubirArchivoDialog, RetirarArchivoDialog, ConfirmarDialog } from './Dialogos';
+
+const SEVERIDAD = { info: { label: 'Informativa', tone: 'blue', dot: 'bg-blue-500' }, advertencia: { label: 'Advertencia', tone: 'amber', dot: 'bg-amber-500' },
+  critica: { label: 'Crítica', tone: 'red', dot: 'bg-red-500' } };
+export const severidadMeta = (s) => SEVERIDAD[s] || SEVERIDAD.info;
+
+// Resolver una alerta (una sola vez; queda quién y cuándo).
+export function useResolverAlerta(onDone) {
+  const envio = useEnvio();
+  const [alerta, setAlerta] = useState(null);
+  const dialog = (
+    <ConfirmarDialog open={Boolean(alerta)} onClose={() => setAlerta(null)} title="Resolver alerta" confirmar="Marcar como resuelta" busy={envio.busy} error={envio.error}
+      description={alerta ? `«${alerta.texto.slice(0, 160)}» quedará resuelta con tu usuario y la hora del servidor. No se puede reabrir.` : ''}
+      onConfirm={async () => {
+        const r = await envio.enviar(`/dentistas/notas/${alerta.id}/resolucion`, {});
+        if (r) { toast.success('Alerta resuelta'); setAlerta(null); onDone?.(r); }
+      }} />
+  );
+  return { resolver: (a) => { envio.setError(null); setAlerta(a); }, dialog };
+}
+
+// Notas internas y alertas de una clínica o doctor (lectura con dentistas.leer; alta y resolución con dentistas.notas).
+export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, version = 0, onChanged }) {
+  const q = useApiQuery(`/dentistas/notas?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
+  const [nueva, setNueva] = useState(false);
+  const { resolver, dialog } = useResolverAlerta(() => { q.reload(); onChanged?.(); });
+  useEffect(() => { if (version) q.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = q.data?.items ?? [];
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
+          <h4 className="text-sm font-semibold">Notas internas privadas</h4>
+          <Lock className="h-3 w-3 text-muted-foreground/60" />
+        </div>
+        {perms.notas && (
+          <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>
+        )}
+      </div>
+      {q.error && !q.data ? (
+        <p className="mt-2 text-[11px] text-red-600">{describeError(q.error)}</p>
+      ) : !q.data ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">Cargando notas…</p>
+      ) : items.length === 0 ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">Sin notas internas.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {items.map((n) => {
+            const sev = n.tipo === 'alerta' ? severidadMeta(n.severidad) : null;
+            return (
+              <li key={n.id} className={cn('rounded-lg border px-3 py-2', sev && !n.resuelta ? 'border-amber-200 bg-amber-50/60' : 'bg-muted/20')}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    {sev && (
+                      <div className="mb-1 flex items-center gap-1.5">
+                        <Badge tone={n.resuelta ? 'slate' : sev.tone}><AlertTriangle className="h-2.5 w-2.5" /> Alerta {sev.label.toLowerCase()}</Badge>
+                        {n.resuelta && <Badge tone="emerald"><CheckCircle2 className="h-2.5 w-2.5" /> Resuelta</Badge>}
+                      </div>
+                    )}
+                    <p className="whitespace-pre-line text-[12px] text-foreground">{n.texto}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{n.autor} · {fechaHora(n.creada, perms.zona)}{n.resuelta ? ` · resuelta por ${n.resuelta_por} el ${fechaHora(n.resuelta, perms.zona)}` : ''}</p>
+                  </div>
+                  {sev && !n.resuelta && perms.notas && (
+                    <Button variant="ghost" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[11px] text-primary" onClick={() => resolver(n)}>
+                      <CheckCircle2 className="h-3 w-3" /> Resolver
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <NotaDialog open={nueva} onClose={() => setNueva(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones}
+        onSaved={() => { q.reload(); onChanged?.(); }} />
+      {dialog}
+    </section>
+  );
+}
+
+const VISIBLES_EN_LINEA = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+const tamano = (b) => { const n = Number(b); return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MiB` : n >= 1024 ? `${Math.round(n / 1024)} KiB` : `${n} B`; };
+
+export async function abrirArchivo(a, ver = false) {
+  try {
+    if (ver && VISIBLES_EN_LINEA.has(a.media_type)) window.open(`/api/v1/archivos/${a.id}/contenido?ver=1`, '_blank', 'noopener');
+    else await download(`/archivos/${a.id}/contenido`, a.nombre);
+  } catch (e) {
+    toast.error(describeError(e));
+  }
+}
+
+export const AccionesArchivo = ({ archivo, puedeRetirar, onRetirar }) => (
+  <div className="flex shrink-0 items-center gap-1">
+    {VISIBLES_EN_LINEA.has(archivo.media_type) && !archivo.retirado && (
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo, true)}><Eye className="h-3 w-3" /> Ver</Button>
+    )}
+    {!archivo.retirado && (
+      <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
+    )}
+    {puedeRetirar && !archivo.retirado && (
+      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[11px] text-red-600" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
+    )}
+  </div>
+);
+
+// Archivos de una clínica o doctor. Subir y retirar exigen dentistas.gestionar; los comerciales, permiso de economía.
+export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, onChanged }) {
+  const q = useApiQuery(`/dentistas/archivos?entidad=${entidad}&entidad_id=${entidadId}&limit=100`);
+  const [subir, setSubir] = useState(false);
+  const [retirar, setRetirar] = useState(null);
+  const items = q.data?.items ?? [];
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+          <h4 className="text-sm font-semibold">Archivos relacionados</h4>
+        </div>
+        {perms.gestionar && (
+          <button type="button" onClick={() => setSubir(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><Upload className="h-3 w-3" /> Subir archivo</button>
+        )}
+      </div>
+      {q.error && !q.data ? (
+        <p className="mt-2 text-[11px] text-red-600">{describeError(q.error)}</p>
+      ) : !q.data ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">Cargando archivos…</p>
+      ) : items.length === 0 ? (
+        <p className="mt-2 text-[11px] text-muted-foreground">Sin archivos.</p>
+      ) : (
+        <div className="mt-2 divide-y rounded-lg border">
+          {items.map((f) => (
+            <div key={f.id} className="flex items-center justify-between gap-2 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate font-mono text-[11px] text-foreground">{f.nombre}</p>
+                <p className="text-[10px] text-muted-foreground">{f.categoria_label || 'Sin clasificar'} · {fechaHora(f.subido, perms.zona)} · {tamano(f.byte_size)} · {f.visibilidad}</p>
+              </div>
+              <AccionesArchivo archivo={f} puedeRetirar={perms.gestionar} onRetirar={setRetirar} />
+            </div>
+          ))}
+        </div>
+      )}
+      <SubirArchivoDialog open={subir} onClose={() => setSubir(false)} entidadFija={{ entidad, id: entidadId, nombre }} opciones={opciones} economia={perms.economia}
+        onSaved={() => { q.reload(); onChanged?.(); }} />
+      <RetirarArchivoDialog archivo={retirar} onClose={() => setRetirar(null)} onSaved={() => { q.reload(); onChanged?.(); }} />
+    </section>
+  );
+}
+
+export { tamano };

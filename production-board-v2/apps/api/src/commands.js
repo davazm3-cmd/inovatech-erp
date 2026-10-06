@@ -1,0 +1,82 @@
+import {setTimeout as sleep} from 'node:timers/promises';
+import {ApiError,authFor,csrf,digest} from './security.js';
+import {canonical} from './contracts.js';
+
+const column=/^[a-z_]+$/;
+// Errores transitorios de PostgreSQL que justifican repetir la transacción completa:
+// 40P01 deadlock detectado, 40001 fallo de serialización. Nada más se reintenta.
+const transient=new Set(['40P01','40001']);
+const attempts=3;
+// Reintentos hechos por código (observabilidad): las pruebas de concurrencia comprueban que un orden de bloqueo no produce
+// interbloqueos que el reintento ocultaría.
+export const reintentosTransitorios=new Map();
+
+// Coreografía idempotente compartida por todo comando que escribe.
+// Aquí no vive ninguna regla de negocio: eso va en `authorize` y `execute`.
+//  - authorize({client,auth,operation,body,lock}) se invoca dos veces: antes de
+//    reservar la clave sin locks (rechazo barato) y después con locks (autoritativa).
+//    `operation` es la fila almacenada si la clave ya existía, o null.
+//  - execute({client,auth,operation,body,key}) devuelve {status,result,reference}.
+//    Un ApiError dentro se persiste como rechazo terminal; otro error revierte todo.
+//  - rejectionContext (opcional, D2): campos escalares que el COMANDO deriva de su cuerpo validado y
+//    que se añaden SOLO al resultado de un rechazo terminal persistido. Nombres [a-z_]+, distintos de
+//    code/message/operation_id. Un comando que no lo pasa se comporta exactamente igual que antes.
+export function commandRunner(pool,config) {
+ // Cada intento es una transacción nueva; la reserva de clave y el negocio se revierten
+ // enteros antes de repetir, así el reintento no altera la idempotencia observable.
+ return async function runCommand(command) {
+  for(let attempt=1;;attempt++) {
+   try {return await attemptCommand(command);}
+   catch(e) {
+    if(e?.code==='P0C01') throw new ApiError(409,'OPERACION_CERRADA','Esta clave fue cerrada sin ejecutarse. Una solicitud tardía no puede ejecutarla.');
+    if(!transient.has(e?.code)||attempt>=attempts) throw e;
+    reintentosTransitorios.set(e.code,(reintentosTransitorios.get(e.code)??0)+1);
+    await sleep(20+Math.random()*80);
+   }
+  }
+ };
+ async function attemptCommand({req,reply,name,key,body,record={},authorize,execute,receipt,rejectionContext={}}) {
+  const hash=digest(canonical({command:name,body}));
+  const c=await pool.connect();
+  try {
+   await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
+   // 1. Autoridad sin locks y operación previa sin locks: nada se reserva aún.
+   const pre=await authFor(c,config,req.cookies.innovatech_session);csrf(req,pre,config);
+   const args=[config.labId,pre.user_id,key];
+   const prior=(await c.query('SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',args)).rows[0]||null;
+   await authorize({client:c,auth:pre,operation:prior,body,lock:false});
+   if(prior && prior.request_hash!==hash) throw new ApiError(409,'OPERACION_REUTILIZADA');
+   // 2. Reserva de clave. Las columnas extra vienen del código, nunca de la petición.
+   const extra=Object.keys(record);
+   if(extra.some(k=>!column.test(k))) throw new Error('Columna de operación inválida');
+   const context=Object.keys(rejectionContext);
+   if(context.some(k=>!column.test(k)||['code','message','operation_id'].includes(k))) throw new Error('Contexto de rechazo inválido');
+   const inserted=await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash${extra.map(k=>','+k).join('')})
+    VALUES($1,$2,$3,$4,$5${extra.map((_,i)=>',$'+(i+6)).join('')}) ON CONFLICT DO NOTHING`,[...args,name,hash,...extra.map(k=>record[k])]);
+   // 3. Autoridad autoritativa con share locks; la operación queda bloqueada hasta el commit.
+   const auth=await authFor(c,config,req.cookies.innovatech_session,true);csrf(req,auth,config);
+   const operation=(await c.query('SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3 FOR UPDATE',args)).rows[0];
+   await authorize({client:c,auth,operation,body,lock:true});
+   // 4. Replay: se reproyecta el resultado terminal almacenado, nunca el body actual.
+   if(!inserted.rowCount) {
+    if(operation.request_hash!==hash) throw new ApiError(409,'OPERACION_REUTILIZADA');
+    await c.query('COMMIT');
+    return reply.code(operation.http_status).send(receipt(operation.result));
+   }
+   // 5. Regla de negocio bajo savepoint.
+   await c.query('SAVEPOINT business');
+   let status,result,reference=null;
+   try {
+    ({status,result,reference=null}=await execute({client:c,auth,operation,body,key}));
+    await c.query("UPDATE operations SET status='confirmed',http_status=$4,result=$5,order_id=$6 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[...args,status,result,reference]);
+   } catch(e) {
+    if(!(e instanceof ApiError)) throw e;
+    await c.query('ROLLBACK TO SAVEPOINT business');
+    status=e.status;result={code:e.code,message:e.message,operation_id:key,...rejectionContext};
+    await c.query("UPDATE operations SET status='rejected',http_status=$4,result=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[...args,status,result]);
+   }
+   await c.query('COMMIT');
+   return reply.code(status).send(receipt(result));
+  } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
+ }
+}

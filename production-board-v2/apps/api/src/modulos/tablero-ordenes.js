@@ -1,0 +1,724 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError} from '../security.js';
+import {parse, uuid} from '../contracts.js';
+import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
+  isoDate, money, positiveMoney, labToday, currentSettings, isoText} from '../comun.js';
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
+import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden} from '../dominio/flujo.js';
+import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {estadoMaterialesSql} from '../dominio/inventarios.js';
+import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
+import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
+
+// Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
+// contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
+// instrucciones) NO se proyecta: su política de lectura interna sigue pendiente (SPEC-03 §12).
+const LEER = ['ordenes.leer'];
+const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
+const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
+const idParam = z.strictObject({id: uuid});
+const prioridad = z.enum(['normal', 'alta', 'urgente']);
+
+const BASE_SQL = `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
+  oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
+  ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
+  d.id AS dentist_id,d.display_name AS dentist_name,cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
+  si.id AS site_id,si.code AS site_code,si.display_name AS site_name,${ESTADO_GENERAL_SQL} AS estado_general,
+  coalesce(u.total,0) AS units_total,coalesce(u.entregadas,0) AS units_delivered,coalesce(u.listas,0) AS units_ready,coalesce(u.en_flujo,0) AS units_in_flow,coalesce(u.canceladas,0) AS units_cancelled,
+  coalesce(u.estaciones,'{}') AS stations,${isoText('oa.delivered_at')} AS delivered_at,
+  (SELECT coalesce(json_agg(json_build_object('work_id',w.id,'position',w.position,'name',cv.display_name,'category',ci.category,'catalog_item_id',v.catalog_item_id,
+     'quantity',v.quantity::text,'unit',v.unit,'line_code',(SELECT pl.code FROM catalog_item_routing r JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+       WHERE r.laboratory_id=v.laboratory_id AND r.catalog_item_id=v.catalog_item_id)) ORDER BY w.position),'[]') FROM works w
+   JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+   JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
+   JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+   WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL) AS works,
+  -- D1: antes de aprobar, la demanda congelada aún no compromete existencia («por reservar»).
+  CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM business_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id
+    AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]')) THEN 'por-reservar'
+    ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,
+  oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date
+ FROM orders o
+ JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+ JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+ JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
+ LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+ LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
+ ${UNIDADES_LATERAL}
+ ${COBRO_LATERAL}`;
+
+function proyectar(row, auth, today) {
+  const economia = verEconomia(auth);
+  const {order_amount, charge_id, charge_folio, charge_amount, balance, due_date, ...rest} = row;
+  return {...rest, economy: economia
+    ? {visible: true, amount: order_amount, charge_id, charge_folio, charge_amount, balance, due_date, payment_status: estadoCobro(row, today)}
+    : {visible: false}};
+}
+
+async function cargarOrden(c, config, orderId, {lock = false} = {}) {
+  const row = (await c.query(`SELECT oa.*,oa.revision::text AS revision_text,o.customer_id,o.contract_version FROM order_admin oa
+    JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) WHERE oa.laboratory_id=$1 AND oa.order_id=$2 ${lock ? 'FOR UPDATE OF oa' : ''}`,
+    [config.labId, orderId])).rows[0];
+  if (!row) fail(404, 'NO_ENCONTRADO');
+  // D2 (a): una orden cancelada ya no cambia (la base lo repite en guard_order_admin).
+  if (lock && row.cancelled_at) fail(409, 'ORDEN_CANCELADA', `la orden ${row.folio} está cancelada`);
+  return row;
+}
+function revisionEsperada(row, expected) {
+  if (row.revision_text !== expected) fail(409, 'REVISION_CAMBIO', `la orden cambió (revisión vigente ${row.revision_text})`);
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+
+  registrarEntidadArchivo('orden', {modulo: 'ordenes', leer: ['ordenes.leer', 'produccion.leer', 'calidad.leer'],
+    subir: ['ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar'], retirar: ['ordenes.gestionar'],
+    existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
+    alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => eventoOrden(c, cfg, {orderId: entityId, actor, type: `archivo_${accion}`,
+      title: `Archivo ${accion}: ${fileName}`}),
+  });
+
+  // Conjunto operativo: todo lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias_historial` días.
+  read('/api/v1/tablero/ordenes', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
+    const today = await labToday(c, config);
+    const rows = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
+      OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
+      ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, q.dias_historial])).rows;
+    return {items: rows.slice(0, 3000).map(r => proyectar(r, auth, today)), truncated: rows.length > 3000, today, economy_visible: verEconomia(auth)};
+  });
+
+  read('/api/v1/tablero/ordenes/opciones', LEER, async (c) => {
+    const dentists = (await c.query('SELECT d.id,d.display_name AS name,dp.code FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 ORDER BY d.display_name', [config.labId])).rows;
+    const customers = (await c.query(`SELECT cu.id,cu.display_name AS name,cu.kind,cp.code,cp.status FROM customers cu
+      LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 ORDER BY cu.display_name`, [config.labId])).rows;
+    const sites = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [config.labId])).rows;
+    return {dentists, customers, sites};
+  });
+
+  read('/api/v1/tablero/ordenes/:id', LEER, async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const today = await labToday(c, config);
+    const row = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, id])).rows[0];
+    if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
+    const units = (await c.query(`SELECT pu.id,pu.code,pu.work_id,pu.status,pu.quality_status,pu.node_ordinal,${isoText('pu.entered_at')} AS entered_at,
+      s.code AS station_code,s.label AS station_label,s.kind AS station_kind,r.code AS route_code,pu.route_version,pu.revision::text AS revision
+      FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      JOIN production_routes r ON (r.laboratory_id,r.id)=(pu.laboratory_id,pu.route_id)
+      WHERE pu.laboratory_id=$1 AND pu.order_id=$2 ORDER BY pu.unit_number`, [config.labId, id])).rows;
+    const reviews = (await c.query(`SELECT r.outcome,r.observations,r.priority,r.committed_due_date::text AS committed_due_date,${isoText('r.at')} AS at,u.display_name AS actor
+      FROM order_reviews r JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.actor_id) WHERE r.laboratory_id=$1 AND r.order_id=$2 ORDER BY r.at`, [config.labId, id])).rows;
+    const deliveries = (await c.query(`SELECT d.id,${isoText('d.delivered_at')} AS delivered_at,d.received_by,d.evidence,d.source,u.display_name AS actor,
+      (SELECT array_agg(pu.code ORDER BY pu.unit_number) FROM order_delivery_units du JOIN production_units pu ON (pu.laboratory_id,pu.id)=(du.laboratory_id,du.unit_id)
+       WHERE du.laboratory_id=d.laboratory_id AND du.delivery_id=d.id) AS units
+      FROM order_deliveries d JOIN users u ON (u.laboratory_id,u.id)=(d.laboratory_id,d.actor_id) WHERE d.laboratory_id=$1 AND d.order_id=$2 ORDER BY d.delivered_at`, [config.labId, id])).rows;
+    const reservations = (await c.query(`SELECT sr.id,s.code AS sku_code,s.display_name AS sku_name,sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status,sr.work_id
+      FROM stock_reservations sr JOIN skus s ON (s.laboratory_id,s.id)=(sr.laboratory_id,sr.sku_id) WHERE sr.laboratory_id=$1 AND sr.order_id=$2 ORDER BY s.code`, [config.labId, id])).rows;
+    // D1: demanda congelada de cada trabajo vigente (su último evento completo). Antes de aprobar no compromete existencia.
+    const demand = (await c.query(`SELECT w.id AS work_id,w.position,s.code AS sku_code,s.display_name AS sku_name,l->>'quantity' AS quantity,l->>'unit' AS unit
+      FROM works w CROSS JOIN LATERAL (SELECT e.content FROM business_events e WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id AND e.type='orden_enviada'
+          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
+          AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+            WHERE d->>'work_id'=w.id::text) ORDER BY e.sequence DESC LIMIT 1) ev
+      CROSS JOIN LATERAL jsonb_array_elements(ev.content->'demand') d
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END) l
+      JOIN skus s ON (s.laboratory_id,s.id)=(w.laboratory_id,(l->>'sku_id')::uuid)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND d->>'work_id'=w.id::text ORDER BY w.position,s.code`, [config.labId, id])).rows;
+    const counts = (await c.query(`SELECT (SELECT count(*) FROM order_notes WHERE laboratory_id=$1 AND order_id=$2 AND status<>'archivada')::int AS notes,
+      (SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND withdrawn_at IS NULL)::int AS files`, [config.labId, id])).rows[0];
+    const cancelacion = row.cancelled_at ? (await c.query(`SELECT u.display_name AS actor FROM order_admin oa JOIN users u ON (u.laboratory_id,u.id)=(oa.laboratory_id,oa.cancelled_by)
+      WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [config.labId, id])).rows[0] : null;
+    const detail = {...proyectar(row, auth, today), units, reviews, deliveries, reservations, demand, counts,
+      cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
+      clinical_details: {status: 'pending_read_policy'}, puede: {
+        revisar: labScope(auth, 'ordenes.revisar'), gestionar: labScope(auth, 'ordenes.gestionar'), entregar: labScope(auth, 'ordenes.gestionar') || labScope(auth, 'logistica.operar'),
+        cancelar: labScope(auth, 'ordenes.cancelar') && !row.cancelled_at && !row.delivered_at && row.estado_general !== 'terminada'}};
+    if (verEconomia(auth)) {
+      detail.economy.price_lines = (await c.query(`SELECT pl.work_id,cv.display_name,pl.quantity::text AS quantity,pl.unit_price::text AS unit_price,pl.line_amount::text AS line_amount
+        FROM order_price_lines pl JOIN works w ON (w.laboratory_id,w.id)=(pl.laboratory_id,pl.work_id)
+        JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+        WHERE pl.laboratory_id=$1 AND pl.order_id=$2 ORDER BY w.position`, [config.labId, id])).rows;
+    }
+    return detail;
+  });
+
+  read('/api/v1/tablero/ordenes/:id/actividad', [...LEER, 'produccion.leer'], async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    if (!(await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
+    const items = (await c.query(`SELECT e.id,e.kind,e.type,e.title,e.detail,${isoText('e.at')} AS at,u.display_name AS actor,s.label AS station,e.data
+      FROM order_events e LEFT JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+      LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.station_id)
+      WHERE e.laboratory_id=$1 AND e.order_id=$2 ORDER BY e.at DESC,e.id DESC LIMIT 500`, [config.labId, id])).rows;
+    return {items};
+  });
+
+  read('/api/v1/tablero/ordenes/:id/cotizacion', ['ordenes.revisar'], async (c, req, auth) => {
+    const {id} = parse(idParam, req.params);
+    const order = await cargarOrden(c, config, id);
+    const quote = await cotizar(c, config, id);
+    const priority = order.priority;
+    const sugerida = await sugerirCompromiso(c, config, id, priority);
+    const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload ?? null;
+    const today = await labToday(c, config);
+    const cliente = order.customer_id ? (await c.query(`SELECT cp.status,cp.credit_limit::text AS credit_limit,cp.credit_days,
+      (SELECT coalesce(sum(ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+        -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)),0)
+       FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id)::text AS balance,
+      (SELECT count(*) FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id AND ch.due_date<$3::date
+        AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+          +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0))::int AS overdue_charges
+      FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2`, [config.labId, order.customer_id, today])).rows[0] ?? null : null;
+    const rutas = (await c.query(`SELECT w.id AS work_id,w.position,r.route_id,pr.code AS route_code,pr.name AS route_name,pl.code AS line_code,
+      EXISTS(SELECT 1 FROM route_versions rv WHERE rv.laboratory_id=pr.laboratory_id AND rv.route_id=pr.id AND rv.status='publicada') AS published
+      FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      LEFT JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
+      LEFT JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(r.laboratory_id,r.route_id)
+      LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, id])).rows;
+    const economia = verEconomia(auth);
+    return {order_id: id, review_status: order.review_status, revision: order.revision_text, priority, suggested_committed_due_date: sugerida,
+      routes: rutas, customer: cliente ? {status: cliente.status, overdue_charges: cliente.overdue_charges,
+        ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit} : {}), credit_days: cliente.credit_days} : null,
+      credit_policy: credito, pricing: economia ? quote : {visible: false, missing_prices: quote.missing_prices}};
+  });
+
+  // Rutas de los trabajos para revisar o incorporar (bloque D, opción c): la propuesta del catálogo y las alternas vigentes
+  // que declaró el laboratorio para cada variante (activas y con versión publicada). Un trabajo ya incorporado muestra su UP,
+  // la ruta con que entró y, si se ajustó, la ruta original y el motivo.
+  read('/api/v1/tablero/ordenes/:id/rutas', ['ordenes.revisar'], async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    const order = await cargarOrden(c, config, id);
+    const works = (await c.query(`SELECT w.id AS work_id,w.position,cv.display_name,v.catalog_item_id,r.route_id,pr.code AS route_code,pr.name AS route_name,
+      pl.code AS line_code,pl.label AS line_label,(SELECT rv.version FROM route_versions rv WHERE rv.laboratory_id=pr.laboratory_id AND rv.route_id=pr.id AND rv.status='publicada') AS published_version,
+      pu.code AS unit_code,pur.code AS unit_route_code,adj.reason AS adjustment_reason,adjc.code AS adjustment_catalog_route
+      FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+      LEFT JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
+      LEFT JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(r.laboratory_id,r.route_id)
+      LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+      LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(w.laboratory_id,w.id)
+      LEFT JOIN production_routes pur ON (pur.laboratory_id,pur.id)=(pu.laboratory_id,pu.route_id)
+      LEFT JOIN work_route_adjustments adj ON (adj.laboratory_id,adj.work_id)=(w.laboratory_id,w.id)
+      LEFT JOIN production_routes adjc ON (adjc.laboratory_id,adjc.id)=(adj.laboratory_id,adj.catalog_route_id)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, id])).rows;
+    const alternas = (await c.query(`SELECT a.id,a.catalog_item_id,a.route_id,r.code,r.name,pl.code AS line_code,pl.label AS line_label,a.reason,
+      (SELECT rv.version FROM route_versions rv WHERE rv.laboratory_id=r.laboratory_id AND rv.route_id=r.id AND rv.status='publicada') AS published_version
+      FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
+      JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+      WHERE a.laboratory_id=$1 AND a.retired_at IS NULL AND r.active AND a.catalog_item_id=ANY($2::uuid[]) ORDER BY r.code`,
+    [config.labId, [...new Set(works.map(w => w.catalog_item_id))]])).rows.filter(a => a.published_version !== null);
+    return {order_id: id, revision: order.revision_text, review_status: order.review_status, incorporation_status: order.incorporation_status,
+      works: works.map(w => ({work_id: w.work_id, position: w.position, display_name: w.display_name, catalog_item_id: w.catalog_item_id,
+        incorporated: w.unit_code !== null,
+        catalog: w.route_id ? {route_id: w.route_id, code: w.route_code, name: w.route_name, line_code: w.line_code, line_label: w.line_label,
+          published: w.published_version !== null} : null,
+        alternates: w.unit_code !== null ? [] : alternas.filter(a => a.catalog_item_id === w.catalog_item_id)
+          .map(a => ({alternate_id: a.id, route_id: a.route_id, code: a.code, name: a.name, line_code: a.line_code, line_label: a.line_label,
+            published_version: a.published_version, reason: a.reason})),
+        unit: w.unit_code === null ? null : {code: w.unit_code, route_code: w.unit_route_code,
+          adjustment: w.adjustment_reason === null ? null : {catalog_route_code: w.adjustment_catalog_route, reason: w.adjustment_reason}}}))};
+  });
+
+  command('/api/v1/tablero/ordenes/:id/revision', {
+    name: 'revisarOrden', params: idParam, permissions: ['ordenes.revisar'],
+    schema: z.strictObject({expected_revision: revision, observations: shortText(4000)}),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
+      await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,actor_id,operation_id) VALUES($1,$2,$3,'requiere_correccion',$4,$5,$6)`,
+        [config.labId, randomUUID(), params.id, body.observations, auth.user_id, key]);
+      await c.query(`UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`, [config.labId, params.id]);
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'revision_con_observaciones', title: 'Revisión: requiere corrección', detail: body.observations});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'revision_requiere_correccion'});
+      await notify(c, config, {kind: 'orden.requiere_correccion', severity: 'advertencia', module: 'orden', title: `Orden ${order.folio} requiere corrección`,
+        body: body.observations.slice(0, 200), entity: 'orden', entityId: params.id, audience: 'ordenes.leer'});
+      return {status: 200, result: {operation_id: key, order_id: params.id, review_status: 'requiere_correccion'}};
+    },
+  });
+
+  command('/api/v1/tablero/ordenes/:id/aprobacion', {
+    name: 'aprobarOrden', params: idParam, permissions: ['ordenes.revisar'],
+    schema: z.strictObject({expected_revision: revision, priority: prioridad, committed_due_date: isoDate, site_id: uuid.nullable().optional().default(null),
+      manual_amount: money.optional(), manual_reason: shortText(500).optional(), incorporar: z.boolean().optional().default(false),
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: shortText(500).optional()})).max(50).optional()})
+      .refine(v => (v.manual_amount === undefined) === (v.manual_reason === undefined), 'importe manual exige motivo'),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), amount: z.string().nullable(), charge_folio: z.string().nullable(),
+      due_date: z.string().nullable(), anticipos_aplicados: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()})),
+      reservations: z.object({reservadas: z.number(), faltantes: z.number(), en_curso: z.number(), lineas: z.number()})}),
+    authorize: async ({auth, body}) => {
+      if (body.manual_amount !== undefined && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
+    },
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
+      if (!order.customer_id) fail(409, 'CLIENTE_REQUERIDO', 'la orden no tiene cliente responsable (contrato v1)');
+      const today = await labToday(c, config);
+      if (body.committed_due_date < today) fail(422, 'DATOS_INVALIDOS', 'la fecha compromiso no puede ser anterior a hoy');
+      const perfil = (await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, order.customer_id])).rows[0];
+      const estados = (await currentSettings(c, config, 'clientes.estados'))?.payload;
+      if (perfil && estados?.[perfil.status]?.bloquea_aprobacion) fail(409, 'CLIENTE_BLOQUEADO', `cliente en estado ${perfil.status}`);
+      const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload;
+      if (!credito) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado finanzas.credito');
+      if (credito.bloquear_con_vencido) {
+        const vencido = (await c.query(`SELECT 1 FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2 AND ch.due_date<$3::date
+          AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+            +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) LIMIT 1`,
+          [config.labId, order.customer_id, today])).rowCount;
+        if (vencido) fail(409, 'CLIENTE_CON_VENCIDO', 'el cliente tiene cargos vencidos y la política bloquea nuevas aprobaciones');
+      }
+      if (body.site_id && !(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.site_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
+      const quote = await cotizar(c, config, params.id);
+      let amount = quote.total, source = 'lista';
+      if (body.manual_amount !== undefined) {amount = body.manual_amount; source = 'manual';}
+      else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${quote.missing_prices.map(m => m.display_name).join(', ')}`);
+      await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
+        VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);
+      for (const line of quote.lines) {
+        await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,work_id,catalog_item_id,quantity,unit_price,line_amount) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+          [config.labId, params.id, line.work_id, line.catalog_item_id, line.quantity, source === 'lista' ? line.unit_price : null, source === 'lista' ? line.line_amount : null]);
+      }
+      await c.query(`UPDATE order_admin SET review_status='revisada_conforme',priority=$3,committed_due_date=$4,site_id=$5,amount=$6,amount_source=$7,
+        price_list_id=$8,discount_pct=$9,approved_at=clock_timestamp(),approved_by=$10,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
+        [config.labId, params.id, body.priority, body.committed_due_date, body.site_id, amount, source, quote.price_list_id, quote.discount_pct, auth.user_id]);
+      let cargo = null;
+      if (Number(amount) > 0) cargo = await crearCargoDeOrden(c, config, {orderId: params.id, customerId: order.customer_id, folio: order.folio, amount, actor: auth.user_id, operation: key});
+      // D1 (David, 2026-10-04): la reserva de material nace al aprobar. Lo que Inventarios aún procesa lo reservará al procesarlo.
+      const reservas = await reservarAlAprobar(c, config, {orderId: params.id});
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_aprobada', title: 'Orden aprobada (revisión conforme)',
+        detail: `Compromiso ${body.committed_due_date} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
+          reservas: {reservadas: reservas.reservadas, faltantes: reservas.faltantes, en_curso: reservas.en_curso}}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_aprobada',
+        data: {amount, amount_source: source, charge: cargo?.folio ?? null, priority: body.priority, committed_due_date: body.committed_due_date,
+          reservas: {reservadas: String(reservas.reservadas), faltantes: String(reservas.faltantes), en_curso: String(reservas.en_curso)}}});
+      await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${body.committed_due_date}`,
+        entity: 'orden', entityId: params.id, audience: 'produccion.leer'});
+      let units = [];
+      if (body.incorporar) units = await incorporar(c, auth, key, params.id, body.rutas);
+      return {status: 200, result: {operation_id: key, order_id: params.id, folio: order.folio, amount, charge_folio: cargo?.folio ?? null,
+        due_date: cargo?.due_date ?? null, anticipos_aplicados: String(cargo?.anticipos_aplicados.length ?? 0), units, reservations: reservas}};
+    },
+  });
+
+  // D2 (a) (David, 2026-10-04): Coordinación cancela una orden abandonada (ordenes.cancelar), con motivo. Libera sus reservas con
+  // acción registrada, deja por resolver el material entregado (causa «cancelacion») y avisa a Almacén en el momento; si la
+  // orden ya tiene cargo, avisa a Finanzas, que decide la nota de crédito (el cargo no cambia aquí). Nada se libera solo.
+  // D27, opción 1 (David, 2026-10-05): también se cancela una orden en producción. Sus unidades en flujo o listas pasan a
+  // «cancelada» (salen del tablero, de Calidad y de Logística, con su historia), sus retrabajos abiertos se cancelan, sus partidas
+  // de envíos abiertos salen del envío y el destajo de lo hecho se paga normal. Las unidades entregadas no se tocan. Una orden
+  // entregada no se cancela, ni una «Terminada» (R-192, DEC-CAP-37: todas sus unidades listas o entregadas).
+  command('/api/v1/tablero/ordenes/:id/cancelacion', {
+    name: 'cancelarOrden', params: idParam, permissions: ['ordenes.cancelar'],
+    schema: z.strictObject({expected_revision: revision, reason: shortText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
+      reservations_cancelled: z.array(z.object({sku_code: z.string(), quantity: z.string(), unit: z.string(), status: z.string(), position: z.number()})),
+      material_to_resolve: z.array(z.object({position: z.number(), sku_code: z.string(), quantity: z.string(), unit: z.string()})),
+      charge_folio: z.string().nullable(), credit_note: z.object({folio: z.string(), amount: z.string()}).nullable(),
+      units_cancelled: z.array(z.object({code: z.string(), status: z.string(), station: z.string(), station_kind: z.string()})),
+      reworks_cancelled: z.array(z.string()), shipments: z.array(z.object({unit: z.string(), shipment: z.string()}))}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'una orden entregada no se cancela');
+      // D27: primero sus unidades en producción (y su salida de envíos abiertos y sus retrabajos), después el inventario y la orden.
+      const up = await cancelarUnidadesDeOrden(c, config, {orderId: params.id, folio: order.folio, reason: body.reason, auth, key,
+        incorporada: order.incorporation_status === 'incorporada'});
+      const inv = await cancelarOrdenInventario(c, config, {orderId: params.id, folio: order.folio, reason: body.reason, auth, key});
+      const rev = (await c.query(`UPDATE order_admin SET cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1
+        WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`, [config.labId, params.id, auth.user_id, body.reason, key])).rows[0].r;
+      const cargo = (await c.query("SELECT id,folio,customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
+        [config.labId, params.id])).rows[0] ?? null;
+      // D28, opción 3 (David, 2026-10-05): si la orden no llegó a producción (sin unidades) y su cargo no tiene pagos, el saldo
+      // queda en cero con una nota de crédito «orden cancelada» (DP7). Con pagos, o si llegó a producción, decide Finanzas (D27).
+      let nota = null;
+      if (cargo) {
+        const conUnidades = (await c.query('SELECT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2) AS x',
+          [config.labId, params.id])).rows[0].x;
+        if (!conUnidades) {
+          await bloquearCuenta(c, config, cargo.customer_id);
+          const saldo = (await c.query(`WITH ${SALDOS_CTE} SELECT applied::text AS applied,balance::text AS balance,balance>0 AS pendiente FROM saldos WHERE id=$2`,
+            [config.labId, cargo.id])).rows[0];
+          if (Number(saldo.applied) === 0 && saldo.pendiente) {
+            const id = randomUUID();
+            const folio = (await c.query(`INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)
+              RETURNING folio`, [config.labId, id, cargo.id, saldo.balance, `Orden ${order.folio} cancelada antes de producción`.slice(0, 500), auth.user_id, key])).rows[0].folio;
+            await comprobarSaldos(c);
+            await avanzarCuenta(c, config, cargo.customer_id);
+            nota = {folio, amount: saldo.balance};
+          }
+        }
+      }
+      const resumen = [inv.reservas.length ? `${inv.reservas.length} reserva(s) liberada(s): ${inv.reservas.map(r => `${r.sku_code} ${r.quantity} ${r.unit}`).join(', ')}` : null,
+        inv.material.length ? `material entregado por resolver: ${inv.material.map(m => `trabajo ${m.position} ${m.sku_code} ${m.quantity} ${m.unit}`).join(', ')}` : null]
+        .filter(Boolean).join(' · ');
+      const unidadesTexto = up.units.length ? `${up.units.length} unidad(es) cancelada(s): ${up.units.map(u => `${u.code} (${u.station})`).join(', ')}` : null;
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_cancelada', title: 'Orden cancelada',
+        detail: [body.reason, unidadesTexto].filter(Boolean).join(' · ').slice(0, 1000),
+        data: {reservas: inv.reservas.length, material: inv.material.length, ...(cargo ? {charge: cargo.folio} : {}),
+          ...(up.units.length ? {units: up.units.map(u => u.code), reworks: up.reworks, shipments: up.shipments.map(s => s.shipment)} : {})}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_cancelada',
+        data: {folio: order.folio, reason: body.reason, reservations_cancelled: inv.reservas, material_to_resolve: inv.material, charge: cargo?.folio ?? null,
+          credit_note: nota,
+          units_cancelled: up.units.map(u => u.code), reworks_cancelled: up.reworks, shipments: up.shipments}});
+      // Aviso inmediato a Almacén cuando la cancelación toca inventario (reservas liberadas o material por resolver).
+      if (inv.reservas.length || inv.material.length) {
+        await notify(c, config, {kind: 'inventario.orden_cancelada', severity: inv.material.length ? 'advertencia' : 'info', module: 'inventarios',
+          title: `Orden ${order.folio} cancelada`.slice(0, 200), body: `${resumen}. Motivo: ${body.reason}`.slice(0, 2000), entity: 'orden', entityId: params.id,
+          audience: 'inventario.surtir'});
+      }
+      if (cargo) {
+        await notify(c, config, {kind: 'finanzas.orden_cancelada', severity: nota ? 'info' : 'advertencia', module: 'finanzas',
+          title: `Orden ${order.folio} cancelada con cargo ${cargo.folio}`.slice(0, 200),
+          body: `${nota ? `No llegó a producción y no tenía pagos: la nota de crédito ${nota.folio} dejó el saldo en cero (${nota.amount}).`
+            : 'El cargo no cambió: Finanzas decide si emite nota de crédito (total, parcial o ninguna).'}${up.units.length
+            ? ` La orden estaba en producción (${up.units.length} unidad(es)); el destajo de los pasos hechos se paga normal.` : ''} Motivo: ${body.reason}`.slice(0, 2000),
+          entity: 'orden', entityId: params.id, audience: 'finanzas.cobranza'});
+      }
+      // D27: Logística sabe qué partidas salieron de sus envíos; Calidad, qué unidades y retrabajos dejaron su cola.
+      if (up.shipments.length) {
+        await notify(c, config, {kind: 'logistica.orden_cancelada', severity: 'advertencia', module: 'logistica',
+          title: `Orden ${order.folio} cancelada: partidas retiradas de sus envíos`.slice(0, 200),
+          body: `${up.shipments.map(s => `${s.unit} salió de ${s.shipment}`).join(', ')}. Motivo: ${body.reason}`.slice(0, 2000), entity: 'orden', entityId: params.id,
+          audience: 'logistica.operar'});
+      }
+      const enCalidad = up.units.filter(u => u.station_kind === 'calidad');
+      if (enCalidad.length || up.reworks.length) {
+        await notify(c, config, {kind: 'calidad.orden_cancelada', severity: 'info', module: 'calidad',
+          title: `Orden ${order.folio} cancelada: sale de Calidad`.slice(0, 200),
+          body: [enCalidad.length ? `${enCalidad.map(u => u.code).join(', ')} ya no se inspecciona(n)` : null,
+            up.reworks.length ? `retrabajo(s) cancelado(s): ${up.reworks.join(', ')}` : null, `Motivo: ${body.reason}`].filter(Boolean).join('. ').slice(0, 2000),
+          entity: 'orden', entityId: params.id, audience: 'calidad.gestionar'});
+      }
+      return {status: 200, result: {operation_id: key, order_id: params.id, folio: order.folio, status: 'cancelada', revision: rev,
+        reservations_cancelled: inv.reservas, material_to_resolve: inv.material, charge_folio: cargo?.folio ?? null, credit_note: nota,
+        units_cancelled: up.units, reworks_cancelled: up.reworks, shipments: up.shipments}};
+    },
+  });
+
+  // D2 (b) (David, 2026-10-04): órdenes aprobadas con material reservado que llevan los días configurados sin avance
+  // (inventario.reservas). Nada se libera solo: la lista y el aviso son para que quien puede cancelar decida. Sin plazo
+  // configurado la lista queda vacía y lo dice. No hay planificador en este entorno: el aviso lo dispara la evaluación.
+  const SIN_AVANCE = ['ordenes.revisar', 'ordenes.cancelar'];
+  async function sinAvance(c) {
+    const ajuste = (await currentSettings(c, config, 'inventario.reservas'))?.payload ?? null;
+    const today = await labToday(c, config);
+    if (!ajuste) return {configured: false, dias_sin_avance: null, today, items: []};
+    const items = await ordenesSinAvance(c, config, {dias: ajuste.dias_sin_avance, fecha: today, verPacientes: true});
+    return {configured: true, dias_sin_avance: ajuste.dias_sin_avance, today, items};
+  }
+  read('/api/v1/tablero/ordenes/sin-avance', SIN_AVANCE, async (c, req, auth) => ({...await sinAvance(c), can_cancel: labScope(auth, 'ordenes.cancelar')}));
+
+  command('/api/v1/tablero/ordenes/sin-avance/evaluacion', {
+    name: 'evaluarOrdenesSinAvance', permissions: SIN_AVANCE,
+    schema: z.strictObject({}),
+    receipt: receiptFrom({operation_id: z.string(), evaluadas: z.string(), notificadas: z.string()}),
+    execute: async ({client: c, auth, key}) => {
+      const lectura = await sinAvance(c);
+      if (!lectura.configured) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado los días sin avance (inventario.reservas)');
+      let n = 0;
+      for (const o of lectura.items) {
+        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='orden.sin_avance' AND entity_id=$2
+          AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, o.order_id, config.laboratoryTimezone, lectura.today])).rowCount;
+        if (ya) continue;
+        await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} días`.slice(0, 200),
+          body: `${o.abiertas} reserva(s) abierta(s) (${o.articulos}). Último avance: ${o.ultimo_evento ?? 'movimiento de material'}. Coordinación decide si la cancela.`.slice(0, 2000),
+          entity: 'orden', entityId: o.order_id, audience: 'ordenes.cancelar'});
+        n += 1;
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', action: 'ordenes_sin_avance_evaluadas',
+        data: {dias_sin_avance: String(lectura.dias_sin_avance), evaluadas: String(lectura.items.length), notificadas: String(n)}});
+      return {status: 200, result: {operation_id: key, evaluadas: String(lectura.items.length), notificadas: String(n)}};
+    },
+  });
+
+  // Incorporación: «Orden completa» exige todos los trabajos a la vez; «Por trabajos» admite un subconjunto.
+  // Ajuste autorizado de la ruta (bloque D, opción c; decisión de David del 2026-10-05; SPEC-02 §9.4): una ruta distinta de
+  // la propuesta por el catálogo solo se acepta si el laboratorio la declaró como alterna vigente de la variante, exige
+  // motivo y una estación inicial activa. El ajuste queda registrado con la asignación original y la efectiva
+  // (work_route_adjustments), en la actividad de la orden y en la auditoría. La facultad de ajustar no inventa compatibilidad.
+  async function incorporar(c, auth, key, orderId, rutas) {
+    const mode = (await c.query(`SELECT v.mode FROM incorporation_config ic JOIN incorporation_config_versions v
+      ON (v.laboratory_id,v.config_revision)=(ic.laboratory_id,ic.config_revision) WHERE ic.laboratory_id=$1`, [config.labId])).rows[0]?.mode;
+    if (!mode) fail(409, 'CONFIGURACION_PENDIENTE', 'modo de incorporación no configurado');
+    const works = (await c.query(`SELECT w.id AS work_id,w.position,v.catalog_item_id,r.route_id AS default_route,r.line_id AS default_line,pr.code AS default_code,
+      EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id) AS incorporated
+      FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      LEFT JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
+      LEFT JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(r.laboratory_id,r.route_id)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, orderId])).rows;
+    const pendientes = works.filter(w => !w.incorporated);
+    if (!pendientes.length) fail(409, 'YA_INCORPORADA', 'todos los trabajos ya están incorporados');
+    const elegidos = rutas?.length ? rutas.map(r => r.work_id) : pendientes.map(w => w.work_id);
+    if (mode === 'orden_completa' && (elegidos.length !== pendientes.length || pendientes.some(w => !elegidos.includes(w.work_id)))) {
+      fail(409, 'INCORPORACION_COMPLETA_REQUERIDA', 'la configuración exige incorporar la orden completa');
+    }
+    if (rutas?.some(r => r.route_id) && !labScope(auth, 'ordenes.revisar')) fail(403, 'NO_AUTORIZADO');
+    const lista = [];
+    for (const workId of elegidos) {
+      const w = pendientes.find(p => p.work_id === workId);
+      if (!w) fail(422, 'DATOS_INVALIDOS', 'trabajo ajeno a la orden o ya incorporado');
+      const pedida = rutas?.find(r => r.work_id === workId);
+      const route = pedida?.route_id ?? w.default_route;
+      if (!route) fail(409, 'RUTA_NO_ASIGNADA', `el trabajo ${w.position} no tiene ruta asignada`);
+      let ajuste = null;
+      if (route !== w.default_route) {
+        const alterna = (await c.query(`SELECT a.id,r.code FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
+          WHERE a.laboratory_id=$1 AND a.catalog_item_id=$2 AND a.route_id=$3 AND a.retired_at IS NULL FOR SHARE OF a`, [config.labId, w.catalog_item_id, route])).rows[0];
+        if (!alterna) {
+          fail(422, 'RUTA_NO_COMPATIBLE', `la ruta elegida para el trabajo ${w.position} no es la propuesta del catálogo ni una alterna declarada para su variante (Producción › Rutas › Ruteo del catálogo)`);
+        }
+        if (!pedida.reason) fail(422, 'MOTIVO_REQUERIDO', `ajustar la ruta del trabajo ${w.position} exige motivo`);
+        const inicial = (await c.query(`SELECT s.active FROM route_versions v JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)
+          JOIN stations s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE v.laboratory_id=$1 AND v.route_id=$2 AND v.status='publicada'
+          ORDER BY n.ordinal LIMIT 1`, [config.labId, route])).rows[0];
+        if (inicial && !inicial.active) fail(409, 'ESTACION_INICIAL_INACTIVA', `la ruta ${alterna.code} empieza en una estación inactiva`);
+        ajuste = {alternate_id: alterna.id, code: alterna.code, reason: pedida.reason};
+      }
+      lista.push({work_id: workId, route_id: route, position: w.position, catalog_item_id: w.catalog_item_id, default_route: w.default_route,
+        default_line: w.default_line, default_code: w.default_code, ajuste});
+    }
+    const created = await incorporarTrabajos(c, config, {orderId, auth, operation: key, works: lista});
+    for (const w of lista.filter(x => x.ajuste)) {
+      const unidad = created.find(u => u.work_id === w.work_id);
+      const pu = (await c.query('SELECT line_id,route_version FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, unidad.unit_id])).rows[0];
+      await c.query(`INSERT INTO work_route_adjustments(laboratory_id,id,order_id,work_id,unit_id,catalog_item_id,catalog_line_id,catalog_route_id,
+        effective_line_id,effective_route_id,effective_route_version,alternate_id,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [config.labId, randomUUID(), orderId, w.work_id, unidad.unit_id, w.catalog_item_id, w.default_line, w.default_route, pu.line_id, w.route_id, pu.route_version,
+        w.ajuste.alternate_id, w.ajuste.reason, auth.user_id, key]);
+      await eventoOrden(c, config, {orderId, actor: auth.user_id, type: 'ruta_ajustada', title: `Ruta ajustada · trabajo ${w.position}`,
+        detail: `${w.default_code} → ${w.ajuste.code} (${unidad.code}). Motivo: ${w.ajuste.reason}`.slice(0, 2000),
+        data: {unit: unidad.code, catalog_route: w.default_code, effective_route: w.ajuste.code}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'ruta_ajustada',
+        data: {trabajo: String(w.position), unidad: unidad.code, ruta_catalogo: w.default_code, ruta_efectiva: w.ajuste.code, motivo: w.ajuste.reason}});
+    }
+    const restantes = pendientes.length - lista.length;
+    await c.query(`UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
+      [config.labId, orderId, restantes ? 'parcial' : 'incorporada']);
+    await eventoOrden(c, config, {orderId, actor: auth.user_id, type: 'orden_incorporada', title: restantes ? 'Incorporación parcial a producción' : 'Orden incorporada a producción',
+      data: {units: created.map(u => u.code)}});
+    await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'orden_incorporada', data: {units: created.map(u => u.code)}});
+    return created.map(u => ({unit_code: u.code, station: u.station}));
+  }
+
+  command('/api/v1/tablero/ordenes/:id/incorporacion', {
+    name: 'incorporarOrden', params: idParam, permissions: ['ordenes.revisar'],
+    schema: z.strictObject({expected_revision: revision,
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid.optional(), reason: shortText(500).optional()})).max(50).optional()}),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()}))}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.review_status !== 'revisada_conforme') fail(409, 'REVISION_PENDIENTE', 'la orden debe estar aprobada antes de incorporarse');
+      const units = await incorporar(c, auth, key, params.id, body.rutas?.map(r => ({work_id: r.work_id, route_id: r.route_id, reason: r.reason})));
+      return {status: 200, result: {operation_id: key, order_id: params.id, units}};
+    },
+  });
+
+  // Cambios controlados tras la aprobación: prioridad, sede y fecha compromiso, con motivo y trazabilidad (SPEC-02 v0.6).
+  command('/api/v1/tablero/ordenes/:id/datos', {
+    name: 'actualizarOrden', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
+    schema: z.strictObject({expected_revision: revision, priority: prioridad.optional(), committed_due_date: isoDate.optional(),
+      site_id: uuid.nullable().optional(), reason: shortText(500)}).refine(v => v.priority || v.committed_due_date || v.site_id !== undefined, 'sin cambios'),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
+      if (body.site_id && !(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.site_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
+      // Misma regla que al aprobar: una fecha compromiso nueva no puede quedar en el pasado.
+      if (body.committed_due_date && body.committed_due_date < await labToday(c, config)) fail(422, 'DATOS_INVALIDOS', 'la fecha compromiso no puede ser anterior a hoy');
+      const next = {priority: body.priority ?? order.priority, committed: body.committed_due_date ?? order.committed_due_date,
+        site: body.site_id !== undefined ? body.site_id : order.site_id};
+      const updated = (await c.query(`UPDATE order_admin SET priority=$3,committed_due_date=$4,site_id=$5,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text`,
+        [config.labId, params.id, next.priority, next.committed, next.site])).rows[0];
+      const cambios = {...(body.priority ? {priority: [order.priority, body.priority]} : {}),
+        ...(body.committed_due_date ? {committed_due_date: [order.committed_due_date, body.committed_due_date]} : {}),
+        ...(body.site_id !== undefined ? {site_id: [order.site_id, body.site_id]} : {})};
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'datos_actualizados', title: 'Datos de la orden actualizados', detail: body.reason, data: cambios});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_actualizada', data: {...cambios, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, order_id: params.id, revision: updated.revision}};
+    },
+  });
+
+  // Cambio controlado de fechas de la orden (SPEC-02 v0.6 y §9.5.2; SPEC-03 `registrarCambioCabecera`): fecha de recepción
+  // declarada y fecha solicitada, también su retirada a nulo, antes o después de incorporar. Solo cambios administrativos:
+  // cada trabajo vigente queda cubierto como «no afectado» con su justificación. Un cambio que afecte la fabricación no se
+  // aplica por esta vía: su evaluación depende de decisiones pendientes (P7 y DEC-2). Mismos permisos que «Cambiar datos».
+  command('/api/v1/tablero/ordenes/:id/cabecera', {
+    name: 'registrarCambioCabecera', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
+    schema: z.strictObject({expected_revision: revision, received_at: z.iso.datetime({offset: true}).nullable().optional(),
+      requested_due_date: isoDate.nullable().optional(), reason: shortText(2000),
+      coverage: z.array(z.strictObject({work_id: uuid, affected: z.boolean(), justification: shortText(1000)})).min(1).max(50)})
+      .refine(v => v.received_at !== undefined || v.requested_due_date !== undefined, 'sin cambios')
+      .refine(v => new Set(v.coverage.map(x => x.work_id)).size === v.coverage.length, 'trabajo repetido'),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), change_id: z.string(), revision: z.string(), header_revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
+      const h = (await c.query(`SELECT o.header_revision::text AS header_revision,${isoText('h.received_at')} AS received_at,h.requested_due_date::text AS requested_due_date,
+          h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at AS received_ts,h.instructions
+        FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+        WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE OF o`, [config.labId, params.id])).rows[0];
+      // Valores exactos: el instante se compara en la base, no como texto.
+      const cambios = {};
+      if (body.received_at !== undefined) {
+        const igual = (await c.query('SELECT $1::timestamptz IS NOT DISTINCT FROM $2::timestamptz AS igual', [h.received_ts, body.received_at])).rows[0].igual;
+        if (!igual) cambios.received_at = [h.received_at, body.received_at === null ? null : (await c.query(`SELECT ${isoText('$1::timestamptz')} AS t`, [body.received_at])).rows[0].t];
+      }
+      if (body.requested_due_date !== undefined && body.requested_due_date !== h.requested_due_date) cambios.requested_due_date = [h.requested_due_date, body.requested_due_date];
+      if (!Object.keys(cambios).length) fail(422, 'SIN_CAMBIOS', 'las fechas no cambian');
+      const trabajos = (await c.query('SELECT id,position,work_revision::text AS work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 AND retired_at IS NULL ORDER BY position',
+        [config.labId, params.id])).rows;
+      const cobertura = new Map(body.coverage.map(x => [x.work_id, x]));
+      if (trabajos.length !== cobertura.size || trabajos.some(w => !cobertura.has(w.id))) {
+        fail(422, 'COBERTURA_INCOMPLETA', 'cada trabajo vigente de la orden debe quedar cubierto, y ninguno ajeno');
+      }
+      const afectado = trabajos.find(w => cobertura.get(w.id).affected);
+      if (afectado) fail(409, 'CAMBIO_PRODUCTIVO_PENDIENTE', `el trabajo ${afectado.position} se declara afectado: un cambio que altera la fabricación no se aplica por esta vía (pendiente de decisión: P7 y DEC-2)`);
+      const nueva = String(BigInt(h.header_revision) + 1n);
+      await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,origin_channel,origin_reference,
+        received_at,requested_due_date,instructions) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [config.labId, params.id, nueva, h.patient_reference, h.requesting_dentist_id,
+        h.origin_channel, h.origin_reference, body.received_at !== undefined ? body.received_at : h.received_ts,
+        body.requested_due_date !== undefined ? body.requested_due_date : h.requested_due_date, h.instructions]);
+      await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id, nueva]);
+      const changeId = randomUUID();
+      await c.query(`INSERT INTO order_header_changes(laboratory_id,id,order_id,base_header_revision,header_revision,classification,changes,reason,expected_revision,actor_id,operation_id)
+        VALUES($1,$2,$3,$4,$5,'administrativa',$6,$7,$8,$9,$10)`, [config.labId, changeId, params.id, h.header_revision, nueva, cambios, body.reason, body.expected_revision,
+        auth.user_id, key]);
+      for (const w of trabajos) {
+        await c.query(`INSERT INTO order_header_change_works(laboratory_id,change_id,work_id,work_revision,affected,justification) VALUES($1,$2,$3,$4,false,$5)`,
+          [config.labId, changeId, w.id, w.work_revision, cobertura.get(w.id).justification]);
+      }
+      const updated = (await c.query('UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text', [config.labId, params.id])).rows[0];
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'cabecera_actualizada', title: 'Fechas de la orden actualizadas (cambio administrativo)',
+        detail: body.reason, data: {...cambios, change_id: changeId}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'cambio_cabecera',
+        data: {change_id: changeId, ...cambios, classification: 'administrativa', reason: body.reason}});
+      return {status: 200, result: {operation_id: key, order_id: params.id, change_id: changeId, revision: updated.revision, header_revision: nueva}};
+    },
+  });
+
+  command('/api/v1/tablero/ordenes/:id/entrega', {
+    name: 'entregarOrden', params: idParam, permissions: ['ordenes.gestionar', 'logistica.operar'],
+    schema: z.strictObject({unit_ids: z.array(uuid).min(1).max(50).optional(), received_by: shortText(160), evidence: optionalText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), delivery_id: z.string(), units: z.array(z.string()), order_delivered: z.boolean(),
+      reservations_released: z.number()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      if (order.review_status !== 'revisada_conforme') fail(409, 'REVISION_PENDIENTE');
+      // Bloquea las UP ANTES de buscar envíos: si una consolidación de Logística las está tomando (FOR SHARE y la clave
+      // foránea de la partida), el tablero espera a que confirme y entonces ya ve el envío. Sin este orden, una
+      // consolidación confirmada entre la consulta y el bloqueo dejaba entregar una UP recién consolidada.
+      await c.query(`SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND ($3::uuid[] IS NULL OR id=ANY($3::uuid[]))
+        ORDER BY unit_number FOR UPDATE`, [config.labId, params.id, body.unit_ids ?? null]);
+      // Una UP consolidada en un envío logístico vigente se entrega desde Logística (custodia, acuse y evidencia).
+      const enEnvio = (await c.query(`SELECT pu.code,s.code AS envio FROM logistics_shipment_units su
+        JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
+        JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+        WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND su.removed_at IS NULL AND s.status IN ('abierta','en_ruta')
+          AND ($3::uuid[] IS NULL OR su.unit_id=ANY($3::uuid[]))`, [config.labId, params.id, body.unit_ids ?? null])).rows;
+      if (enEnvio.length) fail(409, 'UNIDAD_EN_ENVIO_LOGISTICO', enEnvio.map(x => `${x.code} está en ${x.envio}`).join(', '));
+      const r = await entregarUnidades(c, config, {orderId: params.id, auth, operation: key, unitIds: body.unit_ids ?? null, recibe: body.received_by, evidencia: body.evidence});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'entrega_registrada', data: {units: r.units, received_by: body.received_by}});
+      if (r.order_delivered) await notify(c, config, {kind: 'orden.entregada', module: 'orden', title: `Orden ${order.folio} entregada`, entity: 'orden', entityId: params.id, audience: 'ordenes.leer'});
+      return {status: 200, result: {operation_id: key, order_id: params.id, ...r}};
+    },
+  });
+
+  // Notas internas (privadas del laboratorio).
+  const nota = z.strictObject({
+    body: shortText(4000), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
+    type: z.enum(['aviso', 'tarea', 'recordatorio', 'incidencia']), priority: z.enum(['baja', 'normal', 'alta', 'critica']),
+    responsible_user_id: uuid.nullable().optional().default(null), due_date: isoDate.nullable().optional().default(null),
+    links: z.record(z.enum(['partida', 'estacion', 'incidencia', 'logistica', 'inventario', 'movimiento']), z.string().trim().min(1).max(80)).optional().default({}),
+    mentions: z.array(uuid).max(20).optional().default([]),
+  });
+  const NOTAS_LEER = [...LEER, 'produccion.leer'], NOTAS_ESCRIBIR = ['ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar'];
+  read('/api/v1/tablero/ordenes/:id/notas', NOTAS_LEER, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    const items = (await c.query(`SELECT n.id,n.body,n.category,n.type,n.priority,n.status,n.responsible_user_id,r.display_name AS responsible,n.due_date::text AS due_date,
+      n.links,n.mentions,${isoText('n.created_at')} AS created_at,cb.display_name AS created_by,${isoText('n.updated_at')} AS updated_at,ub.display_name AS updated_by,n.revision::text AS revision
+      FROM order_notes n JOIN users cb ON (cb.laboratory_id,cb.id)=(n.laboratory_id,n.created_by) JOIN users ub ON (ub.laboratory_id,ub.id)=(n.laboratory_id,n.updated_by)
+      LEFT JOIN users r ON (r.laboratory_id,r.id)=(n.laboratory_id,n.responsible_user_id)
+      WHERE n.laboratory_id=$1 AND n.order_id=$2 ORDER BY n.created_at DESC`, [config.labId, id])).rows;
+    return {items};
+  });
+  async function validarUsuarios(c, ids) {
+    if (!ids.length) return;
+    const found = (await c.query('SELECT count(*)::int AS n FROM users WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND active', [config.labId, ids])).rows[0].n;
+    if (found !== new Set(ids).size) fail(422, 'DATOS_INVALIDOS', 'responsable o mención inexistente');
+  }
+  command('/api/v1/tablero/ordenes/:id/notas', {
+    name: 'guardarNotaOrden', params: idParam, permissions: NOTAS_ESCRIBIR, schema: nota,
+    receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      await cargarOrden(c, config, params.id);
+      await validarUsuarios(c, [...(body.responsible_user_id ? [body.responsible_user_id] : []), ...body.mentions]);
+      const id = randomUUID();
+      await c.query(`INSERT INTO order_notes(laboratory_id,id,order_id,body,category,type,priority,responsible_user_id,due_date,links,mentions,created_by,updated_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12)`, [config.labId, id, params.id, body.body, body.category, body.type, body.priority,
+        body.responsible_user_id, body.due_date, body.links, body.mentions, auth.user_id]);
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'nota_creada', title: `Nota interna (${body.type})`, detail: body.body.slice(0, 200)});
+      return {status: 201, result: {operation_id: key, note_id: id, revision: '1'}};
+    },
+  });
+  const notaParams = z.strictObject({id: uuid, noteId: uuid});
+  command('/api/v1/tablero/ordenes/:id/notas/:noteId', {
+    name: 'guardarNotaOrden', params: notaParams, permissions: NOTAS_ESCRIBIR, schema: nota.extend({expected_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query('SELECT revision::text AS revision,status FROM order_notes WHERE laboratory_id=$1 AND id=$2 AND order_id=$3 FOR UPDATE', [config.labId, params.noteId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la nota cambió (revisión vigente ${cur.revision})`);
+      if (cur.status === 'archivada') fail(409, 'NOTA_ARCHIVADA', 'una nota archivada no se edita');
+      await validarUsuarios(c, [...(body.responsible_user_id ? [body.responsible_user_id] : []), ...body.mentions]);
+      const r = (await c.query(`UPDATE order_notes SET body=$3,category=$4,type=$5,priority=$6,responsible_user_id=$7,due_date=$8,links=$9,mentions=$10,updated_by=$11,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, params.noteId, body.body, body.category, body.type, body.priority,
+        body.responsible_user_id, body.due_date, body.links, body.mentions, auth.user_id])).rows[0];
+      return {status: 200, result: {operation_id: key, note_id: params.noteId, revision: r.revision}};
+    },
+  });
+  command('/api/v1/tablero/ordenes/:id/notas/:noteId/estado', {
+    name: 'cambiarEstadoNotaOrden', params: notaParams, permissions: NOTAS_ESCRIBIR,
+    schema: z.strictObject({expected_revision: revision, status: z.enum(['resuelta', 'cancelada', 'archivada'])}),
+    receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query('SELECT revision::text AS revision,status FROM order_notes WHERE laboratory_id=$1 AND id=$2 AND order_id=$3 FOR UPDATE', [config.labId, params.noteId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la nota cambió (revisión vigente ${cur.revision})`);
+      const ok = (cur.status === 'abierta') || (['resuelta', 'cancelada'].includes(cur.status) && body.status === 'archivada');
+      if (!ok) fail(409, 'TRANSICION_INVALIDA', `${cur.status} → ${body.status} no permitido`);
+      const r = (await c.query('UPDATE order_notes SET status=$3,updated_by=$4,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',
+        [config.labId, params.noteId, body.status, auth.user_id])).rows[0];
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'nota_estado', title: `Nota ${body.status}`});
+      return {status: 200, result: {operation_id: key, note_id: params.noteId, status: body.status, revision: r.revision}};
+    },
+  });
+
+  // Exportación CSV (Excel la abre directamente). Los importes solo con permiso de economía (ACC-03). Las celdas que
+  // empiezan con = + - @ se neutralizan para evitar inyección de fórmulas.
+  read('/api/v1/tablero/ordenes.csv', LEER, async (c, req, auth, reply) => {
+    const today = await labToday(c, config);
+    const rows = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 ORDER BY o.submitted_at DESC,o.id LIMIT 20000`, [config.labId])).rows.map(r => proyectar(r, auth, today));
+    const economia = verEconomia(auth);
+    const cell = v => {
+      let s = v === null || v === undefined ? '' : String(v);
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = ['Folio', 'Paciente', 'Dentista', 'Cliente', 'Trabajos', 'Prioridad', 'Estado', 'Ingreso', 'Compromiso', 'Unidades', ...(economia ? ['Importe', 'Saldo', 'Cobranza'] : [])];
+    const lines = [head.map(cell).join(',')];
+    for (const r of rows) {
+      lines.push([r.folio, r.patient_reference, r.dentist_name, r.customer_name, r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
+        new Date(r.submitted_at).toLocaleDateString('sv-SE', {timeZone: config.laboratoryTimezone}), r.committed_due_date, `${r.units_delivered}/${r.units_total}`,
+        ...(economia ? [r.economy.amount, r.economy.balance, r.economy.payment_status] : [])].map(cell).join(','));
+    }
+    reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ordenes-${today}.csv"`);
+    return reply.send(`\uFEFF${lines.join('\r\n')}\r\n`);
+  });
+}
