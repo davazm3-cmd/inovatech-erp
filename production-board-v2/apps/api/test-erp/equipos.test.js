@@ -73,7 +73,7 @@ test('lectura: 403 sin permiso de Equipos, economía solo con permiso de Finanza
   assert.equal((await http.get(S.admin, '/api/v1/equipos/no-es-uuid')).status, 400);
   assert.equal((await http.get(S.recepcion, '/api/v1/equipos/no-es-uuid')).status, 403, '403 antes que 400');
   const vu = await http.get(S.tecnico, '/api/v1/equipos/vida-util');
-  assert.ok(vu.body.items.every(v => !('acquisition_cost' in v) && !('reserva_mensual_estimada' in v)));
+  assert.ok(vu.body.items.length > 0 && vu.body.items.every(v => !('acquisition_cost' in v) && !('reserva_mensual_estimada' in v)));
 });
 
 test('catálogo: alta idempotente, validaciones, edición con revisión, economía y baja lógica', async () => {
@@ -334,10 +334,11 @@ test('alertas: vencido y próximo derivados, avisos una sola vez con audiencia e
     {kind: 'equipos.mantenimiento_vencido', severity: 'critica', audience_permission: 'equipos.leer'}]);
   const otra = await http.post(S.almacen, '/api/v1/equipos/alertas/avisos', {});
   assert.equal(otra.body.nuevas, '0', 'deduplicado por clave de alerta');
-  assert.ok((await http.get(S.tecnico, '/api/v1/equipos/alertas')).body.items.filter(a => a.equipment_id === id).every(a => a.notified));
+  const notificadas = (await http.get(S.tecnico, '/api/v1/equipos/alertas')).body.items.filter(a => a.equipment_id === id);
+  assert.ok(notificadas.length === 2 && notificadas.every(a => a.notified), JSON.stringify(notificadas));
   // Recepción no tiene equipos.leer: no ve estos avisos.
   const rec = await http.get(S.recepcion, '/api/v1/avisos?limit=100');
-  assert.ok(rec.status === 200 && rec.body.items.every(x => x.entity_id !== id));
+  assert.ok(rec.status === 200 && rec.body.items.length > 0 && rec.body.items.every(x => x.entity_id !== id));
   // Reprogramar el vencido lo saca de las alertas.
   const plan = (await http.get(S.admin, `/api/v1/equipos/planes?equipo_id=${id}`)).body.items.find(x => x.id === venc.body.plan_id);
   assert.equal(plan.calendar_status, 'vencido');

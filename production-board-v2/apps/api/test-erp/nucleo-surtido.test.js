@@ -2,8 +2,9 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {reintentosTransitorios} from '../src/commands.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {allowed} from '../src/security.js';
 import {labDateSql} from '../src/stock-availability.js';
@@ -22,6 +23,9 @@ import {labDateSql} from '../src/stock-availability.js';
 //    custodia-produccion.test.js: se recibe vigente y el propietario le cambia la fecha; al terminar la prueba se restaura.
 //  · Sincronización de carreras por costura en proceso (afterMovement) y estado observado en pg_stat_activity de ESTA base;
 //    nunca sleep como evidencia. Tiempo controlado por la costura clock de createApp y del consumidor, nunca por HTTP.
+//  · TRX-04 (auditoría del 2026-10-06): cada petición de una carrera lleva su propia sesión (S.almacen, S.almacen2 o una
+//    sesión más del mismo usuario) y la prueba afirma en qué candado de negocio espera la segunda. Con una sola sesión, la
+//    segunda esperaba en `sessions` y la «carrera» corría en serie.
 let app, http, runtime;
 const S = {};
 const lab = config.labId, W = ALMACEN_PRINCIPAL, TZ = config.laboratoryTimezone;
@@ -37,6 +41,7 @@ before(async () => {
   http = cliente(app);
   runtime = new pg.Pool({...config.db, max: 8});
   for (const u of ['recepcion', 'coordinador', 'almacen', 'tecnico', 'calidad']) S[u] = await sesion(u);
+  S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
   for (const v of VARIANTES) {
     v.id = (await owner.query(`SELECT ci.id FROM catalog_items ci JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
       WHERE ci.laboratory_id=$1 AND cv.display_name=$2`, [lab, v.nombre])).rows[0]?.id;
@@ -67,15 +72,6 @@ after(async () => {
 });
 
 // ── Utilidades ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const waitFor = async (fn, what, timeout = 4000) => {
-  const t0 = Date.now();
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() - t0 > timeout) throw new Error('timeout esperando ' + what);
-    await new Promise(r => setTimeout(r, 20));
-  }
-};
 const gate = () => {
   let open, reached;
   const opened = new Promise(r => (open = r)), arrived = new Promise(r => (reached = r));
@@ -186,28 +182,47 @@ async function expectReject(key, payload, code, m, lots) {
   assert.equal(await movementsOf(key), 0);
   return r;
 }
-// Carrera controlada. La primera petición se detiene tras su primer movimiento con los bloqueos tomados y publica el pid de su
-// conexión; la segunda debe aparecer en pg_stat_activity (de ESTA base) esperando un bloqueo cuyo bloqueador es exactamente ese
-// pid (pg_blocking_pids). Con timeout, y la barrera se libera siempre en finally para no dejar la primera petición colgada.
-async function race(first, second) {
+// Dónde espera la segunda petición de una carrera, según el protocolo de surtido.js (trabajos → claves de inventario →
+// reservas): dos surtidos de la MISMA orden se ordenan en la fila de sus trabajos; de órdenes distintas con el mismo artículo
+// y almacén, en la clave de inventario (stock_key_lock, bloqueo consultivo). Un reintento de la MISMA operación espera al
+// reservar su clave (INSERT INTO operations) en el bloqueo de intención de esa clave (intent_key_lock, consultivo, que toma
+// el disparador guard_operation_intent) hasta que confirme la transacción de la primera.
+const EN_TRABAJOS = {sentencia: /^SELECT 1 FROM works WHERE .*FOR UPDATE/, tabla: 'works'};
+const EN_CLAVE_INVENTARIO = {sentencia: /^SELECT stock_key_lock\(/, tabla: 'advisory'};
+const EN_CLAVE_OPERACION = {sentencia: /^INSERT INTO operations\(/, tabla: 'advisory'};
+// Carrera controlada (TRX-04). La primera petición se detiene tras su primer movimiento con los bloqueos tomados y publica el
+// pid de su conexión; cada una de las `siguientes` debe aparecer en pg_stat_activity (de ESTA base) esperando un bloqueo
+// cuyo bloqueador es exactamente ese pid (pg_blocking_pids), en el candado de negocio `espera` y nunca en su sesión. Con
+// timeout, y la barrera se libera siempre en finally para no dejar la primera petición colgada.
+async function carrera(primera, siguientes, espera, que) {
   const g = gate();
   let armed = true, firstPid = null;
   hooks.after = async ({client, index}) => {
     if (armed && index === 1) {armed = false; firstPid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid; g.reach(); await g.opened;}
   };
   try {
-    const p1 = first();
+    const p1 = primera();
     await Promise.race([g.arrived, p1.then(r => {throw new Error(`la primera petición terminó sin llegar a la barrera: ${r.status} ${JSON.stringify(r.body)}`);})]);
     assert.ok(firstPid, 'pid de la primera conexión');
-    const p2 = second();
-    const waiter = await waitFor(async () => (await owner.query(`SELECT pid,wait_event_type FROM pg_stat_activity WHERE datname=current_database() AND usename=$2
-      AND pid<>$1 AND wait_event_type='Lock' AND pg_blocking_pids(pid) @> ARRAY[$1::int]`, [firstPid, config.db.user])).rows[0], 'segunda conexión bloqueada por la primera');
-    assert.equal(waiter.wait_event_type, 'Lock');
-    assert.notEqual(waiter.pid, firstPid);
+    const resto = siguientes.map(f => f());
+    const esperas = await esperarBloqueadas(e => e.por.includes(firstPid), {n: resto.length, que: 'peticiones bloqueadas por la primera'});
+    for (const e of esperas) {
+      assert.notEqual(e.pid, firstPid);
+      afirmarEsperaEn(e, espera, que);
+    }
     g.open();
-    return Promise.all([p1, p2]);
+    return Promise.all([p1, ...resto]);
   } finally {g.open(); hooks.after = null;}
 }
+// Dos peticiones distintas: cada una recibe su propia sesión de Almacén (nunca la misma).
+const race = (first, second, espera) => carrera(() => first(S.almacen), [() => second(S.almacen2)], espera, 'la segunda petición');
+// La MISMA operación (misma clave, que es por usuario) enviada a la vez desde n sesiones del mismo usuario.
+async function replayConcurrente(n, key, payload) {
+  const sesiones = [S.almacen, S.almacen2];
+  while (sesiones.length < n) sesiones.push(await sesion('almacen'));
+  return carrera(() => surtir(sesiones[0], key, payload), sesiones.slice(1).map(s => () => surtir(s, key, payload)), EN_CLAVE_OPERACION, 'el reintento');
+}
+const interbloqueos = () => reintentosTransitorios.get('40P01') ?? 0;
 
 // ── surtido.test.js (S01–S16) ──────────────────────────────────────────────────────────────────────────────────────
 test('S01 actor sin permiso de surtir no surte (sin operación, movimientos, custodia ni cambios); un alcance de otro dentista no autoriza', async () => {
@@ -422,7 +437,9 @@ test('S11 replay secuencial y ocho concurrentes con la misma clave: un solo surt
   const lot = await lote(M, '100');
   const rid = o.by[M.code].id;
   const key = randomUUID(), payload = {order_id: o.order_id, warehouse_id: W, lines: [line(rid, lot, '4')]};
-  const responses = await Promise.all(Array.from({length: 8}, () => surtir(S.almacen, key, payload)));
+  // Ocho sesiones del mismo usuario: la primera se detiene con la clave reservada y las otras siete esperan esa clave.
+  const responses = await replayConcurrente(8, key, payload);
+  assert.equal(responses.length, 8);
   for (const r of responses) assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(new Set(responses.map(r => JSON.stringify(r.body))).size, 1);
   const again = await surtir(S.almacen, key, payload);
@@ -453,8 +470,9 @@ test('S13 dos operaciones sobre la misma reserva: ninguna sobrepasa el pendiente
   const o = await ordenReservada([M.work()]);
   const lot = await lote(M, '100');
   const rid = o.by[M.code].id;
-  const [r1, r2] = await race(() => surtir(S.almacen, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rid, lot, '15')]}),
-    () => surtir(S.almacen, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rid, lot, '15')]}));
+  // Misma orden: la segunda espera en la fila del trabajo y revalida el pendiente con lo que confirmó la primera.
+  const [r1, r2] = await race(s => surtir(s, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rid, lot, '15')]}),
+    s => surtir(s, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rid, lot, '15')]}), EN_TRABAJOS);
   assert.equal(r1.status, 201, JSON.stringify(r1.body));
   assert.equal(r2.status, 409, JSON.stringify(r2.body));
   assert.equal(r2.body.code, 'CANTIDAD_EXCEDE_PENDIENTE');
@@ -466,8 +484,9 @@ test('S13 dos operaciones sobre la misma reserva: ninguna sobrepasa el pendiente
 test('S14 dos operaciones sobre el mismo stock: ninguna produce saldo negativo', async () => {
   const a = await ordenReservada([M.work()]), b = await ordenReservada([M.work()]);
   const lot = await lote(M, '30');
-  const [r1, r2] = await race(() => surtir(S.almacen, randomUUID(), {order_id: a.order_id, warehouse_id: W, lines: [line(a.by[M.code].id, lot, '20')]}),
-    () => surtir(S.almacen, randomUUID(), {order_id: b.order_id, warehouse_id: W, lines: [line(b.by[M.code].id, lot, '20')]}));
+  // Órdenes distintas (trabajos distintos) sobre el mismo lote: la segunda espera en la clave de inventario del artículo.
+  const [r1, r2] = await race(s => surtir(s, randomUUID(), {order_id: a.order_id, warehouse_id: W, lines: [line(a.by[M.code].id, lot, '20')]}),
+    s => surtir(s, randomUUID(), {order_id: b.order_id, warehouse_id: W, lines: [line(b.by[M.code].id, lot, '20')]}), EN_CLAVE_INVENTARIO);
   assert.equal(r1.status, 201, JSON.stringify(r1.body));
   assert.equal(r2.status, 409, JSON.stringify(r2.body));
   assert.equal(r2.body.code, 'EXISTENCIA_INSUFICIENTE');
@@ -481,10 +500,13 @@ test('S15 peticiones multilínea en orden inverso bajo solapamiento: sin deadloc
   const o = await ordenReservada([M.work(), N.work()]);
   const lm = await lote(M, '100'), ln = await lote(N, '100');
   const rm = o.by[M.code].id, rn = o.by[N.code].id;
-  const [r1, r2] = await race(() => surtir(S.almacen, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rm, lm, '5'), line(rn, ln, '2')]}),
-    () => surtir(S.almacen, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rn, ln, '2'), line(rm, lm, '5')]}));
+  const antes = interbloqueos();
+  // Líneas en orden inverso: las dos toman los trabajos en el mismo orden (por id), y la segunda espera en el primero de ellos.
+  const [r1, r2] = await race(s => surtir(s, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rm, lm, '5'), line(rn, ln, '2')]}),
+    s => surtir(s, randomUUID(), {order_id: o.order_id, warehouse_id: W, lines: [line(rn, ln, '2'), line(rm, lm, '5')]}), EN_TRABAJOS);
   assert.equal(r1.status, 201, JSON.stringify(r1.body));
   assert.equal(r2.status, 201, JSON.stringify(r2.body));
+  assert.equal(interbloqueos(), antes, 'sin interbloqueos ocultos por el reintento de runCommand');
   assert.equal((await reservation(rm)).fulfilled, '10.0000');
   assert.equal((await reservation(rn)).fulfilled, '4.0000');
   assert.equal(await onHand(lm), '90.0000');
@@ -566,9 +588,10 @@ test('P03 dos faltantes concurrentes compiten por 4 unidades libres: el total en
   assert.equal(B1.r.status, 'faltante');
   assert.equal(B2.r.status, 'faltante');
   await lote(X, '4');                                        // E=14, C=10 → L=4 libres
-  // Ambas piden 3 contra l1 (10 físicas): la segunda no cabe por cobertura, no por existencia del lote.
-  const [r1, r2] = await race(() => surtir(S.almacen, randomUUID(), {order_id: B1.order_id, warehouse_id: W, lines: [line(B1.r.id, l1, '3')]}),
-    () => surtir(S.almacen, randomUUID(), {order_id: B2.order_id, warehouse_id: W, lines: [line(B2.r.id, l1, '3')]}));
+  // Ambas piden 3 contra l1 (10 físicas): la segunda no cabe por cobertura, no por existencia del lote. Órdenes distintas:
+  // la segunda espera en la clave de inventario y calcula E, C y L después de la primera.
+  const [r1, r2] = await race(s => surtir(s, randomUUID(), {order_id: B1.order_id, warehouse_id: W, lines: [line(B1.r.id, l1, '3')]}),
+    s => surtir(s, randomUUID(), {order_id: B2.order_id, warehouse_id: W, lines: [line(B2.r.id, l1, '3')]}), EN_CLAVE_INVENTARIO);
   assert.equal(r1.status, 201, JSON.stringify(r1.body));
   assert.equal(r2.status, 409, JSON.stringify(r2.body));
   assert.equal(r2.body.code, 'COBERTURA_INSUFICIENTE');
@@ -742,7 +765,8 @@ test('P15 replay concurrente con la misma clave: un único efecto', async () => 
   const l1 = await lote(X, '10');
   const A = await ordenReservada([X.work()]);
   const key = randomUUID(), payload = {order_id: A.order_id, warehouse_id: W, lines: [line(A.r.id, l1, '3')]};
-  const rs = await Promise.all(Array.from({length: 8}, () => surtir(S.almacen, key, payload)));
+  const rs = await replayConcurrente(8, key, payload);
+  assert.equal(rs.length, 8);
   for (const r of rs) assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(new Set(rs.map(r => JSON.stringify(r.body))).size, 1);
   assert.equal(await movementsOf(key), 1);
@@ -775,10 +799,12 @@ test('P17 peticiones multilínea inversas bajo solapamiento: respetan el protoco
   assert.deepEqual(A.rs.map(x => x.status), ['reservada', 'reservada']);
   const [x, y] = A.rs;
   const loteDe = r => (r.sku_id === X1.skuId ? a1 : a2);
-  const [r1, r2] = await race(() => surtir(S.almacen, randomUUID(), {order_id: A.order_id, warehouse_id: W, lines: [line(x.id, loteDe(x), '2'), line(y.id, loteDe(y), '2')]}),
-    () => surtir(S.almacen, randomUUID(), {order_id: A.order_id, warehouse_id: W, lines: [line(y.id, loteDe(y), '2'), line(x.id, loteDe(x), '2')]}));
+  const antes = interbloqueos();
+  const [r1, r2] = await race(s => surtir(s, randomUUID(), {order_id: A.order_id, warehouse_id: W, lines: [line(x.id, loteDe(x), '2'), line(y.id, loteDe(y), '2')]}),
+    s => surtir(s, randomUUID(), {order_id: A.order_id, warehouse_id: W, lines: [line(y.id, loteDe(y), '2'), line(x.id, loteDe(x), '2')]}), EN_TRABAJOS);
   assert.equal(r1.status, 201, JSON.stringify(r1.body));
   assert.equal(r2.status, 201, JSON.stringify(r2.body));
+  assert.equal(interbloqueos(), antes, 'sin interbloqueos ocultos por el reintento de runCommand');
   assert.equal((await reservation(x.id)).fulfilled, '4.0000');
   assert.equal((await reservation(y.id)).fulfilled, '4.0000');
   assert.equal(await onHand(a1), '6.0000');

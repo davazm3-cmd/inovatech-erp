@@ -62,11 +62,13 @@ test('de fábrica: Recepción ve nómina, valuación y destajo con montos; Coord
     const lista = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(lista.montos_visibles, false, who);
     assert.equal(lista.resumen.estimado_total, null, who);
+    // PRU-12: la lista trae unidades y alguna con personas; si no, «sin montos» no probaría nada.
+    assert.ok(lista.items.length > 0 && lista.items.some(x => x.destajo.por_persona.length > 0), `${who}: lista con personas`);
     assert.ok(lista.items.every(x => x.destajo.estimado === null && x.destajo.por_persona.every(p => p.monto === null)), `${who}: lista sin montos`);
     const det = (await http.get(S[who], `/api/v1/destajo/unidades/${unidad.unit_id}`)).body;
     assert.deepEqual([det.montos_visibles, det.puede_registrar], [false, true], who);
     const calculos = det.visitas.filter(v => v.participacion?.calculo).map(v => v.participacion.calculo);
-    assert.ok(calculos.length > 0);
+    assert.ok(calculos.length > 0 && calculos.some(k => k.lineas.length > 0), `${who}: detalle con líneas por persona`);
     assert.ok(calculos.every(k => k.tarifa === null && k.monto_estacion === null && k.lineas.every(l => l.monto === null && l.bruto === null)), `${who}: detalle sin montos`);
     // Las personas que generan pago sí se ven (para registrar), sin su importe.
     assert.ok(calculos.some(k => k.lineas.length > 0));

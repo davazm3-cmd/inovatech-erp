@@ -139,7 +139,7 @@ test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servi
   for (const who of ['admin', 'coordinador']) {
     const b = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(b.montos_visibles, false, who);
-    assert.ok(b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
+    assert.ok(b.items.length > 0 && b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
   }
   for (const who of ['tecnico', 'calidad', 'finanzas', 'direccion']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 403, who);
   assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 200);

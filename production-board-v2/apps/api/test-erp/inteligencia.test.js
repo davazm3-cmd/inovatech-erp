@@ -93,7 +93,7 @@ test('economía: sin ordenes.economia ni finanzas.leer el servidor omite importe
   assert.match(kpi(dir, 'hoy.cobranza_dia').valor, /^\d+\.\d{2}$/);
   const fin = await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d');
   assert.equal(fin.status, 200, 'finanzas.leer basta para la pestaña de finanzas');
-  assert.ok(fin.body.kpis.every(k => k.estado === 'ok' || k.estado === 'sin_datos'));
+  assert.ok(fin.body.kpis.length > 0 && fin.body.kpis.every(k => k.estado === 'ok' || k.estado === 'sin_datos'));
 });
 
 test('exactitud: los indicadores cuadran con consultas independientes a la base', async () => {
@@ -172,7 +172,7 @@ test('detalle de hechos: las filas cuadran con el indicador y respetan filtros',
   assert.equal(hf.filas.length, porLinea.nc);
   const fija = (await http.get(S.coordinador, '/api/v1/inteligencia/productividad?periodo=90d&linea=fija')).body;
   assert.equal(fija.filtros.linea, 'fija');
-  assert.ok(fija.por_linea.every(l => l.linea === 'fija'));
+  assert.ok(fija.por_linea.length > 0 && fija.por_linea.every(l => l.linea === 'fija'));
   const pasosFija = (await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=productividad.pasos_completados&periodo=90d&linea=fija')).body;
   const pasosValor = Number(kpi(fija, 'productividad.pasos_completados').valor);
   assert.equal(pasosFija.filas.length, Math.min(pasosValor, TOPE_FILAS));
@@ -228,7 +228,7 @@ test('alertas: reglas configuradas, detalle por rango y estado sin configuració
   const inact = (await http.get(S.coordinador, '/api/v1/inteligencia/alertas/clientes_inactivos?rango=1-30')).body;
   assert.equal(inact.rango, '1-30');
   assert.equal(inact.items.length, inact.rangos.find(r => r.id === '1-30').conteo);
-  assert.ok(inact.items.every(x => x.dias >= 1 && x.dias <= 30 && x.historico === null), 'sin importes para coordinación');
+  assert.ok(inact.items.length > 0 && inact.items.every(x => x.dias >= 1 && x.dias <= 30 && x.historico === null), 'sin importes para coordinación');
   const cart = (await http.get(S.direccion, '/api/v1/inteligencia/alertas/cartera_vencida?rango=1-30')).body;
   assert.equal((await uno('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [cart.items.map(x => x.saldo)])).t, cart.total);
   assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/alertas/no_existe')).status, 400);

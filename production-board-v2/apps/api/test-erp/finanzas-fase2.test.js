@@ -95,7 +95,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes')).body;
   assert.equal(rl.visibilidad.material, false);
   assert.equal(rl.visibilidad.mano_obra, false);
-  assert.ok(rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
+  assert.ok(rl.items.length > 0 && rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
   // Parámetros inválidos → 400; detalle inexistente → 404.
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/cxp/facturas?estado=rara')).status, 400);
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?desde=2026-02-30')).status, 400);

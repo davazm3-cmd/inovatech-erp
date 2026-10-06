@@ -239,7 +239,7 @@ test('cliente suspendido: la política configurada bloquea la aprobación', asyn
 test('economía: solo con permiso; el CSV omite importes sin él', async () => {
   const sin = await http.get(S.tecnico, '/api/v1/tablero/ordenes');
   assert.equal(sin.body.economy_visible, false);
-  assert.ok(sin.body.items.every(i => i.economy.visible === false && !('amount' in i.economy)));
+  assert.ok(sin.body.items.length > 0 && sin.body.items.every(i => i.economy.visible === false && !('amount' in i.economy)));
   const con = await http.get(S.direccion, '/api/v1/tablero/ordenes');
   assert.equal(con.body.economy_visible, true);
   const csvSin = await http.get(S.tecnico, '/api/v1/tablero/ordenes.csv');

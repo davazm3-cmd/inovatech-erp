@@ -265,7 +265,8 @@ test('devolución según la demanda vigente: por sustitución deja pendiente lo 
   r = await http.post(S.almacen, '/api/v1/inventario/devoluciones', {unit_id: b.unitId, lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5', motivo: 'excedente'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.additional_reservation, null);
-  assert.ok((await reservas(b, 'SKU-ZIR-DISCO')).every(x => x.status !== 'reservada'), 'un excedente no genera necesidad adicional');
+  const tras = await reservas(b, 'SKU-ZIR-DISCO');
+  assert.ok(tras.length > 0 && tras.every(x => x.status !== 'reservada'), 'un excedente no genera necesidad adicional');
   // No se devuelve lo consumido ni más de lo asignado.
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/devoluciones', {unit_id: b.unitId, lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5'})).body.code,
     'DEVOLUCION_EXCEDE');
