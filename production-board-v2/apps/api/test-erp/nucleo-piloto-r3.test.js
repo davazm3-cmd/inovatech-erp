@@ -502,7 +502,10 @@ test('R3-G3 snapshot malformado: estado inválido y ningún valor crudo en O2, O
   const bodies = [(await get(a1, `/api/v1/inventario/eventos/${id}`)), (await get(a1, `/api/v1/inventario/eventos/${id}/trabajos`)),
     (await get(a1, `/api/v1/inventario/eventos/${id}/trabajos/1/lineas`))];
   const [o2] = bodies.map(b => b.json()); assert.equal(o2.snapshot.status, 'invalido'); assert.equal(o2.resolution_admitted, false);
-  for (const b of bodies) {assert.equal(b.status, 200, b.body); for (const v of Object.values(raw)) assert.ok(!b.body.includes(v), `valor crudo «${v}» expuesto`);}
+  // «1e5» suelto puede aparecer por azar dentro de un UUID o del token de estado (hexadecimales): se busca como cadena JSON,
+  // que es como se vería si se expusiera. Los demás valores son largos y únicos y se buscan en cualquier parte.
+  const expuesto = (body, v) => body.includes(v === raw.q ? JSON.stringify(v) : v);
+  for (const b of bodies) {assert.equal(b.status, 200, b.body); for (const v of Object.values(raw)) assert.ok(!expuesto(b.body, v), `valor crudo «${v}» expuesto`);}
   const line = bodies[2].json().items[0]; assert.deepEqual([line.sku_id, line.quantity, line.unit], [null, null, null]);
   for (const f of ['sku_id', 'quantity', 'unit']) assert.ok(line.invalid_fields.includes(f), `campo ${f} marcado como inválido`);
   const o2a = bodies[1].json();

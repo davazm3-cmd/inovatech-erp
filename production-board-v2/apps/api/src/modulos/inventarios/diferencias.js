@@ -280,7 +280,8 @@ export function registrarDiferencias({read, command, config}) {
         SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
         CROSS JOIN LATERAL (SELECT d AS dem FROM business_events e
           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-          WHERE e.laboratory_id=$1 AND e.type='orden_enviada' AND d->>'work_id'=o.work_id::text AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
+          WHERE e.laboratory_id=$1 AND e.order_id=o.order_id AND e.type='orden_enviada' AND d->>'work_id'=o.work_id::text
+            AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
           ORDER BY e.sequence DESC LIMIT 1) u
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.dem->'lines')='array' THEN u.dem->'lines' ELSE '[]'::jsonb END
           || CASE WHEN jsonb_typeof(u.dem->'material_coverage')='array' THEN u.dem->'material_coverage' ELSE '[]'::jsonb END) l
