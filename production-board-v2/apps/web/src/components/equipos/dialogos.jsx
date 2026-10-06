@@ -9,8 +9,8 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { useApiQuery } from '@/lib/useApi';
-import { upload, download, command, describeError, newKey } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { download, describeError, newKey } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useEquipos, useComandoEquipos, personalActivo } from './datos';
 import { CONCEPTO_COSTO, FRECUENCIA_UNIDAD, ORDEN_KIND, money } from './meta';
@@ -481,6 +481,7 @@ export const VidaUtilDialog = ({ open, onOpenChange, item }) => {
 
 // ── Archivos adjuntos (manuales, fotos, certificados, evidencias) ───────────────────────────────────
 export const Adjuntos = ({ entidad, id, puedeGestionar, categoria, visibilidad = 'interna', titulo, vacio = 'Sin archivos.', filtrar, onCount, compacto }) => {
+  const { enviarComando, subirArchivo } = useCommand();
   const q = useApiQuery(id ? `/archivos?entidad=${entidad}&id=${id}` : null);
   const input = useRef(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -494,7 +495,7 @@ export const Adjuntos = ({ entidad, id, puedeGestionar, categoria, visibilidad =
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad, id, file, visibilidad, categoria });
+      await subirArchivo({ entidad, id, file, visibilidad, categoria });
       toast.success(`Archivo ${file.name} adjuntado`);
       q.reload();
     } catch (error) {
@@ -504,7 +505,7 @@ export const Adjuntos = ({ entidad, id, puedeGestionar, categoria, visibilidad =
   const confirmarRetiro = async (reason) => {
     setRetirando(true);
     try {
-      await command(`/archivos/${retirar.id}/retiro`, { reason });
+      await enviarComando(`/archivos/${retirar.id}/retiro`, { reason });
       toast.success('Archivo retirado');
       q.reload();
       return true;

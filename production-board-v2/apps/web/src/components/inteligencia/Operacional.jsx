@@ -19,8 +19,8 @@ import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { flowTrends, constraintTrend, fmtHours, fmtMXN, fmtDays, scoreTone, stationLabel } from '@/lib/flow';
 import { FLOW_COSTS, RESTRICCIONES, STATION_FLOW } from '@/data/flow';
 import {
@@ -297,6 +297,7 @@ const ReworkAnalytics = ({ model, activos, umbrales }) => {
 
 // ── (e) Pronóstico ───────────────────────────────────────────────────────────────────────────────────
 const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
+  const { enviarComando } = useCommand();
   const [busy, setBusy] = useState(false);
   const p = data.pronostico;
   const wip = kpiDe(model, 'wip').value;
@@ -308,7 +309,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
   const registrar = async () => {
     setBusy(true);
     try {
-      const r = await command('/inteligencia/pronosticos', { semana_inicio: p.proxima.inicio });
+      const r = await enviarComando('/inteligencia/pronosticos', { semana_inicio: p.proxima.inicio });
       toast.success(`Pronóstico registrado para la semana del ${fechaCorta(r.semana_inicio)}: ${r.pronostico} UP`);
       onChanged();
     } catch (e) {

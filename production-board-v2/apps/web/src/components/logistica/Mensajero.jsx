@@ -34,8 +34,8 @@ import {
   SheetTitle,
   SheetFooter,
 } from '@/components/ui/sheet';
-import { useApiQuery } from '@/lib/useApi';
-import { upload, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { DotBadge, EntregaBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
 
@@ -43,6 +43,7 @@ import { RECOLECCION_ESTADOS } from './constantes';
 // bultos (salen del almacén y quedan en custodia del mensajero); confirmar entrega exige quién recibe y, si la
 // configuración lo pide, foto o firma adjunta; registra la entrega de las UP (origen Logística) sin duplicarlas.
 const Mensajero = () => {
+  const { subirArchivo } = useCommand();
   const { opciones, permisos, today } = useLogistica();
   const [staffId, setStaffId] = useState('');
   const [fecha, setFecha] = useState(today ?? '');
@@ -75,7 +76,7 @@ const Mensajero = () => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'envio', id: p.shipment_id, file, visibilidad: 'operacional', categoria: 'evidencia_entrega' });
+      await subirArchivo({ entidad: 'envio', id: p.shipment_id, file, visibilidad: 'operacional', categoria: 'evidencia_entrega' });
       toast.success(`Evidencia adjunta a ${p.code}`, { description: file.name });
       await query.reload();
     } catch (e) {

@@ -7,8 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { Aviso, Campo, CompactTable, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar } from './shared';
 
@@ -23,6 +22,7 @@ const nulo = (t) => (t.trim() ? t.trim() : null);
 const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
 
 function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({
     code: '', name: almacen?.name ?? '', kind: almacen?.kind ?? 'materiales', site_id: almacen?.site_id ?? '',
     address: almacen?.address ?? '', description: almacen?.description ?? '',
@@ -37,8 +37,8 @@ function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
     const perfil = { kind: form.kind, site_id: form.site_id || null, address: nulo(form.address), description: nulo(form.description) };
     try {
       const r = almacen
-        ? await command(`/inventario/almacenes/${almacen.id}`, { expected_revision: almacen.revision, name: form.name.trim(), ...perfil })
-        : await command('/inventario/almacenes', { code: form.code.trim(), name: form.name.trim(), ...perfil });
+        ? await enviarComando(`/inventario/almacenes/${almacen.id}`, { expected_revision: almacen.revision, name: form.name.trim(), ...perfil })
+        : await enviarComando('/inventario/almacenes', { code: form.code.trim(), name: form.name.trim(), ...perfil });
       toast.success(almacen ? 'Almacén actualizado' : 'Almacén agregado', { description: `${form.name.trim()} · ${r.warehouse_code}` });
       avisarCambio();
       onClose();
@@ -89,6 +89,7 @@ function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
 
 // Activar o desactivar con motivo obligatorio (queda en la auditoría de Inventarios).
 function EstadoDialog({ almacen, onClose }) {
+  const { enviarComando } = useCommand();
   const [motivo, setMotivo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -96,7 +97,7 @@ function EstadoDialog({ almacen, onClose }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      await command(`/inventario/almacenes/${almacen.id}/estado`, { expected_revision: almacen.revision, active: activar, reason: motivo.trim() });
+      await enviarComando(`/inventario/almacenes/${almacen.id}/estado`, { expected_revision: almacen.revision, active: activar, reason: motivo.trim() });
       toast.success(activar ? 'Almacén reactivado' : 'Almacén desactivado', { description: `${almacen.name} · ${almacen.code}` });
       avisarCambio();
       onClose();
@@ -129,12 +130,13 @@ function EstadoDialog({ almacen, onClose }) {
 }
 
 function FilaUbicacion({ u, puedeEditar }) {
+  const { enviarComando } = useCommand();
   const [label, setLabel] = useState(u.label);
   const [ocupado, setOcupado] = useState(false);
   const guardar = async (cambios) => {
     setOcupado(true);
     try {
-      await command(`/inventario/ubicaciones/${u.id}`, { expected_revision: u.revision, label: (cambios.label ?? u.label).trim(), active: cambios.active ?? u.active });
+      await enviarComando(`/inventario/ubicaciones/${u.id}`, { expected_revision: u.revision, label: (cambios.label ?? u.label).trim(), active: cambios.active ?? u.active });
       toast.success('Ubicación actualizada', { description: u.code });
       avisarCambio();
     } catch (e) {
@@ -166,6 +168,7 @@ function FilaUbicacion({ u, puedeEditar }) {
 }
 
 function UbicacionesDialog({ almacen, puedeEditar, onClose }) {
+  const { enviarComando } = useCommand();
   const query = useApiQuery(`/inventario/almacenes/${almacen.id}/ubicaciones`);
   useRecargaAlCambiar(query.reload);
   const [nueva, setNueva] = useState({ code: '', label: '' });
@@ -175,7 +178,7 @@ function UbicacionesDialog({ almacen, puedeEditar, onClose }) {
   const agregar = async () => {
     setOcupado(true); setError('');
     try {
-      const r = await command(`/inventario/almacenes/${almacen.id}/ubicaciones`, { code: nueva.code.trim(), label: nueva.label.trim() });
+      const r = await enviarComando(`/inventario/almacenes/${almacen.id}/ubicaciones`, { code: nueva.code.trim(), label: nueva.label.trim() });
       toast.success('Ubicación agregada', { description: `${r.location_code} · ${almacen.code}` });
       setNueva({ code: '', label: '' });
       avisarCambio();

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApiQuery, useCommand } from '@/lib/useApi';
-import { upload, download, describeError } from '@/lib/api';
+import { download, describeError } from '@/lib/api';
 import { fechaHora } from './formato';
 
 // Evidencia (archivos) de una participación. Subir o retirar un archivo crea una versión nueva de la participación
@@ -17,14 +17,14 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
   const [retiro, setRetiro] = useState(null);
   const [motivo, setMotivo] = useState('');
   const input = useRef(null);
-  const { run, busy } = useCommand();
+  const { run, busy, subirArchivo } = useCommand();
   const editable = puedeEditar && !participacion?.liquidada;
 
   const subir = async (file) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'participacion_destajo', id: participacion.id, file, visibilidad: 'interna', categoria: 'evidencia' });
+      await subirArchivo({ entidad: 'participacion_destajo', id: participacion.id, file, visibilidad: 'interna', categoria: 'evidencia' });
       toast.success('Evidencia adjuntada', { description: file.name });
       reload();
       onChanged?.();

@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { api, upload, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
   money, ApiEstado, EmptyState, ConflictState, DotBadge, Badge, METODO_PAGO, toneDot, TONE_BAR, toneTramo, useAlCambiarFinanzas,
   avisarCambioFinanzas, mensajeServidor,
@@ -560,6 +560,7 @@ function DetallePagoProveedorSheet({ pago, onClose }) {
 
 // Documentos de una factura (descarga reautorizada) y alta de uno nuevo.
 function DocumentosFacturaSheet({ factura, puede, onClose }) {
+  const { subirArchivo } = useCommand();
   const open = Boolean(factura);
   const files = useApiQuery(open ? `/archivos?entidad=factura_proveedor&id=${factura.id}` : null, { keepPrevious: false });
   const [subiendo, setSubiendo] = useState(false);
@@ -567,7 +568,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'factura_proveedor', id: factura.id, file, visibilidad: 'comercial', categoria: 'factura_proveedor' });
+      await subirArchivo({ entidad: 'factura_proveedor', id: factura.id, file, visibilidad: 'comercial', categoria: 'factura_proveedor' });
       toast.success('Documento adjunto');
       files.reload();
       avisarCambioFinanzas();

@@ -29,8 +29,8 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError, upload } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { partidaDesdeUnidad, stationLabel, eventoDeUnidad } from '@/lib/flow';
 import { PRODUCTION_STATUS, QUALITY_STATUS, DELIVERY_STATUS, TONE_BADGE, TONE_DOT, SEVERIDAD_NC, fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
@@ -208,6 +208,7 @@ const Field = ({ label, value }) => (
 
 // ── Evidencias de la UP (archivos reales con política de tipos/tamaño del laboratorio) ──
 const Evidencias = ({ partida, canUpload, onUploaded }) => {
+  const { subirArchivo } = useCommand();
   const files = useApiQuery(`/archivos?entidad=unidad&id=${partida.uuid}`);
   const input = useRef(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -217,7 +218,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'operacional', categoria: 'evidencia' });
+      await subirArchivo({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'operacional', categoria: 'evidencia' });
       toast.success(`Evidencia adjuntada a ${partida.id}`, { description: file.name });
       files.reload();
       onUploaded?.();
@@ -257,6 +258,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
 
 // ── Panel de detalle de inspección ──
 const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect, canReturn, onChanged }) => {
+  const { enviarComando } = useCommand();
   const enCalidad = partida.enCalidad;
   const pendiente = enCalidad && partida.qualityStatus !== 'liberada' && partida.qualityStatus !== 'rechazada';
   const readOnly = !pendiente;
@@ -288,7 +290,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
     if (!checklist) return;
     setBusy(true);
     try {
-      const r = await command(`/calidad/unidades/${partida.uuid}/inspeccion`, {
+      const r = await enviarComando(`/calidad/unidades/${partida.uuid}/inspeccion`, {
         expected_revision: partida.revision,
         checklist_id: checklist.id,
         checklist_version: checklist.current_version,
@@ -314,7 +316,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
   const devolver = async () => {
     setBusy(true);
     try {
-      const r = await command(`/produccion/unidades/${partida.uuid}/regreso`, {
+      const r = await enviarComando(`/produccion/unidades/${partida.uuid}/regreso`, {
         expected_revision: partida.revision, to_node: Number(returnNode), tipo: 'retorno-operativo', causa: 'Devuelta desde inspección', nota: notes.trim() || null,
       });
       toast.info(`${partida.id} devuelta a ${stationLabel(r.station)}`, { description: 'No es un retrabajo ni una no conformidad.' });

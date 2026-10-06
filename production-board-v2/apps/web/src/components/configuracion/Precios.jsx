@@ -7,8 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RestrictedState, RowMenu, avisarCambio, mensajeError, pesos, useRecargaAlCambiar } from './shared';
 
@@ -20,6 +19,7 @@ const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${
 
 // ── Segmentos ───────────────────────────────────────────────────────────────────────────────────────────────────────
 function SegmentoDialog({ segmento, listas, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({
     code: segmento?.code ?? '', name: segmento?.name ?? '', description: segmento?.description ?? '',
     discount_pct: segmento ? limpio(segmento.discount_pct) : '0', price_list_id: segmento?.price_list_id ?? '',
@@ -35,8 +35,8 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
     setOcupado(true); setError('');
     const campos = { name: form.name.trim(), description: form.description.trim() || null, discount_pct: form.discount_pct.trim(), price_list_id: form.price_list_id || null };
     try {
-      if (segmento) await command(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: segmento.revision, active: segmento.active });
-      else await command('/configuracion/segmentos', { ...campos, code: form.code.trim() });
+      if (segmento) await enviarComando(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: segmento.revision, active: segmento.active });
+      else await enviarComando('/configuracion/segmentos', { ...campos, code: form.code.trim() });
       toast.success(segmento ? 'Segmento actualizado' : 'Segmento creado', { description: campos.name });
       avisarCambio();
       onDone();
@@ -78,6 +78,7 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
 }
 
 export function SegmentosView() {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/configuracion/segmentos');
   useRecargaAlCambiar(query.reload);
   const [dialogo, setDialogo] = useState(null);
@@ -87,7 +88,7 @@ export function SegmentosView() {
     setOcupado(true);
     const s = estado;
     try {
-      await command(`/configuracion/segmentos/${s.id}`, { expected_revision: s.revision, name: s.name, description: s.description, discount_pct: s.discount_pct, price_list_id: s.price_list_id, active: !s.active });
+      await enviarComando(`/configuracion/segmentos/${s.id}`, { expected_revision: s.revision, name: s.name, description: s.description, discount_pct: s.discount_pct, price_list_id: s.price_list_id, active: !s.active });
       toast.success(s.active ? 'Segmento dado de baja' : 'Segmento reactivado', { description: s.name });
       avisarCambio();
       setEstado(null);
@@ -136,6 +137,7 @@ export function SegmentosView() {
 
 // ── Listas de precios ───────────────────────────────────────────────────────────────────────────────────────────────
 function ListaDialog({ lista, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ code: lista?.code ?? '', name: lista?.name ?? '', is_default: lista?.is_default ?? false, active: lista?.active ?? true });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -144,8 +146,8 @@ function ListaDialog({ lista, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      if (lista) await command(`/configuracion/listas-precios/${lista.id}`, { expected_revision: lista.revision, name: form.name.trim(), is_default: form.is_default, active: form.active });
-      else await command('/configuracion/listas-precios', { code: form.code.trim(), name: form.name.trim(), is_default: form.is_default });
+      if (lista) await enviarComando(`/configuracion/listas-precios/${lista.id}`, { expected_revision: lista.revision, name: form.name.trim(), is_default: form.is_default, active: form.active });
+      else await enviarComando('/configuracion/listas-precios', { code: form.code.trim(), name: form.name.trim(), is_default: form.is_default });
       toast.success(lista ? 'Lista actualizada' : 'Lista creada', { description: form.name.trim() });
       avisarCambio();
       onDone();
@@ -229,6 +231,7 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
 // Retirar precios de una variante (037): retiro lógico con motivo; la cotización los trata como faltantes. Volver a
 // capturar un importe en esa lista lo reactiva.
 function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const conPrecio = listas.filter((l) => variante.precios[l.id]);
   const [marcadas, setMarcadas] = useState(() => (conPrecio.length === 1 ? { [conPrecio[0].id]: true } : {}));
   const [motivo, setMotivo] = useState('');
@@ -238,7 +241,7 @@ function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      const r = await command('/configuracion/precios/retiro', { reason: motivo.trim(),
+      const r = await enviarComando('/configuracion/precios/retiro', { reason: motivo.trim(),
         retiros: elegidas.map((l) => ({ price_list_id: l.id, catalog_item_id: variante.catalog_item_id, expected_revision: variante.precios[l.id].revision })) });
       toast.success('Precio retirado', { description: `${variante.display_name} · ${r.retirados} lista(s) · motivo registrado en auditoría` });
       avisarCambio();
@@ -273,6 +276,7 @@ function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
 }
 
 function MatrizPrecios({ onListasChanged, version }) {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/configuracion/precios');
   useEffect(() => { if (version) query.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const [borrador, setBorrador] = useState({});
@@ -291,7 +295,7 @@ function MatrizPrecios({ onListasChanged, version }) {
     });
     setOcupado(true);
     try {
-      const r = await command('/configuracion/precios', { reason: motivo.trim(), cambios });
+      const r = await enviarComando('/configuracion/precios', { reason: motivo.trim(), cambios });
       toast.success('Precios guardados', { description: `${r.aplicados} precio(s) aplicados · motivo registrado en auditoría` });
       setBorrador({}); setMotivo(''); setAgregando(false);
       avisarCambio();

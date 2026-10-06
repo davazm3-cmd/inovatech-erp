@@ -6,8 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { api, command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { api } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { Aviso, ConfigSection, Consulta, Fichas, SettingRow, NativeSelect, avisarCambio, fechaHora, mensajeError, useRecargaAlCambiar } from './shared';
 
@@ -709,6 +709,7 @@ const MODULOS_PENDIENTES = { dentistas: 'Dentistas', logistica: 'Logística', fi
 // se recarga la sesión para que el cambio se vea sin volver a entrar.
 const AMBITOS_DE_SESION = new Set(['laboratorio.general', 'identidad.marca']);
 export function AmbitoSection({ section, onNavigateModule }) {
+  const { enviarComando } = useCommand();
   const { session, can, reload: recargarSesion } = useSession();
   const registrados = useContext(RegistradosContext);
   const pendiente = Boolean(section.pendienteIntegracion);
@@ -768,7 +769,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
       setErrores({});
       setEnVivo(false);
       try {
-        const r = await command(`/configuracion/ajustes/${section.scope}`, { expected_revision: b.revision, payload, reason: motivo });
+        const r = await enviarComando(`/configuracion/ajustes/${section.scope}`, { expected_revision: b.revision, payload, reason: motivo });
         // Confirmado por el servidor: lo guardado pasa a ser la base y la sección deja de estar «modificada» de inmediato
         // (sin esperar a la recarga), así un cambio de categoría inmediato no pide confirmar cambios ya guardados.
         setBase({ revision: r.revision, json: JSON.stringify(f) });
@@ -791,7 +792,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
       setEnVivo(false);
       setConflicto('');
     },
-  }), [borradores, section.scope, section.title, section.fields, recargarSesion]);
+  }), [borradores, section.scope, section.title, section.fields, recargarSesion, enviarComando]);
 
   const puedeEditar = Boolean(data?.puede_editar);
   const ctx = { session, catalogos, form };
