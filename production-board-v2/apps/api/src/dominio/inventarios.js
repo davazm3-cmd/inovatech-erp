@@ -332,7 +332,7 @@ const SATISFECHA_SQL = `((SELECT ml.pending=0 FROM inventory_material_line(sr.la
 // Demanda aún sin procesar con el mismo filtro que las reservas: sus columnas (laboratory_id, order_id, work_id) se llaman igual.
 const demandaPendienteSql = (ref, filtro) => `EXISTS(SELECT 1 FROM inventory_pending_demand pd WHERE pd.laboratory_id=${ref}.laboratory_id
     AND ${filtro.replace(/\bsr\./g, 'pd.')})`;
-export const DEMANDA_PENDIENTE = 'demanda-pendiente';
+const DEMANDA_PENDIENTE = 'demanda-pendiente';
 export const estadoMaterialesSql = (ref, filtro) => `(SELECT CASE WHEN ${demandaPendienteSql(ref, filtro)} THEN '${DEMANDA_PENDIENTE}'
     WHEN count(*)=0 THEN 'sin-demanda' WHEN bool_or(sr.status='faltante') THEN 'incompleto'
     WHEN NOT bool_and(sr.status='surtida') THEN 'reservado'
