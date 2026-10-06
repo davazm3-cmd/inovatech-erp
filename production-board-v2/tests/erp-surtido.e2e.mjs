@@ -77,7 +77,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador: misma cookie, su CSRF y una clave de operación (o la indicada). `raw` envía el cuerpo
@@ -180,7 +180,7 @@ async function elegirOrden(page, folio) {
 // Recarga y abre Inventarios › Surtido y consumo › «Surtir reservas» con la orden indicada (la recarga cierra la hoja).
 async function abrirSurtido(page, folio) {
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();
@@ -538,7 +538,7 @@ test('B06b un surtido que COMPLETA la reserva y pierde la respuesta: su orden sa
   assert.deepEqual(await reserva(o.rs[0].id), {fulfilled: '10.0000', status: 'surtida'}, 'la reserva quedó completa');
   // Tras recargar, la orden ya no tiene reservas abiertas y no aparece en el selector; la hoja avisa de la referencia pendiente.
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();

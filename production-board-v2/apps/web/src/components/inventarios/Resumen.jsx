@@ -193,7 +193,7 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
             </div>
 
             <p className="mt-4 text-center text-[11px] text-muted-foreground">
-              Fecha del laboratorio {d.lab_date} · datos del servidor (ensayo sintético) · los costos solo se muestran con permiso.
+              Fecha del laboratorio {d.lab_date} · los costos solo se muestran con permiso.
             </p>
           </>
         );

@@ -336,7 +336,9 @@ test('corrección con motivo: versiones append-only, anulación y restauración;
   assert.match(String(bajada.headers['content-disposition']), /evidencia\.png/);
   assert.equal((await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.tecnico.token}`}})).statusCode, 404);
   // Retiro: exige motivo y el permiso de registrar destajo; deja la versión «evidencia» y el archivo ya no se descarga (410).
-  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 404, 'finanzas solo lee destajo: sin revelar el archivo');
+  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 403, 'finanzas lee la evidencia pero no la retira');
+  assert.equal((await http.post(S.calidad, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 404,
+    'Calidad retira archivos de sus unidades pero no lee destajo: no se revela que el archivo existe');
   assert.equal((await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: ''})).status, 400, 'el motivo es obligatorio');
   const retiro = await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: 'Foto de otra UP (prueba)'});
   assert.equal(retiro.status, 200, JSON.stringify(retiro.body));

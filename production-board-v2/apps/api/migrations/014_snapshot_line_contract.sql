@@ -8,7 +8,7 @@
 -- Mismas firmas públicas, privilegios y transacción. La rectificación H2 de la 013 no cambia.
 DROP FUNCTION public.validate_demand_line(uuid,jsonb,text,text);
 CREATE FUNCTION public.validate_demand_line(lab uuid,l jsonb,code text,wid text,strict boolean) RETURNS text
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE sid text; q text; sku_unit text;
  allowed constant text[]:=ARRAY['sku_id','quantity','unit'];
  snapshot_allowed constant text[]:=ARRAY['sku_id','quantity','unit','sku_code','per_unit','route_node'];
@@ -34,7 +34,7 @@ REVOKE ALL ON FUNCTION public.validate_demand_line(uuid,jsonb,text,text,boolean)
 
 CREATE OR REPLACE FUNCTION public.authorize_and_resume(lab uuid,event uuid,actor uuid,operation uuid,demand jsonb,reason text)
 RETURNS TABLE(version integer,previous_selected_version integer,previous_attempt_count integer,previous_last_error text,previous_quarantined_at timestamptz,previous_next_attempt_at timestamptz)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE ev public.business_events; w jsonb; l jsonb; snap jsonb; wid text; sid text;
  listed_ids text[]:='{}'; snap_ids text[]:='{}'; seen_works text[]:='{}'; seen_skus text[]:='{}';
  owned integer; next_version integer;

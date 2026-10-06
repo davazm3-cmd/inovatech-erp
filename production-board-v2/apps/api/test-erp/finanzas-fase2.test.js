@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // Finanzas fase 2 sobre PostgreSQL real: cuentas por pagar contra las compras de Inventarios (facturas, pagos,
 // aplicaciones, reverso, anulación, antigüedad), valuación de inventario (la de Inventarios desglosada), activos
@@ -45,7 +45,7 @@ async function compra({proveedor = null, cantidad = '10', costo = '92.5', recibi
     assert.equal(r.status, 201, JSON.stringify(r.body));
     prv = {id: r.body.supplier_id, code: r.body.supplier_code};
   }
-  let r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: config.defaultWarehouseId,
+  let r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: ALMACEN_PRINCIPAL,
     lines: [{sku_id: await sku('SKU-TORNILLO'), quantity: cantidad, unit_cost: costo}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body.purchase_order_id;

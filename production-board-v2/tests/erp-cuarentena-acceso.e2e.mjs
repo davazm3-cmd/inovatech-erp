@@ -46,7 +46,7 @@ test('Inventarios ofrece «Cuarentena de eventos» a quien resuelve y no a quien
     await page.goto(`${BASE}/`);
     await page.getByRole('button', {name: 'Iniciar sesión'}).click();
     await credenciales(page, usuario);
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await page.getByRole('button', {name: 'Inventarios'}).first().click();
     await page.getByTestId('inv-perfil').waitFor();
     const enlace = page.getByTestId('inv-cuarentena-eventos');

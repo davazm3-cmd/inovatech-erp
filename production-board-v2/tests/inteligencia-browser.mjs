@@ -1,7 +1,7 @@
 // Recorrido de navegador del módulo Inteligencia de Negocios (perfil erp): interfaz → API → PostgreSQL → recarga →
 // roles. No forma parte de `npm test` (nombre sin .test.mjs). Requiere la pila erp, el API y Vite en marcha con la
 // base de PRUEBA migrada y sembrada. Uso (desde la raíz de la copia):
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_inteligencia ERP_DB_PORT=55442 \
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_inteligencia ERP_DB_PORT=55442 \
 //   ERP_OIDC_PORT=58092 ERP_API_PORT=3128 ERP_WEB_PORT=3028 node tests/inteligencia-browser.mjs [directorio-de-capturas]
 // Crea datos SINTÉTICOS con una etiqueta única (estrategia, avance, metas, pronóstico de la próxima semana) y, para la
 // fase 2, un envío de Logística cargado a una ruta mediante las rutas reales de cada módulo (app en proceso, misma base).
@@ -9,17 +9,17 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
 const PASSWORD = 'Sintetico-local-123!';
 const db = new pg.Pool(ownerDb(config));
-const lab = config.labId, tz = config.laboratoryTimezone;
+const lab = LAB_ID, tz = config.laboratoryTimezone;
 const tag = randomUUID().slice(0, 5);
 const q = async (sql, args = []) => (await db.query(sql, args)).rows;
 const uno = async (sql, args = []) => (await q(sql, args))[0];
@@ -43,7 +43,7 @@ async function entrar(usuario) {
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
   await page.waitForURL(new RegExp(`^${WEB.replace(/[.]/g, '\\.')}/`));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
 async function abrirBI(page) {
@@ -198,7 +198,7 @@ try {
     await captura(page, '05-admin-estrategias');
     // Recarga: todo persiste.
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
     await abrirBI(page);
     await pestana(page, 'Estrategias');
     await page.locator(`[data-estrategia="${st.code}"]`).waitFor();
@@ -225,7 +225,7 @@ try {
     assert.equal(f.ex_ante, true);
     if (previo.n) paso(`admin · el pronóstico de la semana del ${f.w} ya estaba registrado: la interfaz no ofrece registrarlo de nuevo`);
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
     await abrirBI(page);
     await page.locator(`[data-registrado="${f.w}"]`).waitFor({timeout: 15000});
     assert.equal(await page.getByRole('button', {name: 'Registrar pronóstico de la semana'}).count(), 0, 'una semana con pronóstico no se vuelve a registrar');

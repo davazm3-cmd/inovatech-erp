@@ -11,17 +11,18 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
-import {localConfig} from '../apps/api/src/config.js';
+import {cargarConfig, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
 
-const config = localConfig();
+// Los ayudantes de la semilla usan el laboratorio de ejemplo (la configuración no trae laboratorio).
+const config = {...cargarConfig(), labId: LAB_ID};
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
 const PASSWORD = 'Sintetico-local-123!';
-const lab = config.labId, tz = config.laboratoryTimezone;
+const lab = LAB_ID, tz = config.laboratoryTimezone;
 const q = async (sql, args = []) => (await owner.query(sql, args)).rows;
 const uno = async (sql, args = []) => (await q(sql, args))[0];
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +58,7 @@ async function entrar(usuario) {
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
   await page.waitForURL(new RegExp(`^${WEB.replace(/[.]/g, '\\.')}/`));
-  await page.waitForSelector('text=Entorno local sintético', { timeout: 20000 });
+  await page.waitForSelector('[data-testid="aviso-entorno"]', { timeout: 20000 });
   return { context, page, errores };
 }
 const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
@@ -205,7 +206,7 @@ try {
     const esp = await precisionEsperada();
     assert.ok(esp.promedio !== null);
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético');
+    await page.waitForSelector('[data-testid="aviso-entorno"]');
     await abrirOperacional(page);
     await esperar(async () => (await attr(page, '[data-precision-pronostico]', 'data-precision-pronostico')) === esp.promedio, `precisión ${esp.promedio} en Operacional`);
     const numero = (v) => (v === '' || v === null ? null : Number(v));

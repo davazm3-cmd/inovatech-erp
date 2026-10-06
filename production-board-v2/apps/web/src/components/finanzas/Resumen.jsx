@@ -148,7 +148,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
             </div>
 
             <p className="mt-4 text-center text-[11px] text-muted-foreground">
-              Datos del servidor a la fecha del laboratorio ({r.hoy}) · entorno sintético · sin impuestos ni CFDI.
+              Datos del servidor a la fecha del laboratorio ({r.hoy}) · sin impuestos ni CFDI.
             </p>
           </div>
         );

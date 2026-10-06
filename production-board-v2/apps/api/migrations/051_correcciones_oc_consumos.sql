@@ -85,7 +85,7 @@ CREATE VIEW public.inventory_initial_load_lines_net AS
 --  · consumo: corresponde a su consumo (artículo, lote y origen). El directo deshace su movimiento con un 'ajuste'; el de
 --    custodia lo refleja su entrada «consumo corregido» de la misma operación. Lo corregido nunca supera lo capturado ni deja la
 --    versión del trabajo con menos consumo que lo inutilizado por retrabajo.
-CREATE OR REPLACE FUNCTION public.inventory_guard_capture_correction() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_capture_correction() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE orig numeric; ya numeric; co record; neto numeric; inutil numeric;
 BEGIN
  IF NEW.out_movement_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.stock_movements m JOIN public.stock_movements e ON (e.laboratory_id,e.id)=(m.laboratory_id,NEW.reversed_entry_movement_id)
@@ -136,7 +136,7 @@ BEGIN
 END $$;
 
 -- 5. Órdenes de compra: lo recibido baja solo por una corrección; el estado refleja lo que queda recibido -------------------
-CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE st text; neto numeric;
 BEGIN
  SELECT o.status INTO st FROM public.inventory_purchase_orders o
@@ -160,7 +160,7 @@ BEGIN
  RETURN NEW;
 END $$;
 
-CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE pol jsonb; regreso boolean; derivado text;
 BEGIN
  -- D15 (051): una corrección de recepción puede devolver una OC recibida a parcial o enviada (o una parcial a enviada), solo si
@@ -202,7 +202,7 @@ BEGIN
 END $$;
 
 -- 6. Custodia: el consumo corregido baja lo consumido y vuelve a lo asignado o a por resolver -------------------------------
-CREATE OR REPLACE FUNCTION public.inventory_guard_custody() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_custody() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE m record; neto numeric;
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'delivery custody is not deleted'; END IF;
@@ -230,7 +230,7 @@ BEGIN
 END $$;
 
 -- Un «consumido» refleja su consumo sin excederlo; un «consumo corregido» no supera lo consumido de ese consumo.
-CREATE OR REPLACE FUNCTION public.inventory_guard_custody_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_custody_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE k record; x record; usado numeric; corregido numeric;
 BEGIN
  SELECT work_id,lot_id INTO k FROM public.inventory_delivery_custody WHERE laboratory_id=NEW.laboratory_id AND delivery_movement_id=NEW.delivery_movement_id;
@@ -246,7 +246,7 @@ BEGIN
 END $$;
 
 -- Un consumo desde la custodia queda reflejado por completo en sus entradas «consumido» al confirmar.
-CREATE OR REPLACE FUNCTION public.inventory_custody_consumption_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_custody_consumption_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE n numeric;
 BEGIN
  IF NEW.delivery_movement_id IS NULL THEN RETURN NULL; END IF;
@@ -256,7 +256,7 @@ BEGIN
 END $$;
 
 -- Coherencia al confirmar (040) con el consumo corregido: sale de lo consumido y vuelve a lo asignado o a por resolver.
-CREATE OR REPLACE FUNCTION public.inventory_custody_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_custody_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE d uuid; w uuid; s uuid; c record; e record; x record;
 BEGIN
  IF TG_TABLE_NAME='inventory_delivery_custody' THEN d:=NEW.delivery_movement_id; w:=NEW.work_id; s:=NEW.sku_id;
@@ -293,7 +293,7 @@ BEGIN
 END $$;
 
 -- 7. Consumo que satisface la demanda, inutilización y línea de material (D20) con el consumo neto --------------------------
-CREATE OR REPLACE FUNCTION public.inventory_guard_inutilization() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_inutilization() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE consumido numeric; previo numeric;
 BEGIN
  NEW.work_revision := (SELECT w.work_revision FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.id=NEW.work_id);
@@ -306,7 +306,7 @@ BEGIN
 END $$;
 
 CREATE OR REPLACE FUNCTION public.inventory_satisfied_quantity(lab uuid, work uuid, sku uuid) RETURNS numeric
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT coalesce((SELECT sum(co.quantity) FROM public.inventory_consumptions_net co WHERE co.laboratory_id=lab AND co.work_id=work AND co.sku_id=sku
      AND co.work_revision=w.work_revision),0)
    -coalesce((SELECT sum(i.quantity) FROM public.inventory_consumption_inutilizations i WHERE i.laboratory_id=lab AND i.work_id=work AND i.sku_id=sku
@@ -317,7 +317,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.inventory_material_line(lab uuid, work uuid, sku uuid)
  RETURNS TABLE(estimated numeric, consumed numeric, accepted numeric, accepted_effective numeric, duplicated numeric, pending numeric, excess numeric,
   open_unit boolean)
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  WITH b AS (SELECT public.inventory_estimated_quantity(lab,work,sku) AS e,coalesce(public.inventory_satisfied_quantity(lab,work,sku),0) AS r,
    public.inventory_accepted_quantity(lab,work,sku) AS a,
    EXISTS(SELECT 1 FROM public.inventory_consumptions_net u JOIN public.works uw ON (uw.laboratory_id,uw.id)=(u.laboratory_id,u.work_id)
@@ -331,7 +331,7 @@ $$;
 CREATE OR REPLACE FUNCTION public.inventory_material_charges(lab uuid, method text, work uuid DEFAULT NULL)
  RETURNS TABLE(order_id uuid, work_id uuid, sku_id uuid, lot_id uuid, kind text, quantity numeric, unit_cost numeric, at timestamptz,
   movement_id uuid, delivery_movement_id uuid, consumption_id uuid, production_unit_id uuid, rework_id uuid, work_revision bigint)
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  WITH costos AS MATERIALIZED (SELECT c.movement_id,c.unit_cost FROM public.inventory_movement_costs(lab,coalesce(method,'promedio_ponderado')) c WHERE method IS NOT NULL)
  -- Consumo directo de un almacén: al costo de su movimiento.
  SELECT co.order_id,co.work_id,co.sku_id,co.lot_id,'consumo',co.quantity,cs.unit_cost,co.created_at,co.movement_id,NULL::uuid,co.id,co.production_unit_id,
@@ -361,7 +361,7 @@ CREATE OR REPLACE FUNCTION public.inventory_material_charges(lab uuid, method te
 $$;
 
 -- 9. Costo por lote con lo que quedó (compras y carga inicial netas de corrección) ----------------------------------------------
-CREATE OR REPLACE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE st record; ref numeric; compra numeric; carga numeric; heredado numeric; de_entrega boolean:=false; corregido numeric; de_correccion boolean:=false;
  lote numeric; lote_fuente text; c_prom numeric; src_prom text; nuevo numeric;
 BEGIN
@@ -421,7 +421,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.inventory_lot_costs(lab uuid,method text)
 RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF method IS NULL THEN RETURN; END IF;
  IF method='estandar' THEN

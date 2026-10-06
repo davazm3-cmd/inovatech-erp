@@ -16,6 +16,7 @@ import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
+import {resolverLaboratorio} from './laboratorio.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -30,14 +31,13 @@ async function registerModules(app,pool,config,options) {
 }
 export async function createApp(config,options={}) {
  const pool=new pg.Pool(config.db);
+ try {config=await resolverLaboratorio(pool,config);} catch(e) {await pool.end();throw e;}
  const app=Fastify({logger:false,bodyLimit:256*1024});
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
  app.addHook('onClose',async()=>{await dispatcher?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  try {
-  const lab=(await pool.query('SELECT id,synthetic FROM laboratory_context')).rows;
-  if(lab.length!==1||lab[0].id!==config.labId||!lab[0].synthetic) throw new Error('Laboratorio local no configurado');
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
   await app.register(cookie);
@@ -69,9 +69,9 @@ export async function createApp(config,options={}) {
     ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope=ANY($2::text[])`,
     [config.labId,['laboratorio.general','identidad.marca']])).rows.map(r=>[r.scope,r.payload]));
    const marca=ajustes['identidad.marca'];
-   return {user_id:a.user_id,display_name:a.display_name,auth_revision:a.auth_revision,capabilities:[...new Set(a.grants.map(g=>g.permission))],linked_dentist_ids:a.links,csrf_token:a.csrf_token,synthetic:true,capture_contract:'2',
+   return {user_id:a.user_id,display_name:a.display_name,auth_revision:a.auth_revision,capabilities:[...new Set(a.grants.map(g=>g.permission))],linked_dentist_ids:a.links,csrf_token:a.csrf_token,capture_contract:'2',
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
-    lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,profile:config.profile,roles,position,
+    lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,environment:config.environment,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });
@@ -94,9 +94,11 @@ export async function createApp(config,options={}) {
    if(!context.permissions.includes('orders.create')) throw new ApiError(403,'NO_AUTORIZADO');
    const items=(await pool.query(`SELECT i.id AS catalog_item_id,i.current_version AS catalog_item_version,i.category,v.display_name,v.unit,v.details_schema_version
     FROM catalog_items i JOIN catalog_item_versions v ON (i.laboratory_id,i.id,i.current_version)=(v.laboratory_id,v.item_id,v.version)
-    WHERE i.laboratory_id=$1 AND v.enabled AND v.synthetic ORDER BY i.category`,[config.labId])).rows;
-   return {items,synthetic:true};
+    WHERE i.laboratory_id=$1 AND v.enabled ORDER BY i.category`,[config.labId])).rows;
+   return {items};
   });
+  // Entorno de la instalación (desarrollo o produccion), sin sesión: la pantalla de inicio lo muestra.
+  app.get('/api/v1/entorno',async()=>({environment:config.environment}));
   app.get('/api/v1/order-contexts',async req=>{
    const auth=await authFor(pool,config,req.cookies.innovatech_session);
    const rows=(await pool.query('SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND active ORDER BY id',[config.labId,auth.user_id])).rows;

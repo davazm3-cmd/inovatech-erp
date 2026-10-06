@@ -13,7 +13,7 @@ import { Chip, SubHeader, estadoConsulta, useAccion } from './comun';
 // las consultan. Cada orden conserva la receta con la que se envió. D7: una línea puede declarar su rendimiento (piezas por
 // unidad de existencia, p. ej. coronas por disco); entonces la orden pide la fracción que realmente usa.
 const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
-const ORIGEN = { sintetica: ['Ejemplo sintético', 'slate'], referencia: ['Referencia por confirmar', 'amber'], laboratorio: ['Del laboratorio', 'emerald'] };
+const ORIGEN = { sintetica: ['Ejemplo de desarrollo', 'slate'], referencia: ['Referencia por confirmar', 'amber'], laboratorio: ['Del laboratorio', 'emerald'] };
 const CANTIDAD = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$/;
 const SIN_PASO = '__sin_paso__';
 

@@ -12,8 +12,8 @@
 --    pasa a merma (regla de 026).
 
 -- 1. D9 · Origen de cada versión de receta --------------------------------------------------------------------------------
-ALTER TABLE public.recipe_versions DROP CONSTRAINT recipe_versions_synthetic_check,
- ADD COLUMN source text NOT NULL DEFAULT 'sintetica' CHECK(source IN ('sintetica','referencia','laboratorio')),
+ALTER TABLE public.recipe_versions
+ ADD COLUMN source text NOT NULL CHECK(source IN ('sintetica','referencia','laboratorio')),
  ADD COLUMN created_by uuid, ADD COLUMN operation_id uuid,
  ADD COLUMN notes text CHECK(notes IS NULL OR length(btrim(notes)) BETWEEN 1 AND 2000),
  ADD CONSTRAINT recipe_versions_origen CHECK((source='sintetica')=synthetic AND (created_by IS NULL)=(operation_id IS NULL)
@@ -30,12 +30,14 @@ ALTER TABLE public.recipe_lines
 -- simultánea; la autoridad (produccion.recetas) la verifica el comando antes de llamar. El comando de Producción publica con
 -- origen 'laboratorio'; la carga de referencias investigadas (semillas/referencias, como dueño) usa 'referencia'.
 CREATE FUNCTION public.publish_recipe_version(lab uuid, item uuid, item_version bigint, expected bigint, actor uuid, operation uuid,
-  motivo text, notas text, lineas jsonb, origen text DEFAULT 'laboratorio') RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+  motivo text, notas text, lineas jsonb, origen text DEFAULT 'laboratorio') RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE actual bigint; nueva bigint; l record; n integer:=0;
 BEGIN
  IF origen IS NULL OR origen NOT IN ('laboratorio','referencia','sintetica') THEN RAISE EXCEPTION 'RECETA_INVALIDA: origen desconocido'; END IF;
  -- El runtime de la API solo publica recetas del laboratorio; los demás orígenes son cargas del dueño de la base.
  IF origen<>'laboratorio' AND session_user='innovatech_api' THEN RAISE EXCEPTION 'RECETA_INVALIDA: el runtime solo publica recetas del laboratorio'; END IF;
+ -- Desde el runtime, la autoridad se comprueba aquí también: actor activo con produccion.recetas y operación reservada.
+ IF session_user='innovatech_api' THEN PERFORM public.require_command_authority(lab,actor,operation,'publicarReceta','produccion.recetas'); END IF;
  PERFORM 1 FROM public.catalog_item_versions v WHERE (v.laboratory_id,v.item_id,v.version)=(lab,item,item_version) FOR SHARE;
  IF NOT FOUND THEN RAISE EXCEPTION 'RECETA_INVALIDA: la variante no existe'; END IF;
  SELECT r.current_recipe_version INTO actual FROM public.recipes r WHERE (r.laboratory_id,r.catalog_item_id,r.catalog_item_version)=(lab,item,item_version) FOR UPDATE;
@@ -75,7 +77,7 @@ ALTER TABLE public.inventory_open_units
 
 -- Igual que 026, más D8: estando abierta, solo puede cambiar el remanente reutilizable estimado (con su revisión). Al cerrar,
 -- el remanente registrado se conserva como historia.
-CREATE OR REPLACE FUNCTION public.inventory_guard_open_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_open_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status='cerrada'
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.sku_id,NEW.lot_id,NEW.unit,NEW.warehouse_id,NEW.transfer_id,NEW.capacity,NEW.yield_label,NEW.machine,NEW.note,NEW.opened_by,NEW.operation_id,NEW.opened_at)

@@ -107,7 +107,7 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
         </InfoCard>
       </>)}
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor · entorno sintético{m?.hoy ? ` · ${m.hoy}` : ''}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor{m?.hoy ? ` · ${m.hoy}` : ''}</p>
     </div>
   );
 };

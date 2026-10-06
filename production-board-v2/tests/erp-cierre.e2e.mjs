@@ -50,7 +50,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador (CSRF + clave de idempotencia): preparación de datos y comprobación del 403.
@@ -141,7 +141,7 @@ test('avisos (campana): el aviso de una revisión llega a su audiencia, se marca
   assert.equal(await noLeidos(), antes - 1);
   // Persistencia tras recargar.
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await page.getByRole('button', {name: 'Notificaciones'}).click();
   assert.equal(await page.locator('li').filter({hasText: titulo}).getByRole('button').getAttribute('title'), 'Marcar como no leído');
   // Audiencia: recepción no tiene equipos.leer, así que no ve los avisos de Equipos (la base sí los tiene).
@@ -508,7 +508,7 @@ test('participación desde el avance del tablero (integración del API): se mate
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]))[0].n, x.n + 1);
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await page.getByRole('button', {name: 'Notificaciones'}).click();
   await page.locator('li').filter({hasText: 'Participación del tablero no registrada'}).first().waitFor();
   // Sin destajo.leer (técnico) no hay pestaña Destajo y la lectura responde 403.

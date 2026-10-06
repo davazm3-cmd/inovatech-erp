@@ -264,7 +264,7 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
       </nav>
 
       <div className="shrink-0 border-t px-3 py-2.5">
-        <p className="text-[10px] text-muted-foreground">{PRODUCT.name} · entorno local sintético</p>
+        <p className="text-[10px] text-muted-foreground">{PRODUCT.name}</p>
       </div>
     </div>
   );
@@ -349,7 +349,7 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
               </div>
 
               <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground/60">
-                {PRODUCT.name} · entorno local sintético. Cada cambio se valida y autoriza en el servidor, crea una versión o una revisión nueva y queda en la auditoría.
+                {PRODUCT.name}. Cada cambio se valida y autoriza en el servidor, crea una versión o una revisión nueva y queda en la auditoría.
               </p>
             </div>
 

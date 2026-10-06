@@ -43,7 +43,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador (su cookie, su CSRF y una clave de operación nueva).
@@ -135,7 +135,7 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
 
   // 4. Coordinación, sin volver a iniciar sesión: al recargar ve los montos.
   await coord.page.reload();
-  await coord.page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await coord.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirDestajo(coord.page, unidad);
   await coord.page.locator('[data-testid^="participacion-"]').filter({hasText: 'Estimado:'}).first().waitFor({timeout: 15000});
   assert.equal(await coord.page.getByTestId('destajo-sin-montos').count(), 0);
@@ -143,7 +143,7 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
 
   // 5. Recepción, sin volver a iniciar sesión: al recargar ya no tiene Finanzas y el servidor le niega la nómina.
   await rec.page.reload();
-  await rec.page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   assert.ok(!(await modulos(rec.page)).includes('Finanzas'), 'Recepción ya no ve Finanzas');
   assert.equal((await lectura(rec.page, '/nomina/periodos')).status, 403);
   await captura(rec.page, '07-recepcion-sin-finanzas');

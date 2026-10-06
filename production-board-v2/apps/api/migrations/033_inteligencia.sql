@@ -36,13 +36,13 @@ CREATE TABLE public.bi_strategies (
 );
 CREATE INDEX bi_strategies_status ON public.bi_strategies(laboratory_id,status,due_date);
 CREATE INDEX bi_strategies_responsible ON public.bi_strategies(laboratory_id,responsible_user_id);
-CREATE FUNCTION public.bi_strategy_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='EST-'||lpad(NEW.strategy_number::text,3,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.bi_strategy_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='EST-'||lpad(NEW.strategy_number::text,greatest(3,length(NEW.strategy_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.bi_strategy_code() FROM PUBLIC;
 CREATE TRIGGER bi_strategy_code BEFORE INSERT ON public.bi_strategies FOR EACH ROW EXECUTE FUNCTION public.bi_strategy_code();
 -- Identidad y origen inmutables; revisión +1; transiciones declaradas (repite la regla del módulo); estados finales
 -- cerrados. Nunca se borra.
-CREATE FUNCTION public.guard_bi_strategy() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_bi_strategy() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'strategies are never deleted'; END IF;
  IF ROW(NEW.laboratory_id,NEW.id,NEW.strategy_number,NEW.code,NEW.created_by,NEW.operation_id,NEW.created_at)

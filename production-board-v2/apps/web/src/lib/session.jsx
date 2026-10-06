@@ -17,13 +17,15 @@ export function SessionProvider({ children, initial = null }) {
     return initial || { status: 'loading', session: null, error: null };
   });
   const load = useCallback(async () => {
+    // El entorno no requiere sesión (lo muestra la pantalla de inicio); la sesión también lo trae.
+    const entorno = await api('/entorno').then((r) => r.environment).catch(() => null);
     try {
       const session = await api('/session');
       setCsrfToken(session.csrf_token);
       aplicarSesion(session);
-      setState({ status: 'ready', session, error: null });
+      setState({ status: 'ready', session, error: null, entorno: session.environment ?? entorno });
     } catch (error) {
-      setState({ status: error instanceof ApiError && error.status === 401 ? 'anonymous' : 'error', session: null, error });
+      setState({ status: error instanceof ApiError && error.status === 401 ? 'anonymous' : 'error', session: null, error, entorno });
     }
   }, []);
   useEffect(() => { if (!initial) load(); }, [load, initial]);
@@ -49,6 +51,12 @@ export function useSession() {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error('useSession requiere SessionProvider');
   return ctx;
+}
+
+// Entorno de la instalación: 'desarrollo', 'produccion' o null mientras no se sabe.
+export function useEntorno() {
+  const { entorno, session } = useSession();
+  return session?.environment ?? entorno ?? null;
 }
 
 // Permiso con alcance laboratorio (presentación). Sin sesión lista, siempre falso.

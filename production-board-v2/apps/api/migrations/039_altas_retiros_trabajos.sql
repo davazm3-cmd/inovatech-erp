@@ -15,7 +15,7 @@ ALTER TABLE public.works ADD COLUMN retired_at timestamptz, ADD COLUMN retired_b
   REFERENCES public.operations(laboratory_id,actor_id,operation_id);
 
 -- 1. Un trabajo cambia por versión nueva (035) o por retiro, nunca ambas a la vez ni con UP; el retiro no se deshace.
-CREATE OR REPLACE FUNCTION public.guard_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.position IS DISTINCT FROM OLD.position THEN RAISE EXCEPTION 'work revision transition not allowed'; END IF;
  IF OLD.retired_at IS NOT NULL THEN RAISE EXCEPTION 'retired work is immutable'; END IF;
@@ -30,7 +30,7 @@ BEGIN
 END $$;
 
 -- 2. La orden conserva al menos un trabajo vigente (se comprueba al confirmar la transacción).
-CREATE FUNCTION public.check_order_current_work() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.check_order_current_work() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.order_id=NEW.order_id AND w.retired_at IS NULL)
  THEN RAISE EXCEPTION 'order requires a current work'; END IF;
@@ -41,7 +41,7 @@ CREATE CONSTRAINT TRIGGER check_order_current_work AFTER UPDATE OF retired_at ON
  FOR EACH ROW EXECUTE FUNCTION public.check_order_current_work();
 
 -- 3. Un trabajo retirado no se incorpora.
-CREATE FUNCTION public.guard_unit_current_work() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_unit_current_work() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF EXISTS(SELECT 1 FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.id=NEW.work_id AND w.retired_at IS NOT NULL)
  THEN RAISE EXCEPTION 'retired work cannot be incorporated'; END IF;
@@ -51,7 +51,7 @@ REVOKE ALL ON FUNCTION public.guard_unit_current_work() FROM PUBLIC;
 CREATE TRIGGER guard_unit_current_work BEFORE INSERT ON public.production_units FOR EACH ROW EXECUTE FUNCTION public.guard_unit_current_work();
 
 -- 4. La cobertura de un cambio de cabecera (036) es la de los trabajos VIGENTES: un retirado ni se exige ni se admite.
-CREATE OR REPLACE FUNCTION public.check_header_change_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.check_header_change_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE faltan bigint; sobran bigint;
 BEGIN
  SELECT count(*) INTO faltan FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.order_id=NEW.order_id AND w.retired_at IS NULL

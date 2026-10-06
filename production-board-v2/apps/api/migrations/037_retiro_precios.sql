@@ -12,7 +12,7 @@ ALTER TABLE public.price_list_items ADD COLUMN retired_at timestamptz, ADD COLUM
  ADD CONSTRAINT price_list_items_retiro_operacion FOREIGN KEY(laboratory_id,retired_by,retire_operation_id)
   REFERENCES public.operations(laboratory_id,actor_id,operation_id);
 
-CREATE OR REPLACE FUNCTION public.guard_price_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_price_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.price_list_id,NEW.catalog_item_id) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.price_list_id,OLD.catalog_item_id)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'price item identity is immutable and revision must increase by one'; END IF;

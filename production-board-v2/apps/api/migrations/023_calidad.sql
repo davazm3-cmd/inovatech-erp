@@ -67,11 +67,11 @@ CREATE TABLE public.nonconformities (
  FOREIGN KEY(laboratory_id,closed_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX nonconformities_unit ON public.nonconformities(laboratory_id,unit_id);
-CREATE FUNCTION public.nc_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='NC-'||to_char(NEW.created_at AT TIME ZONE 'UTC','YYYY')||'-'||lpad(NEW.nc_number::text,3,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.nc_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='NC-'||to_char(NEW.created_at AT TIME ZONE 'UTC','YYYY')||'-'||lpad(NEW.nc_number::text,greatest(3,length(NEW.nc_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.nc_code() FROM PUBLIC;
 CREATE TRIGGER nc_code BEFORE INSERT ON public.nonconformities FOR EACH ROW EXECUTE FUNCTION public.nc_code();
-CREATE FUNCTION public.guard_nonconformity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_nonconformity() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.nc_number,NEW.code,NEW.unit_id,NEW.order_id,NEW.inspection_id,NEW.severity,NEW.description,NEW.station_id,NEW.detected_by,NEW.operation_id,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.nc_number,OLD.code,OLD.unit_id,OLD.order_id,OLD.inspection_id,OLD.severity,OLD.description,OLD.station_id,OLD.detected_by,OLD.operation_id,OLD.created_at)
@@ -105,11 +105,11 @@ CREATE TABLE public.reworks (
  FOREIGN KEY(laboratory_id,completed_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX reworks_unit ON public.reworks(laboratory_id,unit_id);
-CREATE FUNCTION public.rework_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='RT-'||to_char(NEW.created_at AT TIME ZONE 'UTC','YYYY')||'-'||lpad(NEW.rework_number::text,3,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.rework_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='RT-'||to_char(NEW.created_at AT TIME ZONE 'UTC','YYYY')||'-'||lpad(NEW.rework_number::text,greatest(3,length(NEW.rework_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.rework_code() FROM PUBLIC;
 CREATE TRIGGER rework_code BEFORE INSERT ON public.reworks FOR EACH ROW EXECUTE FUNCTION public.rework_code();
-CREATE FUNCTION public.guard_rework() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_rework() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.rework_number,NEW.code,NEW.unit_id,NEW.order_id,NEW.nonconformity_id,NEW.origin,NEW.reason,NEW.created_by,NEW.operation_id,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.rework_number,OLD.code,OLD.unit_id,OLD.order_id,OLD.nonconformity_id,OLD.origin,OLD.reason,OLD.created_by,OLD.operation_id,OLD.created_at)

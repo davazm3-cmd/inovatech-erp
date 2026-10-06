@@ -460,7 +460,9 @@ for (const user of ['recepcion', 'direccion']) {
     const valor = async (label) => (await lateral.getByRole('button', {name: new RegExp(`${label}$`)}).locator('p').first().innerText()).trim();
     const vistos = {clinicas: Number(await valor('Clínicas registradas')), doctores: Number(await valor('Doctores registrados')), alertas: Number(await valor('Alertas activas'))};
     assert.deepEqual(vistos, n);
-    const importes = await page.getByText('Saldo por cobrar', {exact: true}).count();
+    // El panel lateral (aside) solo muestra el saldo con permiso de economía; el Resumen conserva su tarjeta con el importe
+    // restringido («Requiere permiso de economía»), así que se busca en el lateral.
+    const importes = await page.locator('aside').getByText('Saldo por cobrar', {exact: true}).count();
     ev[user] = {vistos, tarjeta_saldo: importes > 0};
     await lateral.getByRole('button', {name: /Alertas activas$/}).click();
     await page.getByRole('tab', {name: /^Notas internas/, selected: true}).waitFor();

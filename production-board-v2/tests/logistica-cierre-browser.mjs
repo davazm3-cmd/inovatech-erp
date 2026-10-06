@@ -16,10 +16,10 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {errorContenido, errorPeso, cambiosBulto} from '../apps/web/src/components/logistica/datosBulto.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const origin = config.origin;
 const shots = process.argv[2] ?? null;

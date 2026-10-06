@@ -12,7 +12,7 @@
 --    Por eso la unicidad trabajo + artículo se limita a las reservas no canceladas.
 
 -- 1. Revisión de la orden y de la cabecera: solo avanzan, y la identidad no cambia (la propiedad comercial ya la protege 002).
-CREATE FUNCTION public.guard_order_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_order_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.revision IS DISTINCT FROM OLD.revision+1 OR NEW.header_revision NOT IN (OLD.header_revision,OLD.header_revision+1)
   OR ROW(NEW.laboratory_id,NEW.id,NEW.captured_by,NEW.submitted_by,NEW.created_at,NEW.submitted_at)
@@ -24,7 +24,7 @@ REVOKE ALL ON FUNCTION public.guard_order_revision() FROM PUBLIC;
 CREATE TRIGGER guard_order_revision BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION public.guard_order_revision();
 
 -- 2. Revisión de un trabajo: avanza de uno en uno y nunca en un trabajo incorporado (con UP).
-CREATE FUNCTION public.guard_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.work_revision IS DISTINCT FROM OLD.work_revision+1 OR NEW.position IS DISTINCT FROM OLD.position
  THEN RAISE EXCEPTION 'work revision transition not allowed'; END IF;

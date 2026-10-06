@@ -21,14 +21,14 @@ export default function PositionDialog({work,position,onClose,onApply,persistent
    <label className="text-sm font-medium">Función<select aria-label="Función" className={fieldClass} value={draft.role} onChange={e=>update('role',e.target.value)}>{variant.functions.map(key=><option key={key} value={key}>{functions[key]}</option>)}</select></label>
   </div>
   {!valid&&<p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{draft.absent===true&&draft.support==='natural'?'Diente ausente y muñón natural en conflicto.':'Soporte y función incompatibles con esta variante de ensayo.'} Corrija la selección; no se sustituye ningún dato automáticamente.</p>}
-  <fieldset className="space-y-2"><legend className="text-sm font-semibold mb-2">Tratamientos compatibles · catálogo sintético</legend>
+  <fieldset className="space-y-2"><legend className="text-sm font-semibold mb-2">Tratamientos compatibles</legend>
    {treatments.map(t=><label key={t.id} className="flex items-center gap-3 rounded-lg border p-3 text-sm"><input type="checkbox" checked={draft.treatments.includes(t.id)} onChange={e=>update('treatments',e.target.checked?[...draft.treatments,t.id]:draft.treatments.filter(id=>id!==t.id))}/>{t.name}</label>)}
    {!selectedValid&&<p className="text-sm text-amber-900">Los tratamientos anteriores no son compatibles. <button type="button" className="underline" onClick={()=>update('treatments',[])}>Retirar tratamientos incompatibles</button></p>}
   </fieldset>
   <label className="text-sm font-medium">Material de restauración<select aria-label="Material de restauración" className={fieldClass} value={draft.material} onChange={e=>update('material',e.target.value)}><option value="">Sin indicar</option>{variant.materials.map(m=><option key={m}>{m}</option>)}</select></label>
   {draft.support==='implant'&&<fieldset className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 space-y-3"><legend className="px-1 font-semibold text-sm">Soporte implantario</legend>
    <label className="block text-sm">Componente<select aria-label="Componente implantario" className={fieldClass} value={draft.component} onChange={e=>update('component',e.target.value)}><option value="">Sin seleccionar</option>{components.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
-   <p className="text-sm"><span className="font-medium">Material del soporte: </span>{component?.material||'Sin seleccionar'}<span className="block text-xs text-muted-foreground mt-1">Derivado de la referencia sintética. Independiente del material de restauración.</span></p>
+   <p className="text-sm"><span className="font-medium">Material del soporte: </span>{component?.material||'Sin seleccionar'}<span className="block text-xs text-muted-foreground mt-1">Derivado de la referencia. Independiente del material de restauración.</span></p>
   </fieldset>}
   <section aria-label="Colores heredados" className="rounded-xl bg-muted p-4 space-y-3 text-sm">
    <h3 className="font-semibold">Colores heredados · solo consulta</h3>

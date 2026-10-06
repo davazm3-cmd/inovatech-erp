@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
 // test/recepcion.test.js (R01–R18, Q1–Q5), test/recepcion-consultas.test.js (H2–H4) y test/recepcion-catalogo-cursor.test.js
@@ -22,7 +22,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarE
 //    se verifica en pg_stat_activity (solo esta base) que la segunda espera un bloqueo de ESE pid.
 let app, http, runtime;
 const S = {};
-const lab = config.labId, W = config.defaultWarehouseId;
+const lab = config.labId, W = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 // Códigos únicos que no son prefijo unos de otros (el catálogo busca con ILIKE %q%).

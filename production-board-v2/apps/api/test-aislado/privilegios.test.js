@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
-import {localConfig,ownerDb} from '../src/config.js';
+import {cargarConfig,ownerDb,LAB_ID} from '../src/config.js';
 import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,readMigrations} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
@@ -13,8 +13,8 @@ import {seed} from '../src/seed.js';
 // runtime-privileges.js a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra
 // sí mismo). Las alteraciones de privilegios ocurren en bases desechables propias, cada una en una transacción revertida
 // con ROLLBACK, y solo en el clúster desechable de dev/compose.erp-aislado.yml (node dev/erp/pruebas-aisladas.mjs).
-const config=localConfig();
-if (config.profile!=='erp' || config.db.port!==55441 || config.db.database!=='innovatech_erp_local') {
+const config=cargarConfig();
+if (config.environment!=='desarrollo' || config.db.port!==55441 || config.db.database!=='innovatech_erp_local') {
  throw new Error('Estas pruebas alteran privilegios: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
 }
 const EXPOSED='PERMISOS_INCOMPATIBLES: acceso runtime fuera de las tablas propias necesarias.';
@@ -106,6 +106,32 @@ test('base actual: sin privilegios extra ni ausentes y disparadores de protecci�
   assert.deepEqual(await runtimePrivilegeDrift(c,role.oid),{extra:[],missing:[],triggers:[]});
   await checkRuntimePrivilegeBoundary(c);
  } finally {await c.query('ROLLBACK');c.release();await owner.end();}
+});
+
+test('sin tablas temporales para el runtime y toda función privilegiada busca pg_temp al final',async()=>{
+ const runtime=new pg.Pool({...config.db,max:1});const owner=new pg.Pool(ownerDb(config));
+ try {
+  await assert.rejects(runtime.query('CREATE TEMP TABLE suplanta(i int)'),e=>e.code==='42501','el runtime no crea tablas temporales');
+  const sinPgTemp=(await owner.query(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.prosecdef AND NOT EXISTS(SELECT 1 FROM unnest(coalesce(p.proconfig,'{}')) c WHERE c ~ '^search_path=.*pg_temp$')
+   ORDER BY 1`)).rows.map(r=>r.proname);
+  assert.deepEqual(sinPgTemp,[],'funciones SECURITY DEFINER sin pg_temp al final del search_path');
+  // El verificador lo exige: con TEMPORARY concedido de nuevo, la frontera se rechaza (transacción revertida).
+  const c=await owner.connect();
+  try {
+   await c.query('BEGIN');
+   await c.query(`GRANT TEMPORARY ON DATABASE ${config.db.database} TO PUBLIC`);
+   await assert.rejects(checkRuntimePrivilegeBoundary(c),/el runtime puede crear tablas temporales/);
+  } finally {await c.query('ROLLBACK');c.release();}
+ } finally {await runtime.end();await owner.end();}
+});
+
+test('publish_recipe_version desde el runtime exige la autoridad del comando publicarReceta',async()=>{
+ const runtime=new pg.Pool({...config.db,max:1});
+ try {
+  await assert.rejects(runtime.query('SELECT public.publish_recipe_version($1,$2,1,0,$3,$4,$5,NULL,$6::jsonb)',
+   [LAB_ID,randomUUID(),randomUUID(),randomUUID(),'sin autoridad','[]']),e=>/^NO_AUTORIZADO/.test(e.message),'actor y operación inventados');
+ } finally {await runtime.end();}
 });
 
 test('verificador reforzado en base desechable propia',async t=>{

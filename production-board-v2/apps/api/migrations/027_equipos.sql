@@ -1,5 +1,5 @@
 -- 027: Equipos del laboratorio (Equipos → Catálogo, Ficha técnica, Mantenimiento, Uso real, Alertas, Historial,
--- Bloqueos, Vida útil y Financiero; Inventarios → Equipos y mantenimiento). Todo sintético y local.
+-- Bloqueos, Vida útil y Financiero; Inventarios → Equipos y mantenimiento).
 -- Reglas:
 --  (1) El estado operativo del equipo es DERIVADO, nunca un campo editable: retirado (baja lógica) > bloqueado
 --      (bloqueo vigente) > fallando (orden correctiva abierta por falla) > mantenimiento (orden en proceso) >
@@ -82,7 +82,7 @@ CREATE TRIGGER guard_master_revision BEFORE UPDATE ON public.equipment_maintenan
 CREATE TABLE public.equipment_work_orders (
  laboratory_id uuid NOT NULL, id uuid NOT NULL,
  wo_number bigint GENERATED ALWAYS AS IDENTITY,
- code text NOT NULL GENERATED ALWAYS AS ('OTM-'||lpad(wo_number::text,4,'0')) STORED,
+ code text NOT NULL GENERATED ALWAYS AS ('OTM-'||lpad(wo_number::text,greatest(4,length(wo_number::text)),'0')) STORED,
  equipment_id uuid NOT NULL, plan_id uuid,
  kind text NOT NULL CHECK(kind IN ('preventivo','correctivo')),
  origin text NOT NULL CHECK(origin IN ('plan','falla','incidencia','manual')),
@@ -121,7 +121,7 @@ CREATE INDEX equipment_work_orders_open ON public.equipment_work_orders(laborato
 -- A lo sumo una orden abierta o en proceso por plan preventivo.
 CREATE UNIQUE INDEX equipment_work_orders_one_open_per_plan ON public.equipment_work_orders(laboratory_id,plan_id)
  WHERE plan_id IS NOT NULL AND status IN ('abierta','en_proceso');
-CREATE FUNCTION public.guard_equipment_work_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_equipment_work_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.wo_number,NEW.equipment_id,NEW.plan_id,NEW.kind,NEW.origin,NEW.severity,NEW.title,NEW.description,
         NEW.reported_by_staff_id,NEW.checklist,NEW.opened_by,NEW.operation_id,NEW.created_at)
@@ -157,7 +157,7 @@ CREATE TABLE public.equipment_work_order_lines (
 );
 CREATE INDEX equipment_work_order_lines_order ON public.equipment_work_order_lines(laboratory_id,work_order_id,created_at);
 CREATE TRIGGER immutable_equipment_work_order_line BEFORE UPDATE OR DELETE ON public.equipment_work_order_lines FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
-CREATE FUNCTION public.guard_equipment_work_order_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_equipment_work_order_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE o record; st text;
 BEGIN
  SELECT w.status INTO st FROM public.equipment_work_orders w WHERE w.laboratory_id=NEW.laboratory_id AND w.id=NEW.work_order_id;
@@ -199,7 +199,7 @@ CREATE TRIGGER immutable_equipment_usage_record BEFORE UPDATE OR DELETE ON publi
 CREATE TABLE public.equipment_blocks (
  laboratory_id uuid NOT NULL, id uuid NOT NULL,
  block_number bigint GENERATED ALWAYS AS IDENTITY,
- code text NOT NULL GENERATED ALWAYS AS ('BLQ-'||lpad(block_number::text,3,'0')) STORED,
+ code text NOT NULL GENERATED ALWAYS AS ('BLQ-'||lpad(block_number::text,greatest(3,length(block_number::text)),'0')) STORED,
  equipment_id uuid NOT NULL, station_id uuid, work_order_id uuid,
  reason text NOT NULL CHECK(length(btrim(reason)) BETWEEN 1 AND 1000),
  reported_by_staff_id uuid,
@@ -219,7 +219,7 @@ CREATE TABLE public.equipment_blocks (
 );
 CREATE INDEX equipment_blocks_equipment ON public.equipment_blocks(laboratory_id,equipment_id,starts_at DESC);
 CREATE INDEX equipment_blocks_open_station ON public.equipment_blocks(laboratory_id,station_id) WHERE released_at IS NULL;
-CREATE FUNCTION public.guard_equipment_block() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_equipment_block() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.block_number,NEW.equipment_id,NEW.station_id,NEW.work_order_id,NEW.reason,NEW.reported_by_staff_id,
         NEW.starts_at,NEW.ends_at,NEW.created_by,NEW.operation_id,NEW.created_at)

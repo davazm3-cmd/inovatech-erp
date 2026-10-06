@@ -13,7 +13,7 @@
 -- 1. Validación de una línea de demanda {sku_id, quantity, unit}. Solo la invocan las funciones de
 --    esta migración (como owner); el runtime no la ejecuta directamente.
 CREATE FUNCTION public.validate_demand_line(lab uuid,l jsonb,code text,wid text) RETURNS text
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE sid text; q text; sku_unit text;
  uuid_pattern constant text:='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
  qty_pattern constant text:='^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$';
@@ -37,7 +37,7 @@ REVOKE ALL ON FUNCTION public.validate_demand_line(uuid,jsonb,text,text) FROM PU
 -- 2. Ruta de escritura controlada, corregida.
 CREATE OR REPLACE FUNCTION public.authorize_and_resume(lab uuid,event uuid,actor uuid,operation uuid,demand jsonb,reason text)
 RETURNS TABLE(version integer,previous_selected_version integer,previous_attempt_count integer,previous_last_error text,previous_quarantined_at timestamptz,previous_next_attempt_at timestamptz)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE ev public.business_events; w jsonb; l jsonb; snap jsonb; wid text; sid text;
  listed_ids text[]:='{}'; snap_ids text[]:='{}'; seen_works text[]:='{}'; seen_skus text[]:='{}';
  owned integer; next_version integer;

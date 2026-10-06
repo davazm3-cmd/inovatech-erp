@@ -309,7 +309,7 @@ export default function SurtidoPanel({ orderId, session }) {
 
   return <section aria-label="Surtido de materiales" className="rounded-md border p-4 space-y-4">
     <h2 className="text-xl font-semibold">Surtido de materiales</h2>
-    <p className="text-sm">Datos sintéticos. La disponibilidad mostrada es la de la última consulta y puede cambiar; el servidor valida cada surtido al confirmarlo.</p>
+    <p className="text-sm">La disponibilidad mostrada es la de la última consulta y puede cambiar; el servidor valida cada surtido al confirmarlo.</p>
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
       <p>{notice.text}{notice.code ? ` (${notice.code})` : ''}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}

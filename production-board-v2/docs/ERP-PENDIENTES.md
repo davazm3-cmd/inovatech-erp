@@ -2935,10 +2935,59 @@ está mal o ya no sirve. Lo hecho hasta aquí, en `dev`:
   - lint y build;
   - navegador: cada suite reescrita y las que pasan por la captura.
 
-Sigue (L2/L3):
+**Datos reales (L2/L3, 2026-10-06).** David: que el esquema solo permitiera datos sintéticos «no puede ni debe ser».
+Las migraciones se reescribieron por última vez antes de la primera subida; desde ahí quedan inmutables.
 
-- Quitar del esquema y del código la marca «solo sintético». Las migraciones se reescriben por última vez y después
-  quedan inmutables.
-- Configuración por entorno (desarrollo o producción).
-- Instalación real con «Administración» y los 9 roles propuestos.
-- Documentos de entrada (README) y subida, con el OK de David.
+- **Esquema:**
+  - sin `CHECK(synthetic)`;
+  - `laboratory_context.environment` (`desarrollo` o `produccion`);
+  - `synthetic` queda como marca opcional de dato de ensayo (R-59);
+  - se borraron 005 y 044 y los bloques que solo sembraban o migraban datos de laboratorios sintéticos;
+  - `RUTA_OPERATIVA_PENDIENTE` y `sin-detalles-v1` reemplazan los nombres «sintéticos»;
+  - permisos de órdenes en 001.
+- **Seguridad:**
+  - sin `TEMPORARY` para el runtime y `pg_temp` al final del `search_path` de toda función (una tabla temporal podía
+    suplantar a una tabla de una función privilegiada);
+  - `publish_recipe_version` comprueba la autoridad en la base;
+  - el rol del runtime ya no nace con una contraseña conocida;
+  - los folios ya no se truncan a partir de 10 000.
+- **Laboratorio y almacén predeterminado** leídos de la base (`warehouses.is_default`). Sin predeterminado, el alta es
+  409 `ALMACEN_PREDETERMINADO_AUSENTE`.
+- **`APP_ENV`:**
+  - `desarrollo` es la pila local de siempre;
+  - `produccion` toma todo de variables, exige https y pone la cookie `Secure`;
+  - el entorno del laboratorio debe coincidir;
+  - guía en `ERP-PRODUCCION.md`.
+- **Instalación real:**
+  - `npm run instalar`: laboratorio, «Administración» + 9 roles propuestos rotulados «· propuesta», primer
+    administrador con su cuenta OIDC, almacén predeterminado y modo de incorporación; nada que solo da el laboratorio;
+  - `npm run vincular-identidad` para recuperar el acceso de un administrador;
+  - el arnés tiene `--instalar`.
+- **Web:**
+  - el aviso de entorno sale solo en desarrollo (`GET /api/v1/entorno`);
+  - fuera los textos que afirmaban «datos sintéticos»;
+  - las pruebas de navegador esperan `data-testid="aviso-entorno"`.
+  Al recorrer el portal instalado apareció un defecto: Producción › Capacidad se caía sin estaciones. Corregido: ahora
+  explica qué configurar (`tests/instalacion.e2e.mjs`).
+- **Retiro de archivos:** quien puede leer el archivo pero no retirarlo recibe 403; quien no puede leerlo, 404 (L4 daba
+  404 a todos y eso contradecía `erp-cierre`). Regla en ERP-DISENO §3.
+- **Verificación al cierre de L3:**
+  - API 534/534;
+  - clúster desechable 37/37, 3/3 y 30/30;
+  - `npm test` 55/55, lint y build;
+  - navegador, cada suite con su base: las 27 `erp-*.e2e`, la instalación, Configuración (18), Logística, Inteligencia,
+    Rutas, Dentistas, Estimaciones y el barrido.
+  - Dos recorridos fuera de CI estaban desfasados y se corrigieron: el saldo en el lateral de Dentistas y el laboratorio
+    de la semilla en Estimaciones.
+- **Para la base de trabajo:** creada antes del 2026-10-06, ya no pasa el migrador. Se recrea y se vuelve a sembrar
+  (`ERP-LOCAL-MAC.md` §2).
+- **Para la SPEC de captura (con el OK de David):**
+  - R-59 ya cumple su primer punto (`synthetic` sin `CHECK`);
+  - las citas de `synthetic-v1` (`src/dental-contract.js:11`) ahora dicen `sin-detalles-v1`;
+  - la 044 ya no existe.
+
+Sigue:
+
+- documentos de entrada (README) y registro consolidado de estado y decisiones;
+- verificación completa;
+- subida con el OK de David.

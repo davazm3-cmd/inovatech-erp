@@ -93,7 +93,7 @@ const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
           <div>
             <h1 className="text-base font-bold tracking-tight">Equipos</h1>
             <p className="text-[11px] text-muted-foreground">
-              Fresadoras, escáneres, impresoras 3D, hornos y compresores · entorno local con datos sintéticos
+              Fresadoras, escáneres, impresoras 3D, hornos y compresores
             </p>
           </div>
         </div>

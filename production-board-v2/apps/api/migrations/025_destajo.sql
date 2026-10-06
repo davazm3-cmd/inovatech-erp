@@ -44,11 +44,11 @@ CREATE TABLE public.piecework_participations (
 );
 CREATE INDEX piecework_participations_unit ON public.piecework_participations(laboratory_id,unit_id);
 CREATE INDEX piecework_participations_work_at ON public.piecework_participations(laboratory_id,work_at);
-CREATE FUNCTION public.participation_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='PAR-'||lpad(NEW.participation_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.participation_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='PAR-'||lpad(NEW.participation_number::text,greatest(5,length(NEW.participation_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.participation_code() FROM PUBLIC;
 CREATE TRIGGER participation_code BEFORE INSERT ON public.piecework_participations FOR EACH ROW EXECUTE FUNCTION public.participation_code();
-CREATE FUNCTION public.guard_piecework_participation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_piecework_participation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'participations are not deleted'; END IF;
  IF ROW(NEW.laboratory_id,NEW.id,NEW.participation_number,NEW.code,NEW.unit_id,NEW.order_id,NEW.work_id,NEW.line_id,NEW.route_id,NEW.route_version,
@@ -124,17 +124,17 @@ CREATE TABLE public.payroll_periods (
 -- Un solo periodo en curso por laboratorio (los demás están aprobados o pagados).
 CREATE UNIQUE INDEX payroll_periods_en_curso ON public.payroll_periods(laboratory_id) WHERE status IN ('abierto','en_revision');
 CREATE INDEX payroll_periods_dates ON public.payroll_periods(laboratory_id,ends_on);
-CREATE FUNCTION public.payroll_period_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.payroll_period_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  -- Periodos consecutivos sin traslape: el nuevo empieza después del último registrado.
  IF EXISTS(SELECT 1 FROM public.payroll_periods p WHERE p.laboratory_id=NEW.laboratory_id AND p.ends_on>=NEW.starts_on)
  THEN RAISE EXCEPTION 'PERIODO_TRASLAPADO: el periodo debe empezar después del último registrado'; END IF;
- NEW.code:='NOM-'||lpad(NEW.period_number::text,4,'0');
+ NEW.code:='NOM-'||lpad(NEW.period_number::text,greatest(4,length(NEW.period_number::text)),'0');
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.payroll_period_code() FROM PUBLIC;
 CREATE TRIGGER payroll_period_code BEFORE INSERT ON public.payroll_periods FOR EACH ROW EXECUTE FUNCTION public.payroll_period_code();
-CREATE FUNCTION public.guard_payroll_period() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_payroll_period() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'payroll periods are not deleted'; END IF;
  IF ROW(NEW.laboratory_id,NEW.id,NEW.period_number,NEW.code,NEW.label,NEW.starts_on,NEW.ends_on,NEW.opened_by,NEW.opened_operation,NEW.opened_at)
@@ -236,14 +236,14 @@ CREATE TABLE public.payroll_payments (
  FOREIGN KEY(laboratory_id,recorded_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE INDEX payroll_payments_recent ON public.payroll_payments(laboratory_id,created_at DESC,id DESC);
-CREATE FUNCTION public.payroll_payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='PN-'||lpad(NEW.payment_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.payroll_payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='PN-'||lpad(NEW.payment_number::text,greatest(5,length(NEW.payment_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.payroll_payment_folio() FROM PUBLIC;
 CREATE TRIGGER payroll_payment_folio BEFORE INSERT ON public.payroll_payments FOR EACH ROW EXECUTE FUNCTION public.payroll_payment_folio();
 CREATE TRIGGER immutable_payroll_payment BEFORE UPDATE OR DELETE ON public.payroll_payments FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 
 -- Estado del periodo exigido por la base para cada escritura (repite las transiciones del módulo).
-CREATE FUNCTION public.guard_payroll_write() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_payroll_write() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE st text;
 BEGIN
  SELECT p.status INTO st FROM public.payroll_periods p WHERE p.laboratory_id=NEW.laboratory_id AND p.id=NEW.period_id;
@@ -265,7 +265,7 @@ CREATE TRIGGER guard_payroll_write BEFORE INSERT ON public.payroll_payments FOR 
 -- 5. Validación de cada versión de participación (también protege las escrituras del disparador del tablero):
 --    colaboradores existentes, sin repetir, distintos del responsable, porcentajes 0–100 con suma ≤ 100; y ninguna
 --    corrección sobre una participación liquidada.
-CREATE FUNCTION public.guard_piecework_version() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_piecework_version() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE el jsonb; total numeric:=0; seen uuid[]:='{}'; sid uuid;
 BEGIN
  FOR el IN SELECT x FROM jsonb_array_elements(NEW.collaborators) AS t(x) LOOP
@@ -294,7 +294,7 @@ CREATE TRIGGER guard_piecework_version BEFORE INSERT ON public.piecework_partici
 --    POST /api/v1/produccion/unidades/:id/avance) se vuelve una participación en la misma transacción. Unidades de
 --    pago = cantidad del trabajo de la UP; prioridad = la de la orden en ese momento; visita = nº de pasada por el nodo.
 --    Un error NO interrumpe el avance: el evento queda en cuarentena con el error y se avisa a destajo.registrar.
-CREATE FUNCTION public.destajo_materializar() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.destajo_materializar() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE p jsonb:=NEW.data->'participacion'; u record; pid uuid:=gen_random_uuid(); visita integer; prioridad text; cantidad numeric; colabs jsonb;
 BEGIN
  BEGIN

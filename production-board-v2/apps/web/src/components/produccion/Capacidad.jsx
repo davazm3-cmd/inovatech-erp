@@ -149,8 +149,14 @@ const Capacidad = ({ model }) => {
         )}
       </section>
 
-      {/* Pronóstico oficial: producción esperada vs capacidad próxima semana */}
-      {pron && (
+      {/* Pronóstico oficial: producción esperada vs capacidad próxima semana. Necesita una estación limitante: un laboratorio
+          recién instalado aún no tiene estaciones con capacidad. */}
+      {pron && !pron.limitante && (
+        <section className="rounded-xl border bg-card p-4" data-testid="capacidad-sin-estaciones">
+          <SectionHeader title="Pronóstico · próxima semana" description="Sin estaciones con capacidad configurada: el pronóstico se calcula con la estación de menor capacidad. Configúrelas en Configuración › Estaciones." />
+        </section>
+      )}
+      {pron?.limitante && (
         <section className="rounded-xl border bg-card p-4">
           <SectionHeader
             title="Pronóstico · próxima semana"
@@ -218,7 +224,7 @@ const Capacidad = ({ model }) => {
       )}
 
       {/* Próxima semana: carga vs capacidad */}
-      {pron && (
+      {pron?.limitante && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-xl border bg-card p-4">
             <SectionHeader

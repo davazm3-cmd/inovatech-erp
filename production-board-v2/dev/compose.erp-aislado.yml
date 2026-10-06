@@ -37,7 +37,6 @@ services:
       - ..:/trabajo
     environment:
       HOME: /tmp
-      APP_MODE: local-synthetic
-      APP_PROFILE: erp
+      APP_ENV: desarrollo
       ERP_DB_PORT: "55441"
       ERP_DB_NAME: innovatech_erp_local

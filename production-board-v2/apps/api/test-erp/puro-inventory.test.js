@@ -59,7 +59,7 @@ function consumerClient({resolution=null,check={expected_rows:0,actual_rows:0,mi
   if(/recipe/i.test(sql)) throw new Error('consumer must never read recipes: '+sql);
   throw new Error('unexpected '+sql);}};
 }
-const cfg={labId:'L',defaultWarehouseId:'config-must-be-ignored',laboratoryTimezone:'Etc/UTC'};
+const cfg={labId:'L',laboratoryTimezone:'Etc/UTC'};
 const snapshotWork=(id,category,lines)=>({work_id:id,category,lines});
 const event=(demand,extra={})=>({id:U(9),laboratory_id:'L',order_id:U(8),type:'orden_enviada',schema_version:'2',selected_resolution_version:null,
  content:{work_ids:demand.map(w=>w.work_id),demand,warehouse_id:W,...extra}});

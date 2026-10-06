@@ -3,15 +3,20 @@ import {createHash} from 'node:crypto';
 import {expectedRuntimePrivileges,modernRuntimeTables,TABLE_PRIVILEGES,COLUMN_PRIVILEGES} from './runtime-privileges.js';
 
 export const APPLICATION_ID = 'innovatech-orders-backend';
-export const ENVIRONMENT_ID = 'local-synthetic-v2';
 const MARKER_VERSION = 1;
 
 export function assertAdminTarget(config) {
-  // Puerto loopback ajustable (validado en config.js) y solo la base erp o sus bases de prueba.
-  if (config.profile !== 'erp' || config.environmentId !== ENVIRONMENT_ID || config.synthetic !== true || config.db.host !== '127.0.0.1' ||
-      !Number.isInteger(config.db.port) || config.db.port < 1024 || config.db.port === 5432 ||
-      !/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(config.db.database)) {
-    throw new Error('DESTINO_NO_AUTORIZADO: solo entorno sintético local erp y sus bases ficticias de prueba.');
+  if (config.environment === 'desarrollo') {
+    // Puerto loopback ajustable (validado en config.js) y solo la base de desarrollo o sus bases de prueba.
+    if (config.db.host !== '127.0.0.1' || !Number.isInteger(config.db.port) || config.db.port < 1024 || config.db.port === 5432 ||
+        !/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(config.db.database)) {
+      throw new Error('DESTINO_NO_AUTORIZADO: en desarrollo, solo la base local erp y sus bases de prueba.');
+    }
+    return;
+  }
+  // Producción: el destino lo da la configuración; la base se reconoce por su marcador (entorno 'produccion').
+  if (config.environment !== 'produccion' || !config.db.host || !config.db.database || /^innovatech_erp_local/.test(config.db.database)) {
+    throw new Error('DESTINO_NO_AUTORIZADO: entorno o base de producción inválidos.');
   }
 }
 
@@ -75,7 +80,7 @@ export async function checkDatabaseIdentity(client, config, migrations, {allowEm
     throw new Error('PERTENENCIA_INCOMPATIBLE: estructura de marcador/historial incorrecta.');
   }
   if (marker.length !== 1 || marker[0].singleton !== true || marker[0].application_id !== APPLICATION_ID ||
-      marker[0].environment_id !== ENVIRONMENT_ID || marker[0].format_version !== MARKER_VERSION ||
+      marker[0].environment_id !== config.environment || marker[0].format_version !== MARKER_VERSION ||
       marker[0].database_name !== actual.name) {
     throw new Error('PERTENENCIA_INCOMPATIBLE: aplicación, entorno, versión o base distintos.');
   }
@@ -93,7 +98,7 @@ export async function initializeIdentity(client, config) {
     environment_id text NOT NULL, format_version integer NOT NULL, database_name text NOT NULL
   )`);
   await client.query('INSERT INTO public.innovatech_database_identity VALUES(true,$1,$2,$3,$4)',
-    [APPLICATION_ID, ENVIRONMENT_ID, MARKER_VERSION, config.db.database]);
+    [APPLICATION_ID, config.environment, MARKER_VERSION, config.db.database]);
   await client.query(`CREATE TABLE public.schema_migrations (
     name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now()
   )`);
@@ -117,6 +122,12 @@ export async function checkRuntimePrivilegeBoundary(client) {
     const history = (await client.query("SELECT to_regclass('public.schema_migrations') IS NOT NULL AS present")).rows[0].present
       ? (await client.query('SELECT name FROM public.schema_migrations')).rows.map(r => r.name) : [];
     const modern = modernRuntimeTables(history);
+    // 001 retira TEMPORARY a PUBLIC: una tabla temporal podría suplantar a una tabla que una función privilegiada nombra sin
+    // esquema. Una base nueva lo concede por omisión, así que solo se exige cuando 001 ya está aplicada.
+    if (history.includes('001_capture.sql') &&
+        (await client.query("SELECT has_database_privilege($1::oid,current_database(),'TEMPORARY') AS t", [role.oid])).rows[0].t) {
+      throw new Error('PERMISOS_INCOMPATIBLES: el runtime puede crear tablas temporales.');
+    }
     // PostgreSQL resolves direct, PUBLIC and inherited grants. Table privileges alone
     // miss column-only grants; DELETE/TRUNCATE have no column-level equivalents.
     const exposed = await client.query(`SELECT n.nspname,c.relname FROM pg_class c

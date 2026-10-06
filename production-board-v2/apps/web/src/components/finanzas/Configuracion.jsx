@@ -9,10 +9,11 @@ import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { ApiEstado, Badge } from './shared';
 import { useComando } from './useComando';
+import { useEntorno } from '@/lib/session';
 
 // Configuración financiera: ámbitos versionados del laboratorio (settings_versions). Cada guardado es una versión
 // inmutable con motivo; el servidor valida el esquema y la revisión (409 si otro la cambió). Escritura: finanzas.configurar
-// (o configuracion.gestionar). Los valores de la semilla son EJEMPLOS sintéticos que el laboratorio debe confirmar.
+// (o configuracion.gestionar). En desarrollo, los valores de la semilla son ejemplos que el laboratorio debe confirmar.
 // Fase 2: días de crédito de proveedores (finanzas.cxp) y depreciación (finanzas.depreciacion, decisión pendiente del
 // negocio). El método de costeo de inventario y la vida útil de equipos se muestran como referencia: se editan en su módulo.
 const AMBITOS = ['finanzas.credito', 'finanzas.aging', 'finanzas.cxp', 'finanzas.depreciacion', 'finanzas.estimaciones_flujo', 'inventario.costeo',
@@ -238,12 +239,14 @@ const FUERA = [
 
 const Configuracion = () => {
   const lista = useApiQuery('/configuracion/ajustes');
+  const entorno = useEntorno();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          Políticas versionadas del laboratorio. Los valores iniciales son EJEMPLOS sintéticos tomados del prototipo: confírmalos o cámbialos con su motivo. Sin reglas fiscales.
+          Políticas versionadas del laboratorio: cada cambio lleva su motivo. Sin reglas fiscales.
+          {entorno === 'desarrollo' && ' Los valores de la semilla son ejemplos tomados del prototipo: confírmalos o cámbialos.'}
         </p>
       </div>
       <div className="mt-4 flex items-center gap-2">

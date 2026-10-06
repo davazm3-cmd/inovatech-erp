@@ -7,6 +7,7 @@ import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,custo
 import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
 import {demandSnapshot} from './inventory.js';
+import {almacenPredeterminado} from './almacen.js';
 
 // Las rutas de captura son del contrato 2: siempre con el contexto de captura elegido (cabecera X-Order-Context).
 export function contextoRequerido(req) {
@@ -41,7 +42,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
       WHERE i.laboratory_id=$1 AND i.id=$2 FOR SHARE OF i,v`,[config.labId,work.catalog_item_id])).rows[0];
      if(!item) throw new ApiError(422,'DATOS_INVALIDOS','Variante inexistente.');
      if(item.current_version!==work.catalog_item_version) throw new ApiError(409,'CATALOGO_CAMBIO');
-     if(!item.enabled||!item.synthetic||item.category!==work.category||item.unit!==work.unit||item.details_schema_version!==work.details_schema_version) throw new ApiError(422,'DATOS_INVALIDOS','Variante, unidad o schema incompatible.');
+     if(!item.enabled||item.category!==work.category||item.unit!==work.unit||item.details_schema_version!==work.details_schema_version) throw new ApiError(422,'DATOS_INVALIDOS','Variante, unidad o schema incompatible.');
     }
     const orderId=randomUUID(),h=body.header;
     await c.query('INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id) VALUES($1,$2,$3,$3,2,$4,$5)',[config.labId,orderId,auth.user_id,body.customer_id,body.context_id]);
@@ -54,7 +55,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
      await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,$4)',[config.labId,id,orderId,i+1]);
      await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details)
       VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10)`,[config.labId,id,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,w.unit,w.instructions,w.details_schema_version,w.details]);
-     await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','CATALOGO_SINTETICO_SIN_RUTA_OPERATIVA')",[config.labId,id]);
+     await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','RUTA_OPERATIVA_PENDIENTE')",[config.labId,id]);
      works.push({client_work_key:w.client_work_key,work_id:id,work_revision:'1',category:w.category,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity});
      // Test seam supplied only to an in-process test instance; no HTTP/environment fault switch.
      if(afterWork) await afterWork({index:i,orderId,client:c});
@@ -62,7 +63,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     // Demanda congelada en el evento (schema 2): el inventario reacciona a esta instantánea,
     // nunca a la receta que esté vigente cuando se procese.
     const demand=await demandSnapshot(c,config,works);
-    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:config.defaultWarehouseId??null,synthetic:true,contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
+    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
     return {status:201,result:{operation_id:key,order_id:orderId,revision:'1',header_revision:'1',works:works.map(w=>({client_work_key:w.client_work_key,work_id:w.work_id,work_revision:w.work_revision}))},reference:orderId};
    },
   });

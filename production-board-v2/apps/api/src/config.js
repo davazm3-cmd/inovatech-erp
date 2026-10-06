@@ -1,51 +1,92 @@
-// This increment is deliberately runnable only against the isolated synthetic local stack.
-// No .env files or inherited DATABASE_URL / production credentials are consumed.
+// Configuración del servidor según el entorno: APP_ENV=desarrollo | produccion (obligatorio, sin valor por omisión).
+//  · desarrollo: todo en 127.0.0.1, puertos ERP_* acotados, base innovatech_erp_local(_test_<caso>), cuentas locales de
+//    ejemplo conocidas (no son secretos: solo abren la pila local) y OIDC del Keycloak local por http.
+//  · produccion: todo viene de variables de entorno, sin valores por omisión para credenciales; origen y OIDC por https;
+//    nunca se consume DATABASE_URL. La tabla de variables está en .env.example y en docs/ERP-LOCAL-MAC.md.
+// Laboratorio de la semilla de desarrollo (y de las pruebas que la usan). La configuración no trae laboratorio: la API lo
+// lee de laboratory_context (src/laboratorio.js), en desarrollo y en producción.
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-// Almacén por defecto para reservas y surtido. Fijo por instalación; la migración 009 lo materializa.
+// Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
+// que la base marca is_default (src/almacen.js).
 export const DEFAULT_WAREHOUSE_ID = 'a1a1a1a1-0000-4000-8000-000000000001';
-// Zona horaria operativa del laboratorio (IANA) para la fecha de elegibilidad de lotes.
-// CONFIRMADA explícitamente por el usuario responsable del laboratorio: America/Mexico_City.
-// Es configuración del servidor; nunca se toma del navegador, del sistema operativo ni de la
-// sesión de PostgreSQL, y no tiene fallback: sin zona válida el servidor no arranca.
-// Confirmar la zona no cambia la naturaleza del entorno, que sigue siendo sintético y local.
+// Zona horaria operativa del laboratorio (IANA) para la fecha de elegibilidad de lotes. CONFIRMADA por el responsable del
+// laboratorio: America/Mexico_City (LAB_TIMEZONE la cambia). Es configuración del servidor; nunca se toma del navegador, del
+// sistema operativo ni de la sesión de PostgreSQL; sin zona válida el servidor no arranca (assertLaboratoryTimezone).
 export const LAB_TIMEZONE = 'America/Mexico_City';
-// Perfil `erp`: entorno local completo del tablero (todos los módulos), con proyecto Compose y volumen propios.
-// Solo loopback. Los puertos y el nombre de la base pueden ajustarse por entorno (ver .env.example) dentro de
-// rangos acotados; nunca se consume DATABASE_URL ni credenciales de un .env: las cuentas siguen siendo las sintéticas.
+export const ENTORNOS = Object.freeze(['desarrollo', 'produccion']);
 export const ERP_DEFAULTS = Object.freeze({web: 3020, api: 3120, db: 55441, oidc: 58091, database: 'innovatech_erp_local'});
 const ERP_DATABASE = /^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/;
-function erpPort(name, fallback) {
-  const raw = process.env[name];
-  if (raw === undefined || raw === '') return fallback;
+const env = name => {const v = process.env[name]; return v === undefined || v === '' ? undefined : v;};
+function puerto(name, fallback) {
+  const raw = env(name);
+  if (raw === undefined) return fallback;
   if (!/^[0-9]{4,5}$/.test(raw) || Number(raw) < 1024 || Number(raw) > 65535) throw new Error(`${name} inválido: puerto 1024-65535`);
   return Number(raw);
 }
-function erpConfig() {
-  const web = erpPort('ERP_WEB_PORT', ERP_DEFAULTS.web), api = erpPort('ERP_API_PORT', ERP_DEFAULTS.api);
-  const dbPort = erpPort('ERP_DB_PORT', ERP_DEFAULTS.db), oidcPort = erpPort('ERP_OIDC_PORT', ERP_DEFAULTS.oidc);
-  const database = process.env.ERP_DB_NAME || ERP_DEFAULTS.database;
+const requerida = name => {
+  const v = env(name);
+  if (v === undefined) throw new Error(`Falta la variable ${name} (APP_ENV=produccion no tiene valores por omisión).`);
+  return v;
+};
+function httpsUrl(name) {
+  const v = requerida(name);
+  let url;
+  try {url = new URL(v);} catch {throw new Error(`${name} no es una URL válida.`);}
+  if (url.protocol !== 'https:') throw new Error(`${name} debe usar https en producción.`);
+  return url;
+}
+
+function desarrollo() {
+  const web = puerto('ERP_WEB_PORT', ERP_DEFAULTS.web), api = puerto('ERP_API_PORT', ERP_DEFAULTS.api);
+  const dbPort = puerto('ERP_DB_PORT', ERP_DEFAULTS.db), oidcPort = puerto('ERP_OIDC_PORT', ERP_DEFAULTS.oidc);
+  const database = env('ERP_DB_NAME') || ERP_DEFAULTS.database;
   if (!ERP_DATABASE.test(database)) throw new Error('ERP_DB_NAME inválido: innovatech_erp_local o innovatech_erp_local_test_<caso>');
-  if (new Set([web, api, dbPort, oidcPort]).size !== 4) throw new Error('Puertos del perfil erp repetidos');
+  if (new Set([web, api, dbPort, oidcPort]).size !== 4) throw new Error('Puertos ERP_* repetidos');
   const origin = `http://127.0.0.1:${web}`;
   return Object.freeze({
-    profile: 'erp', apiPort: api, webPort: web,
-    environmentId: 'local-synthetic-v2', labId: LAB_ID, defaultWarehouseId: DEFAULT_WAREHOUSE_ID, laboratoryTimezone: LAB_TIMEZONE,
-    synthetic: true, origin,
+    environment: 'desarrollo', apiHost: '127.0.0.1', apiPort: api, webPort: web,
+    labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin,
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
     db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: 10,
       connectionTimeoutMillis: 5000, statement_timeout: 10000},
+    owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
   });
 }
-export function localConfig() {
-  if (process.env.APP_MODE !== 'local-synthetic') throw new Error('APP_MODE=local-synthetic requerido. No habilitado para uso real.');
-  if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Usar Node 22 (.nvmrc).');
-  // Un solo perfil (erp); los perfiles heredados h021/h022 se retiraron.
-  if (process.env.APP_PROFILE && process.env.APP_PROFILE !== 'erp') throw new Error(`Perfil retirado o desconocido: ${process.env.APP_PROFILE}. Solo existe el perfil erp.`);
-  if (process.env.APP_H021_DATABASE) throw new Error('APP_H021_DATABASE pertenece a los perfiles heredados retirados.');
-  return erpConfig();
+
+function produccion() {
+  const origin = httpsUrl('APP_ORIGIN');
+  if (origin.pathname !== '/' || origin.search || origin.hash) throw new Error('APP_ORIGIN es solo esquema, host y puerto (sin ruta).');
+  const issuer = httpsUrl('OIDC_ISSUER');
+  const ssl = env('DB_SSL') ?? 'require';
+  if (!['require', 'disable'].includes(ssl)) throw new Error('DB_SSL inválido: require o disable');
+  return Object.freeze({
+    environment: 'produccion', apiHost: env('API_HOST') || '127.0.0.1', apiPort: puerto('API_PORT', ERP_DEFAULTS.api),
+    labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin: origin.origin,
+    issuer: issuer.href.replace(/\/$/, ''),
+    clientId: requerida('OIDC_CLIENT_ID'), clientSecret: requerida('OIDC_CLIENT_SECRET'),
+    redirectUri: `${origin.origin}/auth/callback`,
+    db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
+      user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 10),
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+    // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
+    // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
+    owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},
+  });
 }
+
+export function cargarConfig() {
+  if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Usar Node 22 (.nvmrc).');
+  const entorno = env('APP_ENV');
+  if (!ENTORNOS.includes(entorno)) throw new Error('APP_ENV requerido: desarrollo o produccion.');
+  for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
+    if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
+  }
+  return entorno === 'produccion' ? produccion() : desarrollo();
+}
+
 export function ownerDb(config) {
-  return {...config.db, user: 'innovatech_owner', password: 'innovatech_local_owner'};
+  if (!config.owner?.password) throw new Error('Falta DB_OWNER_PASSWORD: los comandos de administración se conectan como dueño de la base.');
+  return {...config.db, user: config.owner.user, password: config.owner.password};
 }

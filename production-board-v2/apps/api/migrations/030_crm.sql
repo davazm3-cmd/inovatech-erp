@@ -18,7 +18,7 @@
 --    mismas reglas, solo `#variable_conflict use_variable`. Si ambas migraciones se integran, la segunda deja el mismo
 --    cuerpo. Sin cambios de privilegios: sigue sin EXECUTE para PUBLIC y solo la invocan funciones SECURITY DEFINER.
 CREATE OR REPLACE FUNCTION public.require_command_authority(lab uuid,actor uuid,operation uuid,command text,permission text) RETURNS void
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 #variable_conflict use_variable
 BEGIN
  IF lab IS NULL OR actor IS NULL OR operation IS NULL THEN RAISE EXCEPTION 'NO_AUTORIZADO: argumentos nulos'; END IF;
@@ -34,7 +34,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.require_command_authority(uuid,uuid,uuid,text,text) FROM PUBLIC;
 
 -- 1. Transición del estado comercial repetida en la base.
-CREATE FUNCTION public.guard_customer_status() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_customer_status() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE cfg jsonb;
 BEGIN
  IF NEW.status IS NOT DISTINCT FROM OLD.status OR current_user<>'innovatech_api' THEN RETURN NEW; END IF;

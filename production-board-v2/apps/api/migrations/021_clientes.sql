@@ -25,7 +25,7 @@ CREATE TABLE public.price_list_items (
  FOREIGN KEY(laboratory_id,price_list_id) REFERENCES public.price_lists(laboratory_id,id),
  FOREIGN KEY(laboratory_id,catalog_item_id) REFERENCES public.catalog_items(laboratory_id,id)
 );
-CREATE FUNCTION public.guard_price_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_price_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.price_list_id,NEW.catalog_item_id) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.price_list_id,OLD.catalog_item_id)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'price item identity is immutable and revision must increase by one'; END IF;
@@ -73,14 +73,14 @@ CREATE TABLE public.customer_profiles (
  FOREIGN KEY(laboratory_id,site_id) REFERENCES public.sites(laboratory_id,id)
 );
 CREATE UNIQUE INDEX customer_profiles_code ON public.customer_profiles(laboratory_id,code) WHERE code IS NOT NULL;
-CREATE FUNCTION public.guard_profile_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_profile_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.revision IS DISTINCT FROM OLD.revision+1
  THEN RAISE EXCEPTION 'profile identity is immutable and revision must increase by one'; END IF;
  NEW.updated_at:=clock_timestamp(); RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.guard_profile_revision() FROM PUBLIC;
-CREATE FUNCTION public.guard_customer_profile_key() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_customer_profile_key() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN IF NEW.customer_id IS DISTINCT FROM OLD.customer_id THEN RAISE EXCEPTION 'immutable profile owner'; END IF; RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.guard_customer_profile_key() FROM PUBLIC;
 CREATE TRIGGER guard_profile_revision BEFORE UPDATE ON public.customer_profiles FOR EACH ROW EXECUTE FUNCTION public.guard_profile_revision();
@@ -132,7 +132,7 @@ CREATE TABLE public.dentist_profiles (
  FOREIGN KEY(laboratory_id,dentist_id) REFERENCES public.dentists(laboratory_id,id)
 );
 CREATE UNIQUE INDEX dentist_profiles_code ON public.dentist_profiles(laboratory_id,code) WHERE code IS NOT NULL;
-CREATE FUNCTION public.guard_dentist_profile_key() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_dentist_profile_key() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN IF NEW.dentist_id IS DISTINCT FROM OLD.dentist_id THEN RAISE EXCEPTION 'immutable profile owner'; END IF; RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.guard_dentist_profile_key() FROM PUBLIC;
 CREATE TRIGGER guard_profile_revision BEFORE UPDATE ON public.dentist_profiles FOR EACH ROW EXECUTE FUNCTION public.guard_profile_revision();
@@ -155,7 +155,7 @@ CREATE TABLE public.crm_notes (
  FOREIGN KEY(laboratory_id,resolved_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX crm_notes_entity ON public.crm_notes(laboratory_id,entity,entity_id,created_at DESC);
-CREATE FUNCTION public.guard_crm_note() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_crm_note() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.resolved_at IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.entity,NEW.entity_id,NEW.kind,NEW.severity,NEW.body,NEW.author_id,NEW.operation_id,NEW.created_at)
@@ -170,7 +170,7 @@ CREATE TRIGGER guard_crm_note BEFORE UPDATE OR DELETE ON public.crm_notes FOR EA
 --    dentistas.gestionar con alcance laboratorio y que la operación del actor está reservada por uno de los
 --    comandos admitidos. La identidad (id, kind) nunca cambia; desactivar no borra ni reasigna órdenes.
 CREATE FUNCTION public.require_command_authority_any(lab uuid,actor uuid,operation uuid,commands text[],permission text) RETURNS void
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE cmd text;
 BEGIN
  SELECT o.command INTO cmd FROM public.operations o WHERE o.laboratory_id=lab AND o.actor_id=actor AND o.operation_id=operation AND o.status IS NULL;
@@ -181,7 +181,7 @@ REVOKE ALL ON FUNCTION public.require_command_authority_any(uuid,uuid,uuid,text[
 
 CREATE FUNCTION public.crm_upsert_customer(actor uuid,operation uuid,target uuid,target_kind text,new_name text,make_active boolean)
 RETURNS TABLE(created boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); cur public.customers;
 BEGIN
  PERFORM public.require_command_authority_any(lab,actor,operation,ARRAY['guardarCliente','guardarDentista'],'dentistas.gestionar');
@@ -200,7 +200,7 @@ END $$;
 
 CREATE FUNCTION public.crm_upsert_dentist(actor uuid,operation uuid,target uuid,new_name text,make_active boolean)
 RETURNS TABLE(created boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory();
 BEGIN
  PERFORM public.require_command_authority_any(lab,actor,operation,ARRAY['guardarCliente','guardarDentista'],'dentistas.gestionar');
@@ -218,7 +218,7 @@ END $$;
 
 CREATE FUNCTION public.crm_set_dentist_link(actor uuid,operation uuid,target_customer uuid,target_dentist uuid,make_active boolean)
 RETURNS TABLE(changed boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); was boolean;
 BEGIN
  PERFORM public.require_command_authority_any(lab,actor,operation,ARRAY['guardarCliente','guardarDentista','vincularDentista'],'dentistas.gestionar');

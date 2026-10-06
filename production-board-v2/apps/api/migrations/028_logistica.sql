@@ -1,5 +1,5 @@
 -- 028: Logística (Centro, Flujo, Recepción/recolecciones, Consolidador, Empaque, Almacén de salida, Despacho,
--- Mensajero, Recepción final, Cadena de custodia, Caja y Alertas). Todo sintético y local.
+-- Mensajero, Recepción final, Cadena de custodia, Caja y Alertas).
 -- Reglas de este módulo (decisiones documentadas en el informe del módulo):
 --  - La «liberación técnica» NO se marca aquí: es el estado `lista` de la UP (liberada por Calidad y en Entrega).
 --    Solo una UP lista entra a un envío; la entrega se registra con dominio/flujo.js entregarUnidades (origen
@@ -63,14 +63,14 @@ CREATE TABLE public.logistics_routes (
 );
 CREATE INDEX logistics_routes_date ON public.logistics_routes(laboratory_id,route_date);
 CREATE INDEX logistics_routes_courier ON public.logistics_routes(laboratory_id,courier_staff_id,route_date);
-CREATE FUNCTION public.logistics_route_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.logistics_route_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE prefix text:=regexp_replace(upper(left(coalesce(NEW.zone_code,''),3)),'[^A-Z0-9]','','g');
-BEGIN NEW.code:=CASE WHEN prefix='' THEN 'RUT' ELSE prefix END||'-'||lpad(NEW.route_number::text,4,'0'); RETURN NEW; END $$;
+BEGIN NEW.code:=CASE WHEN prefix='' THEN 'RUT' ELSE prefix END||'-'||lpad(NEW.route_number::text,greatest(4,length(NEW.route_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_route_code() FROM PUBLIC;
 CREATE TRIGGER logistics_route_code BEFORE INSERT ON public.logistics_routes FOR EACH ROW EXECUTE FUNCTION public.logistics_route_code();
 -- Transiciones: borrador → publicada | cancelada; publicada → en_ruta | cancelada; en_ruta → cerrada. Los datos de la
 -- ruta (fecha, mensajero, zona, capacidad, ventana) solo cambian antes de salir; cerrada y cancelada son finales.
-CREATE FUNCTION public.guard_logistics_route() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_route() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.route_number,NEW.code,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.route_number,OLD.code,OLD.created_by,OLD.created_at)
@@ -120,13 +120,13 @@ CREATE TABLE public.logistics_shipments (
 CREATE INDEX logistics_shipments_route ON public.logistics_shipments(laboratory_id,route_id) WHERE route_id IS NOT NULL;
 CREATE INDEX logistics_shipments_customer ON public.logistics_shipments(laboratory_id,customer_id);
 CREATE INDEX logistics_shipments_open ON public.logistics_shipments(laboratory_id,status) WHERE status IN ('abierta','en_ruta');
-CREATE FUNCTION public.logistics_shipment_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='CONS-'||lpad(NEW.shipment_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_shipment_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='CONS-'||lpad(NEW.shipment_number::text,greatest(5,length(NEW.shipment_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_shipment_code() FROM PUBLIC;
 CREATE TRIGGER logistics_shipment_code BEFORE INSERT ON public.logistics_shipments FOR EACH ROW EXECUTE FUNCTION public.logistics_shipment_code();
 -- Transiciones: abierta → en_ruta | cancelada; en_ruta → entregada | abierta (devolución al laboratorio).
 -- Destino y datos del envío solo cambian mientras está abierto; entregada y cancelada son finales.
-CREATE FUNCTION public.guard_logistics_shipment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_shipment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.shipment_number,NEW.code,NEW.customer_id,NEW.destination_name,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.shipment_number,OLD.code,OLD.customer_id,OLD.destination_name,OLD.created_by,OLD.created_at)
@@ -170,13 +170,13 @@ CREATE TABLE public.logistics_packages (
 );
 CREATE INDEX logistics_packages_shipment ON public.logistics_packages(laboratory_id,shipment_id);
 CREATE INDEX logistics_packages_cell ON public.logistics_packages(laboratory_id,cell_id) WHERE cell_id IS NOT NULL;
-CREATE FUNCTION public.logistics_package_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='BULT-'||lpad(NEW.package_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_package_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='BULT-'||lpad(NEW.package_number::text,greatest(5,length(NEW.package_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_package_code() FROM PUBLIC;
 CREATE TRIGGER logistics_package_code BEFORE INSERT ON public.logistics_packages FOR EACH ROW EXECUTE FUNCTION public.logistics_package_code();
 -- Transiciones: abierto ⇄ sellado (reabrir con motivo), abierto|sellado → cancelado, sellado → en_ruta,
 -- en_ruta → entregado | sellado (devuelto al laboratorio). Entregado y cancelado son finales; la receta solo cambia abierta.
-CREATE FUNCTION public.guard_logistics_package() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_package() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.package_number,NEW.code,NEW.shipment_id,NEW.recipe_revision,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.package_number,OLD.code,OLD.shipment_id,OLD.recipe_revision,OLD.created_by,OLD.created_at)
@@ -191,7 +191,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.guard_logistics_package() FROM PUBLIC;
 CREATE TRIGGER guard_logistics_package BEFORE UPDATE ON public.logistics_packages FOR EACH ROW EXECUTE FUNCTION public.guard_logistics_package();
 -- Capacidad y bloqueo de la celda comprobados al cierre de la transacción (el comando ya lo validó bajo bloqueo).
-CREATE FUNCTION public.check_logistics_cell_occupancy() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.check_logistics_cell_occupancy() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE cell record; used integer;
 BEGIN
  IF NEW.cell_id IS NULL THEN RETURN NULL; END IF;
@@ -204,7 +204,7 @@ REVOKE ALL ON FUNCTION public.check_logistics_cell_occupancy() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER check_logistics_cell_occupancy AFTER INSERT OR UPDATE OF cell_id ON public.logistics_packages DEFERRABLE INITIALLY DEFERRED
  FOR EACH ROW EXECUTE FUNCTION public.check_logistics_cell_occupancy();
 -- Una celda con bultos no se bloquea ni se desactiva (primero se reubican los bultos).
-CREATE FUNCTION public.guard_logistics_cell_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_logistics_cell_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF (NEW.blocked AND NOT OLD.blocked OR NOT NEW.active AND OLD.active OR NEW.capacity<OLD.capacity)
   AND (SELECT count(*) FROM public.logistics_packages p WHERE p.laboratory_id=NEW.laboratory_id AND p.cell_id=NEW.id)>
@@ -233,7 +233,7 @@ CREATE TABLE public.logistics_shipment_units (
 CREATE UNIQUE INDEX logistics_shipment_units_active ON public.logistics_shipment_units(laboratory_id,unit_id) WHERE removed_at IS NULL;
 CREATE INDEX logistics_shipment_units_shipment ON public.logistics_shipment_units(laboratory_id,shipment_id);
 CREATE INDEX logistics_shipment_units_package ON public.logistics_shipment_units(laboratory_id,package_id) WHERE package_id IS NOT NULL;
-CREATE FUNCTION public.guard_logistics_shipment_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_shipment_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.removed_at IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.shipment_id,NEW.unit_id,NEW.added_by,NEW.added_at)
@@ -279,12 +279,12 @@ CREATE UNIQUE INDEX logistics_dispatches_in_progress ON public.logistics_dispatc
 CREATE INDEX logistics_dispatches_shipment ON public.logistics_dispatches(laboratory_id,shipment_id);
 CREATE INDEX logistics_dispatches_route ON public.logistics_dispatches(laboratory_id,route_id);
 CREATE INDEX logistics_dispatches_open ON public.logistics_dispatches(laboratory_id,loaded_at) WHERE closed_at IS NULL;
-CREATE FUNCTION public.logistics_dispatch_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='ACU-'||lpad(NEW.dispatch_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_dispatch_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='ACU-'||lpad(NEW.dispatch_number::text,greatest(5,length(NEW.dispatch_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_dispatch_code() FROM PUBLIC;
 CREATE TRIGGER logistics_dispatch_code BEFORE INSERT ON public.logistics_dispatches FOR EACH ROW EXECUTE FUNCTION public.logistics_dispatch_code();
 -- Los contadores solo crecen; un acuse cerrado es final.
-CREATE FUNCTION public.guard_logistics_dispatch() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_dispatch() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.dispatch_number,NEW.code,NEW.shipment_id,NEW.route_id,NEW.courier_staff_id,NEW.packages_count,NEW.loaded_by,NEW.loaded_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.dispatch_number,OLD.code,OLD.shipment_id,OLD.route_id,OLD.courier_staff_id,OLD.packages_count,OLD.loaded_by,OLD.loaded_at)
@@ -337,14 +337,14 @@ CREATE TABLE public.logistics_pickups (
 CREATE INDEX logistics_pickups_date ON public.logistics_pickups(laboratory_id,pickup_date);
 CREATE INDEX logistics_pickups_customer ON public.logistics_pickups(laboratory_id,customer_id);
 CREATE INDEX logistics_pickups_courier ON public.logistics_pickups(laboratory_id,courier_staff_id,pickup_date) WHERE courier_staff_id IS NOT NULL;
-CREATE FUNCTION public.logistics_pickup_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='RC-'||lpad(NEW.pickup_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_pickup_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='RC-'||lpad(NEW.pickup_number::text,greatest(5,length(NEW.pickup_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_pickup_code() FROM PUBLIC;
 CREATE TRIGGER logistics_pickup_code BEFORE INSERT ON public.logistics_pickups FOR EACH ROW EXECUTE FUNCTION public.logistics_pickup_code();
 -- Transiciones: programada → en_ruta | recibida (entregada en mostrador) | cancelada; en_ruta → recolectada | cancelada;
 -- recolectada → recibida. Recibida y cancelada son finales: solo admiten el avance de revisión que serializa los
 -- vínculos con órdenes (tabla aparte) y las incidencias; ninguna otra columna cambia.
-CREATE FUNCTION public.guard_logistics_pickup() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_pickup() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.pickup_number,NEW.code,NEW.customer_id,NEW.origin_name,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.pickup_number,OLD.code,OLD.customer_id,OLD.origin_name,OLD.created_by,OLD.created_at)
@@ -372,7 +372,7 @@ CREATE TABLE public.logistics_pickup_orders (
 );
 CREATE UNIQUE INDEX logistics_pickup_orders_active ON public.logistics_pickup_orders(laboratory_id,pickup_id,order_id) WHERE unlinked_at IS NULL;
 CREATE INDEX logistics_pickup_orders_order ON public.logistics_pickup_orders(laboratory_id,order_id);
-CREATE FUNCTION public.guard_logistics_pickup_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_pickup_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.unlinked_at IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.pickup_id,NEW.order_id,NEW.linked_by,NEW.linked_at)
@@ -409,11 +409,11 @@ CREATE TABLE public.logistics_incidents (
 CREATE INDEX logistics_incidents_shipment ON public.logistics_incidents(laboratory_id,shipment_id) WHERE shipment_id IS NOT NULL;
 CREATE INDEX logistics_incidents_pickup ON public.logistics_incidents(laboratory_id,pickup_id) WHERE pickup_id IS NOT NULL;
 CREATE INDEX logistics_incidents_open ON public.logistics_incidents(laboratory_id,created_at) WHERE status='abierta';
-CREATE FUNCTION public.logistics_incident_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.code:='INC-'||lpad(NEW.incident_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_incident_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.code:='INC-'||lpad(NEW.incident_number::text,greatest(5,length(NEW.incident_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_incident_code() FROM PUBLIC;
 CREATE TRIGGER logistics_incident_code BEFORE INSERT ON public.logistics_incidents FOR EACH ROW EXECUTE FUNCTION public.logistics_incident_code();
-CREATE FUNCTION public.guard_logistics_incident() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_incident() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.incident_number,NEW.code,NEW.stage,NEW.shipment_id,NEW.dispatch_id,NEW.pickup_id,NEW.type_code,NEW.description,NEW.created_by,NEW.operation_id,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.incident_number,OLD.code,OLD.stage,OLD.shipment_id,OLD.dispatch_id,OLD.pickup_id,OLD.type_code,OLD.description,OLD.created_by,OLD.operation_id,OLD.created_at)
@@ -492,12 +492,12 @@ CREATE TABLE public.logistics_cash_custody (
 CREATE UNIQUE INDEX logistics_cash_custody_payment ON public.logistics_cash_custody(laboratory_id,payment_id) WHERE payment_id IS NOT NULL;
 CREATE INDEX logistics_cash_custody_status ON public.logistics_cash_custody(laboratory_id,status,collected_at);
 CREATE INDEX logistics_cash_custody_customer ON public.logistics_cash_custody(laboratory_id,customer_id);
-CREATE FUNCTION public.logistics_cash_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='CJ-'||lpad(NEW.custody_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.logistics_cash_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='CJ-'||lpad(NEW.custody_number::text,greatest(5,length(NEW.custody_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.logistics_cash_folio() FROM PUBLIC;
 CREATE TRIGGER logistics_cash_folio BEFORE INSERT ON public.logistics_cash_custody FOR EACH ROW EXECUTE FUNCTION public.logistics_cash_folio();
 -- Transiciones: en_custodia → entregado (a Finanzas) → recibido | diferencia → conciliado. Importe y origen inmutables.
-CREATE FUNCTION public.guard_logistics_cash() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_logistics_cash() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.custody_number,NEW.folio,NEW.customer_id,NEW.order_id,NEW.shipment_id,NEW.dispatch_id,NEW.courier_staff_id,
         NEW.amount,NEW.currency,NEW.method,NEW.receipt_reference,NEW.note,NEW.collected_at,NEW.recorded_by,NEW.operation_id)

@@ -1,10 +1,11 @@
 import pg from 'pg';
 import {randomUUID} from 'node:crypto';
-import {localConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb, LAB_ID} from './config.js';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
 import {readdir} from 'node:fs/promises';
+import {sembrarInventarioEjemplo} from './semillas/inventario-ejemplo.js';
 
 // Perfil erp: datos SINTÉTICOS del tablero completo. Cada módulo aporta src/semillas/<NNN>_<modulo>.js con
 // sembrar(client, config); se ejecutan en orden y en la MISMA transacción de inicialización. Solo la primera vez.
@@ -18,7 +19,10 @@ async function seedModules(c, config) {
   console.log(`Semilla ${file} aplicada.`);
  }
 }
-export async function seed(config = localConfig()) {
+export async function seed(config = cargarConfig()) {
+if(config.environment!=='desarrollo') throw new Error('La semilla de ejemplo es solo de desarrollo; una instalación real usa npm run instalar.');
+// El laboratorio de ejemplo tiene id fijo: las pruebas y los recorridos lo conocen.
+config=Object.freeze({...config,labId:config.labId??LAB_ID});
 assertAdminTarget(config);
 const migrations=await readMigrations();
 const pool=new pg.Pool(ownerDb(config));
@@ -31,14 +35,13 @@ try {
  const identity=await checkDatabaseIdentity(c,config,migrations);
  if(identity.applied!==migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: migraciones propias pendientes antes de sembrar.');
  await checkRuntimePrivilegeBoundary(c);
- await c.query('INSERT INTO laboratory_context(id,synthetic) VALUES($1,true) ON CONFLICT DO NOTHING',[config.labId]);
- const lab=await c.query('SELECT id,synthetic FROM laboratory_context');
- if(lab.rows[0]?.id!==config.labId || !lab.rows[0]?.synthetic) throw new Error('Contexto local incompatible');
+ await c.query("INSERT INTO laboratory_context(id,environment) VALUES($1,'desarrollo') ON CONFLICT DO NOTHING",[config.labId]);
+ const lab=await c.query('SELECT id,environment FROM laboratory_context');
+ if(lab.rows[0]?.id!==config.labId || lab.rows[0]?.environment!=='desarrollo') throw new Error('Los datos de ejemplo solo se siembran en un laboratorio de desarrollo');
  // Seed is initialization only: never restore revoked grants, links, catalog or configuration.
  const exists=await c.query('SELECT 1 FROM users WHERE laboratory_id=$1',[config.labId]);
  if(exists.rowCount) { console.log('Seed ya inicializado: sin sobrescribir permisos/configuración.'); }
  else {
-  for(const code of ['ordenes.crear','ordenes.leer']) await c.query('INSERT INTO permissions(code) VALUES($1)',[code]);
   for(let i=0;i<dentists.length;i++) await c.query('INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,dentists[i],`Dentista ${i===0?'A':'B'} SINTÉTICO`]);
   for(let i=0;i<subjects.length;i++) {
    const id=randomUUID();
@@ -53,10 +56,9 @@ try {
   for(const category of ['fija','removible','implante','ortodoncia','guardas','servicios']) {
    const id=randomUUID();
    await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)',[config.labId,id,category]);
-   await c.query('INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,$4,$5,true)',[config.labId,id,`${category} · EJEMPLO SINTÉTICO`,'unidad_sintetica','synthetic-v1']);
+   await c.query('INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,$4,$5,true)',[config.labId,id,`${category} · EJEMPLO SINTÉTICO`,'unidad_sintetica','sin-detalles-v1']);
   }
-  // Fresh databases run migrations before the laboratory row exists.
-  // Existing databases get these additive entries from migration 005 instead.
+  // Variantes dentales de ejemplo (contrato dental-v1).
   for(const [id,category,name,schema] of [
    ['d0310000-0000-4000-8000-000000000001','fija','Puente fijo · ensayo dental','dental-v1/bridge'],
    ['d0310000-0000-4000-8000-000000000002','removible','Prótesis total superior convencional · ensayo dental','dental-v1/total'],
@@ -65,12 +67,12 @@ try {
    await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)',[config.labId,id,category]);
    await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,'conjunto_sintetico',$4,true)",[config.labId,id,name,schema]);
   }
-  await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa','Inicialización explícita del ensayo sintético')",[config.labId]);
+  await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa','Inicialización del entorno de desarrollo')",[config.labId]);
   await c.query('INSERT INTO incorporation_config VALUES($1,1)',[config.labId]);
-  // 006/044: almacén, artículos, lotes, recepciones iniciales y recetas de ejemplo (función SQL del dueño). La semilla de los
-  // módulos (src/semillas) escribe una historia de ~210 días: la existencia inicial es su primer hecho, no el de hoy.
-  await c.query('SELECT seed_synthetic_inventory($1,$2::timestamptz)',[config.labId,new Date(Date.now()-210*86400000).toISOString()]);
-  console.log('Identidades vinculadas por issuer/subject, permisos y catálogo SINTÉTICOS inicializados.');
+  // Almacén, artículos, lotes, recepciones iniciales y recetas de ejemplo. La semilla de los módulos (src/semillas) escribe
+  // una historia de ~210 días: la existencia inicial es su primer hecho, no el de hoy.
+  await sembrarInventarioEjemplo(c,config.labId,new Date(Date.now()-210*86400000).toISOString());
+  console.log('Datos de ejemplo del entorno de desarrollo inicializados.');
   await seedModules(c,config);
  }
  await c.query('COMMIT');

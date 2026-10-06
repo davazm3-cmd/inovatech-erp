@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
 
 // Aprobación obligatoria de toda orden de compra y permisos separados de compras (decisión de David del 2026-10-04,
@@ -47,7 +47,7 @@ async function prv() {
 const skuDe = async code => (await owner.query('SELECT id FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0].id;
 const hoyMas = async dias => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).rows[0].d;
 async function ocManual(who = S.almacen, lines = null) {
-  const r = await http.post(who, '/api/v1/inventario/compras/ordenes', {supplier_id: await prv(), warehouse_id: config.defaultWarehouseId,
+  const r = await http.post(who, '/api/v1/inventario/compras/ordenes', {supplier_id: await prv(), warehouse_id: ALMACEN_PRINCIPAL,
     lines: lines ?? [{sku_id: await skuDe('SKU-TORNILLO'), quantity: '10', unit_cost: '12.5'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   return r.body;
@@ -135,7 +135,7 @@ test('solicitudes: decidir exige aprobar; la OC hereda solo una aprobación expl
   await politica({requiere_aprobacion: true, aprobador_distinto: false});
   const sku = await skuDe('SKU-TORNILLO');
   const solicitud = async () => {
-    let r = await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: sku, warehouse_id: config.defaultWarehouseId, quantity: '5', reason: 'Prueba'});
+    let r = await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: sku, warehouse_id: ALMACEN_PRINCIPAL, quantity: '5', reason: 'Prueba'});
     const id = r.body.request_id;
     r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${id}/cotizaciones`, {expected_revision: '1', supplier_id: await prv(), unit_cost: '11'});
     r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${id}/seleccion`, {expected_revision: '2', quote_id: r.body.quote_id});

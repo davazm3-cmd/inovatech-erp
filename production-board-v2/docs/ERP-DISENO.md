@@ -55,7 +55,7 @@ Este documento es la referencia de la implementación. La matriz de cobertura vi
 | Tema | Decisión | Motivo |
 |---|---|---|
 | Políticas de negocio (tarifas, plazos, umbrales, capacidades, crédito, metas) | Configuración **versionada** por ámbito (`settings_versions`); el código no contiene valores. La semilla carga valores **de ejemplo SINTÉTICOS** tomados del prototipo y marcados como tales | Cumple «no inventar reglas» y deja la app ejecutable |
-| Entorno local | Perfil nuevo `APP_PROFILE=erp`, proyecto Compose y volumen **nuevos**; no toca los 28 volúmenes `innovatech-*` existentes | Regla del repositorio: no reutilizar volúmenes |
+| Entorno | `APP_ENV=desarrollo` (pila local: proyecto Compose y volumen **propios**; no toca los volúmenes `innovatech-*` existentes) o `produccion` (todo por variables, https, sin credenciales en el código; `ERP-PRODUCCION.md`) | Regla del repositorio: no reutilizar volúmenes; instalación real sin datos de ejemplo |
 | Archivos | PostgreSQL `bytea` (metadatos + contenido), descarga re-autorizada; límites configurables (por defecto 10 MiB imágenes/PDF y 60 MiB STL/PLY/DICOM, decisión de David del 2026-10-05; máximo técnico 60 MiB, también en la base desde la migración 049; antes 30 MiB, evidencia legacy SPEC-02:130-132) | Un solo respaldo (`pg_dump`) cubre todo |
 | Escritura de tablas protegidas (`customers`, `dentists`, `customer_dentists`, `users`, `roles`…) | Solo mediante funciones `SECURITY DEFINER` que verifican en la base la operación reservada y el permiso (patrón de `authorize_and_resume_v2`) | Conserva la frontera de privilegios existente |
 | Consumo de material | Explícito: al completar una estación con material previsto pendiente se ofrece registrar el consumo (lote y cantidad) o completar sin registrarlo; completar nunca descuenta solo | Regla observada y deliberada del prototipo |
@@ -94,7 +94,9 @@ Navegador (React/Vite :3020) ──/api, /auth──▶ API Fastify (:3120, mono
                                     Keycloak 26.7.4 (:58091)  realm innovatech-local, usuarios sintéticos por rol
 ```
 - **Lecturas:** transacción `REPEATABLE READ READ ONLY`; laboratorio y actor salen de la sesión; paginación por cursor
-  opaco ligado a los filtros. Orden de comprobación: 401 → 403 (sin revelar existencia) → 400 → 404.
+  opaco ligado a los filtros. Orden de comprobación: 401 → 403 (sin revelar existencia) → 400 → 404. Sobre un
+  recurso concreto (p. ej., retirar un archivo), quien no puede leerlo recibe 404 como si no existiera; quien lo lee pero
+  no puede hacer la acción, 403.
 - **Comandos:** `runCommand` (clave de idempotencia, CSRF, doble autorización con bloqueo, rechazo terminal
   reproducible). Concurrencia optimista con `revision` (409 `REVISION_CAMBIO`).
 - **Dinero y cantidades:** `numeric` en PostgreSQL, texto en la API. Moneda única MXN por laboratorio.
@@ -135,7 +137,7 @@ Navegador (React/Vite :3020) ──/api, /auth──▶ API Fastify (:3120, mono
 | 041 cuarentena_evaluacion | cuarentena general (toda entrada a un almacén de tipo cuarentena abre su registro en evaluación con el instante de su movimiento, retenido por cantidad); evaluaciones inmutables de Calidad (`calidad.liberar_material`) sobre lo entregado o sobre la cuarentena, con medición, justificación y criterio o marca manual; bajas inmutables de lo no apto (en cuarentena, merma «baja»; lo entregado no sale dos veces); coherencia diferida de custodias y registros con sus evaluaciones y bajas |
 | 042 costos_congelados | costo de cada movimiento congelado al confirmar con los tres métodos y su procedencia (compra, costo de la entrega de la que vuelve —desconocido si la entrega no lo tenía—, promedio, referencia o sin costo); promedio corriente por artículo en el orden de los movimientos; `inventory_movement_costs`, `inventory_lot_costs`; cargos de material por orden y trabajo (`inventory_material_charges`: consumo directo y, de la custodia, consumo, pérdida y baja al costo de la entrega) y valor en custodia (`inventory_custody_value`) |
 | 043 compras_aprobacion | aprobación de compras (2026-10-04): permisos `inventario.aprobar_compras` y `inventario.politica_compras` (se conceden por rol); OC con aprobación (pendiente, aprobada o no requerida), huella de proveedor, almacén y líneas que vence al editar, y política aplicada al enviar (`send_policy`); la base exige la aprobación vigente en borrador→enviada y solo deja editar líneas en borrador; solicitudes con aprobación explícita o no requerida |
-| 044 existencia_inicial_fechada | `seed_synthetic_inventory(lab, loaded_at)`: la existencia inicial sintética (006/009) admite la fecha de su carga para ser el primer hecho de la historia sintética del perfil erp; sin cambio para los demás perfiles |
+| 044 (retirada) | Solo redefinía la función de inventario de ejemplo; desde el 2026-10-06 ese inventario vive en `src/semillas/inventario-ejemplo.js` (solo desarrollo) y la 044 se borró, como la 005 |
 
 Reglas comunes: claves `(laboratory_id, id)` y FK compuestas; historia inmutable por disparador; datos maestros con
 `revision` +1; privilegios del runtime declarados por migración en `src/privilegios/` y verificados por el migrador.

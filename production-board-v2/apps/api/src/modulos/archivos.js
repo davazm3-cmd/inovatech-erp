@@ -104,8 +104,12 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({reason: shortText(500)}),
     receipt: receiptFrom({operation_id: z.string(), attachment_id: z.string(), withdrawn: z.boolean()}),
     authorize: async ({client: c, auth, params}) => {
-      const row = (await c.query('SELECT entity FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
-      if (!row || !definicion(row.entity).retirar.some(p => labScope(auth, p))) throw new ApiError(404, 'NO_ENCONTRADO');
+      const row = (await c.query('SELECT entity,visibility FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      const def = row && definicion(row.entity);
+      if (def?.retirar.some(p => labScope(auth, p))) return;
+      // Quien puede leer el archivo ya sabe que existe: 403. Quien no, recibe 404 como si no existiera (ERP-DISENO §3).
+      const loLee = def?.leer.some(p => labScope(auth, p)) && (row.visibility !== 'comercial' || verEconomia(auth));
+      throw loLee ? new ApiError(403, 'NO_AUTORIZADO') : new ApiError(404, 'NO_ENCONTRADO');
     },
     execute: async ({client: c, auth, key, params, body}) => {
       const row = (await c.query('SELECT entity,entity_id,file_name,withdrawn_at FROM attachments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];

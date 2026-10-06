@@ -24,12 +24,12 @@ CREATE TABLE public.collection_cases (
  FOREIGN KEY(laboratory_id,responsible_id) REFERENCES public.users(laboratory_id,id),
  FOREIGN KEY(laboratory_id,created_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
-CREATE FUNCTION public.collection_case_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='COB-'||lpad(NEW.case_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.collection_case_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='COB-'||lpad(NEW.case_number::text,greatest(5,length(NEW.case_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.collection_case_folio() FROM PUBLIC;
 CREATE TRIGGER collection_case_folio BEFORE INSERT ON public.collection_cases FOR EACH ROW EXECUTE FUNCTION public.collection_case_folio();
 -- Identidad inmutable; solo cambian prioridad y responsable, con revisión exactamente +1 (la gestión también la avanza).
-CREATE FUNCTION public.guard_collection_case() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_collection_case() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE'
   OR ROW(NEW.laboratory_id,NEW.id,NEW.case_number,NEW.folio,NEW.customer_id,NEW.created_by,NEW.operation_id,NEW.created_at)

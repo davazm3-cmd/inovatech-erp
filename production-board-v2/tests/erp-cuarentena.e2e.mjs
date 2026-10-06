@@ -67,7 +67,7 @@ async function login(usuario) {
   await page.fill('#password', PASSWORD);
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   const s = await page.evaluate(async () => (await fetch('/api/v1/session')).json());
   const who = {usuario, context, page, errores, id: s.user_id};
   pages.push(who);
@@ -95,7 +95,7 @@ async function varianteSinReceta(nombre) {
     await c.query('BEGIN');
     await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')", [L, id]);
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic)
-      VALUES($1,$2,1,$3,'pieza_sintetica','synthetic-v1',true)`, [L, id, nombre]);
+      VALUES($1,$2,1,$3,'pieza_sintetica','sin-detalles-v1',true)`, [L, id, nombre]);
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   return {id, version: '1', category: 'removible', unit: 'pieza_sintetica'};
@@ -120,7 +120,7 @@ async function capturar(rec, trabajos, paciente) {
     alta = {...ctx, dentist: d.dentist_id};
   }
   const works = trabajos.map(t => ({client_work_key: randomUUID(), category: t.category, catalog_item_id: t.id, catalog_item_version: t.version, quantity: t.quantity ?? '1',
-    unit: t.unit, details_schema_version: 'synthetic-v1', details: {}}));
+    unit: t.unit, details_schema_version: 'sin-detalles-v1', details: {}}));
   const r = await comando(rec.page, '/orders', {contract_version: '2', customer_id: alta.customer_id, context_id: alta.context_id,
     header: {patient_reference: `${paciente} · e2e cuarentena ${TAG} · SINTÉTICO`, requesting_dentist_id: alta.dentist}, works}, {headers: {'X-Order-Context': alta.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -467,8 +467,8 @@ test('espera · el despachador de la API lleva los eventos a cuarentena con 5 in
 test('B01 · navegación desde el tablero, bandeja y detalle coinciden con la API y PostgreSQL; el error crudo no se muestra', {timeout: 120000}, async () => {
   const page = adm.page;
   await page.goto(`${BASE}/`);
-  await page.getByRole('link', {name: 'Captura de órdenes'}).click();
-  await page.getByRole('link', {name: 'Cuarentena de inventario', exact: true}).click();
+  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await page.getByTestId('inv-cuarentena-eventos').click();
   await page.waitForURL(/\/inventario\/cuarentena$/);
   const tray = region(page, 'Bandeja de cuarentena');
   await tray.locator('tbody tr').first().waitFor();
@@ -549,7 +549,7 @@ test('B02/V05 · sin sesión, sin permiso (Dirección) por la navegación, la ru
   assert.equal(await guest.locator('tbody tr').count(), 0);
   const dir = await login('direccion');
   assert.equal(dir.id, U.direccion);
-  await dir.page.getByRole('link', {name: 'Captura de órdenes'}).click();
+  await dir.page.goto(`${BASE}/ordenes`);
   await dir.page.getByRole('heading', {name: 'Innovatech · Órdenes'}).waitFor();
   await dir.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
   assert.equal(await dir.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0, 'sin la capacidad no hay acceso en la navegación');

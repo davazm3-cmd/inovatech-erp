@@ -1,0 +1,86 @@
+import pg from 'pg';
+import {randomUUID} from 'node:crypto';
+import {parseArgs} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {cargarConfig, ownerDb} from './config.js';
+import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
+import {ROLES, permisosAdministracion} from './roles-propuestos.js';
+
+// Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
+// sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
+// niega. Crea solo lo estructural; ningún dato que solo da el laboratorio (catálogo, precios, clientes, recetas, ajustes):
+//  · el laboratorio (id nuevo, entorno de APP_ENV);
+//  · «Administración del laboratorio» y los 9 roles PROPUESTOS, rotulados «· propuesta» para que el laboratorio los ajuste;
+//  · el primer administrador, con su identidad del proveedor OIDC configurado (issuer + subject), el rol de Administración,
+//    la concesión directa de administrar accesos y su contexto interno para delegar pagos manuales;
+//  · el almacén predeterminado («Almacén principal», renombrable) y el modo de incorporación inicial (orden completa).
+export async function instalar(config, {adminNombre, adminSubject, adminCorreo = null} = {}) {
+  if (!adminNombre?.trim() || adminNombre.trim().length > 120) throw new Error('--admin-nombre es obligatorio (1 a 120 caracteres).');
+  if (!adminSubject?.trim() || adminSubject.length > 255) throw new Error('--admin-subject es obligatorio: el «sub» de la cuenta en el proveedor OIDC.');
+  assertAdminTarget(config);
+  const pool = new pg.Pool(ownerDb(config));
+  let c;
+  try {
+    c = await pool.connect();
+    await c.query('BEGIN');
+    await c.query('SELECT pg_advisory_xact_lock(7130301)');
+    const migrations = await readMigrations();
+    const identity = await checkDatabaseIdentity(c, config, migrations);
+    if (identity.applied !== migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: aplique todas las migraciones antes de instalar.');
+    await checkRuntimePrivilegeBoundary(c);
+    if ((await c.query('SELECT 1 FROM laboratory_context')).rowCount) throw new Error('Ya instalado: la base ya tiene laboratorio.');
+    const lab = randomUUID();
+    await c.query('INSERT INTO laboratory_context(id,environment) VALUES($1,$2)', [lab, config.environment]);
+
+    const roles = {};
+    const todos = await permisosAdministracion(c);
+    for (const [key, rol] of Object.entries(ROLES)) {
+      roles[key] = randomUUID();
+      const label = key === 'administracion' ? rol.label : `${rol.label} · propuesta`;
+      await c.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, roles[key], label]);
+      for (const p of rol.permisos ?? todos) {
+        await c.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)",
+          [randomUUID(), lab, roles[key], p]);
+      }
+    }
+
+    const admin = randomUUID();
+    await c.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, admin, adminNombre.trim()]);
+    await c.query('INSERT INTO user_identities(laboratory_id,user_id,issuer,subject) VALUES($1,$2,$3,$4)', [lab, admin, config.issuer, adminSubject.trim()]);
+    await c.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, admin, roles.administracion]);
+    await c.query('INSERT INTO user_profiles(laboratory_id,user_id,position,contact_email) VALUES($1,$2,$3,$4)', [lab, admin, ROLES.administracion.label, adminCorreo]);
+    // Administrar accesos es protegido: solo el dueño de la base lo concede (directo, nunca por rol).
+    await c.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope,dentist_id) VALUES($1,$2,$3,'configuracion.usuarios','laboratorio',NULL)",
+      [randomUUID(), lab, admin]);
+    // Contexto interno de pagos manuales (ACC-04): Administración delega en Finanzas.
+    const ctx = randomUUID();
+    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind) VALUES($1,$2,$3,'lab_admin')", [lab, ctx, admin]);
+    for (const p of ['orders.read', 'payments.manual.delegate', 'payments.manual.record']) {
+      await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
+    }
+    await c.query('INSERT INTO manual_payment_grant_state(laboratory_id,context_id,revision) VALUES($1,$2,1)', [lab, ctx]);
+
+    const almacen = randomUUID();
+    await c.query("INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,'ALMACEN-PRINCIPAL','Almacén principal',true)", [lab, almacen]);
+    await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa',$2)",
+      [lab, 'Valor inicial de la instalación; el laboratorio lo cambia en Configuración']);
+    await c.query('INSERT INTO incorporation_config VALUES($1,1)', [lab]);
+    await checkRuntimePrivilegeBoundary(c);
+    await c.query('COMMIT');
+    return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length};
+  } catch (e) {
+    if (c) await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    c?.release();
+    await pool.end();
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const {values} = parseArgs({options: {'admin-nombre': {type: 'string'}, 'admin-subject': {type: 'string'}, 'admin-correo': {type: 'string'}}});
+  const r = await instalar(cargarConfig(), {adminNombre: values['admin-nombre'], adminSubject: values['admin-subject'], adminCorreo: values['admin-correo'] ?? null});
+  console.log(`Laboratorio instalado (${r.laboratory_id}): ${r.roles} roles (9 propuestos), administrador ${r.admin_user_id}, almacén predeterminado ${r.warehouse_id}.`);
+  console.log('Siguiente: el administrador entra con su cuenta y completa Configuración (laboratorio, catálogo, clientes, usuarios).');
+}

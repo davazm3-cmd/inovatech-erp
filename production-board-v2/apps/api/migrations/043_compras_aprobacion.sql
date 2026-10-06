@@ -19,7 +19,7 @@ INSERT INTO public.permissions(code) VALUES ('inventario.aprobar_compras'),('inv
 ALTER TABLE public.inventory_purchase_requests ADD COLUMN approval_kind text CHECK(approval_kind IS NULL OR approval_kind IN ('explicita','no_requerida')),
  ADD CONSTRAINT inventory_purchase_requests_aprobacion CHECK(status NOT IN ('aprobada','convertida') OR approval_kind IS NOT NULL);
 
-CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_request() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_request() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status IN ('rechazada','cancelada','convertida')
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.sku_id,NEW.unit,NEW.warehouse_id,NEW.quantity,NEW.origin,NEW.reason,NEW.requested_by,NEW.operation_id,NEW.created_at)
@@ -54,20 +54,20 @@ ALTER TABLE public.inventory_purchase_orders
  ADD FOREIGN KEY(laboratory_id,edited_by) REFERENCES public.users(laboratory_id,id);
 
 -- Huella del contenido que una aprobación ampara: proveedor, almacén y líneas (artículo, cantidad y costo unitario).
-CREATE FUNCTION public.inventory_purchase_order_fingerprint(lab uuid, po uuid) RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_purchase_order_fingerprint(lab uuid, po uuid) RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT md5(o.supplier_id::text||'|'||o.warehouse_id::text||'|'||coalesce((SELECT string_agg(l.sku_id::text||':'||l.quantity::text||':'||l.unit_cost::text,';' ORDER BY l.sku_id::text)
    FROM public.inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id),''))
  FROM public.inventory_purchase_orders o WHERE o.laboratory_id=lab AND o.id=po
 $$;
 
 -- Política vigente de compras (sin versión vigente se exige aprobación).
-CREATE FUNCTION public.inventory_purchase_policy(lab uuid) RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_purchase_policy(lab uuid) RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT coalesce((SELECT v.payload||jsonb_build_object('revision',v.revision) FROM public.settings_current s
    JOIN public.settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
    WHERE s.laboratory_id=lab AND s.scope='inventario.compras'),jsonb_build_object('requiere_aprobacion',true,'revision',NULL))
 $$;
 
-CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE pol jsonb;
 BEGIN
  IF TG_OP='DELETE' OR OLD.status IN ('recibida','cerrada','cancelada')
@@ -101,7 +101,7 @@ BEGIN
 END $$;
 
 -- 3. Líneas: en el borrador se agregan, cambian y quitan; después solo acumulan lo recibido.
-CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE st text;
 BEGIN
  SELECT o.status INTO st FROM public.inventory_purchase_orders o

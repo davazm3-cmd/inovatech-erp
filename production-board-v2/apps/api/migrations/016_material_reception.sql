@@ -38,7 +38,7 @@ CREATE INDEX stock_movements_history ON public.stock_movements(laboratory_id,cre
 --    un código existente nunca se sobrescribe; el comando usa INSERT ... ON CONFLICT DO NOTHING.
 GRANT INSERT(laboratory_id,id,sku_id,code,expires_at) ON public.stock_lots TO innovatech_api;
 CREATE FUNCTION public.guard_runtime_lot_insert() RETURNS trigger
- LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+ LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF current_user='innovatech_api' AND (NEW.expires_at IS NULL OR length(btrim(NEW.code))=0 OR NEW.code<>btrim(NEW.code)) THEN
   RAISE EXCEPTION 'runtime lot requires trimmed code and known expiry';
@@ -61,7 +61,7 @@ CREATE TABLE public.recepcion_intent_closures (
 CREATE TRIGGER immutable_recepcion_closure BEFORE UPDATE OR DELETE ON public.recepcion_intent_closures
  FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 CREATE OR REPLACE FUNCTION public.guard_intent_exclusion() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  PERFORM public.intent_key_lock(NEW.laboratory_id,NEW.actor_id,NEW.operation_id);
  IF TG_TABLE_NAME='operations' THEN

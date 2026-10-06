@@ -171,7 +171,7 @@ const RuteoCatalogo = ({ onChanged }) => {
         </AvisoDatosLaboratorio>
         <p className="mb-3 text-[11px] text-muted-foreground">
           Cada variante del catálogo propone su línea y su ruta al incorporar el trabajo. Solo se asignan rutas activas con versión publicada de la misma línea.
-          Quien revisa la orden puede cambiar la ruta de un trabajo solo a una de sus rutas alternas, con motivo. Las variantes son ejemplos sintéticos.
+          Quien revisa la orden puede cambiar la ruta de un trabajo solo a una de sus rutas alternas, con motivo.
         </p>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-xs">

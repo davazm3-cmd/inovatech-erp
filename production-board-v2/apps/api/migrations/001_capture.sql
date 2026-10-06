@@ -1,6 +1,6 @@
 CREATE TABLE laboratory_context (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), id uuid NOT NULL UNIQUE,
- synthetic boolean NOT NULL CHECK(synthetic)
+ environment text NOT NULL CHECK(environment IN ('desarrollo','produccion'))
 );
 CREATE TABLE users (
  laboratory_id uuid NOT NULL REFERENCES laboratory_context(id), id uuid NOT NULL,
@@ -22,6 +22,7 @@ CREATE TABLE user_dentist_links (
  FOREIGN KEY(laboratory_id,dentist_id) REFERENCES dentists(laboratory_id,id)
 );
 CREATE TABLE permissions (code text PRIMARY KEY);
+INSERT INTO permissions(code) VALUES ('ordenes.crear'),('ordenes.leer');
 CREATE TABLE roles (laboratory_id uuid NOT NULL REFERENCES laboratory_context(id), id uuid NOT NULL,
  label text NOT NULL, PRIMARY KEY(laboratory_id,id));
 CREATE TABLE user_roles (laboratory_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL,
@@ -61,7 +62,7 @@ CREATE TABLE catalog_items (
 CREATE TABLE catalog_item_versions (
  laboratory_id uuid NOT NULL, item_id uuid NOT NULL, version bigint NOT NULL CHECK(version>0),
  display_name text NOT NULL, unit text NOT NULL, details_schema_version text NOT NULL,
- synthetic boolean NOT NULL CHECK(synthetic), enabled boolean NOT NULL DEFAULT true,
+ synthetic boolean NOT NULL DEFAULT false, enabled boolean NOT NULL DEFAULT true, -- synthetic: marca de dato de ensayo (R-59)
  PRIMARY KEY(laboratory_id,item_id,version),
  UNIQUE(laboratory_id,item_id,version,unit,details_schema_version),
  FOREIGN KEY(laboratory_id,item_id) REFERENCES catalog_items(laboratory_id,id)
@@ -117,7 +118,7 @@ ALTER TABLE works ADD FOREIGN KEY(laboratory_id,id,work_revision)
  REFERENCES work_versions(laboratory_id,work_id,work_revision) DEFERRABLE INITIALLY DEFERRED;
 CREATE TABLE work_assignments (
  laboratory_id uuid NOT NULL, work_id uuid NOT NULL, work_revision bigint NOT NULL,
- status text NOT NULL CHECK(status='pendiente'), reason text NOT NULL CHECK(reason='CATALOGO_SINTETICO_SIN_RUTA_OPERATIVA'),
+ status text NOT NULL CHECK(status='pendiente'), reason text NOT NULL CHECK(reason='RUTA_OPERATIVA_PENDIENTE'),
  PRIMARY KEY(laboratory_id,work_id,work_revision),
  FOREIGN KEY(laboratory_id,work_id,work_revision) REFERENCES work_versions(laboratory_id,work_id,work_revision)
 );
@@ -162,9 +163,13 @@ CREATE FUNCTION protect_operation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN IF OLD.status IS NOT NULL THEN RAISE EXCEPTION 'immutable operation result'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER immutable_operation BEFORE UPDATE ON operations FOR EACH ROW EXECUTE FUNCTION protect_operation();
 -- Owner is used only by explicit local migration/seed. Runtime cannot edit history or permissions.
+-- Sin contraseña en la migración: migrate.js asigna la de la configuración (DB_PASSWORD en producción).
 DO $$ BEGIN IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='innovatech_api') THEN
- CREATE ROLE innovatech_api LOGIN PASSWORD 'innovatech_local_api'; END IF; END $$;
+ CREATE ROLE innovatech_api LOGIN; END IF; END $$;
 GRANT USAGE ON SCHEMA public TO innovatech_api;
+-- Sin tablas temporales para nadie más que el dueño: una tabla temporal podría suplantar, en pg_temp, a una tabla que una
+-- función privilegiada nombra sin esquema. Las funciones también buscan pg_temp al final (search_path ...,pg_temp).
+DO $$ BEGIN EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()); END $$;
 -- Explicit runtime read set; neither migration metadata nor unrelated tables are exposed.
 GRANT SELECT ON laboratory_context,users,user_identities,dentists,user_dentist_links,
  user_grants,user_roles,role_permissions,sessions,oidc_attempts,catalog_items,catalog_item_versions,

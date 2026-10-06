@@ -335,7 +335,7 @@ function Reception({ session }) {
 
   return <section aria-label="Recepción de materiales" className="rounded-md border p-4 space-y-4">
     <h2 className="text-xl font-semibold">Recepción de materiales</h2>
-    <p className="text-sm">Datos sintéticos. Entrada general al inventario: no se asigna a una orden ni cambia reservas. Solo se reciben lotes vigentes con vencimiento conocido; el servidor valida todo al confirmar.</p>
+    <p className="text-sm">Entrada general al inventario: no se asigna a una orden ni cambia reservas. Solo se reciben lotes vigentes con vencimiento conocido; el servidor valida todo al confirmar.</p>
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
       <p>{notice.text}{notice.code ? ` (${notice.code})` : ''}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}

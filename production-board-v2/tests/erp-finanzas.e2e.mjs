@@ -56,7 +56,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
 async function irAFinanzas(page) {
@@ -120,7 +120,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
 
   // 3. Persistencia tras recargar.
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
   await pestana(page, 'Pagos y aplicaciones');
   await page.getByLabel('Buscar pagos').fill(pago.folio);
@@ -188,7 +188,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
     JOIN collection_activities a ON a.case_id=cc.id WHERE cc.customer_id=$1`, [cliente.id]);
   assert.deepEqual(g, {priority: 'alta', kind: 'llamada', outcome: 'promesa', promise_amount: '700.00', promise_date: fechaPromesa});
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
   await pestana(page, 'Cobranza');
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
@@ -275,7 +275,7 @@ test('configuración financiera: guardar una versión con motivo desde la interf
   assert.equal(despues.payload.mano_obra_por_minuto, Number(nuevo));
   assert.equal(despues.reason, 'Ajuste de prueba e2e');
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
   await pestana(page, 'Configuración financiera');
   await page.getByTestId('fin-cfg-finanzas.estimaciones_flujo').getByText(`Versión ${despues.revision}`).waitFor();
@@ -419,7 +419,7 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
 
   // 3. Persistencia tras recargar: la factura aparece pagada.
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAFinanzas(page);
   await pestana(page, 'Compras y CxP');
   await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();

@@ -1,8 +1,9 @@
 import pg from 'pg';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {localConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity} from './database-identity.js';
+import {resolverLaboratorio} from './laboratorio.js';
 import {cargarRecetasReferencia} from './semillas/referencias/recetas.js';
 import {auditarInventario} from './dominio/consistencia-inventario.js';
 
@@ -10,7 +11,9 @@ import {auditarInventario} from './dominio/consistencia-inventario.js';
 // y en una sola transacción: artículos, unidades y categorías que faltan, y una versión «referencia» por producto cuando cambia
 // (semillas/referencias/recetas.js). Se puede volver a correr: lo que no cambió no se publica, y lo del laboratorio no se toca.
 // Pensado para la base de trabajo después de la semilla. Termina con código 1 si la auditoría de Inventarios no cuadra.
-export async function cargar(config = localConfig()) {
+export async function cargar(config = cargarConfig()) {
+  // Referencias investigadas, por confirmar con el laboratorio: no se precargan en una instalación real.
+  if (config.environment !== 'desarrollo') throw new Error('Las recetas de referencia solo se cargan en desarrollo.');
   assertAdminTarget(config);
   const pool = new pg.Pool(ownerDb(config));
   let client;
@@ -18,6 +21,7 @@ export async function cargar(config = localConfig()) {
     client = await pool.connect();
     await client.query('BEGIN');
     await checkDatabaseIdentity(client, config, await readMigrations());
+    config = await resolverLaboratorio(client, config);
     const r = await cargarRecetasReferencia(client, config);
     const auditoria = await auditarInventario(client, config, {costos: false});
     if (!auditoria.ok) throw new Error(`auditoría de Inventarios inconsistente tras la carga: ${auditoria.checks.filter(x => x.level === 'error' && x.failures).map(x => x.code).join(', ')}`);

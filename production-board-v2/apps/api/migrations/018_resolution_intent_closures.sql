@@ -23,7 +23,7 @@ CREATE TRIGGER immutable_resolucion_closure BEFORE UPDATE OR DELETE ON public.re
 -- Exclusión ampliada. Toda inserción en operations o en una tabla de cierre toma primero el bloqueo
 -- de intención de su identidad; la decisión se toma bajo ese bloqueo.
 CREATE OR REPLACE FUNCTION public.guard_intent_exclusion() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  PERFORM public.intent_key_lock(NEW.laboratory_id,NEW.actor_id,NEW.operation_id);
  IF TG_TABLE_NAME='operations' THEN

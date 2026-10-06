@@ -18,7 +18,7 @@
 
 CREATE FUNCTION public.event_state_token(lab uuid,event uuid,published_at timestamptz,quarantined_at timestamptz,
  next_attempt_at timestamptz,attempt_count integer,selected_resolution_version integer,last_error text)
-RETURNS text LANGUAGE sql STABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
+RETURNS text LANGUAGE sql STABLE PARALLEL SAFE SET search_path=pg_catalog,pg_temp AS $$
  SELECT 'v1.'||encode(sha256(convert_to(concat_ws('|',lab::text,event::text,
   coalesce(to_char(published_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'null'),
   coalesce(to_char(quarantined_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),'null'),
@@ -32,7 +32,7 @@ GRANT EXECUTE ON FUNCTION public.event_state_token(uuid,uuid,timestamptz,timesta
 CREATE FUNCTION public.authorize_and_resume_v2(event uuid,actor uuid,operation uuid,expected_state_token text,demand jsonb,reason text)
 RETURNS TABLE(version integer,previous_selected_version integer,previous_attempt_count integer,previous_last_error text,
  previous_quarantined_at text,previous_next_attempt_at text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE lab uuid; ev public.business_events; current_token text;
 BEGIN
  -- Argumentos y autoridad (antes de revelar nada del evento).

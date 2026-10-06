@@ -1,3 +1,4 @@
+import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
@@ -93,7 +94,7 @@ export async function registrar({app, pool, config}) {
     [config.labId, w.catalog_item_id])).rows[0];
     if (!item) fail(422, 'DATOS_INVALIDOS', 'variante inexistente');
     if (item.current_version !== w.catalog_item_version) fail(409, 'CATALOGO_CAMBIO');
-    if (!item.enabled || !item.synthetic || item.category !== w.category || item.unit !== w.unit || item.details_schema_version !== w.details_schema_version) {
+    if (!item.enabled || item.category !== w.category || item.unit !== w.unit || item.details_schema_version !== w.details_schema_version) {
       fail(422, 'DATOS_INVALIDOS', 'variante, unidad o esquema incompatible');
     }
   }
@@ -244,7 +245,7 @@ export async function registrar({app, pool, config}) {
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
         details_schema_version,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
         nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details]);
-      await c.query("INSERT INTO work_assignments VALUES($1,$2,$3,'pendiente','CATALOGO_SINTETICO_SIN_RUTA_OPERATIVA')", [config.labId, cur.id, rev]);
+      await c.query("INSERT INTO work_assignments VALUES($1,$2,$3,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [config.labId, cur.id, rev]);
       await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, cur.id, rev]);
       trabajos.push({work_id: cur.id, position: cur.position, work_revision: rev});
     }
@@ -275,7 +276,7 @@ export async function registrar({app, pool, config}) {
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
         details_schema_version,details) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10)`, [config.labId, id, nw.catalog_item_id, nw.catalog_item_version, nw.description,
         nw.quantity, nw.unit, nw.instructions, nw.details_schema_version, nw.details]);
-      await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','CATALOGO_SINTETICO_SIN_RUTA_OPERATIVA')", [config.labId, id]);
+      await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [config.labId, id]);
       agregados.push({client_work_key: nw.client_work_key, work_id: id, position: posicion, work_revision: '1', nw});
     }
     for (const r of retirados) {
@@ -307,7 +308,7 @@ export async function registrar({app, pool, config}) {
       // Mismo contrato de evento que la captura (orders.js): el despachador reserva la demanda corregida y la de los agregados.
       await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content)
         VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`, [config.labId, randomUUID(), orderId, auth.user_id, key, orderRevision,
-        {work_ids: reservar.map(w => w.work_id), demand: reservar, warehouse_id: config.defaultWarehouseId ?? null, synthetic: true, contract_version: '2',
+        {work_ids: reservar.map(w => w.work_id), demand: reservar, warehouse_id: await almacenPredeterminado(c, config, {requerido: true}), contract_version: '2',
           customer_id: body.customer_id, context_id: body.context_id}]);
     }
     const admin = (await c.query(`UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`,

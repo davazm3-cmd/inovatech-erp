@@ -39,7 +39,7 @@ async function login(usuario) {
   await page.fill('#password', PASSWORD);
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador (CSRF + clave de idempotencia), para preparar datos de una prueba.
@@ -105,7 +105,7 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
   const [despues] = await q(`SELECT s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.code=$1`, [up.code]);
   assert.notEqual(despues.estacion, up.estacion);
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAProduccion(page);
   const columna = await page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${up.code}"])`).getAttribute('aria-label');
   assert.match(columna, new RegExp(despues.estacion === 'recepcion' ? 'Recepción' : '.'));
@@ -191,7 +191,7 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.waitForSelector('text=Archivo retirado');
   assert.equal((await q('SELECT withdraw_reason FROM attachments WHERE id=$1', [archivo.id]))[0].withdraw_reason, 'Prueba e2e');
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético');
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
   const [descarga] = await Promise.all([page.waitForEvent('download'), (async () => {
     await page.getByRole('button', {name: /Exportar/}).click();
     await page.getByRole('menuitem', {name: /CSV/}).click();
@@ -267,7 +267,7 @@ test('recepción: duplicar una orden precarga la captura y crea una orden nueva 
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Duplicar'}).click();
   await page.waitForSelector('text=Borrador NUEVO', {timeout: 20000});
-  assert.notEqual(await page.getByLabel('Paciente (referencia sintética)').inputValue(), '');
+  assert.notEqual(await page.getByLabel('Paciente (referencia)').inputValue(), '');
   await page.getByRole('button', {name: 'Enviar orden al laboratorio'}).click();
   await page.waitForSelector('text=Orden persistida', {timeout: 20000});
   assert.equal((await q('SELECT count(*)::int AS n FROM orders'))[0].n, antes + 1);

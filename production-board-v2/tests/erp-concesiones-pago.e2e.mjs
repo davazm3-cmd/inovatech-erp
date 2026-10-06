@@ -66,7 +66,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 const leer = (page, path, contexto = null) => page.evaluate(async ({path, contexto}) => {
@@ -201,7 +201,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
       assert.ok((await pendienteGuardado(page) ?? '').includes(opConcesion), 'la referencia pendiente se guarda en la sesión del navegador');
       // Recarga: la operación sigue pendiente de comprobar y no se puede consultar hasta elegir su contexto.
       await page.reload();
-      await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+      await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
       await abrirConcesiones(page);
       await section.getByText(`Operación pendiente de comprobar: ${opConcesion}.`, {exact: false}).waitFor();
       await section.getByText(`Selecciona su contexto administrativo: ${CTX_ADMIN}.`).waitFor();

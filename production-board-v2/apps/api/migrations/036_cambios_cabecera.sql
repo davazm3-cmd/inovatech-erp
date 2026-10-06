@@ -38,7 +38,7 @@ CREATE TABLE public.order_header_change_works (
 CREATE TRIGGER immutable_order_header_change_work BEFORE UPDATE OR DELETE ON public.order_header_change_works FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 
 -- Cobertura completa al confirmar: cada trabajo vigente de la orden, en su revisión vigente, y ningún trabajo ajeno.
-CREATE FUNCTION public.check_header_change_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.check_header_change_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE faltan bigint; sobran bigint;
 BEGIN
  SELECT count(*) INTO faltan FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.order_id=NEW.order_id

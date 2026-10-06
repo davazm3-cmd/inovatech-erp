@@ -149,7 +149,7 @@ const InventariosPage = ({ onBack, quickNav }) => {
           <div>
             <h1 className="text-base font-bold tracking-tight">Inventarios</h1>
             <p className="text-[11px] text-muted-foreground">
-              Materiales, repuestos y almacenes · datos del servidor (ensayo sintético)
+              Materiales, repuestos y almacenes
             </p>
           </div>
         </div>

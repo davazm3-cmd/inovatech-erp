@@ -107,7 +107,7 @@ const DentistasSummary = ({ activeKey, onNav }) => {
               )}
             </ul>
           </div>
-          <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor · entorno sintético LAB INOVATECH</p>
+          <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor</p>
         </>
       )}
     </div>

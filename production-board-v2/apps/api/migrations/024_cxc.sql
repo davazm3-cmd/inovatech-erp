@@ -12,7 +12,7 @@ CREATE TABLE public.customer_account_state (
  PRIMARY KEY(laboratory_id,customer_id),
  FOREIGN KEY(laboratory_id,customer_id) REFERENCES public.customers(laboratory_id,id)
 );
-CREATE FUNCTION public.guard_account_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_account_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.customer_id IS DISTINCT FROM OLD.customer_id OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'account revision must increase by one'; END IF;
  NEW.updated_at:=clock_timestamp(); RETURN NEW;
@@ -37,8 +37,8 @@ CREATE TABLE public.charges (
 );
 CREATE UNIQUE INDEX charges_one_per_order ON public.charges(laboratory_id,order_id) WHERE kind='orden';
 CREATE INDEX charges_customer ON public.charges(laboratory_id,customer_id,due_date);
-CREATE FUNCTION public.charge_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:=CASE NEW.kind WHEN 'orden' THEN 'CAR-' ELSE 'NCA-' END||lpad(NEW.charge_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.charge_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:=CASE NEW.kind WHEN 'orden' THEN 'CAR-' ELSE 'NCA-' END||lpad(NEW.charge_number::text,greatest(5,length(NEW.charge_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.charge_folio() FROM PUBLIC;
 CREATE TRIGGER charge_folio BEFORE INSERT ON public.charges FOR EACH ROW EXECUTE FUNCTION public.charge_folio();
 CREATE TRIGGER immutable_charge BEFORE UPDATE OR DELETE ON public.charges FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
@@ -54,8 +54,8 @@ CREATE TABLE public.charge_credits (
  FOREIGN KEY(laboratory_id,charge_id) REFERENCES public.charges(laboratory_id,id),
  FOREIGN KEY(laboratory_id,created_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
-CREATE FUNCTION public.credit_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='NC-'||lpad(NEW.credit_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.credit_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='NC-'||lpad(NEW.credit_number::text,greatest(5,length(NEW.credit_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.credit_folio() FROM PUBLIC;
 CREATE TRIGGER credit_folio BEFORE INSERT ON public.charge_credits FOR EACH ROW EXECUTE FUNCTION public.credit_folio();
 CREATE TRIGGER immutable_charge_credit BEFORE UPDATE OR DELETE ON public.charge_credits FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
@@ -79,11 +79,11 @@ CREATE TABLE public.payments (
  FOREIGN KEY(laboratory_id,reversed_by,reversal_operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE INDEX payments_customer ON public.payments(laboratory_id,customer_id,received_on);
-CREATE FUNCTION public.payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='PAG-'||lpad(NEW.payment_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='PAG-'||lpad(NEW.payment_number::text,greatest(5,length(NEW.payment_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.payment_folio() FROM PUBLIC;
 CREATE TRIGGER payment_folio BEFORE INSERT ON public.payments FOR EACH ROW EXECUTE FUNCTION public.payment_folio();
-CREATE FUNCTION public.guard_payment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_payment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.reversed_at IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.payment_number,NEW.folio,NEW.customer_id,NEW.amount,NEW.currency,NEW.method,NEW.reference,NEW.received_on,NEW.context_id,NEW.recorded_by,NEW.operation_id,NEW.created_at)
@@ -110,7 +110,7 @@ CREATE TRIGGER immutable_payment_application BEFORE UPDATE OR DELETE ON public.p
 
 -- Invariantes de saldo comprobados en la base al cierre de la transacción: ningún cargo queda con saldo negativo y
 -- ningún pago aplica más de su importe ni queda con aplicaciones netas negativas.
-CREATE FUNCTION public.check_application_balances() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.check_application_balances() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE applied numeric; credited numeric; charge_amount numeric; pay_amount numeric;
 BEGIN
  SELECT c.amount INTO charge_amount FROM public.charges c WHERE c.laboratory_id=NEW.laboratory_id AND c.id=NEW.charge_id;
@@ -125,7 +125,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.check_application_balances() FROM PUBLIC;
 CREATE CONSTRAINT TRIGGER check_application_balances AFTER INSERT ON public.payment_applications DEFERRABLE INITIALLY DEFERRED
  FOR EACH ROW EXECUTE FUNCTION public.check_application_balances();
-CREATE FUNCTION public.check_credit_balance() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.check_credit_balance() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE applied numeric; credited numeric; charge_amount numeric;
 BEGIN
  SELECT c.amount INTO charge_amount FROM public.charges c WHERE c.laboratory_id=NEW.laboratory_id AND c.id=NEW.charge_id;

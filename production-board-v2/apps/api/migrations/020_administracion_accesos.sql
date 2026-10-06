@@ -33,7 +33,7 @@ GRANT SELECT ON public.roles,public.permissions TO innovatech_api;
 -- 2. Autoridad común de las rutas controladas (019+). La invocan solo funciones SECURITY DEFINER del mismo
 --    propietario; el runtime no la ejecuta directamente. Los errores llevan un código estable al inicio.
 CREATE FUNCTION public.require_command_authority(lab uuid,actor uuid,operation uuid,command text,permission text) RETURNS void
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF lab IS NULL OR actor IS NULL OR operation IS NULL THEN RAISE EXCEPTION 'NO_AUTORIZADO: argumentos nulos'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.users u WHERE u.laboratory_id=lab AND u.id=actor AND u.active FOR SHARE)
@@ -47,7 +47,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.require_command_authority(uuid,uuid,uuid,text,text) FROM PUBLIC;
 
-CREATE FUNCTION public.single_laboratory() RETURNS uuid LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.single_laboratory() RETURNS uuid LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid;
 BEGIN
  IF (SELECT count(*) FROM public.laboratory_context)<>1 THEN RAISE EXCEPTION 'NO_AUTORIZADO: laboratorio no configurado'; END IF;
@@ -56,7 +56,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.single_laboratory() FROM PUBLIC;
 
 -- Permisos que el runtime nunca concede por rol.
-CREATE FUNCTION public.protected_permissions() RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.protected_permissions() RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,pg_temp AS $$
  SELECT ARRAY['configuracion.usuarios']::text[]
 $$;
 REVOKE ALL ON FUNCTION public.protected_permissions() FROM PUBLIC;
@@ -64,7 +64,7 @@ REVOKE ALL ON FUNCTION public.protected_permissions() FROM PUBLIC;
 -- 3. Pertenencia de un usuario a un rol.
 CREATE FUNCTION public.admin_set_role_membership(actor uuid,operation uuid,target uuid,target_role uuid,member boolean)
 RETURNS TABLE(changed boolean,auth_revision bigint)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); was boolean; rev bigint;
 BEGIN
  PERFORM public.require_command_authority(lab,actor,operation,'asignarRol','configuracion.usuarios');
@@ -93,7 +93,7 @@ END $$;
 -- 4. Definición de un rol (alta o reemplazo de su etiqueta y de su conjunto de permisos de alcance laboratorio).
 CREATE FUNCTION public.admin_define_role(actor uuid,operation uuid,target_role uuid,role_label text,role_permissions text[])
 RETURNS TABLE(created boolean,members integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); existing boolean; p text; n integer;
 BEGIN
  PERFORM public.require_command_authority(lab,actor,operation,'definirRol','configuracion.usuarios');
@@ -132,7 +132,7 @@ END $$;
 -- 5. Suspensión o reactivación de un usuario. Suspender revoca sus sesiones.
 CREATE FUNCTION public.admin_set_user_active(actor uuid,operation uuid,target uuid,make_active boolean)
 RETURNS TABLE(changed boolean,revoked_sessions integer)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); was boolean; n integer:=0;
 BEGIN
  PERFORM public.require_command_authority(lab,actor,operation,'cambiarEstadoUsuario','configuracion.usuarios');
@@ -165,7 +165,7 @@ END LOOP; END $$;
 -- 5b. Nombre visible propio (Mi cuenta). Solo el titular, con operación reservada; no toca permisos ni estado.
 CREATE FUNCTION public.self_set_display_name(actor uuid,operation uuid,new_name text)
 RETURNS TABLE(changed boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); old_name text;
 BEGIN
  IF actor IS NULL OR operation IS NULL OR new_name IS NULL OR length(btrim(new_name)) NOT BETWEEN 1 AND 160
@@ -202,7 +202,7 @@ CREATE TABLE public.user_invitations (
 );
 CREATE UNIQUE INDEX user_invitations_pending_email ON public.user_invitations(laboratory_id,lower(email)) WHERE status='pendiente';
 -- El runtime solo cancela una invitación pendiente; vincularla es tarea del propietario.
-CREATE FUNCTION public.guard_user_invitation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_user_invitation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'invitations are not deleted'; END IF;
  IF current_user='innovatech_api' AND (OLD.status<>'pendiente' OR NEW.status<>'cancelada'

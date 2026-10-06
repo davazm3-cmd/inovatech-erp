@@ -1,7 +1,8 @@
-# ERP local en macOS (perfil `erp`)
+# ERP local en macOS (entorno de desarrollo)
 
-Aplicación completa —frontend, API y base de datos— ejecutándose en la Mac, con datos **sintéticos**. Todo escucha
-solo en `127.0.0.1`. Probado en Apple M5 (arm64) con macOS 26.6.2 y Docker 29.3.1; las imágenes usadas (PostgreSQL 18,
+Aplicación completa —frontend, API y base de datos— ejecutándose en la Mac (`APP_ENV=desarrollo`, que los scripts
+`npm run erp:*` ya fijan), con datos **de ejemplo**. Todo escucha solo en `127.0.0.1`. La instalación real está en
+`ERP-PRODUCCION.md`. Probado en Apple M5 (arm64) con macOS 26.6.2 y Docker 29.3.1; las imágenes usadas (PostgreSQL 18,
 Keycloak 26.7.4) tienen variante arm64 nativa.
 
 | Servicio | Dirección | Persistencia |
@@ -31,13 +32,29 @@ npx playwright install chromium   # solo si va a correr las pruebas de navegador
 cp .env.example .env        # opcional: los valores por defecto ya funcionan
 npm run erp:up              # genera el realm, levanta PostgreSQL y Keycloak y espera a que estén sanos
 npm run erp:migrate         # aplica las migraciones y verifica privilegios del rol de ejecución
-npm run erp:seed            # SOLO la primera vez: carga datos sintéticos (usuarios, catálogos, clientes, órdenes)
+npm run erp:seed            # SOLO la primera vez: carga datos de ejemplo (usuarios, catálogos, clientes, órdenes)
 npm run erp:auditar-inventario   # opcional: comprueba cantidades y costos de Inventarios (solo lectura)
 ```
 
 La semilla de Inventarios escribe una historia de ~210 días en orden (reservas, surtido a la custodia de producción,
 consumo, devoluciones, pérdidas, retrabajo, recall, cuarentena, faltantes y compras) y termina auditando su consistencia:
 si algo no cuadra, la instalación se aborta. Detalle en `ERP-PENDIENTES.md` §11.8.
+
+Para ver el sistema como lo recibe un laboratorio real (sin datos de ejemplo), en una base recién migrada use la
+instalación en lugar de la semilla, con `admin-lab` del Keycloak local como primer administrador:
+
+```sh
+APP_ENV=desarrollo npm run instalar -- --admin-nombre "Administración" --admin-subject 55555555-5555-4555-8555-555555555501
+```
+
+**Base de trabajo creada antes del 2026-10-06.** Las migraciones se reescribieron por última vez antes de subir el
+repositorio, así que `erp:migrate` rechaza esa base (`HISTORIAL_INCOMPATIBLE`). Se recrea vacía y se vuelve a sembrar.
+Se pierde lo que se haya capturado en ella:
+
+```sh
+docker exec labden-erp-local-postgres-1 psql -U innovatech_owner -d postgres -c 'DROP DATABASE innovatech_erp_local WITH (FORCE)' -c 'CREATE DATABASE innovatech_erp_local OWNER innovatech_owner'
+npm run erp:migrate && npm run erp:seed
+```
 
 Después, en dos terminales:
 
@@ -129,7 +146,8 @@ Cada suite se ejecuta con el **arnés aislado** `dev/erp/entorno-prueba.mjs`, qu
    (`--conservar` la deja para inspeccionarla).
 
 Solo recrea o elimina bases que él mismo creó (las marca con el comentario `entorno-prueba`): si ya existe una base con
-ese nombre de caso que no lleva la marca, se niega y pide otro `--caso`.
+ese nombre de caso que no lleva la marca, se niega y pide otro `--caso`. Con `--instalar`, la base se instala
+(`npm run instalar`, sin datos de ejemplo) en lugar de sembrarse.
 
 No toca la base de trabajo, otras bases ni procesos ajenos, y cada suite empieza siempre desde el mismo estado: el orden
 entre suites ya no importa y cualquiera se puede repetir. Con `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT` se
@@ -150,6 +168,8 @@ for t in tests/erp-*.e2e.mjs; do
     node --test --test-concurrency=1 "$t" || break
 done
 prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs     # 18 recorridos
+# El portal sobre un laboratorio recién instalado (sin datos de ejemplo): todos los módulos y pestañas sin errores.
+prueba --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
 # Recorridos de módulo: cada uno con su propia base (algunos registran datos que otro espera crear, p. ej. el pronóstico
 # de la próxima semana en Inteligencia y en Estimaciones; compartir la base los haría depender del orden). La única
 # pareja es Logística: «acciones» continúa por diseño el envío que el primer recorrido deja en ruta, en la misma base.
@@ -175,7 +195,7 @@ correr fuera de una base `innovatech_erp_local_test_*`.
 
 ### Migrador y frontera de privilegios (clúster desechable)
 
-`apps/api/test-aislado` (identidad de la base, historial del migrador y privilegios del runtime) crea a propósito un rol
+`apps/api/test-aislado` (identidad de la base, historial del migrador, privilegios del runtime e instalación) crea a propósito un rol
 global en el clúster, así que nunca corre contra `labden-erp-*`. Se ejecuta en el clúster desechable de
 `dev/compose.erp-aislado.yml` (PostgreSQL en tmpfs, sin puertos publicados en el Mac); al terminar se baja el proyecto y
 no quedan contenedores, volúmenes ni el rol:

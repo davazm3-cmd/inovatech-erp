@@ -30,7 +30,7 @@ CREATE TABLE public.inventory_quarantine_items (
 );
 CREATE INDEX inventory_quarantine_items_open ON public.inventory_quarantine_items(laboratory_id,lot_id,warehouse_id) WHERE pending>0 OR rejected>0;
 
-CREATE FUNCTION public.inventory_guard_quarantine_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_quarantine_item() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'quarantine items are not deleted'; END IF;
  IF TG_OP='INSERT' THEN
@@ -49,7 +49,7 @@ CREATE TRIGGER inventory_guard_quarantine_item BEFORE INSERT OR UPDATE OR DELETE
 
 -- Toda entrada a un almacén de tipo cuarentena abre su registro en evaluación (venga del comando que venga), con el instante
 -- de su movimiento.
-CREATE FUNCTION public.inventory_quarantine_inflow() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_quarantine_inflow() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF NEW.quantity>0 AND EXISTS(SELECT 1 FROM public.inventory_warehouse_profiles wp
    WHERE wp.laboratory_id=NEW.laboratory_id AND wp.warehouse_id=NEW.warehouse_id AND wp.kind='cuarentena') THEN
@@ -65,7 +65,7 @@ CREATE TRIGGER inventory_quarantine_inflow AFTER INSERT ON public.stock_movement
 
 -- Ninguna salida deja una posición por debajo de lo que sigue en evaluación o pendiente de baja. La evaluación y la baja
 -- primero descuentan y después mueven.
-CREATE FUNCTION public.inventory_guard_quarantine_exit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_quarantine_exit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE retenido numeric; saldo numeric;
 BEGIN
  IF NEW.quantity>=0 THEN RETURN NULL; END IF;
@@ -114,7 +114,7 @@ CREATE TABLE public.inventory_material_evaluations (
 );
 CREATE INDEX inventory_material_evaluations_delivery ON public.inventory_material_evaluations(laboratory_id,delivery_movement_id) WHERE delivery_movement_id IS NOT NULL;
 CREATE INDEX inventory_material_evaluations_item ON public.inventory_material_evaluations(laboratory_id,item_id) WHERE item_id IS NOT NULL;
-CREATE FUNCTION public.inventory_guard_evaluation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_evaluation() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE s record; t record; k text;
 BEGIN
  IF NEW.subject='entrega' THEN
@@ -152,7 +152,7 @@ CREATE TABLE public.inventory_material_disposals (
  FOREIGN KEY(laboratory_id,executed_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE INDEX inventory_material_disposals_evaluation ON public.inventory_material_disposals(laboratory_id,evaluation_id);
-CREATE FUNCTION public.inventory_guard_disposal() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_disposal() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE e record; l record;
 BEGIN
  SELECT x.subject,x.result,x.quantity,x.lot_id,x.item_id INTO e FROM public.inventory_material_evaluations x WHERE x.laboratory_id=NEW.laboratory_id AND x.id=NEW.evaluation_id;
@@ -181,7 +181,7 @@ ALTER TABLE public.inventory_custody_entries
 
 -- 4. Coherencia al confirmar: lo conservado, lo no apto y lo dado de baja de cada entrega coinciden con sus evaluaciones y
 --    bajas; cada registro de cuarentena, con las suyas.
-CREATE FUNCTION public.inventory_evaluation_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_evaluation_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE d uuid; it uuid; c record; e record; x record; v record;
 BEGIN
  IF TG_TABLE_NAME='inventory_delivery_custody' THEN d:=NEW.delivery_movement_id;

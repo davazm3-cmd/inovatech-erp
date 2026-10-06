@@ -1,10 +1,10 @@
 import pg from 'pg';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {localConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, initializeIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
 
-export async function migrate(config = localConfig()) {
+export async function migrate(config = cargarConfig()) {
   assertAdminTarget(config);
   const migrations = await readMigrations();
   const pool = new pg.Pool(ownerDb(config));
@@ -24,6 +24,9 @@ export async function migrate(config = localConfig()) {
     }
     // The applied history must match the explicit runtime privilege contract before it is committed.
     await checkRuntimePrivilegeBoundary(client);
+    // Contraseña del runtime: la de la configuración (en producción, DB_PASSWORD). Nunca vive en una migración.
+    const sql = (await client.query("SELECT format('ALTER ROLE innovatech_api PASSWORD %L', $1::text) AS q", [config.db.password])).rows[0].q;
+    await client.query(sql);
     await client.query('COMMIT');
   } catch (error) {
     if (client) await client.query('ROLLBACK');

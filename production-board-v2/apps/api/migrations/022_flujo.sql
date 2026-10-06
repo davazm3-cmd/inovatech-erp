@@ -59,7 +59,7 @@ CREATE TABLE public.route_versions (
  FOREIGN KEY(laboratory_id,published_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE UNIQUE INDEX route_versions_one_published ON public.route_versions(laboratory_id,route_id) WHERE status='publicada';
-CREATE FUNCTION public.guard_route_version() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_route_version() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN
   IF OLD.status<>'borrador' THEN RAISE EXCEPTION 'only drafts can be discarded'; END IF;
@@ -86,7 +86,7 @@ CREATE TABLE public.route_nodes (
  FOREIGN KEY(laboratory_id,station_id) REFERENCES public.stations(laboratory_id,id)
 );
 -- Los nodos solo cambian mientras su versión es borrador.
-CREATE FUNCTION public.guard_route_node() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_route_node() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE st text; r record;
 BEGIN
  r:=CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
@@ -107,7 +107,7 @@ CREATE TABLE public.catalog_item_routing (
  FOREIGN KEY(laboratory_id,line_id) REFERENCES public.production_lines(laboratory_id,id),
  FOREIGN KEY(laboratory_id,route_id) REFERENCES public.production_routes(laboratory_id,id)
 );
-CREATE FUNCTION public.guard_routing() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_routing() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN IF NEW.catalog_item_id IS DISTINCT FROM OLD.catalog_item_id OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'routing key immutable; revision +1'; END IF; RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.guard_routing() FROM PUBLIC;
 CREATE TRIGGER guard_routing BEFORE UPDATE ON public.catalog_item_routing FOR EACH ROW EXECUTE FUNCTION public.guard_routing();
@@ -135,7 +135,7 @@ CREATE TABLE public.order_admin (
  FOREIGN KEY(laboratory_id,price_list_id) REFERENCES public.price_lists(laboratory_id,id),
  FOREIGN KEY(laboratory_id,approved_by) REFERENCES public.users(laboratory_id,id)
 );
-CREATE FUNCTION public.order_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.order_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE cfg jsonb; prefix text:=''; width integer:=4;
 BEGIN
  SELECT v.payload INTO cfg FROM public.settings_current s JOIN public.settings_versions v
@@ -146,12 +146,12 @@ BEGIN
   IF prefix !~ '^[A-Za-z0-9-]{0,10}$' THEN prefix:=''; END IF;
   width:=least(greatest(coalesce((cfg->>'relleno')::integer,4),1),10);
  END IF;
- NEW.folio:=prefix||lpad(NEW.folio_number::text,width,'0');
+ NEW.folio:=prefix||lpad(NEW.folio_number::text,greatest(width,length(NEW.folio_number::text)),'0');
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.order_folio() FROM PUBLIC;
 CREATE TRIGGER order_folio BEFORE INSERT ON public.order_admin FOR EACH ROW EXECUTE FUNCTION public.order_folio();
-CREATE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.order_id,NEW.folio_number,NEW.folio) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.order_id,OLD.folio_number,OLD.folio)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1
@@ -184,7 +184,7 @@ CREATE INDEX order_events_order ON public.order_events(laboratory_id,order_id,at
 CREATE INDEX order_events_recent ON public.order_events(laboratory_id,at DESC,id DESC);
 CREATE TRIGGER immutable_order_event BEFORE UPDATE OR DELETE ON public.order_events FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 
-CREATE FUNCTION public.order_admin_on_insert() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.order_admin_on_insert() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  INSERT INTO public.order_admin(laboratory_id,order_id) VALUES(NEW.laboratory_id,NEW.id);
  INSERT INTO public.order_events(laboratory_id,id,order_id,at,actor_id,kind,type,title,data)
@@ -249,11 +249,11 @@ CREATE TABLE public.production_units (
 );
 CREATE INDEX production_units_order ON public.production_units(laboratory_id,order_id);
 CREATE INDEX production_units_station ON public.production_units(laboratory_id,station_id) WHERE status<>'entregada';
-CREATE FUNCTION public.unit_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.unit_code() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN NEW.code:='UP-'||NEW.unit_number::text; RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.unit_code() FROM PUBLIC;
 CREATE TRIGGER unit_code BEFORE INSERT ON public.production_units FOR EACH ROW EXECUTE FUNCTION public.unit_code();
-CREATE FUNCTION public.guard_production_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_production_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.unit_number,NEW.code,NEW.order_id,NEW.work_id,NEW.line_id,NEW.route_id,NEW.route_version,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.unit_number,OLD.code,OLD.order_id,OLD.work_id,OLD.line_id,OLD.route_id,OLD.route_version,OLD.created_by,OLD.created_at)
@@ -325,7 +325,7 @@ CREATE TABLE public.order_notes (
  FOREIGN KEY(laboratory_id,updated_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX order_notes_order ON public.order_notes(laboratory_id,order_id,created_at DESC);
-CREATE FUNCTION public.guard_order_note() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_order_note() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.order_id,NEW.created_by,NEW.created_at) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.order_id,OLD.created_by,OLD.created_at)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 OR OLD.status='archivada'

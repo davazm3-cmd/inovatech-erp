@@ -1,3 +1,4 @@
+import {almacenPredeterminado} from '../../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
@@ -611,7 +612,7 @@ export function registrarOperaciones({read, command, config}) {
       WHERE k.laboratory_id=$1 AND k.work_id=$2 AND k.assigned>0 GROUP BY k.sku_id,s.code,s.display_name,k.lot_id,l.code,l.expires_at,k.unit ORDER BY s.code,l.expires_at,l.code`,
     [config.labId, up.work_id])).rows;
     return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, unit: up, materials: materiales, custody: custodia,
-      default_warehouse_id: config.defaultWarehouseId};
+      default_warehouse_id: await almacenPredeterminado(c, config)};
   });
 
   // Lotes de un artículo en un almacén, en orden FEFO, con elegibilidad para salir hacia producción y la disponibilidad de la

@@ -1,5 +1,5 @@
 -- 019: base compartida de los módulos del tablero (Configuración, Dentistas, Órdenes, Producción, Destajo,
--- Equipos, Inventarios, Logística, Finanzas e Inteligencia). Todo sintético y local.
+-- Equipos, Inventarios, Logística, Finanzas e Inteligencia).
 -- Principios comunes a las migraciones 019–029:
 --  (1) Las políticas de negocio (tarifas, plazos, umbrales, métodos, tasas) son configuración versionada del
 --      laboratorio. Ninguna migración ni constante de código las fija; sin configuración vigente los comandos
@@ -12,7 +12,7 @@
 
 -- 1. Disparadores genéricos de datos maestros editables.
 -- Identidad inmutable y revisión exactamente +1 en cada UPDATE. La aplicación filtra por la revisión esperada.
-CREATE FUNCTION public.guard_master_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_master_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.id IS DISTINCT FROM OLD.id THEN RAISE EXCEPTION 'immutable master identity'; END IF;
  IF NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'master revision must increase by one'; END IF;
@@ -72,7 +72,7 @@ CREATE TABLE public.settings_current (
  PRIMARY KEY(laboratory_id,scope),
  FOREIGN KEY(laboratory_id,scope,revision) REFERENCES public.settings_versions(laboratory_id,scope,revision)
 );
-CREATE FUNCTION public.guard_settings_pointer() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_settings_pointer() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.scope IS DISTINCT FROM OLD.scope
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'settings pointer only advances by one'; END IF;
@@ -89,7 +89,7 @@ CREATE TABLE public.user_preferences (
  PRIMARY KEY(laboratory_id,user_id),
  FOREIGN KEY(laboratory_id,user_id) REFERENCES public.users(laboratory_id,id)
 );
-CREATE FUNCTION public.guard_user_preferences() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_user_preferences() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.user_id IS DISTINCT FROM OLD.user_id
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'user preferences revision must increase by one'; END IF;
@@ -152,7 +152,7 @@ CREATE TABLE public.notification_rules (
  revision bigint NOT NULL DEFAULT 1 CHECK(revision>0), updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(laboratory_id,kind)
 );
-CREATE FUNCTION public.guard_notification_rule() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_notification_rule() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.kind IS DISTINCT FROM OLD.kind
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'notification rule revision must increase by one'; END IF;
@@ -203,7 +203,7 @@ CREATE TABLE public.attachments (
  FOREIGN KEY(laboratory_id,withdrawn_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX attachments_entity ON public.attachments(laboratory_id,entity,entity_id,uploaded_at DESC);
-CREATE FUNCTION public.guard_attachment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_attachment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.withdrawn_at IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.entity,NEW.entity_id,NEW.file_name,NEW.media_type,NEW.byte_size,NEW.sha256,NEW.visibility,NEW.category,NEW.uploaded_by,NEW.operation_id,NEW.uploaded_at)

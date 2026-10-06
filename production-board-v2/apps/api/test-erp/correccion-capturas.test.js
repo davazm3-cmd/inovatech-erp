@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D15 (David, 2026-10-04; migración 046): los errores de captura se corrigen después de capturados, por alguien con privilegio
@@ -10,7 +10,7 @@ import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const codigo = p => `${p}-${sufijo}-${++seq}`;

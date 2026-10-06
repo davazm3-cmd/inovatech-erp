@@ -1,3 +1,4 @@
+import {almacenPredeterminado} from '../../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
@@ -33,7 +34,7 @@ async function validarSede(c, config, siteId) {
 }
 
 const ALMACENES_SQL = `SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind,wp.site_id,si.display_name AS site_name,wp.address,wp.description,
-  coalesce(wp.revision,0)::text AS revision,${isoText('wp.updated_at')} AS updated_at,(w.id=$2) AS is_default,
+  coalesce(wp.revision,0)::text AS revision,${isoText('wp.updated_at')} AS updated_at,w.is_default,
   (SELECT count(*) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0)::int AS positions,
   (SELECT count(DISTINCT b.sku_id) FROM stock_balances b WHERE b.laboratory_id=w.laboratory_id AND b.warehouse_id=w.id AND b.on_hand>0)::int AS skus,
   (SELECT count(*) FROM stock_reservations r WHERE r.laboratory_id=w.laboratory_id AND r.warehouse_id=w.id AND r.status IN ('reservada','faltante'))::int AS open_reservations,
@@ -45,14 +46,14 @@ export function registrarMaestros({read, command, config}) {
   // ── Almacenes (contrato para Configuración → Almacenes) ──────────────────────────────────────────────────────────
   read('/api/v1/inventario/almacenes', LEER_ALMACENES, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['activos', 'inactivos', 'todos']).optional().default('todos')}), req.query ?? {});
-    const items = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND ($3='todos' OR ($3='activos')=w.active) ORDER BY w.active DESC,w.code`,
-      [config.labId, config.defaultWarehouseId, q.estado])).rows;
+    const items = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND ($2='todos' OR ($2='activos')=w.active) ORDER BY w.active DESC,w.code`,
+      [config.labId, q.estado])).rows;
     return {items, kinds: KINDS};
   });
 
   read('/api/v1/inventario/almacenes/:id', LEER_ALMACENES, async (c, req) => {
     const {id} = parse(idParam, req.params);
-    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$3`, [config.labId, config.defaultWarehouseId, id])).rows[0];
+    const w = (await c.query(`${ALMACENES_SQL} WHERE w.laboratory_id=$1 AND w.id=$2`, [config.labId, id])).rows[0];
     if (!w) throw new ApiError(404, 'NO_ENCONTRADO');
     w.locations_list = (await c.query(`SELECT id,code,label,active,revision::text AS revision FROM inventory_locations WHERE laboratory_id=$1 AND warehouse_id=$2
       ORDER BY active DESC,code`, [config.labId, id])).rows;
@@ -107,13 +108,13 @@ export function registrarMaestros({read, command, config}) {
     schema: z.strictObject({expected_revision: revision, active: z.boolean(), reason: shortText(500)}),
     receipt: almacenReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
-      const w = (await c.query('SELECT code,display_name,active FROM warehouses WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
+      const w = (await c.query('SELECT code,display_name,active,is_default FROM warehouses WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if (!w) fail(404, 'NO_ENCONTRADO');
       const p = (await c.query('SELECT kind,revision::text AS revision FROM inventory_warehouse_profiles WHERE laboratory_id=$1 AND warehouse_id=$2 FOR UPDATE',
         [config.labId, params.id])).rows[0];
       const actual = p?.revision ?? '0';
       if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el almacén cambió (revisión vigente ${actual})`);
-      if (!body.active && params.id === config.defaultWarehouseId) {
+      if (!body.active && w.is_default) {
         fail(409, 'ALMACEN_PREDETERMINADO', 'el almacén predeterminado recibe las reservas de las órdenes; no se desactiva');
       }
       if (w.active === body.active) fail(409, 'SIN_CAMBIO', `el almacén ya está ${w.active ? 'activo' : 'inactivo'}`);
@@ -225,7 +226,7 @@ export function registrarMaestros({read, command, config}) {
       LEFT JOIN warehouses rw ON (rw.laboratory_id,rw.id)=(s.laboratory_id,rp.warehouse_id)
       WHERE s.laboratory_id=$1 AND ($4='todos' OR ($4='activos')=s.active) AND ($5::text IS NULL OR sp.category_code=$5)
         AND ($6::text IS NULL OR s.code ILIKE $6 OR s.display_name ILIKE $6 OR coalesce(sp.presentation,'') ILIKE $6)
-      ORDER BY s.code`, [config.labId, config.defaultWarehouseId, fecha, q.estado, q.categoria ?? null, q.q ? `%${q.q}%` : null])).rows;
+      ORDER BY s.code`, [config.labId, await almacenPredeterminado(c, config), fecha, q.estado, q.categoria ?? null, q.q ? `%${q.q}%` : null])).rows;
     return {items, costs_visible: costos};
   });
 

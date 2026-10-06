@@ -1,4 +1,4 @@
-# Entorno local completo del tablero (perfil APP_PROFILE=erp). Proyecto y volumen propios: no reutiliza ningún
+# Entorno local completo del tablero (APP_ENV=desarrollo). Proyecto y volumen propios: no reutiliza ningún
 # volumen innovatech-* anterior. Solo publica puertos en loopback. Los datos persisten en el volumen nombrado
 # `<proyecto>_erp-postgres` aunque se detengan o recreen los contenedores (no usar `down -v`).
 # Arranque recomendado: `npm run erp:up` (genera el realm con los puertos de .env y espera a que estén sanos).

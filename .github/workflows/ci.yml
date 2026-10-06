@@ -144,5 +144,7 @@ jobs:
             caso=$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)
             node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 -- node --test --test-concurrency=1 "$t"
           done
+      - name: Portal sobre un laboratorio recién instalado (sin datos de ejemplo)
+        run: node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
       - if: always()
         run: node dev/erp/compose.mjs down

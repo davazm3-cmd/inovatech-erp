@@ -182,7 +182,7 @@ const ValorInventario = ({ onSelectSku }) => {
                 </div>
               </div>
               <ProcedenciaCostos />
-              <p className="mt-4 text-center text-[11px] text-muted-foreground">Valuación de gestión del ensayo sintético; no es costo contable ni fiscal.</p>
+              <p className="mt-4 text-center text-[11px] text-muted-foreground">Valuación de gestión; no es costo contable ni fiscal.</p>
             </>
           );
         }}

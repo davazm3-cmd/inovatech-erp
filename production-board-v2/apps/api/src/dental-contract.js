@@ -7,8 +7,8 @@ export const dentalDetails=z.strictObject({
  positions:z.array(z.strictObject({tooth:z.number().int(),absent:z.boolean().nullable(),support:z.enum(['natural','implant','none']),role:z.enum(['abutment','pontic','crown','removable']),treatments:z.array(z.string().max(50)).max(10),material:z.string().max(100),component:z.string().max(80),confirmed:z.boolean()})).max(16),
 }).superRefine((value,ctx)=>{for(const message of dentalErrors(value))ctx.addIssue({code:'custom',message});});
 export function validateWorkDetails(work,ctx){
- if(work.details_schema_version==='synthetic-v1'){
-  if(Object.keys(work.details).length)ctx.addIssue({code:'custom',message:'synthetic-v1 solo admite details vacío.'});return;
+ if(work.details_schema_version==='sin-detalles-v1'){
+  if(Object.keys(work.details).length)ctx.addIssue({code:'custom',message:'sin-detalles-v1 solo admite details vacío.'});return;
  }
  const variant=dentalVariant(work.details_schema_version);const parsed=dentalDetails.safeParse(work.details);
  if(!variant||!parsed.success||work.details.variant!==variant||work.category!==dentalCategory(variant))ctx.addIssue({code:'custom',message:'Detalles dentales incompatibles con la variante.'});

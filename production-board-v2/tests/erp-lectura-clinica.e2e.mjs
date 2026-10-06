@@ -72,7 +72,7 @@ async function login(usuario, {initScript} = {}) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 const lectura = (page, path, headers = {}) => page.evaluate(async ({path, headers}) => {
@@ -280,7 +280,7 @@ test('H-O2-1 formateador: guía+tono, guía sin tono y ambos vacíos en trabajo,
 test('H-O2-1 captura en /ordenes: selección de guía sin tono, con tono y retirada (sin la maqueta /captura-dental-preview)', async () => {
   const page = A.page;
   await page.goto(`${BASE}/ordenes?context=${ids.a.ctx}`);
-  await page.getByLabel('Variante sintética del trabajo 1', {exact: true}).selectOption(BRIDGE.id);
+  await page.getByLabel('Variante del trabajo 1', {exact: true}).selectOption(BRIDGE.id);
   const ed = page.getByRole('region', {name: /Datos dentales/});
   await ed.waitFor();
   await ed.getByLabel('Arcada').selectOption('upper');
@@ -308,7 +308,7 @@ test('H-O2-1 captura en /ordenes: selección de guía sin tono, con tono y retir
   assert.equal(seen.trabajo_vacio, 'Sin indicar');
   // Encía (variante total) en captura.
   page.once('dialog', d => d.accept());
-  await page.getByLabel('Variante sintética del trabajo 1', {exact: true}).selectOption(TOTAL.id);
+  await page.getByLabel('Variante del trabajo 1', {exact: true}).selectOption(TOTAL.id);
   await ed.waitFor();
   await page.getByLabel('Guía de encía', {exact: true}).selectOption('gum-b');
   assert.equal(await live('Encía').innerText(), 'Encía demo · guía B · Tono sin indicar');

@@ -1,3 +1,4 @@
+import {DEFAULT_WAREHOUSE_ID} from '../config.js';
 import {randomUUID} from 'node:crypto';
 import {demandSnapshot} from '../inventory.js';
 import {cotizar} from '../dominio/ordenes.js';
@@ -143,8 +144,8 @@ export async function sembrar(c, config) {
       const workId = sid(`trabajo:${key}:${pos += 1}`);
       await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,$4)', [lab, workId, orderId, pos]);
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details)
-        VALUES($1,$2,1,$3,$4,$5,'unidad','synthetic-v1','{}')`, [lab, workId, item.id, item.current_version, qty]);
-      await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','CATALOGO_SINTETICO_SIN_RUTA_OPERATIVA')", [lab, workId]);
+        VALUES($1,$2,1,$3,$4,$5,'unidad','sin-detalles-v1','{}')`, [lab, workId, item.id, item.current_version, qty]);
+      await c.query("INSERT INTO work_assignments VALUES($1,$2,1,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [lab, workId]);
       workRows.push({work_id: workId, client_work_key: randomUUID(), category: item.category, catalog_item_id: item.id, catalog_item_version: item.current_version, quantity: qty});
     }
     const opAlta = randomUUID();
@@ -157,7 +158,7 @@ export async function sembrar(c, config) {
     // resto de su historia (reservas, surtido, consumo), como lo haría el despachador.
     await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content,created_at)
       VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6,$7)`, [lab, sid(`evento:${key}`), orderId, RECEPCION_ID, opAlta,
-      {work_ids: workRows.map(w => w.work_id), demand, warehouse_id: config.defaultWarehouseId, synthetic: true, contract_version: '2', customer_id: customerId, context_id: contextId},
+      {work_ids: workRows.map(w => w.work_id), demand, warehouse_id: DEFAULT_WAREHOUSE_ID, contract_version: '2', customer_id: customerId, context_id: contextId},
       iso(t0)]);
     if (etapa === 'revision') continue;
     if (etapa === 'correccion') {

@@ -15,7 +15,7 @@ export const orderBody=z.strictObject({
   catalog_item_id:uuid,catalog_item_version:version,description:text,
   quantity:z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/).max(100).refine(v=>/[1-9]/.test(v)),
   unit:z.string().min(1).max(100),instructions:text,details_schema_version:z.string().min(1).max(100),
-  // Validate each version explicitly; old empty synthetic-v1 remains unchanged.
+  // Validate each version explicitly; sin-detalles-v1 (trabajo sin datos dentales) admite solo details vacío.
   details:z.record(z.string(),z.unknown()),
  }).superRefine(validateWorkDetails)).min(1).refine(v=>new Set(v.map(w=>w.client_work_key)).size===v.length),
 });
