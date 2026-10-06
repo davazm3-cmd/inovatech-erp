@@ -10,9 +10,9 @@ import { PreparationError, allPages, requiresCoverage, draftIssues, contractBody
 // resultado de la intención propia y cerrarla explícitamente. Estados y transiciones documentados en
 // docs/evidence/cuarentena-III-B/02-estados-y-contrato.md. El servidor es la autoridad.
 export const CLOSE_TEXT = 'Cerrar esta intención impide que su clave se ejecute posteriormente. No resuelve el evento ni cancela la orden. Si la autorización ya terminó, se mostrará su resultado.';
-const PROCESSING = {
+export const PROCESSING = {
   pendiente: 'Evento pendiente de procesamiento.', backoff: 'Evento en reintento: el procesador lo tomará en un ciclo posterior.',
-  procesado: 'Evento procesado: las reservas se crearon con la versión seleccionada.', cuarentena: 'El evento volvió a cuarentena tras la autorización.',
+  procesado: 'Evento procesado con la versión seleccionada. Qué reservó está en «Entregas» y «Reservas del evento»: una orden sin aprobar no reserva hasta aprobarse (D1).', cuarentena: 'El evento volvió a cuarentena tras la autorización.',
   diferido: 'Tipo diferido: espera consumidor.',
 };
 const json = { 'Content-Type': 'application/json' };

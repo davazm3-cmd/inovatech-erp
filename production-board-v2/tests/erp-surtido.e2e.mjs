@@ -512,6 +512,56 @@ test('B08 el comprobante se consulta de nuevo y conserva su contenido histórico
   assert.deepEqual(alm.errores, []);
 });
 
+test('B06b un surtido que COMPLETA la reserva y pierde la respuesta: su orden sale del selector, pero la hoja avisa y la referencia se resuelve', async () => {
+  const s = await material('10');
+  const l1 = await lote(s, '25');
+  const o = await orden('B06b');
+  const alm = await login('almacen');
+  const page = alm.page;
+  await abrirSurtido(page, o.folio);
+  await elegir(page, 1, s.code);
+  await cantidad(page, l1.code, 1).fill('10');
+  await revisar(page);
+  let key = null;
+  const handler = async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    key = route.request().headers()['idempotency-key'];
+    const response = await route.fetch();          // el backend real procesa y confirma
+    assert.equal(response.status(), 201);
+    await route.abort('failed');                  // el navegador nunca recibe la respuesta
+  };
+  await page.route(POST_URL, handler);
+  try {
+    await page.getByRole('button', {name: 'Confirmar surtido', exact: true}).click();
+    await page.getByRole('region', {name: 'Surtido pendiente de confirmar', exact: true}).waitFor();
+  } finally {await page.unroute(POST_URL, handler);}
+  assert.deepEqual(await reserva(o.rs[0].id), {fulfilled: '10.0000', status: 'surtida'}, 'la reserva quedó completa');
+  // Tras recargar, la orden ya no tiene reservas abiertas y no aparece en el selector; la hoja avisa de la referencia pendiente.
+  await page.reload();
+  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await page.getByTestId('inv-tab-surtido').click();
+  await page.getByTestId('inv-surtir-abrir').click();
+  const aviso = page.getByTestId('inv-surtir-pendientes');
+  await aviso.waitFor();
+  const selector = page.getByTestId('inv-surtir-orden');
+  if (await selector.count()) {
+    await selector.click();
+    assert.equal(await page.getByRole('option', {name: new RegExp(`^${o.folio} · `)}).count(), 0, 'la orden completa no está entre las de reservas abiertas');
+    await page.keyboard.press('Escape');
+  }
+  await aviso.getByTestId('inv-surtir-pendiente-revisar').click();
+  await page.getByRole('region', {name: 'Surtido pendiente de confirmar', exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Consultar resultado', exact: true}).click();
+  const receipt = page.getByRole('region', {name: 'Comprobante de surtido', exact: true});
+  await receipt.waitFor();
+  assert.match(await receipt.innerText(), new RegExp(key));
+  assert.deepEqual((await movimientos(o.orderId)).map(x => x.q), ['10.0000'], 'un solo surtido');
+  assert.equal(await custodiaCuadra(o.orderId), 1);
+  assert.deepEqual(await guardado(page), {}, 'referencia liberada tras resolver');
+  assert.deepEqual(alm.errores, []);
+});
+
 test('H1 una intención incierta no se libera por tiempo, sobrevive a la recarga y a otra orden, y se resuelve al entregar la petición original', async () => {
   const s = await material('10');
   const l1 = await lote(s, '40');

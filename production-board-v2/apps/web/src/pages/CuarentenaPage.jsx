@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import CuarentenaPanel from '@/components/cuarentena/CuarentenaPanel';
+import { urlInicioSesion } from '@/lib/session';
 
 // Incrementos II y III-B · consulta de eventos en cuarentena y resolución de demanda con confirmación. Misma sesión OIDC
 // que Órdenes. El servidor decide el permiso (inventario.resolver, alcance laboratorio).
@@ -26,7 +27,7 @@ export default function CuarentenaPage() {
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Ensayo persistente local · Solo datos sintéticos. Las resoluciones se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
-      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href="/auth/login">Iniciar sesión</a></Button></section>
+      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
         : <CuarentenaPanel eventId={eventId} session={session} />}
     </div>
   </main>;

@@ -46,6 +46,13 @@ async function login(usuario) {
   await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
   return {context, page, errores};
 }
+// Comando con la sesión del navegador (su cookie, su CSRF y una clave de operación nueva).
+const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const r = await fetch(`/api/v1${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
+    'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, {path, body});
 const lectura = (page, path) => page.evaluate(async path => {
   const r = await fetch(`/api/v1${path}`);
   return {status: r.status, body: await r.json().catch(() => null)};
@@ -142,8 +149,11 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
   await captura(rec.page, '07-recepcion-sin-finanzas');
 
   assert.deepEqual([...rec.errores, ...coord.errores, ...adm.errores], []);
+  // Deja los valores de fábrica con el comando real del administrador.
+  const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
+  for (const [u, miembro] of [[RECEPCION.id, true], [COORDINACION.id, false]]) {
+    const r = await comando(adm.page, `/configuracion/usuarios/${u}/roles`, {role_id: PAGOS, miembro});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
   for (const s of [rec, coord, adm]) await s.context.close();
-  // Deja los valores de fábrica.
-  await q("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING", [RECEPCION.id]);
-  await q("DELETE FROM user_roles WHERE user_id=$1 AND role_id=(SELECT id FROM roles WHERE label='Pagos y costos')", [COORDINACION.id]);
 });

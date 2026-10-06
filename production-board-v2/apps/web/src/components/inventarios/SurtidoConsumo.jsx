@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
+import { pendingIntents } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import { MOVEMENT_KINDS, HOLD_KINDS, fmtQty, fmtMoney, fmtDateTime, fmtDate } from './meta';
 import { toneBadge } from './shared';
@@ -47,8 +48,8 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
   const lista = usePaginado(`/inventario/surtido-consumo?${params}`);
   const catalogos = useInvQuery('/inventario/catalogos');
   const ordenes = useInvQuery(surtir ? '/inventario/ordenes-surtido' : null);
-  // El surtido heredado aún no conoce las retenciones de este módulo: se avisan aquí los lotes retenidos de los artículos
-  // de la orden (el servidor los rechaza de todos modos; ver informe, cambio requerido en stock-availability.js).
+  // Los lotes retenidos de los artículos de la orden se avisan aquí además de marcarse «No elegible» en el panel; el servidor
+  // los rechaza de todos modos.
   const reservasOrden = useInvQuery(surtir && orden ? `/inventario/reservas?order_id=${orden}&limit=200` : null);
   const retenciones = useInvQuery(surtir && orden ? '/inventario/retenciones?estado=activas' : null);
   const skusOrden = new Set((reservasOrden.data?.items ?? []).filter((r) => ['reservada', 'faltante'].includes(r.status)).map((r) => r.sku_code));
@@ -182,7 +183,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle className="text-base">Surtir reservas de una orden</SheetTitle>
-            <SheetDescription className="text-xs">Las reservas nacen de la receta congelada al enviar la orden. Elige la orden y surte por lote; el servidor valida existencia, vencimiento, retenciones y cobertura.</SheetDescription>
+            <SheetDescription className="text-xs">Las reservas nacen al aprobar la orden, con la demanda que se congeló al enviarla (D1). Elige la orden y surte por lote; el servidor valida existencia, vencimiento, retenciones y cobertura.</SheetDescription>
           </SheetHeader>
           <div className="grid gap-3 px-4 py-4">
             <QueryState query={ordenes}>
@@ -193,6 +194,25 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                   options={o.items.map((x) => ({ value: x.order_id, label: `${x.folio} · ${x.patient ?? x.dentist}${x.customer ? ` · ${x.customer}` : ''} · ${x.open_reservations} abierta(s)${x.shortages ? ` · ${x.shortages} faltante(s)` : ''}${x.committed_due_date ? ` · compromiso ${fmtDate(x.committed_due_date)}` : ''}` }))} />
               ))}
             </QueryState>
+            {(() => {
+              // Surtidos de este navegador sin resultado confirmado en órdenes que ya no tienen reservas abiertas (el surtido
+              // pudo completarlas): se revisan aquí para consultar o cerrar la clave.
+              const abiertas = new Set((ordenes.data?.items ?? []).map((x) => x.order_id));
+              const huerfanas = surtir && session && ordenes.data ? pendingIntents('surtido', session.user_id).filter((r) => !abiertas.has(r.order_id)) : [];
+              return huerfanas.length > 0 && (
+                <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-800" data-testid="inv-surtir-pendientes">
+                  <p className="font-semibold">Surtidos sin resultado confirmado en órdenes que ya no tienen reservas abiertas</p>
+                  <ul className="mt-1 space-y-1">
+                    {huerfanas.map((r) => (
+                      <li key={r.order_id} className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px]">{r.order_folio ?? r.order_id}</span>
+                        <Button size="sm" variant="outline" className="h-6 text-[10px]" onClick={() => setOrden(r.order_id)} data-testid="inv-surtir-pendiente-revisar">Revisar</Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
             {orden && retenidos.length > 0 && (
               <div className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-[11px] text-amber-800" data-testid="inv-surtir-retenidos">
                 <p className="font-semibold">Lotes retenidos de estos artículos: no los elijas.</p>
