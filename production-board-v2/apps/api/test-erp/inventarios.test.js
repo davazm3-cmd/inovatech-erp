@@ -481,6 +481,21 @@ test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregaci
     assert.deepEqual([c3.body.status, c3.body.adjustments], ['aprobado', 1]);
     assert.equal(await saldo(lot, W.principal), '485.0000');
   } finally {await ajuste('inventario.conteos', antes);}
+  // INV-11 (David, 2026-10-06): el conteo móvil sigue el ajuste «Conteo ciego», como el de Inventarios. Antes siempre se
+  // guardaba como no ciego. Se envía en el mismo paso, así que el resultado ya trae el esperado.
+  const blind = async id => (await owner.query('SELECT blind FROM inventory_counts WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0].blind;
+  const sinCiego = await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: W.principal, counted_qty: '485'});
+  assert.equal(await blind(sinCiego.body.count_id), false);
+  const conCiego = await ajuste('inventario.conteos', {conteo_ciego: true});
+  try {
+    const lista = (await http.get(S.almacen, '/api/v1/inventario/conteos?scope=movil&mios=1')).body;
+    assert.equal(lista.settings.conteo_ciego, true, 'la pantalla móvil conoce el ajuste por su lista');
+    const c4 = await http.post(S.almacen, '/api/v1/inventario/conteos/movil', {lot_id: lot, warehouse_id: W.principal, counted_qty: '485'});
+    assert.equal(c4.status, 201, JSON.stringify(c4.body));
+    assert.equal(await blind(c4.body.count_id), true);
+    const det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${c4.body.count_id}`)).body;
+    assert.deepEqual([det.status, det.blind_hidden, det.lines[0].expected_qty], ['aprobado', false, '485.0000'], 'enviado: el esperado ya se ve');
+  } finally {await ajuste('inventario.conteos', conCiego);}
 });
 
 test('reorden: punto configurable, clasificación crítica y sugerencia que crea la solicitud de compra', async () => {

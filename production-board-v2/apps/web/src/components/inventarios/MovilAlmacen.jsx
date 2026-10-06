@@ -61,7 +61,11 @@ const MovilAlmacen = ({ onSelectLot }) => {
     });
     if (r) { setPos(null); setPosiciones(null); setContado(''); setNota(''); setCodigo(''); }
   };
-  const diff = pos && isQty(contado, { positive: false }) ? Number(contado) - Number(pos.on_hand) : null;
+  // INV-11: con «Conteo ciego», quien puede contar no ve la existencia del sistema (ni su valor ni la diferencia) antes de
+  // enviar; la ve en el resultado. Quien solo consulta la sigue viendo.
+  const ciego = historial.data?.settings?.conteo_ciego === true && permisos.ajustar;
+  const cantidad = (q, unit) => (ciego ? '—' : fmtQty(q, unit));
+  const diff = !ciego && pos && isQty(contado, { positive: false }) ? Number(contado) - Number(pos.on_hand) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -102,7 +106,7 @@ const MovilAlmacen = ({ onSelectLot }) => {
                 <li key={l.id}>
                   <button className="flex w-full items-center justify-between gap-2 p-2.5 text-left hover:bg-muted/40" onClick={() => elegirLote(l)} data-testid="inv-movil-lote">
                     <span><span className="font-mono text-[12px] font-medium">{l.code}</span><span className="block text-[10px] text-muted-foreground">{l.sku_code} · {fmtVence(l.expires_at)}</span></span>
-                    <span className="font-mono text-[11px] tabular-nums">{fmtQty(l.on_hand, l.unit)}</span>
+                    <span className="font-mono text-[11px] tabular-nums">{cantidad(l.on_hand, l.unit)}</span>
                   </button>
                 </li>
               ))}
@@ -114,7 +118,7 @@ const MovilAlmacen = ({ onSelectLot }) => {
               <div className="mt-2 grid gap-1.5">
                 {posiciones.map((p) => (
                   <Button key={p.warehouse.id} variant="outline" size="sm" className="justify-between text-xs" onClick={() => { setPos(p); setContado(''); }}>
-                    <span>{p.warehouse.name}</span><span className="font-mono">{fmtQty(p.on_hand, p.sku.unit)}</span>
+                    <span>{p.warehouse.name}</span><span className="font-mono">{cantidad(p.on_hand, p.sku.unit)}</span>
                   </Button>
                 ))}
               </div>
@@ -149,16 +153,17 @@ const MovilAlmacen = ({ onSelectLot }) => {
               </div>
               <div className="rounded-lg bg-muted/40 p-2">
                 <dt className="text-[10px] uppercase text-muted-foreground">Sistema</dt>
-                <dd className="font-mono font-medium text-foreground">{fmtQty(pos.on_hand, pos.sku.unit)}</dd>
+                <dd className="font-mono font-medium text-foreground" data-testid="inv-movil-sistema">{cantidad(pos.on_hand, pos.sku.unit)}</dd>
               </div>
               <div className="rounded-lg bg-muted/40 p-2">
-                <dt className="text-[10px] uppercase text-muted-foreground">{pos.value !== undefined ? 'Valor' : 'Vence'}</dt>
-                <dd className="font-mono font-medium text-foreground">{pos.value !== undefined ? fmtMoney(pos.value) : fmtCaducidad(pos.lot.expires_at)}</dd>
+                <dt className="text-[10px] uppercase text-muted-foreground">{pos.value !== undefined && !ciego ? 'Valor' : 'Vence'}</dt>
+                <dd className="font-mono font-medium text-foreground">{pos.value !== undefined && !ciego ? fmtMoney(pos.value) : fmtCaducidad(pos.lot.expires_at)}</dd>
               </div>
             </dl>
             {permisos.ajustar ? (
               <div className="mt-3 grid gap-2 border-t pt-3">
                 <label className="text-[11px] font-medium text-foreground">Conteo físico ({pos.sku.unit})</label>
+                {ciego && <p className="text-[11px] text-muted-foreground" data-testid="inv-movil-ciego">Conteo ciego: la existencia del sistema se muestra al enviar.</p>}
                 <div className="flex gap-2">
                   <Input value={contado} onChange={(e) => setContado(e.target.value)} inputMode="decimal" className="h-9 font-mono text-xs" placeholder="Cantidad contada" data-testid="inv-movil-contado" />
                   <Button size="sm" className="h-9 gap-1.5" disabled={!isQty(contado, { positive: false }) || busy} onClick={confirmar} data-testid="inv-movil-confirmar">
