@@ -147,7 +147,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
     {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
     <fieldset disabled={busy} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-1 block">Paciente (referencia sintética)<Input required value={patient} onChange={(e) => setPatient(e.target.value)} /></label>
+        <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(e) => setPatient(e.target.value)} /></label>
         <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(e) => setDentist(e.target.value)}>
           {!solicitantes.some((s) => s.requesting_dentist_id === dentist) && <option value={dentist}>Solicitante actual</option>}
           {solicitantes.map((s) => <option key={s.requesting_dentist_id} value={s.requesting_dentist_id}>{s.display_name}</option>)}</select></label>

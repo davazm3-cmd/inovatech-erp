@@ -63,7 +63,7 @@ async function hechosApi() {
     await page.fill('#password', 'Sintetico-local-123!');
     await page.click('#kc-login');
     await page.waitForURL(u => u.toString().startsWith(BASE));
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     return await page.evaluate(async () => {
       const get = async path => {
         const r = await fetch(`/api/v1${path}`);

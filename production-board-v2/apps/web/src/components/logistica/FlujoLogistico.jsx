@@ -198,7 +198,7 @@ const FlujoLogistico = () => {
           </div>
 
           <FlowNote>
-            Datos del laboratorio (entorno sintético). <NoDisponible>Rastreo GPS y mapas: no disponibles en este entorno</NoDisponible>{' '}
+            <NoDisponible>Rastreo GPS y mapas: no disponibles en este entorno</NoDisponible>{' '}
             El tránsito y el umbral de riesgo son configuración del laboratorio (logistica.transito, logistica.alertas; valores de ejemplo en la semilla).
           </FlowNote>
         </div>

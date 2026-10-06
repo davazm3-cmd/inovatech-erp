@@ -6,7 +6,7 @@ import { MODULES } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
-import SyntheticBanner from '@/components/layout/SyntheticBanner';
+import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import OrdenesPage from '@/components/ordenes/OrdenesPage';
 import ModulePlaceholder from '@/components/ModulePlaceholder';
 import ProduccionPage from '@/components/produccion/ProduccionPage';
@@ -181,7 +181,7 @@ const DashboardPage = () => {
       </Sheet>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <SyntheticBanner />
+        <AvisoEntorno />
         <TopBar
           modules={modules}
           activeModule={activeModule}

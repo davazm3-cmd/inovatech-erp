@@ -66,7 +66,7 @@ async function entrar(page, usuario) {
   await page.fill('#password', PASSWORD);
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return (await page.evaluate(async () => (await fetch('/api/v1/session')).json())).user_id;
 }
 async function login(usuario) {

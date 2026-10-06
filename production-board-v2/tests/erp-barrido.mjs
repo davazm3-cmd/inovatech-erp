@@ -47,7 +47,7 @@ try {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 20000}).catch(() => {});
   const modulos = (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);

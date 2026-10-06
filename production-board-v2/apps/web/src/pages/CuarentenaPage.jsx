@@ -25,7 +25,7 @@ export default function CuarentenaPage() {
         <div><Link className="text-sm underline" to="/alta-local">Órdenes</Link><h1 className="text-2xl font-semibold">Innovatech · Cuarentena de inventario</h1></div>
         {session && <span>{session.display_name}</span>}
       </header>
-      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Ensayo persistente local · Solo datos sintéticos. Las resoluciones se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador.</p>
+      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las resoluciones se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
       {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
         : <CuarentenaPanel eventId={eventId} session={session} />}

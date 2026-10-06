@@ -38,7 +38,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador (CSRF + clave de idempotencia); devuelve la clave para buscarla en `operations`.
@@ -136,7 +136,7 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
 
   // Permitido: Recepción abre la orden en el tablero, ve las observaciones, corrige la cantidad y reenvía.
   await rec.page.reload();
-  await rec.page.waitForSelector('text=Entorno local sintético');
+  await rec.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(rec.page, orden.folio);
   await rec.page.getByTestId('corregir-reenviar').click();
   await rec.page.getByRole('heading', {name: `Corregir y reenviar la orden ${orden.folio}`}).waitFor({timeout: 30000});
@@ -156,7 +156,7 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
 
   // Vuelve a la bandeja de revisión: Coordinación la ve con «Revisar».
   await coord.page.reload();
-  await coord.page.waitForSelector('text=Entorno local sintético');
+  await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
   // D1: al aprobarla se reserva la demanda corregida (2 coronas).
@@ -353,7 +353,7 @@ async function ajuste(page, scope, cambios, motivo) {
 const cssVar = (page, nombre) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), nombre);
 async function recargar(page) {
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
 }
 
 test('G · nombre e identidad visual: Administración los cambia en Configuración y la interfaz los aplica sin volver a entrar; otro usuario también los ve', async () => {
@@ -542,7 +542,7 @@ test('B · agregar y retirar trabajos al corregir: Recepción retira uno y agreg
   await coord.context.close();
 
   await rec.page.reload();
-  await rec.page.waitForSelector('text=Entorno local sintético');
+  await rec.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(rec.page, orden.folio);
   await rec.page.getByTestId('corregir-reenviar').click();
   await rec.page.getByRole('heading', {name: `Corregir y reenviar la orden ${orden.folio}`}).waitFor({timeout: 30000});
@@ -589,7 +589,7 @@ test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Dupl
   const contextos = (await lectura(coord.page, '/order-contexts')).body.items;
   assert.deepEqual(contextos.filter(c => c.permissions.includes('orders.create')), [], 'Coordinación no tiene contextos de captura');
   await coord.page.reload();
-  await coord.page.waitForSelector('text=Entorno local sintético');
+  await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
   assert.equal(await coord.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
@@ -600,7 +600,7 @@ test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Dupl
   await coord.context.close();
   // Recepción, con contexto del cliente, sí ve las tres.
   await rec.page.reload();
-  await rec.page.waitForSelector('text=Entorno local sintético');
+  await rec.page.waitForSelector('[data-testid="aviso-entorno"]');
   await rec.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).first().waitFor();
   await abrirOrden(rec.page, orden.folio);
   await rec.page.getByTestId('corregir-reenviar').waitFor();

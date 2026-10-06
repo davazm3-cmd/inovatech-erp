@@ -844,7 +844,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
         </div>
 
         <p className="mt-3 text-[10px] text-muted-foreground/60">
-          Entorno sintético · LAB INOVATECH · entregado ≠ pagado · saldo de cuentas por cobrar, no conciliación contable.
+          Entregado ≠ pagado · saldo de cuentas por cobrar, no conciliación contable.
         </p>
       </div>
 
@@ -1065,7 +1065,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           </dl>
         )}
 
-        <p className="mt-3 text-[10px] text-muted-foreground/60">Entorno sintético · saldo de cuentas por cobrar, no conciliación contable.</p>
+        <p className="mt-3 text-[10px] text-muted-foreground/60">Saldo de cuentas por cobrar, no conciliación contable.</p>
       </div>
 
       <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-between">

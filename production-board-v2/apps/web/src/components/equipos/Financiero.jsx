@@ -126,7 +126,7 @@ const FinancieroDatos = ({ onNavigateModule }) => {
         </div>
 
         <p className="mt-4 text-center text-[11px] text-muted-foreground">
-          Importes en MXN calculados en el servidor (numeric). Datos del entorno local sintético.
+          Importes en MXN calculados en el servidor (numeric).
         </p>
       </div>
     </EstadoConsulta>

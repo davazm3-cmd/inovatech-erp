@@ -12,7 +12,7 @@ function abrir(titulo, cuerpo) {
 <style>body{font-family:system-ui,-apple-system,sans-serif;font-size:12px;color:#111;margin:24px}h1{font-size:18px;margin:0 0 4px}
 .sub{color:#555;margin:0 0 16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top}
 th{background:#f3f4f6}.aviso{margin-top:16px;color:#777;font-size:10px}</style></head><body>${cuerpo}
-<p class="aviso">Entorno local sintético · documento de trabajo, sin validez fiscal · impreso ${esc(new Date().toLocaleString('es-MX'))}</p>
+<p class="aviso">Documento de trabajo, sin validez fiscal · impreso ${esc(new Date().toLocaleString('es-MX'))}</p>
 <script>window.addEventListener('load',()=>{window.print();});</script></body></html>`);
   w.document.close();
   return true;

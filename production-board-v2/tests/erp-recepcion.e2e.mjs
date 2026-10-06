@@ -56,7 +56,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores, id: USUARIOS[usuario]};
 }
 const lectura = (page, path) => page.evaluate(async path => {
@@ -309,7 +309,7 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
     await asignar(true);
     // Con el rol: registra desde la interfaz.
     await cal.page.reload();
-    await cal.page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+    await cal.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirPestana(cal.page);
     const l1 = await lote(sku.id);
     await elegirMaterial(cal.page, W, sku.code);
@@ -337,7 +337,7 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
     assert.equal(await existencia(l2.id), 'none');
     // Al recargar, la pantalla vuelve a ser de solo lectura.
     await cal.page.reload();
-    await cal.page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+    await cal.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirPestana(cal.page);
     await cal.page.getByText(/puede consultar recepciones, pero no registrarlas/).waitFor();
   } finally {

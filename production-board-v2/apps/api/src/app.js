@@ -97,6 +97,8 @@ export async function createApp(config,options={}) {
     WHERE i.laboratory_id=$1 AND v.enabled ORDER BY i.category`,[config.labId])).rows;
    return {items};
   });
+  // Entorno de la instalación (desarrollo o produccion), sin sesión: la pantalla de inicio lo muestra.
+  app.get('/api/v1/entorno',async()=>({environment:config.environment}));
   app.get('/api/v1/order-contexts',async req=>{
    const auth=await authFor(pool,config,req.cookies.innovatech_session);
    const rows=(await pool.query('SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND active ORDER BY id',[config.labId,auth.user_id])).rows;

@@ -7,10 +7,12 @@ import { cn } from '@/lib/utils';
 import { EmptyState } from '../StateViews';
 import { TIPOS_NODO, categoriaDeLinea, toneDot } from './constantes';
 import { Chip, SubHeader, useAccion, useConfirmacion } from './comun';
+import { useEntorno } from '@/lib/session';
 
 // Listado de rutas por línea (tipo de trabajo). Cada tarjeta resume la versión vigente (publicada o, si no hay, el
 // borrador), sus variantes del catálogo y las UP en curso. Activar/desactivar es un comando con revisión.
 const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
+  const entorno = useEntorno();
   const [filtroLinea, setFiltroLinea] = useState('all');
   const [mostrarInactivas, setMostrarInactivas] = useState(true);
   const { ejecutar, busy } = useAccion();
@@ -65,7 +67,7 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         <p className="mb-3 text-[11px] text-muted-foreground">
           Cada ruta define la secuencia de nodos de una variante de trabajo y termina en Calidad → Entrega. Una estación física puede aparecer en varias rutas.
-          Las rutas y versiones de la semilla son ejemplos sintéticos, no rutas aprobadas por el laboratorio.
+          {entorno === 'desarrollo' && ' Las rutas y versiones de la semilla son ejemplos, no rutas aprobadas por el laboratorio.'}
         </p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtradas.map((r) => {

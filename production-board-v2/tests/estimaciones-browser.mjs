@@ -16,7 +16,8 @@ import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/ap
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
 
-const config = cargarConfig();
+// Los ayudantes de la semilla usan el laboratorio de ejemplo (la configuración no trae laboratorio).
+const config = {...cargarConfig(), labId: LAB_ID};
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
@@ -57,7 +58,7 @@ async function entrar(usuario) {
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
   await page.waitForURL(new RegExp(`^${WEB.replace(/[.]/g, '\\.')}/`));
-  await page.waitForSelector('text=Entorno local sintético', { timeout: 20000 });
+  await page.waitForSelector('[data-testid="aviso-entorno"]', { timeout: 20000 });
   return { context, page, errores };
 }
 const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
@@ -205,7 +206,7 @@ try {
     const esp = await precisionEsperada();
     assert.ok(esp.promedio !== null);
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético');
+    await page.waitForSelector('[data-testid="aviso-entorno"]');
     await abrirOperacional(page);
     await esperar(async () => (await attr(page, '[data-precision-pronostico]', 'data-precision-pronostico')) === esp.promedio, `precisión ${esp.promedio} en Operacional`);
     const numero = (v) => (v === '' || v === null ? null : Number(v));

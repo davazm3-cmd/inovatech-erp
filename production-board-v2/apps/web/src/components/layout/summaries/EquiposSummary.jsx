@@ -158,7 +158,7 @@ const EquiposSummary = ({ activeKey, onNav }) => {
         </ul>
       </div>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del laboratorio · entorno local sintético · fecha {m.today}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del laboratorio · fecha {m.today}</p>
     </div>
   );
 };

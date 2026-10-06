@@ -264,7 +264,7 @@ export default function AltaLocalPage() {
         <div><Link className="text-sm underline" to="/">Tablero del laboratorio</Link>{session?.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">Innovatech · Órdenes</h1></div>
         {session && <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" disabled={busy} onClick={logout}>Cerrar sesión</Button></div>}
       </header>
-      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Ensayo persistente local · Solo datos sintéticos. Cliente y relaciones autorizadas persistidos en el contrato 2. P1, P2, P7 y facultades no especificadas siguen pendientes. No incorpora a producción ni dispone de importes o saldos. Las concesiones de ensayo no autorizan uso real.</p>
+      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Alta por cliente y contexto autorizado (contrato 2). No incorpora a producción ni muestra importes o saldos.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
       {recoveryMessage && <p role="status">{recoveryMessage}</p>}
       {duplicadoMsg && <p role="status" className="rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">{duplicadoMsg}</p>}
@@ -323,7 +323,7 @@ export default function AltaLocalPage() {
             {!solicitantes.length && <p>No hay solicitantes autorizados disponibles. Se requiere vínculo y concesión explícita del servidor.</p>}
             <fieldset disabled={busy || Boolean(pending) || !solicitantes.length || !catalog.length} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="space-y-1 block">Paciente (referencia sintética)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
+                <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
                 <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(event) => setDentist(event.target.value)}><option value="">Seleccione un solicitante autorizado</option>{solicitantes.map((item) => <option key={item.requesting_dentist_id} value={item.requesting_dentist_id}>{item.display_name} ({item.capture_contexts.join(', ')})</option>)}</select></label>
                 <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
               </div>
@@ -331,7 +331,7 @@ export default function AltaLocalPage() {
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">
                 <legend className="px-1 font-semibold">Trabajo {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label>Variante sintética del trabajo {index + 1}<select aria-label={`Variante sintética del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id}>{categories[item.category] || item.category} · {item.display_name}</option>)}</select></label>
+                  <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id}>{categories[item.category] || item.category} · {item.display_name}</option>)}</select></label>
                   <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
                   <label>Descripción del trabajo {index + 1} (opcional)<Input value={work.description} onChange={(event) => editWork(work.key, 'description', event.target.value)} /></label>
                   <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} value={work.instructions} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /></label>

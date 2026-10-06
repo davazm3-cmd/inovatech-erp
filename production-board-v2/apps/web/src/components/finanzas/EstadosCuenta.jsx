@@ -40,7 +40,7 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;pad
 <h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Concepto</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${filas || '<tr><td colspan="6">Sin movimientos en el periodo.</td></tr>'}</table>
 <h2>Aplicaciones de pagos del periodo</h2><table><tr><th>Fecha</th><th>Pago</th><th>Cargo</th><th class="n">Importe</th></tr>${apl || '<tr><td colspan="4">Sin aplicaciones en el periodo.</td></tr>'}</table>
 <p>A hoy: saldo por cobrar ${esc(money(e.a_hoy.saldo_por_cobrar))} · vencido ${esc(money(e.a_hoy.vencido))} · anticipos sin aplicar ${esc(money(e.a_hoy.anticipos))}.</p>
-<p class="nota">Documento informativo interno generado en un entorno local SINTÉTICO. No es un comprobante fiscal (CFDI).</p></body></html>`);
+<p class="nota">Documento informativo interno. No es un comprobante fiscal (CFDI).</p></body></html>`);
   w.document.close();
   w.focus();
   w.print();

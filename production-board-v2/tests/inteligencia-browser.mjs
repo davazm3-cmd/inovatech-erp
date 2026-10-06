@@ -43,7 +43,7 @@ async function entrar(usuario) {
   await page.locator('#password').fill(PASSWORD);
   await page.locator('#kc-login').click();
   await page.waitForURL(new RegExp(`^${WEB.replace(/[.]/g, '\\.')}/`));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
 async function abrirBI(page) {
@@ -198,7 +198,7 @@ try {
     await captura(page, '05-admin-estrategias');
     // Recarga: todo persiste.
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
     await abrirBI(page);
     await pestana(page, 'Estrategias');
     await page.locator(`[data-estrategia="${st.code}"]`).waitFor();
@@ -225,7 +225,7 @@ try {
     assert.equal(f.ex_ante, true);
     if (previo.n) paso(`admin · el pronóstico de la semana del ${f.w} ya estaba registrado: la interfaz no ofrece registrarlo de nuevo`);
     await page.reload();
-    await page.waitForSelector('text=Entorno local sintético', {timeout: 20000});
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
     await abrirBI(page);
     await page.locator(`[data-registrado="${f.w}"]`).waitFor({timeout: 15000});
     assert.equal(await page.getByRole('button', {name: 'Registrar pronóstico de la semana'}).count(), 0, 'una semana con pronóstico no se vuelve a registrar');

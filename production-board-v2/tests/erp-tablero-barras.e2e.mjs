@@ -29,7 +29,7 @@ async function tablero({propias}) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
   await page.locator('.board-scroll').waitFor();
   await page.waitForTimeout(800);

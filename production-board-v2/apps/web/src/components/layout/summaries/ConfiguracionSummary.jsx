@@ -191,10 +191,10 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
       </InfoCard>
 
       <InfoCard icon={Settings2} title="Entorno">
-        <p className="font-mono text-[11px]">{PRODUCT.name} · local sintético</p>
+        <p className="font-mono text-[11px]">{PRODUCT.name}</p>
       </InfoCard>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor local sintético · {PRODUCT.name}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor · {PRODUCT.name}</p>
     </div>
   );
 };

@@ -40,7 +40,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 const comando = (page, path, body, {method = 'POST', headers = {}} = {}) => page.evaluate(async ({path, body, method, headers}) => {
@@ -65,7 +65,7 @@ async function elegir(page, disparador, opcion) {
 }
 async function inventarios(page, pestana) {
   await page.reload();
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await page.getByTestId(`inv-tab-${pestana}`).click();
 }

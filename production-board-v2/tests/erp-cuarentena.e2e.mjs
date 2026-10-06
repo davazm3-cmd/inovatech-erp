@@ -67,7 +67,7 @@ async function login(usuario) {
   await page.fill('#password', PASSWORD);
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   const s = await page.evaluate(async () => (await fetch('/api/v1/session')).json());
   const who = {usuario, context, page, errores, id: s.user_id};
   pages.push(who);
@@ -467,8 +467,8 @@ test('espera · el despachador de la API lleva los eventos a cuarentena con 5 in
 test('B01 · navegación desde el tablero, bandeja y detalle coinciden con la API y PostgreSQL; el error crudo no se muestra', {timeout: 120000}, async () => {
   const page = adm.page;
   await page.goto(`${BASE}/`);
-  await page.getByRole('link', {name: 'Captura de órdenes'}).click();
-  await page.getByRole('link', {name: 'Cuarentena de inventario', exact: true}).click();
+  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await page.getByTestId('inv-cuarentena-eventos').click();
   await page.waitForURL(/\/inventario\/cuarentena$/);
   const tray = region(page, 'Bandeja de cuarentena');
   await tray.locator('tbody tr').first().waitFor();
@@ -549,7 +549,7 @@ test('B02/V05 · sin sesión, sin permiso (Dirección) por la navegación, la ru
   assert.equal(await guest.locator('tbody tr').count(), 0);
   const dir = await login('direccion');
   assert.equal(dir.id, U.direccion);
-  await dir.page.getByRole('link', {name: 'Captura de órdenes'}).click();
+  await dir.page.goto(`${BASE}/ordenes`);
   await dir.page.getByRole('heading', {name: 'Innovatech · Órdenes'}).waitFor();
   await dir.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
   assert.equal(await dir.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0, 'sin la capacidad no hay acceso en la navegación');

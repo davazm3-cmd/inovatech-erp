@@ -36,7 +36,7 @@ async function login(usuario) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   return {context, page, errores};
 }
 // Comando con la sesión del navegador (CSRF + clave de idempotencia); devuelve la clave para buscarla en `operations`.
@@ -167,7 +167,7 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
   assert.equal(atr.status, 201, JSON.stringify(atr.body));
   assert.equal(atr.body.remaining, '0.0000');
   await tec.page.reload();
-  await tec.page.waitForSelector('text=Entorno local sintético');
+  await tec.page.waitForSelector('[data-testid="aviso-entorno"]');
   await pestanaUnidades(tec.page);
   await filaDe(tec.page, u1.body.folio).getByTestId('inv-ua-cerrar').click();
   const dialogo = tec.page.getByRole('dialog').filter({hasText: `Cerrar ${u1.body.folio}`});

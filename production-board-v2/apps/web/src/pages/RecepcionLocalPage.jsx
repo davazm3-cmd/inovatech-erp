@@ -26,7 +26,7 @@ export default function RecepcionLocalPage() {
         <div><Link className="text-sm underline" to="/ordenes">Órdenes</Link><h1 className="text-2xl font-semibold">Innovatech · Recepción de materiales</h1></div>
         {session && <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" onClick={logout}>Cerrar sesión</Button></div>}
       </header>
-      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Ensayo persistente local · Solo datos sintéticos. No registra compras, costos, proveedores ni cuentas por pagar.</p>
+      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Recepción general al inventario: no registra compras, costos, proveedores ni cuentas por pagar.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
       {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href="/auth/login">Iniciar sesión</a></Button></section>
         : <RecepcionPanel session={session} />}
