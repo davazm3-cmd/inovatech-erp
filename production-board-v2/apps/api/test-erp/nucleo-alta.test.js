@@ -216,10 +216,32 @@ test('OIDC callback rechazado: página de recuperación en navegación, JSON fue
   assert.equal(await sessions(), antes, 'ningún callback rechazado crea sesión');
 });
 
+test('contrato 2 obligatorio: sin contract_version o sin contexto se rechaza; la clave de otro comando no se reproduce', async () => {
+  const antes = await counts();
+  // Alta sin cliente (cuerpo anterior, sin contract_version): retirada.
+  const {contract_version, customer_id, context_id, ...v1} = body; void contract_version; void customer_id; void context_id;
+  const sinContrato = await send(randomUUID(), v1);
+  assert.deepEqual([sinContrato.statusCode, sinContrato.json().code], [400, 'CONTRATO_CLIENTE_REQUERIDO']);
+  // Rutas de captura sin el contexto elegido.
+  for (const url of ['/api/v1/orders', '/api/v1/alta/solicitantes', '/api/v1/alta/catalogo', `/api/v1/operations/${randomUUID()}`]) {
+    const r = await leer(url, S.recepcion, {contexto: null});
+    assert.deepEqual([r.statusCode, r.json().code], [400, 'CONTEXTO_REQUERIDO'], url);
+  }
+  assert.deepEqual(await counts(), antes, 'ningún rechazo escribe');
+  // Recepción registra un dentista (otro comando) y reutiliza su clave para un alta: no se interpreta como alta.
+  const alta = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre: `Dr. Clave ajena ${TAG}`, clinicas: []});
+  assert.equal(alta.status, 201, JSON.stringify(alta.body));
+  const reutilizada = await send(alta.key);
+  assert.deepEqual([reutilizada.statusCode, reutilizada.json().code], [409, 'OPERACION_REUTILIZADA']);
+  const acuse = await leer(`/api/v1/operations/${alta.key}`);
+  assert.deepEqual([acuse.statusCode, acuse.json().code], [409, 'OPERACION_REUTILIZADA']);
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM orders')).rows[0].n, antes.orders, 'sin orden nueva');
+});
+
 test('creación no exige lectura/revisión, seis trabajos atómicos y consulta tras reiniciar API', async () => {
   // En erp la lectura de una orden v2 la da el contexto (orders.read) y ningún comando retira una concesión de contexto; lo que
-  // sí se retira con un comando real es «ordenes.leer» del rol de Recepción (definirRol). Sin él, el alta v2 se confirma igual
-  // y la lectura sin contexto queda en 403; el rol se repone antes de leer por el contexto.
+  // sí se retira con un comando real es «ordenes.leer» del rol de Recepción (definirRol). Sin él, el alta v2 se confirma igual;
+  // la lectura sin contexto es 400 CONTEXTO_REQUERIDO (el contrato 2 siempre exige elegir el contexto de captura).
   const rol = await rolPorEtiqueta('Atención a clientes');
   assert.ok(rol.permisos.includes('ordenes.leer'));
   await definirRol(rol, rol.permisos.filter(p => p !== 'ordenes.leer'));
@@ -227,12 +249,11 @@ test('creación no exige lectura/revisión, seis trabajos atómicos y consulta t
   try {
     const result = await send(randomUUID()); assert.equal(result.statusCode, 201, result.body);
     id = result.json().order_id;
-    assert.equal((await leer('/api/v1/orders/' + id, S.recepcion, {contexto: null})).statusCode, 403);
+    const sinContexto = await leer('/api/v1/orders/' + id, S.recepcion, {contexto: null});
+    assert.deepEqual([sinContexto.statusCode, sinContexto.json().code], [400, 'CONTEXTO_REQUERIDO']);
   } finally {
     await definirRol(await rolPorEtiqueta('Atención a clientes'), rol.permisos);
   }
-  // Control: con «ordenes.leer» repuesto, la ruta sin contexto ya no niega (v1 no revela la orden v2: 404).
-  assert.equal((await leer('/api/v1/orders/' + id, S.recepcion, {contexto: null})).statusCode, 404);
   await reiniciar();
   const read = await leer('/api/v1/orders/' + id); assert.equal(read.statusCode, 200, read.body);
   assert.equal(read.json().works.length, 6); assert.equal(read.json().header.requesting_dentist_id, body.header.requesting_dentist_id);
@@ -363,8 +384,8 @@ test('O2-5 independent_dentist del mismo cliente con solicitante distinto: lectu
 });
 test('O2-6 contexto ajeno, sin contexto y revocaciones: rechazo y sin datos dentales', async () => {
   await assertDenied(S.dB, fx.A.context_id, fx.OI.id, 403, 'contexto de otro usuario');
-  // Sin contexto: en erp todo usuario sembrado tiene «ordenes.leer» (v1), así que la ruta v1 responde y no revela la orden v2: 404.
-  await assertDenied(S.dA, null, fx.OI.id, 404, 'sin contexto (v1 no revela v2)');
+  // Sin contexto: el contrato 2 exige elegir el contexto de captura (400 CONTEXTO_REQUERIDO), sin revelar la orden ni datos dentales.
+  await assertDenied(S.dA, null, fx.OI.id, 400, 'sin contexto');
   // Escenario propio de revocaciones: cada una se aplica, se comprueba y se restaura antes de la siguiente.
   const o = await createOrder(S.dA, fx.A.context_id, fx.A.customer_id, DA); await assertAuthorized(S.dA, fx.A.context_id, o.id, 'antes de revocar');
   await vincular(fx.A.customer_id, DA, false);

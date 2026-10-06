@@ -7,20 +7,14 @@ import {projectResolutionReceipt,projectRejection} from './error-projection.js';
 // Comando autorizarYReanudar (incremento III-A, T1-B). Actor y laboratorio salen del contexto
 // autenticado en servidor; el cliente no envía authorized_by, laboratory_id, authorized_at ni versión.
 // Permiso: inventario.resolver con alcance laboratorio.
-//  - Contrato 2 (vigente): exige expected_state_token. La función SQL authorize_and_resume_v2 (017)
-//    bloquea el evento, compara el token, exige cuarentena y error admitido, valida y persiste.
-//  - Contrato 1 (retirado): el cuerpo se sigue analizando SOLO para reproducir operaciones históricas
-//    terminales del mismo actor (replay de runCommand, sin ejecutar nada). Una petición nueva con
-//    contrato 1 se rechaza con 409 CONTRATO_RETIRADO en `authorize`, sin dejar filas.
+//  - Contrato 2: exige expected_state_token. La función SQL authorize_and_resume_v2 (017) bloquea el evento, compara el
+//    token, exige cuarentena y error admitido, valida y persiste. El contrato 1 se retiró (decisión de David, 2026-10-05).
 // Toda respuesta (directa, replay y consulta de la operación propia) pasa por projectResolutionReceipt.
 const PERMISSION='inventario.resolver';
 const line=z.strictObject({sku_id:uuid,quantity:z.string().max(20),unit:z.string().min(1).max(100)});
 const work=z.strictObject({work_id:uuid,lines:z.array(line).max(200)});
 const common={event_id:uuid,authorized_demand:z.array(work).min(1).max(200),reason:z.string().trim().min(1).max(500)};
-export const resolutionBody=z.discriminatedUnion('contract_version',[
- z.strictObject({contract_version:z.literal('1'),...common}),
- z.strictObject({contract_version:z.literal('2'),expected_state_token:z.string().regex(/^v1\.[0-9a-f]{64}$/),...common}),
-]);
+export const resolutionBody=z.strictObject({contract_version:z.literal('2'),expected_state_token:z.string().regex(/^v1\.[0-9a-f]{64}$/),...common});
 
 const STATUS={NO_AUTORIZADO:403,EVENTO_INEXISTENTE:404,EVENTO_PUBLICADO:409,EVENTO_NO_ADMITIDO:422,ESTADO_CAMBIADO:409,EVENTO_NO_EN_CUARENTENA:409,
  ERROR_NO_RESOLUBLE:422,TOKEN_INVALIDO:422,SNAPSHOT_INCONSISTENTE:422,RESOLUCION_INCONSISTENTE:422,DEMANDA_CRITICA_VACIA:422};
@@ -39,20 +33,14 @@ export function registerResolutions(app,pool,config) {
  const runCommand=commandRunner(pool,config);
  app.post('/api/v1/inventario/resoluciones',(req,reply)=>{
   const body=parse(resolutionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
-  // D2: un rechazo nuevo del contrato 2 conserva el evento SOLICITADO (cuerpo validado), sin afirmar
-  // que exista. El replay histórico del contrato 1 nunca ejecuta y no añade nada.
+  // D2: un rechazo conserva el evento SOLICITADO (cuerpo validado), sin afirmar que exista.
   return runCommand({req,reply,name:'autorizarYReanudar',key,body,receipt:resolutionReceipt,
-   rejectionContext:body.contract_version==='2'?{event_id:body.event_id}:{},
-   // Se invoca antes de reservar la clave (operation = previa o null) y después, con bloqueos
-   // (operation = fila reservada o existente). El contrato 1 solo pasa si la clave ya es una
-   // operación terminal: entonces runCommand reproduce el resultado almacenado sin ejecutar.
-   authorize:async({auth,operation,lock})=>{
+   rejectionContext:{event_id:body.event_id},
+   // Se invoca antes de reservar la clave (operation = previa o null) y después, con bloqueos.
+   authorize:async({auth})=>{
     requireLabPermission(auth,PERMISSION);
-    if(body.contract_version==='1'&&(lock?operation?.status==null:!operation))
-     throw new ApiError(409,'CONTRATO_RETIRADO','El contrato 1 está retirado: solo se reproducen operaciones ya registradas.');
    },
    execute:async({client:c,auth,key})=>{
-    if(body.contract_version!=='2') throw new Error('contrato no ejecutable');   // inalcanzable: authorize lo impide
     try {
      const row=(await c.query('SELECT * FROM public.authorize_and_resume_v2($1,$2,$3,$4,$5::jsonb,$6)',
       [body.event_id,auth.user_id,key,body.expected_state_token,JSON.stringify(body.authorized_demand),body.reason])).rows[0];

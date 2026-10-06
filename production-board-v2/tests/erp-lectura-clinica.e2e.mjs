@@ -204,9 +204,10 @@ test('personal del laboratorio en el tablero (técnico, coordinación, calidad):
     assert.equal(r.status, 200, `${usuario}: ${r.text}`);
     assert.deepEqual(JSON.parse(r.text).clinical_details, {status: 'pending_read_policy'}, `${usuario}: sin detalle clínico`);
     sinMarcas(r.text, `${usuario}-tablero`);
-    // Sin contexto de captura, la lectura de captura no alcanza una orden del contrato 2.
+    // Sin contexto de captura, la lectura de captura no alcanza la orden: exige elegir el contexto (400 CONTEXTO_REQUERIDO).
     const sinContexto = await lectura(s.page, `/orders/${OI}`);
-    assert.equal(sinContexto.status, 404, `${usuario}: ${sinContexto.text}`);
+    assert.equal(sinContexto.status, 400, `${usuario}: ${sinContexto.text}`);
+    assert.equal(JSON.parse(sinContexto.text).code, 'CONTEXTO_REQUERIDO', usuario);
     sinMarcas(sinContexto.text, `${usuario}-captura`);
   }
   // En pantalla (técnico): Órdenes de trabajo → la orden → Detalle completo → Resumen.

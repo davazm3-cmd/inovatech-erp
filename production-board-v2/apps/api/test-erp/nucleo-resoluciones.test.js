@@ -909,3 +909,13 @@ describe('AP · autorización protegida (contrato 2)', () => {
     assert.deepEqual(await effects(ev.id), antes, 'sin efectos parciales tras el fallo');
   });
 });
+
+describe('Contrato 1 retirado', () => {
+  test('una resolución con el contrato 1 (sin expected_state_token) se rechaza al validar y no deja operación', async () => {
+    const ev = await criticalEvent({text: `Contrato 1 ${TAG}`});
+    const key = randomUUID();
+    const r = await post(a1, key, {contract_version: '1', event_id: ev.id, authorized_demand: [{work_id: randomUUID(), lines: []}], reason: 'Contrato retirado'});
+    assert.deepEqual([r.status, r.json().code], [400, 'DATOS_INVALIDOS']);
+    assert.equal(await op(a1, key) ?? null, null, 'sin fila en operations');
+  });
+});

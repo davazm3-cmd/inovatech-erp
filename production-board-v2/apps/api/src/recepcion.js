@@ -31,13 +31,10 @@ const MAX_LINES=100; // límite técnico (bodyLimit 256 KiB), no regla de negoci
 const MAX_ON_HAND='9999999999.9999'; // capacidad de stock_balances.on_hand numeric(14,4)
 const lotCode=z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
 const existingLine=z.strictObject({sku_id:uuid,lot_id:uuid,quantity:z.string().max(20)});
-// D18 (fase 17): solo el perfil ERP admite un lote nuevo sin fecha, si su categoría está configurada como «no caduca». Los
-// perfiles heredados conservan su contrato: la fecha es obligatoria.
-const newLotLine=erp=>z.strictObject({sku_id:uuid,new_lot:z.strictObject({code:lotCode,expires_at:erp?z.iso.date().nullable():z.iso.date()}),quantity:z.string().max(20)});
-const bodyFor=erp=>z.strictObject({contract_version:z.literal('1'),warehouse_id:uuid,reference:z.string().trim().min(1).max(200),
- lines:z.array(z.union([existingLine,newLotLine(erp)])).min(1).max(MAX_LINES)});
-export const receptionBody=bodyFor(false);
-const receptionBodyErp=bodyFor(true);
+// D18 (fase 17): un lote nuevo puede ir sin fecha si su categoría está configurada como «no caduca».
+const newLotLine=z.strictObject({sku_id:uuid,new_lot:z.strictObject({code:lotCode,expires_at:z.iso.date().nullable()}),quantity:z.string().max(20)});
+const receptionBody=z.strictObject({contract_version:z.literal('1'),warehouse_id:uuid,reference:z.string().trim().min(1).max(200),
+ lines:z.array(z.union([existingLine,newLotLine])).min(1).max(MAX_LINES)});
 const closeBody=z.strictObject({contract_version:z.literal('1'),reason:z.string().trim().min(1).max(500)});
 const STATUS={NO_AUTORIZADO:403,RECEPCION_INCONSISTENTE:422,LOTE_NO_ELEGIBLE:409,LOTE_INCOMPATIBLE:409,CAPACIDAD_EXCEDIDA:409,CADUCIDAD_REQUERIDA:422};
 const fail=(code,detail)=>{throw new ApiError(STATUS[code]??422,code,`${code}: ${detail}`);};
@@ -95,7 +92,7 @@ const limitParam=z.coerce.number().int().min(1).max(50).optional().default(20);
 export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}={}) {
  const runCommand=commandRunner(pool,config);
  app.post('/api/v1/inventario/recepciones',(req,reply)=>{
-  const body=parse(config.profile==='erp'?receptionBodyErp:receptionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
+  const body=parse(receptionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
   // Forma antes de tocar la base: cantidades textuales exactas y sin líneas repetidas.
   try {
    const seen=new Set();
@@ -237,10 +234,9 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
   }
   const rows=await searchActiveSkus(c,config,{q:q.q,limit:q.limit,afterCode});
   const warehouses=(await c.query('SELECT id AS warehouse_id,code,display_name AS name FROM warehouses WHERE laboratory_id=$1 AND active ORDER BY code',[config.labId])).rows;
-  // D18 (perfil ERP): no_expiry indica si la categoría del artículo está configurada como «no caduca» (el lote nuevo admite ir
-  // sin fecha). Los perfiles heredados conservan su contrato de recepción sin ese campo.
-  const sinCaducidad=config.profile==='erp'?await skusSinCaducidad(c,config,rows.slice(0,q.limit).map(r=>r.sku_id)):null;
-  const page=rows.slice(0,q.limit).map(r=>(sinCaducidad?{...r,no_expiry:sinCaducidad.has(r.sku_id)}:r));
+  // D18: no_expiry indica si la categoría del artículo está configurada como «no caduca» (el lote nuevo admite ir sin fecha).
+  const sinCaducidad=await skusSinCaducidad(c,config,rows.slice(0,q.limit).map(r=>r.sku_id));
+  const page=rows.slice(0,q.limit).map(r=>({...r,no_expiry:sinCaducidad.has(r.sku_id)}));
   return {skus:page,next_cursor:rows.length>q.limit?encodeCursor([page.at(-1).sku_id],fp):null,warehouses};
  }));
  // Q2. Lotes del SKU con sus datos persistidos, existencia física en el almacén y si se pueden recibir.

@@ -57,13 +57,11 @@ export async function registerOidc(app,pool,config) {
    if(!user) throw new ApiError(403,'IDENTIDAD_NO_VINCULADA');
    if(req.cookies.innovatech_session) await c.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[digest(req.cookies.innovatech_session)]);
    const session=secret();
-   // Vigencia de la sesión: 8 h, salvo que el perfil erp tenga configurada otra en `accesos.politica` (4, 8 o 24 h).
+   // Vigencia de la sesión: 8 h, salvo que `accesos.politica` configure otra (4, 8 o 24 h).
    let horas=8;
-   if(config.profile==='erp') {
-    const politica=(await c.query(`SELECT v.payload FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
-     WHERE s.laboratory_id=$1 AND s.scope='accesos.politica'`,[config.labId])).rows[0]?.payload;
-    if([4,8,24].includes(politica?.expira_sesion_horas)) horas=politica.expira_sesion_horas;
-   }
+   const politica=(await c.query(`SELECT v.payload FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
+    WHERE s.laboratory_id=$1 AND s.scope='accesos.politica'`,[config.labId])).rows[0]?.payload;
+   if([4,8,24].includes(politica?.expira_sesion_horas)) horas=politica.expira_sesion_horas;
    await c.query('INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+make_interval(hours=>$5))',[digest(session),config.labId,user.id,secret(),horas]);
    await c.query('COMMIT');
    reply.setCookie('innovatech_session',session,{...cookieOptions,maxAge:horas*60*60});
@@ -77,8 +75,8 @@ export async function registerOidc(app,pool,config) {
   await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[auth.token_hash]);
   return reply.clearCookie('innovatech_session',cookieOptions).code(204).send();
  });
- // Cierre también en el proveedor de identidad (perfil erp): sin esto, «Iniciar sesión» reabriría la misma cuenta
- // por SSO y no se podría cambiar de usuario. Keycloak pide confirmar porque no se conserva el id_token.
- if(config.profile==='erp') app.get('/auth/salir',async(req,reply)=>
+ // Cierre también en el proveedor de identidad: sin esto, «Iniciar sesión» reabriría la misma cuenta por SSO y no se
+ // podría cambiar de usuario. Keycloak pide confirmar porque no se conserva el id_token.
+ app.get('/auth/salir',async(req,reply)=>
   reply.redirect(oidc.buildEndSessionUrl(client,{post_logout_redirect_uri:`${config.origin}/`}).href));
 }
