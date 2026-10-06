@@ -498,6 +498,65 @@ test('conteo cíclico: sistema desde el saldo, aprobación con ajuste, segregaci
   } finally {await ajuste('inventario.conteos', conCiego);}
 });
 
+test('D6 (c) conteo ciego real: mientras el conteo está abierto, quien cuenta no ve la existencia del artículo en ninguna consulta', async () => {
+  // Decisión de David (2026-10-06, opción 1). Un artículo nuevo, para no ocultar lotes que usan otras pruebas.
+  const a = await nuevoArticulo();
+  const lot = await recibir(a.code, '7');
+  const lote = (await owner.query('SELECT code FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [lab, lot])).rows[0].code;
+  const hoy = await fecha(0);
+  const listas = {
+    existencias: `/api/v1/inventario/existencias?sku_id=${a.sku_id}`,
+    lotes: `/api/v1/inventario/lotes?codigo=${lote}`,
+    kardex: `/api/v1/inventario/kardex?sku_id=${a.sku_id}`,
+    saldos: `/api/v1/inventario/saldos?fecha=${hoy}&sku_id=${a.sku_id}`,
+  };
+  const loVe = async (s) => {
+    const vistas = {};
+    for (const [n, url] of Object.entries(listas)) {
+      const r = await http.get(s, url);
+      assert.equal(r.status, 200, `${n}: ${JSON.stringify(r.body)}`);
+      vistas[n] = r.body.items.length > 0;
+    }
+    vistas.lote = (await http.get(s, `/api/v1/inventario/lotes/${lot}`)).status;
+    vistas.articulo = (await http.get(s, `/api/v1/inventario/articulos/${a.sku_id}`)).status;
+    vistas.catalogo = (await http.get(s, `/api/v1/inventario/articulos?q=${a.code}`)).body.items.find(i => i.id === a.sku_id).on_hand;
+    vistas.csv = String((await http.get(s, `/api/v1/inventario/existencias.csv?sku_id=${a.sku_id}`)).body).includes(lote);
+    vistas.kardexCsv = String((await http.get(s, `/api/v1/inventario/kardex.csv?sku_id=${a.sku_id}`)).body).includes(lote);
+    vistas.recepcion = (await http.get(s, `/api/v1/inventario/recepcion/lotes?sku_id=${a.sku_id}&warehouse_id=${W.principal}`)).body.lots.find(l => l.lot_id === lot).on_hand;
+    return vistas;
+  };
+  const visible = {existencias: true, lotes: true, kardex: true, saldos: true, lote: 200, articulo: 200, catalogo: '7.0000', csv: true, kardexCsv: true, recepcion: '7.0000'};
+  const oculto = {existencias: false, lotes: false, kardex: false, saldos: false, lote: 409, articulo: 409, catalogo: null, csv: false, kardexCsv: false, recepcion: null};
+  assert.deepEqual(await loVe(S.almacen), visible, 'sin conteo, Almacén lo ve');
+
+  // Conteo ciego abierto por Almacén (el ajuste se fija al crear el conteo).
+  const previo = await ajuste('inventario.conteos', {conteo_ciego: true});
+  let k;
+  try {
+    k = await http.post(S.almacen, '/api/v1/inventario/conteos', {warehouse_id: W.principal, scope: 'lote', lot_id: lot, notes: 'D6 c'});
+    assert.equal(k.status, 201, JSON.stringify(k.body));
+  } finally {await ajuste('inventario.conteos', previo);}
+  assert.deepEqual(await loVe(S.almacen), oculto, 'quien abrió el conteo ciego no ve la existencia');
+  const aviso = (await http.get(S.almacen, listas.existencias)).body.blind_count;
+  assert.deepEqual([aviso.hidden_skus, aviso.counts], [1, [k.body.folio]]);
+  const detalle = await http.get(S.almacen, `/api/v1/inventario/lotes/${lot}`);
+  assert.equal(detalle.body.code, 'CONTEO_CIEGO_EN_CURSO');
+  assert.deepEqual(await loVe(S.coordinador), visible, 'quien no cuenta lo sigue viendo');
+
+  // Quien captura una línea del conteo también deja de verlo.
+  let det = (await http.get(S.admin, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
+  const linea = await http.post(S.admin, `/api/v1/inventario/conteos/${k.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: '7'}]});
+  assert.equal(linea.status, 200, JSON.stringify(linea.body));
+  assert.deepEqual(await loVe(S.admin), oculto, 'quien capturó una línea no ve la existencia');
+
+  // Al enviar el conteo vuelve a verse.
+  det = (await http.get(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}`)).body;
+  const envio = await http.post(S.almacen, `/api/v1/inventario/conteos/${k.body.count_id}/envio`, {expected_revision: det.revision});
+  assert.equal(envio.status, 200, JSON.stringify(envio.body));
+  assert.deepEqual(await loVe(S.almacen), visible, 'enviado, Almacén lo vuelve a ver');
+  assert.deepEqual(await loVe(S.admin), visible);
+});
+
 test('reorden: punto configurable, clasificación crítica y sugerencia que crea la solicitud de compra', async () => {
   const a = await nuevoArticulo({purchase_unit: 'caja', purchase_factor: '10'});
   let r = await http.post(S.almacen, '/api/v1/inventario/reorden', {sku_id: a.sku_id, warehouse_id: W.principal, min_qty: '10', max_qty: '45', expected_revision: '0'});

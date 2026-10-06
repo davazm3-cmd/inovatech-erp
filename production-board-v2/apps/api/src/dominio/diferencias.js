@@ -79,7 +79,7 @@ export async function motivoDeExceso(c, config, {exceso, motivo, sku, estimado})
 export async function constanciaDeCobertura(c, config, {cubierto, confirmado, sku, workId, skuId}) {
   if (!(await compara(c, cubierto, '>', '0'))) return '0.0000';
   if (!confirmado) {
-    const difs = (await c.query(`SELECT string_agg('DIF-'||lpad(d.number::text,5,'0'),', ' ORDER BY d.number) AS folios,sum(d.quantity)::numeric(14,4)::text AS aceptado
+    const difs = (await c.query(`SELECT string_agg('DIF-'||lpad(d.number::text,greatest(5,length(d.number::text)),'0'),', ' ORDER BY d.number) AS folios,sum(d.quantity)::numeric(14,4)::text AS aceptado
       FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
       WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 AND d.status='aceptada' AND d.work_revision=w.work_revision`, [config.labId, workId, skuId])).rows[0];
     fail(409, 'CUBRE_DIFERENCIA_ACEPTADA', `${sku.code}: la línea tiene ${difs.aceptado} ${sku.unit} aceptados como diferencia (${difs.folios}); este consumo cubre ${cubierto} `

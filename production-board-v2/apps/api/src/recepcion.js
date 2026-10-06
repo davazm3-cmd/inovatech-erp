@@ -8,6 +8,7 @@ import {evaluationInstant} from './stock-availability.js';
 import {validateQuantity,DemandError} from './effective-demand.js';
 import {searchActiveSkus} from './sku-catalog.js';
 import {NO_CADUCA,skusSinCaducidad,caducidadNueva} from './dominio/caducidad.js';
+import {ocultosPorConteo} from './dominio/inventarios.js';
 
 // Fase 3.3 · recepción de materiales. Entrada general al libro mayor: no se asigna a una orden y no
 // cambia reservas (una faltante sigue siendo demanda sin protección). Decisiones confirmadas por el
@@ -259,8 +260,11 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
     AND ($5::date IS NULL OR (coalesce(l.expires_at,'infinity'::date),l.code,l.id)>($5::date,$6::text,$7::uuid))
    ORDER BY coalesce(l.expires_at,'infinity'::date),l.code,l.id LIMIT $8`,[config.labId,q.sku_id,q.warehouse_id,lab_date,cursor?.[0]??null,cursor?.[1]??null,cursor?.[2]??null,q.limit+1])).rows;
   const page=rows.slice(0,q.limit),lastRow=page.at(-1);
+  // D6 (c): quien cuenta este artículo a ciegas puede recibir en sus lotes, pero sin ver su existencia.
+  const ocultos=await ocultosPorConteo(c,config,auth),oculto=!ocultos.visible(sku.sku_id);
   return {evaluated_at:at,lab_date,timezone:config.laboratoryTimezone,sku,warehouse_id:q.warehouse_id,
-   lots:page.map(({sort_key,...l})=>l),next_cursor:rows.length>q.limit?encodeCursor([lastRow.sort_key,lastRow.code,lastRow.lot_id],fp):null};
+   lots:page.map(({sort_key,...l})=>(oculto?{...l,on_hand:null}:l)),next_cursor:rows.length>q.limit?encodeCursor([lastRow.sort_key,lastRow.code,lastRow.lot_id],fp):null,
+   ...(oculto?{blind_count:ocultos.aviso}:{})};
  }));
  // Q3. Listado paginado de recepciones (más reciente primero, cursor estable por instante e id).
  app.get('/api/v1/inventario/recepciones',req=>readOnly(pool,async c=>{

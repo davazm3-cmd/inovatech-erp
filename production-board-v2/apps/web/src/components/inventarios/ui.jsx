@@ -25,6 +25,9 @@ export function QueryState({ query, children, restrictedTitle, restrictedText, l
     if (error.status === 403) {
       return <RestrictedState title={restrictedTitle || 'Acceso restringido'} description={restrictedText || 'Tu perfil no tiene permiso para esta vista del inventario. El servidor rechazó la consulta.'} />;
     }
+    if (error.status === 409 && error.code === 'CONTEO_CIEGO_EN_CURSO') {
+      return <IncompleteState title="Conteo ciego en curso" description={`${mensajeError(error)}.`} />;
+    }
     if (error.status === 409 && error.code === 'CONFIGURACION_PENDIENTE') {
       return <IncompleteState title="Configuración pendiente" description={`${mensajeError(error)}. Un responsable debe definirla en Configuración.`} />;
     }
@@ -36,6 +39,17 @@ export function QueryState({ query, children, restrictedTitle, restrictedText, l
 }
 
 export const Vacio = (props) => <EmptyState {...props} />;
+
+// D6 (c): mientras cuentas a ciegas, las consultas no muestran la existencia de esos artículos hasta que envíes el conteo.
+export function AvisoConteoCiego({ aviso }) {
+  if (!aviso?.hidden_skus) return null;
+  return (
+    <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" data-testid="inv-aviso-conteo-ciego">
+      Estás contando a ciegas ({aviso.counts.join(', ')}): {aviso.hidden_skus === 1 ? 'un artículo no muestra' : `${aviso.hidden_skus} artículos no muestran`} su
+      existencia hasta que envíes el conteo.
+    </p>
+  );
+}
 
 export const Kpi = ({ label, value, tone = 'slate', sub }) => (
   <div className="rounded-lg border bg-card p-3">

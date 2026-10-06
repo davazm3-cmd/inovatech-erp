@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, isoText, labScope, positiveQuantity, quantity} from '../../comun.js';
-import {MODULO, LEER, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio} from '../../dominio/inventarios.js';
+import {MODULO, LEER, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio, ocultosPorConteo} from '../../dominio/inventarios.js';
 
 // Datos maestros del inventario: almacenes (con su perfil y ubicaciones) y artículos (SKU con su perfil).
 // warehouses y skus siguen protegidos: el alta, la edición del nombre y la (des)activación pasan por las funciones
@@ -227,7 +227,10 @@ export function registrarMaestros({read, command, config}) {
       WHERE s.laboratory_id=$1 AND ($4='todos' OR ($4='activos')=s.active) AND ($5::text IS NULL OR sp.category_code=$5)
         AND ($6::text IS NULL OR s.code ILIKE $6 OR s.display_name ILIKE $6 OR coalesce(sp.presentation,'') ILIKE $6)
       ORDER BY s.code`, [config.labId, await almacenPredeterminado(c, config), fecha, q.estado, q.categoria ?? null, q.q ? `%${q.q}%` : null])).rows;
-    return {items, costs_visible: costos};
+    // D6 (c): el artículo que se cuenta a ciegas sigue en la lista, sin su existencia.
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    return {items: items.map(i => (ocultos.visible(i.id) ? i : {...i, on_hand: null, positions: null, expired_positions: null, stock_hidden: true})),
+      costs_visible: costos, blind_count: ocultos.aviso};
   });
 
   const perfilArticulo = {

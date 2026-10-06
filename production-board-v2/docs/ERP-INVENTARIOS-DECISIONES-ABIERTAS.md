@@ -213,8 +213,14 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   Restringirlo evita errores de captura, pero estorba cuando un técnico cubre otra estación.
 - (b) **Traspasos y devoluciones:** ¿Coordinación, que tiene `inventario.surtir`, debe poder traspasar y devolver (hoy sí)?
   - Recomendación: devolver sí; traspasar, solo Almacén.
-- (c) **Conteo ciego real:** hoy la lista de conteos oculta las diferencias, pero Existencias sigue visible para quien cuenta.
-  - Recomendación: ocultar las existencias del artículo a quien tiene asignado un conteo abierto.
+- (c) **Conteo ciego real:** **decidida por David (2026-10-06) y construida** (`ERP-PENDIENTES.md` §12).
+  - Mientras un conteo ciego está abierto, quien lo abrió o capturó alguna línea no ve la existencia de esos artículos:
+    - las listas los omiten y avisan por qué conteo (Existencias, búsqueda de lotes, por caducar, kardex, saldos,
+      reorden, valor y sus CSV);
+    - la lista de artículos y Recepción los muestran sin la cantidad;
+    - el detalle del lote o del artículo responde «Conteo ciego en curso».
+  - El conteo desde el celular no tiene periodo abierto (INV-11): para ese hueco se recomendó al laboratorio encender
+    «Aprobador distinto».
 - **Bloquea:** no bloquea. Es control interno.
 
 ### D20 · Consumo distinto de lo estimado en la receta — decidida (2026-10-04)
