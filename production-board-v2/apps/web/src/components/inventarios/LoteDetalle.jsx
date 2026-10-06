@@ -23,7 +23,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { HOLD_KINDS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtDate, fmtVence } from './meta';
+import { HOLD_KINDS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
 import { StateBadge, MovementBadge, Field, SkuPhoto, toneBadge, Pill } from './shared';
 import { QueryState, MotivoDialog, CampoSelect } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';

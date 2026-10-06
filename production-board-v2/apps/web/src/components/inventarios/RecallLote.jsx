@@ -9,7 +9,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { RECALL_SEVERITY, fmtQty, fmtDate, fmtDateTime, fmtVence } from './meta';
+import { RECALL_SEVERITY, fmtQty, fmtDateTime, fmtVence } from './meta';
 import { SkuPhoto, StateBadge, toneBadge } from './shared';
 import { QueryState, MotivoDialog, CampoSelect } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';

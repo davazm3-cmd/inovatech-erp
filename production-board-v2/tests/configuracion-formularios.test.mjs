@@ -309,7 +309,7 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
     return (await Promise.all(archivos.map((f) => readFile(join(raiz, f), 'utf8')))).join('\n');
   };
   const api = await leer('apps/api/src', ['ajustes/', 'semillas/']);
-  const web = await leer('apps/web/src', ['configuracion/estructura.js', 'data/configuracion.js', 'configuracion/Ambitos.jsx']);
+  const web = await leer('apps/web/src', ['configuracion/estructura.js', 'configuracion/Ambitos.jsx']);
   const usada = (clave) => new RegExp(`\\b${clave}\\b`).test(api) || new RegExp(`\\b${clave}\\b`).test(web);
   const sinMarca = secciones().flatMap((s) => (s.fields || []).map((f) => ({ ...f, scope: s.scope })))
     // `info` solo muestra un dato; `const` es un valor fijo que no se puede cambiar (lo explica su constHint).

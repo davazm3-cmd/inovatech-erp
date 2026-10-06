@@ -20,7 +20,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { fmtQty, fmtMoney, fmtDate, isQty, TONE_TEXT, fmtCaducidad } from './meta';
+import { fmtQty, fmtMoney, isQty, TONE_TEXT, fmtCaducidad } from './meta';
 import { StateBadge } from './shared';
 import { QueryState, Kpi, CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';

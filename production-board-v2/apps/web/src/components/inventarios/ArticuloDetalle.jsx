@@ -23,7 +23,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { STOCK_STATES, STOCK_STATE_ORDER, REORDER_STATUS, PO_STATUS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtDate, fmtVence } from './meta';
+import { STOCK_STATES, STOCK_STATE_ORDER, REORDER_STATUS, PO_STATUS, fmtQty, fmtMoney, fmtSigned, fmtDateTime, fmtVence } from './meta';
 import { StateBadge, MovementBadge, Field, SkuPhoto, toneDot, Pill } from './shared';
 import { QueryState, MotivoDialog } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';

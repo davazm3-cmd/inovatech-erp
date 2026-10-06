@@ -1,6 +1,6 @@
 // Estructura del módulo Configuración: categorías y secciones del prototipo, cada una ligada a su fuente real.
-// No contiene valores: los datos y la autoridad vienen del servidor. Los ids de categoría son los del prototipo
-// (data/configuracion.js) porque el resumen lateral global navega por ellos.
+// No contiene valores: los datos y la autoridad vienen del servidor. Los ids de categoría se conservan del prototipo
+// porque el resumen lateral global navega por ellos.
 //
 // Tipos de sección:
 //  - ambito: configuración versionada (GET/POST /configuracion/ajustes/:scope). `fields` describe el formulario.

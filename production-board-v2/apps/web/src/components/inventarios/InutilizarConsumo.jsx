@@ -24,7 +24,7 @@ export default function InutilizarConsumo({ unidad, onClose }) {
   };
   return (
     <MotivoDialog open={Boolean(unidad)} onOpenChange={(o) => !o && onClose()} title={`Consumo inutilizado · ${unidad?.code ?? ''}`} label="Motivo (por qué se rehace)"
-      confirmLabel="Registrar" busy={busy} disabled={!sku || !isQty(cantidad)} destructive
+      confirmLabel="Registrar" busy={busy} disabled={!sku || !isQty(cantidad)} destructive onConfirm={enviar}
       description="Lo consumido conserva su historia y su costo, pero deja de satisfacer la demanda del trabajo; lo que necesite de nuevo se reserva por la vía normal.">
       {materiales.length === 0 ? (
         <p className="text-[11px] text-muted-foreground">Esta unidad no tiene consumo registrado.</p>
