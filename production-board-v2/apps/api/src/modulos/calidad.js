@@ -235,6 +235,12 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, status: z.enum(['en_proceso', 'completado'])}),
     receipt: receiptFrom({operation_id: z.string(), rework_id: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      // TRX-09 y TRX-05 (d) (auditoría del 2026-10-06): la UP antes que el retrabajo, como el avance (UP → retrabajos). Sin ese
+      // candado, completar el retrabajo y avanzar la misma UP calculaban el mismo seq de su bitácora (23505 → 503) o se
+      // interbloqueaban. La UP de un retrabajo no cambia: se lee sin bloqueo para saber cuál bloquear.
+      const unidad = (await c.query('SELECT unit_id FROM reworks WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!unidad) fail(404, 'NO_ENCONTRADO');
+      await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, unidad.unit_id]);
       const cur = (await c.query('SELECT status,revision::text AS revision,code,unit_id,started_at FROM reworks WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el retrabajo cambió (revisión vigente ${cur.revision})`);

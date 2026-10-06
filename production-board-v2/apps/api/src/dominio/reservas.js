@@ -3,6 +3,7 @@ import {fail, notify} from '../comun.js';
 import {keyAvailability} from '../stock-availability.js';
 import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODULO} from './inventarios.js';
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
+import {bloquearCuenta} from './finanzas.js';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -11,6 +12,8 @@ import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 //  · D3: si la existencia utilizable ya no cubre lo protegido, las reservas con la fecha compromiso más lejana pasan solas a
 //    «faltante» y se avisa a Almacén (degradarReservas).
 // Orden de bloqueo común (dominio/custodia.js): orden → trabajos → custodias → coberturas → claves de inventario → reservas.
+// La cuenta del cliente va justo después de la orden (TRX-05 a, auditoría del 2026-10-06): la aprobación toma orden → cuenta
+// (cargo) → claves (reserva), así que la cancelación también toma la cuenta antes que las claves si la orden tiene cargo.
 
 // ── D1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // La demanda de cada trabajo vigente es su demanda vigente (definición única en SQL, migración 055: inventory_work_demand):
@@ -73,6 +76,11 @@ export async function reservarAlAprobar(c, config, {orderId}) {
 // «cancelacion»: conservar, consumido, perdido o devolución lo decide Almacén, como con un trabajo retirado) y sus reservas
 // pendientes se cancelan con acción registrada. Nada vuelve solo al almacén. Devuelve lo hecho para el aviso inmediato.
 export async function cancelarOrdenInventario(c, config, {orderId, folio, reason, auth, key}) {
+  // TRX-05 (a): la nota de crédito de D28 bloquea la cuenta del cliente después de esto; tomarla aquí, antes que las claves,
+  // evita el interbloqueo con la aprobación de otra orden del mismo cliente y del mismo material (cuenta → claves).
+  const cargo = (await c.query("SELECT customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
+    [config.labId, orderId])).rows[0];
+  if (cargo) await bloquearCuenta(c, config, cargo.customer_id);
   const trabajos = (await c.query('SELECT id,position,work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id FOR UPDATE',
     [config.labId, orderId])).rows;
   const ids = trabajos.map(t => t.id);
