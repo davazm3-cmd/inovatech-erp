@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {inventoryReservationConsumer} from '../src/inventory.js';
 
@@ -23,7 +23,7 @@ import {inventoryReservationConsumer} from '../src/inventory.js';
 //    reservarAlCapturar (estado previo a D1).
 //  · Contrato 1 retirado (decisión de David, 2026-10-05): R3-D4 y el bloque histórico del contrato 1 de R3-F no se portan.
 let app, http, runtime, a1, a2, sinResolver, recepcion, coordinador, fixedSku;
-const L = config.labId, W = config.defaultWarehouseId;
+const L = config.labId, W = ALMACEN_PRINCIPAL;
 const TAG = 'R3-' + randomUUID().slice(0, 8);
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const FIJA = 'fija · EJEMPLO SINTÉTICO';

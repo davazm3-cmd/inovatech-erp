@@ -238,7 +238,7 @@ test('contrato 2 obligatorio: sin contract_version o sin contexto se rechaza; la
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM orders')).rows[0].n, antes.orders, 'sin orden nueva');
 });
 
-test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catálogo y se captura', async () => {
+test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catálogo y se captura', async t => {
   // Aún no hay comando de catálogo (guardarConcepto, propuesto en la SPEC): el concepto lo crea el propietario, como la carga del
   // catálogo del laboratorio, sin la marca synthetic. Antes, el esquema lo rechazaba (CHECK(synthetic)) y la captura lo ocultaba.
   const id = randomUUID(), c = await owner.connect();
@@ -249,6 +249,8 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
       [lab, id, `Servicio real ${TAG}`]);
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  // Como las demás variantes de prueba: se deshabilita al terminar (Rutas exige ruta a toda variante vigente).
+  t.after(() => owner.query('UPDATE catalog_item_versions SET enabled=false WHERE laboratory_id=$1 AND item_id=$2', [lab, id]));
   assert.equal((await owner.query('SELECT synthetic FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2', [lab, id])).rows[0].synthetic, false);
   const item = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.find(i => i.catalog_item_id === id);
   assert.ok(item, 'el catálogo de captura ofrece el concepto real');
@@ -260,6 +262,24 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
   assert.deepEqual(asignacion, [{reason: 'RUTA_OPERATIVA_PENDIENTE'}]);
   const evento = (await owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id])).rows[0].content;
   assert.equal('synthetic' in evento, false, 'el evento no se marca como sintético');
+});
+
+test('sin almacén predeterminado el alta se rechaza (409) y no deja evento; el predeterminado es una marca de la base', async () => {
+  const principal = (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND is_default', [lab])).rows;
+  assert.equal(principal.length, 1, 'la semilla marca un almacén predeterminado');
+  // Aún no hay comando para cambiar el predeterminado: el propietario retira la marca y la repone al terminar.
+  await owner.query('UPDATE warehouses SET is_default=false WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
+  try {
+    const antes = await counts();
+    const r = await send(randomUUID());
+    assert.deepEqual([r.statusCode, r.json().code], [409, 'ALMACEN_PREDETERMINADO_AUSENTE']);
+    const despues = await counts();
+    assert.deepEqual({...despues, operations: antes.operations}, antes, 'sin orden ni evento (solo la operación rechazada)');
+  } finally {
+    await owner.query('UPDATE warehouses SET is_default=true WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
+  }
+  await assert.rejects(owner.query('INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,$3,$4,true)',
+    [lab, randomUUID(), `OTRO-${TAG}`, 'Otro predeterminado']), e => e.code === '23505', 'uno solo por laboratorio');
 });
 
 test('creación no exige lectura/revisión, seis trabajos atómicos y consulta tras reiniciar API', async () => {

@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
@@ -14,7 +14,7 @@ import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 before(async () => {

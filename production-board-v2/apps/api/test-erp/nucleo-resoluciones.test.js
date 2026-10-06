@@ -2,7 +2,7 @@ import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {digest} from '../src/security.js';
@@ -28,7 +28,7 @@ import {canonical} from '../src/contracts.js';
 //  · Contrato 1 retirado (decisión de David, 2026-10-05): no se porta lo que solo reproducía o aceptaba el contrato 1 (AP-E en su
 //    objeto). El cuerpo de cierre contract_version:'1' (resolutions.js) es vigente y se prueba.
 let app, http, runtime, recepcion, a1, a2, sinPermiso, otroPermiso, sku;
-const L = config.labId, W = config.defaultWarehouseId;
+const L = config.labId, W = ALMACEN_PRINCIPAL;
 const TAG = 'NR-' + randomUUID().slice(0, 8);
 const FIJA = 'fija · EJEMPLO SINTÉTICO', REMOVIBLE = 'removible · EJEMPLO SINTÉTICO';
 // Estado previo a D1 (costura de prueba): el consumidor reserva al procesar aunque la orden no esté aprobada.

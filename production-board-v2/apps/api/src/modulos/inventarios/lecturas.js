@@ -1,3 +1,4 @@
+import {almacenPredeterminado} from '../../almacen.js';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
@@ -469,7 +470,7 @@ export function registrarLecturas({read, config}) {
     [config.labId])).rows;
     return {almacenes, ubicaciones, articulos, unidades: await catalogo('unidades'), categorias: await catalogo('categorias_inventario'),
       motivos_merma: await catalogo('motivos_merma'), motivos_consumo_adicional: await catalogo('motivos_consumo_adicional'), estaciones, personal, proveedores,
-      productos, default_warehouse_id: config.defaultWarehouseId};
+      productos, default_warehouse_id: await almacenPredeterminado(c, config)};
   });
 }
 

@@ -29,7 +29,7 @@ BEGIN
   RAISE EXCEPTION 'El inventario de ejemplo solo se siembra en un laboratorio de desarrollo';
  END IF;
  IF EXISTS(SELECT 1 FROM warehouses WHERE laboratory_id=lab) THEN RETURN; END IF;
- INSERT INTO warehouses(laboratory_id,id,code,display_name) VALUES(lab,wh,'ALMACEN-PRINCIPAL','Almacén principal · SINTÉTICO');
+ INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES(lab,wh,'ALMACEN-PRINCIPAL','Almacén principal · SINTÉTICO',true);
  FOR sku IN SELECT * FROM jsonb_to_recordset(skus_def) AS s(code text,name text,unit text,initial numeric) LOOP
   INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic) VALUES(lab,gen_random_uuid(),sku.code,sku.name,sku.unit,true);
   lot:=gen_random_uuid();

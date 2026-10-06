@@ -16,6 +16,7 @@ import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
+import {resolverLaboratorio} from './laboratorio.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -30,14 +31,13 @@ async function registerModules(app,pool,config,options) {
 }
 export async function createApp(config,options={}) {
  const pool=new pg.Pool(config.db);
+ try {config=await resolverLaboratorio(pool,config);} catch(e) {await pool.end();throw e;}
  const app=Fastify({logger:false,bodyLimit:256*1024});
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
  app.addHook('onClose',async()=>{await dispatcher?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  try {
-  const lab=(await pool.query('SELECT id FROM laboratory_context')).rows;
-  if(lab.length!==1||lab[0].id!==config.labId) throw new Error('Laboratorio no configurado');
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
   await app.register(cookie);

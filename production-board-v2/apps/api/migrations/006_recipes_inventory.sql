@@ -18,8 +18,11 @@ CREATE TABLE warehouses (
  laboratory_id uuid NOT NULL REFERENCES laboratory_context(id), id uuid NOT NULL,
  code text NOT NULL CHECK(length(trim(code))>0), display_name text NOT NULL,
  active boolean NOT NULL DEFAULT true,
+ -- Almacén predeterminado: recibe las reservas de las órdenes. Uno por laboratorio (índice parcial) y siempre activo.
+ is_default boolean NOT NULL DEFAULT false, CHECK(NOT is_default OR active),
  PRIMARY KEY(laboratory_id,id), UNIQUE(laboratory_id,code)
 );
+CREATE UNIQUE INDEX warehouses_un_predeterminado ON warehouses(laboratory_id) WHERE is_default;
 CREATE TABLE skus (
  laboratory_id uuid NOT NULL REFERENCES laboratory_context(id), id uuid NOT NULL,
  code text NOT NULL CHECK(length(trim(code))>0), display_name text NOT NULL,

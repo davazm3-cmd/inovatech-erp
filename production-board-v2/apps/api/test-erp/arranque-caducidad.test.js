@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // Bloque 1 de la fase 17 (decisiones de David del 2026-10-04), sobre PostgreSQL real con los comandos reales:
 //  · D11: el laboratorio elige el método de costeo en Configuración; el valor inicial es promedio ponderado.
@@ -11,7 +11,7 @@ import {owner, sesion, nuevaApp, cliente, config, pagosYCostos} from './helpers.
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const codigo = p => `${p}-${sufijo}-${++seq}`;

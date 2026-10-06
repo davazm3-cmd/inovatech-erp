@@ -7,6 +7,7 @@ import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,custo
 import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
 import {demandSnapshot} from './inventory.js';
+import {almacenPredeterminado} from './almacen.js';
 
 // Las rutas de captura son del contrato 2: siempre con el contexto de captura elegido (cabecera X-Order-Context).
 export function contextoRequerido(req) {
@@ -62,7 +63,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     // Demanda congelada en el evento (schema 2): el inventario reacciona a esta instantánea,
     // nunca a la receta que esté vigente cuando se procese.
     const demand=await demandSnapshot(c,config,works);
-    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:config.defaultWarehouseId??null,contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
+    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
     return {status:201,result:{operation_id:key,order_id:orderId,revision:'1',header_revision:'1',works:works.map(w=>({client_work_key:w.client_work_key,work_id:w.work_id,work_revision:w.work_revision}))},reference:orderId};
    },
   });

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, ordenAprobadaYReservada, procesarEventos, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, ordenAprobadaYReservada, procesarEventos, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createApp} from '../src/app.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {registerSurtido} from '../src/surtido.js';
@@ -29,7 +29,7 @@ import {ApiError} from '../src/security.js';
 //    existen solo dentro de una transacción que se revierte: el código real corre dentro con el rol del runtime.
 let app, http, runtime;
 const S = {};
-const lab = config.labId, W = config.defaultWarehouseId, TZ = config.laboratoryTimezone;
+const lab = config.labId, W = ALMACEN_PRINCIPAL, TZ = config.laboratoryTimezone;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 // Variante sembrada cuya receta se apunta al material propio de cada prueba (removible, como el fixture heredado) y otra cuya

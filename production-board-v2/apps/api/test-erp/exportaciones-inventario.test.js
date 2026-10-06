@@ -1,14 +1,14 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {celda} from '../src/modulos/inventarios/exportaciones.js';
 
 // Exportaciones CSV de Inventarios (C11.15) y saldo por posición a una fecha (C11.03), sobre PostgreSQL real.
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 before(async () => {
   app = await nuevaApp();

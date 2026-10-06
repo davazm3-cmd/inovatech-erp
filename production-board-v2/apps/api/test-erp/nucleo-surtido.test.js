@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {allowed} from '../src/security.js';
@@ -24,7 +24,7 @@ import {labDateSql} from '../src/stock-availability.js';
 //    nunca sleep como evidencia. Tiempo controlado por la costura clock de createApp y del consumidor, nunca por HTTP.
 let app, http, runtime;
 const S = {};
-const lab = config.labId, W = config.defaultWarehouseId, TZ = config.laboratoryTimezone;
+const lab = config.labId, W = ALMACEN_PRINCIPAL, TZ = config.laboratoryTimezone;
 const hooks = {after: null, clock: null};
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0, PRODUCCION = null;

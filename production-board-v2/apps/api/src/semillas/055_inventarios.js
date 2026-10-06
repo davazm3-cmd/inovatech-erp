@@ -1,3 +1,4 @@
+import {DEFAULT_WAREHOUSE_ID} from '../config.js';
 import {randomUUID} from 'node:crypto';
 import {ADMIN_ID, sid, operacion, ajuste} from './_util.js';
 import {demandSnapshot, RESERVATION_CONSUMER} from '../inventory.js';
@@ -449,7 +450,7 @@ export async function sembrar(c, config) {
     await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content,created_at)
       VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7,$8)`, [lab, id, w.order_id, actor, operation, revisionOrden,
       {work_ids: [work_id], demand: [{...demanda, lines: [linea], warnings: [], material_adicional: {motivo, quantity: n.need, reservation_cancelled: cancelada}}],
-        warehouse_id: config.defaultWarehouseId ?? null, contract_version: '2', origin: 'material_adicional'}, iso(ms)]);
+        warehouse_id: DEFAULT_WAREHOUSE_ID, contract_version: '2', origin: 'material_adicional'}, iso(ms)]);
     plan(ms + 6 * MIN, `material adicional ${sku}`, t => procesarEvento(id, t));
     return {event_id: id, quantity: n.need};
   }

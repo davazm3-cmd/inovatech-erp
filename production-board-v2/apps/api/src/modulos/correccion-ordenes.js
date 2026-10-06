@@ -1,3 +1,4 @@
+import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
@@ -307,7 +308,7 @@ export async function registrar({app, pool, config}) {
       // Mismo contrato de evento que la captura (orders.js): el despachador reserva la demanda corregida y la de los agregados.
       await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content)
         VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`, [config.labId, randomUUID(), orderId, auth.user_id, key, orderRevision,
-        {work_ids: reservar.map(w => w.work_id), demand: reservar, warehouse_id: config.defaultWarehouseId ?? null, contract_version: '2',
+        {work_ids: reservar.map(w => w.work_id), demand: reservar, warehouse_id: await almacenPredeterminado(c, config, {requerido: true}), contract_version: '2',
           customer_id: body.customer_id, context_id: body.context_id}]);
     }
     const admin = (await c.query(`UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`,

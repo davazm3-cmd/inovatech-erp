@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {stateTokenSql, MAX_RESPONSE_BYTES} from '../src/event-queries.js';
 
@@ -22,7 +22,7 @@ import {stateTokenSql, MAX_RESPONSE_BYTES} from '../src/event-queries.js';
 let app, appSurtido, http;
 const S = {};
 const runtime = new pg.Pool({...config.db, max: 4});
-const L = config.labId, W = config.defaultWarehouseId;
+const L = config.labId, W = ALMACEN_PRINCIPAL;
 const TAG = 'IQ-' + randomUUID().slice(0, 8);
 const FIJA = 'fija · EJEMPLO SINTÉTICO', REMOVIBLE = 'removible · EJEMPLO SINTÉTICO';
 const FORBIDDEN = ['SELECT * FROM users', 'Object.<anonymous>', 'sintetico-secreto-123', '<img', 'duplicate key value', 'iq_pkey', '/srv/app.js'];

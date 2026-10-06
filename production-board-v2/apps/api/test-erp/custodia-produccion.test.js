@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {availabilitySql} from '../src/stock-availability.js';
 
@@ -26,7 +26,7 @@ before(async () => {
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await runtime.end(); await owner.end();});
 const CON_PAGOS = ['almacen', 'finanzas', 'admin'];
 
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const hoyMas = async dias => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).rows[0].d;
 const skuDe = async code => (await owner.query('SELECT id,unit FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code])).rows[0];
 const sub = (a, b) => owner.query('SELECT ($1::numeric-$2::numeric)::numeric(14,4)::text AS d', [a, b]).then(r => r.rows[0].d);

@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {localConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity} from './database-identity.js';
+import {resolverLaboratorio} from './laboratorio.js';
 import {cargarRecetasReferencia} from './semillas/referencias/recetas.js';
 import {auditarInventario} from './dominio/consistencia-inventario.js';
 
@@ -18,6 +19,7 @@ export async function cargar(config = localConfig()) {
     client = await pool.connect();
     await client.query('BEGIN');
     await checkDatabaseIdentity(client, config, await readMigrations());
+    config = await resolverLaboratorio(client, config);
     const r = await cargarRecetasReferencia(client, config);
     const auditoria = await auditarInventario(client, config, {costos: false});
     if (!auditoria.ok) throw new Error(`auditoría de Inventarios inconsistente tras la carga: ${auditoria.checks.filter(x => x.level === 'error' && x.failures).map(x => x.code).join(', ')}`);

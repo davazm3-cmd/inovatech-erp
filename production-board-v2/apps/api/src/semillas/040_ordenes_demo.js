@@ -1,3 +1,4 @@
+import {DEFAULT_WAREHOUSE_ID} from '../config.js';
 import {randomUUID} from 'node:crypto';
 import {demandSnapshot} from '../inventory.js';
 import {cotizar} from '../dominio/ordenes.js';
@@ -157,7 +158,7 @@ export async function sembrar(c, config) {
     // resto de su historia (reservas, surtido, consumo), como lo haría el despachador.
     await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content,created_at)
       VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6,$7)`, [lab, sid(`evento:${key}`), orderId, RECEPCION_ID, opAlta,
-      {work_ids: workRows.map(w => w.work_id), demand, warehouse_id: config.defaultWarehouseId, contract_version: '2', customer_id: customerId, context_id: contextId},
+      {work_ids: workRows.map(w => w.work_id), demand, warehouse_id: DEFAULT_WAREHOUSE_ID, contract_version: '2', customer_id: customerId, context_id: contextId},
       iso(t0)]);
     if (etapa === 'revision') continue;
     if (etapa === 'correccion') {

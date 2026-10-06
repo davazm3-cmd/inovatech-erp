@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 
 // Bloque 2 de la fase 17 (decisiones de David del 2026-10-04; migración 047), sobre PostgreSQL real con los comandos reales:
 //  · D9: recetas editables y versionadas por Producción (produccion.recetas); Almacén las consulta; cada orden conserva la receta
@@ -11,7 +11,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = config.defaultWarehouseId;
+const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 
 before(async () => {

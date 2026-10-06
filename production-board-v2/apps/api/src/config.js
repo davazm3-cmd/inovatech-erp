@@ -1,7 +1,8 @@
 // This increment is deliberately runnable only against the isolated synthetic local stack.
 // No .env files or inherited DATABASE_URL / production credentials are consumed.
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-// Almacén por defecto para reservas y surtido. Fijo por instalación; la migración 009 lo materializa.
+// Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
+// que la base marca is_default (src/almacen.js).
 export const DEFAULT_WAREHOUSE_ID = 'a1a1a1a1-0000-4000-8000-000000000001';
 // Zona horaria operativa del laboratorio (IANA) para la fecha de elegibilidad de lotes.
 // CONFIRMADA explícitamente por el usuario responsable del laboratorio: America/Mexico_City.
@@ -29,7 +30,7 @@ function erpConfig() {
   const origin = `http://127.0.0.1:${web}`;
   return Object.freeze({
     profile: 'erp', apiPort: api, webPort: web,
-    environmentId: 'local-synthetic-v2', labId: LAB_ID, defaultWarehouseId: DEFAULT_WAREHOUSE_ID, laboratoryTimezone: LAB_TIMEZONE,
+    environmentId: 'local-synthetic-v2', labId: LAB_ID, laboratoryTimezone: LAB_TIMEZONE,
     synthetic: true, origin,
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',

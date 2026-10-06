@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 
 // Módulo Inventarios (026) sobre PostgreSQL real: permisos por rol, comandos con sus rechazos, idempotencia y las
@@ -33,7 +33,7 @@ before(async () => {
   await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, uid, rid]);
   S.configurador = await sesion(uid);
   const cat = (await http.get(S.almacen, '/api/v1/inventario/catalogos')).body;
-  W.principal = config.defaultWarehouseId;
+  W.principal = ALMACEN_PRINCIPAL;
   W.produccion = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
   for (const s of cat.articulos) SKU[s.code] = s;
   CAT.estacion = cat.estaciones.find(s => s.code === 'produccion').id;
