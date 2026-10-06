@@ -15,7 +15,7 @@ export const MaterialStatusChip = ({ estado, size = 'sm' }) => {
         toneBadge(chip.tone),
         size === 'sm' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-0.5 text-[11px]',
       )}
-      title={chip.label}
+      title={chip.hint ?? chip.label}
     >
       <span className={cn('h-1.5 w-1.5 rounded-full', chip.dot)} />
       {chip.label}

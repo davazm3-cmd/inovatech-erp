@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {DemandError,CRITICAL_CATEGORIES,validateSnapshot,validateResolutionDemand,effectiveDemand,checkCatalog} from './effective-demand.js';
 import {evaluationInstant,keyAvailability} from './stock-availability.js';
+import {ApiError} from './security.js';
 // Inventario basado en recetas. Cantidades siempre como numeric de PostgreSQL (texto en JS);
 // nunca aritmética en flotante.
 
@@ -14,19 +15,27 @@ export const EMPTY_RECIPE='empty_recipe_detected';
 // LEFT JOIN distingue "receta vacía" (recipe_version presente, sin líneas) de "sin receta"
 // (recipe_version null). FOR SHARE sobre la cabecera; las líneas son inmutables por trigger.
 // Filas ordenadas por sku_id: el mismo orden estable que usan los bloqueos de saldos.
+// H-04 (auditoría del 2026-10-06): la demanda se normaliza a escala 4, el formato del inventario (numeric(14,4)) que valida el
+// consumidor. Antes, receta (4 decimales) × cantidad con decimales daba 5 o más («1.0000 × 1.5 = 1.50000») y el evento caía en
+// cuarentena sin resolución posible. Una línea que a escala 4 queda en cero o no cabe en numeric(14,4) no se congela: la
+// captura o la corrección la rechazan con 422 CANTIDAD_INVALIDA (nunca se pierde ni se redondea a cero en silencio).
+export const DEMANDA_MAXIMA='9999999999.9999';
 export async function demandSnapshot(client,config,works) {
  const demand=[];
  for(const w of works) {
   // D7 (2026-10-04): una línea con rendimiento (piezas por unidad de existencia, p. ej. coronas por disco) pide la fracción
   // cantidad del trabajo ÷ rendimiento, calculada sobre el total (12 coronas de 12 por disco = 1 disco exacto).
   const rows=(await client.query(`SELECT r.current_recipe_version::text AS recipe_version,l.sku_id,s.code AS sku_code,l.unit,l.route_node,
-    l.quantity::text AS per_unit,(CASE WHEN l.yield_pieces IS NULL THEN (l.quantity*$4::numeric) ELSE round($4::numeric/l.yield_pieces,4) END)::text AS quantity
+    l.quantity::text AS per_unit,q.quantity::text AS quantity,(q.quantity<=0 OR q.quantity>$5::numeric) AS fuera_de_rango
    FROM recipes r
    LEFT JOIN recipe_lines l ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)
     =(r.laboratory_id,r.catalog_item_id,r.catalog_item_version,r.current_recipe_version)
    LEFT JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id)
+   LEFT JOIN LATERAL (SELECT round(CASE WHEN l.yield_pieces IS NULL THEN l.quantity*$4::numeric ELSE $4::numeric/l.yield_pieces END,4) AS quantity) q ON true
    WHERE r.laboratory_id=$1 AND r.catalog_item_id=$2 AND r.catalog_item_version=$3
-   ORDER BY l.sku_id FOR SHARE OF r`,[config.labId,w.catalog_item_id,w.catalog_item_version,w.quantity])).rows;
+   ORDER BY l.sku_id FOR SHARE OF r`,[config.labId,w.catalog_item_id,w.catalog_item_version,w.quantity,DEMANDA_MAXIMA])).rows;
+  const fuera=rows.find(r=>r.sku_id&&r.fuera_de_rango);
+  if(fuera) throw new ApiError(422,'CANTIDAD_INVALIDA',`CANTIDAD_INVALIDA: la cantidad ${w.quantity} pide ${fuera.quantity} de ${fuera.sku_code}, fuera del formato del inventario (más de 0 y hasta ${DEMANDA_MAXIMA}, con 4 decimales)`);
   const lines=rows.filter(r=>r.sku_id).map(r=>({sku_id:r.sku_id,sku_code:r.sku_code,quantity:r.quantity,unit:r.unit,per_unit:r.per_unit,route_node:r.route_node}));
   const warnings=!lines.length&&MATERIAL_CATEGORIES.has(w.category)?[EMPTY_RECIPE]:[];
   demand.push({work_id:w.work_id,client_work_key:w.client_work_key,category:w.category,catalog_item_id:w.catalog_item_id,catalog_item_version:String(w.catalog_item_version),
@@ -69,7 +78,21 @@ export async function lockStockKeys(client,config,warehouseId,skuIds) {
 // cantidad completa ≤ L = max(0, E − C), con E = lotes elegibles a la fecha del laboratorio y
 // C = pendiente protegido de reservas 'reservada'; si no, 'faltante' sin protección. No hay
 // protección parcial. Los compromisos creados antes en esta misma transacción cuentan en C.
+// H-13 (FUN-01, auditoría del 2026-10-06): un trabajo cerrado ya no reserva. Si el evento llega tarde (por ejemplo, tras
+// resolver su cuarentena) y el trabajo ya se entregó, se canceló con su orden o se retiró, su demanda se valida y queda
+// congelada, pero no se reserva: una reserva vigente sobre un trabajo cerrado protegería existencia para nada. Lo omitido
+// queda en el resultado de la entrega (omitted_works). Se lee después del candado de order_admin, que la entrega de
+// unidades toma antes que las unidades (tablero y Logística): no hay ventana para una entrega a medias.
 export const RESERVATION_CONSUMER='inventory_reservation_consumer';
+async function trabajosCerrados(client,config,workIds) {
+ if(!workIds.length) return new Map();
+ const rows=(await client.query(`SELECT w.id AS work_id,CASE WHEN w.retired_at IS NOT NULL THEN 'retirado'
+    WHEN u.total>0 AND u.abiertas=0 THEN CASE WHEN u.entregadas>0 THEN 'entregado' ELSE 'cancelado' END END AS cierre
+   FROM works w CROSS JOIN LATERAL (SELECT count(*) AS total,count(*) FILTER (WHERE pu.status IN ('en_flujo','lista')) AS abiertas,
+     count(*) FILTER (WHERE pu.status='entregada') AS entregadas FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id) u
+   WHERE w.laboratory_id=$1 AND w.id=ANY($2::uuid[])`,[config.labId,workIds])).rows;
+ return new Map(rows.filter(r=>r.cierre).map(r=>[r.work_id,r.cierre]));
+}
 export async function inventoryReservationConsumer(client,config,event,{afterReservation,clock}={}) {
  if(event.laboratory_id!==config.labId) throw new Error('NO_AUTORIZADO: evento de otro laboratorio');
  if(event.type!=='orden_enviada'||event.schema_version!=='2') throw new Error(`EVENTO_NO_ADMITIDO: tipo ${event.type} schema ${event.schema_version}`);
@@ -86,8 +109,8 @@ export async function inventoryReservationConsumer(client,config,event,{afterRes
   resolution={version:row.version,works:validateResolutionDemand(row.authorized_demand,snapshot),authorized_by:row.authorized_by,reason:row.reason,authorized_at:row.authorized_at};
  }
  const demand=effectiveDemand(snapshot,resolution?.works);
- const lines=demand.flatMap(w=>w.lines.map(l=>({work_id:w.work_id,...l}))).sort((a,b)=>a.sku_id<b.sku_id?-1:a.sku_id>b.sku_id?1:0);
- const skuIds=[...new Set(lines.map(l=>l.sku_id))];
+ let lines=demand.flatMap(w=>w.lines.map(l=>({work_id:w.work_id,...l}))).sort((a,b)=>a.sku_id<b.sku_id?-1:a.sku_id>b.sku_id?1:0);
+ let skuIds=[...new Set(lines.map(l=>l.sku_id))];
  const catalog=(await client.query('SELECT id,unit FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND active',[config.labId,skuIds])).rows;
  checkCatalog(demand,catalog,resolution?'RESOLUCION_INCONSISTENTE':'SNAPSHOT_INCONSISTENTE');
  const resolutionOutcome=resolution?{authorized_by:resolution.authorized_by,reason:resolution.reason,authorized_at:resolution.authorized_at,replaced_works:demand.filter(w=>w.replaced).map(w=>w.work_id)}:null;
@@ -102,6 +125,14 @@ export async function inventoryReservationConsumer(client,config,event,{afterRes
   if(oa&&(oa.cancelada||!oa.aprobada)) return {status:oa.cancelada?'orden_cancelada':'pendiente_aprobacion',warehouse_id:warehouse.id,lines:lines.length,reserved:0,shortages:0,
    resolution_version:resolution?.version??null,resolution:resolutionOutcome};
  }
+ const cerrados=await trabajosCerrados(client,config,[...new Set(lines.map(l=>l.work_id))]);
+ const omitted=[...cerrados].map(([work_id,reason])=>({work_id,reason}));
+ if(cerrados.size) {
+  lines=lines.filter(l=>!cerrados.has(l.work_id));
+  skuIds=[...new Set(lines.map(l=>l.sku_id))];
+ }
+ if(omitted.length&&!lines.length) return {status:'trabajos_cerrados',warehouse_id:warehouse.id,lines:0,reserved:0,shortages:0,omitted_works:omitted,
+  resolution_version:resolution?.version??null,resolution:resolutionOutcome};
  // Una sola llamada: advisory locks y filas de saldo en el orden estable global.
  await lockStockKeys(client,config,warehouse.id,skuIds);
  // Un único instante de evaluación tras los bloqueos; de él sale la fecha del laboratorio.
@@ -127,6 +158,6 @@ export async function inventoryReservationConsumer(client,config,event,{afterRes
   [config.labId,event.id,event.order_id,warehouse.id,JSON.stringify(lines.map(l=>({work_id:l.work_id,sku_id:l.sku_id,unit:l.unit,quantity:l.quantity})))])).rows[0];
  if(check.expected_rows!==check.actual_rows||check.missing||check.extra)
   throw new DemandError('POSTCONDICION_RESERVAS',`esperadas ${check.expected_rows}, persistidas ${check.actual_rows}, faltantes ${check.missing}, extra ${check.extra}`);
- return {status:'reserved',warehouse_id:warehouse.id,lab_date,lines:lines.length,reserved,shortages,
+ return {status:'reserved',warehouse_id:warehouse.id,lab_date,lines:lines.length,reserved,shortages,...(omitted.length?{omitted_works:omitted}:{}),
   resolution_version:resolution?.version??null,resolution:resolutionOutcome};
 }
