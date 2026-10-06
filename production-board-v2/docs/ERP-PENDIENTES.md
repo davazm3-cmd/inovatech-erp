@@ -3002,6 +3002,21 @@ La primera corrida de CI encontró dos cosas que en la Mac no se veían:
   trabajo, con un índice por orden: 0.1 s con los mismos datos. La misma búsqueda en `inventarios/diferencias.js` se
   limitó igual.
 
+**INV-11 construida (2026-10-06).** David eligió la opción 1: el conteo desde Almacén móvil sigue el ajuste «Conteo
+ciego», como el de Inventarios.
+
+- Con el ajuste activo, el conteo se guarda como ciego. La pantalla de quien puede contar no muestra la existencia del
+  sistema ni su valor en la tarjeta del lote, en la lista de lotes ni en la de almacenes, ni la diferencia aproximada
+  antes de enviar.
+- Como el conteo móvil se envía en el mismo paso, el resultado (esperado y diferencia) se ve al registrarse. Quien solo
+  consulta sigue viendo la cifra.
+- Sin migración: `modulos/inventarios/conteos.js` (conteoMovil) y `components/inventarios/MovilAlmacen.jsx`.
+- Pruebas:
+  - `inventarios.test.js`: el conteo móvil guarda `blind` según el ajuste, y la lista le informa el ajuste a la pantalla;
+  - `tests/erp-conteo-movil.e2e.mjs` (nueva): con el ajuste apagado se ve la cifra; encendido, «—», sin diferencia
+    previa y el conteo queda ciego.
+- Sigue abierta la otra mitad del conteo ciego: ocultar Existencias a quien cuenta (DEC-INV-12, D6 c).
+
 Sigue:
 
 - documentos de entrada (README) y registro consolidado de estado y decisiones;
