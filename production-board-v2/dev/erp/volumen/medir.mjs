@@ -26,15 +26,15 @@ const lab = config.labId;
 // sustituyen por registros de la base. Perfil: quien la lee en la operación (admin tiene «Pagos y costos»).
 const LECTURAS = [
   // Órdenes
-  ['/api/v1/tablero/ordenes', 1500], ['/api/v1/tablero/ordenes?dias_historial=60', 1500], ['/api/v1/tablero/ordenes/{orden}', 500],
-  ['/api/v1/tablero/ordenes/{orden}/actividad', 500], ['/api/v1/tablero/ordenes/sin-avance', 800],
+  ['/api/v1/tablero/ordenes', 600], ['/api/v1/tablero/ordenes?dias_historial=60', 600], ['/api/v1/tablero/ordenes/{orden}', 500],
+  ['/api/v1/tablero/ordenes/{orden}/actividad', 500], ['/api/v1/tablero/ordenes/sin-avance', 800], ['/api/v1/tablero/ordenes.csv', 3000],
   // Producción y Calidad
-  ['/api/v1/produccion/unidades?dias_entregadas=30', 1500], ['/api/v1/produccion/estructura', 500], ['/api/v1/produccion/historial?dias=30', 800],
-  ['/api/v1/produccion/historial?dias=365', 1500], ['/api/v1/produccion/eventos', 800], ['/api/v1/produccion/trazabilidad', 1500],
+  ['/api/v1/produccion/unidades?dias_entregadas=30', 800], ['/api/v1/produccion/estructura', 500], ['/api/v1/produccion/historial?dias=30', 400],
+  ['/api/v1/produccion/historial?dias=365', 1500], ['/api/v1/produccion/eventos', 800], ['/api/v1/produccion/trazabilidad', 800],
   ['/api/v1/produccion/unidades/{up}/eventos', 500], ['/api/v1/calidad/no-conformidades', 800], ['/api/v1/calidad/retrabajos', 800],
   // Inventarios
   ['/api/v1/inventario/resumen', 800], ['/api/v1/inventario/existencias', 800], ['/api/v1/inventario/reservas', 1000],
-  ['/api/v1/inventario/surtido-consumo', 600], ['/api/v1/inventario/consumo-up', 2000], ['/api/v1/inventario/consumo-up/{up}', 500],
+  ['/api/v1/inventario/surtido-consumo', 600], ['/api/v1/inventario/consumo-up', 1000], ['/api/v1/inventario/consumo-up/{up}', 500],
   ['/api/v1/inventario/diferencias', 4000], ['/api/v1/inventario/material-entregado', 1000], ['/api/v1/inventario/valor', 800],
   ['/api/v1/inventario/reportes', 1500], ['/api/v1/inventario/kardex?sku_id={sku}', 800], ['/api/v1/inventario/articulos/{sku}', 800],
   ['/api/v1/inventario/lotes/{lote}', 800], ['/api/v1/inventario/ordenes/{orden}/reservas', 500],
@@ -42,7 +42,7 @@ const LECTURAS = [
   ['/api/v1/finanzas/resumen', 800], ['/api/v1/finanzas/cargos', 1000], ['/api/v1/finanzas/aging', 1000], ['/api/v1/finanzas/cuentas/{cliente}', 800],
   ['/api/v1/finanzas/rentabilidad/ordenes', 1500], ['/api/v1/finanzas/rentabilidad/ordenes/{orden}', 800], ['/api/v1/finanzas/pagos', 800],
   // Inteligencia (la portada se mide con la meta de salud puesta)
-  ['/api/v1/inteligencia/hoy', 2000], ['/api/v1/inteligencia/salud', 2000], ['/api/v1/inteligencia/metas', 2000],
+  ['/api/v1/inteligencia/hoy', 1000], ['/api/v1/inteligencia/salud', 2000], ['/api/v1/inteligencia/metas', 1000],
   ['/api/v1/inteligencia/produccion', 1000], ['/api/v1/inteligencia/calidad', 1000], ['/api/v1/inteligencia/productividad', 1500],
   ['/api/v1/inteligencia/rentabilidad', 1500], ['/api/v1/inteligencia/clientes', 1000], ['/api/v1/inteligencia/finanzas', 1000],
   ['/api/v1/inteligencia/inventario', 1500], ['/api/v1/inteligencia/logistica', 1000], ['/api/v1/inteligencia/operacional', 800],
@@ -55,7 +55,8 @@ const LECTURAS = [
 // Ronda del tablero principal (las seis lecturas de useOperacion) y su presupuesto con USUARIOS simultáneos.
 const TABLERO = ['/api/v1/tablero/ordenes?dias_historial=60', '/api/v1/produccion/unidades?dias_entregadas=30', '/api/v1/produccion/estructura',
   '/api/v1/produccion/historial?dias=30', '/api/v1/calidad/no-conformidades', '/api/v1/inteligencia/operacional'];
-const PRESUPUESTO_RONDA = Math.round(4000 * FACTOR);
+// La ronda vigila sobre todo que nadie reciba 503 (pool agotado); su tiempo, con holgura para el ejecutor de CI (2 núcleos).
+const PRESUPUESTO_RONDA = Math.round(8000 * FACTOR);
 const BI_CONCURRENTE = {url: '/api/v1/inteligencia/inventario?periodo=30d', n: 16};
 
 const app = await nuevaApp();

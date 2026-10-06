@@ -188,7 +188,7 @@ export async function registrar({app, pool, config}) {
       FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
         AND e.type='entrada' AND e.seq<sal.seq ORDER BY e.seq DESC LIMIT 1) ent ON true
       JOIN stations s ON (s.laboratory_id,s.id)=(sal.laboratory_id,sal.from_station_id)
-      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>statement_timestamp()-make_interval(days=>$2) GROUP BY s.code`, [config.labId, q.dias])).rows;
+      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>statement_timestamp()-make_interval(days=>$2) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias])).rows;
     // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas (ni canceladas) todavía a esa hora.
     // El del primer día se cuenta una vez; cada día siguiente suma las UP creadas ese día y resta las cerradas (entregadas o
     // canceladas) ese día, en lugar de recorrer todas las UP por cada día.

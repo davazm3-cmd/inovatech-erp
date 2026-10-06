@@ -93,7 +93,7 @@ test('H-09: RESERVA_ATENDIDA suma surtido y consumo una vez por reserva y sigue 
       AND EXISTS(SELECT 1 FROM stock_movements m WHERE m.laboratory_id=r.laboratory_id AND m.reason='surtido de reserva '||r.id) ORDER BY r.id LIMIT 1`, [lab])).rows[0];
     assert.ok(r, 'la semilla tiene reservas surtidas');
     await c.query('SET LOCAL session_replication_role = replica');
-    await c.query('UPDATE stock_reservations SET fulfilled=fulfilled+1 WHERE laboratory_id=$1 AND id=$2', [lab, r.id]);
+    await c.query('UPDATE stock_reservations SET fulfilled=fulfilled-0.0001 WHERE laboratory_id=$1 AND id=$2', [lab, r.id]);
     const sucia = (await auditarInventario(c, {labId: lab})).checks.find(x => x.code === 'RESERVA_ATENDIDA');
     assert.equal(sucia.failures, 1);
     assert.equal(sucia.examples[0].reservation_id, r.id);
@@ -166,7 +166,7 @@ test('H-11: 16 lecturas de Inteligencia a la vez con un pool de 10 responden 200
   for (const r of rs) {
     const txt = JSON.stringify(r.body);
     assert.ok(!txt.includes('"no_disponible"') && !txt.includes('lectura pendiente'), `sección sin lectura del módulo: ${txt.slice(0, 300)}`);
-    assert.equal(r.body.valor.estado, 'ok', 'la valuación de Inventarios llegó');
+    assert.equal(r.body.reorden.estado, 'ok', 'el reorden de Inventarios llegó');
     assert.deepEqual({...r.body, corte: null}, {...rs[0].body, corte: null}, 'todas con los mismos datos');
   }
   assert.ok(ms < 15000, `16 lecturas simultáneas en ${ms} ms (antes: esperas de 5 s por conexión y 503)`);
