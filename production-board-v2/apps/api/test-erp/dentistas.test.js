@@ -461,7 +461,44 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
   assert.equal(sobreTopeAnterior.status, 201, `31 MiB se rechazaba con el tope anterior de 30 MiB: ${JSON.stringify(sobreTopeAnterior.body)}`);
   const justo = await subir(stl(60 * 1048576), 'escaneo-60-mib.stl');
   assert.equal(justo.status, 201, JSON.stringify(justo.body));
-  assert.equal((await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl')).status, 413);
+  // Por encima de 60 MiB lo corta el tope técnico del cuerpo de la ruta (el máximo del esquema de la política), antes de
+  // leer la política: SOLICITUD_DEMASIADO_GRANDE. El rechazo POR LA POLÍTICA se prueba en la prueba siguiente (REQ-23).
+  const grande = await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl');
+  assert.deepEqual([grande.status, grande.body.code], [413, 'SOLICITUD_DEMASIADO_GRANDE']);
+});
+
+test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por tipo y respeta el límite menor que fije el laboratorio', async () => {
+  const id = await crearClinica();
+  const MiB = 1048576;
+  const conCabecera = cabecera => bytes => Buffer.concat([Buffer.from(cabecera), Buffer.alloc(bytes - cabecera.length, 0x20)]);
+  const pdf = conCabecera('%PDF-1.4\n'), stl = conCabecera('solid escaneo sintetico\n');
+  const subir = (payload, nombre) => http.raw(S.recepcion, {method: 'POST',
+    url: `/api/v1/archivos?${new URLSearchParams({entidad: 'cliente', id, nombre, visibilidad: 'interna'})}`, payload,
+    headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  const ruta = '/api/v1/configuracion/ajustes/archivos.politica';
+  const cur = (await http.get(S.admin, ruta)).body;
+  // Límite por tipo: el PDF tiene 10 MiB en la semilla. 10 MiB + 1 cabe en el tope técnico (60 MiB): lo rechaza la política.
+  assert.equal(cur.payload.limites_mib.pdf, 10);
+  let r = await subir(pdf(10 * MiB), 'informe-10-mib.pdf');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await subir(pdf(10 * MiB + 1), 'informe-10-mib-mas-uno.pdf');
+  assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
+  assert.match(r.body.message, /10 MiB para \.pdf/);
+  // Límite menor del laboratorio: Configuración baja el STL a 2 MiB (comando real); se restaura al terminar.
+  const w = await http.post(S.admin, ruta, {expected_revision: cur.revision, payload: {...cur.payload, limites_mib: {...cur.payload.limites_mib, stl: 2}},
+    reason: 'Prueba REQ-23: límite menor de STL (sintético)'});
+  assert.equal(w.status, 200, JSON.stringify(w.body));
+  try {
+    r = await subir(stl(2 * MiB), 'escaneo-2-mib.stl');
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    r = await subir(stl(2 * MiB + 1), 'escaneo-2-mib-mas-uno.stl');
+    assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
+    assert.match(r.body.message, /2 MiB para \.stl/);
+  } finally {
+    const ahora = (await http.get(S.admin, ruta)).body;
+    const x = await http.post(S.admin, ruta, {expected_revision: ahora.revision, payload: cur.payload, reason: 'Restaurar la política de archivos (prueba REQ-23)'});
+    assert.equal(x.status, 200, JSON.stringify(x.body));
+  }
 });
 
 test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {

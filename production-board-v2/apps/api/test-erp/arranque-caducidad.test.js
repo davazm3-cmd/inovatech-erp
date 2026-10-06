@@ -80,8 +80,11 @@ test('D18: sin la categoría configurada, un lote nuevo sin fecha se rechaza; co
     assert.ok(lotes.indexOf(conFecha) < lotes.indexOf(nc), 'el lote con fecha sale primero');
     const ex = (await http.get(S.admin, `/api/v1/inventario/existencias?q=${nc}`)).body.items[0];
     assert.deepEqual([ex.lot.expires_at, ex.lot.days_to_expiry, ex.eligible, ex.state], ['infinity', null, true, 'disponible']);
+    // REQ-23: «length >= 0» era tautológico. Ancla positiva: el lote CON fecha del mismo artículo sí está por caducar (sin
+    // límite de días); el lote «no caduca», nunca.
     const porCaducar = (await http.get(S.admin, '/api/v1/inventario/por-caducar?dias=todo')).body.items.map(x => x.lot.code);
-    assert.ok(!porCaducar.includes(nc) && porCaducar.length >= 0, 'nunca por caducar');
+    assert.ok(porCaducar.includes(conFecha), 'el lote con fecha sí aparece por caducar');
+    assert.ok(!porCaducar.includes(nc), 'nunca por caducar');
 
     // Mismo código: sin fecha reutiliza el lote; con fecha es otro vencimiento y se rechaza sin corregir nada.
     r = await recibir([{sku_id: cocr, new_lot: {code: nc, expires_at: null}, quantity: '1'}]);
