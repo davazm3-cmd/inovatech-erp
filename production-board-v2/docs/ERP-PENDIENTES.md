@@ -3044,3 +3044,94 @@ Sigue:
 - documentos de entrada (README) y registro consolidado de estado y decisiones;
 - verificación completa;
 - subida con el OK de David.
+
+## 13. Auditoría técnica y etapa 0 (2026-10-06)
+
+### 13.1 La auditoría
+
+- **Qué fue:** una auditoría técnica independiente de nueve frentes sobre `dev` (`4404451`), sin modificar el
+  repositorio. Los frentes fueron requisitos, datos, arquitectura, seguridad, transacciones, funcionalidad, pruebas y
+  rendimiento, uso y operación.
+- **Resultado:**
+  - 165 hallazgos; al fusionar duplicados, **127**: ninguno crítico, 10 altos, 42 medios y 75 bajos;
+  - una hoja de ruta por etapas (0 a 6), con criterios de cierre.
+- **Dónde está:** el informe, los nueve informes y su evidencia están fuera del repositorio, en
+  `../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/`. Los identificadores H-xx citados aquí son los de ese
+  informe.
+- **Decisiones:** David tomó el mismo día las 20 que dejó la auditoría (`ERP-DECISIONES-PENDIENTES.md` §4.13, AUD-01 a
+  AUD-20). Ninguna está construida todavía, salvo lo que diga esta sección.
+- **Rendimiento:** con volumen generado por los comandos reales, se confirmó y midió que varias consultas recorren toda
+  la historia:
+  - H-09: Inteligencia ejecuta la auditoría de Inventarios en cada lectura;
+  - H-10: las funciones de costo se recorren por cada fila;
+  - H-12: lecturas sin ventana ni índice.
+  - «Salud del dato» y «Surtido y consumo» pasan del límite de 10 s hacia las 2 000 órdenes. Es la etapa 1.
+
+### 13.2 Etapa 0: base para seguir construyendo
+
+**H-02 · la API ya no termina cuando PostgreSQL corta una conexión.**
+- **Cambio:** `vigilarConexiones` (`src/conexiones.js`) escucha el evento `error` del pool (conexión inactiva) y de cada
+  cliente en uso, y deja una línea JSON `pg-pool` o `pg-cliente-en-uso`. La petición en curso responde 503 y su clave se
+  puede reintentar.
+- **Prueba:** `test-erp/conexion-perdida.test.js` corta las conexiones en reposo y a mitad de un alta.
+  - Sin el arreglo, las dos pruebas fallan con «Connection terminated unexpectedly».
+  - Con él pasan, y el reintento con la misma clave deja una sola orden.
+- **Servidor real:** el script de la auditoría (`a9/caida-conexion.mjs`) deja `/api/v1/entorno` en 200 después del corte.
+- **Guía:** `ERP-PRODUCCION.md` §4 pide correr la API bajo un supervisor.
+
+**H-01 · la web conserva la clave de idempotencia mientras el resultado es incierto.**
+- **Cambio:** `lib/intentos.js` (lógica pura) y `useCommand`.
+  - La clave se conserva por ruta y cuerpo hasta tener un 2xx o un 4xx. Con red caída o 5xx, reenviar el mismo
+    formulario lleva la misma clave y el servidor reproduce el acuse.
+  - Todos los comandos y las subidas de la web pasan por ahí, incluidos Logística (`useAccion`), Equipos, Producción,
+    Configuración, Inteligencia, Nómina y el tablero. `useInvCommand` y `useComando` usan la misma lógica.
+  - Un comando sin respuesta definitiva muestra «No se pudo confirmar si se guardó. Vuelve a intentarlo con los mismos
+    datos: no se duplicará.», distinto de «sin conexión».
+- **Pruebas:**
+  - `tests/intentos.test.mjs`, 12 casos;
+  - `tests/erp-respuesta-perdida.e2e.mjs`: en Caja, Uso real de Equipos y No conformidades, el primer POST llega al
+    servidor y su respuesta se descarta, y el reintento deja un solo registro.
+  - Con la retención desactivada a propósito, la E2E falla en los tres casos.
+- **Fuera del mecanismo, a propósito:**
+  - Dentistas (`useEnvio`) conserva su clave por diálogo;
+  - las subidas automáticas tras registrar un pago o una factura se reintentan desde otro componente;
+  - los POST con clave por intención (alta, recepción, surtido, corrección, cuarentena, concesiones).
+- **Quedan:**
+  - un comando con `expected_revision` que recarga la vista tras el error recibe 409 al reintentar: no duplica, pero
+    muestra «Otro usuario la movió» (UX-02);
+  - en Costos de Equipos, tras un 4xx la línea conserva su clave, y reenviarla corregida da 409 `OPERACION_REUTILIZADA`.
+
+**H-19 · las pruebas de carrera ejercitan la carrera.**
+- **Cambio:**
+  - S11, S13, S14, S15, P03, P15, P17, CI05, DEF-INV-01 y las de `nucleo-recepcion` (R06/R07, R10–R13, R17) lanzan cada
+    petición con su propia sesión;
+  - `esperarBloqueadas` y `afirmarEsperaEn` (`helpers.js`) comprueban en qué candado espera la segunda petición, y fallan
+    si espera en `sessions`.
+- **Demostración (no versionada):**
+  - con la misma sesión, las carreras fallan;
+  - sin el candado de negocio, falla la prueba corregida.
+  - La versión anterior de S13, S14, S15, P03, P17, el reintento de avance y CI05 pasaba igual: eran falsos positivos.
+- **Guardas de lista no vacía (PRU-12)** en 16 archivos. La búsqueda del feed ya no pasa sin probar nada.
+- **REQ-23, en parte:** el rechazo de la 049 por la política tiene su prueba (`dentistas.test.js`), y `arranque-caducidad`
+  ya no tiene una aserción que siempre se cumple.
+
+**Verificación sobre `dev` (`17483b2`):**
+- API con el arnés: 538 de 538.
+- Clúster desechable: privilegios 37/37, instalación 3/3 y migrador 30/30.
+- `npm test` 67/67 en tres corridas, lint sin avisos y build correcto.
+- `erp-respuesta-perdida` y `erp-finanzas`: 12 de 12.
+- El agente de H-01 corrió en su rama las 29 suites `erp-*.e2e.mjs` (160 de 160), `configuracion-browser` (18),
+  `instalacion` y los recorridos de módulo, todo correcto.
+- En la primera de 15 corridas de `npm test` de esa rama falló una prueba que no se pudo identificar. No volvió a fallar.
+
+**Lo que queda de la etapa 0:**
+- H-62: datos de ejemplo con segmento con descuento, lista propia y redondeo;
+- H-63 y H-64;
+- de REQ-23, los casos límite de D27, D28, DEC-5/nómina, D3, D2 (b), D6 (c) y D17;
+- concurrencias con una sola sesión fuera de la lista: `material-correcciones.test.js:381/386/627`,
+  `nucleo-alta.test.js:317` y `nucleo-resoluciones.test.js:430/827`;
+- FUN-23 y PRU-13.
+
+**Siguiente:**
+- la etapa 1, rendimiento con historia, empezando por un job de volumen (H-21);
+- la etapa 2: H-04 ya tiene su decisión (AUD-01).
