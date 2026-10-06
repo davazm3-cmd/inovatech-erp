@@ -65,6 +65,10 @@ El «sub» del administrador lo da el proveedor OIDC (en Keycloak: Usuarios › 
 
 ## 4. Operación
 
+- **Proceso de la API:** correrla bajo un supervisor que la reinicie si termina (systemd, el del contenedor o el de la
+  plataforma). Una conexión que la base corta ya no la tumba: se descarta, queda una línea `{"where":"pg-pool"}` o
+  `{"where":"pg-cliente-en-uso"}` en el registro, y la petición que la usaba responde 503 con su clave intacta. Otro
+  fallo fatal sí termina el proceso.
 - **Actualizar:** `npm run migrar` antes de arrancar la versión nueva. Las migraciones integradas no se editan; cada
   cambio es una migración nueva (lo comprueba CI).
 - **Recuperar el acceso de un administrador** (cambió su cuenta en el proveedor):
