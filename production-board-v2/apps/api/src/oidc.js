@@ -241,6 +241,9 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
 <form method="post" action="/auth/invitacion"><p><label for="codigo">Código de invitación</label><br>
 <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" size="50" maxlength="60" required></p>
 <p><button type="submit">Continuar con mi cuenta</button></p></form>`;
+  // Con «no-referrer» el navegador envía `Origin: null` en el POST del formulario; «same-origin» conserva el origen propio
+  // (que se comprueba) y no lo revela al proveedor.
+  reply.header('Referrer-Policy','same-origin');
   return enviarPagina(reply,200,pagina('Aceptar la invitación',[
    'Administración del laboratorio le dio este enlace para entrar al sistema. Continúe con su cuenta del proveedor de identidad: al terminar, su cuenta queda vinculada con los roles de la invitación y se abre su sesión.',
    'El código sirve una sola vez y vence a las 72 horas. Si ya no funciona, pida uno nuevo a Administración.'],

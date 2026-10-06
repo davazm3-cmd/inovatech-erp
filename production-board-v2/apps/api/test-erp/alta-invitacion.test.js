@@ -102,6 +102,7 @@ test('H-03 · invitar → aceptar con la cuenta del proveedor: usuario, identida
   assert.match(pagina.headers['content-security-policy'], new RegExp(`form-action 'self' ${new URL(config.issuer).origin}`));
   assert.match(pagina.headers['content-security-policy'], /frame-ancestors 'none'/);
   assert.ok(pagina.body.includes('Continuar con mi cuenta'));
+  assert.equal(pagina.headers['referrer-policy'], 'same-origin', 'el formulario conserva su Origin (con no-referrer sería null)');
 
   // Formulario de otro origen o código mal formado: rechazados sin iniciar nada.
   const ajeno = await app.inject({method: 'POST', url: '/auth/invitacion', payload: `codigo=${body.codigo}`,
