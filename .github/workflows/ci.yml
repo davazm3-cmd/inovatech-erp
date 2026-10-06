@@ -1,0 +1,148 @@
+# Verificación continua de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas
+# y sin servicios externos: solo comprueba cada push y cada pull request a main y dev.
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      navegador:
+        description: 'Ejecutar también los recorridos de navegador (lento)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: production-board-v2
+
+jobs:
+  verificar:
+    name: Lint, compilación, pruebas sin base y oráculo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - name: El oráculo de dinero reproduce su resultado (70/70 · 44/44 · 10/10)
+        run: |
+          node tests/oraculo/calc-spec.mjs > /dev/null
+          git diff --exit-code -- tests/oraculo/resultados-spec.json
+          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='44/44'||r.comprobaciones_dec_cap_109!=='10/10'){console.error(r);process.exit(1)}"
+
+  api:
+    name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ERP_COMPOSE_PROJECT: labden-erp-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run erp:up
+      - run: node dev/erp/entorno-prueba.mjs --caso ci --sin-servidores -- npm run erp:test
+      - if: always()
+        run: node dev/erp/compose.mjs down
+
+  aislado:
+    name: Migrador y frontera de privilegios (clúster desechable)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run test:db-isolation
+
+  secretos:
+    name: Secretos (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks sobre todo el historial (valores ocultos en el reporte)
+        run: docker run --rm -v "$PWD:/repo" -w /repo zricethezav/gitleaks:v8.30.1 git /repo --redact --no-banner
+
+  migraciones:
+    name: Las migraciones integradas no se editan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Solo se agregan migraciones nuevas (AGENTS.md)
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          base="${BASE_PR:-$ANTES}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "Sin base de comparación (primer push o rama nueva): nada que verificar."; exit 0
+          fi
+          cambios=$(git diff --name-status --no-renames "$base" HEAD -- production-board-v2/apps/api/migrations | grep -v '^A' || true)
+          if [ -n "$cambios" ]; then
+            echo "Una migración ya integrada no se edita, borra ni renombra: se corrige con una nueva."
+            echo "$cambios"; exit 1
+          fi
+
+  navegador:
+    name: Recorridos de navegador (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.navegador
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ERP_COMPOSE_PROJECT: labden-erp-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run erp:up
+      - name: Cada suite con su propia base de prueba y su propia API y web
+        run: |
+          set -e
+          for t in tests/erp-*.e2e.mjs; do
+            caso=$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)
+            node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 -- node --test --test-concurrency=1 "$t"
+          done
+      - if: always()
+        run: node dev/erp/compose.mjs down

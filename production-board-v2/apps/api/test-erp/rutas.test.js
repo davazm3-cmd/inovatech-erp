@@ -89,7 +89,8 @@ test('lecturas: permisos (401/403) y contenido', async () => {
   const lin = await http.get(S.tecnico, '/api/v1/produccion/lineas');
   assert.equal(lin.body.lines.find(l => l.code === 'fija').plazo_dias, 6);
   const rut = await http.get(S.tecnico, '/api/v1/produccion/ruteo');
-  assert.ok(rut.body.items.every(i => i.assignment), 'la semilla asigna ruta a todas las variantes');
+  // Las variantes vigentes: otras suites agregan variantes de prueba (sin alta de variantes por la API) y las deshabilitan.
+  assert.ok(rut.body.items.filter(i => i.enabled).every(i => i.assignment), 'la semilla asigna ruta a todas las variantes vigentes');
   const det = await http.get(S.tecnico, `/api/v1/produccion/rutas/${fija.id}`);
   assert.equal(det.status, 200);
   assert.ok(det.body.versions.find(v => v.version === 2).units_in_progress >= 0);
