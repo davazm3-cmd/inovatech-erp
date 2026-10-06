@@ -8,6 +8,15 @@ ronda del mismo día) lleva fecha y
 fuente; lo que esta SPEC deduce o propone va marcado [I], con su fundamento. Ya no queda ninguna ficha DEC-CAP abierta; las
 fichas de otros módulos que siguen abiertas se nombran como dependencias (§15.3 y §15.4).
 
+**Citas actualizadas el 2026-10-06 (con el OK de David).** La limpieza previa a la primera subida a GitHub volvió falsas
+algunas citas del «Inovatech hoy». Se corrigieron sin cambiar ninguna regla:
+
+- R-59 ya cumple su primer punto (`synthetic` sin `CHECK`);
+- el esquema vacío se llama `sin-detalles-v1` (antes `synthetic-v1`);
+- las migraciones 005 y 044 se borraron: los conceptos dentales de ejemplo los crea `src/seed.js`.
+
+Los demás números de línea citados son del 2026-10-05 y pueden haberse movido unas líneas.
+
 ## Cómo leer este documento
 
 **Qué es.** La especificación funcional del módulo de captura de orden de Inovatech: qué debe hacer el sistema, con qué
@@ -1139,7 +1148,7 @@ Los principios del modelo son reglas de §6:
 | `price_lists` | 021:8-18 | Lista predeterminada, lista especial del cliente, lista del segmento | La lista del segmento pasa a ser su lista de excepciones | R-96 |
 | `price_list_items` | 021:20-35; 037:7-23 | Precio por concepto con retiro lógico | Clave de precio; «sin cargo» declarado | R-100 y R-103 |
 | `customer_segments` | 021:38-49 | `discount_pct` (porcentaje de la regla), `price_list_id`, `active` | Redondeo y alcance; quitar el 0 por defecto | R-96 |
-| `catalog_items`, `catalog_item_versions` | 001:56-70; 005:1-17 | Tipo de trabajo (`category`), versión vigente, `display_name`, `unit`, `details_schema_version`, `enabled` | Lo que declara cada concepto (§5.5); catálogo administrable | R-59, R-60, R-63, R-75, R-82, R-91, R-125 y R-136 |
+| `catalog_items`, `catalog_item_versions` | 001:57-72; conceptos de ejemplo en `src/seed.js:56-69` | Tipo de trabajo (`category`), versión vigente, `display_name`, `unit`, `details_schema_version`, `enabled` | Lo que declara cada concepto (§5.5); catálogo administrable | R-59, R-60, R-63, R-75, R-82, R-91, R-125 y R-136 |
 | `catalog_item_routing` | 022:102-113 | Ruta del concepto principal (interfaz con producción) | Ya no da la fecha compromiso | R-127 |
 | `tech_catalog_items` | 019:116-128 | Listas configurables | Catálogos nuevos (§5.12) | R-08 |
 | `reworks`, `nonconformities` | 023:86-122; 023:48-68 | Retrabajo antes de entregar y no conformidad (interfaz con calidad) | Referencia desde la repetición | R-202 |
@@ -1149,7 +1158,7 @@ Los principios del modelo son reglas de §6:
 | `notifications`, `notification_rules` | 019:147-175 | Avisos del laboratorio por permiso | Audiencia del portal (por cliente y contexto): cambio que se pide al núcleo de Avisos | R-02 |
 | `operations`, `business_events` | 001:124-142; 002:44-49; 006:5-12 | Idempotencia (también de rechazos); evento `orden_enviada` (esquema 2) con la demanda de material, contrato de Inventarios (`src/contracts/inventory-surtido.contract.md` §1) | El evento nace al aceptar el pedido, no al guardar un borrador ni al enviar (DEC-CAP-38); eventos de cancelación | R-02, R-163 y R-191 |
 | `sites` | 019:26-35 | Sede del laboratorio, que no es sucursal de la clínica | Nada | R-33 |
-| `production_units`, `stock_reservations`, tablas `inventory_*` (040–045), `recipes` (006, 044) | — | Solo interfaz: dependen de `works`, de `work_revision` y del último `orden_enviada` completo | No se tocan | R-02 |
+| `production_units`, `stock_reservations`, tablas `inventory_*` (040–045), `recipes` (006, 047) | — | Solo interfaz: dependen de `works`, de `work_revision` y del último `orden_enviada` completo | No se tocan | R-02 |
 
 Las referencias de la columna «Migración» son `migrations/<número>_*.sql:líneas`.
 
@@ -1509,7 +1518,8 @@ vive en su versión, que no cambia una vez creada. Las tablas de esta sección d
 - Desactivar es una versión nueva con `enabled` falso. Un concepto en uso **no** se borra.
 - Cambios a lo existente:
   - `catalog_item_versions.synthetic` deja de exigir verdadero (`CHECK(synthetic)`): el catálogo real del piloto no es
-    sintético; la marca queda para los datos de ensayo.
+    sintético; la marca queda para los datos de ensayo. **Hecho el 2026-10-06:** sin `CHECK` y con `DEFAULT false`
+    (`migrations/001_capture.sql:65`).
   - La prohibición al runtime (`deny_runtime_mutation` sobre `catalog_items` y `catalog_item_versions`) se sustituye por
     funciones `SECURITY DEFINER` que comprueban en la base la operación reservada y el permiso de catálogo, como las de
     020 y 021.
@@ -2439,7 +2449,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 
 | Módulo | Qué toma de la captura | Qué cambia con esta SPEC | Qué no decide la captura |
 |---|---|---|---|
-| Inventarios (migraciones 040–045, de otra sesión del 2026-10-04) | La identidad de `works` (`laboratory_id`, `order_id`, `id`); `works.work_revision` (el consumo la sella: `migrations/040_custodia_produccion.sql:83-90`; la diferencia aceptada también: `migrations/045_diferencias_consumo.sql:109`); `reworks` (inutilización: `migrations/040_custodia_produccion.sql:384,390`); la receta por versión del concepto principal (`migrations/044_existencia_inicial_fechada.sql:40-51`; `src/inventory.js:20-27`); y el evento `orden_enviada` esquema 2, cuyo contrato es `src/contracts/inventory-surtido.contract.md` §1. El estimado de cada línea sale del último `orden_enviada` completo del trabajo (`migrations/045_diferencias_consumo.sql:19-31`) | Nada de eso cambia de significado. Lo que envía la clínica (R-132 a R-134) no fluye a Inventarios: el laboratorio nunca custodia material de clientes (045; ERP-PENDIENTES §11.14). El evento nace al aceptar el pedido (también con «Registrar y aceptar» y «Aceptar y pasar a producción»), no al guardar un borrador, al cotizar ni al enviar (Decisión de David, 2026-10-05, DEC-CAP-38). Una versión nueva de una orden aceptada que cambia producto o cantidad de un trabajo emite un `orden_enviada` nuevo y completo [I], como hoy la corrección (`src/modulos/correccion-ordenes.js:29,307-308`). Cancelar emite `orden_cancelada`: se liberan las reservas pendientes y el material entregado sigue INV-10 (DEC-CAP-37). Descancelar emite `orden_descancelada`. Reabrir la revisión de una orden aceptada emite `orden_reabierta`, con el que la captura avisa a Inventarios que la demanda de esa orden deja de valer; Inventarios decide qué hace con sus reservas, como al cancelar, y la nueva aceptación vuelve a emitir la demanda [I] (R-198; DEC-CAP-38) | Cuándo nace la reserva (D1) y qué pasa con reservas y material entregado al descancelar (D2), ya creadas en Inventarios (§14.0); qué hace con sus reservas cuando se reabre la revisión; la versión nueva del esquema del evento con la que la demanda de un trabajo sumará también la receta del concepto de material de sus líneas: la acuerda Inventarios; mientras tanto la demanda no cambia (Decisión de David, 2026-10-05, DEC-CAP-88) |
+| Inventarios (migraciones 040–045, de otra sesión del 2026-10-04) | La identidad de `works` (`laboratory_id`, `order_id`, `id`); `works.work_revision` (el consumo la sella: `migrations/040_custodia_produccion.sql:83-90`; la diferencia aceptada también: `migrations/045_diferencias_consumo.sql:109`); `reworks` (inutilización: `migrations/040_custodia_produccion.sql:384,390`); la receta por versión del concepto principal (`migrations/006_recipes_inventory.sql:47-80`; `src/inventory.js:20-27`); y el evento `orden_enviada` esquema 2, cuyo contrato es `src/contracts/inventory-surtido.contract.md` §1. El estimado de cada línea sale del último `orden_enviada` completo del trabajo (`migrations/045_diferencias_consumo.sql:19-31`) | Nada de eso cambia de significado. Lo que envía la clínica (R-132 a R-134) no fluye a Inventarios: el laboratorio nunca custodia material de clientes (045; ERP-PENDIENTES §11.14). El evento nace al aceptar el pedido (también con «Registrar y aceptar» y «Aceptar y pasar a producción»), no al guardar un borrador, al cotizar ni al enviar (Decisión de David, 2026-10-05, DEC-CAP-38). Una versión nueva de una orden aceptada que cambia producto o cantidad de un trabajo emite un `orden_enviada` nuevo y completo [I], como hoy la corrección (`src/modulos/correccion-ordenes.js:29,307-308`). Cancelar emite `orden_cancelada`: se liberan las reservas pendientes y el material entregado sigue INV-10 (DEC-CAP-37). Descancelar emite `orden_descancelada`. Reabrir la revisión de una orden aceptada emite `orden_reabierta`, con el que la captura avisa a Inventarios que la demanda de esa orden deja de valer; Inventarios decide qué hace con sus reservas, como al cancelar, y la nueva aceptación vuelve a emitir la demanda [I] (R-198; DEC-CAP-38) | Cuándo nace la reserva (D1) y qué pasa con reservas y material entregado al descancelar (D2), ya creadas en Inventarios (§14.0); qué hace con sus reservas cuando se reabre la revisión; la versión nueva del esquema del evento con la que la demanda de un trabajo sumará también la receta del concepto de material de sus líneas: la acuerda Inventarios; mientras tanto la demanda no cambia (Decisión de David, 2026-10-05, DEC-CAP-88) |
 | Producción | Una UP por trabajo; ruta del concepto principal; `order_admin.committed_due_date` (ahora la más tardía de los trabajos) y `priority` | La primera incorporación congela la cotización de toda la orden (R-117); desde la primera incorporación no se agregan trabajos (R-175). Cancelar en producción cierra cada UP con un evento propio, no como entregada (R-195; DEC-CAP-37). La urgencia de cada trabajo viaja con su UP: un trabajo urgente pasa antes que cualquier trabajo normal (R-234; DEC-CAP-84) | El orden de la fila, que aplica Producción (R-234); el destajo de las visitas hechas en una UP cancelada (DEC-3, ya creada en Destajo: §14.0); aplicar un cambio desde el siguiente paso no iniciado con aviso a la estación (ORD-02, §14.12) |
 | Cobranza | Importe de la orden; cancelada sin importe (DP7) | El importe se fija y el cargo único nace al pasar a producción; aceptar no crea cargo (DP22; DEC-CAP-36) | Reembolso o saldo a favor de una cancelada con pagos (DP7) |
 | Finanzas (rentabilidad), Inteligencia, Producción, Dentistas y el tablero | Leen `order_price_lines` como una línea por trabajo (`src/dominio/rentabilidad.js:9,144`; `src/dominio/inteligencia.js:695,701`; `src/modulos/produccion.js:71`; `src/modulos/dentistas.js:336`; `src/modulos/tablero-ordenes.js:117`) | Deben leer el total del trabajo en `order_quote_works` (R-108) de su cotización congelada, o de la vigente si aún no se congela | — |
@@ -3778,9 +3788,9 @@ bitácora.
   para precios). Conserva Inovatech `src/modulos/configuracion.js:660-662` y el retiro lógico de precios con
   quién, cuándo y por qué (`migrations/037_retiro_precios.sql:2`).
 - **Inovatech hoy:** los conceptos solo los crean migraciones y semillas; el runtime no puede cambiarlos
-  (`migrations/001_capture.sql:177` — `runtime cannot edit authorization/catalog`; inovatech-docs-H35); cada
-  versión tiene `enabled` y `synthetic` obligatorio (`migrations/001_capture.sql:64`), pero ningún comando los
-  cambia.
+  (`migrations/001_capture.sql:182` — `runtime cannot edit authorization/catalog`; inovatech-docs-H35); cada
+  versión tiene `enabled` y la marca opcional de ensayo `synthetic` (`migrations/001_capture.sql:65`; obligatoria hasta
+  el 2026-10-06), pero ningún comando los cambia.
 - **Modelo:** §5.5.
 - **Marca:** [O]; el permiso `catalogo.gestionar` es [I] · **Cumple:** C1, C2, C9. Sonda S-29.
 
@@ -3872,7 +3882,7 @@ sistemas de implante y sus conexiones forman un catálogo abierto que edita el l
   implantes cerrado (VEVI-F22). Corrige H-14, H-25, H-32 y H-72. Decisión de David (2026-10-05, DEC-CAP-63): papel «sitio planeado» en Servicios (R-250).
 - **Inovatech hoy:** el concepto solo declara el esquema de su detalle (`migrations/001_capture.sql:63` —
   `details_schema_version`); guardas, ortodoncia, implante y servicios usan el esquema vacío
-  (`src/dental-contract.js:11` — `synthetic-v1 solo admite details vacío.`). No hay catálogo de implantes.
+  (`src/dental-contract.js:11` — `sin-detalles-v1 solo admite details vacío.`). No hay catálogo de implantes.
 - **Modelo:** §5.5 (`catalog_item_version_roles`).
 - **Marca:** [O] · **Cumple:** C6, C7, C8 · **Decisiones:** DP12, DP24, DEC-CAP-63.
 
@@ -4099,7 +4109,7 @@ inactiva. Con tamaño, el eje es el número de piezas; la total y la sobredentad
   DP11. Investigación de mercado DP23 (§2, R1 a R7 y R10 a R13; §9). Corrige H-7
   (`packages/shared/src/domain/orders/computeRemovibleCost.ts:6`), H-24
   (`packages/shared/src/domain/orders/computeRemovibleCost.ts:50`) y H-28.
-- **Inovatech hoy:** solo la total superior de ensayo (`migrations/005_dental_catalog.sql:9`;
+- **Inovatech hoy:** solo la total superior de ensayo (`src/seed.js:64`;
   `production-board-v2/shared/dental-catalog.mjs:24` — `name:'Prótesis total superior convencional'`); ningún removible parcial de Vértice se
   puede capturar (CASO-019, CASO-022, CASO-025) y no hay un permiso propio para administrar el catálogo.
 - **Casos:** las 22 bases de Vértice caben en esta forma (DP23 §5); con esta tabla, los 13 removibles de los casos dan la
@@ -4336,7 +4346,7 @@ El servicio se cobra según su unidad (R-88).
   admitido en Ausente (`_analisis/captura-orden-20261004/mercado/dp24-estados-diente-decision.md` §7). Decisión de David
   DP29 (la guía quirúrgica va en Servicios).
 - **Inovatech hoy:** la función del diente va en la posición, sin papel de sitio planeado (`src/dental-contract.js:7`); los
-  servicios usan el esquema vacío (`src/dental-contract.js:11` — `synthetic-v1 solo admite details vacío.`).
+  servicios usan el esquema vacío (`src/dental-contract.js:11` — `sin-detalles-v1 solo admite details vacío.`).
 - **Modelo:** §5.5 (`catalog_item_version_roles`) y §5.7 (`work_line_teeth`).
 - **Marca:** [O]; que no cuente para el anti doble cobro y que se cobre según la unidad del servicio son [I] · **Cumple:**
   C7 · **Decisiones:** DP24, DP29, DEC-CAP-63.
@@ -4411,8 +4421,8 @@ El servicio se cobra según su unidad (R-88).
   una unidad, no un precio cero) y DP24 (puente por unidad o por papel).
 - **Evidencia:** LABDEN `packages/shared/src/schema.ts:502-503` — categoría en texto libre y precio, sin unidad · LABDEN
   `apps/app/src/lib/orders/detectArchPackage.ts:17` — el aviso de «se cobrará dos veces» depende de palabras del nombre ·
-  Inovatech `migrations/001_capture.sql:63` — `unit text NOT NULL`, texto libre (valor `conjunto_sintetico` en
-  `migrations/005_dental_catalog.sql:14`); el precio va por concepto, no por versión
+  Inovatech `migrations/001_capture.sql:64` — `unit text NOT NULL`, texto libre (valor `conjunto_sintetico` en
+  `src/seed.js:68`); el precio va por concepto, no por versión
   (`migrations/021_clientes.sql:24` — `PRIMARY KEY(laboratory_id,price_list_id,catalog_item_id)`;
   inovatech-modelo-H7).
 - **Modelo:** §5.5.
@@ -10653,7 +10663,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 | Vecino | Dueño hoy | Qué necesita la captura | Hoy | ¿Bloquea a la captura? | Reglas |
 |---|---|---|---|---|---|
-| Catálogo de conceptos | Sin dueño: solo migraciones y semillas | Conceptos con tipo, unidad de cobro, días hábiles, declaraciones clínicas, tabla del removible y búsqueda | Tres variantes sintéticas fijas; unidad en texto libre | Sí: sin catálogo no hay qué capturar | R-06, R-59, R-60, R-62, R-63, R-75, R-91, R-103, R-125, R-132, R-136 y R-199 |
+| Catálogo de conceptos | Sin dueño: solo migraciones y semillas | Conceptos con tipo, unidad de cobro, días hábiles, declaraciones clínicas, tabla del removible y búsqueda | Tres variantes dentales de ejemplo fijas (semilla); unidad en texto libre | Sí: sin catálogo no hay qué capturar | R-06, R-59, R-60, R-62, R-63, R-75, R-91, R-103, R-125, R-132, R-136 y R-199 |
 | Precios y segmentos | Configuración; `comercial.precios` es de Finanzas | Segmento como regla, descuento del dentista, nada por defecto | % y lista por cliente; valores por defecto en la cotización | Sí, para cotizar | R-96 y R-103 |
 | Producción y Rutas | Producción y Rutas; la incorporación vive en el tablero de Órdenes | UP y ruta por trabajo, congelar al pasar a producción, fecha y urgencia por trabajo, lectura del detalle | UP por trabajo; congela al aprobar; fecha y prioridad por orden; sin lectura interna del detalle | Sí, para fabricar | R-24, R-117, R-128, R-143, R-177, R-189, R-195 y R-234 |
 | Destajo | Destajo | Urgencia por trabajo; vocabulario | Lee la prioridad de la orden | No | R-131 |
@@ -10687,8 +10697,8 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 **Unidad de cobro cerrada y precio ligado a ella** · regla R-91
 
-- **Hoy:** la unidad es texto libre (`migrations/001_capture.sql:63` — `unit text NOT NULL`; valor `conjunto_sintetico` en
-  `migrations/005_dental_catalog.sql:14`). El precio se guarda por concepto y no por versión (`migrations/021_clientes.sql:24` — `PRIMARY KEY(laboratory_id,price_list_id,catalog_item_id)`): si una versión cambiara la unidad, el precio seguiría igual
+- **Hoy:** la unidad es texto libre (`migrations/001_capture.sql:64` — `unit text NOT NULL`; valor `conjunto_sintetico` en
+  `src/seed.js:68`). El precio se guarda por concepto y no por versión (`migrations/021_clientes.sql:24` — `PRIMARY KEY(laboratory_id,price_list_id,catalog_item_id)`): si una versión cambiara la unidad, el precio seguiría igual
   (inovatech-modelo-H7). [O]
 - **Pedir a:** dueño del catálogo (R-59) y Configuración (precios).
 
@@ -10720,7 +10730,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 **Lo que cada concepto declara para el odontograma** · regla R-63
 
 - **Hoy:** el concepto solo declara el esquema de su detalle (`migrations/001_capture.sql:63` — `details_schema_version`); guardas,
-  ortodoncia, implante y servicios usan el esquema vacío (`src/dental-contract.js:11` — `synthetic-v1 solo admite details vacío.`). No hay catálogo de implantes. [O]
+  ortodoncia, implante y servicios usan el esquema vacío (`src/dental-contract.js:11` — `sin-detalles-v1 solo admite details vacío.`). No hay catálogo de implantes. [O]
 - **Pedir a:** dueño del catálogo.
 
 **Catálogo de pruebas por tipo y subtipo** · regla R-136
@@ -10746,9 +10756,9 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 **Búsqueda por nombre dentro del tipo** · regla R-62
 
-- **Hoy:** la captura recibe todos los conceptos ordenados por categoría, sin búsqueda (`src/app.js:103-111` —
-  `ORDER BY i.category`), y la pantalla los muestra en un selector por trabajo (`production-board-v2/apps/web/src/pages/AltaLocalPage.jsx:335`
-  — `Variante sintética del trabajo`). [O]
+- **Hoy:** la captura recibe todos los conceptos ordenados por categoría, sin búsqueda (`src/app.js:91-99` —
+  `ORDER BY i.category`), y la pantalla los muestra en un selector por trabajo (`production-board-v2/apps/web/src/pages/AltaLocalPage.jsx:334`
+  — `Variante del trabajo`). [O]
 - **Pedir a:** dueño del catálogo.
 
 **Segmentos como regla, descuento del dentista y cotización sin valores por defecto** · regla R-96
@@ -11335,7 +11345,7 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
   genérico más material.
 - **Pregunta:** DP4.
 - **Fuente:** radiografía §9.3 DP4.
-- **Hoy:** no hay puente provisional; solo variantes de ensayo (`migrations/005_dental_catalog.sql:8-10`).
+- **Hoy:** no hay puente provisional; solo variantes de ensayo (`src/seed.js:63-65`).
 - **Cambio:** Código (catálogo y cálculo).
 - **Correcciones:** C1, C8.
 
