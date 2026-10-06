@@ -53,7 +53,13 @@ before(async () => {
   // La sesión de Administración se abrió con segundo factor (para la app que lo exige).
   await owner.query('UPDATE sessions SET second_factor=true WHERE token_hash=$1', [sha(S.admin.token)]);
 });
-after(async () => {await app.close(); await appSF.close(); await runtime.end(); await owner.end();});
+after(async () => {
+  // Las personas dadas de alta aquí (cuentas «sub-…») no deben alterar a las suites siguientes: sin roles y suspendidas.
+  const altas = "SELECT user_id FROM user_identities WHERE laboratory_id=$1 AND subject LIKE 'sub-%'";
+  await owner.query(`DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id IN (${altas})`, [lab]);
+  await owner.query(`UPDATE users SET active=false WHERE laboratory_id=$1 AND id IN (${altas})`, [lab]);
+  await app.close(); await appSF.close(); await runtime.end(); await owner.end();
+});
 
 const post = (a, s, url, payload, key = randomUUID()) => a.inject({method: 'POST', url, payload,
   headers: {cookie: `innovatech_session=${s.token}`, origin: config.origin, 'x-csrf-token': s.csrf, 'idempotency-key': key}});
