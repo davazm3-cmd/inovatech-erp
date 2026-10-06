@@ -24,7 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { REORDER_STATUS, fmtQty, isQty } from './meta';
 import { toneBadge, toneDot } from './shared';
-import { QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
+import { AvisoConteoCiego, QueryState, Vacio, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 
 // Punto de reorden (mínimo/máximo por artículo y almacén). `punto` trae la fila existente o {sku_id} para uno nuevo.
@@ -143,6 +143,7 @@ const Reorden = ({ onSelectSku, onNavigate }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
+        <AvisoConteoCiego aviso={query.data?.blind_count} />
         <QueryState query={query}>
           {(x) => (
             <>

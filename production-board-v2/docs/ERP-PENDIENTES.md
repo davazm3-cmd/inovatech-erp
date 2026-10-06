@@ -3015,7 +3015,29 @@ ciego», como el de Inventarios.
   - `inventarios.test.js`: el conteo móvil guarda `blind` según el ajuste, y la lista le informa el ajuste a la pantalla;
   - `tests/erp-conteo-movil.e2e.mjs` (nueva): con el ajuste apagado se ve la cifra; encendido, «—», sin diferencia
     previa y el conteo queda ciego.
-- Sigue abierta la otra mitad del conteo ciego: ocultar Existencias a quien cuenta (DEC-INV-12, D6 c).
+- La otra mitad del conteo ciego (D6 c) se construyó después, ese mismo día (abajo).
+
+**D6 (c) construida (2026-10-06): conteo ciego real.** David eligió la recomendación de la auditoría.
+
+- **Regla:** mientras un conteo ciego está abierto, quien lo abrió o ya capturó alguna línea no ve la existencia de esos
+  artículos (`ocultosPorConteo` en `dominio/inventarios.js`).
+- **Qué ve quien cuenta:**
+  - Existencias, búsqueda de lotes, por caducar, kardex, saldos, reorden, valor y sus CSV omiten esos artículos y lo
+    avisan, con el folio del conteo;
+  - la lista de artículos y Recepción los muestran sin cantidad;
+  - el detalle del lote o del artículo responde 409 `CONTEO_CIEGO_EN_CURSO` («Conteo ciego en curso»).
+- **Qué no cambia:** quien no cuenta los sigue viendo; al enviar el conteo vuelven a verse.
+- **Límites declarados:**
+  - El selector de posiciones de las hojas de operación (merma, traspaso) usa Existencias, así que mientras cuenta no
+    opera con esos artículos; lo explica el mismo selector.
+  - El surtido de órdenes conserva su disponibilidad.
+  - El resumen y los reportes dan totales agregados, no por artículo.
+  - El conteo móvil no tiene periodo abierto: para ese hueco se recomendó al laboratorio encender «Aprobador distinto»
+    (es configuración).
+- **También:** los folios generados en el código (CC, DIF, HIS y `folioSql`) usan su ancho como mínimo, igual que en las
+  migraciones.
+- **Pruebas:** `inventarios.test.js` «D6 (c) conteo ciego real…» (quien abre, quien captura, quien no cuenta y después de
+  enviar) y `tests/erp-conteo-ciego.e2e.mjs` (nueva).
 
 Sigue:
 

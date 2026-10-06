@@ -4,7 +4,7 @@ import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {cursorFor, page, cursorParam, limitParam, isoText, atText, AT, ID, KEY, labScope, fail} from '../../comun.js';
 import {LEER, COSTOS, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, ajustesOpcionales, POSICIONES_SQL, POSICION_COLS, PARTES_SQL, posicion,
-  TIPO_MOVIMIENTO_JOINS, TIPO_MOVIMIENTO_SQL, ORIGEN_MOVIMIENTO_SQL, ESTADOS} from '../../dominio/inventarios.js';
+  TIPO_MOVIMIENTO_JOINS, TIPO_MOVIMIENTO_SQL, ORIGEN_MOVIMIENTO_SQL, ESTADOS, ocultosPorConteo, exigirVisible} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
 
 // Lecturas del módulo. Laboratorio y actor salen de la sesión; los costos y valores solo se proyectan a quien tiene
@@ -22,11 +22,11 @@ export async function costeoDe(c, config, auth) {
 // Filtros de existencias (posiciones lote × almacén vigentes) y su condición sobre `costed` de POSICIONES_SQL.
 export const EXISTENCIAS_FILTROS = {q: z.string().trim().max(100).optional(), warehouse_id: uuid.optional(), sku_id: uuid.optional(), lot_id: uuid.optional(),
   estado: z.enum(ESTADOS).optional()};
-export function existenciasConsulta(config, fecha, metodo, q) {
+export function existenciasConsulta(config, fecha, metodo, q, ocultos = []) {
   const where = `($4::text IS NULL OR sku_code ILIKE $4 OR sku_name ILIKE $4 OR lot_code ILIKE $4 OR warehouse_code ILIKE $4 OR coalesce(location_code,'') ILIKE $4)
     AND ($5::uuid IS NULL OR warehouse_id=$5) AND ($6::uuid IS NULL OR sku_id=$6) AND ($7::uuid IS NULL OR lot_id=$7)
-    AND ($8::text IS NULL OR ($8='reservado' AND reserved>0) OR ($8<>'reservado' AND state=$8))`;
-  return {where, args: [config.labId, fecha, metodo, q.q ? `%${q.q}%` : null, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.estado ?? null]};
+    AND ($8::text IS NULL OR ($8='reservado' AND reserved>0) OR ($8<>'reservado' AND state=$8)) AND NOT (sku_id::text=ANY($9::text[]))`;
+  return {where, args: [config.labId, fecha, metodo, q.q ? `%${q.q}%` : null, q.warehouse_id ?? null, q.sku_id ?? null, q.lot_id ?? null, q.estado ?? null, ocultos]};
 }
 
 // Valor por artículo de la existencia de almacén vigente (args: laboratorio, fecha del laboratorio, método de costeo).
@@ -136,20 +136,21 @@ export function registrarLecturas({read, config}) {
     const filtros = {route: 'existencias', q: q.q, warehouse_id: q.warehouse_id, sku_id: q.sku_id, lot_id: q.lot_id, estado: q.estado};
     const codec = cursorFor(filtros);
     const cur = codec.decode(q.cursor, [KEY, KEY, KEY]);
-    const {where, args} = existenciasConsulta(config, fecha, costeo.metodo, q);
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const {where, args} = existenciasConsulta(config, fecha, costeo.metodo, q, ocultos.lista);
     const rows = (await c.query(`${POSICIONES_SQL} SELECT ${POSICION_COLS} FROM costed WHERE ${where}
-      AND ($9::text IS NULL OR (sku_code,lot_code,warehouse_code)>($9::text,$10::text,$11::text)) ORDER BY sku_code,lot_code,warehouse_code LIMIT $12`,
+      AND ($10::text IS NULL OR (sku_code,lot_code,warehouse_code)>($10::text,$11::text,$12::text)) ORDER BY sku_code,lot_code,warehouse_code LIMIT $13`,
     [...args, cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1])).rows;
     const resumen = (await c.query(`${POSICIONES_SQL} SELECT count(*)::int AS total,sum(value_num)::text AS valor,
       count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM costed WHERE ${where}`, args)).rows[0];
     const out = page(rows, q.limit, codec, r => [r.sku_code, r.lot_code, r.warehouse_code]);
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
       total: resumen.total, value_total: costeo.metodo ? resumen.valor ?? '0.00' : null, sin_costo: costeo.metodo ? resumen.sin_costo : null,
-      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor};
+      items: out.items.map(r => posicion(r, !!costeo.metodo)), next_cursor: out.next_cursor, blind_count: ocultos.aviso};
   });
 
   // ── Kardex: libro mayor con el tipo de negocio y el documento de origen de cada movimiento ─────────────────────────────
-  read('/api/v1/inventario/kardex', LEER, async (c, req) => {
+  read('/api/v1/inventario/kardex', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({...KARDEX_FILTROS, limit: limitParam(200, 50), cursor: cursorParam}), req.query ?? {});
     const filtros = {route: 'kardex', ...q, limit: undefined, cursor: undefined};
     const codec = cursorFor(filtros);
@@ -158,11 +159,12 @@ export function registrarLecturas({read, config}) {
     const rows = (await c.query(`SELECT * FROM (${k.sql}) k WHERE ($${k.args.length + 1}::timestamptz IS NULL OR (k.ts,k.id)<($${k.args.length + 1}::timestamptz,$${k.args.length + 2}::uuid))
       ORDER BY k.ts DESC,k.id DESC LIMIT $${k.args.length + 3}`, [...k.args, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key', 'ts', 'unit_id']);
-    return {items: out.items, next_cursor: out.next_cursor, timezone: config.laboratoryTimezone};
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    return {items: out.items.filter(r => ocultos.visible(r.sku_id)), next_cursor: out.next_cursor, timezone: config.laboratoryTimezone, blind_count: ocultos.aviso};
   });
 
   // ── Búsqueda de lotes (recall, almacén móvil, selectores) ───────────────────────────────────────────────────────────
-  read('/api/v1/inventario/lotes', LEER, async (c, req) => {
+  read('/api/v1/inventario/lotes', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({q: z.string().trim().max(100).optional(), codigo: z.string().trim().min(1).max(100).optional(), sku_id: uuid.optional(),
       con_existencia: z.enum(['0', '1']).optional(), limit: limitParam(100, 30)}), req.query ?? {});
     const fecha = await fechaLaboratorio(c, config);
@@ -177,7 +179,9 @@ export function registrarLecturas({read, config}) {
         AND ($5::boolean IS NOT TRUE OR EXISTS(SELECT 1 FROM stock_balances b WHERE b.laboratory_id=l.laboratory_id AND b.lot_id=l.id AND b.on_hand>0))
       ORDER BY l.expires_at NULLS LAST,l.code LIMIT $7`, [config.labId, q.q ? `%${q.q}%` : null, q.codigo ?? null, q.sku_id ?? null,
       q.con_existencia === '1', fecha, q.limit])).rows;
-    return {lab_date: fecha, items: items.map(r => ({...r, days_to_expiry: r.days_to_expiry === null ? null : Number(r.days_to_expiry)}))};
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    return {lab_date: fecha, items: items.filter(r => ocultos.visible(r.sku_id)).map(r => ({...r, days_to_expiry: r.days_to_expiry === null ? null : Number(r.days_to_expiry)})),
+      blind_count: ocultos.aviso};
   });
 
   // ── Detalle de lote: origen, existencias por almacén, kardex con saldos, retenciones, usos y recalls ─────────────────
@@ -190,6 +194,7 @@ export function registrarLecturas({read, config}) {
       FROM stock_lots l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id)
       LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id) WHERE l.laboratory_id=$1 AND l.id=$2`, [config.labId, id, fecha])).rows[0];
     if (!lot) throw new ApiError(404, 'NO_ENCONTRADO');
+    exigirVisible(await ocultosPorConteo(c, config, auth), lot.sku_id);
     lot.days_to_expiry = lot.days_to_expiry === null ? null : Number(lot.days_to_expiry);
     const posiciones = (await c.query(`${POSICIONES_SQL} SELECT ${POSICION_COLS} FROM costed WHERE lot_id=$4 ORDER BY warehouse_code`,
       [config.labId, fecha, costeo.metodo, id])).rows.map(r => posicion(r, !!costeo.metodo));
@@ -261,6 +266,7 @@ export function registrarLecturas({read, config}) {
     const costeo = await costeoDe(c, config, auth);
     const sku = (await articuloBase(c, config, auth, id));
     if (!sku) throw new ApiError(404, 'NO_ENCONTRADO');
+    exigirVisible(await ocultosPorConteo(c, config, auth), id);
     const posiciones = (await c.query(`${POSICIONES_SQL} SELECT ${POSICION_COLS} FROM costed WHERE sku_id=$4 ORDER BY expires_at NULLS LAST,lot_code,warehouse_code`,
       [config.labId, fecha, costeo.metodo, id])).rows.map(r => posicion(r, !!costeo.metodo));
     const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
@@ -304,12 +310,13 @@ export function registrarLecturas({read, config}) {
     const costeo = await costeoDe(c, config, auth);
     const caducidad = await ajustesOpcionales(c, config, 'inventario.caducidad');
     const ventana = q.dias === 'todo' ? null : (q.dias ?? caducidad?.ventana_dias ?? null);
+    const ocultos = await ocultosPorConteo(c, config, auth);
     if (q.dias === undefined && !caducidad) {
       return {lab_date: fecha, configurado: false, ventana_dias: null, umbral_critico_dias: null, items: [], costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente}};
     }
     const rows = (await c.query(`${POSICIONES_SQL} SELECT ${POSICION_COLS} FROM costed WHERE days_to_expiry IS NOT NULL AND ($4::int IS NULL OR days_to_expiry<=$4)
       AND ($5::uuid IS NULL OR warehouse_id=$5) ORDER BY days_to_expiry,lot_code,warehouse_code`,
-    [config.labId, fecha, costeo.metodo, ventana, q.warehouse_id ?? null])).rows.map(r => posicion(r, !!costeo.metodo));
+    [config.labId, fecha, costeo.metodo, ventana, q.warehouse_id ?? null])).rows.filter(r => ocultos.visible(r.sku_id)).map(r => posicion(r, !!costeo.metodo));
     const critico = caducidad?.umbral_critico_dias ?? null;
     const totales = (await c.query(`${POSICIONES_SQL} SELECT sum(value_num)::text AS valor FROM costed WHERE days_to_expiry IS NOT NULL
       AND ($4::int IS NULL OR days_to_expiry<=$4) AND ($5::uuid IS NULL OR warehouse_id=$5)`, [config.labId, fecha, costeo.metodo, ventana, q.warehouse_id ?? null])).rows[0];
@@ -318,7 +325,7 @@ export function registrarLecturas({read, config}) {
       kpis: {lotes: rows.length, vencidos: rows.filter(r => r.lot.days_to_expiry < 0).length,
         criticos: critico === null ? null : rows.filter(r => r.lot.days_to_expiry >= 0 && r.lot.days_to_expiry <= critico).length,
         valor_en_riesgo: costeo.metodo ? totales.valor ?? '0.00' : null},
-      items: rows};
+      items: rows, blind_count: ocultos.aviso};
   });
 
   // ── Valor de inventario (inventario.costos; método de costeo configurado) ───────────────────────────────────────────
@@ -361,6 +368,7 @@ export function registrarLecturas({read, config}) {
     const almacenes = (await c.query(`${POSICIONES_SQL} SELECT warehouse_id,warehouse_code,warehouse_name,warehouse_kind,sum(value_num)::text AS valor,
       count(DISTINCT sku_id)::int AS skus,count(*)::int AS posiciones FROM costed GROUP BY warehouse_id,warehouse_code,warehouse_name,warehouse_kind ORDER BY warehouse_code`, args)).rows;
     const articulos = (await c.query(valorPorArticuloSql({valor: 'valor DESC NULLS LAST,s.code', codigo: 's.code'}[q.orden]), args)).rows;
+    const ocultos = await ocultosPorConteo(c, config, auth);
     const total = (await c.query(`${POSICIONES_SQL} SELECT sum(value_num)::text AS valor,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo FROM costed`, args)).rows[0];
     // Lo surtido sigue siendo inventario mientras no se consume: valor en custodia de producción (inventario en proceso),
     // al costo de su entrega. Se informa aparte de las existencias de almacén (no se suma a ellas).
@@ -372,7 +380,7 @@ export function registrarLecturas({read, config}) {
       en_custodia: {valor: custodia.valor ?? '0.00', entregas: custodia.entregas, sin_costo: custodia.sin_costo}},
       by_state: ESTADOS.map(s => ({state: s, valor: estados.find(e => e.state === s)?.valor ?? '0.00', posiciones: estados.find(e => e.state === s)?.posiciones ?? 0})),
       by_warehouse: almacenes,
-      by_article: articulos.map(a => ({...a, valor: a.valor === null ? null : String(a.valor)}))};
+      by_article: articulos.filter(a => ocultos.visible(a.id)).map(a => ({...a, valor: a.valor === null ? null : String(a.valor)})), blind_count: ocultos.aviso};
   });
 
   // ── Reportes del periodo ─────────────────────────────────────────────────────────────────────────────────────────

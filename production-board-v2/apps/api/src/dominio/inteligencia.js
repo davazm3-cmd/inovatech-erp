@@ -1014,7 +1014,7 @@ const BRECHAS = [
   // D20: diferencias entre lo estimado y lo consumido que esperan la revisión técnica (consumo cero, sustitución, requisito).
   {id: 'diferencias_en_revision', modulo: 'Inventario ↔ Calidad', detalle: 'Diferencias de material (estimado distinto de lo consumido) en revisión técnica',
     afecta: 'Trazabilidad de material por UP y liberación en Calidad',
-    sql: `SELECT ('DIF-'||lpad(d.number::text,5,'0'))||' · '||oa.folio AS ref FROM inventory_demand_differences d
+    sql: `SELECT ('DIF-'||lpad(d.number::text,greatest(5,length(d.number::text)),'0'))||' · '||oa.folio AS ref FROM inventory_demand_differences d
       JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id) WHERE d.laboratory_id=$1 AND d.status='en_revision' ORDER BY d.requested_at`},
   {id: 'cobertura_duplicada', modulo: 'Inventario ↔ Producción', detalle: 'Diferencias aceptadas que un consumo posterior contradijo (cobertura duplicada, D25 sin decidir)',
     afecta: 'Exactitud de lo aceptado como no consumido; el costo de la orden ya es el real',

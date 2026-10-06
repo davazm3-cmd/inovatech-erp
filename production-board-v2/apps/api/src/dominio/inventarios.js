@@ -19,7 +19,8 @@ export const verCostos = auth => labScope(auth, COSTOS);
 export const verPacientes = auth => labScope(auth, 'ordenes.leer');
 
 // Folios legibles a partir de las columnas identity (solo presentación).
-export const folio = (prefix, column) => `('${prefix}-'||lpad((${column})::text,5,'0'))`;
+// El ancho (5) es un mínimo: lpad truncaría un número más largo.
+export const folio = (prefix, column) => `('${prefix}-'||lpad((${column})::text,greatest(5,length((${column})::text)),'0'))`;
 
 // Fecha del laboratorio (zona IANA configurada) evaluada en PostgreSQL.
 export async function fechaLaboratorio(c, config) {
@@ -97,6 +98,26 @@ export const PARTES_SQL = `, partes AS (
   UNION ALL SELECT state,on_hand,value_num,unit_cost,lot_id,sku_id,warehouse_id FROM costed WHERE state<>'disponible')`;
 
 // Proyección de una posición (los costos solo salen si el método no es NULL).
+// D6 (c) · conteo ciego real (David, 2026-10-06). Mientras un conteo ciego está abierto, quien lo abrió o ya capturó alguna
+// de sus líneas no ve la existencia de los artículos que cuenta: las listas de existencias los omiten (y lo dicen) y el
+// detalle de su lote o artículo responde 409 CONTEO_CIEGO_EN_CURSO. Al enviar el conteo vuelven a verse. Recepción le deja
+// recibir en esos lotes sin mostrar su existencia. El selector de posiciones de las hojas de operación (merma, traspaso)
+// usa Existencias, así que mientras cuenta no opera con esos artículos; el surtido de órdenes conserva su disponibilidad.
+export async function ocultosPorConteo(c, config, auth) {
+  const rows = (await c.query(`SELECT DISTINCT cl.sku_id::text AS sku_id,${folio('CC', 'k.number')} AS folio FROM inventory_counts k
+    JOIN inventory_count_lines cl ON (cl.laboratory_id,cl.count_id)=(k.laboratory_id,k.id)
+    WHERE k.laboratory_id=$1 AND k.blind AND k.status='abierto' AND (k.created_by=$2 OR EXISTS(SELECT 1 FROM inventory_count_lines x
+      WHERE x.laboratory_id=k.laboratory_id AND x.count_id=k.id AND x.counted_by=$2))`, [config.labId, auth.user_id])).rows;
+  const skus = new Set(rows.map(r => r.sku_id));
+  return {skus, lista: [...skus], visible: skuId => !skus.has(String(skuId)),
+    aviso: {hidden_skus: skus.size, counts: [...new Set(rows.map(r => r.folio))].sort()}};
+}
+export function exigirVisible(ocultos, skuId) {
+  if (!ocultos.visible(skuId)) {
+    throw new ApiError(409, 'CONTEO_CIEGO_EN_CURSO', `estás contando este artículo a ciegas (${ocultos.aviso.counts.join(', ')}): su existencia se ve al enviar el conteo`);
+  }
+}
+
 export function posicion(r, conCostos) {
   const base = {
     sku: {id: r.sku_id, code: r.sku_code, name: r.sku_name, unit: r.unit, category_code: r.category_code ?? null, photo_key: r.photo_key ?? null},

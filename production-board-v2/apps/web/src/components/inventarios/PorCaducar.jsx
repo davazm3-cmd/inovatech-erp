@@ -22,7 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { fmtQty, fmtMoney, isQty, TONE_TEXT, fmtCaducidad } from './meta';
 import { StateBadge } from './shared';
-import { QueryState, Kpi, CampoSelect, CampoTexto, CampoNota } from './ui';
+import { AvisoConteoCiego, QueryState, Kpi, CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 
 // Ventanas de consulta (filtro de vista). La ventana del laboratorio y el umbral crítico son configuración
@@ -101,6 +101,7 @@ const PorCaducar = ({ onSelectLot }) => {
         {query.data && <span className="text-[11px] text-muted-foreground">Fecha del laboratorio {query.data.lab_date}</span>}
       </div>
 
+      <AvisoConteoCiego aviso={query.data?.blind_count} />
       <QueryState query={query}>
         {(d) => {
           if (!d.configurado && rango === 'cfg') {

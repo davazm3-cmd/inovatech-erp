@@ -254,7 +254,7 @@ export async function registrar({app, pool, config}) {
     // reserva de nuevo como material adicional: la línea vuelve a estar pendiente en la versión nueva.
     const reevaluar = [];
     for (const {cur, demanda} of cambios) {
-      const difs = (await c.query(`SELECT d.sku_id,s.code AS sku_code,string_agg('DIF-'||lpad(d.number::text,5,'0'),', ' ORDER BY d.number) AS folios,
+      const difs = (await c.query(`SELECT d.sku_id,s.code AS sku_code,string_agg('DIF-'||lpad(d.number::text,greatest(5,length(d.number::text)),'0'),', ' ORDER BY d.number) AS folios,
           bool_or(d.status='aceptada') AS aceptada FROM inventory_demand_differences d JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id)
         WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.work_revision=$3 AND d.status IN ('aceptada','en_revision') GROUP BY d.sku_id,s.code ORDER BY s.code`,
       [config.labId, cur.id, cur.work_revision])).rows;

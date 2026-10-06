@@ -32,7 +32,10 @@ const MovilAlmacen = ({ onSelectLot }) => {
       setPosiciones(r.items);
       setLotes(null);
       if (r.items.length === 1) { setPos(r.items[0]); setContado(''); }
-      if (!r.items.length) toast.info(`El lote ${lot.code} no tiene existencia registrada en ningún almacén`);
+      if (!r.items.length) {
+        if (r.blind_count?.hidden_skus) toast.info(`Estás contando ese artículo a ciegas (${r.blind_count.counts.join(', ')}): su existencia se ve al enviar el conteo`);
+        else toast.info(`El lote ${lot.code} no tiene existencia registrada en ningún almacén`);
+      }
     } catch (e) {
       toast.error(mensajeError(e));
     } finally {
@@ -45,7 +48,9 @@ const MovilAlmacen = ({ onSelectLot }) => {
     setBuscando(true); setPos(null); setPosiciones(null); setLotes(null);
     try {
       const r = await api(`/inventario/lotes?codigo=${encodeURIComponent(c)}&con_existencia=1&limit=30`);
-      if (!r.items.length) toast.error('Código no encontrado', { description: 'No hay lotes con existencia para ese código de lote o artículo.' });
+      if (!r.items.length && r.blind_count?.hidden_skus) {
+        toast.info('Conteo ciego en curso', { description: `Si buscas un artículo que cuentas a ciegas (${r.blind_count.counts.join(', ')}), su existencia se ve al enviar el conteo.` });
+      } else if (!r.items.length) toast.error('Código no encontrado', { description: 'No hay lotes con existencia para ese código de lote o artículo.' });
       else if (r.items.length === 1) await elegirLote(r.items[0]);
       else setLotes(r.items);
     } catch (e) {

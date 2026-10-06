@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { SkuPhoto, Field } from './shared';
-import { QueryState, Vacio } from './ui';
+import { AvisoConteoCiego, QueryState, Vacio } from './ui';
 import { useDebounced, useInvQuery, usePermisos } from './useInventario';
 import { fmtQty, fmtMoney } from './meta';
 import ArticuloForm from './ArticuloForm';
@@ -69,6 +69,7 @@ const Catalogo = ({ onSelectSku }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+        <AvisoConteoCiego aviso={query.data?.blind_count} />
         <QueryState query={query}>
           {(d) => (d.items.length === 0 ? (
             <Vacio
