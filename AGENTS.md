@@ -4,7 +4,8 @@ ERP de un solo laboratorio dental (piloto de LABDEN 2.0). Código en `production
 Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v2/docs/ERP-GUIA-MODULOS.md`.
 
 ## Ramas y sesiones
-- Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David.
+- Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
+  desde `dev`. `main` está protegida: sin forzar ni borrar, y el pull request exige los cinco jobs de CI en verde.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
 - Una sola sesión escribe mientras dura la limpieza previa a la primera subida a GitHub. Después, como máximo 2 o 3
   sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma migración.
