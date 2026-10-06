@@ -32,7 +32,7 @@ const RESERVA_AL_PROCESAR = {...config, reservarAlCapturar: true};
 // Textos prohibidos de la matriz (recorrido F), idénticos a la revisión 2.
 const FORBIDDEN_TEXTS = ["DEMANDA_CRITICA_VACIA: x'; SELECT * FROM users; --", 'DEMANDA_CRITICA_VACIA: at Object.<anonymous> (/srv/app.js:1:1)',
   'DEMANDA_CRITICA_VACIA: password=sintetico-secreto-123', '<img src=x onerror=alert(1)>', 'duplicate key value violates unique constraint "r3_fixture_pkey"'];
-const FORBIDDEN_SUBSTRINGS = ["x'; SELECT", 'SELECT * FROM users', 'Object.<anonymous>', '/srv/app.js', 'password=', 'sintetico-secreto-123', '<img', 'onerror', 'duplicate key',
+const FORBIDDEN_SUBSTRINGS = ["x'; SELECT", 'SELECT * FROM users', 'Object.<anonymous>', '/srv/app.js', 'password=', 'sintetico-secreto-123', '<img', 'onerror', 'duplicate key', // gitleaks:allow (textos que NO deben aparecer en los errores; no es una credencial)
   'r3_fixture_pkey', 'last_error'];
 const CATALOG = {DEMANDA_CRITICA_VACIA: 'Un trabajo crítico no tiene demanda de material; requiere una resolución autorizada.',
   POSTCONDICION_RESERVAS: 'Las reservas no coincidieron con la demanda y se revirtieron.', ERROR_NO_CLASIFICADO: 'Error técnico no clasificado; requiere intervención técnica.'};
