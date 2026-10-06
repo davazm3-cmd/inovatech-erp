@@ -1,7 +1,7 @@
 // Recorrido de navegador del módulo Inteligencia de Negocios (perfil erp): interfaz → API → PostgreSQL → recarga →
 // roles. No forma parte de `npm test` (nombre sin .test.mjs). Requiere la pila erp, el API y Vite en marcha con la
 // base de PRUEBA migrada y sembrada. Uso (desde la raíz de la copia):
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_inteligencia ERP_DB_PORT=55442 \
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_inteligencia ERP_DB_PORT=55442 \
 //   ERP_OIDC_PORT=58092 ERP_API_PORT=3128 ERP_WEB_PORT=3028 node tests/inteligencia-browser.mjs [directorio-de-capturas]
 // Crea datos SINTÉTICOS con una etiqueta única (estrategia, avance, metas, pronóstico de la próxima semana) y, para la
 // fase 2, un envío de Logística cargado a una ruta mediante las rutas reales de cada módulo (app en proceso, misma base).
@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;

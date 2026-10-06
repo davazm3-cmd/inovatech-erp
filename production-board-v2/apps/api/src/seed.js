@@ -1,6 +1,6 @@
 import pg from 'pg';
 import {randomUUID} from 'node:crypto';
-import {localConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb} from './config.js';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
@@ -19,7 +19,8 @@ async function seedModules(c, config) {
   console.log(`Semilla ${file} aplicada.`);
  }
 }
-export async function seed(config = localConfig()) {
+export async function seed(config = cargarConfig()) {
+if(config.environment!=='desarrollo') throw new Error('La semilla de ejemplo es solo de desarrollo; una instalación real usa npm run instalar.');
 assertAdminTarget(config);
 const migrations=await readMigrations();
 const pool=new pg.Pool(ownerDb(config));

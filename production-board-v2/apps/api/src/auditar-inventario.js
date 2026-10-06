@@ -1,14 +1,14 @@
 import pg from 'pg';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
-import {localConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity} from './database-identity.js';
 import {resolverLaboratorio} from './laboratorio.js';
 import {auditarInventario} from './dominio/consistencia-inventario.js';
 
 // Auditoría de consistencia de Inventarios sobre la base configurada (solo lectura, sin bloqueos de escritura). Termina con
 // código 1 si alguna comprobación de nivel «error» falla; los avisos se informan sin fallar.
-export async function auditar(config = localConfig()) {
+export async function auditar(config = cargarConfig()) {
   assertAdminTarget(config);
   const pool = new pg.Pool(ownerDb(config));
   let client;

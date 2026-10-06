@@ -163,8 +163,9 @@ CREATE FUNCTION protect_operation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN IF OLD.status IS NOT NULL THEN RAISE EXCEPTION 'immutable operation result'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER immutable_operation BEFORE UPDATE ON operations FOR EACH ROW EXECUTE FUNCTION protect_operation();
 -- Owner is used only by explicit local migration/seed. Runtime cannot edit history or permissions.
+-- Sin contraseña en la migración: migrate.js asigna la de la configuración (DB_PASSWORD en producción).
 DO $$ BEGIN IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='innovatech_api') THEN
- CREATE ROLE innovatech_api LOGIN PASSWORD 'innovatech_local_api'; END IF; END $$;
+ CREATE ROLE innovatech_api LOGIN; END IF; END $$;
 GRANT USAGE ON SCHEMA public TO innovatech_api;
 -- Sin tablas temporales para nadie más que el dueño: una tabla temporal podría suplantar, en pg_temp, a una tabla que una
 -- función privilegiada nombra sin esquema. Las funciones también buscan pg_temp al final (search_path ...,pg_temp).

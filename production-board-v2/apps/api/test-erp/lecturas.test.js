@@ -23,7 +23,7 @@ test('sesión: permisos de laboratorio, roles y puesto para presentar', async ()
   assert.ok(r.body.lab_capabilities.includes('produccion.operar'));
   assert.ok(!r.body.lab_capabilities.includes('ordenes.revisar'));
   assert.deepEqual(r.body.roles, ['Técnico de producción']);
-  assert.equal(r.body.profile, 'erp');
+  assert.equal(r.body.environment, 'desarrollo');
   const anon = await app.inject({url: '/api/v1/session'});
   assert.equal(anon.statusCode, 401);
 });

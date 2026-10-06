@@ -71,7 +71,7 @@ export async function createApp(config,options={}) {
    const marca=ajustes['identidad.marca'];
    return {user_id:a.user_id,display_name:a.display_name,auth_revision:a.auth_revision,capabilities:[...new Set(a.grants.map(g=>g.permission))],linked_dentist_ids:a.links,csrf_token:a.csrf_token,capture_contract:'2',
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
-    lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,profile:config.profile,roles,position,
+    lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,environment:config.environment,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });

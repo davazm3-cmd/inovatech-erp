@@ -1,7 +1,7 @@
 import * as oidc from 'openid-client';
 import {digest,secret,ApiError,authFor,csrf} from './security.js';
-// HTTP/cookie exception is confined to the hard-coded loopback-only synthetic configuration.
-const cookieOptions={httpOnly:true,sameSite:'lax',secure:false,path:'/'};
+// Cookies HttpOnly y SameSite=Lax. Secure en producción (https); en desarrollo la pila local es http en 127.0.0.1.
+let cookieOptions={httpOnly:true,sameSite:'lax',secure:true,path:'/'};
 // Callback rechazado (sin intento válido, vencido, reutilizado o intercambio fallido): sigue siendo 400 y no crea sesión.
 // En una navegación del navegador se presenta una página fija, sin datos del intento, con una acción explícita que inicia
 // un login NUEVO (/auth/login genera estado nuevo); sin redirección automática. Las peticiones no navegacionales conservan
@@ -22,7 +22,10 @@ function rejectCallback(req,reply) {
   .header('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'").send(RECOVERY_PAGE);
 }
 export async function registerOidc(app,pool,config) {
- const client=await oidc.discovery(new URL(config.issuer),config.clientId,config.clientSecret,undefined,{execute:[oidc.allowInsecureRequests]});
+ cookieOptions={...cookieOptions,secure:config.environment!=='desarrollo'};
+ // Solo el Keycloak local de desarrollo se consulta por http.
+ const client=await oidc.discovery(new URL(config.issuer),config.clientId,config.clientSecret,undefined,
+  config.environment==='desarrollo'?{execute:[oidc.allowInsecureRequests]}:undefined);
  oidc.enableNonRepudiationChecks(client);
  app.get('/auth/login',async(req,reply)=>{
   const token=secret(),state=oidc.randomState(),nonce=oidc.randomNonce(),verifier=oidc.randomPKCECodeVerifier();

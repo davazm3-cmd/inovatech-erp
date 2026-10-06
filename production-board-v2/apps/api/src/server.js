@@ -1,7 +1,7 @@
 import {createApp} from './app.js';
-import {localConfig} from './config.js';
-const config=localConfig();
+import {cargarConfig} from './config.js';
+const config=cargarConfig();
 const app=await createApp(config,{dispatcher:true});
-await app.listen({host:'127.0.0.1',port:config.apiPort});
-console.log(`Innovatech API local sintética: http://127.0.0.1:${config.apiPort} (sin uso real)`);
+await app.listen({host:config.apiHost,port:config.apiPort});
+console.log(`Innovatech API (${config.environment}): http://${config.apiHost}:${config.apiPort}`);
 for(const signal of ['SIGINT','SIGTERM']) process.once(signal,async()=>{await app.close();process.exit(0);});

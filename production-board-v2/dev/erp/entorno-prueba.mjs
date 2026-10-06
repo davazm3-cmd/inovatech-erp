@@ -48,7 +48,7 @@ const base = {
   HOME: process.env.HOME, PATH: process.env.PATH, ERP_COMPOSE_PROJECT: project,
   ERP_DB_PORT: process.env.ERP_DB_PORT || '55441', ERP_OIDC_PORT: process.env.ERP_OIDC_PORT || '58091',
 };
-const entorno = {...base, APP_MODE: 'local-synthetic', APP_PROFILE: 'erp', ERP_DB_NAME: db, ERP_WEB_PORT: String(web), ERP_API_PORT: String(api)};
+const entorno = {...base, APP_ENV: 'desarrollo', ERP_DB_NAME: db, ERP_WEB_PORT: String(web), ERP_API_PORT: String(api)};
 const logs = mkdtempSync(join(tmpdir(), `erp-prueba-${caso}-`));
 const procesos = [];
 

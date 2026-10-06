@@ -37,7 +37,7 @@ if (!existe || flags.includes('--recrear')) {
   psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
   console.log(`Base de prueba ${db} creada en ${container}.`);
 }
-const env = {...process.env, APP_MODE: 'local-synthetic', APP_PROFILE: 'erp', ERP_DB_NAME: db};
+const env = {...process.env, APP_ENV: 'desarrollo', ERP_DB_NAME: db};
 const root = fileURLToPath(new URL('../../', import.meta.url));
 for (const step of ['migrate.js', 'seed.js']) {
   const r = spawnSync(process.execPath, [`apps/api/src/${step}`], {cwd: root, env, stdio: 'inherit'});

@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import {test, after} from 'node:test';
 import {randomBytes} from 'node:crypto';
 import pg from 'pg';
-import {localConfig, ownerDb} from '../src/config.js';
+import {cargarConfig, ownerDb} from '../src/config.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
-import {APPLICATION_ID, ENVIRONMENT_ID, readMigrations, runtimePrivilegeDrift} from '../src/database-identity.js';
+import {APPLICATION_ID, readMigrations, runtimePrivilegeDrift} from '../src/database-identity.js';
 
 // Identidad de la base, pertenencia e historial del migrador y la semilla. Solo en el clúster DESECHABLE de
 // dev/compose.erp-aislado.yml (node dev/erp/pruebas-aisladas.mjs): crea bases y, al final, un rol global.
-const base = localConfig();
-if (base.profile !== 'erp' || base.db.port !== 55441 || base.db.database !== 'innovatech_erp_local') {
+const base = cargarConfig();
+if (base.environment !== 'desarrollo' || base.db.port !== 55441 || base.db.database !== 'innovatech_erp_local') {
   throw new Error('Estas pruebas alteran el clúster: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
 }
 const admin = new pg.Pool(ownerDb(base));
@@ -64,7 +64,7 @@ async function marker(db, config, overrides = {}) {
   await db.query(`CREATE TABLE innovatech_database_identity(singleton boolean, application_id text,
     environment_id text, format_version integer, database_name text)`);
   await db.query('INSERT INTO innovatech_database_identity VALUES(true,$1,$2,$3,$4)', [
-    overrides.app ?? APPLICATION_ID, overrides.environment ?? ENVIRONMENT_ID,
+    overrides.app ?? APPLICATION_ID, overrides.environment ?? 'desarrollo',
     overrides.version ?? 1, overrides.database ?? config.db.database,
   ]);
 }
@@ -119,7 +119,7 @@ test('semilla no inicializa ni siquiera una base vacía; migrador+semilla propio
   await assert.rejects(seed(f.config),/PERTENENCIA_AUSENTE/);assert.deepEqual(await snapshot(f.db),empty);
   await migrate(f.config); await seed(f.config);
   const m=(await f.db.query('SELECT * FROM innovatech_database_identity')).rows[0];
-  assert.equal(m.application_id,APPLICATION_ID);assert.equal(m.environment_id,ENVIRONMENT_ID);
+  assert.equal(m.application_id,APPLICATION_ID);assert.equal(m.environment_id,'desarrollo');
   assert.equal(m.database_name,f.config.db.database);
   // La semilla de desarrollo corrió: usuarios y catálogo de ejemplo presentes.
   const usuarios=(await f.db.query('SELECT count(*)::int AS n FROM users')).rows[0].n;

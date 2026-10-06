@@ -11,12 +11,12 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
-import {localConfig} from '../apps/api/src/config.js';
+import {cargarConfig} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;

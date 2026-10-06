@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
-import {localConfig,ownerDb} from '../src/config.js';
+import {cargarConfig,ownerDb} from '../src/config.js';
 import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,readMigrations} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
@@ -13,8 +13,8 @@ import {seed} from '../src/seed.js';
 // runtime-privileges.js a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra
 // sí mismo). Las alteraciones de privilegios ocurren en bases desechables propias, cada una en una transacción revertida
 // con ROLLBACK, y solo en el clúster desechable de dev/compose.erp-aislado.yml (node dev/erp/pruebas-aisladas.mjs).
-const config=localConfig();
-if (config.profile!=='erp' || config.db.port!==55441 || config.db.database!=='innovatech_erp_local') {
+const config=cargarConfig();
+if (config.environment!=='desarrollo' || config.db.port!==55441 || config.db.database!=='innovatech_erp_local') {
  throw new Error('Estas pruebas alteran privilegios: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
 }
 const EXPOSED='PERMISOS_INCOMPATIBLES: acceso runtime fuera de las tablas propias necesarias.';

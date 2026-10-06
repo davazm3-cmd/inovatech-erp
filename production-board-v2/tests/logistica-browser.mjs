@@ -2,8 +2,8 @@
 // Requiere la base de prueba RECIÉN creada (semilla 065: la orden o22 queda lista sin consolidar) y la API + web en marcha:
 //   node dev/erp/base-prueba.mjs logistica --recrear
 //   ERP_DB_NAME=innovatech_erp_local_test_logistica ERP_API_PORT=3126 ERP_WEB_PORT=3026 … node apps/api/src/server.js
-//   APP_PROFILE=erp ERP_WEB_PORT=3026 ERP_API_PORT=3126 npm run dev --prefix apps/web
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-browser.mjs [carpeta-capturas]
+//   ERP_WEB_PORT=3026 ERP_API_PORT=3126 npm run dev --prefix apps/web
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-browser.mjs [carpeta-capturas]
 // Cada paso: acción en la interfaz → consulta a la base → (recarga) → persistencia. Roles: logistica (opera), finanzas
 // (recibe efectivo), admin-lab (configura celdas), direccion (solo lectura) y tecnico (sin Logística, 403 del servidor).
 import assert from 'node:assert/strict';
@@ -12,9 +12,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const origin = config.origin;
 const shots = process.argv[2] ?? null;

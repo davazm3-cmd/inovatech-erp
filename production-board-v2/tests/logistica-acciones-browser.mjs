@@ -1,8 +1,8 @@
 // Recorrido de navegador de las acciones secundarias de Logística (Playwright + login OIDC real + consultas a PostgreSQL).
 // Continúa el estado que deja tests/logistica-browser.mjs; se ejecuta justo después, sobre la misma base:
 //   node dev/erp/base-prueba.mjs logistica --recrear     (luego API + web en marcha, como en logistica-browser.mjs)
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-browser.mjs
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-acciones-browser.mjs [carpeta-capturas]
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-browser.mjs
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-acciones-browser.mjs [carpeta-capturas]
 // Cada acción se hace en la interfaz y se comprueba en la base: navegar (sin mapas), devolución y cierre de acuse, cierre
 // de rutas, reapertura de bulto, nuevo bulto / mover / descartar, datos del envío, excepción y resolución, retirar y
 // agregar partidas, cancelar envío, consolidar desde el Centro (con búsqueda), nueva celda, editar y cancelar ruta,
@@ -16,9 +16,9 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const origin = config.origin;
 const shots = process.argv[2] ?? null;

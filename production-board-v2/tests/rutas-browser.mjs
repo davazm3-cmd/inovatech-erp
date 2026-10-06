@@ -1,16 +1,16 @@
 // Recorrido de navegador del módulo Rutas de producción (perfil erp): interfaz → API → PostgreSQL → recarga → roles.
 // No forma parte de `npm test` (nombre sin .test.mjs). Requiere la pila erp, el API y Vite en marcha con la base de
 // PRUEBA migrada y sembrada. Uso (desde la raíz de la copia):
-//   APP_MODE=local-synthetic APP_PROFILE=erp ERP_DB_NAME=innovatech_erp_local_test_rutas ERP_DB_PORT=55442 \
+//   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_rutas ERP_DB_PORT=55442 \
 //   ERP_OIDC_PORT=58092 ERP_API_PORT=3128 ERP_WEB_PORT=3028 node tests/rutas-browser.mjs [directorio-de-capturas]
 // Crea datos SINTÉTICOS con un sufijo único (estación, ruta) y restaura la asignación de catálogo que modifica.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {localConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
-const config = localConfig();
+const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;

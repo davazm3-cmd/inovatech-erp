@@ -375,13 +375,13 @@ test('orden y acuse sobreviven a terminar un proceso backend y arrancar otro', a
   const key = randomUUID(), created = await send(key); assert.equal(created.statusCode, 201);
   const id = created.json().order_id;
   // El proceso hijo solo hereda lo que se le pasa: el perfil y la base de PRUEBA del arnés (ERP_*), nunca la base de trabajo.
-  const env = {APP_MODE: 'local-synthetic', APP_PROFILE: process.env.APP_PROFILE};
+  const env = {APP_ENV: process.env.APP_ENV};
   for (const k of ['ERP_DB_NAME', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'ERP_API_PORT', 'ERP_WEB_PORT']) if (process.env[k]) env[k] = process.env[k];
   assert.equal(env.ERP_DB_NAME, config.db.database);
   async function start() {
     const source = `import {createApp} from ${JSON.stringify(new URL('../src/app.js', import.meta.url).href)};
-      import {localConfig} from ${JSON.stringify(new URL('../src/config.js', import.meta.url).href)};
-      const config=localConfig();const app=await createApp(config);await app.listen({host:'127.0.0.1',port:0});
+      import {cargarConfig} from ${JSON.stringify(new URL('../src/config.js', import.meta.url).href)};
+      const config=cargarConfig();const app=await createApp(config);await app.listen({host:'127.0.0.1',port:0});
       console.log(app.server.address().port+' '+config.db.database);
       process.on('SIGTERM',async()=>{await app.close();process.exit(0)});`;
     const child = spawn(process.execPath, ['--input-type=module', '-e', source], {env, stdio: ['ignore', 'pipe', 'pipe']});
