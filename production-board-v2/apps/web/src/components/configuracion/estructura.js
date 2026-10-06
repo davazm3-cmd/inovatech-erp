@@ -960,6 +960,7 @@ export const AVISOS = {
   'inventario.compra': 'Solicitud u orden de compra por aprobar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
+  'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',
   'inventario.orden_cancelada': 'Orden cancelada con material reservado o entregado',
   'orden.sin_avance': 'Orden aprobada con material reservado y sin avance',
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',

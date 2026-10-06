@@ -6,6 +6,10 @@ export const MATERIAL_ESTADO_CHIP = {
   'sin-demanda': { label: 'Sin material', tone: 'slate', dot: 'bg-slate-400' },
   // D1 (David, 2026-10-04): la reserva nace al aprobar; antes, la demanda queda congelada sin comprometer existencia.
   'por-reservar': { label: 'Se reserva al aprobar', tone: 'teal', dot: 'bg-teal-400' },
+  // H-13 (auditoría del 2026-10-06): Inventarios aún no procesa la demanda congelada (en curso, en reintento o en cuarentena).
+  // No es «sin material»: lo reservado todavía no es toda la demanda.
+  'demanda-pendiente': { label: 'Demanda en proceso', tone: 'amber', dot: 'bg-amber-500',
+    hint: 'Inventarios aún no procesa la demanda de material (en curso, en reintento o en cuarentena)' },
   pendiente: { label: 'Material pendiente', tone: 'amber', dot: 'bg-amber-500' },
   reservado: { label: 'Material reservado', tone: 'blue', dot: 'bg-blue-500' },
   // «surtido»: todo lo reservado se entregó a la custodia de producción, pero el consumo registrado no cubre la demanda

@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {ApiError,authFor} from './security.js';
-import {parse,customerOrderBody,uuid,pageQuery} from './contracts.js';
+import {parse,customerOrderBody,uuid,pageQuery,validarCantidadTrabajo} from './contracts.js';
 import {preautorizar} from './comun.js';
 import {storedOrderProjection,operationReceipt} from './order-projections.js';
 import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,customerReadScope,customerScopeSql,requireCustomerRead} from './customer-access.js';
@@ -36,6 +36,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     if(!(await client.query(`SELECT id FROM dentists WHERE laboratory_id=$1 AND id=$2 AND active ${lock?'FOR SHARE':''}`,[config.labId,dentist])).rowCount) throw new ApiError(403,'NO_AUTORIZADO');
    },
    execute:async({client:c,auth,key})=>{
+    // AUD-01: escala y rango de la cantidad, después de autorizar (rechazo terminal 422; contracts.js).
+    body.works.forEach((work,i)=>validarCantidadTrabajo(work.quantity,`trabajo ${i+1}`));
     for(const work of body.works) {
      const item=(await c.query(`SELECT i.category,i.current_version,v.* FROM catalog_items i JOIN catalog_item_versions v
       ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)

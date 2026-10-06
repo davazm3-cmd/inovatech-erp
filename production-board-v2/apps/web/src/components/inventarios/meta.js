@@ -114,6 +114,7 @@ export const RECALL_SEVERITY = { baja: { label: 'Baja', tone: 'slate' }, media: 
 export const WAREHOUSE_KINDS = { materiales: 'Materiales', produccion: 'Producción (en proceso)', salida: 'Salida (terminado)', cuarentena: 'Cuarentena', otro: 'Otro' };
 export const MATERIALS_STATUS = {
   'sin-demanda': { label: 'Sin demanda', tone: 'slate' },
+  'demanda-pendiente': { label: 'Demanda en proceso', tone: 'amber' },
   incompleto: { label: 'Faltante', tone: 'amber' },
   reservado: { label: 'Reservado', tone: 'blue' },
   surtido: { label: 'Entregado', tone: 'violet' },

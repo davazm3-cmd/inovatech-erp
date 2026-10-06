@@ -9,6 +9,7 @@ import {dentalVariant,emptyDental,dentalErrors} from '../../../../shared/dental-
 import { forgetOperation, recalledOperation, recalledOperationContext, rememberOperation } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
+import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
@@ -183,6 +184,8 @@ export default function AltaLocalPage() {
     event.preventDefault();
     if (sending.current || pending || !session || !selectedContext?.customer) return;
     for(const work of works){const item=catalog.find(x=>x.catalog_item_id===work.item);if(!item){setError('Seleccione una variante por trabajo.');return;}if(dentalVariant(item.details_schema_version)&&(!work.dental||dentalErrors(work.dental).length)){setError('Revise los datos dentales de cada trabajo.');return;}}
+    // AUD-01: la misma regla de cantidad que el servidor (máximo dos decimales); el servidor decide.
+    for(const [i,work] of works.entries()){const motivo=errorCantidadTrabajo(work.quantity);if(motivo){setError(`La cantidad del trabajo ${i+1} ${motivo}.`);return;}}
     const operationId = crypto.randomUUID();
     const payload = {
       contract_version: '2', context_id: selectedContext.context_id, customer_id: selectedContext.customer.id,
@@ -230,7 +233,7 @@ export default function AltaLocalPage() {
         attempt.current = null;
         setRecoveryMessage('Solicitud rechazada. Revise los datos y su autorización antes de volver a enviar.');
       } else setRecoveryMessage('No se confirmó la respuesta. Conserve esta operación y consulte su resultado antes de reintentar.');
-      setError(failure.message);
+      setError(failure.code === 'CANTIDAD_INVALIDA' ? CANTIDAD_TRABAJO_RECHAZO : failure.message);
     } finally { sending.current = false; setBusy(false); }
   }
 
@@ -332,7 +335,7 @@ export default function AltaLocalPage() {
                 <legend className="px-1 font-semibold">Trabajo {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id}>{categories[item.category] || item.category} · {item.display_name}</option>)}</select></label>
-                  <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
+                  <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
                   <label>Descripción del trabajo {index + 1} (opcional)<Input value={work.description} onChange={(event) => editWork(work.key, 'description', event.target.value)} /></label>
                   <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} value={work.instructions} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /></label>
                 </div>
