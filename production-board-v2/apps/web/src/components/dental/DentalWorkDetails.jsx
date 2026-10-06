@@ -1,5 +1,5 @@
-import {dentalSheet} from '@/lib/dentalPreview';
-import {variants} from '@/data/dentalPreview';
+import {dentalSheet} from '@/lib/dental';
+import {variants} from '@/data/dental';
 // O-2 (D4): mismas etiquetas que el resumen de captura (M-1). Los valores sin indicar se muestran como tales; no se
 // deducen del soporte ni se completan.
 const presenceLabel=absent=>absent===false?'Presente':absent===true?'Ausente':'Presencia sin indicar';

@@ -1,5 +1,5 @@
-import {guides,variants} from '@/data/dentalPreview';
-import {colorLabel} from '@/lib/dentalPreview';
+import {guides,variants} from '@/data/dental';
+import {colorLabel} from '@/lib/dental';
 
 export const fieldClass='mt-1 w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring';
 export default function ColorSelection({use,label,work,onChange}) {

@@ -1,4 +1,4 @@
-import {guides,variants,upper,lower,components,supports,functions} from '@/data/dentalPreview';
+import {guides,variants,upper,lower,components,supports,functions} from '@/data/dental';
 
 export function compatiblePosition(position,variant) {
  const roleOk=variants[variant].functions.includes(position.role);

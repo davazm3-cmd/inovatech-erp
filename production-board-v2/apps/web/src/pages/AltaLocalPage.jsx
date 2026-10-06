@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'reac
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import DentalWorkEditor from '@/components/dental-preview/DentalWorkEditor';
-import DentalWorkDetails from '@/components/dental-preview/DentalWorkDetails';
+import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
+import DentalWorkDetails from '@/components/dental/DentalWorkDetails';
 import {dentalVariant,emptyDental,dentalErrors} from '../../../../shared/dental-model.mjs';
 import { forgetOperation, recalledOperation, recalledOperationContext, rememberOperation } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';

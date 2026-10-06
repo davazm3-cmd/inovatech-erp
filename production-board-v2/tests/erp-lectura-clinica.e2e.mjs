@@ -4,7 +4,7 @@
 // 'authorized', apps/api/src/order-access.js authorizeClinicalDetails); Recepción del laboratorio recibe la orden sin datos
 // dentales ('not_authorized'); otro dentista, otro cliente y la administración del laboratorio, nada (404); el tablero del
 // laboratorio (`GET /api/v1/tablero/ordenes/:id`) no proyecta el detalle ('pending_read_policy'). No usa la maqueta
-// /captura-dental-preview (se retira): la lectura es la real de /ordenes y del tablero.
+// /captura-dental-preview (retirada): la lectura es la real de /ordenes y del tablero.
 // Usuarios sintéticos del realm erp, con inicio de sesión real en Keycloak: dentista-a y dentista-b (contexto propio de
 // dentista independiente), recepcion (contexto de captura por cliente), admin-lab (contexto lab_admin y Configuración) y
 // tecnico, coordinador y calidad (tablero). Las órdenes se crean con la sesión de cada actor. Las revocaciones usan comandos
@@ -261,12 +261,12 @@ test('H-O2-1 formateador: guía+tono, guía sin tono y ambos vacíos en trabajo,
   const cases = [['work', {guide: 'vita-classical', tone: 'A2'}], ['work', {guide: 'vita-classical', tone: ''}], ['work', {guide: '', tone: ''}],
     ['substrate', {guide: 'ips-natural-die', tone: 'ND3'}], ['substrate', {guide: 'ips-natural-die', tone: ''}], ['substrate', {guide: '', tone: ''}],
     ['gum', {guide: 'gum-a', tone: 'E-01'}], ['gum', {guide: 'gum-b', tone: ''}], ['gum', {guide: '', tone: ''}]];
-  const got = await page.evaluate(async cs => {const m = await import('/src/lib/dentalPreview.js'); return cs.map(([, c]) => m.colorLabel(c));}, cases);
+  const got = await page.evaluate(async cs => {const m = await import('/src/lib/dental.js'); return cs.map(([, c]) => m.colorLabel(c));}, cases);
   assert.deepEqual(got, cases.map(([, c]) => expectedColor(c)), 'tres estados por uso');
-  const unknown = await page.evaluate(async () => {const m = await import('/src/lib/dentalPreview.js'); return [m.colorLabel({guide: 'ceramic-a', tone: 'C-01'}), m.colorLabel({guide: 'vita-classical', tone: 'Z9'})];});
+  const unknown = await page.evaluate(async () => {const m = await import('/src/lib/dental.js'); return [m.colorLabel({guide: 'ceramic-a', tone: 'C-01'}), m.colorLabel({guide: 'vita-classical', tone: 'Z9'})];});
   assert.deepEqual(unknown, ['Sin indicar · catálogo anterior: requiere reselección', 'VITA classical A1–D4 · tono no reconocido: requiere reselección'], 'referencias desconocidas explícitas');
   const sheet = await page.evaluate(async () => {
-    const m = await import('/src/lib/dentalPreview.js');
+    const m = await import('/src/lib/dental.js');
     const s = m.dentalSheet({works: [
       {id: 'b', quantity: 1, variant: 'bridge', arch: 'upper', colors: {work: {guide: 'vita-classical', tone: ''}, substrate: {guide: 'ips-natural-die', tone: ''}, gum: {guide: '', tone: ''}}, positions: [{tooth: 14, absent: false, support: 'natural', role: 'abutment', treatments: [], material: '', component: ''}]},
       {id: 't', quantity: 1, variant: 'total', arch: 'upper', colors: {work: {guide: '', tone: ''}, substrate: {guide: '', tone: ''}, gum: {guide: 'gum-b', tone: ''}}, positions: []}]});

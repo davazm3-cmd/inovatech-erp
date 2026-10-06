@@ -1,8 +1,8 @@
 import {useState} from 'react';
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {Button} from '@/components/ui/button';
-import {supports,functions,variants,components} from '@/data/dentalPreview';
-import {compatiblePosition,hasSubstrate,colorLabel} from '@/lib/dentalPreview';
+import {supports,functions,variants,components} from '@/data/dental';
+import {compatiblePosition,hasSubstrate,colorLabel} from '@/lib/dental';
 import {fieldClass} from './ColorSelection';
 
 export default function PositionDialog({work,position,onClose,onApply,persistent=false}) {

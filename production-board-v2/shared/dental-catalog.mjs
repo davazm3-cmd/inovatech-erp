@@ -5,7 +5,6 @@ export const supports = {natural:'Muñón natural',implant:'Implante',none:'Sin 
 export const functions = {abutment:'Pilar de puente',pontic:'Póntico',crown:'Corona individual',removable:'Diente de prótesis removible'};
 // Code lists reproduced exactly from David's verified manufacturer annex (2026-09-25).
 // Verification of the reference is distinct from laboratory approval/material compatibility.
-export const previewIdentity = {id:'PREVIEW-01',patient:'Paciente ficticio',requester:'Dentista ficticio'};
 export const guides = [
  {id:'vita-classical',use:'work',family:'fixed',name:'VITA classical A1–D4',verified:true,source:'Anexo 25-09-2026 · VITA CAD/CAM multiColor, VITA YZ ST Multicolor',tones:['A1','A2','A3','A3.5','A4','B1','B2','B3','B4','C1','C2','C3','C4','D2','D3','D4']},
  {id:'vita-toothguide-3d',use:'work',family:'fixed',name:'VITA Toothguide 3D-MASTER con Bleached Shades',verified:true,source:'Anexo 25-09-2026 · VITA Toothguide 26 + 3; LUMEX AC, DENTINE',tones:['0M1','0M2','0M3','1M1','1M2','2L1.5','2L2.5','2M1','2M2','2M3','2R1.5','2R2.5','3L1.5','3L2.5','3M1','3M2','3M3','3R1.5','3R2.5','4L1.5','4L2.5','4M1','4M2','4M3','4R1.5','4R2.5','5M1','5M2','5M3']},

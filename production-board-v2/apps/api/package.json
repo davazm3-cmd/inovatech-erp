@@ -6,11 +6,6 @@
   "engines": {
     "node": ">=22 <23"
   },
-  "scripts": {
-    "dev": "node src/server.js",
-    "migrate": "node src/migrate.js",
-    "seed": "node src/seed.js"
-  },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",
     "fastify": "^5.6.0",
