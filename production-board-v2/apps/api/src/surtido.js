@@ -78,7 +78,7 @@ export function registerSurtido(app,pool,config,{afterMovement,clock}={}) {
     if(pre.length!==ids.length) fail('SURTIDO_INCONSISTENTE',`${ids.length} reservas solicitadas, ${pre.length} pertenecen a la orden ${body.order_id} en el almacén ${body.warehouse_id}`);
     // 040: el surtido crea la custodia de producción de cada entrega. Los trabajos se bloquean ANTES que el inventario (orden
     // común con la corrección, la resolución y la devolución: trabajo → custodias → claves de inventario → reservas).
-    if(config.profile==='erp') await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE',[config.labId,[...new Set(pre.map(r=>r.work_id))]]);
+    await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE',[config.labId,[...new Set(pre.map(r=>r.work_id))]]);
     // 2-3. Bloqueo de inventario una sola vez, en el orden global.
     await lockStockKeys(c,config,body.warehouse_id,[...new Set(pre.map(r=>r.sku_id))]);
     // Un único instante de evaluación DESPUÉS de los bloqueos de inventario; de él sale la fecha
@@ -157,9 +157,8 @@ export function registerSurtido(app,pool,config,{afterMovement,clock}={}) {
      }
      // Cantidad congelada con la escala del libro mayor (numeric(14,4)), no el texto del cliente.
      const stored=(await c.query('SELECT (-quantity)::text AS q FROM stock_movements WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0].q;
-     // 040 (perfil erp): lo surtido queda en custodia de producción, asignado al trabajo (no consumido), con el valor de su
-     // salida. Los perfiles anteriores (h021) no tienen custodia y conservan el contrato H1 tal cual.
-     if(config.profile==='erp') await c.query(`INSERT INTO inventory_delivery_custody(laboratory_id,delivery_movement_id,order_id,work_id,sku_id,lot_id,warehouse_id,unit,delivered,assigned)
+     // 040: lo surtido queda en custodia de producción, asignado al trabajo (no consumido), con el valor de su salida.
+     await c.query(`INSERT INTO inventory_delivery_custody(laboratory_id,delivery_movement_id,order_id,work_id,sku_id,lot_id,warehouse_id,unit,delivered,assigned)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::numeric,$9::numeric)`,[config.labId,id,body.order_id,r.work_id,r.sku_id,l.lot_id,body.warehouse_id,r.unit,stored]);
      movements.push({movement_id:id,reservation_id:r.id,work_id:r.work_id,sku_id:r.sku_id,lot_id:l.lot_id,quantity:stored,unit:r.unit});
      // Costura de prueba en proceso (como afterWork); sin interruptor HTTP.

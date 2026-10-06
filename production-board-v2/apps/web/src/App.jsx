@@ -3,7 +3,6 @@ import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import DashboardPage from './pages/DashboardPage';
 import AltaLocalPage from './pages/AltaLocalPage';
-import DentalPreviewPage from './pages/DentalPreviewPage';
 import RecepcionLocalPage from './pages/RecepcionLocalPage';
 import CuarentenaPage from './pages/CuarentenaPage';
 import { SessionProvider } from './lib/session';
@@ -23,7 +22,6 @@ function App() {
         <Router>
             <ScrollToTop />
             <Routes>
-                <Route path="/captura-dental-preview" element={<DentalPreviewPage />} />
                 <Route path="/ordenes" element={<AltaLocalPage />} />
                 <Route path="/ordenes/orders/:id" element={<AltaLocalPage />} />
                 <Route path="/alta-local" element={<AltaLocalPage />} />

@@ -3,8 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams, useLocation } from 'reac
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import DentalWorkEditor from '@/components/dental-preview/DentalWorkEditor';
-import DentalWorkDetails from '@/components/dental-preview/DentalWorkDetails';
+import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
+import DentalWorkDetails from '@/components/dental/DentalWorkDetails';
 import {dentalVariant,emptyDental,dentalErrors} from '../../../../shared/dental-model.mjs';
 import { forgetOperation, recalledOperation, recalledOperationContext, rememberOperation } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
@@ -28,7 +28,6 @@ export default function AltaLocalPage() {
   const [contexts, setContexts] = useState(null);
   const selectedContext = contexts?.find((item) => item.context_id === contextId);
   const [session, setSession] = useState(null);
-  const commercialMode = session?.capture_contract === '2' || Boolean(contexts?.length);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,7 +62,8 @@ export default function AltaLocalPage() {
   const clienteCorregir = searchParams.get('cliente');
   const [corregirMsg, setCorregirMsg] = useState('');
   const recoveryOptions = () => {
-    const savedContext = session && recalledOperationContext(session.user_id);
+    // El acuse se consulta en el contexto con el que se envió (o, si no se recuerda, en el elegido).
+    const savedContext = (session && recalledOperationContext(session.user_id)) || contextId;
     return savedContext ? { headers: { 'X-Order-Context': savedContext } } : {};
   };
 
@@ -89,10 +89,11 @@ export default function AltaLocalPage() {
     setOrders([]);
     setSolicitantes([]);
     setCatalog([]);
-    if (commercialMode && !selectedContext) return;
-    const options = selectedContext ? { headers: { 'X-Order-Context': contextId } } : {};
-    const canRead = selectedContext ? selectedContext.permissions.includes('orders.read') : session.capabilities?.includes('ordenes.leer');
-    const canCreate = selectedContext ? selectedContext.permissions.includes('orders.create') : session.capabilities?.includes('ordenes.crear');
+    // Toda captura y lectura va en un contexto elegido explícitamente (cliente responsable).
+    if (!selectedContext) return;
+    const options = { headers: { 'X-Order-Context': contextId } };
+    const canRead = selectedContext.permissions.includes('orders.read');
+    const canCreate = selectedContext.permissions.includes('orders.create');
     setLoadingData(true);
     const tasks = id
       ? [api(`/orders/${encodeURIComponent(id)}`, options).then((value) => { if (active && value?.order_id === id) {setDetail(value);setDetailKey(`${contextId}|${id}`);} })]
@@ -109,7 +110,7 @@ export default function AltaLocalPage() {
       if (rejected) {setDetail(null);setDetailKey('');setError(rejected.reason.message);if(rejected.reason.status===401){setSession(null);setContexts(null);}}
     });
     return () => { active = false; };
-  }, [session, id, contexts, contextId, commercialMode, selectedContext, query]);
+  }, [session, id, contexts, contextId, selectedContext, query]);
 
   // Duplicar (1/2): elige el contexto de captura del cliente de la orden de origen.
   useEffect(() => {
@@ -157,7 +158,6 @@ export default function AltaLocalPage() {
     setRecoveryMessage(`Envío confirmado. Orden: ${result.order_id}. Operación: ${result.operation_id}.`);
     // Presentation only: the server rechecks authorization for every detail request.
     if (selectedContext && fromSend && selectedContext.permissions.includes('orders.read')) navigate(`${basePath}/orders/${result.order_id}?context=${contextId}`);
-    else if (!commercialMode && session.capabilities?.includes('ordenes.leer')) navigate(`${basePath}/orders/${result.order_id}`);
   }
 
   async function recover() {
@@ -181,11 +181,11 @@ export default function AltaLocalPage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || pending || !session || commercialMode && !selectedContext?.customer) return;
+    if (sending.current || pending || !session || !selectedContext?.customer) return;
     for(const work of works){const item=catalog.find(x=>x.catalog_item_id===work.item);if(!item){setError('Seleccione una variante por trabajo.');return;}if(dentalVariant(item.details_schema_version)&&(!work.dental||dentalErrors(work.dental).length)){setError('Revise los datos dentales de cada trabajo.');return;}}
     const operationId = crypto.randomUUID();
     const payload = {
-      ...(selectedContext ? { contract_version: '2', context_id: selectedContext.context_id, customer_id: selectedContext.customer.id } : {}),
+      contract_version: '2', context_id: selectedContext.context_id, customer_id: selectedContext.customer.id,
       header: {
         patient_reference: patient.trim(), requesting_dentist_id: dentist,
         origin_channel: 'captura_local_ensayo', origin_reference: null, received_at: null,
@@ -255,7 +255,7 @@ export default function AltaLocalPage() {
   }
   async function loadMore(){
     if(!nextCursor||busy)return;setBusy(true);
-    try{const result=await api(`/orders?q=${encodeURIComponent(query)}&cursor=${nextCursor}`,selectedContext?{headers:{'X-Order-Context':contextId}}:{});setOrders(old=>[...old,...result.items]);setNextCursor(result.next_cursor);}catch(e){setError(e.message);}finally{setBusy(false);}
+    try{const result=await api(`/orders?q=${encodeURIComponent(query)}&cursor=${nextCursor}`,{headers:{'X-Order-Context':contextId}});setOrders(old=>[...old,...result.items]);setNextCursor(result.next_cursor);}catch(e){setError(e.message);}finally{setBusy(false);}
   }
 
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
@@ -269,11 +269,11 @@ export default function AltaLocalPage() {
       {recoveryMessage && <p role="status">{recoveryMessage}</p>}
       {duplicadoMsg && <p role="status" className="rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">{duplicadoMsg}</p>}
       {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href="/auth/login">Iniciar sesión</a></Button></section> : <>
-        {commercialMode && <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy || Boolean(pending)} onChange={(event) => {
+        <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy || Boolean(pending)} onChange={(event) => {
           setDentist(''); setError(''); setDetail(null); setOrders([]);
           setSearchParams(event.target.value ? { context: event.target.value } : {});
-        }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{item.customer?.display_name || 'Órdenes asignadas'} · {item.kind}</option>)}</select></label>}
-        {contexts?.length === 0 && <p>{commercialMode ? 'No hay contextos autorizados para una nueva alta. No se atribuye un cliente por defecto.' : 'Compatibilidad de regresión anterior: sin cliente atribuido y sin economía.'}</p>}
+        }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{item.customer?.display_name || 'Órdenes asignadas'} · {item.kind}</option>)}</select></label>
+        {contexts?.length === 0 && <p>No hay contextos autorizados para una nueva alta. No se atribuye un cliente por defecto.</p>}
         {pending && <section aria-label="Recuperación de envío" className="rounded-md border p-4 space-y-3">
           <h2 className="font-semibold">Envío pendiente de confirmar</h2><p className="break-all text-sm">Operación: {pending}</p>
           <p className="text-sm">No se almacenan datos del paciente en el navegador. Tras recargar, solo se conserva esta referencia de recuperación.</p>
@@ -309,12 +309,11 @@ export default function AltaLocalPage() {
             <p className="break-all text-xs">{work.work_id}</p>
             <p>Cantidad: {work.quantity} {work.unit}</p><p>Descripción e instrucciones libres no incluidas en esta proyección de acceso.</p>
             {work.clinical_details_status==='authorized'&&work.details&&<DentalWorkDetails details={work.details} workRevision={work.work_revision}/>}
-            {work.clinical_details_status==='pending_read_policy'&&<p>Detalles dentales guardados. Su consulta está pendiente de confirmar el alcance de lectura clínica.</p>}
             {work.clinical_details_status==='not_authorized'&&<p>Este contexto no tiene acceso a los datos dentales.</p>}
             {work.clinical_details_status==='unavailable'&&<p>Los datos dentales guardados no pueden mostrarse porque no cumplen el formato vigente.</p>}
             <p>Revisión del laboratorio: pendiente. Incorporación: pendiente.</p><p>Línea y ruta: sin definición operativa en este ensayo. Sin ejecución productiva.</p>
           </article>)}
-        </section> : <p>{error?'No se pudo cargar la orden. Puede volver al listado o recargar.':commercialMode&&!selectedContext?'Seleccione el contexto autorizado para consultar esta orden.':'Cargando orden autorizada…'}</p> : corregir ? (
+        </section> : <p>{error?'No se pudo cargar la orden. Puede volver al listado o recargar.':!selectedContext?'Seleccione el contexto autorizado para consultar esta orden.':'Cargando orden autorizada…'}</p> : corregir ? (
           selectedContext && selectedContext.customer?.id === clienteCorregir && catalog.length && solicitantes.length
             ? <CorreccionOrden orderId={corregir} context={selectedContext} session={session} catalog={catalog} solicitantes={solicitantes} />
             : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>
@@ -345,7 +344,7 @@ export default function AltaLocalPage() {
             </fieldset>
           </form>
           <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2><label className="block">Buscar paciente<Input value={query} onChange={e=>setQuery(e.target.value)} /></label>{loadingData&&<p>Cargando órdenes…</p>}
-            <Button variant="outline" disabled={busy || (commercialMode ? !selectedContext?.permissions.includes('orders.read') : !session.capabilities?.includes('ordenes.leer'))} onClick={() => api('/orders', selectedContext ? { headers: { 'X-Order-Context': contextId } } : {}).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
+            <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api('/orders', { headers: { 'X-Order-Context': contextId } }).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
             {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
             <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · {order.aggregate_state}</p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
           </section>

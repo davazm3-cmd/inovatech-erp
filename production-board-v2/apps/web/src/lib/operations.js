@@ -45,6 +45,22 @@ export function recalledIntent(scope, actorId, orderId) {
   }
 }
 
+// Todas las referencias pendientes de un comando para el actor (p. ej. un surtido que completó la reserva y perdió la
+// respuesta: su orden ya no aparece entre las que tienen reservas abiertas, pero la referencia debe poder resolverse).
+export function pendingIntents(scope, actorId) {
+  const prefijo = `${STORAGE_KEY}:${scope}:${actorId}:`;
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(prefijo)) continue;
+      const ref = recalledIntent(scope, actorId, k.slice(prefijo.length));
+      if (ref) out.push(ref);
+    }
+  } catch { /* sin almacenamiento: no hay referencias que mostrar */ }
+  return out;
+}
+
 export function forgetIntent(scope, actorId, orderId) {
   localStorage.removeItem(intentKey(scope, actorId, orderId));
 }

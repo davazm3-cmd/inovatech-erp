@@ -15,7 +15,10 @@ const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
 }
-const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const CAPTURAS = env.ERP_CAPTURAS || null;
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
@@ -43,6 +46,13 @@ async function login(usuario) {
   await page.waitForSelector('text=Entorno local sintético', {timeout: 30000});
   return {context, page, errores};
 }
+// Comando con la sesión del navegador (su cookie, su CSRF y una clave de operación nueva).
+const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const r = await fetch(`/api/v1${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
+    'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, {path, body});
 const lectura = (page, path) => page.evaluate(async path => {
   const r = await fetch(`/api/v1${path}`);
   return {status: r.status, body: await r.json().catch(() => null)};
@@ -139,8 +149,11 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
   await captura(rec.page, '07-recepcion-sin-finanzas');
 
   assert.deepEqual([...rec.errores, ...coord.errores, ...adm.errores], []);
+  // Deja los valores de fábrica con el comando real del administrador.
+  const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
+  for (const [u, miembro] of [[RECEPCION.id, true], [COORDINACION.id, false]]) {
+    const r = await comando(adm.page, `/configuracion/usuarios/${u}/roles`, {role_id: PAGOS, miembro});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
   for (const s of [rec, coord, adm]) await s.context.close();
-  // Deja los valores de fábrica.
-  await q("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING", [RECEPCION.id]);
-  await q("DELETE FROM user_roles WHERE user_id=$1 AND role_id=(SELECT id FROM roles WHERE label='Pagos y costos')", [COORDINACION.id]);
 });

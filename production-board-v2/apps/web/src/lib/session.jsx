@@ -7,6 +7,10 @@ import { aplicarSesion } from '@/lib/marca';
 const SessionContext = createContext(null);
 
 // `initial` (opcional) fija una sesión ya resuelta: solo para renderizado en servidor y pruebas de presentación.
+// Inicio de sesión que regresa a la página actual (el servidor solo acepta rutas internas como destino).
+export const urlInicioSesion = () => (typeof window === 'undefined' ? '/auth/login'
+  : `/auth/login?return_to=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+
 export function SessionProvider({ children, initial = null }) {
   const [state, setState] = useState(() => {
     if (initial?.session?.csrf_token) setCsrfToken(initial.session.csrf_token);
@@ -29,7 +33,7 @@ export function SessionProvider({ children, initial = null }) {
       ...state,
       reload: load,
       can: (...permissions) => permissions.some((p) => caps.has(p)),
-      login: () => { window.location.href = `/auth/login?return_to=${encodeURIComponent(window.location.pathname + window.location.search)}`; },
+      login: () => { window.location.href = urlInicioSesion(); },
       // Cierra la sesión local y después la del proveedor de identidad (para poder entrar con otro usuario).
       logout: async () => {
         await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': state.session?.csrf_token ?? '' } }).catch(() => {});

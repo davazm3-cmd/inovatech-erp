@@ -7,19 +7,11 @@ export const ENVIRONMENT_ID = 'local-synthetic-v2';
 const MARKER_VERSION = 1;
 
 export function assertAdminTarget(config) {
-  // Perfil erp: puerto loopback ajustable (validado en config.js) y solo su base o sus bases de prueba.
-  if (config.profile === 'erp') {
-    if (config.environmentId !== ENVIRONMENT_ID || config.synthetic !== true || config.db.host !== '127.0.0.1' ||
-        !Number.isInteger(config.db.port) || config.db.port < 1024 || config.db.port === 5432 ||
-        !/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(config.db.database)) {
-      throw new Error('DESTINO_NO_AUTORIZADO: solo entorno sintético local erp y sus bases ficticias de prueba.');
-    }
-    return;
-  }
-  if (config.environmentId !== ENVIRONMENT_ID || config.synthetic !== true ||
-      config.db.host !== '127.0.0.1' || config.db.port !== (config.profile==='h022'?55439:config.profile==='h021-review'?55437:config.profile==='h021'?55435:55433) ||
-      !/^innovatech_alta_local_v2(?:_test_[a-z0-9_]+)?$/.test(config.db.database)) {
-    throw new Error('DESTINO_NO_AUTORIZADO: solo entorno sintético local v2 y sus bases ficticias de prueba.');
+  // Puerto loopback ajustable (validado en config.js) y solo la base erp o sus bases de prueba.
+  if (config.profile !== 'erp' || config.environmentId !== ENVIRONMENT_ID || config.synthetic !== true || config.db.host !== '127.0.0.1' ||
+      !Number.isInteger(config.db.port) || config.db.port < 1024 || config.db.port === 5432 ||
+      !/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(config.db.database)) {
+    throw new Error('DESTINO_NO_AUTORIZADO: solo entorno sintético local erp y sus bases ficticias de prueba.');
   }
 }
 

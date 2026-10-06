@@ -94,8 +94,9 @@ export async function inventoryReservationConsumer(client,config,event,{afterRes
  // D1 (David, 2026-10-04): en el perfil ERP la reserva nace al aprobar la orden. Una orden aún sin aprobar, o cancelada (D2),
  // no reserva: el evento se valida y se publica, y su demanda queda congelada; la aprobación reserva la demanda vigente de
  // cada trabajo (dominio/reservas.js). Este candado compartido sobre order_admin serializa con la aprobación, que lo toma
- // exclusivo: reserva el último en llegar. Los perfiles heredados no tienen aprobación y reservan al capturar.
- if(config.profile==='erp') {
+ // exclusivo: reserva el último en llegar. `reservarAlCapturar` es solo una costura de prueba: recrea el estado previo a D1
+ // (reserva al capturar) para probar la lógica que aún lo atiende; ninguna configuración real la define.
+ if(!config.reservarAlCapturar) {
   const oa=(await client.query('SELECT approved_at IS NOT NULL AS aprobada,cancelled_at IS NOT NULL AS cancelada FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 FOR SHARE',
    [config.labId,event.order_id])).rows[0];
   if(oa&&(oa.cancelada||!oa.aprobada)) return {status:oa.cancelada?'orden_cancelada':'pendiente_aprobacion',warehouse_id:warehouse.id,lines:lines.length,reserved:0,shortages:0,

@@ -50,8 +50,8 @@ export function registerManualPaymentGrants(app,pool,config) {
    WHERE c.laboratory_id=$1 AND c.active AND u.active AND c.kind IN ('lab_staff','technician','lab_admin') ORDER BY u.display_name,c.id`,[config.labId])).rows;
   const items=[];
   for(const row of rows) {try{items.push(await current(c,admin,row.id));}catch(e){if(!(e instanceof ApiError)||e.status!==403) throw e;}}
-  // En el perfil erp el registro de pagos existe (Finanzas → Pagos); los perfiles heredados conservan su contrato.
-  return {items,permission,payment_execution:config.profile==='erp'?'finanzas':'not_implemented'};
+  // El registro de pagos vive en Finanzas → Pagos.
+  return {items,permission,payment_execution:'finanzas'};
  }));
  app.get('/api/v1/manual-payment-grants/:contextId',req=>readTransaction(pool,async c=>{
   const admin=await administrator(c,config,req),id=parse(uuid,req.params.contextId),item=await current(c,admin,id);

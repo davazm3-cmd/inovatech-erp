@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, ShieldCheck, Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, ShieldCheck, Lock, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
@@ -152,6 +153,11 @@ const InventariosPage = ({ onBack, quickNav }) => {
             </p>
           </div>
         </div>
+        {permisos.resolver && (
+          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-[11px]">
+            <Link to="/inventario/cuarentena" data-testid="inv-cuarentena-eventos"><ShieldAlert className="h-3.5 w-3.5" /> Cuarentena de eventos</Link>
+          </Button>
+        )}
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground" data-testid="inv-perfil">
           {puedeMover ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />}
           <span>{permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>

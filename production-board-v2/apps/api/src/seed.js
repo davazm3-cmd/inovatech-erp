@@ -67,11 +67,11 @@ try {
   }
   await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa','Inicialización explícita del ensayo sintético')",[config.labId]);
   await c.query('INSERT INTO incorporation_config VALUES($1,1)',[config.labId]);
-  // 006/044: synthetic warehouse, SKUs, lots, initial receptions and recipes (owner-only SQL function). The erp profile
-  // builds a ~210-day synthetic history (src/semillas): its initial stock is the first fact of that history, not today's.
-  await c.query('SELECT seed_synthetic_inventory($1,$2::timestamptz)',[config.labId,config.profile==='erp'?new Date(Date.now()-210*86400000).toISOString():null]);
+  // 006/044: almacén, artículos, lotes, recepciones iniciales y recetas de ejemplo (función SQL del dueño). La semilla de los
+  // módulos (src/semillas) escribe una historia de ~210 días: la existencia inicial es su primer hecho, no el de hoy.
+  await c.query('SELECT seed_synthetic_inventory($1,$2::timestamptz)',[config.labId,new Date(Date.now()-210*86400000).toISOString()]);
   console.log('Identidades vinculadas por issuer/subject, permisos y catálogo SINTÉTICOS inicializados.');
-  if(config.profile==='erp') await seedModules(c,config);
+  await seedModules(c,config);
  }
  await c.query('COMMIT');
 } catch(e) {if(c) await c.query('ROLLBACK');throw e;} finally {c?.release();await pool.end();}

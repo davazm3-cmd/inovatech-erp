@@ -11,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(new URL('../../package.json', import.meta.url));
 export const { chromium } = require('playwright');
 const env = process.env;
-export const ORIGIN = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
+}
+export const ORIGIN = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
   throw new Error('Los recorridos de Configuración escriben datos: exigen ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');

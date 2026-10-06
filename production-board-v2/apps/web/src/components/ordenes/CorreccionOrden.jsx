@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
-import DentalWorkEditor from '@/components/dental-preview/DentalWorkEditor';
+import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import { dentalVariant, emptyDental, dentalErrors } from '../../../../../shared/dental-model.mjs';
 
 // Corregir y reenviar una orden devuelta con «requiere corrección» (SPEC-02 §9.5.2; PATCH /orders/:id, `corregirOrden`).

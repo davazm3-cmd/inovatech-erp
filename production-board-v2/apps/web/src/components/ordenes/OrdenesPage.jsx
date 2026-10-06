@@ -448,9 +448,6 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
             <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={onReload} title={loadedAt ? `Actualizado ${new Date(loadedAt).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
               <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             </Button>
-            <Button asChild variant="outline" size="sm" className="h-9 shrink-0 rounded-full text-xs">
-              <a href="/captura-dental-preview">Vista previa dental</a>
-            </Button>
             {captura.puedeCapturar && (
               <Button size="sm" className="h-9 shrink-0 gap-1.5 rounded-full text-xs" onClick={handleNewOrder}>
                 <Plus className="h-3.5 w-3.5" />

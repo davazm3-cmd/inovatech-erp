@@ -16,7 +16,10 @@ const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
 }
-const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
@@ -202,7 +205,13 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   // Las mismas cifras en Inventarios (consumo por UP), Producción (trazabilidad) y Finanzas (rentabilidad). DEC-5: los costos
   // los ve «Pagos y costos» (de fábrica, Recepción); aquí el administrador se lo da a Finanzas y se lo quita al terminar.
   const FINANZAS = 'a0000000-0000-4000-8000-000000000007';
-  await q("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING", [FINANZAS]);
+  const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
+  const adm = await login('admin-lab');
+  const membresia = async miembro => {
+    const r = await comando(adm.page, `/configuracion/usuarios/${FINANZAS}/roles`, {role_id: PAGOS, miembro});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  };
+  await membresia(true);
   const fin = await login('finanzas');
   const [costo] = await q("SELECT unit_cost::numeric(14,4)::text AS c FROM inventory_movement_costs((SELECT laboratory_id FROM production_units WHERE id=$1),'promedio_ponderado') WHERE movement_id=$2",
     [up.id, entrega]);
@@ -215,7 +224,8 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   assert.equal(inv.costo, esperado.v, 'Inventarios y Finanzas cargan el mismo costo, una sola vez');
   assert.deepEqual(fin.errores, []);
   await fin.context.close();
-  await q("DELETE FROM user_roles WHERE user_id=$1 AND role_id=(SELECT id FROM roles WHERE label='Pagos y costos')", [FINANZAS]);
+  await membresia(false);
+  await adm.context.close();
   const coord2 = await login('coordinador');
   const traz = (await lectura(coord2.page, `/produccion/trazabilidad?unit_id=${up.id}`)).body.items.filter(x => x.sku_code === 'SKU-ZIR-DISCO')
     .map(x => [x.movement_type, x.quantity]).sort();

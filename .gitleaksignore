@@ -1,3 +1,4 @@
 # Falsos positivos revisados (valores no secretos).
 # piloto-r3.test.js: lista de textos que NO deben aparecer en los errores de la API.
 production-board-v2/apps/api/test/piloto-r3.test.js:generic-api-key:25
+production-board-v2/apps/api/test-erp/nucleo-piloto-r3.test.js:generic-api-key:35

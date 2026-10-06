@@ -47,7 +47,7 @@ const huella = async orderId => (await owner.query(`SELECT o.revision::text AS r
 // surtido a una orden que después se corrige solo existe en datos previos a D1 (o en futuras correcciones después de aprobar).
 // La lógica de esa corrección se conserva; estas pruebas recrean ese estado procesando la demanda con el consumidor sin el
 // corte de D1 (como antes de D1: reserva al capturar). La reserva al aprobar se prueba en reservas-aprobacion.test.js.
-const PREVIO_D1 = {...config, profile: 'previo-d1'};
+const PREVIO_D1 = {...config, reservarAlCapturar: true};
 async function procesar(orderId) {
   const ids = (await owner.query('SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL', [lab, orderId])).rows.map(r => r.id);
   const errores = [];
