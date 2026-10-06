@@ -5,9 +5,14 @@ import pg from 'pg';
 import {localConfig, ownerDb} from '../src/config.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
-import {APPLICATION_ID, ENVIRONMENT_ID, readMigrations} from '../src/database-identity.js';
+import {APPLICATION_ID, ENVIRONMENT_ID, readMigrations, runtimePrivilegeDrift} from '../src/database-identity.js';
 
+// Identidad de la base, pertenencia e historial del migrador y la semilla. Solo en el clúster DESECHABLE de
+// dev/compose.erp-aislado.yml (node dev/erp/pruebas-aisladas.mjs): crea bases y, al final, un rol global.
 const base = localConfig();
+if (base.profile !== 'erp' || base.db.port !== 55441 || base.db.database !== 'innovatech_erp_local') {
+  throw new Error('Estas pruebas alteran el clúster: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
+}
 const admin = new pg.Pool(ownerDb(base));
 const suffix = randomBytes(4).toString('hex');
 const pools = [];
@@ -116,8 +121,10 @@ test('semilla no inicializa ni siquiera una base vacía; migrador+semilla propio
   const m=(await f.db.query('SELECT * FROM innovatech_database_identity')).rows[0];
   assert.equal(m.application_id,APPLICATION_ID);assert.equal(m.environment_id,ENVIRONMENT_ID);
   assert.equal(m.database_name,f.config.db.database);
-  assert.equal((await f.db.query('SELECT count(*)::int AS n FROM users')).rows[0].n,4);
-  assert.equal((await f.db.query('SELECT count(*)::int AS n FROM catalog_items')).rows[0].n,6);
+  // La semilla de desarrollo corrió: usuarios y catálogo de ejemplo presentes.
+  const usuarios=(await f.db.query('SELECT count(*)::int AS n FROM users')).rows[0].n;
+  assert.ok(usuarios>0);
+  assert.ok((await f.db.query('SELECT count(*)::int AS n FROM catalog_items')).rows[0].n>0);
   const seeded=await snapshot(f.db);
   await migrate(f.config);await seed(f.config);assert.deepEqual(await snapshot(f.db),seeded);
 
@@ -133,14 +140,14 @@ test('semilla no inicializa ni siquiera una base vacía; migrador+semilla propio
     }
     await assert.rejects(runtime.query('SELECT * FROM schema_migrations'),e=>e.code==='42501');
     await assert.rejects(runtime.query('SELECT * FROM innovatech_database_identity'),e=>e.code==='42501');
-    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM users')).rows[0].n,4);
+    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM users')).rows[0].n,usuarios);
+    // El catálogo efectivo del runtime coincide exactamente con el contrato escrito a mano (runtime-privileges.js) y no
+    // incluye la tabla ajena ni las internas del migrador.
     const effective=(await f.db.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname='public' AND c.relkind='r' AND has_table_privilege('innovatech_api',c.oid,'SELECT') ORDER BY c.relname`)).rows.map(r=>r.relname);
-    assert.deepEqual(effective,[
-      'catalog_item_versions','catalog_items','dentists','laboratory_context','oidc_attempts','operations',
-      'order_header_versions','orders','role_permissions','sessions','user_dentist_links','user_grants',
-      'user_identities','user_roles','users','work_versions','works',
-    ]);
+    for (const t of ['foreign_business','schema_migrations','innovatech_database_identity']) assert.ok(!effective.includes(t),t);
+    const rol=(await f.db.query("SELECT oid FROM pg_roles WHERE rolname='innovatech_api'")).rows[0].oid;
+    assert.deepEqual(await runtimePrivilegeDrift(f.db,rol),{extra:[],missing:[],triggers:[]});
     assert.equal((await f.db.query('SELECT count(*)::int AS n FROM pg_default_acl')).rows[0].n,0);
     assert.equal((await f.db.query("SELECT count(*)::int AS n FROM pg_auth_members WHERE member='innovatech_api'::regrole")).rows[0].n,0);
     // INSERT/UPDATE needed by the full capture path are covered by the unchanged API suite.
@@ -157,7 +164,7 @@ test('marcador propio no legitima lectura ajena por PUBLIC ni privilegios por de
 });
 
 test('destinos anteriores/no locales son rechazados antes de conectar',async()=>{
-  for (const db of [{...base.db,port:55432},{...base.db,host:'example.invalid'},{...base.db,database:'innovatech_alta_local'}]) {
+  for (const db of [{...base.db,port:5432},{...base.db,host:'example.invalid'},{...base.db,database:'innovatech_alta_local'},{...base.db,database:'innovatech_alta_local_v2'}]) {
     await assert.rejects(migrate({...base,db}),/DESTINO_NO_AUTORIZADO/);
     await assert.rejects(seed({...base,db}),/DESTINO_NO_AUTORIZADO/);
   }

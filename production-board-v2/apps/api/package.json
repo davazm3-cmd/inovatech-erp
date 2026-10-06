@@ -10,8 +10,7 @@
     "dev": "node src/server.js",
     "migrate": "node src/migrate.js",
     "seed": "node src/seed.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js",
-    "test:db-isolation": "node --test test-db/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
     "@fastify/cookie": "^11.0.2",

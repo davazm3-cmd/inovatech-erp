@@ -1,18 +1,97 @@
-import {test} from 'node:test';
+import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {localConfig,ownerDb} from '../src/config.js';
 import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,readMigrations} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
-// Contrato explícito de privilegios del runtime. La lista esperada está escrita a mano en runtime-privileges.js
-// a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra sí mismo).
-// Las alteraciones de privilegios solo ocurren en una base DESECHABLE PROPIA (perfil h021-review, opt-in
-// INNOVATECH_H1_DISPOSABLE=1), cada una en una transacción revertida con ROLLBACK.
+
+// Frontera y contrato de privilegios del runtime tras TODAS las migraciones. La lista esperada está escrita a mano en
+// runtime-privileges.js a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra
+// sí mismo). Las alteraciones de privilegios ocurren en bases desechables propias, cada una en una transacción revertida
+// con ROLLBACK, y solo en el clúster desechable de dev/compose.erp-aislado.yml (node dev/erp/pruebas-aisladas.mjs).
 const config=localConfig();
-const disposable=process.env.INNOVATECH_H1_DISPOSABLE==='1';
+if (config.profile!=='erp' || config.db.port!==55441 || config.db.database!=='innovatech_erp_local') {
+ throw new Error('Estas pruebas alteran privilegios: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
+}
+const EXPOSED='PERMISOS_INCOMPATIBLES: acceso runtime fuera de las tablas propias necesarias.';
+// Base desechable propia en el clúster desechable; se elimina al terminar la suite.
+const creadas=[];
+async function desechable(etiqueta) {
+ const target={...config,db:{...config.db,database:`innovatech_erp_local_test_${etiqueta}_${randomUUID().replaceAll('-','').slice(0,8)}`}};
+ assertAdminTarget(target);
+ const admin=new pg.Pool(ownerDb(config));
+ try {await admin.query(`CREATE DATABASE ${target.db.database} OWNER innovatech_owner`);} finally {await admin.end();}
+ creadas.push(target.db.database);
+ return target;
+}
+after(async()=>{
+ const admin=new pg.Pool(ownerDb(config));
+ try {for(const db of creadas) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);} finally {await admin.end();}
+});
+
+test('la frontera de privilegios acepta exactamente lo que conceden las migraciones aplicadas',async()=>{
+ const owner=new pg.Pool(ownerDb(config));const c=await owner.connect();
+ try {
+  await c.query('BEGIN READ ONLY');
+  const applied=(await c.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n;
+  assert.equal(applied,(await readMigrations()).length,'base con todas las migraciones aplicadas');
+  await checkRuntimePrivilegeBoundary(c);
+ } finally {await c.query('ROLLBACK');c.release();await owner.end();}
+});
+
+test('H-1 en base desechable propia: instalación limpia, privilegios de 018 exactos y extras rechazados',async t=>{
+ const target=await desechable('h1');
+ const owner=new pg.Pool(ownerDb(target));t.after(()=>owner.end());
+
+ await t.test('D instalación desde vacío: todas las migraciones y la semilla terminan',async()=>{
+  await migrate(target);await seed(target);
+  const migraciones=await readMigrations();
+  const rows=(await owner.query('SELECT count(*)::int n,max(name) m FROM schema_migrations')).rows[0];
+  assert.deepEqual(rows,{n:migraciones.length,m:migraciones.at(-1).name});
+  assert.ok((await owner.query('SELECT count(*)::int n FROM user_identities')).rows[0].n>0,'semilla aplicada');
+ });
+
+ await t.test('B privilegios legítimos: el catálogo concede exactamente lo declarado en 018 y la frontera lo acepta',async()=>{
+  // Oráculo independiente del producto: la sentencia GRANT del archivo de migración y el catálogo SQL estándar.
+  const sql=await readFile(new URL('../migrations/018_resolution_intent_closures.sql',import.meta.url),'utf8');
+  const declared=/GRANT\s+([A-Z,]+)\s+ON\s+public\.resolucion_intent_closures\s+TO\s+innovatech_api/.exec(sql)[1].split(',').sort();
+  assert.deepEqual(declared,['INSERT','SELECT']);
+  const actual=(await owner.query("SELECT privilege_type FROM information_schema.role_table_grants WHERE grantee='innovatech_api' AND table_schema='public' AND table_name='resolucion_intent_closures' ORDER BY 1")).rows.map(r=>r.privilege_type);
+  assert.deepEqual(actual,declared);
+  assert.equal((await owner.query("SELECT count(*)::int n FROM information_schema.column_privileges WHERE grantee='innovatech_api' AND table_name='resolucion_intent_closures' AND privilege_type NOT IN ('SELECT','INSERT')")).rows[0].n,0);
+  const c=await owner.connect();
+  try {await c.query('BEGIN READ ONLY');await checkRuntimePrivilegeBoundary(c);} finally {await c.query('ROLLBACK');c.release();}
+ });
+
+ // Cada extra se concede dentro de una transacción y se revierte; tras cada caso la frontera vuelve a aceptar.
+ const extras=[
+  ['UPDATE en la tabla de 018','GRANT UPDATE ON public.resolucion_intent_closures TO innovatech_api'],
+  ['DELETE en la tabla de 018','GRANT DELETE ON public.resolucion_intent_closures TO innovatech_api'],
+  ['TRUNCATE en la tabla de 018','GRANT TRUNCATE ON public.resolucion_intent_closures TO innovatech_api'],
+  ['UPDATE de columna en la tabla de 018','GRANT UPDATE(reason) ON public.resolucion_intent_closures TO innovatech_api'],
+  ['REFERENCES en la tabla de 018','GRANT REFERENCES ON public.resolucion_intent_closures TO innovatech_api'],
+  ['TRIGGER en la tabla de 018','GRANT TRIGGER ON public.resolucion_intent_closures TO innovatech_api'],
+  ['DELETE a PUBLIC en la tabla de 018','GRANT DELETE ON public.resolucion_intent_closures TO PUBLIC'],
+  ['SELECT en una tabla no listada (general)','GRANT SELECT ON public.schema_migrations TO innovatech_api'],
+  ['INSERT en una tabla no listada (general)','GRANT INSERT ON public.schema_migrations TO innovatech_api'],
+  ['SELECT a PUBLIC en una tabla no listada (general)','GRANT SELECT ON public.schema_migrations TO PUBLIC'],
+ ];
+ // La comprobación general es por TABLA: una tabla de su lista tolera cualquier privilegio (observaciones O1/O2
+ // en docs/evidence/aceptacion-piloto-final/h1, previas a H-1). Por eso aquí no se afirma lo contrario.
+ for(const [name,grant] of extras) await t.test(`C rechaza el privilegio extra: ${name}`,async()=>{
+  const c=await owner.connect();
+  try {
+   await c.query('BEGIN');await c.query(grant);
+   await assert.rejects(checkRuntimePrivilegeBoundary(c),e=>e.message===EXPOSED);
+  } finally {await c.query('ROLLBACK');c.release();}
+  const k=await owner.connect();
+  try {await k.query('BEGIN READ ONLY');await checkRuntimePrivilegeBoundary(k);} finally {await k.query('ROLLBACK');k.release();}
+ });
+});
 
 test('el contrato solo nombra migraciones existentes',async()=>{
  const names=new Set((await readMigrations()).map(m=>m.name));
@@ -29,13 +108,8 @@ test('base actual: sin privilegios extra ni ausentes y disparadores de protecci�
  } finally {await c.query('ROLLBACK');c.release();await owner.end();}
 });
 
-test('verificador reforzado en base desechable propia',{skip:!disposable},async t=>{
- assert.equal(config.profile,'h021-review','solo el perfil propio h021-review (55437)');
- const target={...config,db:{...config.db,database:'innovatech_alta_local_v2_test_h021_priv_'+randomUUID().replaceAll('-','').slice(0,8)}};
- assertAdminTarget(target);
- const admin=new pg.Pool(ownerDb(config));
- try {await admin.query(`CREATE DATABASE ${target.db.database} OWNER innovatech_owner`);} finally {await admin.end();}
- console.log('base desechable',target.db.database);
+test('verificador reforzado en base desechable propia',async t=>{
+ const target=await desechable('priv');
  const owner=new pg.Pool(ownerDb(target));t.after(()=>owner.end());
  const roleOid=async c=>(await c.query("SELECT oid FROM pg_roles WHERE rolname='innovatech_api'")).rows[0].oid;
  const inTx=async(sql,fn)=>{const c=await owner.connect();try {await c.query('BEGIN');for(const s of [].concat(sql))await c.query(s);return await fn(c);} finally {await c.query('ROLLBACK');c.release();}};
@@ -43,7 +117,7 @@ test('verificador reforzado en base desechable propia',{skip:!disposable},async 
 
  await t.test('instalación desde cero (migración, comprobación final y semilla) y configuración legítima aceptada',async()=>{
   await migrate(target);await seed(target);
-  assert.equal((await owner.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,18);
+  assert.equal((await owner.query('SELECT count(*)::int n FROM schema_migrations')).rows[0].n,(await readMigrations()).length);
   await accepted();
  });
 

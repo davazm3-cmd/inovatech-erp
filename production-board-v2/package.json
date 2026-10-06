@@ -16,7 +16,7 @@
     "dev:api": "npm run dev --workspace @lab-inovatech/api",
     "test:api": "npm test --workspace @lab-inovatech/api",
     "test:browser": "INNOVATECH_BROWSER_TEST=1 node --test tests/backend-browser.test.mjs",
-    "test:db-isolation": "npm run test:db-isolation --workspace @lab-inovatech/api",
+    "test:db-isolation": "node dev/erp/pruebas-aisladas.mjs",
     "erp:preparar": "node --env-file-if-exists=.env dev/erp/preparar.mjs",
     "erp:up": "npm run erp:preparar && node --env-file-if-exists=.env dev/erp/compose.mjs up -d --wait",
     "erp:down": "node --env-file-if-exists=.env dev/erp/compose.mjs down",
