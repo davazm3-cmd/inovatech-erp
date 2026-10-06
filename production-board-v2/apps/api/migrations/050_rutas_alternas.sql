@@ -29,7 +29,7 @@ CREATE UNIQUE INDEX catalog_item_route_alternates_vigente ON public.catalog_item
  WHERE retired_at IS NULL;
 
 -- Una alterna solo cambia una vez: al retirarse. Nada se borra.
-CREATE FUNCTION public.guard_route_alternate() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_route_alternate() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'immutable historical record'; END IF;
  IF OLD.retired_at IS NOT NULL OR NEW.retired_at IS NULL
@@ -67,7 +67,7 @@ CREATE INDEX work_route_adjustments_order ON public.work_route_adjustments(labor
 
 -- Al registrarse, el ajuste coincide con la UP creada (mismo trabajo, ruta, versión y línea) y con una alterna vigente de la
 -- variante hacia esa ruta. Después no cambia ni se borra.
-CREATE FUNCTION public.guard_work_route_adjustment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_work_route_adjustment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'immutable historical record'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.production_units pu WHERE pu.laboratory_id=NEW.laboratory_id AND pu.id=NEW.unit_id AND pu.work_id=NEW.work_id

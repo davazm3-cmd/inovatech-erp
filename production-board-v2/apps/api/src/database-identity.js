@@ -117,6 +117,12 @@ export async function checkRuntimePrivilegeBoundary(client) {
     const history = (await client.query("SELECT to_regclass('public.schema_migrations') IS NOT NULL AS present")).rows[0].present
       ? (await client.query('SELECT name FROM public.schema_migrations')).rows.map(r => r.name) : [];
     const modern = modernRuntimeTables(history);
+    // 001 retira TEMPORARY a PUBLIC: una tabla temporal podría suplantar a una tabla que una función privilegiada nombra sin
+    // esquema. Una base nueva lo concede por omisión, así que solo se exige cuando 001 ya está aplicada.
+    if (history.includes('001_capture.sql') &&
+        (await client.query("SELECT has_database_privilege($1::oid,current_database(),'TEMPORARY') AS t", [role.oid])).rows[0].t) {
+      throw new Error('PERMISOS_INCOMPATIBLES: el runtime puede crear tablas temporales.');
+    }
     // PostgreSQL resolves direct, PUBLIC and inherited grants. Table privileges alone
     // miss column-only grants; DELETE/TRUNCATE have no column-level equivalents.
     const exposed = await client.query(`SELECT n.nspname,c.relname FROM pg_class c

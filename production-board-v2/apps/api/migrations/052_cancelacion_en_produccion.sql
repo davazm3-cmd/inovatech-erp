@@ -21,7 +21,7 @@ ALTER TABLE public.production_units
 DROP INDEX public.production_units_station;
 CREATE INDEX production_units_station ON public.production_units(laboratory_id,station_id) WHERE status IN ('en_flujo','lista');
 
-CREATE OR REPLACE FUNCTION public.guard_production_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_production_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.unit_number,NEW.code,NEW.order_id,NEW.work_id,NEW.line_id,NEW.route_id,NEW.route_version,NEW.created_by,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.unit_number,OLD.code,OLD.order_id,OLD.work_id,OLD.line_id,OLD.route_id,OLD.route_version,OLD.created_by,OLD.created_at)
@@ -35,7 +35,7 @@ BEGIN
 END $$;
 
 -- Una unidad solo se cancela con su orden (comprobado al confirmar: la orden se cancela en la misma operación).
-CREATE FUNCTION public.check_production_unit_cancelled() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.check_production_unit_cancelled() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.order_admin oa WHERE oa.laboratory_id=NEW.laboratory_id AND oa.order_id=NEW.order_id AND oa.cancelled_at IS NOT NULL
    AND oa.cancel_operation_id=NEW.cancel_operation_id) THEN
@@ -52,7 +52,7 @@ ALTER TABLE public.production_unit_events DROP CONSTRAINT production_unit_events
   'retrabajo_iniciado','retrabajo_completado','lista','entregada','excepcion','cancelada'));
 
 -- 2. La orden: ya se cancela con unidades, siempre que ninguna siga en producción (se cancelan antes, en la misma operación).
-CREATE OR REPLACE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.order_id,NEW.folio_number,NEW.folio) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.order_id,OLD.folio_number,OLD.folio)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1
@@ -86,7 +86,7 @@ ALTER TABLE public.reworks
  ADD CONSTRAINT reworks_cancelacion CHECK((status='cancelado')=(cancelled_at IS NOT NULL) AND (cancelled_at IS NULL)=(cancelled_by IS NULL)
   AND (cancelled_at IS NULL)=(cancel_reason IS NULL) AND (cancel_reason IS NULL OR length(btrim(cancel_reason)) BETWEEN 1 AND 1000)),
  ADD FOREIGN KEY(laboratory_id,cancelled_by) REFERENCES public.users(laboratory_id,id);
-CREATE OR REPLACE FUNCTION public.guard_rework() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_rework() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.id,NEW.rework_number,NEW.code,NEW.unit_id,NEW.order_id,NEW.nonconformity_id,NEW.origin,NEW.reason,NEW.created_by,NEW.operation_id,NEW.created_at)
    IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.id,OLD.rework_number,OLD.code,OLD.unit_id,OLD.order_id,OLD.nonconformity_id,OLD.origin,OLD.reason,OLD.created_by,OLD.operation_id,OLD.created_at)

@@ -19,7 +19,7 @@ ALTER TABLE public.order_admin
  ADD CONSTRAINT order_admin_cancelacion_operacion FOREIGN KEY(laboratory_id,cancelled_by,cancel_operation_id)
   REFERENCES public.operations(laboratory_id,actor_id,operation_id);
 
-CREATE OR REPLACE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE OR REPLACE FUNCTION public.guard_order_admin() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF ROW(NEW.laboratory_id,NEW.order_id,NEW.folio_number,NEW.folio) IS DISTINCT FROM ROW(OLD.laboratory_id,OLD.order_id,OLD.folio_number,OLD.folio)
   OR NEW.revision IS DISTINCT FROM OLD.revision+1
@@ -44,7 +44,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.guard_order_admin() FROM PUBLIC;
 
 -- Una orden cancelada no se incorpora: ninguna unidad de producción nueva para ella.
-CREATE FUNCTION public.guard_production_unit_cancelled_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_production_unit_cancelled_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF EXISTS(SELECT 1 FROM public.order_admin oa WHERE oa.laboratory_id=NEW.laboratory_id AND oa.order_id=NEW.order_id AND oa.cancelled_at IS NOT NULL) THEN
   RAISE EXCEPTION 'cancelled order cannot be incorporated';

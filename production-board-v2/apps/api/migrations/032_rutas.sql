@@ -16,7 +16,7 @@ ALTER TABLE public.stations ADD COLUMN description text CHECK(description IS NUL
 CREATE UNIQUE INDEX route_versions_one_draft ON public.route_versions(laboratory_id,route_id) WHERE status='borrador';
 
 -- 3. Cierre obligatorio al publicar (borrador → publicada).
-CREATE FUNCTION public.guard_route_publication() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_route_publication() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE last_ordinal integer; last_kind text; last_type text; deliveries integer; qualities integer; optional_closing integer;
 BEGIN
  SELECT n.ordinal,s.kind,n.node_type INTO last_ordinal,last_kind,last_type

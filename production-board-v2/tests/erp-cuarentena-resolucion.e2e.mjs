@@ -110,7 +110,7 @@ async function varianteSinReceta(nombre) {
     await c.query('BEGIN');
     await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')", [L, id]);
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic)
-      VALUES($1,$2,1,$3,'pieza_sintetica','synthetic-v1',true)`, [L, id, nombre]);
+      VALUES($1,$2,1,$3,'pieza_sintetica','sin-detalles-v1',true)`, [L, id, nombre]);
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   return {id, version: '1', category: 'removible', unit: 'pieza_sintetica'};
@@ -129,7 +129,7 @@ async function capturar(rec, trabajos, paciente) {
     alta = {...ctx, dentist: d.dentist_id};
   }
   const works = trabajos.map(t => ({client_work_key: randomUUID(), category: t.category, catalog_item_id: t.id, catalog_item_version: t.version, quantity: t.quantity ?? '1',
-    unit: t.unit, details_schema_version: 'synthetic-v1', details: {}}));
+    unit: t.unit, details_schema_version: 'sin-detalles-v1', details: {}}));
   const r = await comando(rec.page, '/orders', {contract_version: '2', customer_id: alta.customer_id, context_id: alta.context_id,
     header: {patient_reference: `${paciente} · e2e resolución ${TAG} · SINTÉTICO`, requesting_dentist_id: alta.dentist}, works}, {headers: {'X-Order-Context': alta.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));

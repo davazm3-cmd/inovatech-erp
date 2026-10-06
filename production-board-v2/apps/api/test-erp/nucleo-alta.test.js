@@ -85,7 +85,7 @@ async function createOrder(s, ctx, cust, dent, {dental = DETAILS, withBasic = tr
   const works = [{client_work_key: randomUUID(), category: bridge.category, catalog_item_id: bridge.catalog_item_id, catalog_item_version: String(bridge.catalog_item_version), quantity: '1',
     unit: bridge.unit, details_schema_version: bridge.details_schema_version, details: dental},
   ...(withBasic ? [{client_work_key: randomUUID(), category: basic.category, catalog_item_id: basic.catalog_item_id, catalog_item_version: String(basic.catalog_item_version), quantity: '1',
-    unit: basic.unit, details_schema_version: 'synthetic-v1', details: {}}] : [])];
+    unit: basic.unit, details_schema_version: 'sin-detalles-v1', details: {}}] : [])];
   const payload = {contract_version: '2', customer_id: cust, context_id: ctx, header: {patient_reference: `PACIENTE O2 SINTÉTICO ${TAG}`, requesting_dentist_id: dent, origin_channel: 'ensayo'}, works};
   const r = res(await app.inject({method: 'POST', url: '/api/v1/orders', headers: cabeceras(s, {'idempotency-key': key}, {contexto: ctx}), payload}));
   assert.equal(r.status, 201, r.body);
@@ -130,14 +130,14 @@ before(async () => {
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, USERS.recepcion])).rows[0];
   ALTA.contextId = ctx.context_id; ALTA.customerId = ctx.customer_id;
   ALTA.dentistId = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [lab, ctx.customer_id])).rows[0].dentist_id;
-  // Catálogo del alta: la semilla erp tiene más variantes synthetic-v1 que las 6 heredadas; lo que la API ofrece se compara con
+  // Catálogo del alta: la semilla erp tiene más variantes sin-detalles-v1 que las 6 heredadas; lo que la API ofrece se compara con
   // una consulta independiente, y el alta usa la variante base de cada una de las 6 categorías.
-  const catalog = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.filter(w => w.details_schema_version === 'synthetic-v1');
+  const catalog = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.filter(w => w.details_schema_version === 'sin-detalles-v1');
   const enBase = (await owner.query(`SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
-    WHERE i.laboratory_id=$1 AND v.enabled AND v.synthetic AND v.details_schema_version='synthetic-v1'`, [lab])).rows.map(r => r.id);
+    WHERE i.laboratory_id=$1 AND v.enabled AND v.details_schema_version='sin-detalles-v1'`, [lab])).rows.map(r => r.id);
   assert.deepEqual(catalog.map(w => w.catalog_item_id).sort(), enBase.sort());
   const base = CATEGORIAS.map(c => catalog.find(w => w.category === c && w.display_name === `${c} · EJEMPLO SINTÉTICO`));
-  assert.ok(base.every(Boolean), 'una variante base synthetic-v1 por categoría');
+  assert.ok(base.every(Boolean), 'una variante base sin-detalles-v1 por categoría');
   body = {contract_version: '2', customer_id: ALTA.customerId, context_id: ALTA.contextId,
     header: {patient_reference: 'PACIENTE SINTÉTICO API', requesting_dentist_id: ALTA.dentistId, origin_channel: 'ensayo'},
     works: base.map(w => ({client_work_key: randomUUID(), category: w.category, catalog_item_id: w.catalog_item_id, catalog_item_version: String(w.catalog_item_version), quantity: '2',
@@ -155,7 +155,7 @@ before(async () => {
   S.dA = await sesion(fx.A.user_id); S.dB = await sesion(fx.B.user_id);
   const dentalCatalog = JSON.parse((await leer('/api/v1/alta/catalogo', S.dA, {contexto: fx.A.context_id})).body).items;
   bridge = dentalCatalog.find(i => i.details_schema_version === 'dental-v1/bridge');
-  basic = dentalCatalog.find(i => i.details_schema_version === 'synthetic-v1' && i.display_name === 'guardas · EJEMPLO SINTÉTICO');
+  basic = dentalCatalog.find(i => i.details_schema_version === 'sin-detalles-v1' && i.display_name === 'guardas · EJEMPLO SINTÉTICO');
   assert.ok(bridge && basic, 'catálogo con variante de puente y guardas');
   fx.OI = await createOrder(S.dA, fx.A.context_id, fx.A.customer_id, DA);                 // capturada por el propio dentista A en su cuenta
   fx.OR = await createOrder(S.recepcion, fx.recIA, fx.A.customer_id, DA);                 // capturada por Recepción para el dentista A
@@ -236,6 +236,30 @@ test('contrato 2 obligatorio: sin contract_version o sin contexto se rechaza; la
   const acuse = await leer(`/api/v1/operations/${alta.key}`);
   assert.deepEqual([acuse.statusCode, acuse.json().code], [409, 'OPERACION_REUTILIZADA']);
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM orders')).rows[0].n, antes.orders, 'sin orden nueva');
+});
+
+test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catálogo y se captura', async () => {
+  // Aún no hay comando de catálogo (guardarConcepto, propuesto en la SPEC): el concepto lo crea el propietario, como la carga del
+  // catálogo del laboratorio, sin la marca synthetic. Antes, el esquema lo rechazaba (CHECK(synthetic)) y la captura lo ocultaba.
+  const id = randomUUID(), c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')", [lab, id]);
+    await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version) VALUES($1,$2,1,$3,'pieza','sin-detalles-v1')",
+      [lab, id, `Servicio real ${TAG}`]);
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  assert.equal((await owner.query('SELECT synthetic FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2', [lab, id])).rows[0].synthetic, false);
+  const item = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.find(i => i.catalog_item_id === id);
+  assert.ok(item, 'el catálogo de captura ofrece el concepto real');
+  const r = await send(randomUUID(), {...body, works: [{client_work_key: randomUUID(), category: 'servicios', catalog_item_id: id, catalog_item_version: '1',
+    quantity: '1', unit: 'pieza', details_schema_version: 'sin-detalles-v1', details: {}}]});
+  assert.equal(r.statusCode, 201, r.body);
+  const asignacion = (await owner.query(`SELECT a.reason FROM work_assignments a JOIN works w ON (w.laboratory_id,w.id)=(a.laboratory_id,a.work_id)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2`, [lab, r.json().order_id])).rows;
+  assert.deepEqual(asignacion, [{reason: 'RUTA_OPERATIVA_PENDIENTE'}]);
+  const evento = (await owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id])).rows[0].content;
+  assert.equal('synthetic' in evento, false, 'el evento no se marca como sintético');
 });
 
 test('creación no exige lectura/revisión, seis trabajos atómicos y consulta tras reiniciar API', async () => {

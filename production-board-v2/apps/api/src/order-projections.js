@@ -3,8 +3,7 @@ import {dentalVariant} from '../../../shared/dental-model.mjs';
 import {projectDentalRead} from './dental-contract.js';
 import {requireCustomerRead} from './customer-access.js';
 
-// Adapter for the EXISTING synthetic persistence contract. It cannot resolve
-// commercial customer/clinic ownership. No economic projection is authorized here.
+// Proyección cerrada de la orden capturada (contrato 2). No proyecta economía.
 // O-2: estado clínico por trabajo dental: solo la decisión autorizada del contexto obtiene datos (proyección cerrada de la
 // revisión vigente); si no, not_authorized (D5). Documento almacenado inválido: unavailable, sin contenido.
 function clinicalProjection(work, clinical) {
@@ -16,7 +15,7 @@ function clinicalProjection(work, clinical) {
 export function storedOrderProjection(auth, order, works, resolved, clinical=null) {
  requireCustomerRead(resolved,order);
  const projected = operationalOrder({
-  ...order, order_id: order.id, works, aggregate_state: 'en_revision', synthetic: true,
+  ...order, order_id: order.id, works, aggregate_state: 'en_revision',
   customer: {id: order.customer_id, kind: order.customer_kind},
  });
  return {...projected, pending_changes: [],
@@ -25,7 +24,7 @@ export function storedOrderProjection(auth, order, works, resolved, clinical=nul
    ...(dentalVariant(works[index].details_schema_version)?clinicalProjection(works[index],clinical):{}),
    assignment: {status: 'pendiente', route_version_id: null, production_line_id: null},
    review: {status: 'sin_revision'}, incorporation: 'pendiente',
-   eligibility: {eligible: false, reasons: ['FACULTADES_OPERATIVAS_PENDIENTES', 'CATALOGO_SINTETICO']},
+   eligibility: {eligible: false, reasons: ['FACULTADES_OPERATIVAS_PENDIENTES', 'RUTA_OPERATIVA_PENDIENTE']},
    execution: null, steps: [],
   })),
  };

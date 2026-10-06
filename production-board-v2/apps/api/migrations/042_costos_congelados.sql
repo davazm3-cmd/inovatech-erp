@@ -35,7 +35,7 @@ CREATE TABLE public.inventory_cost_running (
 -- Se congela al confirmar, después de sus filas ligadas (línea de compra, devolución o entrada «devuelto por UP»): una
 -- devolución vuelve al costo de su entrega (desconocido si la entrega no lo tenía); otra entrada toma el costo de su
 -- documento de compra o, si no, el promedio o la referencia. Una salida toma el promedio o la referencia.
-CREATE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_freeze_movement_cost() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE st record; ref numeric; compra numeric; heredado numeric; de_entrega boolean:=false; lote numeric; c_prom numeric; src_prom text; nuevo numeric;
 BEGIN
  IF EXISTS(SELECT 1 FROM public.inventory_movement_cost_snapshots s WHERE s.laboratory_id=NEW.laboratory_id AND s.movement_id=NEW.id) THEN RETURN NULL; END IF;
@@ -80,7 +80,7 @@ CREATE CONSTRAINT TRIGGER inventory_freeze_movement_cost AFTER INSERT ON public.
 -- Costo de cada movimiento con el método vigente (sin método: sin costos; nunca un método por defecto).
 CREATE OR REPLACE FUNCTION public.inventory_movement_costs(lab uuid,method text)
 RETURNS TABLE(movement_id uuid,sku_id uuid,seq bigint,unit_cost numeric,cost_source text,average_after numeric)
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF method IS NULL THEN RETURN; END IF;
  IF method NOT IN ('estandar','promedio_ponderado','identificado_por_lote') THEN RAISE EXCEPTION 'METODO_COSTEO_INVALIDO: %',method; END IF;
@@ -95,7 +95,7 @@ END $$;
 -- referencia); promedio ponderado = el promedio vigente del artículo (el mismo que acumulan los movimientos congelados).
 CREATE OR REPLACE FUNCTION public.inventory_lot_costs(lab uuid,method text)
 RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF method IS NULL THEN RETURN; END IF;
  IF method='estandar' THEN
@@ -122,7 +122,7 @@ END $$;
 CREATE FUNCTION public.inventory_material_charges(lab uuid, method text, work uuid DEFAULT NULL)
  RETURNS TABLE(order_id uuid, work_id uuid, sku_id uuid, lot_id uuid, kind text, quantity numeric, unit_cost numeric, at timestamptz,
   movement_id uuid, delivery_movement_id uuid, consumption_id uuid, production_unit_id uuid, rework_id uuid, work_revision bigint)
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  WITH costos AS MATERIALIZED (SELECT c.movement_id,c.unit_cost FROM public.inventory_movement_costs(lab,coalesce(method,'promedio_ponderado')) c WHERE method IS NOT NULL)
  -- Consumo directo de un almacén: al costo de su movimiento.
  SELECT co.order_id,co.work_id,co.sku_id,co.lot_id,'consumo',co.quantity,cs.unit_cost,co.created_at,co.movement_id,NULL::uuid,co.id,co.production_unit_id,
@@ -144,7 +144,7 @@ $$;
 -- 3. Valor de lo que sigue en custodia de producción (inventario en proceso), al costo de su entrega.
 CREATE FUNCTION public.inventory_custody_value(lab uuid, method text)
  RETURNS TABLE(delivery_movement_id uuid, order_id uuid, work_id uuid, sku_id uuid, lot_id uuid, warehouse_id uuid, open_qty numeric, unit_cost numeric)
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT k.delivery_movement_id,k.order_id,k.work_id,k.sku_id,k.lot_id,k.warehouse_id,(k.assigned+k.pending+k.in_return+k.rejected),c.unit_cost
  FROM public.inventory_delivery_custody k
  LEFT JOIN public.inventory_movement_costs(lab,coalesce(method,'promedio_ponderado')) c ON c.movement_id=k.delivery_movement_id AND method IS NOT NULL

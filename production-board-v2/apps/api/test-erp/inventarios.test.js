@@ -182,7 +182,8 @@ test('catálogo: alta y edición de artículo con unidad, presentación, rendimi
   const a = await nuevoArticulo({unit: 'g', category_code: 'consumibles', presentation: 'Bolsa x 1 kg', purchase_unit: 'bolsa', purchase_factor: '1000', reference_cost: '0.5'});
   assert.equal(a.revision, '1');
   const sku = (await owner.query('SELECT unit,synthetic,active FROM skus WHERE laboratory_id=$1 AND id=$2', [lab, a.sku_id])).rows[0];
-  assert.deepEqual(sku, {unit: 'g', synthetic: true, active: true});
+  // Un artículo creado con el comando es dato real: no lleva la marca de ensayo.
+  assert.deepEqual(sku, {unit: 'g', synthetic: false, active: true});
   let r = await http.post(S.almacen, '/api/v1/inventario/articulos', {code: codigo('ART'), name: 'Unidad inválida', unit: 'kg'});
   assert.equal(r.status, 422);
   assert.equal(r.body.code, 'UNIDAD_INVALIDA');

@@ -108,6 +108,32 @@ test('base actual: sin privilegios extra ni ausentes y disparadores de protecci�
  } finally {await c.query('ROLLBACK');c.release();await owner.end();}
 });
 
+test('sin tablas temporales para el runtime y toda función privilegiada busca pg_temp al final',async()=>{
+ const runtime=new pg.Pool({...config.db,max:1});const owner=new pg.Pool(ownerDb(config));
+ try {
+  await assert.rejects(runtime.query('CREATE TEMP TABLE suplanta(i int)'),e=>e.code==='42501','el runtime no crea tablas temporales');
+  const sinPgTemp=(await owner.query(`SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.prosecdef AND NOT EXISTS(SELECT 1 FROM unnest(coalesce(p.proconfig,'{}')) c WHERE c ~ '^search_path=.*pg_temp$')
+   ORDER BY 1`)).rows.map(r=>r.proname);
+  assert.deepEqual(sinPgTemp,[],'funciones SECURITY DEFINER sin pg_temp al final del search_path');
+  // El verificador lo exige: con TEMPORARY concedido de nuevo, la frontera se rechaza (transacción revertida).
+  const c=await owner.connect();
+  try {
+   await c.query('BEGIN');
+   await c.query(`GRANT TEMPORARY ON DATABASE ${config.db.database} TO PUBLIC`);
+   await assert.rejects(checkRuntimePrivilegeBoundary(c),/el runtime puede crear tablas temporales/);
+  } finally {await c.query('ROLLBACK');c.release();}
+ } finally {await runtime.end();await owner.end();}
+});
+
+test('publish_recipe_version desde el runtime exige la autoridad del comando publicarReceta',async()=>{
+ const runtime=new pg.Pool({...config.db,max:1});
+ try {
+  await assert.rejects(runtime.query('SELECT public.publish_recipe_version($1,$2,1,0,$3,$4,$5,NULL,$6::jsonb)',
+   [config.labId,randomUUID(),randomUUID(),randomUUID(),'sin autoridad','[]']),e=>/^NO_AUTORIZADO/.test(e.message),'actor y operación inventados');
+ } finally {await runtime.end();}
+});
+
 test('verificador reforzado en base desechable propia',async t=>{
  const target=await desechable('priv');
  const owner=new pg.Pool(ownerDb(target));t.after(()=>owner.end());

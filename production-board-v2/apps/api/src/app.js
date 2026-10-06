@@ -36,8 +36,8 @@ export async function createApp(config,options={}) {
  app.addHook('onClose',async()=>{await dispatcher?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  try {
-  const lab=(await pool.query('SELECT id,synthetic FROM laboratory_context')).rows;
-  if(lab.length!==1||lab[0].id!==config.labId||!lab[0].synthetic) throw new Error('Laboratorio local no configurado');
+  const lab=(await pool.query('SELECT id FROM laboratory_context')).rows;
+  if(lab.length!==1||lab[0].id!==config.labId) throw new Error('Laboratorio no configurado');
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
   await app.register(cookie);
@@ -69,7 +69,7 @@ export async function createApp(config,options={}) {
     ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope=ANY($2::text[])`,
     [config.labId,['laboratorio.general','identidad.marca']])).rows.map(r=>[r.scope,r.payload]));
    const marca=ajustes['identidad.marca'];
-   return {user_id:a.user_id,display_name:a.display_name,auth_revision:a.auth_revision,capabilities:[...new Set(a.grants.map(g=>g.permission))],linked_dentist_ids:a.links,csrf_token:a.csrf_token,synthetic:true,capture_contract:'2',
+   return {user_id:a.user_id,display_name:a.display_name,auth_revision:a.auth_revision,capabilities:[...new Set(a.grants.map(g=>g.permission))],linked_dentist_ids:a.links,csrf_token:a.csrf_token,capture_contract:'2',
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
     lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,profile:config.profile,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
@@ -94,8 +94,8 @@ export async function createApp(config,options={}) {
    if(!context.permissions.includes('orders.create')) throw new ApiError(403,'NO_AUTORIZADO');
    const items=(await pool.query(`SELECT i.id AS catalog_item_id,i.current_version AS catalog_item_version,i.category,v.display_name,v.unit,v.details_schema_version
     FROM catalog_items i JOIN catalog_item_versions v ON (i.laboratory_id,i.id,i.current_version)=(v.laboratory_id,v.item_id,v.version)
-    WHERE i.laboratory_id=$1 AND v.enabled AND v.synthetic ORDER BY i.category`,[config.labId])).rows;
-   return {items,synthetic:true};
+    WHERE i.laboratory_id=$1 AND v.enabled ORDER BY i.category`,[config.labId])).rows;
+   return {items};
   });
   app.get('/api/v1/order-contexts',async req=>{
    const auth=await authFor(pool,config,req.cookies.innovatech_session);

@@ -106,10 +106,10 @@ export async function sembrar(c, config) {
   for (const [category, name, route, recipe] of VARIANTES) {
     const itemId = sid(`variante:${name}`);
     await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)', [lab, itemId, category]);
-    await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,'unidad','synthetic-v1',true)",
+    await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,'unidad','sin-detalles-v1',true)",
       [lab, itemId, `${name} · EJEMPLO`]);
     if (recipe.length) {
-      await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic) VALUES($1,$2,1,1,'Receta de EJEMPLO SINTÉTICA (perfil erp)',true)", [lab, itemId]);
+      await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source) VALUES($1,$2,1,1,'Receta de EJEMPLO SINTÉTICA (perfil erp)',true,'sintetica')", [lab, itemId]);
       let line = 0;
       for (const [sku, qty, node] of recipe) {
         await c.query('INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit,route_node) VALUES($1,$2,1,1,$3,$4,$5,$6,$7)',

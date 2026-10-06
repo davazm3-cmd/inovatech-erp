@@ -508,7 +508,7 @@ test('S16 evento material_surtido con contenido exacto; el dispatcher lo deja pe
   assert.equal(ev.order_id, o.order_id);
   assert.equal(ev.id, r.body.event_id);
   const labDate = (await owner.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [TZ])).rows[0].d;
-  assert.deepEqual(ev.content, {order_id: o.order_id, warehouse_id: W, lab_date: labDate, synthetic: true,
+  assert.deepEqual(ev.content, {order_id: o.order_id, warehouse_id: W, lab_date: labDate,
     reservations: [{reservation_id: rid, work_id: o.by[M.code].work_id, sku_id: M.skuId, unit: 'g', issued: '7.0000', fulfilled: '7.0000', quantity: '20.0000',
       status: o.by[M.code].status}],
     lines: [{movement_id: m.id, reservation_id: rid, work_id: o.by[M.code].work_id, sku_id: M.skuId, lot_id: lot, quantity: '7.0000', unit: 'g'}]});

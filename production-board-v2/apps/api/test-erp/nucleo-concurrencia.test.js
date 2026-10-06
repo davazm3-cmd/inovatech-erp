@@ -192,7 +192,7 @@ test('CI10 cambiar la receta vigente no altera un evento congelado ni uno resuel
     await setup.query('BEGIN');
     await setup.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')", [L, itemId]);
     await setup.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,'conjunto_sintetico','dental-v1/total',true)", [L, itemId, nombre]);
-    await setup.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic) VALUES($1,$2,1,1,'CI10 receta inicial',true)", [L, itemId]);
+    await setup.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source) VALUES($1,$2,1,1,'CI10 receta inicial',true,'sintetica')", [L, itemId]);
     await setup.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit) VALUES($1,$2,1,1,1,$3,20,'g')", [L, itemId, sku['SKU-RESINA'].id]);
     await setup.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version) VALUES($1,$2,1,1)', [L, itemId]);
     await setup.query('COMMIT');
@@ -225,7 +225,7 @@ test('CI10 cambiar la receta vigente no altera un evento congelado ni uno resuel
   const change = await owner.connect();
   try {
     await change.query('BEGIN');
-    await change.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic) VALUES($1,$2,1,2,'CI10 receta cambiada',true)", [L, itemId]);
+    await change.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source) VALUES($1,$2,1,2,'CI10 receta cambiada',true,'sintetica')", [L, itemId]);
     await change.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit) VALUES($1,$2,1,2,1,$3,5,'disco')", [L, itemId, sku['SKU-ZIR-DISCO'].id]);
     await change.query('UPDATE recipes SET current_recipe_version=2 WHERE laboratory_id=$1 AND catalog_item_id=$2 AND catalog_item_version=1', [L, itemId]);
     await change.query('COMMIT');

@@ -16,7 +16,7 @@ import {inventoryReservationConsumer} from '../src/inventory.js';
 //    nuevos reciben el rol Almacén con el comando real asignarRol. Sin concesiones a mano.
 //  · Ítems fixture: el comando real no publica una receta vacía para una variante crítica (RECETA_VACIA, src/modulos/recetas.js)
 //    y no hay alta de variantes por API, así que el ítem crítico con receta vacía lo crea el owner como en el heredado, con el
-//    esquema synthetic-v1 (el alta v2 de helpers envía details {}) y un nombre único por ítem. La receta de 60 líneas de G1 se
+//    esquema sin-detalles-v1 (el alta v2 de helpers envía details {}) y un nombre único por ítem. La receta de 60 líneas de G1 se
 //    publica con el comando real publicarReceta y sus artículos se crean con guardarArticulo.
 //  · D1: el consumidor detecta DEMANDA_CRITICA_VACIA antes de mirar la aprobación (src/inventory.js), así que la cuarentena
 //    real no necesita aprobar la orden. Donde la prueba exige que el consumidor RESERVE (C8) se usa la costura
@@ -78,9 +78,9 @@ async function fixtureItem(category, lines) {
     await c.query('BEGIN');
     await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)', [L, itemId, category]);
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic)
-      VALUES($1,$2,1,$3,'pieza_sintetica','synthetic-v1',true)`, [L, itemId, nombre]);
+      VALUES($1,$2,1,$3,'pieza_sintetica','sin-detalles-v1',true)`, [L, itemId, nombre]);
     if (!lines.length) {
-      await c.query('INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic) VALUES($1,$2,1,1,$3,true)',
+      await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source) VALUES($1,$2,1,1,$3,true,'sintetica')",
         [L, itemId, `receta fixture ${TAG}`]);
       await c.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version) VALUES($1,$2,1,1)', [L, itemId]);
     }

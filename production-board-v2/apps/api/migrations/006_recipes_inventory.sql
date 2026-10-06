@@ -1,6 +1,5 @@
 -- 006: recetas versionadas por variante de catálogo, libro mayor de existencias,
 -- reservas, outbox sobre business_events y catálogo de comandos.
--- Todo sintético: sin SKUs, lotes, costos ni proveedores reales.
 
 -- 1. Comandos. `operations` deja de aceptar un único literal y pasa a FK.
 CREATE TABLE commands (name text PRIMARY KEY);
@@ -25,7 +24,7 @@ CREATE TABLE skus (
  laboratory_id uuid NOT NULL REFERENCES laboratory_context(id), id uuid NOT NULL,
  code text NOT NULL CHECK(length(trim(code))>0), display_name text NOT NULL,
  unit text NOT NULL CHECK(length(trim(unit))>0),
- synthetic boolean NOT NULL CHECK(synthetic), active boolean NOT NULL DEFAULT true,
+ synthetic boolean NOT NULL DEFAULT false, active boolean NOT NULL DEFAULT true, -- synthetic: dato de ensayo
  PRIMARY KEY(laboratory_id,id), UNIQUE(laboratory_id,code),
  -- Permite que recetas y movimientos fijen la unidad por FK, no por convención.
  UNIQUE(laboratory_id,id,unit)
@@ -45,7 +44,7 @@ CREATE TABLE stock_lots (
 CREATE TABLE recipe_versions (
  laboratory_id uuid NOT NULL, catalog_item_id uuid NOT NULL, catalog_item_version bigint NOT NULL,
  recipe_version bigint NOT NULL CHECK(recipe_version>0),
- reason text NOT NULL CHECK(length(trim(reason))>0), synthetic boolean NOT NULL CHECK(synthetic),
+ reason text NOT NULL CHECK(length(trim(reason))>0), synthetic boolean NOT NULL DEFAULT false,
  created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(laboratory_id,catalog_item_id,catalog_item_version,recipe_version),
  FOREIGN KEY(laboratory_id,catalog_item_id) REFERENCES catalog_items(laboratory_id,id),
@@ -118,7 +117,7 @@ CREATE TABLE stock_balances (
 );
 -- SECURITY DEFINER: el runtime inserta movimientos; solo el trigger, como owner, toca el saldo.
 -- CHECK(on_hand>=0) es la última defensa; el comando debe bloquear y validar antes.
-CREATE FUNCTION apply_stock_movement() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE FUNCTION apply_stock_movement() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  -- UPDATE primero: ON CONFLICT evaluaría CHECK(on_hand>=0) sobre la fila propuesta y
  -- rechazaría toda salida. Sin saldo previo solo puede nacer una entrada positiva.
@@ -202,55 +201,3 @@ DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['warehouses','skus','stock_
  EXECUTE format('CREATE TRIGGER deny_runtime_update BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION deny_runtime_mutation()',t);
 END LOOP; END $$;
 
--- 8. Semilla sintética. La migración la aplica a laboratorios ya inicializados;
---    seed.js la invoca para bases nuevas. Idempotente por laboratorio; solo owner.
-CREATE FUNCTION seed_synthetic_inventory(lab uuid) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE wh uuid; sku record; item record; lot uuid; line record;
- skus_def constant jsonb := '[
-  {"code":"SKU-ZIR-DISCO","name":"Disco de zirconio translúcido · SINTÉTICO","unit":"disco","initial":"12"},
-  {"code":"SKU-COCR","name":"Aleación CoCr · SINTÉTICO","unit":"g","initial":"500"},
-  {"code":"SKU-PORC-OPACA","name":"Porcelana capa opaca · SINTÉTICO","unit":"g","initial":"300"},
-  {"code":"SKU-RESINA","name":"Resina acrílica termopolimerizable · SINTÉTICO","unit":"g","initial":"1000"},
-  {"code":"SKU-TORNILLO","name":"Tornillo de pilar · SINTÉTICO","unit":"unidad","initial":"40"},
-  {"code":"SKU-COLORANTE","name":"Colorante base dentina · SINTÉTICO","unit":"ml","initial":"50"}]';
- -- Receta por categoría (synthetic-v1) y por schema dental; espejo de MATERIALES_NODO del prototipo.
- recipes_def constant jsonb := '[
-  {"match":{"category":"fija","schema":"synthetic-v1"},"lines":[{"sku":"SKU-ZIR-DISCO","qty":"1","node":"fresado"},{"sku":"SKU-COLORANTE","qty":"0.2","node":"caracterizacion"}]},
-  {"match":{"category":"removible","schema":"synthetic-v1"},"lines":[{"sku":"SKU-RESINA","qty":"20","node":"acrilizado"}]},
-  {"match":{"category":"implante","schema":"synthetic-v1"},"lines":[{"sku":"SKU-COCR","qty":"8","node":"colado"},{"sku":"SKU-TORNILLO","qty":"1","node":"montaje"}]},
-  {"match":{"schema":"dental-v1/bridge"},"lines":[{"sku":"SKU-COCR","qty":"5","node":"colado"},{"sku":"SKU-PORC-OPACA","qty":"10","node":"estratificacion"},{"sku":"SKU-COLORANTE","qty":"0.2","node":"caracterizacion"}]},
-  {"match":{"schema":"dental-v1/total"},"lines":[{"sku":"SKU-RESINA","qty":"20","node":"acrilizado"}]},
-  {"match":{"schema":"dental-v1/mixed"},"lines":[{"sku":"SKU-ZIR-DISCO","qty":"1","node":"fresado"}]}]';
- -- ortodoncia, guardas y servicios quedan SIN receta a propósito: ejercitan la demanda vacía.
-BEGIN
- IF NOT EXISTS(SELECT 1 FROM laboratory_context WHERE id=lab AND synthetic) THEN RAISE EXCEPTION 'synthetic laboratory required'; END IF;
- IF EXISTS(SELECT 1 FROM warehouses WHERE laboratory_id=lab) THEN RETURN; END IF;
- wh:=gen_random_uuid();
- INSERT INTO warehouses(laboratory_id,id,code,display_name) VALUES(lab,wh,'ALMACEN-PRINCIPAL','Almacén principal · SINTÉTICO');
- FOR sku IN SELECT * FROM jsonb_to_recordset(skus_def) AS s(code text,name text,unit text,initial numeric) LOOP
-  INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic) VALUES(lab,gen_random_uuid(),sku.code,sku.name,sku.unit,true);
-  lot:=gen_random_uuid();
-  INSERT INTO stock_lots(laboratory_id,id,sku_id,code,expires_at)
-  SELECT lab,lot,id,'LOTE-SINTETICO-001',current_date+interval '18 months' FROM skus WHERE laboratory_id=lab AND code=sku.code;
-  -- Existencia inicial como movimiento de recepción: el saldo nace del libro mayor, no de un UPDATE.
-  INSERT INTO stock_movements(laboratory_id,id,sku_id,lot_id,warehouse_id,movement_type,quantity,unit,actor_id,reason)
-  SELECT lab,gen_random_uuid(),s.id,lot,wh,'recepcion',sku.initial,s.unit,u.id,'Existencia inicial SINTÉTICA (migración 006)'
-  FROM skus s, (SELECT id FROM users WHERE laboratory_id=lab ORDER BY id LIMIT 1) u WHERE s.laboratory_id=lab AND s.code=sku.code;
- END LOOP;
- FOR item IN SELECT i.id,i.category,v.version,v.details_schema_version AS schema FROM catalog_items i
-  JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
-  WHERE i.laboratory_id=lab AND v.synthetic LOOP
-  FOR line IN SELECT r.lines FROM jsonb_to_recordset(recipes_def) AS r(match jsonb,lines jsonb)
-   WHERE (r.match->>'schema')=item.schema AND (r.match->>'category' IS NULL OR r.match->>'category'=item.category) LIMIT 1 LOOP
-   INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic)
-   VALUES(lab,item.id,item.version,1,'Receta inicial SINTÉTICA (migración 006)',true);
-   INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit,route_node)
-   SELECT lab,item.id,item.version,1,l.ordinality,s.id,(l.value->>'qty')::numeric,s.unit,l.value->>'node'
-   FROM jsonb_array_elements(line.lines) WITH ORDINALITY AS l(value,ordinality)
-   JOIN skus s ON s.laboratory_id=lab AND s.code=l.value->>'sku';
-   INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version) VALUES(lab,item.id,item.version,1);
-  END LOOP;
- END LOOP;
-END $$;
-REVOKE ALL ON FUNCTION seed_synthetic_inventory(uuid) FROM PUBLIC;
-SELECT seed_synthetic_inventory(id) FROM laboratory_context WHERE synthetic;

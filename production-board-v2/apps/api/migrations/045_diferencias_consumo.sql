@@ -19,7 +19,7 @@
 -- 1. Estimado de una línea: el del último evento completo del trabajo (líneas + material_coverage); el material adicional
 --    vuelve a reservar parte de esa misma demanda y no la cambia.
 CREATE FUNCTION public.inventory_estimated_quantity(lab uuid, work uuid, sku uuid) RETURNS numeric
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT coalesce(sum((l->>'quantity')::numeric),0)::numeric(14,4)
  FROM (SELECT d AS dem FROM public.business_events e
    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
@@ -83,7 +83,7 @@ CREATE INDEX inventory_demand_differences_review ON public.inventory_demand_diff
 
 -- Al registrarse: versión vigente del trabajo (no retirado). Después solo cambia una vez, por la revisión técnica de lo que
 -- está en revisión, y una confirmación exige que el trabajo siga en esa versión. Nada se borra.
-CREATE FUNCTION public.inventory_guard_difference() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_difference() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'immutable historical record'; END IF;
  IF TG_OP='INSERT' THEN
@@ -119,7 +119,7 @@ CREATE TABLE public.inventory_difference_consumptions (
  FOREIGN KEY(laboratory_id,consumption_id) REFERENCES public.inventory_consumptions(laboratory_id,id)
 );
 CREATE INDEX inventory_difference_consumptions_consumption ON public.inventory_difference_consumptions(laboratory_id,consumption_id);
-CREATE FUNCTION public.inventory_guard_difference_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_difference_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE d record; co record;
 BEGIN
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'immutable historical record'; END IF;
@@ -138,7 +138,7 @@ REVOKE ALL ON FUNCTION public.inventory_guard_difference_consumption() FROM PUBL
 CREATE TRIGGER inventory_guard_difference_consumption BEFORE INSERT OR UPDATE OR DELETE ON public.inventory_difference_consumptions
  FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_difference_consumption();
 -- Al confirmar la transacción, una sustitución tiene al menos un consumo del material utilizado.
-CREATE FUNCTION public.inventory_substitution_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_substitution_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF NEW.cause='sustitucion' AND NOT EXISTS(SELECT 1 FROM public.inventory_difference_consumptions x
    WHERE x.laboratory_id=NEW.laboratory_id AND x.difference_id=NEW.id) THEN
@@ -157,7 +157,7 @@ CREATE CONSTRAINT TRIGGER inventory_substitution_consistency AFTER INSERT ON pub
 --    una unidad abierta (estimación de rendimiento, D7 sin decidir) queda fuera de D20: se da por cubierta con la regla de la
 --    unidad abierta, sin diferencia, exceso ni cobertura.
 CREATE FUNCTION public.inventory_accepted_quantity(lab uuid, work uuid, sku uuid) RETURNS numeric
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT coalesce(sum(d.quantity),0)::numeric(14,4) FROM public.inventory_demand_differences d
  JOIN public.works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
  WHERE d.laboratory_id=lab AND d.work_id=work AND d.sku_id=sku AND d.status='aceptada' AND d.work_revision=w.work_revision
@@ -165,7 +165,7 @@ $$;
 CREATE FUNCTION public.inventory_material_line(lab uuid, work uuid, sku uuid)
  RETURNS TABLE(estimated numeric, consumed numeric, accepted numeric, accepted_effective numeric, duplicated numeric, pending numeric, excess numeric,
   open_unit boolean)
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  WITH b AS (SELECT public.inventory_estimated_quantity(lab,work,sku) AS e,coalesce(public.inventory_satisfied_quantity(lab,work,sku),0) AS r,
    public.inventory_accepted_quantity(lab,work,sku) AS a,
    EXISTS(SELECT 1 FROM public.inventory_consumptions u JOIN public.works uw ON (uw.laboratory_id,uw.id)=(u.laboratory_id,u.work_id)

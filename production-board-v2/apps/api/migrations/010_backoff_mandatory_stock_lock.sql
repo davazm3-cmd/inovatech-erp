@@ -13,7 +13,7 @@ GRANT UPDATE(next_attempt_at) ON business_events TO innovatech_api;
 CREATE FUNCTION stock_key_lock(lab uuid,warehouse uuid,sku uuid) RETURNS void LANGUAGE sql AS $$
  SELECT pg_advisory_xact_lock(hashtextextended('stock:'||lab::text||':'||warehouse::text||':'||sku::text,0));
 $$;
-CREATE OR REPLACE FUNCTION apply_stock_movement() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+CREATE OR REPLACE FUNCTION apply_stock_movement() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  PERFORM stock_key_lock(NEW.laboratory_id,NEW.warehouse_id,NEW.sku_id);
  INSERT INTO stock_balances(laboratory_id,sku_id,lot_id,warehouse_id,on_hand)

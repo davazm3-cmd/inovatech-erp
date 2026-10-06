@@ -12,7 +12,7 @@
 -- escriba calificada (g.permission, p.permission, o.command). Sin cambios de privilegios del runtime: la función sigue
 -- sin EXECUTE para PUBLIC y solo la invocan funciones SECURITY DEFINER del mismo propietario.
 CREATE OR REPLACE FUNCTION public.require_command_authority(lab uuid,actor uuid,operation uuid,command text,permission text) RETURNS void
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 #variable_conflict use_variable
 BEGIN
  IF lab IS NULL OR actor IS NULL OR operation IS NULL THEN RAISE EXCEPTION 'NO_AUTORIZADO: argumentos nulos'; END IF;

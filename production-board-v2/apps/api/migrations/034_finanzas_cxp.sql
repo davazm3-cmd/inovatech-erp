@@ -19,7 +19,7 @@ CREATE TABLE public.supplier_account_state (
  PRIMARY KEY(laboratory_id,supplier_id),
  FOREIGN KEY(laboratory_id,supplier_id) REFERENCES public.inventory_suppliers(laboratory_id,id)
 );
-CREATE FUNCTION public.guard_supplier_account_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_supplier_account_state() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR NEW.laboratory_id IS DISTINCT FROM OLD.laboratory_id OR NEW.supplier_id IS DISTINCT FROM OLD.supplier_id
   OR NEW.revision IS DISTINCT FROM OLD.revision+1 THEN RAISE EXCEPTION 'supplier account revision must increase by one'; END IF;
@@ -52,18 +52,18 @@ CREATE TABLE public.supplier_invoices (
 CREATE UNIQUE INDEX supplier_invoices_supplier_folio ON public.supplier_invoices(laboratory_id,supplier_id,upper(btrim(supplier_folio))) WHERE cancelled_at IS NULL;
 CREATE INDEX supplier_invoices_supplier ON public.supplier_invoices(laboratory_id,supplier_id,due_date);
 CREATE INDEX supplier_invoices_order ON public.supplier_invoices(laboratory_id,purchase_order_id);
-CREATE FUNCTION public.supplier_invoice_insert() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.supplier_invoice_insert() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.inventory_purchase_orders o WHERE o.laboratory_id=NEW.laboratory_id AND o.id=NEW.purchase_order_id
    AND o.supplier_id=NEW.supplier_id AND o.status IN ('enviada','parcial','recibida','cerrada'))
  THEN RAISE EXCEPTION 'OC_NO_FACTURABLE: la orden de compra no es del proveedor o no se ha enviado'; END IF;
- NEW.folio:='FP-'||lpad(NEW.invoice_number::text,5,'0');
+ NEW.folio:='FP-'||lpad(NEW.invoice_number::text,greatest(5,length(NEW.invoice_number::text)),'0');
  RETURN NEW;
 END $$;
 REVOKE ALL ON FUNCTION public.supplier_invoice_insert() FROM PUBLIC;
 CREATE TRIGGER supplier_invoice_insert BEFORE INSERT ON public.supplier_invoices FOR EACH ROW EXECUTE FUNCTION public.supplier_invoice_insert();
 -- Inmutable salvo una anulación, y solo sin pagos aplicados (saldo neto aplicado = 0).
-CREATE FUNCTION public.guard_supplier_invoice() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.guard_supplier_invoice() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.cancelled_at IS NOT NULL OR NEW.cancelled_at IS NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.invoice_number,NEW.folio,NEW.supplier_id,NEW.purchase_order_id,NEW.supplier_folio,NEW.invoice_date,NEW.credit_days,
@@ -88,7 +88,7 @@ CREATE TABLE public.supplier_invoice_receipts (
 CREATE INDEX supplier_invoice_receipts_receipt ON public.supplier_invoice_receipts(laboratory_id,receipt_id);
 CREATE TRIGGER immutable_supplier_invoice_receipt BEFORE UPDATE OR DELETE ON public.supplier_invoice_receipts FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 -- Una recepción se ampara en UNA sola factura vigente (la anulada la libera). Comprobado al cierre de la transacción.
-CREATE FUNCTION public.check_supplier_invoice_receipt() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.check_supplier_invoice_receipt() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF (SELECT count(*) FROM public.supplier_invoice_receipts s JOIN public.supplier_invoices i ON (i.laboratory_id,i.id)=(s.laboratory_id,s.invoice_id)
      WHERE s.laboratory_id=NEW.laboratory_id AND s.receipt_id=NEW.receipt_id AND i.cancelled_at IS NULL)>1
@@ -119,11 +119,11 @@ CREATE TABLE public.supplier_payments (
  FOREIGN KEY(laboratory_id,reversed_by,reversal_operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE INDEX supplier_payments_supplier ON public.supplier_payments(laboratory_id,supplier_id,paid_on);
-CREATE FUNCTION public.supplier_payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN NEW.folio:='PP-'||lpad(NEW.payment_number::text,5,'0'); RETURN NEW; END $$;
+CREATE FUNCTION public.supplier_payment_folio() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN NEW.folio:='PP-'||lpad(NEW.payment_number::text,greatest(5,length(NEW.payment_number::text)),'0'); RETURN NEW; END $$;
 REVOKE ALL ON FUNCTION public.supplier_payment_folio() FROM PUBLIC;
 CREATE TRIGGER supplier_payment_folio BEFORE INSERT ON public.supplier_payments FOR EACH ROW EXECUTE FUNCTION public.supplier_payment_folio();
-CREATE FUNCTION public.guard_supplier_payment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.guard_supplier_payment() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.reversed_at IS NOT NULL OR NEW.reversed_at IS NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.payment_number,NEW.folio,NEW.supplier_id,NEW.amount,NEW.currency,NEW.method,NEW.reference,NEW.paid_on,NEW.notes,
@@ -153,7 +153,7 @@ CREATE TRIGGER immutable_supplier_payment_application BEFORE UPDATE OR DELETE ON
 -- Invariantes comprobados al cierre de la transacción (los comandos los adelantan con SET CONSTRAINTS ... IMMEDIATE):
 -- mismo proveedor; ninguna factura con saldo negativo ni aplicaciones a una factura anulada; ningún pago aplica más de su
 -- importe ni queda con aplicaciones netas negativas.
-CREATE FUNCTION public.check_supplier_application() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.check_supplier_application() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE inv record; pay record; applied numeric;
 BEGIN
  SELECT i.amount,i.supplier_id,i.cancelled_at INTO inv FROM public.supplier_invoices i WHERE i.laboratory_id=NEW.laboratory_id AND i.id=NEW.invoice_id;

@@ -1,6 +1,6 @@
 -- 026: módulo Inventarios del tablero (almacenes, catálogo, existencias por estado, movimientos trazables,
 -- merma, conteos, retenciones y recall de lote, consumo por unidad de producción, unidades abiertas,
--- reorden, proveedores, compras y costeo). Todo sintético y local.
+-- reorden, proveedores, compras y costeo).
 --
 -- Principios (además de los de 019):
 --  (1) El libro mayor heredado (stock_movements, 006) sigue siendo la ÚNICA fuente de los saldos: toda existencia cambia
@@ -23,7 +23,7 @@
 -- 1. Autoridad común de las funciones controladas del módulo: operación reservada por uno de los comandos admitidos,
 --    actor activo y alguno de los permisos con alcance laboratorio (directo o por rol).
 CREATE FUNCTION public.inventory_require_authority(lab uuid,actor uuid,operation uuid,commands text[],permissions text[]) RETURNS text
-LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE cmd text;
 BEGIN
  IF lab IS NULL OR actor IS NULL OR operation IS NULL THEN RAISE EXCEPTION 'NO_AUTORIZADO: argumentos nulos'; END IF;
@@ -40,7 +40,7 @@ END $$;
 REVOKE ALL ON FUNCTION public.inventory_require_authority(uuid,uuid,uuid,text[],text[]) FROM PUBLIC;
 
 -- Disparador genérico de datos editables del módulo: columnas de identidad (TG_ARGV) inmutables y revisión +1.
-CREATE FUNCTION public.inventory_guard_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE k text; n jsonb:=to_jsonb(NEW); o jsonb:=to_jsonb(OLD);
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'inventory records are not deleted'; END IF;
@@ -161,7 +161,7 @@ CREATE TABLE public.inventory_recalls (
  FOREIGN KEY(laboratory_id,closed_by,close_operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE UNIQUE INDEX inventory_recalls_one_open ON public.inventory_recalls(laboratory_id,lot_id) WHERE status='abierto';
-CREATE FUNCTION public.inventory_guard_recall() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_recall() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status='cerrado' OR NEW.status<>'cerrado'
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.lot_id,NEW.sku_id,NEW.reason,NEW.severity,NEW.opened_by,NEW.operation_id,NEW.opened_at)
@@ -195,7 +195,7 @@ CREATE TABLE public.inventory_lot_holds (
 );
 CREATE INDEX inventory_lot_holds_active ON public.inventory_lot_holds(laboratory_id,lot_id) WHERE released_at IS NULL;
 CREATE INDEX inventory_lot_holds_recall ON public.inventory_lot_holds(laboratory_id,recall_id) WHERE recall_id IS NOT NULL;
-CREATE FUNCTION public.inventory_guard_hold() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_hold() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.released_at IS NOT NULL OR NEW.released_at IS NULL
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.lot_id,NEW.sku_id,NEW.warehouse_id,NEW.kind,NEW.reason,NEW.recall_id,NEW.created_by,NEW.operation_id,NEW.created_at)
@@ -208,7 +208,7 @@ CREATE TRIGGER inventory_guard_hold BEFORE UPDATE OR DELETE ON public.inventory_
 
 -- Última defensa en la base: ningún surtido ni consumo (salidas a una orden) sale de un lote retenido, venga del comando
 -- que venga (incluido el surtido heredado). Merma y ajuste siguen permitidos (dar de baja o corregir un lote retenido).
-CREATE FUNCTION public.inventory_guard_held_issue() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_held_issue() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF NEW.quantity<0 AND NEW.movement_type IN ('surtido','consumo') AND EXISTS(SELECT 1 FROM public.inventory_lot_holds h
    WHERE h.laboratory_id=NEW.laboratory_id AND h.lot_id=NEW.lot_id AND h.released_at IS NULL AND (h.warehouse_id IS NULL OR h.warehouse_id=NEW.warehouse_id))
@@ -269,7 +269,7 @@ CREATE TABLE public.inventory_open_units (
  FOREIGN KEY(laboratory_id,closed_by,close_operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 CREATE INDEX inventory_open_units_status ON public.inventory_open_units(laboratory_id,status);
-CREATE FUNCTION public.inventory_guard_open_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_open_unit() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status='cerrada' OR NEW.status<>'cerrada'
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.sku_id,NEW.lot_id,NEW.unit,NEW.warehouse_id,NEW.transfer_id,NEW.capacity,NEW.yield_label,NEW.machine,NEW.note,NEW.opened_by,NEW.operation_id,NEW.opened_at)
@@ -369,7 +369,7 @@ CREATE TABLE public.inventory_counts (
  FOREIGN KEY(laboratory_id,decided_by) REFERENCES public.users(laboratory_id,id)
 );
 CREATE INDEX inventory_counts_status ON public.inventory_counts(laboratory_id,status,created_at DESC);
-CREATE FUNCTION public.inventory_guard_count() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_count() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status IN ('aprobado','rechazado','cancelado')
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.warehouse_id,NEW.scope,NEW.blind,NEW.notes,NEW.created_by,NEW.operation_id,NEW.created_at)
@@ -403,7 +403,7 @@ CREATE TABLE public.inventory_count_lines (
  FOREIGN KEY(laboratory_id,adjustment_movement_id) REFERENCES public.stock_movements(laboratory_id,id)
 );
 CREATE INDEX inventory_count_lines_lot ON public.inventory_count_lines(laboratory_id,lot_id);
-CREATE FUNCTION public.inventory_guard_count_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_count_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.adjustment_movement_id IS NOT NULL
   OR ROW(NEW.laboratory_id,NEW.count_id,NEW.line,NEW.warehouse_id,NEW.sku_id,NEW.lot_id,NEW.unit,NEW.expected_qty)
@@ -497,7 +497,7 @@ CREATE TABLE public.inventory_purchase_orders (
 CREATE INDEX inventory_purchase_orders_status ON public.inventory_purchase_orders(laboratory_id,status,created_at DESC);
 ALTER TABLE public.inventory_purchase_requests ADD FOREIGN KEY(laboratory_id,purchase_order_id)
  REFERENCES public.inventory_purchase_orders(laboratory_id,id);
-CREATE FUNCTION public.inventory_guard_purchase_request() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_purchase_request() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status IN ('rechazada','cancelada','convertida')
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.sku_id,NEW.unit,NEW.warehouse_id,NEW.quantity,NEW.origin,NEW.reason,NEW.requested_by,NEW.operation_id,NEW.created_at)
@@ -512,7 +512,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.inventory_guard_purchase_request() FROM PUBLIC;
 CREATE TRIGGER inventory_guard_purchase_request BEFORE UPDATE OR DELETE ON public.inventory_purchase_requests FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_purchase_request();
-CREATE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_purchase_order() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR OLD.status IN ('recibida','cerrada','cancelada')
   OR ROW(NEW.laboratory_id,NEW.id,NEW.number,NEW.supplier_id,NEW.warehouse_id,NEW.created_by,NEW.operation_id,NEW.created_at)
@@ -538,7 +538,7 @@ CREATE TABLE public.inventory_purchase_order_lines (
  FOREIGN KEY(laboratory_id,sku_id,unit) REFERENCES public.skus(laboratory_id,id,unit)
 );
 CREATE INDEX inventory_purchase_order_lines_sku ON public.inventory_purchase_order_lines(laboratory_id,sku_id);
-CREATE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_purchase_line() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' OR NEW.received_qty<OLD.received_qty
   OR ROW(NEW.laboratory_id,NEW.purchase_order_id,NEW.line,NEW.sku_id,NEW.unit,NEW.quantity,NEW.unit_cost)
@@ -594,7 +594,7 @@ CREATE TRIGGER immutable_inventory_reservation_action BEFORE UPDATE OR DELETE ON
 --     el formato y las reglas de desactivación; la identidad (código, unidad) no cambia una vez creada.
 CREATE FUNCTION public.inventory_save_warehouse(actor uuid,operation uuid,target uuid,new_code text,new_name text,make_active boolean)
 RETURNS TABLE(created boolean,changed boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); cur public.warehouses;
 BEGIN
  PERFORM public.inventory_require_authority(lab,actor,operation,ARRAY['guardarAlmacen','cambiarEstadoAlmacen'],ARRAY['inventario.configurar','configuracion.gestionar']);
@@ -625,7 +625,7 @@ END $$;
 
 CREATE FUNCTION public.inventory_save_sku(actor uuid,operation uuid,target uuid,new_code text,new_name text,new_unit text,make_active boolean)
 RETURNS TABLE(created boolean,changed boolean)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE lab uuid:=public.single_laboratory(); cur public.skus;
 BEGIN
  PERFORM public.inventory_require_authority(lab,actor,operation,ARRAY['guardarArticulo','cambiarEstadoArticulo'],ARRAY['inventario.configurar']);
@@ -637,7 +637,7 @@ BEGIN
   IF new_unit IS NULL OR NOT EXISTS(SELECT 1 FROM public.tech_catalog_items t WHERE t.laboratory_id=lab AND t.catalog_key='unidades' AND t.code=new_unit AND t.active)
   THEN RAISE EXCEPTION 'UNIDAD_INVALIDA: la unidad no existe o está inactiva en el catálogo de unidades'; END IF;
   IF EXISTS(SELECT 1 FROM public.skus s WHERE s.laboratory_id=lab AND s.code=new_code) THEN RAISE EXCEPTION 'CODIGO_DUPLICADO: ya existe un artículo con el código %',new_code; END IF;
-  INSERT INTO public.skus(laboratory_id,id,code,display_name,unit,synthetic,active) VALUES(lab,target,new_code,btrim(new_name),new_unit,true,make_active);
+  INSERT INTO public.skus(laboratory_id,id,code,display_name,unit,active) VALUES(lab,target,new_code,btrim(new_name),new_unit,make_active);
   RETURN QUERY SELECT true,true; RETURN;
  END IF;
  IF new_code IS NOT NULL AND new_code IS DISTINCT FROM cur.code THEN RAISE EXCEPTION 'CODIGO_INMUTABLE: el código del artículo no cambia'; END IF;
@@ -674,7 +674,7 @@ END LOOP; END $$;
 --     Sin ningún costo conocido el movimiento o el lote queda 'sin_costo' (valor NULL, nunca cero inventado).
 CREATE FUNCTION public.inventory_movement_costs(lab uuid,method text)
 RETURNS TABLE(movement_id uuid,sku_id uuid,seq bigint,unit_cost numeric,cost_source text,average_after numeric)
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE r record; cur uuid; qty numeric:=0; avgc numeric; c numeric; src text; n bigint:=0;
 BEGIN
  IF method IS NULL THEN RETURN; END IF; -- sin método vigente: sin costos (nunca un método por defecto)
@@ -713,7 +713,7 @@ END $$;
 
 CREATE FUNCTION public.inventory_lot_costs(lab uuid,method text)
 RETURNS TABLE(lot_id uuid,sku_id uuid,unit_cost numeric,cost_source text)
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF method IS NULL THEN RETURN; END IF;
  IF method='estandar' THEN

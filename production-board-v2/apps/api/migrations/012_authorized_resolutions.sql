@@ -86,7 +86,7 @@ END $$;
 --    search_path fijo, objetos cualificados y EXECUTE restringido al runtime.
 CREATE FUNCTION public.authorize_and_resume(lab uuid,event uuid,actor uuid,operation uuid,demand jsonb,reason text)
 RETURNS TABLE(version integer,previous_selected_version integer,previous_attempt_count integer,previous_last_error text,previous_quarantined_at timestamptz,previous_next_attempt_at timestamptz)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE ev public.business_events; w jsonb; l jsonb; wid text; sid text; seen_works text[]:='{}'; seen_skus text[]:='{}';
  category text; snap jsonb; sku_unit text; next_version integer; covered text[]:='{}';
  critical constant text[]:=ARRAY['fija','removible','implante'];

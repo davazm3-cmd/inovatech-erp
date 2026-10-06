@@ -44,7 +44,7 @@ CREATE INDEX inventory_delivery_custody_lot ON public.inventory_delivery_custody
 CREATE INDEX inventory_delivery_custody_open ON public.inventory_delivery_custody(laboratory_id,order_id) WHERE assigned+pending+in_return+rejected>0;
 
 -- Nace con su entrega (mismo trabajo, artículo, lote, almacén y cantidad), toda asignada; después solo cambian sus estados.
-CREATE FUNCTION public.inventory_guard_custody() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_custody() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE m record;
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'delivery custody is not deleted'; END IF;
@@ -80,7 +80,7 @@ ALTER TABLE public.inventory_consumptions DROP COLUMN kind,
  ADD FOREIGN KEY(laboratory_id,delivery_movement_id) REFERENCES public.inventory_delivery_custody(laboratory_id,delivery_movement_id);
 CREATE INDEX inventory_consumptions_delivery ON public.inventory_consumptions(laboratory_id,delivery_movement_id) WHERE delivery_movement_id IS NOT NULL;
 -- La versión la fija la base al insertar (los comandos ya bloquearon el trabajo).
-CREATE FUNCTION public.inventory_stamp_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_stamp_work_revision() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  NEW.work_revision := (SELECT w.work_revision FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.id=NEW.work_id);
  RETURN NEW;
@@ -139,7 +139,7 @@ CREATE TABLE public.inventory_delivery_returns (
 CREATE INDEX inventory_delivery_returns_delivery ON public.inventory_delivery_returns(laboratory_id,delivery_movement_id);
 CREATE INDEX inventory_delivery_returns_parent ON public.inventory_delivery_returns(laboratory_id,parent_return_id) WHERE parent_return_id IS NOT NULL;
 
-CREATE FUNCTION public.inventory_guard_delivery_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_delivery_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE m record; p record;
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'delivery returns are not deleted'; END IF;
@@ -186,7 +186,7 @@ CREATE TRIGGER inventory_guard_delivery_return BEFORE INSERT OR UPDATE OR DELETE
  FOR EACH ROW EXECUTE FUNCTION public.inventory_guard_delivery_return();
 
 -- Al confirmar: una devolución con restos quedó recibida y lo medido más sus restos suman lo que registró.
-CREATE FUNCTION public.inventory_return_split_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_return_split_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE madre uuid; p record; restos numeric;
 BEGIN
  madre:=coalesce(NEW.parent_return_id,NEW.id);
@@ -246,7 +246,7 @@ CREATE UNIQUE INDEX inventory_custody_entries_movement ON public.inventory_custo
 CREATE TRIGGER immutable_inventory_custody_entry BEFORE UPDATE OR DELETE ON public.inventory_custody_entries FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
 
 -- Un «consumido» con registro de consumo refleja ese consumo desde la custodia: misma entrega, trabajo y lote, sin excederlo.
-CREATE FUNCTION public.inventory_guard_custody_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_custody_consumption() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE k record; x record; usado numeric;
 BEGIN
  SELECT work_id,lot_id INTO k FROM public.inventory_delivery_custody WHERE laboratory_id=NEW.laboratory_id AND delivery_movement_id=NEW.delivery_movement_id;
@@ -263,7 +263,7 @@ CREATE TRIGGER inventory_guard_custody_consumption BEFORE INSERT ON public.inven
  FOR EACH ROW WHEN (NEW.consumption_id IS NOT NULL) EXECUTE FUNCTION public.inventory_guard_custody_consumption();
 
 -- Un «devuelto por UP» refleja su movimiento de devolución: mismo trabajo y lote, la misma cantidad.
-CREATE FUNCTION public.inventory_guard_custody_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_custody_return() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE k record; m record;
 BEGIN
  SELECT order_id,work_id,sku_id,lot_id INTO k FROM public.inventory_delivery_custody WHERE laboratory_id=NEW.laboratory_id AND delivery_movement_id=NEW.delivery_movement_id;
@@ -278,7 +278,7 @@ CREATE TRIGGER inventory_guard_custody_return BEFORE INSERT ON public.inventory_
  FOR EACH ROW WHEN (NEW.movement_id IS NOT NULL) EXECUTE FUNCTION public.inventory_guard_custody_return();
 
 -- Un consumo desde la custodia queda reflejado por completo en su custodia al confirmar (sin consumos sueltos).
-CREATE FUNCTION public.inventory_custody_consumption_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_custody_consumption_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE n numeric;
 BEGIN
  IF NEW.delivery_movement_id IS NULL THEN RETURN NULL; END IF;
@@ -292,7 +292,7 @@ CREATE CONSTRAINT TRIGGER inventory_custody_consumption_consistency AFTER INSERT
 
 -- Toda devolución al almacén viene de una entrega: de una devolución registrada (recibida) o de una devolución por UP. Así
 -- ninguna devolución crea existencia sin material entregado detrás.
-CREATE FUNCTION public.inventory_return_movement_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_return_movement_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN
  IF (SELECT count(*) FROM public.inventory_delivery_returns r WHERE r.laboratory_id=NEW.laboratory_id AND r.movement_id=NEW.id)
    +(SELECT count(*) FROM public.inventory_custody_entries e WHERE e.laboratory_id=NEW.laboratory_id AND e.movement_id=NEW.id)<>1
@@ -315,7 +315,7 @@ CREATE TABLE public.inventory_work_material_coverage (
  FOREIGN KEY(laboratory_id,order_id,work_id) REFERENCES public.works(laboratory_id,order_id,id),
  FOREIGN KEY(laboratory_id,sku_id) REFERENCES public.skus(laboratory_id,id)
 );
-CREATE FUNCTION public.inventory_guard_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.inventory_guard_coverage() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'material coverage is not deleted'; END IF;
  IF TG_OP='INSERT' THEN
@@ -333,7 +333,7 @@ CREATE TRIGGER inventory_guard_coverage BEFORE INSERT OR UPDATE OR DELETE ON pub
 
 -- 7. Coherencia al confirmar: la custodia es la suma de su bitácora, coincide con sus devoluciones, y la cobertura provisional
 --    no excede lo que sigue por resolver.
-CREATE FUNCTION public.inventory_custody_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_custody_consistency() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE d uuid; w uuid; s uuid; c record; e record; x record;
 BEGIN
  IF TG_TABLE_NAME='inventory_delivery_custody' THEN d:=NEW.delivery_movement_id; w:=NEW.work_id; s:=NEW.sku_id;
@@ -393,7 +393,7 @@ CREATE TABLE public.inventory_consumption_inutilizations (
 CREATE INDEX inventory_consumption_inutilizations_work ON public.inventory_consumption_inutilizations(laboratory_id,work_id,sku_id);
 CREATE TRIGGER immutable_inventory_consumption_inutilization BEFORE UPDATE OR DELETE ON public.inventory_consumption_inutilizations
  FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
-CREATE FUNCTION public.inventory_guard_inutilization() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$
+CREATE FUNCTION public.inventory_guard_inutilization() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE consumido numeric; previo numeric;
 BEGIN
  NEW.work_revision := (SELECT w.work_revision FROM public.works w WHERE w.laboratory_id=NEW.laboratory_id AND w.id=NEW.work_id);
@@ -412,7 +412,7 @@ CREATE TRIGGER inventory_guard_inutilization BEFORE INSERT ON public.inventory_c
 --    menos lo inutilizado en ella. Lo perdido, lo dado de baja y lo consumido en una versión anterior conservan su costo
 --    (042, cargos de material) sin cubrirla.
 CREATE FUNCTION public.inventory_satisfied_quantity(lab uuid, work uuid, sku uuid) RETURNS numeric
- LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $$
+ LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
  SELECT coalesce((SELECT sum(co.quantity) FROM public.inventory_consumptions co WHERE co.laboratory_id=lab AND co.work_id=work AND co.sku_id=sku
      AND co.work_revision=w.work_revision),0)
    -coalesce((SELECT sum(i.quantity) FROM public.inventory_consumption_inutilizations i WHERE i.laboratory_id=lab AND i.work_id=work AND i.sku_id=sku

@@ -17,14 +17,14 @@ CREATE TRIGGER immutable_surtido_closure BEFORE UPDATE OR DELETE ON public.surti
 -- Separate namespace from stock locks. Collision only adds serialization; it cannot
 -- allow two operations through. Both writers acquire this lock before their INSERT.
 CREATE FUNCTION public.intent_key_lock(lab uuid,actor uuid,op uuid) RETURNS void
- LANGUAGE sql SET search_path=pg_catalog AS $$
+ LANGUAGE sql SET search_path=pg_catalog,pg_temp AS $$
  SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('operation-intent:'||lab::text||':'||actor::text||':'||op::text,0));
 $$;
 REVOKE ALL ON FUNCTION public.intent_key_lock(uuid,uuid,uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.intent_key_lock(uuid,uuid,uuid) TO innovatech_api;
 
 CREATE FUNCTION public.guard_intent_exclusion() RETURNS trigger
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  PERFORM public.intent_key_lock(NEW.laboratory_id,NEW.actor_id,NEW.operation_id);
  IF TG_TABLE_NAME='operations' THEN

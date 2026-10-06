@@ -177,7 +177,7 @@ export function registerSurtido(app,pool,config,{afterMovement,clock}={}) {
     //    ni cuarentena hasta que exista consumidor; entonces se procesa con este contenido.
     const eventId=randomUUID();
     await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'material_surtido',1,'1',$6)",
-     [config.labId,eventId,body.order_id,auth.user_id,key,{order_id:body.order_id,warehouse_id:body.warehouse_id,lab_date,reservations:updated,lines:movements,synthetic:true}]);
+     [config.labId,eventId,body.order_id,auth.user_id,key,{order_id:body.order_id,warehouse_id:body.warehouse_id,lab_date,reservations:updated,lines:movements}]);
     return {status:201,reference:body.order_id,result:{operation_id:key,order_id:body.order_id,warehouse_id:body.warehouse_id,event_id:eventId,reservations:updated,movements}};
    },
   });
