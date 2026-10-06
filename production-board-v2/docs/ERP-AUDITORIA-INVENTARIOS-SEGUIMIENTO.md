@@ -190,7 +190,7 @@ marcan **Sin hallazgo**.
 | C8.04 | Movimientos durante el conteo | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |
 | C8.05 | Conteos cíclicos programados | Parcial | **Pendiente de decisión** | INV-07 |
 | C8.06 a | Conteo ciego | Defecto (DEF-INV-04) | **Corregido y verificado** | (a) La lista oculta diferencias con el conteo abierto (DEF-INV-04) |
-| C8.06 b | Conteo ciego | Defecto (DEF-INV-04) | **Pendiente de decisión** | (b) Ocultar existencias a quien cuenta (DEC-INV-12 → D6 (c)) |
+| C8.06 b | Conteo ciego | Defecto (DEF-INV-04) | **Corregido y verificado** (D6 c, decisión de David del 2026-10-06) | (b) Quien cuenta a ciegas no ve la existencia de esos artículos mientras el conteo está abierto (`ERP-PENDIENTES.md` §12) |
 | C8.07 | Reconteos | Parcial | **Pendiente técnico** | P3 |
 | C8.08 | Aprobaciones y segregación | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |
 | C8.09 | Conteo móvil | Implementada y comprobada | Sin hallazgo | Comprobada en la auditoría; la regresión de esta fase pasa |

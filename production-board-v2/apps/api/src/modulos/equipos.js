@@ -379,7 +379,7 @@ export async function registrar({app, pool, config}) {
     const after = codec.decode(q.cursor, [AT, INT]);
     const estado = q.estado === 'resuelta' ? 'cerrada' : q.estado ?? null;
     const like = q.q ? `%${q.q.replace(/[\\%_]/g, m => `\\${m}`)}%` : null;
-    const rows = (await c.query(`SELECT ev.id,'HIS-'||lpad(ev.event_number::text,4,'0') AS folio,ev.type,ev.title,ev.description,${isoText('ev.at')} AS at,
+    const rows = (await c.query(`SELECT ev.id,'HIS-'||lpad(ev.event_number::text,greatest(4,length(ev.event_number::text)),'0') AS folio,ev.type,ev.title,ev.description,${isoText('ev.at')} AS at,
       (ev.at AT TIME ZONE $9)::date::text AS fecha,e.id AS equipment_id,e.code AS equipment_code,e.name AS equipment_name,e.type_code,
       coalesce(rs.display_name,wr.display_name) AS reported_by,u.display_name AS actor,w.id AS work_order_id,w.code AS work_order_code,w.status AS work_order_status,
       w.kind AS work_order_kind,w.resolution,b.id AS block_id,b.code AS block_code,

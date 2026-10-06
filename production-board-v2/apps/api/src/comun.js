@@ -189,4 +189,5 @@ export async function labToday(c,config) {
  return (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d',[config.laboratoryTimezone])).rows[0].d;
 }
 // Folio legible a partir de una columna IDENTITY: prefijo + número con relleno; solo presentación.
-export const folioSql=(prefix,column,width=5)=>`'${prefix}-'||lpad((${column})::text,${width},'0')`;
+// El ancho es un mínimo: lpad truncaría un número más largo (folios repetidos a partir de 10^ancho).
+export const folioSql=(prefix,column,width=5)=>`'${prefix}-'||lpad((${column})::text,greatest(${width},length((${column})::text)),'0')`;

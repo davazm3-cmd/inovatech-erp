@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { STOCK_STATES, STOCK_STATE_ORDER, fmtQty, fmtMoney, fmtCaducidad } from './meta';
 import { StateBadge, toneDot } from './shared';
-import { QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
+import { AvisoConteoCiego, QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
 import { useDebounced, useInvQuery, usePaginado } from './useInventario';
 
 const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }) => {
@@ -101,6 +101,7 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
 
       {/* Tabla */}
       <div className="min-h-0 flex-1 overflow-auto">
+        <AvisoConteoCiego aviso={lista.data?.blind_count} />
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio

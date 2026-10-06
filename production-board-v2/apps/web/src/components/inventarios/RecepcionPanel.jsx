@@ -385,7 +385,7 @@ function Reception({ session }) {
           {!lotInfo.lots.length && <p>Este material no tiene lotes: capture uno nuevo.</p>}
           <table className="w-full text-sm"><thead><tr className="text-left"><th>Elegir</th><th>Lote</th><th>Vencimiento</th><th>Existencia</th><th>Recepción</th></tr></thead>
             <tbody>{lotInfo.lots.map((l) => <tr key={l.lot_id} className="border-t" data-lot-id={l.lot_id}><td><input type="radio" name="lote" aria-label={`Lote ${l.code}`} disabled={!editable || !l.receivable} checked={choice === l.lot_id} onChange={() => setChoice(l.lot_id)} /></td>
-              <td>{l.code}</td><td>{caducidad(l.expires_at)}</td><td>{l.on_hand} {sku.unit}</td><td>{l.receivable ? 'Se puede recibir' : `No se puede recibir: ${l.not_receivable_reason}`}</td></tr>)}</tbody></table>
+              <td>{l.code}</td><td>{caducidad(l.expires_at)}</td><td>{l.on_hand === null ? <span title="Conteo ciego en curso: su existencia se ve al enviar el conteo">—</span> : `${l.on_hand} ${sku.unit}`}</td><td>{l.receivable ? 'Se puede recibir' : `No se puede recibir: ${l.not_receivable_reason}`}</td></tr>)}</tbody></table>
           {lotInfo.next_cursor && <Button variant="outline" data-paginator="lotes" disabled={lotLoadingKey === lotKey} aria-busy={lotLoadingKey === lotKey} onClick={moreLots}>{lotLoadingKey === lotKey ? 'Cargando lotes…' : 'Cargar más lotes'}</Button>}
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="lote" aria-label="Lote nuevo" disabled={!editable} checked={choice === 'nuevo'} onChange={() => setChoice('nuevo')} />Lote nuevo</label>
           {choice === 'nuevo' && <div className="grid gap-2 sm:grid-cols-2">

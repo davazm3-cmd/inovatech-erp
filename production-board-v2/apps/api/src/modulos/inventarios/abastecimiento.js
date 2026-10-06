@@ -4,7 +4,7 @@ import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos, ajustesOpcionales,
-  existeActivo, codigoCatalogo} from '../../dominio/inventarios.js';
+  existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 
@@ -76,17 +76,19 @@ async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, 
 
 export function registrarAbastecimiento({read, command, config}) {
   // ── Reorden ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  read('/api/v1/inventario/reorden', LEER, async (c, req) => {
+  read('/api/v1/inventario/reorden', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({warehouse_id: uuid.optional(), estado: z.enum(['critico', 'reorden', 'ok', 'inactivo']).optional(),
       q: z.string().trim().max(100).optional(), incluir_inactivos: z.enum(['0', '1']).optional()}), req.query ?? {});
     const fecha = await fechaLaboratorio(c, config);
     const r = await reordenSql(c, config, fecha, {warehouseId: q.warehouse_id ?? null, incluirInactivos: q.incluir_inactivos === '1' || q.estado === 'inactivo'});
     const t = q.q?.toLowerCase();
-    const items = r.items.filter(i => (!q.estado || i.status === q.estado) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const items = r.items.filter(i => ocultos.visible(i.sku_id) && (!q.estado || i.status === q.estado) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
     const sinPunto = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit FROM skus s WHERE s.laboratory_id=$1 AND s.active
       AND NOT EXISTS(SELECT 1 FROM inventory_reorder_points rp WHERE rp.laboratory_id=s.laboratory_id AND rp.sku_id=s.id) ORDER BY s.code`, [config.labId])).rows;
     return {lab_date: fecha, configurado: r.configurado, settings: r.ajustes, items, skus_sin_punto: sinPunto,
-      counts: {critico: r.items.filter(i => i.status === 'critico').length, reorden: r.items.filter(i => i.status === 'reorden').length, ok: r.items.filter(i => i.status === 'ok').length}};
+      counts: {critico: r.items.filter(i => i.status === 'critico').length, reorden: r.items.filter(i => i.status === 'reorden').length, ok: r.items.filter(i => i.status === 'ok').length},
+      blind_count: ocultos.aviso};
   });
 
   command('/api/v1/inventario/reorden', {

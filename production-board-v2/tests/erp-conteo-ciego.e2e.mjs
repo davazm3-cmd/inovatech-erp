@@ -1,0 +1,106 @@
+// D6 (c) (David, 2026-10-06): conteo ciego real. Mientras un conteo ciego está abierto, quien lo abrió no ve la existencia
+// de esos artículos: Existencias no los lista y avisa por qué, y el detalle del lote dice «Conteo ciego en curso». Quien no
+// cuenta los sigue viendo; al enviar el conteo vuelven a verse. El ajuste y el conteo se cambian con los comandos reales.
+// MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
+//   node dev/erp/entorno-prueba.mjs --caso conteo_ciego --web 3022 --api 3122 -- node --test --test-concurrency=1 tests/erp-conteo-ciego.e2e.mjs
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {chromium} from 'playwright';
+
+const env = process.env;
+const DB = env.ERP_DB_NAME || '';
+if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
+  throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
+}
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
+const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
+const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+let browser;
+before(async () => {browser = await chromium.launch();});
+after(async () => {await browser?.close(); await db.end();});
+
+async function login(usuario) {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  return {context, page, errores};
+}
+// Comandos reales desde la sesión del usuario (CSRF de su sesión y clave de idempotencia).
+const comando = (page, url, body) => page.evaluate(async ([u, b]) => {
+  const s = await fetch('/api/v1/session').then(x => x.json());
+  const r = await fetch(`/api/v1${u}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token, 'Idempotency-Key': crypto.randomUUID()},
+    body: JSON.stringify(b)});
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, [url, body]);
+const leer = (page, url) => page.evaluate(u => fetch(`/api/v1${u}`).then(r => r.json()), url);
+async function conteoCiego(page, valor) {
+  const cur = await leer(page, '/configuracion/ajustes/inventario.conteos');
+  const r = await comando(page, '/configuracion/ajustes/inventario.conteos', {expected_revision: cur.revision, payload: {...cur.payload, conteo_ciego: valor},
+    reason: 'Prueba de conteo ciego real'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+}
+async function existencias(page, lote) {
+  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await page.getByTestId('inv-tab-existencias').click();
+  await page.getByTestId('inv-existencias-buscar').fill(lote);
+  await page.waitForTimeout(1200);
+  return page.getByTestId('inv-existencia-fila').filter({hasText: lote}).count();
+}
+
+test('con un conteo ciego abierto, quien cuenta no ve la existencia del artículo en Existencias ni en el detalle del lote', async () => {
+  // Un lote con existencia en un solo almacén y sin conteo en curso.
+  const [p] = await q(`SELECT l.code AS lote,b.lot_id,b.warehouse_id FROM stock_balances b JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id)
+    WHERE b.on_hand>0 AND (SELECT count(*) FROM stock_balances x WHERE x.lot_id=b.lot_id AND x.on_hand>0)=1
+      AND NOT EXISTS(SELECT 1 FROM inventory_count_lines cl JOIN inventory_counts k ON (k.laboratory_id,k.id)=(cl.laboratory_id,cl.count_id)
+        WHERE cl.sku_id=l.sku_id AND k.status IN ('abierto','en_revision'))
+    ORDER BY l.code LIMIT 1`);
+  assert.ok(p, 'la semilla tiene un lote con existencia y sin conteo en curso');
+  const adm = await login('admin-lab');
+  const alm = await login('almacen');
+  const coord = await login('coordinador');
+  let conteo;
+  try {
+    assert.equal(await existencias(alm.page, p.lote), 1, 'sin conteo, Almacén ve el lote');
+    await conteoCiego(adm.page, true);
+    conteo = await comando(alm.page, '/inventario/conteos', {warehouse_id: p.warehouse_id, scope: 'lote', lot_id: p.lot_id, notes: 'Conteo ciego real (prueba)'});
+    assert.equal(conteo.status, 201, JSON.stringify(conteo.body));
+    await conteoCiego(adm.page, false);
+
+    await alm.page.reload();
+    await alm.page.waitForSelector('[data-testid="aviso-entorno"]');
+    assert.equal(await existencias(alm.page, p.lote), 0, 'mientras cuenta, Existencias no lo lista');
+    assert.match(await alm.page.getByTestId('inv-aviso-conteo-ciego').innerText(), new RegExp(`Estás contando a ciegas \\(${conteo.body.folio}\\)`));
+    const detalle = await leer(alm.page, `/inventario/lotes/${p.lot_id}`);
+    assert.equal(detalle.code, 'CONTEO_CIEGO_EN_CURSO');
+    assert.equal(await existencias(coord.page, p.lote), 1, 'quien no cuenta lo sigue viendo');
+
+    // Enviar el conteo (se captura lo que haya) devuelve la vista.
+    let det = await leer(alm.page, `/inventario/conteos/${conteo.body.count_id}`);
+    const [{sistema}] = await q('SELECT on_hand::text AS sistema FROM stock_balances WHERE lot_id=$1 AND warehouse_id=$2', [p.lot_id, p.warehouse_id]);
+    let r = await comando(alm.page, `/inventario/conteos/${conteo.body.count_id}/lineas`, {expected_revision: det.revision, lines: [{line: 1, counted_qty: sistema}]});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    det = await leer(alm.page, `/inventario/conteos/${conteo.body.count_id}`);
+    r = await comando(alm.page, `/inventario/conteos/${conteo.body.count_id}/envio`, {expected_revision: det.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    await alm.page.reload();
+    await alm.page.waitForSelector('[data-testid="aviso-entorno"]');
+    assert.equal(await existencias(alm.page, p.lote), 1, 'enviado el conteo, vuelve a verse');
+    assert.deepEqual([...adm.errores, ...alm.errores, ...coord.errores], []);
+  } finally {
+    await adm.context.close(); await alm.context.close(); await coord.context.close();
+  }
+});
