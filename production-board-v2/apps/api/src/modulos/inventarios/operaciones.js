@@ -664,7 +664,7 @@ export function registrarOperaciones({read, command, config}) {
     const filtro = `($2::text IS NULL OR e.kind=$2 OR ($2='consumo' AND e.kind='correccion')) AND ($3::uuid IS NULL OR co.station_id=$3) AND ($4::uuid IS NULL OR pu.id=$4)
       AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR l.code ILIKE $5 OR coalesce(oa.folio,'') ILIKE $5 OR coalesce(pu.code,'') ILIKE $5
         OR coalesce(sm.display_name,'') ILIKE $5 OR u.display_name ILIKE $5)`;
-    const joins = `FROM ev e JOIN skus s ON (s.laboratory_id,s.id)=($1,e.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,e.lot_id)
+    const joins = desde => `FROM ${desde} e JOIN skus s ON (s.laboratory_id,s.id)=($1,e.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,e.lot_id)
       JOIN warehouses w ON (w.laboratory_id,w.id)=($1,e.warehouse_id) JOIN users u ON (u.laboratory_id,u.id)=($1,e.actor_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,e.order_id) LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=($1,e.work_id)
       LEFT JOIN inventory_consumptions_net co ON (co.laboratory_id,co.id)=($1,e.consumption_id)
@@ -673,19 +673,30 @@ export function registrarOperaciones({read, command, config}) {
       LEFT JOIN reworks rw ON (rw.laboratory_id,rw.id)=(co.laboratory_id,co.rework_id) LEFT JOIN inventory_open_units ou ON (ou.laboratory_id,ou.id)=(co.laboratory_id,co.open_unit_id)
       ${metodo ? 'LEFT JOIN inventory_movement_costs($1,$6::text) mc ON mc.movement_id=e.cost_movement_id' : ''}`;
     const base = [config.labId, q.tipo ?? null, q.station_id ?? null, q.unit_id ?? null, q.q ? `%${q.q}%` : null, metodo];
-    const rows = (await c.query(`${ev} SELECT e.id,${isoText('e.at')} AS at,${atText('e.at')} AS at_key,e.kind,e.quantity::text AS quantity,e.unit,e.source,
+    // Sin filtros sobre los datos unidos (texto, estación, unidad), la página se toma de los eventos antes de unirles sus datos y
+    // los totales solo unen el costo (H-12): ni la página ni los totales arman las uniones de toda la historia. Mismo resultado:
+    // cada unión es por llave única o por una llave foránea obligatoria, así que nunca quita ni repite un evento.
+    const directo = !q.q && !q.station_id && !q.unit_id;
+    const tipo = `($2::text IS NULL OR e.kind=$2 OR ($2='consumo' AND e.kind='correccion'))`;
+    const pagina = directo ? `, evp AS (SELECT * FROM ev e WHERE ${tipo} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
+      ORDER BY e.at DESC,e.id DESC LIMIT $9)` : '';
+    const rows = (await c.query(`${ev}${pagina} SELECT e.id,${isoText('e.at')} AS at,${atText('e.at')} AS at_key,e.kind,e.quantity::text AS quantity,e.unit,e.source,
         s.code AS sku_code,s.display_name AS sku_name,l.id AS lot_id,l.code AS lot_code,w.code AS warehouse_code,oa.folio AS order_folio,e.order_id,pu.id AS unit_id,pu.code AS unit_code,
         st.label AS station,coalesce(sm.display_name,u.display_name) AS responsible,rw.code AS rework_code,${folio('UA', 'ou.number')} AS open_unit_folio,co.captured_pieces::text AS pieces,
         co.applied_to_reservation::text AS applied_to_reservation,${folio('CON', 'co.number')} AS folio,co.id AS consumption_id,
         CASE WHEN e.kind='consumo' THEN co.corrected_quantity::text END AS corrected,${folio('COR', 'ccx.number')} AS correction_folio,ccx.reason AS correction_reason,
         ${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost,${metodo ? 'round(-e.quantity*mc.unit_cost,2)::text' : 'NULL::text'} AS cost
-      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
+      ${joins(directo ? 'evp' : 'ev')} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
       ORDER BY e.at DESC,e.id DESC LIMIT $9`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
-    const tot = (await c.query(`${ev} SELECT count(*)::int AS registros,
-        ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind IN ('consumo','correccion')),2)::text" : 'NULL::text'} AS costo_consumido,
+    const sumas = `${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind IN ('consumo','correccion')),2)::text" : 'NULL::text'} AS costo_consumido,
         ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind='surtido'),2)::text" : 'NULL::text'} AS costo_entregado,
-        ${metodo ? "round(sum(e.quantity*mc.unit_cost) FILTER (WHERE e.kind='devolucion'),2)::text" : 'NULL::text'} AS costo_devuelto
-      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'}`, base)).rows[0];
+        ${metodo ? "round(sum(e.quantity*mc.unit_cost) FILTER (WHERE e.kind='devolucion'),2)::text" : 'NULL::text'} AS costo_devuelto`;
+    const tot = directo
+      ? (await c.query(`${ev} SELECT count(*)::int AS registros,${sumas} FROM ev e
+          ${metodo ? 'LEFT JOIN inventory_movement_costs($1,$3::text) mc ON mc.movement_id=e.cost_movement_id' : ''} WHERE ${tipo}`,
+        metodo ? [config.labId, q.tipo ?? null, metodo] : [config.labId, q.tipo ?? null])).rows[0]
+      : (await c.query(`${ev} SELECT count(*)::int AS registros,${sumas}
+      ${joins('ev')} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'}`, base)).rows[0];
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
     return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, total: tot, items: out.items, next_cursor: out.next_cursor};
   });
