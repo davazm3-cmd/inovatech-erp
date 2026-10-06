@@ -5,8 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { Aviso, Consulta, NativeSelect, fechaHora, mensajeError } from './shared';
 
@@ -25,6 +24,7 @@ function errores(items) {
 }
 
 export function ChecklistView() {
+  const { enviarComando } = useCommand();
   const { can } = useSession();
   const query = useApiQuery('/calidad/checklists');
   const puede = can('calidad.configurar');
@@ -44,7 +44,7 @@ export function ChecklistView() {
   const publicar = async () => {
     setOcupado(true);
     try {
-      const r = await command(`/calidad/checklists/${cl.id}/version`, { expected_revision: cl.revision, items: borrador.map((i) => ({ ...i, label: i.label.trim() })), reason: motivo.trim() });
+      const r = await enviarComando(`/calidad/checklists/${cl.id}/version`, { expected_revision: cl.revision, items: borrador.map((i) => ({ ...i, label: i.label.trim() })), reason: motivo.trim() });
       toast.success('Checklist publicado', { description: `${cl.name} · versión ${r.version}` });
       setMotivo('');
       await query.reload();

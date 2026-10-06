@@ -7,8 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
   Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar,
 } from './shared';
@@ -22,6 +21,7 @@ const CODIGO = /^[a-z][a-z0-9_]{1,30}$/;
 const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
 
 function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({
     code: '', label: estacion?.label ?? '', description: estacion?.description ?? '', kind: estacion?.kind ?? 'operativa',
     on_board: estacion?.on_board ?? true, responsible_user_id: estacion?.responsible?.id ?? '', site_id: estacion?.site?.id ?? '',
@@ -39,8 +39,8 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
     };
     try {
       const r = estacion
-        ? await command(`/produccion/estaciones/${estacion.id}`, { ...campos, expected_revision: estacion.revision })
-        : await command('/produccion/estaciones', { ...campos, ...(form.code.trim() ? { code: form.code.trim() } : {}) });
+        ? await enviarComando(`/produccion/estaciones/${estacion.id}`, { ...campos, expected_revision: estacion.revision })
+        : await enviarComando('/produccion/estaciones', { ...campos, ...(form.code.trim() ? { code: form.code.trim() } : {}) });
       toast.success(estacion ? 'Estación actualizada' : 'Estación agregada', { description: `${campos.label} · ${r.station_code}` });
       avisarCambio();
       onDone();
@@ -168,6 +168,7 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
 }
 
 export function EstacionesView({ onNavigateModule }) {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/produccion/estaciones');
   const rutas = useApiQuery('/produccion/rutas');
   useRecargaAlCambiar(() => { query.reload(); rutas.reload(); });
@@ -179,7 +180,7 @@ export function EstacionesView({ onNavigateModule }) {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      await command(`/produccion/estaciones/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
+      await enviarComando(`/produccion/estaciones/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
       toast.success(estado.active ? 'Estación desactivada' : 'Estación reactivada', { description: estado.label });
       setEstado(null);
       avisarCambio();
@@ -191,7 +192,7 @@ export function EstacionesView({ onNavigateModule }) {
     setOcupado(true);
     try {
       const items = orden.map((id) => ({ id, expected_revision: stations.find((s) => s.id === id).revision }));
-      const r = await command('/produccion/estaciones/orden', { items });
+      const r = await enviarComando('/produccion/estaciones/orden', { items });
       toast.success('Orden de estaciones guardado', { description: `${r.updated} estación(es) cambiaron de posición` });
       setOrden(null);
       avisarCambio();
@@ -310,6 +311,7 @@ export function EstacionesView({ onNavigateModule }) {
 }
 
 function LineaDialog({ linea, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ code: '', label: linea?.label ?? '' });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -319,8 +321,8 @@ function LineaDialog({ linea, onClose, onDone }) {
     setOcupado(true); setError('');
     try {
       const r = linea
-        ? await command(`/produccion/lineas/${linea.id}`, { expected_revision: linea.revision, label: form.label.trim() })
-        : await command('/produccion/lineas', { label: form.label.trim(), ...(form.code.trim() ? { code: form.code.trim() } : {}) });
+        ? await enviarComando(`/produccion/lineas/${linea.id}`, { expected_revision: linea.revision, label: form.label.trim() })
+        : await enviarComando('/produccion/lineas', { label: form.label.trim(), ...(form.code.trim() ? { code: form.code.trim() } : {}) });
       toast.success(linea ? 'Línea actualizada' : 'Línea agregada', { description: `${form.label.trim()} · ${r.line_code}` });
       avisarCambio();
       onDone();
@@ -350,6 +352,7 @@ function LineaDialog({ linea, onClose, onDone }) {
 }
 
 export function LineasView() {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/produccion/lineas');
   useRecargaAlCambiar(query.reload);
   const [dialogo, setDialogo] = useState(null);
@@ -358,7 +361,7 @@ export function LineasView() {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      await command(`/produccion/lineas/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
+      await enviarComando(`/produccion/lineas/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
       toast.success(estado.active ? 'Línea desactivada' : 'Línea reactivada', { description: estado.label });
       setEstado(null);
       avisarCambio();

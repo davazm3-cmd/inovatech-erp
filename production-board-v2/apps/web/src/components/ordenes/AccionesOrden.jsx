@@ -21,8 +21,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { api, command, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { api, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { PRIORITIES, PRIORITY_ORDER } from '@/lib/orderConfig';
 import { formatCurrency } from '@/lib/format';
@@ -55,6 +55,7 @@ const mensajeRechazo = (e) => {
 // Revisión del laboratorio antes de producción: aprobar (prioridad, fecha compromiso confirmada, sede; importe congelado
 // y cargo al cliente) o devolver con observaciones. La fecha sugerida sale de `produccion.plazos`; el revisor la confirma.
 export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
   const { can } = useSession();
   const cot = useApiQuery(open ? `/tablero/ordenes/${order.id}/cotizacion` : null, { keepPrevious: false });
   const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
@@ -87,10 +88,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
     setBusy(true);
     try {
       if (modo === 'observar') {
-        await command(`/tablero/ordenes/${order.id}/revision`, { expected_revision: c.revision, observations: obs.trim() });
+        await enviarComando(`/tablero/ordenes/${order.id}/revision`, { expected_revision: c.revision, observations: obs.trim() });
         toast.message(`${order.code} devuelta con observaciones`);
       } else {
-        const r = await command(`/tablero/ordenes/${order.id}/aprobacion`, {
+        const r = await enviarComando(`/tablero/ordenes/${order.id}/aprobacion`, {
           expected_revision: c.revision, priority, committed_due_date: fecha, site_id: site === 'none' ? null : site, incorporar,
           ...(manual ? { manual_amount: monto.trim(), manual_reason: motivo.trim() } : {}),
           ...(incorporar && rutasParaEnviar(rutasQ.data?.works, eleccion) ? { rutas: rutasParaEnviar(rutasQ.data?.works, eleccion) } : {}),
@@ -223,10 +224,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
 }
 
 // Incorporar a producción una orden aprobada (todos sus trabajos, o según la configuración de incorporación). Con `rutas`,
-// cada trabajo entra por la ruta elegida (la propuesta o una alterna declarada, con motivo).
-export async function incorporarOrden(order, onDone, { rutas, revision } = {}) {
+// cada trabajo entra por la ruta elegida (la propuesta o una alterna declarada, con motivo). `enviar` es el de useCommand.
+async function incorporarOrden(enviar, order, onDone, { rutas, revision } = {}) {
   try {
-    const r = await command(`/tablero/ordenes/${order.id}/incorporacion`, { expected_revision: revision ?? order.revision, ...(rutas ? { rutas } : {}) });
+    const r = await enviar(`/tablero/ordenes/${order.id}/incorporacion`, { expected_revision: revision ?? order.revision, ...(rutas ? { rutas } : {}) });
     toast.success(`${order.code} incorporada`, { description: `${r.units.length} UP: ${r.units.map((u) => u.unit_code).join(', ')}` });
   } catch (e) {
     mensajeRechazo(e);
@@ -238,6 +239,7 @@ export async function incorporarOrden(order, onDone, { rutas, revision } = {}) {
 // Incorporación cuando algún trabajo tiene rutas alternas declaradas (bloque D, opción c): quien revisa confirma la ruta de
 // cada trabajo antes de incorporar. Sin alternas, «Incorporar a producción» incorpora directo con la ruta propuesta.
 export function IncorporarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
   const rutasQ = useApiQuery(open ? `/tablero/ordenes/${order.id}/rutas` : null, { keepPrevious: false });
   const [eleccion, setEleccion] = useState({});
   const [busy, setBusy] = useState(false);
@@ -245,7 +247,7 @@ export function IncorporarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const works = rutasQ.data?.works;
   const confirmar = async () => {
     setBusy(true);
-    await incorporarOrden(order, onDone, { rutas: rutasParaEnviar(works, eleccion), revision: rutasQ.data?.revision });
+    await incorporarOrden(enviarComando, order, onDone, { rutas: rutasParaEnviar(works, eleccion), revision: rutasQ.data?.revision });
     setBusy(false);
     onOpenChange(false);
   };
@@ -274,6 +276,7 @@ export function IncorporarOrdenDialog({ order, open, onOpenChange, onDone }) {
 
 // Cambios controlados tras aprobar: prioridad, fecha compromiso y sede, siempre con motivo (quedan en la bitácora).
 export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
   const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
   const [priority, setPriority] = useState(order.priority);
   const [fecha, setFecha] = useState(order.committedDueDate || '');
@@ -289,7 +292,7 @@ export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
   const enviar = async () => {
     setBusy(true);
     try {
-      await command(`/tablero/ordenes/${order.id}/datos`, { expected_revision: order.revision, ...cambios, reason: motivo.trim() });
+      await enviarComando(`/tablero/ordenes/${order.id}/datos`, { expected_revision: order.revision, ...cambios, reason: motivo.trim() });
       toast.success(`${order.code} actualizada`);
       onOpenChange(false);
       onDone?.();
@@ -360,6 +363,7 @@ const aLocal = (iso) => {
 // antes o después de incorporar. Solo administrativo: cada trabajo se confirma como «no afectado», con justificación.
 // Lo que afecta la fabricación no se registra aquí (pendiente de decisión).
 export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
   const [solicitada, setSolicitada] = useState('');
   const [recepcion, setRecepcion] = useState('');
   const [cubiertos, setCubiertos] = useState({});
@@ -379,7 +383,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
   const enviar = async () => {
     setBusy(true);
     try {
-      await command(`/tablero/ordenes/${order.id}/cabecera`, { expected_revision: order.revision, ...cambios, reason: motivo.trim(),
+      await enviarComando(`/tablero/ordenes/${order.id}/cabecera`, { expected_revision: order.revision, ...cambios, reason: motivo.trim(),
         coverage: works.map((w) => ({ work_id: w.work_id, affected: false, justification: justificacion.trim() })) });
       toast.success(`${order.code}: fechas actualizadas`);
       onOpenChange(false);
@@ -448,6 +452,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
 // libera solo. D27, opción 1 (David, 2026-10-05): también una orden en producción; sus unidades pasan a «cancelada» y salen del
 // tablero, de Calidad y de Logística, y el destajo de lo hecho se paga normal.
 export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
   const enProduccion = (order.unitsInFlow ?? 0) + (order.unitsReady ?? 0);
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -455,7 +460,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const enviar = async () => {
     setBusy(true);
     try {
-      const r = await command(`/tablero/ordenes/${order.id}/cancelacion`, { expected_revision: order.revision, reason: motivo.trim() });
+      const r = await enviarComando(`/tablero/ordenes/${order.id}/cancelacion`, { expected_revision: order.revision, reason: motivo.trim() });
       const partes = [r.units_cancelled?.length ? `${r.units_cancelled.length} unidad(es) cancelada(s)` : null,
         r.shipments?.length ? `${r.shipments.length} partida(s) retirada(s) de envíos` : null,
         r.reworks_cancelled?.length ? `${r.reworks_cancelled.length} retrabajo(s) cancelado(s)` : null,
@@ -512,6 +517,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
 }
 
 export function AccionesOrden({ order, onChanged, onEntregar, compact = false }) {
+  const { enviarComando } = useCommand();
   const { can } = useSession();
   const captura = useContextosCaptura();
   const [revisar, setRevisar] = useState(false);
@@ -550,7 +556,7 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
             setBusy(true);
             const rutas = await api(`/tablero/ordenes/${order.id}/rutas`).catch(() => null);
             if (rutas && tieneAlternas(rutas.works)) setIncorporando(true);
-            else await incorporarOrden(order, onChanged);
+            else await incorporarOrden(enviarComando, order, onChanged);
             setBusy(false);
           }}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Factory className="h-4 w-4" />} Incorporar a producción

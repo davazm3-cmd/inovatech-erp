@@ -18,8 +18,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { toast } from 'sonner';
 
 // Tipo visual por módulo emisor del aviso (los avisos los generan los comandos del servidor).
@@ -59,6 +59,7 @@ const FILTERS = [
 ];
 
 const NotificationsPanel = () => {
+  const { enviarComando } = useCommand();
   const [filter, setFilter] = useState('all');
   const [open, setOpen] = useState(false);
   const { data, loading, error, reload } = useApiQuery('/avisos?limit=50');
@@ -79,7 +80,7 @@ const NotificationsPanel = () => {
 
   const mark = async (body) => {
     try {
-      await command('/avisos/lectura', body);
+      await enviarComando('/avisos/lectura', body);
       reload();
     } catch (e) {
       toast.error(describeError(e));

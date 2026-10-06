@@ -6,13 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, RowMenu, mensajeError } from './shared';
 
 // Catálogo técnico (tech_catalog_items). El código es la identidad estable que guardan los documentos: no se edita y
 // los elementos no se borran (desactivar no altera documentos previos).
 function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ code: item?.code ?? '', label: item?.label ?? '', description: item?.description ?? '', ordinal: item ? String(item.ordinal) : '' });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -24,8 +24,8 @@ function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
     const ordinal = form.ordinal.trim() === '' ? undefined : Number(form.ordinal);
     const campos = { label: form.label.trim(), description: form.description.trim() || null, ...(ordinal === undefined ? {} : { ordinal }) };
     try {
-      if (item) await command(`/configuracion/catalogos/${clave}/${item.id}`, { ...campos, expected_revision: item.revision, active: item.active });
-      else await command(`/configuracion/catalogos/${clave}`, { ...campos, code: form.code.trim() });
+      if (item) await enviarComando(`/configuracion/catalogos/${clave}/${item.id}`, { ...campos, expected_revision: item.revision, active: item.active });
+      else await enviarComando(`/configuracion/catalogos/${clave}`, { ...campos, code: form.code.trim() });
       toast.success(item ? 'Elemento actualizado' : 'Elemento agregado', { description: `${titulo} · ${form.label.trim()}` });
       onDone();
     } catch (e) {
@@ -62,6 +62,7 @@ function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
 }
 
 export function CatalogoView({ clave }) {
+  const { enviarComando } = useCommand();
   const [inactivos, setInactivos] = useState(false);
   const query = useApiQuery(`/configuracion/catalogos/${clave}?inactivos=${inactivos ? '1' : '0'}`);
   const [dialogo, setDialogo] = useState(null);
@@ -70,7 +71,7 @@ export function CatalogoView({ clave }) {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      await command(`/configuracion/catalogos/${clave}/${estado.id}`, { expected_revision: estado.revision, label: estado.label, description: estado.description, ordinal: estado.ordinal, active: !estado.active });
+      await enviarComando(`/configuracion/catalogos/${clave}/${estado.id}`, { expected_revision: estado.revision, label: estado.label, description: estado.description, ordinal: estado.ordinal, active: !estado.active });
       toast.success(estado.active ? 'Elemento desactivado' : 'Elemento reactivado', { description: estado.label });
       setEstado(null);
       query.reload();

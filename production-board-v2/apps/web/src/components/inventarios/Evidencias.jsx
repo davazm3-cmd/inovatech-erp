@@ -2,14 +2,15 @@ import { useRef, useState } from 'react';
 import { Paperclip, Upload, Loader2, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { useApiQuery } from '@/lib/useApi';
-import { upload, download, newKey } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { download } from '@/lib/api';
 import { mensajeError } from './useInventario';
 import { fmtDateTime } from './meta';
 
 // Evidencias (foto o PDF) de un registro del inventario: se suben al servidor (/api/v1/archivos, contenido validado por
 // firma y límites de configuración) y se descargan re-autorizadas. Sin servicios externos.
 export default function Evidencias({ entidad, id, puedeSubir }) {
+  const { subirArchivo } = useCommand();
   const query = useApiQuery(id ? `/archivos?entidad=${entidad}&id=${id}` : null);
   const input = useRef(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -17,7 +18,7 @@ export default function Evidencias({ entidad, id, puedeSubir }) {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad, id, file, visibilidad: 'interna', key: newKey() });
+      await subirArchivo({ entidad, id, file, visibilidad: 'interna' });
       toast.success(`Evidencia «${file.name}» adjuntada`);
       query.reload();
     } catch (error) {

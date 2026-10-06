@@ -29,14 +29,16 @@ import {
 } from '@/components/ui/sheet';
 import { useSession } from '@/lib/session';
 import { useOperacion } from '@/lib/operacion';
-import { command, describeError } from '@/lib/api';
+import { describeError } from '@/lib/api';
+import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
 
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
-// calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer.
-async function comandoUP(path, body, { ok, reload }) {
+// calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
+// clave mientras el resultado sea incierto.
+async function comandoUP(enviar, path, body, { ok, reload }) {
   try {
-    const r = await command(path, body);
+    const r = await enviar(path, body);
     if (ok) toast.success(typeof ok === 'function' ? ok(r) : ok);
     return r;
   } catch (e) {
@@ -48,6 +50,7 @@ async function comandoUP(path, body, { ok, reload }) {
 }
 
 const DashboardPage = () => {
+  const { enviarComando } = useCommand();
   const { can } = useSession();
   // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta).
   const modules = useMemo(() => MODULES.filter((m) => can(...m.read)), [can]);
@@ -69,27 +72,27 @@ const DashboardPage = () => {
   const [orderFilter, setOrderFilter] = useState(null); // { doctorId?, clinicaId?, nonce }
 
   // Completar estación = avanzar al siguiente nodo de su ruta (el servidor aplica la compuerta de Calidad).
-  const completeUnit = (unit, extra = {}) => comandoUP(`/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
+  const completeUnit = (unit, extra = {}) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
     reload, ok: (r) => `${r.unit_code} → ${stationLabel(r.station)}`,
   });
 
   // Adelantar a una estación posterior (supervisión): exige motivo y nunca salta Calidad.
-  const moveUnit = (unit, toNode, motivo) => comandoUP(`/produccion/unidades/${unit.uuid}/adelanto`, { expected_revision: unit.revision, to_node: toNode, motivo }, {
+  const moveUnit = (unit, toNode, motivo) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/adelanto`, { expected_revision: unit.revision, to_node: toNode, motivo }, {
     reload, ok: (r) => `${r.unit_code} adelantada a ${stationLabel(r.station)}`,
   });
 
   // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad.
-  const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(`/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
+  const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
     reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}`,
   });
 
   // Iniciar trabajo en la estación (mide espera vs proceso).
-  const startUnit = (unit) => comandoUP(`/produccion/unidades/${unit.uuid}/inicio`, { expected_revision: unit.revision }, {
+  const startUnit = (unit) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/inicio`, { expected_revision: unit.revision }, {
     reload, ok: (r) => `${r.unit_code} iniciada en ${stationLabel(r.station)}`,
   });
 
   // Entrega al cliente de UP listas (todas las listas de la orden o las indicadas).
-  const deliverUnits = (orderId, { unitIds, receivedBy, evidence }) => comandoUP(`/tablero/ordenes/${orderId}/entrega`, { unit_ids: unitIds, received_by: receivedBy, evidence: evidence || null }, {
+  const deliverUnits = (orderId, { unitIds, receivedBy, evidence }) => comandoUP(enviarComando, `/tablero/ordenes/${orderId}/entrega`, { unit_ids: unitIds, received_by: receivedBy, evidence: evidence || null }, {
     reload, ok: (r) => (r.order_delivered ? 'Orden entregada' : `${r.units.length} UP entregada(s)`),
   });
 

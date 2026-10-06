@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { api, upload, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { money, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
 import { aCentavos, deCentavos, esMonto, distribuirFifo } from './dinero';
 import { useComando } from './useComando';
@@ -346,6 +346,7 @@ function ReversarPagoDialog({ pago, onClose }) {
 
 // Detalle: aplicaciones (con signo) y comprobantes adjuntos (descarga reautorizada).
 function DetallePagoSheet({ pago, onClose, puede }) {
+  const { subirArchivo } = useCommand();
   const open = Boolean(pago);
   const det = useApiQuery(open ? `/finanzas/pagos/${pago.id}` : null, { keepPrevious: false });
   const files = useApiQuery(open ? `/archivos?entidad=pago&id=${pago.id}` : null, { keepPrevious: false });
@@ -354,7 +355,7 @@ function DetallePagoSheet({ pago, onClose, puede }) {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'pago', id: pago.id, file, visibilidad: 'comercial', categoria: 'comprobante' });
+      await subirArchivo({ entidad: 'pago', id: pago.id, file, visibilidad: 'comercial', categoria: 'comprobante' });
       toast.success('Comprobante adjunto');
       files.reload();
       avisarCambioFinanzas();

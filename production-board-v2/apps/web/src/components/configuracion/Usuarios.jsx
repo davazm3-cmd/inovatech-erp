@@ -6,8 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
   Aviso, Campo, CompactTable, Confirmar, Consulta, ErrorState, EstadoPill, Fichas, LoadingState, NativeSelect, RestrictedState, RowMenu,
   avisarCambio, fechaHora, mensajeError, relativo, usePaginado, useRecargaAlCambiar,
@@ -18,6 +17,7 @@ const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 
 // ── Roles de un usuario ─────────────────────────────────────────────────────────────────────────────────────────────
 function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const actuales = useMemo(() => new Set(usuario.roles.map((r) => r.id)), [usuario]);
   const [marcados, setMarcados] = useState(() => new Set(actuales));
   const [ocupado, setOcupado] = useState(false);
@@ -26,7 +26,7 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
     setOcupado(true);
     const fallos = [];
     for (const r of cambios) {
-      try { await command(`/configuracion/usuarios/${usuario.id}/roles`, { role_id: r.id, miembro: marcados.has(r.id) }); }
+      try { await enviarComando(`/configuracion/usuarios/${usuario.id}/roles`, { role_id: r.id, miembro: marcados.has(r.id) }); }
       catch (error) { fallos.push(`${r.label}: ${mensajeError(error)}`); }
     }
     setOcupado(false);
@@ -69,6 +69,7 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
 
 // ── Invitar usuario ─────────────────────────────────────────────────────────────────────────────────────────────────
 function InvitarDialog({ roles, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ email: '', display_name: '', role_ids: [] });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -80,7 +81,7 @@ function InvitarDialog({ roles, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      await command('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
+      await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
       toast.success('Invitación registrada', { description: `${form.email.trim()} · pendiente de vincular su cuenta` });
       avisarCambio();
       onDone();
@@ -121,6 +122,7 @@ function InvitarDialog({ roles, onClose, onDone }) {
 }
 
 function Invitaciones({ puedeGestionar, version }) {
+  const { enviarComando } = useCommand();
   const [estado, setEstado] = useState('pendiente');
   const query = useApiQuery(`/configuracion/invitaciones?estado=${estado}`);
   const [cancelar, setCancelar] = useState(null);
@@ -129,7 +131,7 @@ function Invitaciones({ puedeGestionar, version }) {
   const confirmar = async () => {
     setOcupado(true);
     try {
-      await command(`/configuracion/invitaciones/${cancelar.id}/cancelacion`, {});
+      await enviarComando(`/configuracion/invitaciones/${cancelar.id}/cancelacion`, {});
       toast.success('Invitación cancelada', { description: cancelar.email });
       avisarCambio();
       setCancelar(null);
@@ -174,6 +176,7 @@ function Invitaciones({ puedeGestionar, version }) {
 
 // ── Usuarios ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export function UsuariosView() {
+  const { enviarComando } = useCommand();
   const [estado, setEstado] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [q, setQ] = useState('');
@@ -195,7 +198,7 @@ export function UsuariosView() {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      const r = await command(`/configuracion/usuarios/${dlgEstado.id}/estado`, { activo: !dlgEstado.active });
+      const r = await enviarComando(`/configuracion/usuarios/${dlgEstado.id}/estado`, { activo: !dlgEstado.active });
       toast.success(dlgEstado.active ? 'Usuario suspendido' : 'Usuario reactivado', {
         description: dlgEstado.active ? `${dlgEstado.display_name} · sesiones cerradas: ${r.revoked_sessions}` : dlgEstado.display_name,
       });
@@ -310,6 +313,7 @@ const MOTIVOS = {
 };
 
 function RolDialog({ rol, permisos, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [label, setLabel] = useState(rol?.label ?? '');
   const [marcados, setMarcados] = useState(() => new Set(rol?.permisos ?? []));
   const [ocupado, setOcupado] = useState(false);
@@ -325,8 +329,8 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
     setOcupado(true); setError('');
     const body = { label: label.trim(), permisos: [...marcados].sort() };
     try {
-      if (rol) await command(`/configuracion/roles/${rol.id}`, { ...body, expected_firma: rol.firma });
-      else await command('/configuracion/roles', body);
+      if (rol) await enviarComando(`/configuracion/roles/${rol.id}`, { ...body, expected_firma: rol.firma });
+      else await enviarComando('/configuracion/roles', body);
       toast.success(rol ? 'Rol actualizado' : 'Rol creado', { description: `${body.label} · ${body.permisos.length} permisos` });
       avisarCambio();
       onDone();
@@ -377,13 +381,14 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
 }
 
 function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
+  const { enviarComando } = useCommand();
   const usuarios = useApiQuery('/configuracion/usuarios?estado=activos&limit=200');
   const [nuevo, setNuevo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const cambiar = async (userId, miembro, nombre) => {
     setOcupado(true);
     try {
-      await command(`/configuracion/usuarios/${userId}/roles`, { role_id: rol.id, miembro });
+      await enviarComando(`/configuracion/usuarios/${userId}/roles`, { role_id: rol.id, miembro });
       toast.success(miembro ? 'Miembro agregado' : 'Miembro retirado', { description: `${nombre} · ${rol.label}` });
       avisarCambio();
       setNuevo('');

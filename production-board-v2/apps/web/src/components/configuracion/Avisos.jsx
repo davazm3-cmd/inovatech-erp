@@ -2,20 +2,20 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { BellRing } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, CompactTable, Consulta, NativeSelect, mensajeError } from './shared';
 import { AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso } from './estructura';
 
 // Reglas de aviso (notification_rules). El tipo de aviso lo define el código de cada módulo; aquí se ajustan el canal y
 // la audiencia (un permiso). Cada cambio se guarda al momento con su revisión esperada y queda en auditoría.
 export function EventosNotifView() {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/configuracion/avisos/reglas');
   const [ocupado, setOcupado] = useState(null);
   const guardar = async (regla, cambio) => {
     setOcupado(regla.kind);
     try {
-      await command(`/configuracion/avisos/reglas/${regla.kind}`, {
+      await enviarComando(`/configuracion/avisos/reglas/${regla.kind}`, {
         expected_revision: regla.revision, panel: regla.panel, email: regla.email, audience_permission: regla.audience_permission, ...cambio,
       });
       toast.success('Regla de aviso actualizada', { description: AVISOS[regla.kind] ?? regla.kind });

@@ -26,8 +26,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { SEVERIDAD_NC, ESTADO_NC, TONE_BADGE, fmtFecha } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
 import { RegistrarNcDialog, CrearRetrabajoDialog } from './CalidadDialogs';
@@ -37,6 +37,7 @@ const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 // No conformidades reales (registradas al rechazar una inspección o de forma explícita). Transiciones:
 // abierta ⇄ en revisión → cerrada (con resolución). El contador de la barra = UP activas con NC pendiente.
 const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRegister, canManage, canRework, onChanged }) => {
+  const { enviarComando } = useCommand();
   const ncs = useApiQuery('/calidad/no-conformidades');
   const personal = useApiQuery(canRework ? '/produccion/personal' : null);
   const [status, setStatus] = useState('pendientes');
@@ -64,7 +65,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
   const recargar = () => { ncs.reload(); onChanged?.(); };
   const cambiar = async (nc, nuevoEstado, resolution = null) => {
     try {
-      await command(`/calidad/no-conformidades/${nc.id}/estado`, { expected_revision: nc.revision, status: nuevoEstado, resolution });
+      await enviarComando(`/calidad/no-conformidades/${nc.id}/estado`, { expected_revision: nc.revision, status: nuevoEstado, resolution });
       toast.success(`${nc.code}: ${ESTADO_NC[nuevoEstado].label.toLowerCase()}`);
       recargar();
       return true;

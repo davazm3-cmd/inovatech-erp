@@ -4,8 +4,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { Aviso, Confirmar, ConfigSection, Consulta, NativeSelect, SettingRow, fechaHora, mensajeError } from './shared';
 
@@ -26,6 +25,7 @@ function BotonGuardar({ ocupado, disabled, onClick, children }) {
 }
 
 function Perfil({ datos, onGuardado }) {
+  const { enviarComando } = useCommand();
   const inicial = useMemo(() => ({
     display_name: datos.display_name ?? '', position: datos.perfil.position ?? '', phone: datos.perfil.phone ?? '', contact_email: datos.perfil.contact_email ?? '',
   }), [datos]);
@@ -45,7 +45,7 @@ function Perfil({ datos, onGuardado }) {
   const guardar = async () => {
     setOcupado(true); setAviso('');
     try {
-      await command('/cuenta/perfil', {
+      await enviarComando('/cuenta/perfil', {
         expected_revision: datos.perfil.revision, display_name: form.display_name.trim(),
         position: form.position.trim() || null, phone: form.phone.trim() || null, contact_email: form.contact_email.trim() || null,
       });
@@ -81,6 +81,7 @@ function Perfil({ datos, onGuardado }) {
 }
 
 function Preferencias({ datos, onGuardado }) {
+  const { enviarComando } = useCommand();
   const guardadas = datos.preferencias.payload;
   const inicial = useMemo(() => guardadas ?? {
     // Sin preferencias guardadas: punto de partida neutro (no se guarda hasta que la persona lo confirma).
@@ -94,7 +95,7 @@ function Preferencias({ datos, onGuardado }) {
   const guardar = async () => {
     setOcupado(true); setAviso('');
     try {
-      await command('/cuenta/preferencias', { expected_revision: datos.preferencias.revision, payload: form });
+      await enviarComando('/cuenta/preferencias', { expected_revision: datos.preferencias.revision, payload: form });
       toast.success('Preferencias guardadas');
       await onGuardado();
     } catch (error) {
@@ -132,13 +133,14 @@ function Preferencias({ datos, onGuardado }) {
 }
 
 function Sesion({ datos, onCerradas }) {
+  const { enviarComando } = useCommand();
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const otras = Number(datos.sesiones.otras_activas);
   const cerrar = async () => {
     setOcupado(true);
     try {
-      const r = await command('/cuenta/sesiones/cierre', { confirmar: true });
+      const r = await enviarComando('/cuenta/sesiones/cierre', { confirmar: true });
       toast.success(r.cerradas === '0' ? 'No había otras sesiones abiertas' : `Se cerraron ${r.cerradas} ${r.cerradas === '1' ? 'sesión' : 'sesiones'}`);
       setConfirmar(false);
       await onCerradas();

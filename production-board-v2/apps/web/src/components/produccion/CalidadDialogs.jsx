@@ -19,8 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { command, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
 
@@ -38,6 +38,7 @@ const UnidadSelect = ({ units, value, onChange }) => (
 
 // Registrar una no conformidad fuera de una inspección (p. ej. detectada en otra estación).
 export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
+  const { enviarComando } = useCommand();
   const cats = useApiQuery(open ? '/catalogos-tecnicos/categorias_nc' : null);
   const [unitId, setUnitId] = useState('');
   const [severity, setSeverity] = useState('menor');
@@ -48,7 +49,7 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
   const enviar = async () => {
     setBusy(true);
     try {
-      const r = await command('/calidad/no-conformidades', { unit_id: unitId, severity, ...(category ? { category_code: category } : {}), description: description.trim() });
+      const r = await enviarComando('/calidad/no-conformidades', { unit_id: unitId, severity, ...(category ? { category_code: category } : {}), description: description.trim() });
       toast.success(`No conformidad ${r.nc_code} registrada`);
       onOpenChange(false);
       onDone?.();
@@ -99,6 +100,7 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
 
 // Crear un retrabajo explícito: la UP regresa a un paso anterior de SU ruta y su inspección se reinicia.
 export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone, staff = [] }) {
+  const { enviarComando } = useCommand();
   const [unitId, setUnitId] = useState('');
   const [origin, setOrigin] = useState('no-conformidad');
   const [reason, setReason] = useState('');
@@ -118,7 +120,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
   const enviar = async () => {
     setBusy(true);
     try {
-      const r = await command('/calidad/retrabajos', {
+      const r = await enviarComando('/calidad/retrabajos', {
         unit_id: unitId, expected_revision: unit.revision, origin, reason: reason.trim(), to_node: Number(toNode),
         ...(preset?.ncId && origin === 'no-conformidad' ? { nonconformity_id: preset.ncId } : {}),
         ...(assigned ? { assigned_staff_id: assigned } : {}),
