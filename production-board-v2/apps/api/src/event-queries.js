@@ -83,7 +83,7 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
   ord:z.strictObject({o:z.number().int().min(1).max(INT4)}),
   ver:z.strictObject({v:z.number().int().min(1).max(INT4)}),
   resLine:z.strictObject({w:z.number().int().min(1).max(INT4),l:z.number().int().min(0).max(INT4)}),
-  audit:z.strictObject({t:z.string().regex(TS),k:z.enum(['autorizacion','cierre_intencion']),i:z.string().regex(UUID),a:z.string().regex(UUID)}),
+  audit:z.strictObject({t:z.string().regex(TS),k:z.enum(['autorizacion','cierre_intencion','reintento']),i:z.string().regex(UUID),a:z.string().regex(UUID)}),
   reservation:z.strictObject({p:z.number().int().min(1).max(INT4),s:z.string().regex(UUID),i:z.string().regex(UUID)}),
   sku:z.strictObject({i:z.string().regex(UUID)}),
  };
@@ -132,6 +132,8 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
  }
  // Indicador de lectura (F2). No autoriza escrituras: el comando futuro revalida bajo bloqueo.
  const admitted=(r,error,snapshot)=>!r.published_at&&Boolean(r.quarantined_at)&&isOrderEvent(r)&&error?.code==='DEMANDA_CRITICA_VACIA'&&snapshot.status==='valido';
+ // H-14 (056): en cuarentena por cualquier otro error se puede reintentar (informativo: el comando revalida bajo bloqueo).
+ const retryAdmitted=(r,error)=>!r.published_at&&Boolean(r.quarantined_at)&&error?.code!=='DEMANDA_CRITICA_VACIA';
  const base=e=>({event_id:e.id,evaluated_at:e.evaluated_at,state_token:e.state_token});
 
  // ── O1 · Bandeja de cuarentena ───────────────────────────────────────────────────────────
@@ -141,7 +143,8 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
   const pos=decodeCursor(q.cursor,bind,P.seq);
   const evaluated_at=await evaluatedAt(c);
   const rows=(await c.query(`SELECT e.id,e.sequence::text AS sequence,e.type,e.schema_version,e.order_id,${ts('e.created_at')} AS created_at,
-    ${ts('e.quarantined_at')} AS quarantined_at,${ts('e.published_at')} AS published_at,e.attempt_count,e.last_error,e.selected_resolution_version
+    ${ts('e.quarantined_at')} AS quarantined_at,${ts('e.published_at')} AS published_at,e.attempt_count,e.last_error,e.selected_resolution_version,
+    ${stateTokenSql('e')} AS state_token
    FROM business_events e WHERE e.laboratory_id=$1 AND e.published_at IS NULL AND e.quarantined_at IS NOT NULL
     AND ($2::bigint IS NULL OR e.sequence<$2::bigint) ORDER BY e.sequence DESC LIMIT $3`,[config.labId,pos?.s??null,q.limit+1])).rows;
   const page=rows.slice(0,q.limit);
@@ -154,7 +157,8 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
    const snapshot=contents.has(r.id)?snapshotStatus(r,contents.get(r.id)):{status:'no_evaluado'};
    return {event_id:r.id,sequence:r.sequence,type:dbText(r.type,MAX.type,'type',ooc),schema_version:dbText(r.schema_version,MAX.schema,'schema_version',ooc),
     order_id:r.order_id,created_at:r.created_at,quarantined_at:r.quarantined_at,attempt_count:r.attempt_count,error,
-    resolution_admitted:admitted(r,error,snapshot),selected_resolution_version:r.selected_resolution_version,out_of_contract_fields:ooc};
+    resolution_admitted:admitted(r,error,snapshot),retry_admitted:retryAdmitted(r,error),state_token:r.state_token,
+    selected_resolution_version:r.selected_resolution_version,out_of_contract_fields:ooc};
   });
   return {evaluated_at,items,next_cursor:rows.length>q.limit?encodeCursor(bind,{s:page.at(-1).sequence}):null};
  });
@@ -185,7 +189,7 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
    event:{event_id:e.id,sequence:e.sequence,type:dbText(e.type,MAX.type,'type',ooc),schema_version:dbText(e.schema_version,MAX.schema,'schema_version',ooc),order_id:e.order_id,created_at:e.created_at},
    state:{state:stateOf(e),processor:{registered:registered(e.type),deferred:deferred.includes(e.type)},attempt_count:e.attempt_count,next_attempt_at:e.next_attempt_at,
     quarantined_at:e.quarantined_at,published_at:e.published_at,selected_resolution_version:e.selected_resolution_version,state_token:e.state_token},
-   error,resolution_admitted:admitted(e,error,snap),
+   error,resolution_admitted:admitted(e,error,snap),retry_admitted:retryAdmitted(e,error),
    snapshot:{status:snap.status,error:snap.error,works_total:isOrderEvent(e)?meta.works_total:null,lines_total:isOrderEvent(e)?meta.lines_total:null},
    totals:{resolutions:meta.resolutions,audits:meta.audits,closures:meta.closures,reservations:meta.reservations,deliveries:meta.deliveries},
    deliveries:deliveries.map(d=>{
@@ -331,11 +335,13 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
   return {...base(e),version,items,next_cursor:rows.length>q.limit?encodeCursor(bind,{w:last.work_ord,l:last.line_ord}):null};
  });
 
- // ── O4 · Auditoría: autorizaciones y cierres de intención (incremento IV) ──────────────────
+ // ── O4 · Auditoría: autorizaciones, cierres de intención (incremento IV) y reintentos (056) ─
  // Una sola secuencia con tipo explícito. Orden total: (instante DESC, tipo DESC, identificador DESC,
- // actor DESC) con colación "C". El identificador es resume_audit.id (autorización) o la clave de la
- // operación (cierre; única junto con el actor). Un cierre no tiene versión de resolución. La
- // ligadura del cursor cambió ('auditoria-v2'): un cursor anterior responde 400 CURSOR_INCOMPATIBLE.
+ // actor DESC) con colación "C". El identificador es resume_audit.id (autorización), la clave de la
+ // operación (cierre; única junto con el actor) o event_retries.id (reintento). Ni un cierre ni un
+ // reintento tienen versión de resolución. La ligadura del cursor cambió ('auditoria-v2'): un cursor
+ // anterior responde 400 CURSOR_INCOMPATIBLE. Sumar el tipo «reintento» no cambia el orden: los
+ // cursores 'auditoria-v2' siguen valiendo.
  route('/api/v1/inventario/eventos/:eventId/auditoria',async(c,req)=>{
   const {eventId}=parse(eventParams,req.params);
   const q=parse(z.strictObject({limit:limit(20,20),cursor:cursorParam}),req.query);
@@ -348,7 +354,11 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
     FROM resume_audit a WHERE a.laboratory_id=$1 AND a.event_id=$2
     UNION ALL
     SELECT 'cierre_intencion',x.closed_at,x.operation_id::text,x.actor_id,x.operation_id,x.reason,NULL,NULL,NULL,NULL,NULL,NULL
-    FROM resolucion_intent_closures x WHERE x.laboratory_id=$1 AND x.event_id=$2)
+    FROM resolucion_intent_closures x WHERE x.laboratory_id=$1 AND x.event_id=$2
+    UNION ALL
+    SELECT 'reintento',r.created_at,r.id::text,r.actor_id,r.operation_id,r.reason,NULL,NULL,r.previous_attempt_count,r.previous_quarantined_at,
+     r.previous_next_attempt_at,r.previous_last_error
+    FROM event_retries r WHERE r.laboratory_id=$1 AND r.event_id=$2)
    SELECT n.kind,${ts('n.at')} AS at_text,n.entry_id,n.actor_id,u.display_name,n.operation_id,n.reason,n.previous_selected_version,n.new_selected_version,
     n.previous_attempt_count,${ts('n.previous_quarantined_at')} AS previous_quarantined_at,${ts('n.previous_next_attempt_at')} AS previous_next_attempt_at,n.previous_last_error
    FROM entries n JOIN users u ON (u.laboratory_id,u.id)=($1,n.actor_id)
@@ -360,6 +370,10 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
    const ooc=[],actor={user_id:r.actor_id,display_name:dbText(r.display_name,MAX.name,'actor.display_name',ooc)};
    if(r.kind==='cierre_intencion') return {kind:'cierre_intencion',entry_id:r.entry_id,created_at:r.at_text,actor,operation_id:r.operation_id,
     reason:dbText(r.reason,MAX.reason,'reason',ooc),out_of_contract_fields:ooc};
+   // H-14 (056): reintento sin resolución de demanda; el evento volvió a la cola con el contador en cero.
+   if(r.kind==='reintento') return {kind:'reintento',entry_id:r.entry_id,created_at:r.at_text,actor,operation_id:r.operation_id,reason:dbText(r.reason,MAX.reason,'reason',ooc),
+    previous_attempt_count:r.previous_attempt_count,previous_quarantined_at:r.previous_quarantined_at,previous_next_attempt_at:r.previous_next_attempt_at,
+    previous_error:projectDispatcherError(r.previous_last_error),out_of_contract_fields:ooc};
    return {kind:'autorizacion',entry_id:r.entry_id,audit_id:r.entry_id,created_at:r.at_text,actor,operation_id:r.operation_id,reason:dbText(r.reason,MAX.reason,'reason',ooc),
     previous_selected_version:r.previous_selected_version,new_selected_version:r.new_selected_version,previous_attempt_count:r.previous_attempt_count,
     previous_quarantined_at:r.previous_quarantined_at,previous_next_attempt_at:r.previous_next_attempt_at,previous_error:projectDispatcherError(r.previous_last_error),out_of_contract_fields:ooc};

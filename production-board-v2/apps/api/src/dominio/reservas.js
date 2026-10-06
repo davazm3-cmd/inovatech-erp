@@ -1,9 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {fail, notify} from '../comun.js';
-import {DemandError, validateSnapshot, validateResolutionDemand, effectiveDemand} from '../effective-demand.js';
 import {keyAvailability} from '../stock-availability.js';
 import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODULO} from './inventarios.js';
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
+import {bloquearCuenta} from './finanzas.js';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -12,49 +12,32 @@ import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 //  · D3: si la existencia utilizable ya no cubre lo protegido, las reservas con la fecha compromiso más lejana pasan solas a
 //    «faltante» y se avisa a Almacén (degradarReservas).
 // Orden de bloqueo común (dominio/custodia.js): orden → trabajos → custodias → coberturas → claves de inventario → reservas.
+// La cuenta del cliente va justo después de la orden (TRX-05 a, auditoría del 2026-10-06): la aprobación toma orden → cuenta
+// (cargo) → claves (reserva), así que la cancelación también toma la cuenta antes que las claves si la orden tiene cargo.
 
 // ── D1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-// Para cada trabajo vigente se toma su último evento orden_enviada completo (el mismo que fija el estimado de D20; el de
-// material adicional no cuenta). Si ese evento aún no se procesó (en curso o en cuarentena), lo reservará el consumidor al
-// procesarlo, porque la orden ya estará aprobada. Si ya se procesó, se reserva aquí su demanda efectiva (con la resolución
-// autorizada, si la hay) menos lo aceptado en la versión vigente del trabajo (D20). Mismo criterio que el consumidor:
-// «reservada» si la cantidad completa cabe en lo libre (L) a la fecha del laboratorio; si no, «faltante». Sin protección
-// parcial. Se llama con la fila de order_admin bloqueada (el consumidor toma ese candado compartido: reserva el último en
-// llegar).
+// La demanda de cada trabajo vigente es su demanda vigente (definición única en SQL, migración 055: inventory_work_demand):
+// la de su último evento orden_enviada completo (el que fija el estimado de D20; el de material adicional no cuenta), con la
+// resolución autorizada que ese evento tenga seleccionada. Si ese evento aún no se procesó (en curso, en reintento o en
+// cuarentena), lo reservará el consumidor al procesarlo, porque la orden ya estará aprobada. Si ya se procesó (el consumidor
+// validó su contenido y su resolución), se reservan aquí sus líneas menos lo aceptado en la versión vigente del trabajo (D20).
+// Mismo criterio que el consumidor: «reservada» si la cantidad completa cabe en lo libre (L) a la fecha del laboratorio; si no,
+// «faltante». Sin protección parcial. Se llama con la fila de order_admin bloqueada (el consumidor toma ese candado
+// compartido: reserva el último en llegar).
 export async function reservarAlAprobar(c, config, {orderId}) {
-  const filas = (await c.query(`SELECT w.id AS work_id,w.work_revision::text AS work_revision,e.id AS event_id,(e.published_at IS NOT NULL) AS procesado
-    FROM works w CROSS JOIN LATERAL (SELECT e.id,e.published_at FROM business_events e
-      WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id AND e.type='orden_enviada' AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
-        AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-          WHERE d->>'work_id'=w.id::text)
-      ORDER BY e.sequence DESC LIMIT 1) e
+  const filas = (await c.query(`SELECT w.id AS work_id,w.work_revision::text AS work_revision,ev.event_id,ev.published AS procesado,ev.warehouse_id
+    FROM works w CROSS JOIN LATERAL public.inventory_work_demand_event(w.laboratory_id,w.id) ev
     WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.id`, [config.labId, orderId])).rows;
   const enCurso = filas.filter(f => !f.procesado).map(f => f.work_id);
-  const porEvento = new Map();
-  for (const f of filas.filter(x => x.procesado)) porEvento.set(f.event_id, [...(porEvento.get(f.event_id) ?? []), f]);
   const lineas = [];
-  try {
-    for (const [eventId, trabajos] of porEvento) {
-      const ev = (await c.query('SELECT id,content,selected_resolution_version FROM business_events WHERE laboratory_id=$1 AND id=$2', [config.labId, eventId])).rows[0];
-      const snapshot = validateSnapshot(ev.content);
-      let autorizada = null;
-      if (ev.selected_resolution_version !== null && ev.selected_resolution_version !== undefined) {
-        const row = (await c.query('SELECT authorized_demand FROM event_resolutions WHERE laboratory_id=$1 AND event_id=$2 AND version=$3',
-          [config.labId, ev.id, ev.selected_resolution_version])).rows[0];
-        if (!row) throw new DemandError('RESOLUCION_INCONSISTENTE', `versión seleccionada ${ev.selected_resolution_version} inexistente`);
-        autorizada = validateResolutionDemand(row.authorized_demand, snapshot);
-      }
-      const demanda = effectiveDemand(snapshot, autorizada);
-      for (const t of trabajos) {
-        for (const l of demanda.find(w => w.work_id === t.work_id)?.lines ?? []) {
-          lineas.push({event_id: ev.id, warehouse_id: snapshot.warehouse_id, work_id: t.work_id, work_revision: t.work_revision, sku_id: l.sku_id, unit: l.unit,
-            quantity: l.quantity});
-        }
-      }
+  for (const f of filas.filter(x => x.procesado)) {
+    const demanda = (await c.query(`SELECT d.sku_id,d.unit,d.quantity::text AS quantity FROM public.inventory_work_demand($1,$2) d
+      WHERE d.kind='linea' ORDER BY d.sku_id`, [config.labId, f.work_id])).rows;
+    for (const l of demanda) {
+      if (!l.sku_id || l.quantity === null || !f.warehouse_id) fail(409, 'DEMANDA_INVALIDA', `no se puede reservar la demanda del trabajo ${f.work_id}: su evento está fuera de contrato`);
+      lineas.push({event_id: f.event_id, warehouse_id: f.warehouse_id, work_id: f.work_id, work_revision: f.work_revision, sku_id: l.sku_id, unit: l.unit,
+        quantity: l.quantity});
     }
-  } catch (e) {
-    if (e instanceof DemandError) fail(409, 'DEMANDA_INVALIDA', `no se puede reservar la demanda de la orden: ${e.message}`);
-    throw e;
   }
   if (!lineas.length) return {reservadas: 0, faltantes: 0, en_curso: enCurso.length, lineas: 0};
   // Lo aceptado (D20) en la versión vigente de cada trabajo ya no se planifica, y lo que ya tiene reserva vigente no se repite.
@@ -93,6 +76,11 @@ export async function reservarAlAprobar(c, config, {orderId}) {
 // «cancelacion»: conservar, consumido, perdido o devolución lo decide Almacén, como con un trabajo retirado) y sus reservas
 // pendientes se cancelan con acción registrada. Nada vuelve solo al almacén. Devuelve lo hecho para el aviso inmediato.
 export async function cancelarOrdenInventario(c, config, {orderId, folio, reason, auth, key}) {
+  // TRX-05 (a): la nota de crédito de D28 bloquea la cuenta del cliente después de esto; tomarla aquí, antes que las claves,
+  // evita el interbloqueo con la aprobación de otra orden del mismo cliente y del mismo material (cuenta → claves).
+  const cargo = (await c.query("SELECT customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
+    [config.labId, orderId])).rows[0];
+  if (cargo) await bloquearCuenta(c, config, cargo.customer_id);
   const trabajos = (await c.query('SELECT id,position,work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id FOR UPDATE',
     [config.labId, orderId])).rows;
   const ids = trabajos.map(t => t.id);

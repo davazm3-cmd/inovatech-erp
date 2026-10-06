@@ -23,11 +23,14 @@ const itemSchema = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,3
 // satisface, menos lo inutilizado por retrabajo). Una reserva atendida por una unidad abierta cuenta como satisfecha: el
 // consumo por rendimiento nunca completa una unidad entera (DEF-INV-08; la demanda en fracción sigue pendiente de decisión,
 // DEC-INV-4). Además, ningún material entregado al trabajo puede seguir pendiente de evaluación o de baja (041).
+// H-13 (FUN-01, auditoría del 2026-10-06): una demanda que Inventarios aún no procesa (en curso, en reintento o en cuarentena;
+// vista inventory_pending_demand, 055) no es «sin demanda»: los materiales están incompletos hasta que se procese.
 async function materialesCompletos(c, config, unit) {
   const r = (await c.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE ${RESERVA_SATISFECHA_SQL})::int AS atendidas,
-    (SELECT count(*) FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=$2 AND (k.pending>0 OR k.rejected>0))::int AS por_evaluar
+    (SELECT count(*) FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=$2 AND (k.pending>0 OR k.rejected>0))::int AS por_evaluar,
+    EXISTS(SELECT 1 FROM inventory_pending_demand pd WHERE pd.laboratory_id=$1 AND pd.work_id=$2) AS demanda_pendiente
     FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.work_id=$2 AND sr.status<>'cancelada'`, [config.labId, unit.work_id])).rows[0];
-  return r.total === r.atendidas && r.por_evaluar === 0;
+  return {completos: !r.demanda_pendiente && r.total === r.atendidas && r.por_evaluar === 0, demandaPendiente: r.demanda_pendiente};
 }
 
 export async function registrar({app, pool, config}) {
@@ -94,10 +97,12 @@ export async function registrar({app, pool, config}) {
       const faltantes = cl.items.filter(i => i.required && !(i.type === 'check' ? byId.get(i.id)?.checked === true : byId.get(i.id)?.value?.trim()));
       if (body.outcome === 'aprobada' && faltantes.length) fail(422, 'CRITERIOS_INCOMPLETOS', `faltan criterios obligatorios: ${faltantes.map(i => i.label).join(', ')}`);
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
-      const materiales = await materialesCompletos(c, config, unit);
+      const {completos: materiales, demandaPendiente} = await materialesCompletos(c, config, unit);
       if (body.outcome === 'aprobada' && !materiales) {
-        if (politica?.materiales_incompletos === 'bloquear') fail(409, 'MATERIALES_INCOMPLETOS', 'la trazabilidad de materiales está incompleta');
-        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', 'materiales incompletos: registre la justificación');
+        const motivo = demandaPendiente ? 'Inventarios aún no procesa la demanda de material del trabajo (en curso, en reintento o en cuarentena)'
+          : 'la trazabilidad de materiales está incompleta';
+        if (politica?.materiales_incompletos === 'bloquear') fail(409, 'MATERIALES_INCOMPLETOS', motivo);
+        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', `${demandaPendiente ? motivo : 'materiales incompletos'}: registre la justificación`);
       }
       const attempt = (await c.query('SELECT coalesce(max(attempt),0)+1 AS a FROM quality_inspections WHERE laboratory_id=$1 AND unit_id=$2', [config.labId, unit.id])).rows[0].a;
       const inspectionId = randomUUID();
@@ -230,6 +235,12 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, status: z.enum(['en_proceso', 'completado'])}),
     receipt: receiptFrom({operation_id: z.string(), rework_id: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      // TRX-09 y TRX-05 (d) (auditoría del 2026-10-06): la UP antes que el retrabajo, como el avance (UP → retrabajos). Sin ese
+      // candado, completar el retrabajo y avanzar la misma UP calculaban el mismo seq de su bitácora (23505 → 503) o se
+      // interbloqueaban. La UP de un retrabajo no cambia: se lee sin bloqueo para saber cuál bloquear.
+      const unidad = (await c.query('SELECT unit_id FROM reworks WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!unidad) fail(404, 'NO_ENCONTRADO');
+      await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, unidad.unit_id]);
       const cur = (await c.query('SELECT status,revision::text AS revision,code,unit_id,started_at FROM reworks WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el retrabajo cambió (revisión vigente ${cur.revision})`);

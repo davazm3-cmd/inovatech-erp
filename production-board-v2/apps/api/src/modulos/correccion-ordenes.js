@@ -2,7 +2,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, canonical, orderBody} from '../contracts.js';
+import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
@@ -41,7 +41,7 @@ const TEXTO = z.string().max(10000).nullable();
 const trabajo = z.strictObject({
   work_id: uuid, category: z.enum(['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios']),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),
-  quantity: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/).max(100).refine(v => /[1-9]/.test(v)),
+  quantity: workQuantity,
   unit: z.string().min(1).max(100), details_schema_version: z.string().min(1).max(100),
   description: TEXTO.optional(), instructions: TEXTO.optional(), details: z.record(z.string(), z.unknown()).optional(),
 }).superRefine((w, ctx) => { if (w.details !== undefined) validateWorkDetails(w, ctx); });
@@ -172,6 +172,9 @@ export async function registrar({app, pool, config}) {
       if (cur.incorporado) fail(409, 'TRABAJO_YA_INCORPORADO', `el trabajo ${cur.position} ya está en producción`);
       return cur;
     };
+    // AUD-01: el mismo validador de cantidad que la captura (contracts.js), antes de comparar o escribir nada.
+    for (const nw of body.works) validarCantidadTrabajo(nw.quantity, `trabajo ${actuales.get(nw.work_id)?.position ?? 'corregido'}`);
+    body.added_works.forEach((nw, i) => validarCantidadTrabajo(nw.quantity, `trabajo agregado ${i + 1}`));
     const cambios = [];
     for (const nw of body.works) {
       const cur = vigente(nw.work_id, 'corrige');

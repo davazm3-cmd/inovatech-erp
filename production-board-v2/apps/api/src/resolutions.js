@@ -2,7 +2,8 @@ import {z} from 'zod';
 import {ApiError,authFor,csrf} from './security.js';
 import {parse,uuid} from './contracts.js';
 import {commandRunner} from './commands.js';
-import {projectResolutionReceipt,projectRejection} from './error-projection.js';
+import {projectResolutionReceipt,projectRejection,projectDispatcherError} from './error-projection.js';
+import {commandRoute,receiptFrom,audit} from './comun.js';
 
 // Comando autorizarYReanudar (incremento III-A, T1-B). Actor y laboratorio salen del contexto
 // autenticado en servidor; el cliente no envía authorized_by, laboratory_id, authorized_at ni versión.
@@ -29,8 +30,39 @@ export function requireLabPermission(auth,permission) {
  if(!auth.grants.some(g=>g.permission===permission&&g.scope==='laboratorio')) throw new ApiError(403,'NO_AUTORIZADO');
 }
 
+// ── Reintento de un evento en cuarentena sin resolución de demanda (H-14: TRX-06 y FUN-22; migración 056) ─────────────
+// Mismo permiso que resolver (inventario.resolver) y misma frontera: token de estado leído en la bandeja o el detalle, motivo
+// obligatorio, operación idempotente. La función SQL retry_quarantined_event bloquea el evento, compara el token, exige
+// cuarentena, rechaza DEMANDA_CRITICA_VACIA (se resuelve con una resolución) y deja la bitácora en event_retries; el comando
+// suma su entrada en audit_entries. El evento vuelve a la cola con el contador en cero; el despachador lo procesa.
+const RETRY_STATUS={NO_AUTORIZADO:403,EVENTO_INEXISTENTE:404,EVENTO_PUBLICADO:409,ESTADO_CAMBIADO:409,EVENTO_NO_EN_CUARENTENA:409,
+ REQUIERE_RESOLUCION:422,TOKEN_INVALIDO:422,MOTIVO_REQUERIDO:422};
+function retryError(e) {
+ const code=e?.code==='P0001'&&typeof e.message==='string'?/^([A-Z_]+):/.exec(e.message)?.[1]:null;
+ return code&&Object.hasOwn(RETRY_STATUS,code)?new ApiError(RETRY_STATUS[code],code,e.message):e;
+}
+const retryBody=z.strictObject({expected_state_token:z.string().regex(/^v1\.[0-9a-f]{64}$/),reason:z.string().trim().min(1).max(500)});
+const retryReceipt=receiptFrom({operation_id:z.string(),event_id:z.string(),order_id:z.string(),
+ previous:z.object({attempt_count:z.number(),quarantined_at:z.string().nullable(),next_attempt_at:z.string().nullable(),
+  error:z.object({code:z.string(),message:z.string()}).nullable()})});
+
 export function registerResolutions(app,pool,config) {
  const runCommand=commandRunner(pool,config);
+ commandRoute(app,pool,config)('/api/v1/inventario/eventos/:eventId/reintento',{
+  name:'reintentarEvento',params:z.strictObject({eventId:uuid}),schema:retryBody,permissions:[PERMISSION],receipt:retryReceipt,
+  execute:async({client:c,auth,key,params,body})=>{
+   let row;
+   try {
+    row=(await c.query('SELECT * FROM public.retry_quarantined_event($1,$2,$3,$4,$5)',[params.eventId,auth.user_id,key,body.expected_state_token,body.reason])).rows[0];
+   } catch(e) {throw retryError(e);}
+   const orderId=(await c.query('SELECT order_id FROM business_events WHERE laboratory_id=$1 AND id=$2',[config.labId,params.eventId])).rows[0].order_id;
+   const error=projectDispatcherError(row.previous_last_error);
+   await audit(c,config,{actor:auth.user_id,operation:key,module:'inventarios',entity:'evento',entityId:params.eventId,action:'evento_reintentado',
+    data:{order_id:orderId,reason:body.reason,previous_attempt_count:row.previous_attempt_count,previous_error:error?.code??null,previous_quarantined_at:row.previous_quarantined_at}});
+   return {status:200,reference:orderId,result:{operation_id:key,event_id:params.eventId,order_id:orderId,
+    previous:{attempt_count:row.previous_attempt_count,quarantined_at:row.previous_quarantined_at,next_attempt_at:row.previous_next_attempt_at,error}}};
+  },
+ });
  app.post('/api/v1/inventario/resoluciones',(req,reply)=>{
   const body=parse(resolutionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
   // D2: un rechazo conserva el evento SOLICITADO (cuerpo validado), sin afirmar que exista.
