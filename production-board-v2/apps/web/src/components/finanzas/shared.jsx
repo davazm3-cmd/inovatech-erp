@@ -233,8 +233,9 @@ export function useAlCambiarFinanzas(fn) {
   }, [fn]);
 }
 
-// Mensaje del rechazo del servidor sin el prefijo del código («SALDO_CAMBIO: …» → «…»).
+// Mensaje del rechazo del servidor sin el prefijo del código («SALDO_CAMBIO: …» → «…»). Un resultado incierto (red o 5xx)
+// lleva el aviso de describeError: pudo quedar registrado y reintentar con los mismos datos no lo duplica.
 export const mensajeServidor = (e) => {
   const m = String(e?.message || '');
-  return e?.code && m.startsWith(`${e.code}: `) ? m.slice(e.code.length + 2) : describeError(e);
+  return !e?.incierto && e?.code && m.startsWith(`${e.code}: `) ? m.slice(e.code.length + 2) : describeError(e);
 };

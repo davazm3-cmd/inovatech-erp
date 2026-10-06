@@ -43,8 +43,9 @@ export function useAccion() {
     success,
     onError: (error) => {
       const conflicto = error instanceof ApiError && error.code === 'REVISION_CAMBIO';
-      toast.error(conflicto ? 'Otra persona modificó este dato' : 'No se pudo completar la acción', {
-        description: conflicto ? `${mensajeError(error)}. Se recargaron los datos vigentes.` : mensajeError(error),
+      // Resultado incierto (red o 5xx): no se afirma que falló; el aviso dice que pudo quedar hecho y que reintentar no duplica.
+      toast.error(conflicto ? 'Otra persona modificó este dato' : error.incierto ? describeError(error) : 'No se pudo completar la acción', {
+        description: conflicto ? `${mensajeError(error)}. Se recargaron los datos vigentes.` : error.incierto ? undefined : mensajeError(error),
       });
       if (conflicto) onConflict?.(error);
       onError?.(error);

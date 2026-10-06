@@ -15,7 +15,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ApiError, command, describeError, newKey, upload } from '@/lib/api';
+import { command, describeError, newKey, upload } from '@/lib/api';
+import { esIncierto } from '@/lib/intentos';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import {
@@ -35,7 +36,8 @@ const NINGUNO = '__ninguno';
 const CORREO = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 
 // Envío de un comando con clave de idempotencia estable mientras el intento puede repetirse (red o 5xx). Un rechazo de
-// negocio (4xx) es terminal en el servidor: el siguiente intento usa una clave nueva.
+// negocio (4xx) es terminal en el servidor: el siguiente intento usa una clave nueva. Con la clave conservada, el error
+// incierto se marca para que el aviso diga que pudo quedar registrado y que reintentar no lo duplica (describeError).
 export function useEnvio() {
   const keyRef = useRef(newKey());
   const [busy, setBusy] = useState(false);
@@ -48,7 +50,8 @@ export function useEnvio() {
       keyRef.current = newKey();
       return r;
     } catch (e) {
-      if (e instanceof ApiError && e.status < 500) keyRef.current = newKey();
+      if (!esIncierto(e)) keyRef.current = newKey();
+      else if (e && typeof e === 'object') e.incierto = true;
       setError(e);
       return null;
     } finally {
