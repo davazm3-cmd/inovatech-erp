@@ -2,12 +2,13 @@ import pg from 'pg';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../src/app.js';
 import {createDispatcher} from '../src/dispatcher.js';
-import {cargarConfig, ownerDb, DEFAULT_WAREHOUSE_ID} from '../src/config.js';
+import {cargarConfig, ownerDb, DEFAULT_WAREHOUSE_ID, LAB_ID} from '../src/config.js';
 import {digest, secret} from '../src/security.js';
 
 // Pruebas del perfil erp sobre PostgreSQL real. Solo se ejecutan contra una base de PRUEBA ya migrada y sembrada
 // (innovatech_erp_local_test_<caso>): nunca contra la base de trabajo innovatech_erp_local.
-export const config = cargarConfig();
+// Las pruebas corren sobre la semilla de desarrollo: su laboratorio tiene id fijo (la API lo comprueba contra la base).
+export const config = Object.freeze({...cargarConfig(), labId: LAB_ID});
 // Almacén principal (predeterminado) de la semilla de desarrollo.
 export const ALMACEN_PRINCIPAL = DEFAULT_WAREHOUSE_ID;
 if (config.environment !== 'desarrollo' || !/_test_/.test(config.db.database)) {

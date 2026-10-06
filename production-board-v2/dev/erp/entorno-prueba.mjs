@@ -1,5 +1,5 @@
 // Entorno de prueba AISLADO y reproducible del perfil erp. En cada ejecución:
-//   1. recrea una base de prueba propia (innovatech_erp_local_test_<caso>) migrada y sembrada;
+//   1. recrea una base de prueba propia (innovatech_erp_local_test_<caso>) migrada y sembrada (o instalada, con --instalar);
 //   2. arranca SU PROPIA API y SU PROPIA web en puertos dedicados (salvo --sin-servidores);
 //   3. ejecuta el comando indicado con las variables de ese entorno;
 //   4. al terminar —con éxito, con error o con Ctrl+C— detiene solo los procesos que lanzó y elimina esa base de prueba
@@ -11,7 +11,7 @@
 //
 // Uso (desde production-board-v2):
 //   node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso <c> [--web 3022 --api 3122] [--sin-servidores]
-//        [--conservar] -- <comando> [argumentos…]
+//        [--conservar] [--instalar] -- <comando> [argumentos…]
 // Ejemplos:
 //   … --caso api --sin-servidores -- npm run erp:test
 //   … --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs
@@ -25,7 +25,7 @@ import {fileURLToPath} from 'node:url';
 const argv = process.argv.slice(2);
 const corte = argv.indexOf('--');
 if (corte < 0 || corte === argv.length - 1) {
-  console.error('uso: node dev/erp/entorno-prueba.mjs --caso <c> [--web 302x --api 312x] [--sin-servidores] [--conservar] -- <comando…>');
+  console.error('uso: node dev/erp/entorno-prueba.mjs --caso <c> [--web 302x --api 312x] [--sin-servidores] [--conservar] [--instalar] -- <comando…>');
   process.exit(2);
 }
 const opciones = argv.slice(0, corte), comando = argv.slice(corte + 1);
@@ -35,7 +35,7 @@ const valor = (nombre, def = null) => {
 };
 const caso = valor('--caso');
 if (!caso || !/^[a-z0-9_]{1,40}$/.test(caso)) throw new Error('--caso obligatorio: [a-z0-9_]{1,40}');
-const sinServidores = opciones.includes('--sin-servidores'), conservar = opciones.includes('--conservar');
+const sinServidores = opciones.includes('--sin-servidores'), conservar = opciones.includes('--conservar'), instalada = opciones.includes('--instalar');
 const web = Number(valor('--web', '3022')), api = Number(valor('--api', '3122'));
 if (!sinServidores && !(web >= 3021 && web <= 3029)) throw new Error('--web debe estar entre 3021 y 3029 (3020 es la aplicación de trabajo)');
 if (!sinServidores && !(api >= 3121 && api <= 3129)) throw new Error('--api debe estar entre 3121 y 3129 (3120 es la API de trabajo)');
@@ -112,11 +112,11 @@ try {
   if (previa && previa !== `existe:${MARCA}`) {
     throw new Error(`la base ${db} ya existe y no la creó este arnés: no se borra. Elija otro --caso.`);
   }
-  const preparar = spawnSync(process.execPath, ['dev/erp/base-prueba.mjs', caso, '--recrear'], {cwd: root, env: base, encoding: 'utf8'});
+  const preparar = spawnSync(process.execPath, ['dev/erp/base-prueba.mjs', caso, '--recrear', ...(instalada ? ['--instalar'] : [])], {cwd: root, env: base, encoding: 'utf8'});
   creada = true;
   if (preparar.status !== 0) throw new Error(`no se pudo preparar ${db}:\n${preparar.stdout}${preparar.stderr}`);
   psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
-  console.log(`[entorno] ${db} recreada, migrada y sembrada`);
+  console.log(`[entorno] ${db} recreada, migrada y ${instalada ? 'instalada (sin datos de ejemplo)' : 'sembrada'}`);
   if (!sinServidores) {
     lanzar('api', [process.execPath, 'apps/api/src/server.js'], entorno);
     lanzar('web', ['npm', 'run', 'dev', '--prefix', 'apps/web'], entorno);

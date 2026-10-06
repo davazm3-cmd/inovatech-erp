@@ -1,46 +1,19 @@
 import {randomUUID} from 'node:crypto';
 import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
+import {ROLES, permisosAdministracion} from '../roles-propuestos.js';
 
-// Semilla base del entorno erp: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO SINTÉTICA.
-// Los roles y sus permisos son una propuesta de ensayo (P5 sigue abierto): el laboratorio los ajusta en Configuración.
-// DEC-5 (David, 2026-10-05): ver pagos y costos es su propio rol, «Pagos y costos», que se asigna por usuario desde
-// Configuración. De fábrica solo lo tiene Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en
-// fija, removible e implante); el administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores
-// de estación. Incluye aprobar y pagar la nómina (confirmado el mismo día); ningún otro rol sembrado lo tiene. Las tarifas del
-// destajo se configuran en Configuración (Administración); Coordinación registra el destajo sin ver montos.
-export const PAGOS_Y_COSTOS = ['destajo.leer', 'nomina.leer', 'nomina.aprobar', 'nomina.pagar', 'inventario.costos'];
-const LECTURAS = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer',
-  'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer'];
-export const ROLES = {
-  administracion: {label: 'Administración del laboratorio', permisos: null},
-  coordinacion: {label: 'Coordinación de producción', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.revisar', 'ordenes.gestionar', 'produccion.leer',
-    'produccion.operar', 'produccion.supervisar', 'produccion.configurar', 'calidad.leer', 'destajo.registrar', 'inventario.leer', 'inventario.surtir',
-    'equipos.leer', 'logistica.leer', 'dentistas.leer', 'inteligencia.leer', 'produccion.aceptar_diferencias', 'produccion.recetas', 'ordenes.cancelar']},
-  // El técnico no lee destajo: el prototipo no tiene «mis participaciones» y la remuneración ajena no es pública.
-  tecnico: {label: 'Técnico de producción', permisos: ['ordenes.leer', 'produccion.leer', 'produccion.operar', 'calidad.leer', 'equipos.leer', 'inventario.leer']},
-  calidad: {label: 'Calidad', permisos: ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'calidad.inspeccionar', 'calidad.gestionar', 'calidad.configurar', 'equipos.leer', 'inventario.leer',
-    'calidad.liberar_material', 'calidad.revisar_diferencias']},
-  almacen: {label: 'Almacén', permisos: ['inventario.leer', 'inventario.surtir', 'inventario.recibir', 'inventario.ajustar', 'inventario.comprar', 'inventario.configurar',
-    'inventario.resolver', 'equipos.leer', 'equipos.gestionar', 'ordenes.leer', 'produccion.leer']},
-  logistica: {label: 'Logística', permisos: ['logistica.leer', 'logistica.operar', 'logistica.caja', 'logistica.configurar', 'ordenes.leer', 'produccion.leer', 'dentistas.leer']},
-  // Finanzas lee Logística para confirmar en Caja el efectivo que entregan los mensajeros (finanzas.cobranza).
-  finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
-    'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},
-  direccion: {label: 'Dirección (solo lectura)', permisos: [...LECTURAS, 'ordenes.economia']},
-  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
-  pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
-};
+// Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
+// salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
+// Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en fija, removible e implante); el
+// administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores de estación.
+export {PAGOS_Y_COSTOS, ROLES} from '../roles-propuestos.js';
 // Quién recibe «Pagos y costos» de fábrica (DEC-5): la cuenta de Recepción.
 const CON_PAGOS_Y_COSTOS = ['recepcion'];
 
 export async function sembrar(c, config) {
   const lab = config.labId;
-  // Liberar material devuelto retenido es exclusivo de Calidad o de un responsable técnico designado (política del 2026-10-04);
-  // aceptar diferencias de material empieza en Coordinación y su revisión técnica en Calidad (D20, 2026-10-04). Administración
-  // no los recibe con «todos»: se asignan por roles.
-  const todos = (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
-    'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);
+  const todos = await permisosAdministracion(c);
   for (const [key, rol] of Object.entries(ROLES)) {
     const roleId = sid(`rol:${key}`);
     await c.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, roleId, rol.label]);

@@ -3,7 +3,8 @@
 //    ejemplo conocidas (no son secretos: solo abren la pila local) y OIDC del Keycloak local por http.
 //  · produccion: todo viene de variables de entorno, sin valores por omisión para credenciales; origen y OIDC por https;
 //    nunca se consume DATABASE_URL. La tabla de variables está en .env.example y en docs/ERP-LOCAL-MAC.md.
-// Laboratorio de la semilla de desarrollo. En una instalación real el id vive en laboratory_context (src/laboratorio.js).
+// Laboratorio de la semilla de desarrollo (y de las pruebas que la usan). La configuración no trae laboratorio: la API lo
+// lee de laboratory_context (src/laboratorio.js), en desarrollo y en producción.
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 // Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
 // que la base marca is_default (src/almacen.js).
@@ -44,7 +45,7 @@ function desarrollo() {
   const origin = `http://127.0.0.1:${web}`;
   return Object.freeze({
     environment: 'desarrollo', apiHost: '127.0.0.1', apiPort: api, webPort: web,
-    labId: LAB_ID, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin,
+    labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin,
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,

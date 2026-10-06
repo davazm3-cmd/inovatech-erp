@@ -1,0 +1,35 @@
+// Roles de partida: «Administración del laboratorio» y 9 roles PROPUESTOS (P5 sigue abierto): el laboratorio los ajusta en
+// Configuración. Los usan la semilla de desarrollo y la instalación real (src/instalar.js), que los rotula «· propuesta».
+// DEC-5 (David, 2026-10-05): ver pagos y costos es su propio rol, «Pagos y costos», que se asigna por usuario desde
+// Configuración. Incluye aprobar y pagar la nómina; ningún otro rol lo tiene. Las tarifas del destajo se configuran en
+// Configuración (Administración); Coordinación registra el destajo sin ver montos.
+export const PAGOS_Y_COSTOS = ['destajo.leer', 'nomina.leer', 'nomina.aprobar', 'nomina.pagar', 'inventario.costos'];
+const LECTURAS = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer',
+  'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer'];
+export const ROLES = {
+  administracion: {label: 'Administración del laboratorio', permisos: null},
+  coordinacion: {label: 'Coordinación de producción', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.revisar', 'ordenes.gestionar', 'produccion.leer',
+    'produccion.operar', 'produccion.supervisar', 'produccion.configurar', 'calidad.leer', 'destajo.registrar', 'inventario.leer', 'inventario.surtir',
+    'equipos.leer', 'logistica.leer', 'dentistas.leer', 'inteligencia.leer', 'produccion.aceptar_diferencias', 'produccion.recetas', 'ordenes.cancelar']},
+  // El técnico no lee destajo: el prototipo no tiene «mis participaciones» y la remuneración ajena no es pública.
+  tecnico: {label: 'Técnico de producción', permisos: ['ordenes.leer', 'produccion.leer', 'produccion.operar', 'calidad.leer', 'equipos.leer', 'inventario.leer']},
+  calidad: {label: 'Calidad', permisos: ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'calidad.inspeccionar', 'calidad.gestionar', 'calidad.configurar', 'equipos.leer', 'inventario.leer',
+    'calidad.liberar_material', 'calidad.revisar_diferencias']},
+  almacen: {label: 'Almacén', permisos: ['inventario.leer', 'inventario.surtir', 'inventario.recibir', 'inventario.ajustar', 'inventario.comprar', 'inventario.configurar',
+    'inventario.resolver', 'equipos.leer', 'equipos.gestionar', 'ordenes.leer', 'produccion.leer']},
+  logistica: {label: 'Logística', permisos: ['logistica.leer', 'logistica.operar', 'logistica.caja', 'logistica.configurar', 'ordenes.leer', 'produccion.leer', 'dentistas.leer']},
+  // Finanzas lee Logística para confirmar en Caja el efectivo que entregan los mensajeros (finanzas.cobranza).
+  finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
+    'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},
+  direccion: {label: 'Dirección (solo lectura)', permisos: [...LECTURAS, 'ordenes.economia']},
+  recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
+  pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
+};
+
+// Permisos de «Administración»: todos menos administrar accesos (protegido: se concede directo, nunca por rol), liberar
+// material devuelto (Calidad o un responsable técnico, política del 2026-10-04), aceptar y revisar diferencias de material
+// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5).
+export async function permisosAdministracion(c) {
+  return (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
+    'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);
+}

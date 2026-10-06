@@ -1,7 +1,9 @@
-// Crea (si no existe), migra y siembra una base de PRUEBA del perfil erp en la pila de Compose indicada.
+// Crea (si no existe), migra y siembra una base de PRUEBA de desarrollo en la pila de Compose indicada.
 // Solo admite nombres innovatech_erp_local_test_<caso>; nunca toca la base de trabajo innovatech_erp_local.
-// Uso: node --env-file-if-exists=.env dev/erp/base-prueba.mjs <caso> [--recrear]
+// Uso: node --env-file-if-exists=.env dev/erp/base-prueba.mjs <caso> [--recrear] [--instalar]
 //   --recrear: elimina y vuelve a crear ESA base de prueba (desechable por definición) antes de migrar y sembrar.
+//   --instalar: en lugar de la semilla de ejemplo, la instalación real (npm run instalar): laboratorio vacío con su primer
+//               administrador, la cuenta admin-lab del Keycloak local.
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
@@ -39,8 +41,10 @@ if (!existe || flags.includes('--recrear')) {
 }
 const env = {...process.env, APP_ENV: 'desarrollo', ERP_DB_NAME: db};
 const root = fileURLToPath(new URL('../../', import.meta.url));
-for (const step of ['migrate.js', 'seed.js']) {
-  const r = spawnSync(process.execPath, [`apps/api/src/${step}`], {cwd: root, env, stdio: 'inherit'});
+// admin-lab del realm local (src/semillas/identidades.js): su subject es fijo.
+const ADMIN_LAB = ['--admin-nombre', 'Administración de prueba', '--admin-subject', '55555555-5555-4555-8555-555555555501'];
+for (const step of [['migrate.js'], flags.includes('--instalar') ? ['instalar.js', ...ADMIN_LAB] : ['seed.js']]) {
+  const r = spawnSync(process.execPath, [`apps/api/src/${step[0]}`, ...step.slice(1)], {cwd: root, env, stdio: 'inherit'});
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 console.log(`Lista: ERP_DB_NAME=${db}`);

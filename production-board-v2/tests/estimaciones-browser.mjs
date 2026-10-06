@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
-import {cargarConfig} from '../apps/api/src/config.js';
+import {cargarConfig, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
@@ -21,7 +21,7 @@ if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de
 const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
 const PASSWORD = 'Sintetico-local-123!';
-const lab = config.labId, tz = config.laboratoryTimezone;
+const lab = LAB_ID, tz = config.laboratoryTimezone;
 const q = async (sql, args = []) => (await owner.query(sql, args)).rows;
 const uno = async (sql, args = []) => (await q(sql, args))[0];
 const pausa = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -31,7 +31,8 @@ test('desarrollo: pila local en 127.0.0.1, laboratorio de ejemplo y cookie sin S
   assert.equal(c.environment, 'desarrollo');
   assert.equal(c.origin, 'http://127.0.0.1:3020');
   assert.equal(c.db.host, '127.0.0.1');
-  assert.equal(c.labId, LAB_ID);
+  assert.equal(c.labId, null, 'el laboratorio se lee de la base (la semilla usa LAB_ID)');
+  assert.ok(LAB_ID);
   assert.equal(ownerDb(c).user, 'innovatech_owner');
 });
 
@@ -71,5 +72,7 @@ test('el laboratorio sale de la base y su entorno debe coincidir con APP_ENV', a
   await assert.rejects(resolverLaboratorio(db([{id: 'L-REAL', environment: 'desarrollo'}]), prod), /es de desarrollo y la configuración de produccion/);
   await assert.rejects(resolverLaboratorio(db([]), prod), /Laboratorio no configurado/);
   limpio({APP_ENV: 'desarrollo'});
-  await assert.rejects(resolverLaboratorio(db([{id: 'OTRO', environment: 'desarrollo'}]), cargarConfig()), /no es el de esta configuración/);
+  // Quien fija el laboratorio (las pruebas, con el de la semilla) exige que sea el de la base.
+  await assert.rejects(resolverLaboratorio(db([{id: 'OTRO', environment: 'desarrollo'}]), {...cargarConfig(), labId: LAB_ID}), /no es el de esta configuración/);
+  assert.equal((await resolverLaboratorio(db([{id: 'INSTALADO', environment: 'desarrollo'}]), cargarConfig())).labId, 'INSTALADO');
 });

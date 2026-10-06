@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -16,7 +16,7 @@ const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
 const PASSWORD = 'Sintetico-local-123!';
 const db = new pg.Pool(ownerDb(config));
-const lab = config.labId;
+const lab = LAB_ID;
 const tag = randomUUID().slice(0, 5);
 const q = async (sql, args = []) => (await db.query(sql, args)).rows;
 const pasos = [];

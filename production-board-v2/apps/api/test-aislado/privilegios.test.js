@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
-import {cargarConfig,ownerDb} from '../src/config.js';
+import {cargarConfig,ownerDb,LAB_ID} from '../src/config.js';
 import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,readMigrations} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
@@ -130,7 +130,7 @@ test('publish_recipe_version desde el runtime exige la autoridad del comando pub
  const runtime=new pg.Pool({...config.db,max:1});
  try {
   await assert.rejects(runtime.query('SELECT public.publish_recipe_version($1,$2,1,0,$3,$4,$5,NULL,$6::jsonb)',
-   [config.labId,randomUUID(),randomUUID(),randomUUID(),'sin autoridad','[]']),e=>/^NO_AUTORIZADO/.test(e.message),'actor y operación inventados');
+   [LAB_ID,randomUUID(),randomUUID(),randomUUID(),'sin autoridad','[]']),e=>/^NO_AUTORIZADO/.test(e.message),'actor y operación inventados');
  } finally {await runtime.end();}
 });
 

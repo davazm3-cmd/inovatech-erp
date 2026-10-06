@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
+import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
 
@@ -19,7 +19,7 @@ const WEB = config.origin;
 const SHOTS = process.argv[2] ?? null;
 const PASSWORD = 'Sintetico-local-123!';
 const db = new pg.Pool(ownerDb(config));
-const lab = config.labId, tz = config.laboratoryTimezone;
+const lab = LAB_ID, tz = config.laboratoryTimezone;
 const tag = randomUUID().slice(0, 5);
 const q = async (sql, args = []) => (await db.query(sql, args)).rows;
 const uno = async (sql, args = []) => (await q(sql, args))[0];

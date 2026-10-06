@@ -1,6 +1,6 @@
 import pg from 'pg';
 import {randomUUID} from 'node:crypto';
-import {cargarConfig, ownerDb} from './config.js';
+import {cargarConfig, ownerDb, LAB_ID} from './config.js';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
@@ -21,6 +21,8 @@ async function seedModules(c, config) {
 }
 export async function seed(config = cargarConfig()) {
 if(config.environment!=='desarrollo') throw new Error('La semilla de ejemplo es solo de desarrollo; una instalación real usa npm run instalar.');
+// El laboratorio de ejemplo tiene id fijo: las pruebas y los recorridos lo conocen.
+config=Object.freeze({...config,labId:config.labId??LAB_ID});
 assertAdminTarget(config);
 const migrations=await readMigrations();
 const pool=new pg.Pool(ownerDb(config));

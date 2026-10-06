@@ -1,0 +1,95 @@
+import {test, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import {cargarConfig, ownerDb} from '../src/config.js';
+import {assertAdminTarget, checkRuntimePrivilegeBoundary} from '../src/database-identity.js';
+import {resolverLaboratorio} from '../src/laboratorio.js';
+import {migrate} from '../src/migrate.js';
+import {seed} from '../src/seed.js';
+import {instalar} from '../src/instalar.js';
+import {vincularIdentidad} from '../src/vincular-identidad.js';
+import {ROLES} from '../src/roles-propuestos.js';
+
+// Instalación real sobre una base desechable recién migrada, en el clúster desechable (node dev/erp/pruebas-aisladas.mjs):
+// solo lo estructural, nada de datos de ejemplo; una sola vez; y la cuenta del administrador se puede volver a vincular.
+const config = cargarConfig();
+if (config.environment !== 'desarrollo' || config.db.port !== 55441 || config.db.database !== 'innovatech_erp_local') {
+  throw new Error('Estas pruebas crean bases: solo con node dev/erp/pruebas-aisladas.mjs (clúster desechable).');
+}
+const creadas = [];
+async function desechable() {
+  const target = {...config, labId: null, db: {...config.db, database: `innovatech_erp_local_test_instalar_${randomUUID().replaceAll('-', '').slice(0, 8)}`}};
+  assertAdminTarget(target);
+  const admin = new pg.Pool(ownerDb(config));
+  try {await admin.query(`CREATE DATABASE ${target.db.database} OWNER innovatech_owner`);} finally {await admin.end();}
+  creadas.push(target.db.database);
+  await migrate(target);
+  return target;
+}
+after(async () => {
+  const admin = new pg.Pool(ownerDb(config));
+  try {for (const db of creadas) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);} finally {await admin.end();}
+});
+
+test('instalar: laboratorio, Administración y 9 roles propuestos, primer administrador, almacén predeterminado; sin datos de ejemplo', async () => {
+  const target = await desechable();
+  const r = await instalar(target, {adminNombre: 'Responsable del laboratorio', adminSubject: 'sub-admin-1', adminCorreo: 'responsable@ejemplo.test'});
+  assert.equal(r.roles, 10);
+  const db = new pg.Pool(ownerDb(target));
+  try {
+    const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+    assert.deepEqual(await q('SELECT id,environment FROM laboratory_context'), [{id: r.laboratory_id, environment: 'desarrollo'}]);
+    const roles = (await q('SELECT label FROM roles ORDER BY label')).map(x => x.label);
+    assert.equal(roles.length, 10);
+    assert.deepEqual(roles.filter(l => !l.endsWith(' · propuesta')), [ROLES.administracion.label], 'solo Administración no es propuesta');
+    const [admin] = await q(`SELECT u.display_name,i.issuer,i.subject,array_agg(DISTINCT r.label) AS roles,array_agg(DISTINCT g.permission) AS directos
+      FROM users u JOIN user_identities i ON (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id) JOIN user_roles ur ON (ur.laboratory_id,ur.user_id)=(u.laboratory_id,u.id)
+      JOIN roles r ON (r.laboratory_id,r.id)=(ur.laboratory_id,ur.role_id) LEFT JOIN user_grants g ON (g.laboratory_id,g.user_id)=(u.laboratory_id,u.id)
+      WHERE u.id=$1 GROUP BY u.display_name,i.issuer,i.subject`, [r.admin_user_id]);
+    assert.deepEqual(admin, {display_name: 'Responsable del laboratorio', issuer: target.issuer, subject: 'sub-admin-1',
+      roles: [ROLES.administracion.label], directos: ['configuracion.usuarios']});
+    assert.deepEqual(await q('SELECT id,code,is_default,active FROM warehouses'), [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', is_default: true, active: true}]);
+    assert.deepEqual(await q('SELECT v.mode FROM incorporation_config c JOIN incorporation_config_versions v USING (laboratory_id,config_revision)'), [{mode: 'orden_completa'}]);
+    // Nada que solo da el laboratorio: ni catálogo, ni clientes, ni artículos, ni recetas, ni ajustes, ni más usuarios.
+    for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'settings_versions', 'orders']) {
+      assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
+    }
+    assert.equal((await q('SELECT count(*)::int AS n FROM users'))[0].n, 1);
+    // El runtime arranca sobre esta base: resuelve el laboratorio con sus propias credenciales y la frontera se cumple.
+    const runtime = new pg.Pool({...target.db, max: 1});
+    try {assert.equal((await resolverLaboratorio(runtime, target)).labId, r.laboratory_id);} finally {await runtime.end();}
+    const c = await db.connect();
+    try {await c.query('BEGIN READ ONLY'); await checkRuntimePrivilegeBoundary(c);} finally {await c.query('ROLLBACK'); c.release();}
+  } finally {await db.end();}
+  await assert.rejects(instalar(target, {adminNombre: 'Otro', adminSubject: 'sub-2'}), /Ya instalado/);
+  // La semilla de ejemplo no agrega datos a un laboratorio instalado (ya tiene usuarios: no lo inicializa de nuevo).
+  await seed({...target, labId: r.laboratory_id});
+  const db2 = new pg.Pool(ownerDb(target));
+  try {
+    for (const t of ['catalog_items', 'skus', 'customers']) assert.equal((await db2.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n, 0, `${t} sigue vacío`);
+  } finally {await db2.end();}
+});
+
+test('instalar exige nombre y subject del administrador, y una base migrada', async () => {
+  const target = await desechable();
+  await assert.rejects(instalar(target, {adminSubject: 'x'}), /--admin-nombre es obligatorio/);
+  await assert.rejects(instalar(target, {adminNombre: 'X'}), /--admin-subject es obligatorio/);
+  const db = new pg.Pool(ownerDb(target));
+  try {assert.equal((await db.query('SELECT count(*)::int AS n FROM laboratory_context')).rows[0].n, 0, 'nada se escribe');} finally {await db.end();}
+});
+
+test('vincular-identidad: otra cuenta para el mismo usuario, sin repetir ni robar cuentas; sube su revisión de autoridad', async () => {
+  const target = await desechable();
+  const r = await instalar(target, {adminNombre: 'Responsable', adminSubject: 'sub-original'});
+  const db = new pg.Pool(ownerDb(target));
+  try {
+    const rev = async () => (await db.query('SELECT auth_revision::int AS n FROM users WHERE id=$1', [r.admin_user_id])).rows[0].n;
+    const antes = await rev();
+    await vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'});
+    assert.deepEqual((await db.query('SELECT subject FROM user_identities WHERE user_id=$1 ORDER BY subject', [r.admin_user_id])).rows.map(x => x.subject), ['sub-nueva', 'sub-original']);
+    assert.equal(await rev(), antes + 1);
+    await assert.rejects(vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'}), /ya está vinculada a ese usuario/);
+    await assert.rejects(vincularIdentidad(target, {usuario: randomUUID(), subject: 'otra'}), /No existe ese usuario/);
+  } finally {await db.end();}
+});

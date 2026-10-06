@@ -24,6 +24,7 @@ try {
   // deja a propósito un rol global en este clúster, que haría fallar la frontera de privilegios.
   codigo = docker(['run', '--rm', '-T', 'pruebas', 'sh', '-c',
     'node apps/api/src/migrate.js && node apps/api/src/seed.js && node --test --test-concurrency=1 --test-timeout=900000 apps/api/test-aislado/privilegios.test.js'
+    + ' && node --test --test-concurrency=1 --test-timeout=900000 apps/api/test-aislado/instalar.test.js'
     + ' && node --test --test-concurrency=1 --test-timeout=900000 apps/api/test-aislado/migrador.test.js']).status ?? 1;
 } catch (e) {
   console.error(`[erp-aislado] ${e.message}`);
