@@ -74,6 +74,9 @@ const pick = a => a[Math.floor(r01() * a.length)];
 const app = await nuevaApp();
 const http = cliente(app);
 const runtime = new pg.Pool({...config.db, max: 2});
+// Al borrar la base (el arnés, al terminar) se cierran las conexiones inactivas: que eso no tumbe el proceso.
+runtime.on('error', () => {});
+owner.on('error', () => {});
 const S = {};
 for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas']) S[u] = await sesion(u);
 
@@ -193,28 +196,37 @@ if (completar) {
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,1)
       WHERE oa.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND h.patient_reference=$2
       ORDER BY o.submitted_at, o.id`, [lab, PACIENTE])).rows.filter((_, i) => i % partes === parte);
-  for (const {order_id} of abiertas) await avanzar(order_id, r01() < 0.7 ? 'pagada' : 'entregada');
+  for (const {order_id} of abiertas) {
+    try {await avanzar(order_id, r01() < 0.7 ? 'pagada' : 'entregada');} catch (e) {avisar('error_inesperado', e.message);}
+  }
   cuenta('completadas', abiertas.length);
 } else {
   for (let i = 0; i < N; i++) {
-    const nTrab = 3 + Math.floor(r01() * 5);
-    const works = Array.from({length: nTrab}, () => ({variant: pick(VARIANTES), quantity: String(1 + Math.floor(r01() * 2))}));
-    let o;
-    try {
-      o = await capturarOrden(http, S.recepcion, {customerCode: pick(CLIENTES), patient: PACIENTE, works});
-    } catch (e) {avisar('captura_fallida', e.message); continue;}
-    cuenta('ordenes'); cuenta('trabajos', o.workIds.length);
-    const x = r01();
-    if (i >= N - ABIERTAS) {
-      await avanzar(o.orderId, x < 0.2 ? 'revision' : x < 0.4 ? 'surtida' : x < 0.8 ? 'consumida' : 'terminada');
-    } else if (x < 0.03) {
-      const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}`)).body;
-      const c = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}/cancelacion`, {expected_revision: d.revision, reason: 'Cancelada (volumen sintético)'});
-      if (c.status === 200) cuenta('canceladas'); else avisar(`cancelacion_${c.status}_${c.body?.code}`, JSON.stringify(c.body));
-    } else {
-      await avanzar(o.orderId, x < 0.73 ? 'pagada' : 'entregada');
+    try {await unaOrden(i);} catch (e) {
+      // Un fallo inesperado (p. ej. una sentencia que pasa el statement_timeout con la máquina cargada) no detiene el volumen:
+      // se cuenta y se informa; la orden queda en el estado al que llegó.
+      avisar('error_inesperado', e.message);
     }
     if ((i + 1) % 100 === 0) console.log(`${i + 1}/${N} ${(performance.now() - t0) / 1000 | 0}s`);
+  }
+}
+async function unaOrden(i) {
+  const nTrab = 3 + Math.floor(r01() * 5);
+  const works = Array.from({length: nTrab}, () => ({variant: pick(VARIANTES), quantity: String(1 + Math.floor(r01() * 2))}));
+  let o;
+  try {
+    o = await capturarOrden(http, S.recepcion, {customerCode: pick(CLIENTES), patient: PACIENTE, works});
+  } catch (e) {avisar('captura_fallida', e.message); return;}
+  cuenta('ordenes'); cuenta('trabajos', o.workIds.length);
+  const x = r01();
+  if (i >= N - ABIERTAS) {
+    await avanzar(o.orderId, x < 0.2 ? 'revision' : x < 0.4 ? 'surtida' : x < 0.8 ? 'consumida' : 'terminada');
+  } else if (x < 0.03) {
+    const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}`)).body;
+    const c = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}/cancelacion`, {expected_revision: d.revision, reason: 'Cancelada (volumen sintético)'});
+    if (c.status === 200) cuenta('canceladas'); else avisar(`cancelacion_${c.status}_${c.body?.code}`, JSON.stringify(c.body));
+  } else {
+    await avanzar(o.orderId, x < 0.73 ? 'pagada' : 'entregada');
   }
 }
 console.log('FIN', `${((performance.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(stats));
