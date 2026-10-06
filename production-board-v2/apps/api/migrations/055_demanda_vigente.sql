@@ -63,6 +63,9 @@ $$;
 -- 4. Demanda que Inventarios aún no procesa. Una fila por trabajo y evento sin publicar que lleva demanda (líneas, o un trabajo
 --    de categoría crítica, que se resuelve con una resolución autorizada). Sin las órdenes canceladas, los trabajos retirados ni
 --    los trabajos con todas sus unidades entregadas o canceladas: a esos el consumidor ya no les reserva.
+--    El estado de materiales la consulta por cada orden y cada unidad del tablero: el índice parcial solo guarda los eventos
+--    orden_enviada sin publicar (pocos, también los de cuarentena), así la consulta no crece con la historia publicada.
+CREATE INDEX business_events_demanda_pendiente ON public.business_events(laboratory_id,order_id) WHERE type='orden_enviada' AND published_at IS NULL;
 CREATE VIEW public.inventory_pending_demand AS
  SELECT e.laboratory_id,e.order_id,w.id AS work_id,e.id AS event_id,(e.quarantined_at IS NOT NULL) AS quarantined
  FROM public.business_events e
