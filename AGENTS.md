@@ -21,8 +21,9 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   código y nunca se abre `ops/incidents/dumps`.
 
 ## Migraciones
-- Número siguiente libre al crearla, una por tema; la instalación desde cero (base nueva → migraciones → semillas →
-  auditoría) debe pasar siempre.
+- Número siguiente libre al crearla, una por tema. Desde cero deben pasar siempre la base de desarrollo (base nueva →
+  migraciones → semillas → auditoría) y la instalación real (migraciones → `npm run instalar`, sin datos de ejemplo).
+- Ningún dato de ejemplo ni regla «solo sintético» en las migraciones: los ejemplos viven en `apps/api/src/semillas`.
 - La limpieza previa a la primera subida las reescribe por última vez (decisión de David del 2026-10-05). Desde la
   primera subida, una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
 
@@ -30,7 +31,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Leer los scripts antes de ejecutarlos. Las suites de base de datos y navegador corren solo con el arnés aislado
   `production-board-v2/dev/erp/entorno-prueba.mjs`; nunca contra la base de trabajo.
 - Desde `production-board-v2`: `npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`, `npm run lint`,
-  `npm test` y `erp:test` con el arnés.
+  `npm test`, `npm run test:api` (arnés) y `npm run test:db-isolation` (clúster desechable). Navegador: ERP-LOCAL-MAC §5.
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
 
 ## Infraestructura
