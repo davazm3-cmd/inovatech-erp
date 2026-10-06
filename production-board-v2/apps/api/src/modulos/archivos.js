@@ -30,7 +30,8 @@ function definicion(entity) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config), runCommand = commandRunner(pool, config);
-  app.addContentTypeParser('application/octet-stream', {parseAs: 'buffer', bodyLimit: MAX_BYTES}, (req, body, done) => done(null, body));
+  // Sin límite propio: el lector hereda el del servidor (256 KiB) y solo la ruta de subida lo amplía a MAX_BYTES.
+  app.addContentTypeParser('application/octet-stream', {parseAs: 'buffer'}, (req, body, done) => done(null, body));
 
   app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES}, (req, reply) => {
     const m = parse(meta, req.query ?? {});

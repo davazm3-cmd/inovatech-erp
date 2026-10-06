@@ -462,6 +462,14 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
   assert.equal((await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl')).status, 413);
 });
 
+test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {
+  // El lector application/octet-stream de la subida no debe ampliar el límite del cuerpo del resto de la API (256 KiB).
+  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: Buffer.alloc(1048576, 0x20),
+    headers: {'content-type': 'application/octet-stream'}});
+  assert.equal(r.statusCode, 413, r.body);
+  assert.equal(JSON.parse(r.body).code, 'SOLICITUD_DEMASIADO_GRANDE');
+});
+
 test('historial y estadísticas derivados de órdenes reales; cursores ligados a sus filtros', async () => {
   const cl1 = await clientePorCodigo('CLN-001');
   const antes = (await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl1}`)).body.ordenes.activas;

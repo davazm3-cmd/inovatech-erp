@@ -333,6 +333,7 @@ export function registrarOperaciones({read, command, config}) {
     execute: async ({client: c, auth, key, body}) => {
       const up = await unidadProduccion(c, config, body.unit_id);
       if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
+      if (up.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${up.code} se canceló con su orden`);
       if (body.warehouse_id === null) {
         await existeActivo(c, config, 'stations', body.station_id, 'estación');
         await existeActivo(c, config, 'staff_members', body.staff_id, 'personal');
@@ -876,6 +877,7 @@ export function registrarOperaciones({read, command, config}) {
       if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} está cerrada`);
       const up = await unidadProduccion(c, config, body.unit_id);
       if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
+      if (up.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${up.code} se canceló con su orden`);
       await existeActivo(c, config, 'stations', body.station_id, 'estación');
       await existeActivo(c, config, 'staff_members', body.staff_id, 'personal');
       // Por piezas: fracción = redondeo(acumulado después) − redondeo(acumulado antes), y la última pieza toma exactamente lo

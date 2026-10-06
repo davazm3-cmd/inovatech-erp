@@ -6,6 +6,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
+import {aEscala} from '../dominio/destajo.js';
 
 // Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
 // calculan con HECHOS persistidos (eventos de la UP) y con estándares de configuración versionada; nada se simula.
@@ -182,7 +183,8 @@ export async function registrar({app, pool, config}) {
     // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas todavía a esa hora.
     const wip = (await c.query(`WITH d AS (SELECT generate_series((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1),(clock_timestamp() AT TIME ZONE $2)::date,'1 day')::date AS day)
       SELECT d.day::text AS day,(SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1
-        AND pu.created_at<((d.day+1)::timestamp AT TIME ZONE $2) AND (pu.delivered_at IS NULL OR pu.delivered_at>=((d.day+1)::timestamp AT TIME ZONE $2)))::int AS wip
+        AND pu.created_at<((d.day+1)::timestamp AT TIME ZONE $2) AND (pu.delivered_at IS NULL OR pu.delivered_at>=((d.day+1)::timestamp AT TIME ZONE $2))
+        AND (pu.cancelled_at IS NULL OR pu.cancelled_at>=((d.day+1)::timestamp AT TIME ZONE $2)))::int AS wip
       FROM d ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
     const wipByDay = Object.fromEntries(wip.map(r => [r.day, r.wip]));
     for (const d of days) d.wip_close = wipByDay[d.day] ?? 0;
@@ -287,7 +289,7 @@ export async function registrar({app, pool, config}) {
     responsable_staff_id: uuid, colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: z.string().regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/)})).max(10).optional().default([]),
     complejidad: z.enum(['simple', 'media', 'alta']).optional(), evidencia: z.boolean().optional().default(false),
     completitud: z.enum(['completa', 'parcial']).optional().default('completa'), tiempo_min: z.number().int().min(0).max(10000).optional(),
-  }).refine(v => v.colaboradores.reduce((a, x) => a + Number(x.porcentaje), 0) <= 100, 'la suma de porcentajes de colaboradores no puede exceder 100');
+  }).refine(v => v.colaboradores.reduce((a, x) => a + aEscala(x.porcentaje), 0n) <= aEscala('100'), 'la suma de porcentajes de colaboradores no puede exceder 100');
 
   async function validarPersonal(c, ids) {
     const unique = [...new Set(ids.filter(Boolean))];

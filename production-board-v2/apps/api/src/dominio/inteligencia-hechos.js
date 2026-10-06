@@ -79,7 +79,7 @@ const HECHOS = {
       string_agg(DISTINCT s.label,', ') AS estaciones,oa.committed_due_date::text AS compromiso
     FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
     LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-    WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL GROUP BY oa.folio,cu.display_name,oa.committed_due_date ORDER BY oa.committed_due_date NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
+    WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL AND pu.cancelled_at IS NULL GROUP BY oa.folio,cu.display_name,oa.committed_due_date ORDER BY oa.committed_due_date NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
   'hoy.alertas_criticas': async (c, ctx) => {
     const a = await alertas(c, ctx);
     return {modulo: 'Inteligencia', columnas: [col('titulo', 'Alerta'), col('modulo', 'Módulo'), col('detalle', 'Detalle')],

@@ -197,6 +197,16 @@ test('el avance del tablero materializa la participación de la visita; la invá
   assert.equal(d.visitas[1].participacion.origen, 'registro');
 });
 
+test('el avance suma los porcentajes de colaboradores con decimales exactos: 0.14 + 98.93 + 0.93 = 100 se acepta y 100.01 no', async () => {
+  // En coma flotante 0.14 + 98.93 + 0.93 da 100.00000000000001 y el tablero rechazaba un reparto válido.
+  const u = await unidadNueva();
+  const reparto = (b) => ({responsable_staff_id: P['EMP-01'], evidencia: true, completitud: 'completa',
+    colaboradores: [{staff_id: P['EMP-02'], porcentaje: '0.14'}, {staff_id: P['EMP-03'], porcentaje: b}, {staff_id: P['EMP-05'], porcentaje: '0.93'}]});
+  const r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision, participacion: reparto('98.94')});
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  await avanzar(u, reparto('98.93'));
+});
+
 test('permiso: declarar la participación desde el avance exige destajo.registrar; sin él, 403 y ningún efecto', async () => {
   const u = await unidadNueva();
   // Huella de todo lo que un avance o una participación podrían escribir para esta UP y su orden.

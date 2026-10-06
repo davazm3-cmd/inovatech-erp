@@ -138,4 +138,16 @@ test('avisos: lectura por audiencia y marca de leído por usuario', async () => 
   assert.equal((await http.post(S.direccion, '/api/v1/avisos/lectura', {ids: [id], leido: false})).status, 200);
 });
 
+test('avisos: el filtro por tipo admite cada módulo que emite avisos (inventarios, nómina, destajo…) y solo devuelve ese módulo', async () => {
+  // Los módulos de la base y los de los emisores conocidos que la semilla quizá no produjo.
+  const deLaBase = (await owner.query('SELECT DISTINCT module FROM notifications WHERE laboratory_id=$1', [config.labId])).rows.map(r => r.module);
+  const modulos = [...new Set([...deLaBase, 'orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema'])];
+  for (const m of modulos) {
+    const r = await http.get(S.admin, `/api/v1/avisos?tipo=${m}&limit=100`);
+    assert.equal(r.status, 200, `${m}: ${JSON.stringify(r.body)}`);
+    assert.ok(r.body.items.every(n => n.module === m), m);
+  }
+  assert.equal((await http.get(S.admin, '/api/v1/avisos?tipo=otro')).status, 400);
+});
+
 void config;

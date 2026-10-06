@@ -35,6 +35,13 @@ export function cantidad(texto) {
   const d = decimal.replace(/0+$/, '');
   return `${negativo ? '-' : ''}${conMiles(String(BigInt(entero)))}${d ? `.${d}` : ''}`;
 }
+// Valor para precargar un campo editable: sin miles ni ceros sobrantes; vacío si no hay dato. '1234.5000' → '1234.5'.
+export function editable(texto) {
+  if (texto === null || texto === undefined || texto === '') return '';
+  const { negativo, entero, decimal } = partes(texto);
+  const d = decimal.replace(/0+$/, '');
+  return `${negativo ? '-' : ''}${BigInt(entero)}${d ? `.${d}` : ''}`;
+}
 export const porcentaje = (texto) => (texto === null || texto === undefined ? '—' : `${cantidad(texto)}%`);
 // Suma exacta de porcentajes de texto (hasta 4 decimales) para validar en la interfaz; el servidor revalida.
 export function sumaPorcentajes(lista) {

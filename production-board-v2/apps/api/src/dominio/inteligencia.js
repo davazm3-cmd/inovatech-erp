@@ -194,10 +194,10 @@ export async function kpisHoy(c, ctx) {
     (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.submitted_at>=v.ini_ayer AND o.submitted_at<=v.ayer_ahora)::text AS ing_p,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_hoy AND oa.delivered_at<=v.ahora)::text AS ent,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_ayer AND oa.delivered_at<=v.ayer_ahora)::text AS ent_p,
-    (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL)::text AS prod,
+    (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL AND pu.cancelled_at IS NULL)::text AS prod,
     (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.created_at<=v.ayer_ahora
-      AND (pu.delivered_at IS NULL OR pu.delivered_at>v.ayer_ahora))::text AS prod_p,
-    (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL)::int AS up_flujo
+      AND (pu.delivered_at IS NULL OR pu.delivered_at>v.ayer_ahora) AND (pu.cancelled_at IS NULL OR pu.cancelled_at>v.ayer_ahora))::text AS prod_p,
+    (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL AND pu.cancelled_at IS NULL)::int AS up_flujo
     FROM v`, [ctx.lab, ctx.tz]);
   const cmp = 'vs. ayer a la misma hora';
   const out = [

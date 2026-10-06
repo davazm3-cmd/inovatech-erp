@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { COMPLEJIDAD_LABEL, MARCA_LABEL, cantidad, sumaPorcentajes } from './formato';
+import { COMPLEJIDAD_LABEL, MARCA_LABEL, editable, sumaPorcentajes } from './formato';
 
 // Registro posterior o corrección de la participación de UNA visita (salida de la UP de un nodo). Todo cambio es una
 // versión nueva con motivo; el servidor valida personal activo, porcentajes (suma ≤ 100), reglas por empleado y que
@@ -25,11 +25,11 @@ function inicial({ modo, participacion, ajuste }) {
   const p = participacion;
   const base = {
     responsable: p.responsable.staff_id,
-    colaboradores: p.colaboradores.map((c) => ({ staff_id: c.staff_id, porcentaje: cantidad(c.porcentaje) })),
+    colaboradores: p.colaboradores.map((c) => ({ staff_id: c.staff_id, porcentaje: editable(c.porcentaje) })),
     complejidad: p.complejidad ?? AUTO,
     evidencia: !!p.evidencia,
     completitud: p.completitud,
-    unidades: cantidad(p.unidades),
+    unidades: editable(p.unidades),
     tiempo: p.tiempo_min ?? '',
     marcas: p.marcas ?? [],
     motivo: '',
