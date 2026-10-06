@@ -28,34 +28,29 @@ export default [
 			...reactHooks.configs.recommended.rules,
 			...importPlugin.flatConfigs.recommended.rules,
 
-			// Non-critical rules - disabled since code works fine without them
+			// Reglas que no aplican a este proyecto (sin PropTypes; JSX automático de React 17+).
 			'react/prop-types': 'off',
 			'react/no-unescaped-entities': 'off',
-			'react/display-name': 'off', // Non-critical, component works without displayName
-			'react/jsx-uses-react': 'off', // Not needed in React 17+, non-critical
-			'react/react-in-jsx-scope': 'off', // Not needed in React 17+, non-critical
-			'react/jsx-uses-vars': 'off', // Non-critical, code works fine
-			'react/jsx-no-comment-textnodes': 'off', // Non-critical, comments could be visible if put inside the JSX, most cases are just rendering text like '///'
+			'react/display-name': 'off',
+			'react/jsx-uses-react': 'off',
+			'react/react-in-jsx-scope': 'off',
+			'react/jsx-no-comment-textnodes': 'off',
+			'import/no-named-as-default': 'off',
+			'import/no-named-as-default-member': 'off',
+			'import/no-cycle': 'off', // lenta; los ciclos los detecta la revisión
 
-			'no-unused-vars': 'off', // Non-critical, code works fine with unused vars
-			'import/no-named-as-default': 'off', // Can cause runtime import errors, usually fine to leave as is
-			'import/no-named-as-default-member': 'off', // Can cause runtime import errors
-
-			// Critical rules that prevent runtime errors
-			'no-undef': 'error', // Undefined variables cause runtime errors
-			'no-empty': ['error', { allowEmptyCatch: true }], // Empty blocks often signal a bug (e.g. missing body)
-
-			// Override recommended import rules for stricter checking
-			'import/no-self-import': 'error', // Extremely fast rule, breaking results in infinite loop/bundling error
-
-			// Disable expensive rules for performance
-			'import/no-cycle': 'off', // AI rarely makes this error, and the rule is very slow to run
+			// Código muerto y errores de ejecución.
+			'react/jsx-uses-vars': 'error',
+			'no-unused-vars': ['error', { args: 'none', ignoreRestSiblings: true, caughtErrors: 'none' }],
+			'no-undef': 'error',
+			'no-empty': ['error', { allowEmptyCatch: true }],
+			'import/no-self-import': 'error',
 		},
 	},
 	{
 		files: ['**/*.jsx'],
-		plugins: { horizons: unicodeEscapePlugin },
-		rules: { 'horizons/no-unicode-escapes-in-jsx': 'warn' },
+		plugins: { texto: unicodeEscapePlugin },
+		rules: { 'texto/no-unicode-escapes-in-jsx': 'error' },
 	},
-	{ files: ['tools/**/*.js', 'tailwind.config.js'], languageOptions: { globals: globals.node } },
+	{ files: ['tailwind.config.js'], languageOptions: { globals: globals.node } },
 ];

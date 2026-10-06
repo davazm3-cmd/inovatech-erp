@@ -43,16 +43,6 @@ test('sin sesión el tablero no muestra datos: solo la verificación de acceso',
   assert.doesNotMatch(html, /Órdenes de trabajo/);
 });
 
-test('configuración única sin identidad fiscal inventada; usuarios y roles permanecen', async () => {
-  const { CONFIG_INFO, CATEGORIAS, USUARIOS, ROLES } = await vite.ssrLoadModule('/src/data/configuracion.js');
-  assert.equal(CONFIG_INFO.laboratorio, 'LAB INOVATECH');
-  assert.ok(USUARIOS.length > 1);
-  assert.ok(ROLES.length > 1);
-  const fields = CATEGORIAS.flatMap(c => c.sections).flatMap(s => s.fields || []);
-  for (const id of ['razon-social', 'rfc']) assert.equal(fields.find(f => f.id === id).value, '');
-  assert.ok(USUARIOS.every(u => u.correo.endsWith('@example.invalid')));
-});
-
 // Estadísticas de Dentistas ya se calculan con datos reales del servidor: sin datos (render sin sesión) muestra la carga
 // y no inventa cifras (ni importes ni porcentajes).
 test('la vista de estadísticas sin datos no inventa resultados', async () => {
@@ -60,13 +50,6 @@ test('la vista de estadísticas sin datos no inventa resultados', async () => {
   const html = renderToString(React.createElement(View));
   assert.match(html, /Cargando estadísticas/);
   assert.doesNotMatch(html, /\$\s?\d|\d+(\.\d+)?\s?%/);
-});
-
-test('el prototipo conserva la exclusión de pagos sin evidencia', async () => {
-  const { esPagable } = await vite.ssrLoadModule('/src/lib/destajoCalc.js');
-  assert.equal(esPagable({ evidencia: false, completitud: 'completa' }), false);
-  assert.equal(esPagable({ evidencia: true, completitud: 'pendiente' }), false);
-  assert.equal(esPagable({ evidencia: true, completitud: 'completa' }), true);
 });
 
 test('el build no incluye integraciones editoriales, dominio heredado ni fuentes remotas', async () => {

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
-import { COUNT_STATUS, fmtQty, fmtMoney, fmtDate, fmtDateTime, isQty, fmtVence, fmtCaducidad } from './meta';
+import { COUNT_STATUS, fmtQty, fmtMoney, fmtDateTime, isQty, fmtVence, fmtCaducidad } from './meta';
 import { StateBadge, SkuPhoto } from './shared';
 import { NoDisponible } from './ui';
 import { mensajeError, useInvCommand, useInvQuery, usePermisos } from './useInventario';

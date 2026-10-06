@@ -157,7 +157,6 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     if (!summaryFilter) return;
     const valid = ESTADO_GENERAL_TABS.some((t) => t.id === summaryFilter);
     if (valid) setTab(summaryFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryFilter]);
 
   // Filtro cruzado desde Dentistas (dentista o clínica, por UUID).

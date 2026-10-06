@@ -160,14 +160,6 @@ const ProduccionPage = ({
     }
   }, [orderFilter]);
 
-  // Navegación rápida: una métrica del resumen filtra la lista correspondiente.
-  const handleSummary = (key) => {
-    setSummaryKey((prev) => (prev === key ? null : key));
-    if (!key) return;
-    const tabMap = { nc: 'no-conformidades', retrabajos: 'retrabajos' };
-    setTab(tabMap[key] || 'inspeccion');
-  };
-
   // Filtro derivado para la vista de Inspección según la métrica activa.
   const inspeccionListFilter = (() => {
     if (!summaryKey) return 'pendiente';

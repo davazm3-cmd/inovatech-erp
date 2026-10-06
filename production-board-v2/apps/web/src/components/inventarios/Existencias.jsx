@@ -18,7 +18,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { STOCK_STATES, STOCK_STATE_ORDER, fmtQty, fmtMoney, fmtDate, fmtCaducidad } from './meta';
+import { STOCK_STATES, STOCK_STATE_ORDER, fmtQty, fmtMoney, fmtCaducidad } from './meta';
 import { StateBadge, toneDot } from './shared';
 import { QueryState, Vacio, CargarMas, ExportarCsv } from './ui';
 import { useDebounced, useInvQuery, usePaginado } from './useInventario';

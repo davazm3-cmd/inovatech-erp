@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import { useId } from 'react';
 
 /** Soft 3D-style dental product icons for Kanban order cards */
 
