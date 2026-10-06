@@ -14,7 +14,7 @@
     "db:migrate": "npm run migrate --workspace @lab-inovatech/api",
     "db:seed": "npm run seed --workspace @lab-inovatech/api",
     "dev:api": "npm run dev --workspace @lab-inovatech/api",
-    "test:api": "npm test --workspace @lab-inovatech/api",
+    "test:api": "node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso api --sin-servidores -- npm run erp:test",
     "test:browser": "INNOVATECH_BROWSER_TEST=1 node --test tests/backend-browser.test.mjs",
     "test:db-isolation": "node dev/erp/pruebas-aisladas.mjs",
     "erp:preparar": "node --env-file-if-exists=.env dev/erp/preparar.mjs",
