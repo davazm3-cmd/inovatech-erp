@@ -40,9 +40,11 @@ test('INV02 demand snapshot multiplies in SQL, distinguishes empty recipe from n
 // order, reservations are inserted without ON CONFLICT and the exact postcondition runs.
 const W='a1a1a1a1-0000-4000-8000-000000000001';
 const U=n=>`00000000-0000-4000-8000-00000000000${n}`;
-function consumerClient({resolution=null,check={expected_rows:0,actual_rows:0,missing:0,extra:0},skus=[{id:U(1),unit:'g'},{id:U(2),unit:'disco'}],ownedWorks=null}={}) {
+function consumerClient({resolution=null,check={expected_rows:0,actual_rows:0,missing:0,extra:0},skus=[{id:U(1),unit:'g'},{id:U(2),unit:'disco'}],ownedWorks=null,orden={aprobada:true,cancelada:false}}={}) {
  const log=[];
  return {log,async query(sql,args=[]){
+  // D1: el consumidor lee el estado de la orden (aprobada o cancelada) antes de reservar.
+  if(sql.includes('FROM order_admin')){log.push('orden');return {rows:orden?[orden]:[]};}
   if(sql.includes('AT TIME ZONE')){return {rows:[{at:'2026-09-26T12:00:00Z',lab_date:'2026-09-26'}]};}
   if(sql.includes('FROM stock_balances b JOIN stock_lots')){log.push('availability '+args[2]);return {rows:[{e:'5.0000',c:'0',l:'5.0000'}]};}
   if(sql.includes('$1::numeric<=$2::numeric')){return {rows:[{ok:true}]};}
@@ -66,7 +68,7 @@ test('INV03 snapshot-only event: locks by sku order once, reserves every line, p
  const out=await inventoryReservationConsumer(c,cfg,event([
   snapshotWork(U(3),'fija',[{sku_id:U(2),quantity:'1.0000',unit:'disco'},{sku_id:U(1),quantity:'2.0000',unit:'g'}]),
   snapshotWork(U(4),'servicios',[])]));
- assert.deepEqual(c.log,['works','warehouse '+W,'skus','lock '+U(1),'lock '+U(2),'availability '+U(1),'reserve '+U(3)+' '+U(1)+' 2.0000 '+W,'availability '+U(2),'reserve '+U(3)+' '+U(2)+' 1.0000 '+W,'postcondition 2']);
+ assert.deepEqual(c.log,['works','warehouse '+W,'skus','orden','lock '+U(1),'lock '+U(2),'availability '+U(1),'reserve '+U(3)+' '+U(1)+' 2.0000 '+W,'availability '+U(2),'reserve '+U(3)+' '+U(2)+' 1.0000 '+W,'postcondition 2']);
  assert.equal(out.resolution_version,null);assert.equal(out.lines,2);assert.equal(out.resolution,null);assert.equal(out.lab_date,'2026-09-26');
 });
 test('INV04 selected resolution version is read verbatim and replaces only the listed work; others keep snapshot lines',async()=>{
@@ -86,6 +88,19 @@ test('INV05 failures never touch recipes: critical work without effective demand
  await assert.rejects(inventoryReservationConsumer(consumerClient({check:{expected_rows:1,actual_rows:2,missing:0,extra:1}}),cfg,event([snapshotWork(U(3),'fija',[{sku_id:U(1),quantity:'1',unit:'g'}])])),/POSTCONDICION_RESERVAS/);
  await assert.rejects(inventoryReservationConsumer(consumerClient(),cfg,{...event([]),schema_version:'1'}),/EVENTO_NO_ADMITIDO/);
  await assert.rejects(inventoryReservationConsumer(consumerClient(),cfg,event([],{warehouse_id:null})),/SNAPSHOT_INCONSISTENTE: warehouse_id/);
+});
+test('INV07 D1: una orden sin aprobar o cancelada no reserva (la demanda queda congelada y no se toman bloqueos)',async()=>{
+ const demanda=[snapshotWork(U(3),'fija',[{sku_id:U(1),quantity:'1',unit:'g'}])];
+ for(const [orden,estado] of [[{aprobada:false,cancelada:false},'pendiente_aprobacion'],[{aprobada:false,cancelada:true},'orden_cancelada']]){
+  const c=consumerClient({orden});
+  const out=await inventoryReservationConsumer(c,cfg,event(demanda));
+  assert.equal(out.status,estado);assert.equal(out.reserved,0);
+  assert.ok(!c.log.some(l=>l.startsWith('lock')||l.startsWith('reserve')),c.log.join(','));
+ }
+ // La costura de prueba reservarAlCapturar recrea el estado previo a D1: reserva sin consultar la aprobación.
+ const c=consumerClient({orden:{aprobada:false,cancelada:false}});
+ const out=await inventoryReservationConsumer(c,{...cfg,reservarAlCapturar:true},event(demanda));
+ assert.ok(!c.log.includes('orden'));assert.ok(c.log.some(l=>l.startsWith('reserve')));assert.notEqual(out.status,'pendiente_aprobacion');
 });
 test('INV06 lockStockKeys deduplicates and sorts keys through the DB function',async()=>{
  const c=consumerClient();await lockStockKeys(c,{labId:'L'},W,[U(2),U(1),U(2)]);

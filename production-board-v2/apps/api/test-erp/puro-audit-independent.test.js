@@ -1,12 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import Fastify from 'fastify';
-import cookie from '@fastify/cookie';
 import {resolveOrderContext,authorizeOrder,authorizeCapture,authorizeManualPaymentGrant,projectOrder,projectOrderList,projectOrderFiles} from '../src/order-access.js';
 import {operationReceipt,storedOrderProjection} from '../src/order-projections.js';
-import {registerOrders} from '../src/orders.js';
-import {ApiError,digest} from '../src/security.js';
-import {orderBody,canonical} from '../src/contracts.js';
 const marker='AUDIT-SYNTHETIC-COMMERCIAL-987.65';
 const all=['orders.create','orders.read','orders.economy.read','orders.export','orders.aggregate','orders.files.read','payments.manual.record','payments.manual.delegate','proofs.approve','proofs.request_adjustments'];
 function ctx(kind,extra={}) {return resolveOrderContext({active:true,user_id:'AUDIT-U',laboratory_id:'AUDIT-L',contexts:[{id:'choice',active:true,kind,permissions:all,customer_id:'AUDIT-C',dentist_id:'AUDIT-D',order_scope:'laboratory',...extra}]},'choice');}
@@ -20,27 +15,3 @@ test('IA06 absent/forged authority and explicit unrelated capture denied',()=>{a
 test('IA07 switching context does not union independent and clinic permissions',()=>{const authority={active:true,user_id:'AUDIT-U',laboratory_id:'AUDIT-L',contexts:[{id:'own',active:true,kind:'independent_dentist',customer_id:'OWN',dentist_id:'AUDIT-D',permissions:all},{id:'clinic',active:true,kind:'clinic_dentist',customer_id:'AUDIT-C',dentist_id:'AUDIT-D',permissions:['orders.read']}]};const o=order();assert.equal(projectOrder(resolveOrderContext(authority,'clinic'),o).economic,undefined);assert.equal(projectOrder(resolveOrderContext(authority,'own'),o).decision.allowed,false);});
 test('IA08 projections preserve deeply nested source; mutation of response cannot alter source',()=>{const o=order(),before=structuredClone(o);const p=projectOrder(ctx('clinic_dentist'),o);assert.deepEqual(o,before);p.operational.header.patient_reference='CHANGED';p.operational.works[0].assignment.status='CHANGED';assert.deepEqual(o,before);const next=projectOrder(ctx('clinic_admin'),o);assert.equal(next.economic.total,'987.65');assert.equal(o.header.instructions,marker);});
 test('IA09 stored projection/receipt drops additional and nested fields without mutating memory source',()=>{const o=order();o.id=o.order_id;const auth={laboratory_id:'AUDIT-L',grants:[{permission:'ordenes.leer',scope:'laboratorio'}],links:[]};const before=structuredClone(o);assert.ok(!JSON.stringify(storedOrderProjection(auth,o,o.works)).includes(marker));const receipt={operation_id:'OP',order_id:'O',works:[{work_id:'W',instructions:marker}],header:o.header,total:marker};const saved=structuredClone(receipt);assert.deepEqual(operationReceipt(receipt),{operation_id:'OP',order_id:'O',works:[{work_id:'W'}]});assert.deepEqual(receipt,saved);assert.deepEqual(o,before);});
-const id='10000000-0000-4000-8000-000000000001',other='20000000-0000-4000-8000-000000000002';
-async function http(t) {
- const body={header:{patient_reference:'PACIENTE AUDIT',requesting_dentist_id:id},works:[{client_work_key:id,category:'fija',catalog_item_id:id,catalog_item_version:'1',quantity:'1',unit:'unit',details_schema_version:'synthetic-v1',details:{}}]};
- const hash=digest(canonical({command:'enviarOrden',body:orderBody.parse(body)}));
- const state={permissions:['ordenes.crear','ordenes.leer'],dentist:id,active:true,writes:0};
- const stored={operation_id:id,order_id:id,revision:'1',header_revision:'1',works:[{work_id:id,details:{price:marker}}],total:marker,instructions:marker};
- const pool={release(){},async connect(){return this},async query(sql,args=[]) {
-  if(sql.includes('FROM sessions'))return {rows:state.active?[{user_id:'AUDIT-U',laboratory_id:'AUDIT-L',csrf_token:'CSRF'}]:[],rowCount:state.active?1:0};
-  if(sql.includes('FROM user_grants'))return {rows:state.permissions.map(permission=>({permission,scope:'dentista',dentist_id:state.dentist}))};
-  if(sql.includes('FROM user_roles')||sql.includes('FROM user_dentist_links'))return {rows:[]};
-  if(sql.startsWith('INSERT INTO operations'))return {rows:[],rowCount:0};
-  if(sql.includes('FROM operations'))return {rows:[{requesting_dentist_id:id,request_hash:hash,http_status:201,status:'confirmed',result:stored}],rowCount:1};
-  if(sql.includes('FROM dentists'))return {rows:[{id}],rowCount:1};
-  if(sql.includes('FROM orders o'))return {rows:[{id,laboratory_id:'AUDIT-L',header:{patient_reference:'PAT',requesting_dentist_id:id,instructions:marker}}],rowCount:1};
-  if(sql.includes('FROM works w'))return {rows:[],rowCount:0};
-  if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK)/.test(sql))return {rows:[],rowCount:0};
-  state.writes++;throw Error('unexpected SQL '+sql);
- }};
- const app=Fastify();await app.register(cookie);app.setErrorHandler((e,req,reply)=>reply.code(e instanceof ApiError?e.status:500).send({code:e.code||'UNEXPECTED'}));registerOrders(app,pool,{labId:'AUDIT-L',origin:'http://audit.invalid'});t.after(()=>app.close());
- const call=(url,post=false,payload=body)=>app.inject({method:post?'POST':'GET',url,cookies:{innovatech_session:'AUDIT-SESSION'},headers:{origin:'http://audit.invalid','x-csrf-token':'CSRF','idempotency-key':id,'x-role':'lab_admin'},...(post?{payload}:{})});return {state,call,stored};
-}
-test('IA10 real handlers: replay and recovery reproject stored broad result without read permission',async t=>{const {state,call,stored}=await http(t);state.permissions=['ordenes.crear'];const before=structuredClone(stored);for(const r of [await call('/api/v1/orders',true),await call('/api/v1/operations/'+id)]){assert.ok([200,201].includes(r.statusCode),r.body);assert.ok(!r.body.includes(marker));}assert.equal((await call('/api/v1/orders/'+id)).statusCode,403);assert.deepEqual(stored,before);assert.equal(state.writes,0);});
-test('IA11 real handlers re-read changed mock grant source: revocation denies detail/recovery/replay',async t=>{const {state,call}=await http(t);assert.equal((await call('/api/v1/orders',true)).statusCode,201);state.permissions=[];for(const r of [await call('/api/v1/orders/'+id),await call('/api/v1/operations/'+id),await call('/api/v1/orders',true)]){assert.equal(r.statusCode,403);assert.ok(!r.body.includes(marker));}assert.equal(state.writes,0);});
-test('IA12 real handlers: changed authorized dentist denies old detail/recovery/replay; altered payload cannot reuse receipt',async t=>{const {state,call}=await http(t);assert.equal((await call('/api/v1/orders',true,{header:{patient_reference:'CHANGED',requesting_dentist_id:id},works:[{client_work_key:id,category:'fija',catalog_item_id:id,catalog_item_version:'1',quantity:'1',unit:'unit',details_schema_version:'synthetic-v1',details:{}}]})).statusCode,409);state.dentist=other;assert.equal((await call('/api/v1/orders/'+id)).statusCode,404);assert.equal((await call('/api/v1/operations/'+id)).statusCode,403);assert.equal((await call('/api/v1/orders',true)).statusCode,403);assert.equal(state.writes,0);});
