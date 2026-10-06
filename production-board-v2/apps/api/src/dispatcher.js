@@ -22,12 +22,14 @@ export const deferredTypes=['material_surtido'];
 // Sin consumidores para el tipo, o con demanda inválida, el evento FALLA: nada se publica
 // en silencio. Un tick procesa hasta `batch` eventos, uno tras otro.
 // H-14 (TRX-06, auditoría del 2026-10-06):
-//  · un error pasajero de PostgreSQL (TRANSITORIO: interbloqueo, serialización, lock_timeout, statement_timeout, conexión,
-//    arranque o apagado del servidor) no cuenta como intento: el evento sigue pendiente, conserva el error y vuelve a intentarse
-//    tras el retroceso que le toca a su contador actual. Nunca llega a la cuarentena por contención;
+//  · un error pasajero de PostgreSQL (TRANSITORIO: interbloqueo, serialización, lock_timeout, conexión, arranque o apagado del
+//    servidor) no cuenta como intento: el evento sigue pendiente, conserva el error y vuelve a intentarse tras el retroceso que
+//    le toca a su contador actual. Nunca llega a la cuarentena por contención. statement_timeout (57014) SÍ cuenta: una
+//    consulta que siempre tarda demasiado fallaría siempre, y debe llegar a la cuarentena (con su aviso y su reintento) en
+//    lugar de reintentarse sin fin;
 //  · al entrar en cuarentena, un aviso (inventario.evento_cuarentena) para quien puede resolverla (inventario.resolver). El
 //    aviso va en su propio savepoint: si fallara, la contabilidad del intento se confirma igual.
-export const TRANSITORIO=/^(40001|40P01|55P03|57014|57P0[123]|53300|08[0-9A-Z]{3})$/;
+export const TRANSITORIO=/^(40001|40P01|55P03|57P0[123]|53300|08[0-9A-Z]{3})$/;
 export const esTransitorio=e=>typeof e?.code==='string'&&TRANSITORIO.test(e.code);
 async function avisarCuarentena(c,config,event,error) {
  const p=projectDispatcherError(error);

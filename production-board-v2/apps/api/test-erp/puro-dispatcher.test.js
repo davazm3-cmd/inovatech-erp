@@ -52,9 +52,9 @@ test('DP03 fifth failure quarantines with no next attempt, and notifies who can 
  assert.deepEqual(log.filter(l=>l.startsWith('aviso')),['aviso inventario.evento_cuarentena inventario.resolver Evento en cuarentena · orden OT-00001']);
  assert.ok(log.includes('RELEASE SAVEPOINT aviso_cuarentena')&&log.indexOf('COMMIT')>log.indexOf('RELEASE SAVEPOINT aviso_cuarentena'));
 });
-test('DP07 H-14: transient SQLSTATEs (lock_timeout, deadlock, serialization, statement_timeout, connection) never count towards quarantine',async()=>{
- for(const code of ['55P03','40P01','40001','57014','08006','57P01','53300']) assert.ok(esTransitorio({code}),code);
- for(const code of ['23505','23514','P0001','22003',undefined,'DEMANDA_CRITICA_VACIA','SNAPSHOT_INCONSISTENTE']) assert.ok(!esTransitorio({code}),String(code));
+test('DP07 H-14: transient SQLSTATEs (lock_timeout, deadlock, serialization, connection) never count towards quarantine; statement_timeout does',async()=>{
+ for(const code of ['55P03','40P01','40001','08006','57P01','53300']) assert.ok(esTransitorio({code}),code);
+ for(const code of ['57014','23505','23514','P0001','22003',undefined,'DEMANDA_CRITICA_VACIA','SNAPSHOT_INCONSISTENTE']) assert.ok(!esTransitorio({code}),String(code));
  const lockTimeout=()=>Object.assign(new Error('canceling statement due to lock timeout'),{code:'55P03'});
  const {d,log,errors,attempts}=fixture([ev('E1'),ev('E1'),ev('E1'),ev('E1'),ev('E1'),ev('E1')],{fail:new Set(['E1']),attempts:{E1:4},failWith:lockTimeout});
  const s=await d.tick();
