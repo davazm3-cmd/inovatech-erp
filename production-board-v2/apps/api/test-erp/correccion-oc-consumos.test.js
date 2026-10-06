@@ -58,7 +58,7 @@ async function recibirLote(skuCode, quantity) {
   return r.body.lines[0].lot_id;
 }
 // Como en custodia-produccion: la demanda se procesa con el consumidor sin el corte de D1.
-const PREVIO_D1 = {...config, profile: 'previo-d1'};
+const PREVIO_D1 = {...config, reservarAlCapturar: true};
 async function procesar(orderId) {
   const ids = (await owner.query("SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL AND type='orden_enviada'",
     [lab, orderId])).rows.map(r => r.id);

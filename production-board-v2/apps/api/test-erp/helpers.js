@@ -1,6 +1,7 @@
 import pg from 'pg';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../src/app.js';
+import {createDispatcher} from '../src/dispatcher.js';
 import {localConfig, ownerDb} from '../src/config.js';
 import {digest, secret} from '../src/security.js';
 
@@ -23,7 +24,9 @@ export async function sesion(user) {
     [digest(token), config.labId, USERS[user] ?? user, csrf]);
   return {token, csrf, user: USERS[user] ?? user};
 }
-export async function nuevaApp() {return createApp(config);}
+// Opciones de createApp que usan las pruebas del núcleo: dispatcher, afterWork, afterMovement, afterReceptionMovement,
+// clock, eventStates (costuras para inyectar fallas, relojes y estados intermedios).
+export async function nuevaApp(opciones = {}) {return createApp(config, opciones);}
 export function cliente(app) {
   const headers = (s, extra = {}) => ({cookie: `innovatech_session=${s.token}`, origin: config.origin, 'x-csrf-token': s.csrf, ...extra});
   const json = r => (String(r.headers['content-type'] ?? '').includes('json') ? r.json() : r.body);
@@ -37,18 +40,55 @@ export function cliente(app) {
   };
 }
 // Alta real de una orden (contrato v2) capturada por Recepción para el cliente indicado.
-export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', patient = 'Paciente de prueba · SINTÉTICO', variant = 'Corona de zirconio · EJEMPLO', quantity = '1'} = {}) {
+export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', patient = 'Paciente de prueba · SINTÉTICO', variant = 'Corona de zirconio · EJEMPLO', quantity = '1',
+  works = null} = {}) {
   const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
-  const item = (await owner.query(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
-    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [config.labId, variant])).rows[0];
+  // Uno o varios trabajos, cada uno por el nombre visible de su variante (la semilla tiene varias con el mismo esquema).
+  const pedidos = works ?? [{variant, quantity}];
+  const lineas = [];
+  for (const w of pedidos) {
+    const item = (await owner.query(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
+      JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [config.labId, w.variant])).rows[0];
+    if (!item) throw new Error(`variante inexistente en la semilla: ${w.variant}`);
+    lineas.push({client_work_key: randomUUID(), category: item.category, catalog_item_id: item.id, catalog_item_version: String(item.current_version),
+      quantity: w.quantity ?? '1', unit: item.unit, details_schema_version: item.details_schema_version, details: {}});
+  }
   const r = await http.post(recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
-    header: {patient_reference: patient, requesting_dentist_id: dentist},
-    works: [{client_work_key: randomUUID(), category: item.category, catalog_item_id: item.id, catalog_item_version: String(item.current_version),
-      quantity, unit: item.unit, details_schema_version: item.details_schema_version, details: {}}]}, {extraHeaders: {'x-order-context': ctx.context_id}});
+    header: {patient_reference: patient, requesting_dentist_id: dentist}, works: lineas}, {extraHeaders: {'x-order-context': ctx.context_id}});
   if (r.status !== 201) throw new Error(`alta fallida ${r.status} ${JSON.stringify(r.body)}`);
-  return {orderId: r.body.order_id, customerId: ctx.customer_id};
+  const workIds = (await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id', [config.labId, r.body.order_id])).rows.map(x => x.id);
+  return {orderId: r.body.order_id, customerId: ctx.customer_id, contextId: ctx.context_id, workIds, operationId: r.key};
+}
+
+// Aprobación de la orden por Coordinación con la fecha compromiso sugerida (D1: la reserva nace aquí).
+export async function aprobarOrden(http, coordinador, orderId, {incorporar = false, fecha = null, priority = 'normal'} = {}) {
+  const d = (await http.get(coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
+  const q = (await http.get(coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+  const r = await http.post(coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority,
+    committed_due_date: fecha ?? q.suggested_committed_due_date, incorporar});
+  if (r.status !== 200) throw new Error(`aprobación fallida ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body;
+}
+
+// Procesa con el despachador los eventos pendientes de una orden (reservas de material), con el pool del runtime.
+export async function procesarEventos(runtime, orderId, {config: cfg = config} = {}) {
+  const ids = (await owner.query('SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL AND quarantined_at IS NULL ORDER BY sequence',
+    [config.labId, orderId])).rows.map(r => r.id);
+  if (!ids.length) return {published: 0};
+  const errores = [];
+  const s = await createDispatcher(runtime, cfg, {eventIds: ids, batch: ids.length + 1, onError: e => errores.push(e)}).tick();
+  if (errores.length) throw errores[0];
+  return s;
+}
+
+// Orden capturada, aprobada y con su demanda procesada: el punto de partida de surtido, recepción y resoluciones.
+export async function ordenAprobadaYReservada(http, runtime, {recepcion, coordinador}, opciones = {}) {
+  const o = await capturarOrden(http, recepcion, opciones);
+  await aprobarOrden(http, coordinador, o.orderId, opciones);
+  await procesarEventos(runtime, o.orderId);
+  return o;
 }
 
 // DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que de fábrica solo tiene Recepción y el
