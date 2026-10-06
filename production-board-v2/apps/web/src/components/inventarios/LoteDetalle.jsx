@@ -285,7 +285,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                         if (r) setLiberar(null);
                         return !!r;
                       }} />
-                    <MotivoDialog open={!!ubicar} onOpenChange={(o) => !o && setUbicar(null)} busy={busy} title="Asignar ubicación" label="Comentario"
+                    <MotivoDialog open={!!ubicar} onOpenChange={(o) => !o && setUbicar(null)} busy={busy} title="Asignar ubicación" sinMotivo
                       description="La ubicación es informativa (estante/celda); no mueve existencia." confirmLabel="Guardar"
                       onConfirm={async () => {
                         const r = await run('/inventario/existencias/ubicacion', { lot_id: d.lot.id, warehouse_id: ubicar.warehouse.id, location_id: ubicacion || null,

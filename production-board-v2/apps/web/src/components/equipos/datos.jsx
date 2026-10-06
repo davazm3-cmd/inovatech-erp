@@ -55,9 +55,10 @@ export function useEquipos() {
 export function useComandoEquipos() {
   const { run, busy } = useCommand();
   const { refresh } = useEquipos();
-  const ejecutar = useCallback(async (path, body, { success, onDone } = {}) => {
+  const ejecutar = useCallback(async (path, body, { success, onDone, key } = {}) => {
     const result = await run(path, body, {
       success,
+      key,
       onError: (error) => {
         if (error.code === 'REVISION_CAMBIO') {
           toast.warning('El registro cambió en otra sesión', { description: 'Se recargaron los datos; revise y vuelva a intentarlo.' });

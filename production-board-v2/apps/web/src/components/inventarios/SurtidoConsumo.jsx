@@ -27,7 +27,7 @@ import CorregirConsumo from './CorregirConsumo';
 // material a la custodia de producción del trabajo (no es consumo) y el consumo puede salir de esa custodia sin movimiento
 // de almacén. La lista muestra ambos con su orden, UP, estación y responsable. Con el permiso de ajuste, cada consumo se puede
 // corregir (D15): la corrección aparece como su propia fila y el costo consumido del pie ya la descuenta.
-const SurtidoConsumo = ({ onSelectLot }) => {
+const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
   const permisos = usePermisos();
   const { session } = useSession();
   const { invalidate } = useInventarios();
@@ -175,7 +175,7 @@ const SurtidoConsumo = ({ onSelectLot }) => {
 
       <ConsumoSheet open={consumo} onOpenChange={setConsumo} />
       {corregir && <CorregirConsumo consumptionId={corregir} onClose={() => setCorregir(null)} />}
-      <MovimientoSheet open={devolucion} onOpenChange={setDevolucion} tipoInicial="devolucion" onNavigate={() => {}} onConsumo={() => setConsumo(true)} />
+      <MovimientoSheet open={devolucion} onOpenChange={setDevolucion} tipoInicial="devolucion" onNavigate={onNavigate} onConsumo={() => setConsumo(true)} />
 
       {/* Surtido de reservas por orden: flujo heredado (SurtidoPanel) tal cual, con su protocolo de intención/recuperación. */}
       <Sheet open={surtir} onOpenChange={(o) => { setSurtir(o); if (!o) { setOrden(''); invalidate(); } }}>

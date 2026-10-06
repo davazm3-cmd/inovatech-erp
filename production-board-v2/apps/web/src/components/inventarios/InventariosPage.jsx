@@ -159,7 +159,7 @@ const InventariosPage = ({ onBack, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5">
+      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Inventarios">
         {visibles.map((t) => {
           const active = t.id === tab;
           const count = counts[t.id];
@@ -168,6 +168,8 @@ const InventariosPage = ({ onBack, quickNav }) => {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
+              role="tab"
+              aria-selected={active}
               data-testid={`inv-tab-${t.id}`}
               className={cn(
                 'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors',
@@ -199,10 +201,10 @@ const InventariosPage = ({ onBack, quickNav }) => {
         {tab === 'movimientos' && <Movimientos onSelectLot={setSelectedLot} registerSignal={registerSignal} onNavigate={setTab} />}
         {tab === 'recepcion' && <RecepcionPanel />}
         {tab === 'carga-inicial' && <CargaInicial />}
-        {tab === 'surtido' && <SurtidoConsumo onSelectLot={setSelectedLot} />}
+        {tab === 'surtido' && <SurtidoConsumo onSelectLot={setSelectedLot} onNavigate={setTab} />}
         {tab === 'material' && <MaterialEntregado onSelectLot={setSelectedLot} />}
         {tab === 'diferencias' && <DiferenciasConsumo />}
-        {tab === 'merma' && <Merma onSelectLot={setSelectedLot} />}
+        {tab === 'merma' && <Merma onSelectLot={setSelectedLot} onNavigate={setTab} />}
         {tab === 'reservas' && <ReservasView onSelectSku={setSelectedSku} />}
         {tab === 'recall' && <RecallLote onSelectLot={setSelectedLot} />}
         {tab === 'unidades' && <UnidadesRendimiento onSelectLot={setSelectedLot} />}

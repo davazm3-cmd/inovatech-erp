@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Plus, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,9 +58,14 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
   const retenciones = useInvQuery(open && tipo === 'liberacion' ? '/inventario/retenciones?estado=activas' : null);
   const { run, busy } = useInvCommand();
 
+  // El tipo inicial se aplica solo al abrir el panel: después manda lo que elija el usuario (antes, cada render lo
+  // devolvía al tipo inicial porque `tipos` se recalcula y desde Merma o Devolución no se podía cambiar de tipo).
+  const abierto = useRef(false);
   useEffect(() => {
-    if (!open) return;
-    setTipo((t) => tipoInicial || t || tipos.find((x) => !x.ir)?.id || '');
+    if (!open) { abierto.current = false; return; }
+    const recienAbierto = !abierto.current;
+    abierto.current = true;
+    setTipo((t) => (recienAbierto && tipoInicial) || t || tipos.find((x) => !x.ir)?.id || '');
   }, [open, tipos, tipoInicial]);
   useEffect(() => { setPos(''); setPosInfo(null); setLote(''); }, [sku, tipo]);
   useEffect(() => { if (tipo === 'devolucion') setLote(''); }, [unitId]); // eslint-disable-line react-hooks/exhaustive-deps
