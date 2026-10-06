@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useApiQuery } from '@/lib/useApi';
-import { upload, download, command, describeError } from '@/lib/api';
+import { upload, download, command, describeError, newKey } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useEquipos, useComandoEquipos, personalActivo } from './datos';
 import { CONCEPTO_COSTO, FRECUENCIA_UNIDAD, ORDEN_KIND, money } from './meta';
@@ -551,10 +551,12 @@ export const Adjuntos = ({ entidad, id, puedeGestionar, categoria, visibilidad =
 };
 
 // ── Costos de la orden (refacciones como texto/costo) ─────────────────────────────────────────────
+// Cada línea lleva su clave de idempotencia desde que se crea: si se reintenta, el servidor reconoce lo ya registrado.
+const nuevaLinea = () => ({ key: newKey(), concept: 'refaccion', description: '', quantity: '', amount: '' });
 const LineasEditor = ({ lineas, setLineas, verEconomia }) => (
   <div className="grid gap-2">
     {lineas.map((l, i) => (
-      <div key={i} className="grid grid-cols-12 items-start gap-1.5">
+      <div key={l.key ?? i} className="grid grid-cols-12 items-start gap-1.5">
         <div className="col-span-4"><Selector value={l.concept} onChange={(v) => setLineas((p) => p.map((x, j) => (j === i ? { ...x, concept: v } : x)))}
           options={Object.entries(CONCEPTO_COSTO).map(([v, label]) => ({ value: v, label }))} ariaLabel="Concepto" /></div>
         <Input className={cn('h-9 text-xs', verEconomia ? 'col-span-4' : 'col-span-5')} placeholder="Descripción" value={l.description} maxLength={200}
@@ -566,7 +568,7 @@ const LineasEditor = ({ lineas, setLineas, verEconomia }) => (
         <Button type="button" variant="ghost" size="icon" className="col-span-1 h-9 w-9" onClick={() => setLineas((p) => p.filter((_, j) => j !== i))} aria-label="Quitar línea"><Trash2 className="h-3.5 w-3.5" /></Button>
       </div>
     ))}
-    <Button type="button" variant="ghost" size="sm" className="h-7 w-fit gap-1 text-[11px]" onClick={() => setLineas((p) => [...p, { concept: 'refaccion', description: '', quantity: '', amount: '' }])}>
+    <Button type="button" variant="ghost" size="sm" className="h-7 w-fit gap-1 text-[11px]" onClick={() => setLineas((p) => [...p, nuevaLinea()])}>
       <Plus className="h-3 w-3" /> Agregar refacción o costo
     </Button>
     {!verEconomia && <p className="text-[10px] text-muted-foreground">Los importes los registra Finanzas o Administración (permiso económico).</p>}
@@ -589,16 +591,18 @@ export const CostoDialog = ({ open, onOpenChange, orden }) => {
   const { verEconomia } = useEquipos();
   const { ejecutar, busy } = useComandoEquipos();
   const [lineas, setLineas] = useState([]);
-  useEffect(() => { if (open) setLineas([{ concept: 'refaccion', description: '', quantity: '', amount: '' }]); }, [open]);
+  useEffect(() => { if (open) setLineas([nuevaLinea()]); }, [open]);
   const submit = async (ev) => {
     ev.preventDefault();
     ev.stopPropagation();
-    let body;
-    try { body = lineasBody(lineas); } catch (e) { toast.error(e.message); return; }
-    if (!body.length) { toast.error('Agrega al menos una línea'); return; }
-    for (const l of body) {
-      const r = await ejecutar(`/equipos/ordenes/${orden.id}/costos`, l, { success: `Registrado: ${l.description}` });
+    let pendientes;
+    try { pendientes = lineas.filter((l) => l.description.trim()).map((l) => ({ key: l.key, body: lineasBody([l])[0] })); } catch (e) { toast.error(e.message); return; }
+    if (!pendientes.length) { toast.error('Agrega al menos una línea'); return; }
+    // Un comando por línea, cada uno con su clave: la registrada sale de la lista y un reintento solo envía las pendientes.
+    for (const { key, body } of pendientes) {
+      const r = await ejecutar(`/equipos/ordenes/${orden.id}/costos`, body, { success: `Registrado: ${body.description}`, key });
       if (!r) return;
+      setLineas((p) => p.filter((x) => x.key !== key));
     }
     onOpenChange(false);
   };

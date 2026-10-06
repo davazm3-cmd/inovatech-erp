@@ -7,7 +7,8 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // lectura es por usuario (puede retirarse para volver a «no leído»). Los avisos los generan los comandos de cada
 // módulo con notify() en su misma transacción; no hay correo ni push en este entorno.
 const query = z.strictObject({
-  tipo: z.enum(['orden', 'calidad', 'logistica', 'inventario', 'finanzas', 'sistema', 'produccion', 'equipos', 'dentistas']).optional(),
+  // Los módulos con los que notify() emite avisos (y el disparador de destajo de la migración 025).
+  tipo: z.enum(['orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema']).optional(),
   solo_no_leidos: z.enum(['0', '1']).optional(), cursor: cursorParam, limit: limitParam(100, 30),
 });
 

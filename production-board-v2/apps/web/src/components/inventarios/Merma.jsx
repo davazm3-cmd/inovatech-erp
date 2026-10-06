@@ -48,7 +48,7 @@ const GroupCard = ({ title, rows, costos }) => {
   );
 };
 
-const Merma = ({ onSelectLot }) => {
+const Merma = ({ onSelectLot, onNavigate }) => {
   const permisos = usePermisos();
   const [motivo, setMotivo] = useState('all');
   const [etapa, setEtapa] = useState('all');
@@ -178,7 +178,7 @@ const Merma = ({ onSelectLot }) => {
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
         <p className="text-[11px] text-muted-foreground">{d?.total?.registros ?? 0} merma(s) · la merma resta existencia; abre un registro para ver o adjuntar evidencia.</p>
       </div>
-      <MovimientoSheet open={registrar} onOpenChange={setRegistrar} tipoInicial="merma" onNavigate={() => {}} onConsumo={() => {}} />
+      <MovimientoSheet open={registrar} onOpenChange={setRegistrar} tipoInicial="merma" onNavigate={onNavigate} onConsumo={() => onNavigate('surtido')} />
     </div>
   );
 };

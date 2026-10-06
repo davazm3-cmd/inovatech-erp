@@ -13,6 +13,9 @@ export function registrarEntidadArchivo(entity, def) {
   ENTIDADES.set(entity, Object.freeze({...def, entity}));
 }
 export function entidadArchivo(entity) {return ENTIDADES.get(entity) ?? null;}
+// Unión de los permisos de una acción (leer, subir, retirar) en todas las entidades registradas: quien no tiene ninguno
+// recibe 403 antes de consultar si un archivo existe.
+export function permisosArchivo(accion) {return [...new Set([...ENTIDADES.values()].flatMap(d => d[accion]))];}
 
 // Tipos admitidos: extensión → tipo MIME y comprobación de firma del contenido. Lo que no coincide se rechaza.
 const ascii = (buf, start, text) => buf.length >= start + text.length && buf.toString('latin1', start, start + text.length) === text;

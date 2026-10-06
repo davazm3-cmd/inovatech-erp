@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import Evidencias from './Evidencias';
+import { useInventarios } from './InventariosContext';
 import { isQuantity, sumText } from '@/lib/decimal4';
 import { forgetReceptionIntent, recalledReceptionIntent, rememberReceptionIntent } from '@/lib/operations';
 
@@ -60,6 +61,8 @@ export default function RecepcionPanel({ session: given }) {
 }
 
 function Reception({ session }) {
+  // Dentro del módulo Inventarios, una recepción confirmada refresca las demás vistas (existencias, lotes, compras).
+  const { invalidate } = useInventarios();
   const canReceive = Boolean(session.capabilities?.includes(RECEIVE));
   const canRead = Boolean(session.capabilities?.includes(READ));
   const [catalog, setCatalog] = useState(null);
@@ -257,6 +260,7 @@ function Reception({ session }) {
       else { setStage('uncertain'); setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. La recepción pudo haberse registrado o no: consulte su resultado antes de hacer cualquier otra cosa.' }); }
     } finally { sending.current = false; setBusy(false); }
     if (result) {
+      invalidate();
       const ref = confirmedBy(result.operation_id, result.reception_id);
       if (sku && warehouseId) await quiet(() => loadLots(sku.sku_id, warehouseId));
       await readReceipt(ref, 'Recepción confirmada por el servidor. Se muestra el comprobante persistido.');
@@ -279,7 +283,7 @@ function Reception({ session }) {
     let value = null;
     try { value = await api(`/inventario/recepciones/intenciones/${intentRef.operation_id}`); } catch (failure) { setNotice({ ...explain(failure), kind: 'consulta' }); } finally { setBusy(false); }
     if (!value) return;
-    if (value.status === 'confirmed') { setReceipt(value.receipt); close(); setStage('edit'); setLines([]); setReference(''); setNotice({ kind: 'exito', text: 'La recepción sí se registró. Se muestra el comprobante persistido; no se envió de nuevo.' }); await quiet(loadReceptions); }
+    if (value.status === 'confirmed') { invalidate(); setReceipt(value.receipt); close(); setStage('edit'); setLines([]); setReference(''); setNotice({ kind: 'exito', text: 'La recepción sí se registró. Se muestra el comprobante persistido; no se envió de nuevo.' }); await quiet(loadReceptions); }
     else if (value.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || `El servidor rechazó la operación con el código ${value.code}.`, detail: value.message });
     else if (value.status === 'closed') await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin recibir. Ninguna petición tardía con esa clave podrá ejecutarse.' });
     else if (thenRetry && intent.current) await transmit();

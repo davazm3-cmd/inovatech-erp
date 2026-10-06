@@ -139,7 +139,7 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal((await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [fin.aging.map(b => b.monto)])).t, f.saldo);
 
   const hoy = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
-  const h = await uno("SELECT count(DISTINCT order_id)::text AS n FROM production_units WHERE laboratory_id=$1 AND status<>'entregada'", [lab]);
+  const h = await uno("SELECT count(DISTINCT order_id)::text AS n FROM production_units WHERE laboratory_id=$1 AND status IN ('en_flujo','lista')", [lab]);
   assert.equal(kpi(hoy, 'hoy.ot_en_produccion').valor, h.n);
 
   const inv = (await http.get(S.direccion, '/api/v1/inteligencia/inventario')).body;

@@ -7,7 +7,7 @@ const DECIMAL = /^[0-9]+(\.[0-9]{1,4})?$/;
 
 export const isQuantity = (text) => typeof text === 'string' && QUANTITY.test(text) && /[1-9]/.test(text);
 
-function scaled(text) {
+export function scaled(text) {
   if (typeof text !== 'string' || !DECIMAL.test(text)) throw new Error(`Cantidad no decimal: ${text}`);
   const [whole, fraction = ''] = text.split('.');
   return BigInt(whole + fraction.padEnd(4, '0'));

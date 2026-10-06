@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {ApiError,authFor} from './security.js';
+import {ApiError,authFor,csrf} from './security.js';
 import {parse,uuid} from './contracts.js';
 import {commandRunner} from './commands.js';
 
@@ -44,13 +44,26 @@ export function readRoute(app,pool,config) {
 //  - authorize (opcional): comprobaciones adicionales de autoridad, con la misma firma de runCommand + params.
 //  - execute({client,auth,key,params,body}) → {status,result,reference}; un ApiError es rechazo terminal.
 //  - receipt: proyección cerrada del resultado (receiptFrom).
+// Antes de validar un comando (ERP-DISENO §3, 401 → 403 → 400): sesión vigente, alguno de los permisos (si se dan; una
+// función se evalúa al momento, p. ej. la unión de los módulos registrados) y CSRF. Quien no pasa no conoce el contrato
+// del cuerpo. runCommand vuelve a autorizar sin y con bloqueo; la autorización que necesita el cuerpo va después.
+const permisosDe=permissions=>typeof permissions==='function'?permissions():permissions;
+export async function preautorizar(pool,config,req,permissions=null) {
+ await readOnly(pool,async c=>{
+  const auth=await authFor(c,config,req.cookies.innovatech_session);
+  if(permissions!==null) requireAny(auth,...permisosDe(permissions));
+  csrf(req,auth,config);
+ });
+}
+
 export function commandRoute(app,pool,config) {
  const runCommand=commandRunner(pool,config);
- return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt})=>app.post(path,(req,reply)=>{
+ return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt})=>app.post(path,async(req,reply)=>{
+  await preautorizar(pool,config,req,permissions);
   const params=parse(paramsSchema,req.params??{}),body=parse(schema,req.body),key=parse(uuid,req.headers['idempotency-key']);
   return runCommand({req,reply,name,key,body:{params,body},receipt,
    authorize:async ctx=>{
-    if(permissions!==null) requireAny(ctx.auth,...permissions);
+    if(permissions!==null) requireAny(ctx.auth,...permisosDe(permissions));
     else if(!authorize) throw new ApiError(403,'NO_AUTORIZADO');
     if(authorize) await authorize({...ctx,params,body});
    },

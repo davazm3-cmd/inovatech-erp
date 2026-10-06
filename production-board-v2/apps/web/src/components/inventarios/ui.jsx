@@ -109,7 +109,8 @@ export const CampoNota = ({ label = 'Nota', value, onChange, placeholder }) => (
 );
 
 // Confirmación que exige un motivo (queda en la auditoría y en el registro del servidor).
-export function MotivoDialog({ open, onOpenChange, title, description, label = 'Motivo', confirmLabel = 'Confirmar', busy, disabled, onConfirm, children, destructive }) {
+// sinMotivo: para acciones que no registran motivo (p. ej. asignar ubicación); no muestra ni exige el texto.
+export function MotivoDialog({ open, onOpenChange, title, description, label = 'Motivo', confirmLabel = 'Confirmar', busy, disabled, onConfirm, children, destructive, sinMotivo = false }) {
   const [motivo, setMotivo] = useState('');
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) setMotivo(''); onOpenChange(o); }}>
@@ -120,13 +121,15 @@ export function MotivoDialog({ open, onOpenChange, title, description, label = '
         </DialogHeader>
         <div className="grid gap-3">
           {children}
-          <Campo label={label}>
-            <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-xs" placeholder="Describe el motivo…" />
-          </Campo>
+          {!sinMotivo && (
+            <Campo label={label}>
+              <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-xs" placeholder="Describe el motivo…" />
+            </Campo>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button size="sm" variant={destructive ? 'destructive' : 'default'} disabled={busy || disabled || !motivo.trim()}
+          <Button size="sm" variant={destructive ? 'destructive' : 'default'} disabled={busy || disabled || (!sinMotivo && !motivo.trim())}
             onClick={async () => { const ok = await onConfirm(motivo.trim()); if (ok !== false) setMotivo(''); }}>
             {busy && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />} {confirmLabel}
           </Button>

@@ -16,11 +16,11 @@ import { fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
 
 const TYPE_META = {
-  decisión: { label: 'Decisión', icon: GitCommit, dot: 'bg-primary', chip: 'border-blue-200 bg-blue-50 text-blue-700', tipo: 'calidad' },
-  revisión: { label: 'Movimiento', icon: Eye, dot: 'bg-slate-400', chip: 'border-slate-200 bg-slate-50 text-slate-600', tipo: 'proceso' },
+  decisión: { label: 'Decisión', icon: GitCommit, dot: 'bg-primary', chip: 'border-blue-200 bg-blue-50 text-blue-700', tipo: 'calidad,entrega,excepcion' },
+  revisión: { label: 'Movimiento', icon: Eye, dot: 'bg-slate-400', chip: 'border-slate-200 bg-slate-50 text-slate-600', tipo: 'asignacion,proceso' },
   evidencia: { label: 'Evidencia', icon: Paperclip, dot: 'bg-violet-500', chip: 'border-violet-200 bg-violet-50 text-violet-700', tipo: 'evidencia' },
 };
-const DECISIONES = new Set(['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado', 'lista', 'entregada', 'excepcion']);
+const DECISIONES = new Set(['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado', 'lista', 'entregada', 'excepcion', 'cancelada']);
 
 // Historial de las UP: decisiones de calidad y de flujo, movimientos y evidencias, leídos del registro de eventos.
 const Historial = () => {

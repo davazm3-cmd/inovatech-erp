@@ -432,7 +432,8 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
   const fileId = up.body.attachment_id;
   const lista = (await http.get(S.recepcion, `/api/v1/dentistas/archivos?entidad=cliente&entidad_id=${id}`)).body;
   assert.deepEqual(lista.items.map(a => [a.id, a.categoria_label, a.entidad_nombre !== null]), [[fileId, 'Contrato', true]]);
-  assert.equal((await http.raw(S.tecnico, {url: `/api/v1/archivos/${fileId}/contenido`})).status, 403);
+  // Sin permiso sobre la entidad dueña, 404 como si no existiera: un 403 revelaría que el archivo existe (ERP-DISENO §3).
+  assert.equal((await http.raw(S.tecnico, {url: `/api/v1/archivos/${fileId}/contenido`})).status, 404);
   const down = await http.raw(S.direccion, {url: `/api/v1/archivos/${fileId}/contenido`});
   assert.equal(down.status, 200);
   assert.match(String(down.body), /%PDF-1\.4/);
@@ -460,6 +461,14 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
   const justo = await subir(stl(60 * 1048576), 'escaneo-60-mib.stl');
   assert.equal(justo.status, 201, JSON.stringify(justo.body));
   assert.equal((await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl')).status, 413);
+});
+
+test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {
+  // El lector application/octet-stream de la subida no debe ampliar el límite del cuerpo del resto de la API (256 KiB).
+  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: Buffer.alloc(1048576, 0x20),
+    headers: {'content-type': 'application/octet-stream'}});
+  assert.equal(r.statusCode, 413, r.body);
+  assert.equal(JSON.parse(r.body).code, 'SOLICITUD_DEMASIADO_GRANDE');
 });
 
 test('historial y estadísticas derivados de órdenes reales; cursores ligados a sus filtros', async () => {

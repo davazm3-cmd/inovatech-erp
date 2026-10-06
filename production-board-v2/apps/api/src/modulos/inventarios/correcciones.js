@@ -37,6 +37,7 @@ async function captura(c, config, movementId) {
         WHERE (rl.laboratory_id,rl.movement_id)=(m.laboratory_id,m.id)) AS oc,
       EXISTS(SELECT 1 FROM inventory_initial_load_lines il WHERE (il.laboratory_id,il.movement_id)=(m.laboratory_id,m.id)) AS carga,
       (SELECT lo.kind FROM inventory_losses lo WHERE (lo.laboratory_id,lo.movement_id)=(m.laboratory_id,m.id)) AS perdida,
+      EXISTS(SELECT 1 FROM inventory_losses lo WHERE (lo.laboratory_id,lo.movement_id)=(m.laboratory_id,m.id) AND lo.open_unit_id IS NOT NULL) AS perdida_de_unidad,
       (SELECT json_build_object('id',co.id,'folio',${folio('CON', 'co.number')}) FROM inventory_consumptions co
         WHERE (co.laboratory_id,co.movement_id)=(m.laboratory_id,m.id)) AS consumo,
       EXISTS(SELECT 1 FROM inventory_capture_corrections cc WHERE cc.laboratory_id=m.laboratory_id AND (cc.out_movement_id=m.id OR cc.in_movement_id=m.id)) AS es_correccion,
@@ -70,6 +71,9 @@ async function captura(c, config, movementId) {
   }
   if (m.warehouse_kind === 'cuarentena') return no('Lo que está en cuarentena lo resuelve la evaluación de Calidad.');
   if (m.perdida === 'baja') return no('La baja es el dictamen de una evaluación, no un error de captura.', 'baja');
+  // La merma de una unidad abierta (remanente al cerrar o merma de la unidad) no salió como existencia normal: corregirla aquí
+  // devolvería al almacén una fracción de unidad.
+  if (m.perdida_de_unidad) return no('La merma de una unidad abierta se resuelve en «Unidades y rendimiento».', 'merma');
   if (m.perdida === 'merma') {
     return {...base, kind: 'merma', correctable: true, quantity: m.quantity.replace(/^-/, ''), original_movement_id: m.id, exit_movement_id: m.id,
       exit_warehouse_id: m.warehouse_id, warehouse_code: m.warehouse_code};

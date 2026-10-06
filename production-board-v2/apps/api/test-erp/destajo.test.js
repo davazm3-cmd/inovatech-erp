@@ -197,6 +197,16 @@ test('el avance del tablero materializa la participación de la visita; la invá
   assert.equal(d.visitas[1].participacion.origen, 'registro');
 });
 
+test('el avance suma los porcentajes de colaboradores con decimales exactos: 0.14 + 98.93 + 0.93 = 100 se acepta y 100.01 no', async () => {
+  // En coma flotante 0.14 + 98.93 + 0.93 da 100.00000000000001 y el tablero rechazaba un reparto válido.
+  const u = await unidadNueva();
+  const reparto = (b) => ({responsable_staff_id: P['EMP-01'], evidencia: true, completitud: 'completa',
+    colaboradores: [{staff_id: P['EMP-02'], porcentaje: '0.14'}, {staff_id: P['EMP-03'], porcentaje: b}, {staff_id: P['EMP-05'], porcentaje: '0.93'}]});
+  const r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision, participacion: reparto('98.94')});
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  await avanzar(u, reparto('98.93'));
+});
+
 test('permiso: declarar la participación desde el avance exige destajo.registrar; sin él, 403 y ningún efecto', async () => {
   const u = await unidadNueva();
   // Huella de todo lo que un avance o una participación podrían escribir para esta UP y su orden.
@@ -317,15 +327,16 @@ test('corrección con motivo: versiones append-only, anulación y restauración;
   assert.equal(h.body.participacion.archivos, 1);
   assert.equal((await http.get(S.finanzas, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).body.items.length, 1);
   assert.equal((await http.get(S.tecnico, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).status, 403);
-  // Descarga: quien lee destajo recibe exactamente los bytes subidos (re-autorizado; sin URL de almacenamiento); sin permiso, 403.
+  // Descarga: quien lee destajo recibe exactamente los bytes subidos (re-autorizado; sin URL de almacenamiento); sin permiso sobre
+  // la entidad dueña, 404 como si no existiera (un 403 revelaría que el archivo existe; ERP-DISENO §3).
   const archivo = ok.body.attachment_id ?? ok.body.id ?? (await http.get(S.finanzas, `/api/v1/archivos?entidad=participacion_destajo&id=${p.id}`)).body.items[0].id;
   const bajada = await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.finanzas.token}`}});
   assert.equal(bajada.statusCode, 200);
   assert.ok(Buffer.compare(bajada.rawPayload, png) === 0, 'el contenido descargado es idéntico al subido');
   assert.match(String(bajada.headers['content-disposition']), /evidencia\.png/);
-  assert.equal((await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.tecnico.token}`}})).statusCode, 403);
+  assert.equal((await app.inject({url: `/api/v1/archivos/${archivo}/contenido`, headers: {cookie: `innovatech_session=${S.tecnico.token}`}})).statusCode, 404);
   // Retiro: exige motivo y el permiso de registrar destajo; deja la versión «evidencia» y el archivo ya no se descarga (410).
-  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 403, 'finanzas solo lee destajo');
+  assert.equal((await http.post(S.finanzas, `/api/v1/archivos/${archivo}/retiro`, {reason: 'No corresponde'})).status, 404, 'finanzas solo lee destajo: sin revelar el archivo');
   assert.equal((await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: ''})).status, 400, 'el motivo es obligatorio');
   const retiro = await http.post(S.coordinador, `/api/v1/archivos/${archivo}/retiro`, {reason: 'Foto de otra UP (prueba)'});
   assert.equal(retiro.status, 200, JSON.stringify(retiro.body));

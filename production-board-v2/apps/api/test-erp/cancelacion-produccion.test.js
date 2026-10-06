@@ -81,9 +81,12 @@ test('D27 · orden en producción con material: la unidad pasa a cancelada y sal
   let d = await detalle(o.orderId);
   assert.equal(d.puede.cancelar, true, 'una orden en producción ya se puede cancelar');
   const n = {fin: await avisos('finanzas.orden_cancelada'), alm: await avisos('inventario.orden_cancelada')};
+  const enProduccion = async () => Number((await http.get(S.coordinador, '/api/v1/inteligencia/hoy')).body.kpis.find(k => k.id === 'hoy.ot_en_produccion').valor);
+  const enProduccionAntes = await enProduccion();
   r = await cancelar(o.orderId);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body.units_cancelled.map(u => [u.code, u.status]), [[o.unitCode, 'en_flujo']]);
+  assert.equal(await enProduccion(), enProduccionAntes - 1, 'una orden cancelada ya no cuenta como en producción');
   assert.equal(r.body.charge_folio, cargo.folio);
   assert.equal(r.body.credit_note, null, 'en producción decide Finanzas (D27; D28 opción 3)');
   assert.ok(r.body.reservations_cancelled.some(x => x.sku_code === 'SKU-ZIR-DISCO'), JSON.stringify(r.body.reservations_cancelled));
@@ -97,6 +100,9 @@ test('D27 · orden en producción con material: la unidad pasa a cancelada y sal
   const tablero = (await http.get(S.coordinador, '/api/v1/produccion/unidades')).body.items;
   assert.ok(!tablero.some(x => x.id === o.unitId), 'la unidad cancelada sale del tablero');
   r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${o.unitId}/avance`, {expected_revision: u.revision});
+  assert.deepEqual([r.status, r.body.code], [409, 'UNIDAD_CANCELADA'], JSON.stringify(r.body));
+  // Una unidad cancelada está cerrada, como una entregada: ya no recibe consumos, ni directos del almacén.
+  r = await http.post(S.tecnico, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: PRINCIPAL, lines: [{lot_id: lote, quantity: '0.1'}]});
   assert.deepEqual([r.status, r.body.code], [409, 'UNIDAD_CANCELADA'], JSON.stringify(r.body));
   // La orden: cancelada, con su unidad visible como cancelada; el cargo no cambió y Finanzas y Almacén tienen su aviso.
   d = await detalle(o.orderId);

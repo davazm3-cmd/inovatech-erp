@@ -19,14 +19,22 @@ const psql = sql => {
   if (r.status !== 0) throw new Error(`psql falló: ${r.stderr}`);
   return r.stdout.trim();
 };
-const existe = psql(`SELECT 1 FROM pg_database WHERE datname='${db}'`) === '1';
+// Marca de las bases de prueba creadas por este script o por el arnés (dev/erp/entorno-prueba.mjs): solo esas se borran.
+const MARCA = 'entorno-prueba';
+const estado = psql(`SELECT 'existe:'||coalesce(shobj_description(oid,'pg_database'),'') FROM pg_database WHERE datname='${db}'`);
+const existe = estado !== '';
 if (existe && flags.includes('--recrear')) {
+  if (estado !== `existe:${MARCA}`) {
+    console.error(`La base ${db} ya existe y no la creó el arnés de pruebas (sin la marca «${MARCA}»): no se borra. Elija otro caso.`);
+    process.exit(3);
+  }
   psql(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='${db}' AND pid<>pg_backend_pid()`);
   psql(`DROP DATABASE ${db}`);
   console.log(`Base de prueba ${db} eliminada para recrearla.`);
 }
 if (!existe || flags.includes('--recrear')) {
   psql(`CREATE DATABASE ${db} OWNER innovatech_owner`);
+  psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
   console.log(`Base de prueba ${db} creada en ${container}.`);
 }
 const env = {...process.env, APP_MODE: 'local-synthetic', APP_PROFILE: 'erp', ERP_DB_NAME: db};
