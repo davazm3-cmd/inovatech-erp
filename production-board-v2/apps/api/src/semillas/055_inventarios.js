@@ -1,6 +1,6 @@
 import {DEFAULT_WAREHOUSE_ID} from '../config.js';
 import {randomUUID} from 'node:crypto';
-import {ADMIN_ID, sid, operacion, ajuste} from './_util.js';
+import {ADMIN_ID, RECEPCION_ID, sid, operacion, ajuste} from './_util.js';
 import {demandSnapshot, RESERVATION_CONSUMER} from '../inventory.js';
 import {keyAvailability} from '../stock-availability.js';
 import {folio} from '../dominio/inventarios.js';
@@ -587,6 +587,8 @@ export async function sembrar(c, config) {
   });
 
   // Compras en curso: solicitud en comparación (2 cotizaciones), solicitud en aprobación y OC-00002 de tornillos enviada.
+  // Almacén pide; las cotizaciones (con su precio) las registra y elige quien tiene el permiso de costos, «Pagos y costos», de
+  // fábrica la cuenta de Recepción (AUD-03 y AUD-21); Administración aprueba.
   plan(at(9), 'solicitud de tornillos', async () => {
     const s3 = sid('solicitud:3');
     await c.query(`INSERT INTO inventory_purchase_requests(laboratory_id,id,sku_id,unit,warehouse_id,quantity,origin,reason,requested_by,operation_id,created_at,revision)
@@ -596,7 +598,7 @@ export async function sembrar(c, config) {
   plan(at(8.5), 'cotización de tornillos', async () => {
     const s3 = sid('solicitud:3'), q3 = sid('cotizacion:3');
     await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,created_by,operation_id,created_at) VALUES($1,$2,$3,$4,92.0000,4,$5,$6,$7)`,
-      [lab, q3, s3, PRV['PRV-C'], ALMACEN, await op(ALMACEN, 'registrarCotizacion', at(8.5)), iso(at(8.5))]);
+      [lab, q3, s3, PRV['PRV-C'], RECEPCION_ID, await op(RECEPCION_ID, 'registrarCotizacion', at(8.5)), iso(at(8.5))]);
     await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, s3]);
     await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [lab, s3, q3]);
   });
@@ -624,7 +626,7 @@ export async function sembrar(c, config) {
     for (const [prv, cost, lead] of [['PRV-C', '2.8000', 4], ['PRV-A', '3.1000', 6]]) {
       await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,valid_until,note,created_by,operation_id,created_at)
         VALUES($1,$2,$3,$4,$5::numeric,$6,$7::date,'Cotización por correo (ejemplo).',$8,$9,$10)`, [lab, sid(`cotizacion:1:${prv}`), sid('solicitud:1'), PRV[prv], cost, lead,
-        await vence(20), ALMACEN, await op(ALMACEN, 'registrarCotizacion', at(2.5)), iso(at(2.5))]);
+        await vence(20), RECEPCION_ID, await op(RECEPCION_ID, 'registrarCotizacion', at(2.5)), iso(at(2.5))]);
       await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, sid('solicitud:1')]);
     }
   });
@@ -637,7 +639,7 @@ export async function sembrar(c, config) {
   plan(at(1.9), 'cotización de colorante', async () => {
     const s2 = sid('solicitud:2'), q2 = sid('cotizacion:2');
     await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,created_by,operation_id,created_at) VALUES($1,$2,$3,$4,24.0000,4,$5,$6,$7)`,
-      [lab, q2, s2, PRV['PRV-C'], ALMACEN, await op(ALMACEN, 'registrarCotizacion', at(1.9)), iso(at(1.9))]);
+      [lab, q2, s2, PRV['PRV-C'], RECEPCION_ID, await op(RECEPCION_ID, 'registrarCotizacion', at(1.9)), iso(at(1.9))]);
     await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, s2]);
     await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [lab, s2, q2]);
   });

@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity} from '../../comun.js';
+import {almacenPredeterminado} from '../../almacen.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
   ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
@@ -17,13 +18,22 @@ const COMPRAR = ['inventario.comprar'];
 const APROBAR = ['inventario.aprobar_compras'];
 const LEER_COMPRAS = ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'];
 // AUD-03 (David, 2026-10-06; H-74, SEG-11): Almacén no ve costos de compra y el precio de una OC lo captura quien tiene el
-// permiso de costos. Comprar o aprobar ya no basta para ver precios: costos unitarios, totales y el orden por precio de las
-// cotizaciones se proyectan solo con inventario.costos. Almacén prepara solicitudes y OC (sin precio) y recibe; quien tiene
-// el permiso registra las cotizaciones (cada una lleva su precio) y captura los precios que falten en el borrador. Una OC no
+// permiso de costos. Comprar ya no basta para ver precios: costos unitarios, totales y el orden por precio de las
+// cotizaciones se proyectan con inventario.costos y, por AUD-21, a quien aprueba compras (verPreciosCompra). Almacén
+// prepara solicitudes y OC (sin precio) y recibe; quien tiene el permiso de costos registra las cotizaciones (cada una
+// lleva su precio) y captura los precios que falten en el borrador; la cotización la elige quien ve precios. Una OC no
 // se aprueba ni se envía con precios pendientes (la base repite lo segundo, 061). El servidor rechaza un precio enviado por
 // quien no tiene el permiso. Cambiar el proveedor de un borrador deja pendientes todos sus precios (R16/R25) y una OC con
 // precios pendientes avisa a quien tiene el permiso (R14).
 const PRECIOS = [COSTOS];
+// AUD-21 (David, 2026-10-06; R13, R26): excepción acotada de DEC-5 y de AUD-03. Quien aprueba compras (de fábrica,
+// Administración) ve el precio y el total de lo que aprueba: en cada solicitud, el precio y el total de sus cotizaciones y
+// cuál está seleccionada; en cada OC, el precio de cada línea y el total; en las listas y en el detalle de Compras. No abre
+// nada más: la valuación, el costo de lotes, recepciones y kardex, el costo de referencia de los artículos, la carga
+// inicial y la bitácora siguen solo con inventario.costos, y capturar precios o registrar cotizaciones también.
+const verPreciosCompra = auth => verCostos(auth) || labScope(auth, APROBAR[0]);
+// AUD-21: la cotización la elige quien ve los precios (permiso de costos o de aprobar compras), no Almacén.
+const SELECCIONAR = [COSTOS, ...APROBAR];
 const SIN_PERMISO_PRECIO = 'el precio de compra lo captura quien tiene el permiso de costos («Pagos y costos»)';
 const exigirPermisoPrecio = (auth, lines) => {
   if (lines?.some(l => l.unit_cost !== undefined && l.unit_cost !== null) && !verCostos(auth)) throw new ApiError(403, 'NO_AUTORIZADO', `NO_AUTORIZADO: ${SIN_PERMISO_PRECIO}`);
@@ -233,9 +243,23 @@ export function registrarAbastecimiento({read, command, config}) {
       WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2)
         AND ($4::text IS NULL OR ${folio('SOL', 'r.number')} ILIKE $4 OR s.code ILIKE $4 OR s.display_name ILIKE $4 OR coalesce(${folio('OC', 'po.number')},'') ILIKE $4 OR u.display_name ILIKE $4)) x
       WHERE ($3::text IS NULL OR x.stage=$3) ORDER BY x.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.etapa ?? null, q.q ? `%${q.q}%` : null,
-      verCostos(auth)])).rows;
+      verPreciosCompra(auth)])).rows;
     const ajustes = await ajustesOpcionales(c, config, 'inventario.compras');
-    return {items, stages: ETAPAS, settings: ajustes, configured: !!ajustes, prices_visible: verCostos(auth)};
+    return {items, stages: ETAPAS, settings: ajustes, configured: !!ajustes, prices_visible: verPreciosCompra(auth)};
+  });
+
+  // Opciones de los formularios de Compras (AUD-21): proveedores, almacenes y artículos con lo que piden la solicitud, la
+  // cotización y la OC. Las lee quien entra a Compras (comprar, costos o aprobar compras): «Pagos y costos» registra
+  // cotizaciones sin inventario.leer, que le abriría existencias, lotes y movimientos (/inventario/catalogos lo exige).
+  read('/api/v1/inventario/compras/catalogos', LEER_COMPRAS, async (c) => {
+    const proveedores = (await c.query('SELECT id,code,name,active FROM inventory_suppliers WHERE laboratory_id=$1 ORDER BY active DESC,name', [config.labId])).rows;
+    const almacenes = (await c.query(`SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind FROM warehouses w
+      LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 ORDER BY w.active DESC,w.code`,
+    [config.labId])).rows;
+    const articulos = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.purchase_unit,sp.purchase_factor::text AS purchase_factor
+      FROM skus s LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.code`,
+    [config.labId])).rows;
+    return {proveedores, almacenes, articulos, default_warehouse_id: await almacenPredeterminado(c, config)};
   });
 
   command('/api/v1/inventario/compras/solicitudes', {
@@ -271,8 +295,9 @@ export function registrarAbastecimiento({read, command, config}) {
     },
   });
 
+  // AUD-21: elige quien compara precios (permiso de costos o de aprobar compras); Almacén, solo con comprar, recibe 403.
   command('/api/v1/inventario/compras/solicitudes/:id/seleccion', {
-    name: 'seleccionarCotizacion', params: idParam, permissions: COMPRAR,
+    name: 'seleccionarCotizacion', params: idParam, permissions: SELECCIONAR,
     schema: z.strictObject({expected_revision: revision, quote_id: uuid}),
     receipt: solicitudReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
@@ -360,7 +385,7 @@ export function registrarAbastecimiento({read, command, config}) {
     const items = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::uuid IS NULL OR o.supplier_id=$3)
       AND ($4::text IS NULL OR ${folio('OC', 'o.number')} ILIKE $4 OR sp.name ILIKE $4) ORDER BY o.created_at DESC LIMIT 300`,
     [config.labId, q.estado ?? null, q.supplier_id ?? null, q.q ? `%${q.q}%` : null])).rows;
-    const precios = verCostos(auth);
+    const precios = verPreciosCompra(auth);
     return {items: precios ? items : items.map(o => ({...o, total: null})), policy: await politicaCompras(c, config), prices_visible: precios};
   });
 
@@ -368,9 +393,9 @@ export function registrarAbastecimiento({read, command, config}) {
     const {id} = parse(idParam, req.params);
     const o = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, id])).rows[0];
     if (!o) throw new ApiError(404, 'NO_ENCONTRADO');
-    // AUD-03: costos unitarios, importes y total solo con el permiso de costos (Almacén, quien recibe o quien aprueba sin ese
-    // permiso ve cantidades). Todos ven qué líneas tienen el precio pendiente.
-    const precios = verCostos(auth);
+    // AUD-03 y AUD-21: costos unitarios, importes y total con el permiso de costos o con el de aprobar compras (Almacén o
+    // quien solo recibe ve cantidades). Todos ven qué líneas tienen el precio pendiente; capturarlo sigue con costos.
+    const precios = verPreciosCompra(auth);
     if (!precios) o.total = null;
     o.lines_list = (await c.query(`SELECT l.line,l.sku_id,s.code AS sku_code,s.display_name AS sku_name,l.unit,l.quantity::text AS quantity,
         ${precios ? 'l.unit_cost::text' : 'NULL::text'} AS unit_cost,${precios ? 'round(l.quantity*l.unit_cost,2)::text' : 'NULL::text'} AS amount,
@@ -391,7 +416,7 @@ export function registrarAbastecimiento({read, command, config}) {
     o.requests = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.purchase_order_id=$2 ORDER BY r.number`,
       [config.labId, id])).rows;
     o.prices_visible = precios;
-    o.can_capture_prices = precios && o.status === 'borrador';
+    o.can_capture_prices = verCostos(auth) && o.status === 'borrador';
     o.policy = await politicaCompras(c, config);
     return o;
   });

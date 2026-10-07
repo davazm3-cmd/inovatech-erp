@@ -9,7 +9,8 @@ import {reintentosTransitorios} from '../src/commands.js';
 // migración 043; corrige DEF-INV-07 de la auditoría de Inventarios), sobre PostgreSQL real con los comandos reales.
 // AUD-03 (061): el precio de una OC lo captura quien tiene el permiso de costos. Esta suite prueba la aprobación con OC que
 // ya llevan precio, así que Almacén y Administración reciben «Pagos y costos» como lo haría el administrador (y se les
-// retira al terminar); Almacén sin ese permiso lo prueba aprobacion-costos.test.js.
+// retira al terminar); Almacén sin ese permiso lo prueba compras-costos.test.js. AUD-21: quien solo aprueba compras ve el
+// precio y el total de lo que aprueba y elige la cotización.
 const CON_PAGOS = ['almacen', 'admin'];
 let app, http, runtime;
 const S = {};
@@ -271,6 +272,37 @@ test('aprobaciones simultáneas de la misma OC: una sola aplica', async () => {
   const n = (await owner.query("SELECT count(*)::int AS n FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='orden_compra_aprobada'",
     [lab, c.purchase_order_id])).rows[0].n;
   assert.equal(n, 1);
+});
+
+test('AUD-21: el permiso de aprobar compras, sin el de costos ni el de comprar, ve el precio y el total de lo que aprueba y elige la cotización; no captura precios; quien solo consulta el inventario no entra a Compras', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const caps = new Set((await http.get(S.aprobador, '/api/v1/session')).body.lab_capabilities);
+  assert.deepEqual([caps.has('inventario.aprobar_compras'), caps.has('inventario.costos'), caps.has('inventario.comprar')], [true, false, false]);
+  // OC con precio (Almacén con «Pagos y costos» en esta suite): quien aprueba ve el precio de la línea y el total, en lista y detalle.
+  const c = await ocManual(S.almacen, [{sku_id: await skuDe('SKU-TORNILLO'), quantity: '4', unit_cost: '12.25'}]);
+  const lista = (await http.get(S.aprobador, '/api/v1/inventario/compras/ordenes')).body;
+  assert.equal(lista.prices_visible, true);
+  assert.equal(lista.items.find(o => o.id === c.purchase_order_id).total, '49.00');
+  const d = (await http.get(S.aprobador, `/api/v1/inventario/compras/ordenes/${c.purchase_order_id}`)).body;
+  assert.deepEqual([d.prices_visible, d.lines_list[0].unit_cost, d.lines_list[0].amount, d.total, d.can_capture_prices], [true, '12.2500', '49.00', '49.00', false]);
+  const precio = await http.post(S.aprobador, `/api/v1/inventario/compras/ordenes/${c.purchase_order_id}/precios`, {expected_revision: d.revision, lines: [{line: 1, unit_cost: '1'}]});
+  assert.equal(precio.status, 403, 'capturar precios sigue con el permiso de costos');
+  assert.equal((await aprobar(S.aprobador, c.purchase_order_id, d.revision)).status, 200);
+  // En la solicitud: ve los precios de las cotizaciones y elige.
+  let r = await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: await skuDe('SKU-TORNILLO'), warehouse_id: ALMACEN_PRINCIPAL, quantity: '2', reason: 'AUD-21 (prueba)'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const {request_id: id, folio} = r.body;
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${id}/cotizaciones`, {expected_revision: '1', supplier_id: await prv(), unit_cost: '13.5'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const s = (await http.get(S.aprobador, `/api/v1/inventario/compras/solicitudes?q=${encodeURIComponent(folio)}`)).body;
+  assert.equal(s.prices_visible, true);
+  assert.deepEqual(s.items.find(x => x.id === id).quotes.map(q => [q.unit_cost, q.total]), [['13.5000', '27.00']]);
+  r = await http.post(S.aprobador, `/api/v1/inventario/compras/solicitudes/${id}/seleccion`, {expected_revision: '2', quote_id: r.body.quote_id});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  // Quien solo consulta el inventario (Técnico) sigue sin entrar a Compras (AUD-21 no lo cambia).
+  for (const url of ['/api/v1/inventario/compras/solicitudes', '/api/v1/inventario/compras/ordenes', '/api/v1/inventario/compras/catalogos']) {
+    assert.equal((await http.get(S.tecnico, url)).status, 403, url);
+  }
 });
 
 test('el aviso «Solicitud u orden de compra por aprobar» se dirige a quien aprueba, no a quien compra', async () => {
