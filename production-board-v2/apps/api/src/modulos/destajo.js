@@ -451,7 +451,9 @@ export async function registrar({app, pool, config}) {
     estimado: p.estimado, ajustes: p.ajustes, total: p.total, empleados: p.empleados, pagos: p.pagos, pagos_reversados: p.pagos_reversados});
   // Estado del corte (empleado × periodo): el del periodo, salvo el pago registrado; con total ≤ 0 en un periodo aprobado
   // no hay pago (saldo negativo explícito; su arrastre es decisión pendiente).
-  const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'abierto' ? 'pendiente' : periodoEstado === 'en_revision' ? 'en-revision'
+  // Un periodo cancelado (AUD-08) no se paga: sus cortes quedan «cancelado».
+  const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'cancelado' ? 'cancelado' : periodoEstado === 'abierto' ? 'pendiente'
+    : periodoEstado === 'en_revision' ? 'en-revision'
     : aEscala(t.total) <= 0n ? 'sin-pago' : periodoEstado === 'aprobado' ? 'aprobado' : 'pagado');
   const acciones = (auth, p, totales = []) => {
     const preparar = labScope(auth, 'nomina.aprobar'), pagar = labScope(auth, 'nomina.pagar');

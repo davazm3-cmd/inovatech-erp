@@ -441,6 +441,7 @@ test('AUD-08: un periodo abierto se cancela con motivo (no cuenta para el trasla
   assert.deepEqual(await auditoria(r.key, 'periodo_cancelado'), {code: p3.code, desde: p3.desde, hasta: p3.hasta, motivo: 'Se abrió con fechas equivocadas (prueba)', ajustes_descartados: '1'});
   const det = await leerPeriodo(p3.id);
   assert.deepEqual([det.periodo.estado, det.periodo.motivo_cancelacion, det.acciones.cancelar, det.acciones.ajustar], ['cancelado', 'Se abrió con fechas equivocadas (prueba)', false, false]);
+  assert.ok(det.empleados.length > 0 && det.empleados.every(e => e.estado === 'cancelado'), 'sus cortes no se pagan');
   r = await http.post(S.finanzas, `${url}/ajustes`, {expected_revision: det.periodo.revision, staff_id: P['EMP-05'], monto: '1.00', motivo: 'x'});
   assert.deepEqual([r.status, r.body.code], [409, 'PERIODO_CERRADO']);
   r = await http.post(S.finanzas, `${url}/calculo`, {expected_revision: det.periodo.revision});

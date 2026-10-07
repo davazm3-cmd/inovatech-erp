@@ -260,7 +260,10 @@ const NominaProductiva = ({ canEdit }) => {
   const { session } = useSession();
   const lista = useApiQuery('/nomina/periodos');
   const [periodoId, setPeriodoId] = useState(null);
-  const det = useApiQuery(periodoId ? `/nomina/periodos/${periodoId}` : null, { keepPrevious: false });
+  // Al recargar se conserva el detalle (los diálogos abiertos no se desmontan y muestran el rechazo del servidor); al cambiar
+  // de periodo, el detalle de otro periodo no se muestra.
+  const det = useApiQuery(periodoId ? `/nomina/periodos/${periodoId}` : null);
+  const detalle = det.data?.periodo?.id === periodoId ? det.data : null;
   const [filtroEstado, setFiltroEstado] = useState('all');
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [dialogo, setDialogo] = useState(null);
@@ -277,9 +280,9 @@ const NominaProductiva = ({ canEdit }) => {
   }, [lista.data, periodoId]);
 
   const recargar = () => { lista.reload(); det.reload(); };
-  const p = det.data?.periodo;
-  const acciones = det.data?.acciones ?? {};
-  const empleados = useMemo(() => det.data?.empleados ?? [], [det.data]);
+  const p = detalle?.periodo;
+  const acciones = detalle?.acciones ?? {};
+  const empleados = useMemo(() => detalle?.empleados ?? [], [detalle]);
   const filtrados = useMemo(() => (filtroEstado === 'all' ? empleados : empleados.filter((e) => e.estado === filtroEstado)), [empleados, filtroEstado]);
 
   // Devuelve '' si la transición se aplicó o el mensaje del servidor (409 con su código) para mostrarlo en el diálogo.
@@ -325,7 +328,7 @@ const NominaProductiva = ({ canEdit }) => {
   const hoy = lista.data.hoy;
   // Periodos que un ajuste puede corregir: aprobados o pagados, anteriores al seleccionado (AUD-08).
   const corregibles = p ? periodos.filter((x) => ['aprobado', 'pagado'].includes(x.estado) && x.hasta < p.desde) : [];
-  const cuatroOjos = det.data?.cuatro_ojos;
+  const cuatroOjos = detalle?.cuatro_ojos;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -366,7 +369,7 @@ const NominaProductiva = ({ canEdit }) => {
       {periodos.length === 0 ? (
         <EmptyState icon={Wallet} title="Sin periodos de nómina"
           description="Abre el primer periodo para calcular el destajo con la evidencia registrada por Producción." />
-      ) : !det.data ? (
+      ) : !detalle ? (
         det.error ? <ErrorState description={describeError(det.error)} onRetry={det.reload} /> : <LoadingState label="Cargando periodo…" />
       ) : (
         <>
@@ -438,20 +441,20 @@ const NominaProductiva = ({ canEdit }) => {
               </span>
             </p>
           )}
-          {det.data.frescura && !det.data.frescura.vigente && !det.data.frescura.sin_calculo && (
+          {detalle.frescura && !detalle.frescura.vigente && !detalle.frescura.sin_calculo && (
             <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              El cálculo está desactualizado: {det.data.frescura.nuevas} participación(es) nueva(s), {det.data.frescura.cambiadas} corregida(s)
-              {det.data.frescura.configuracion ? ' y configuración de destajo modificada' : ''}. {p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.
+              El cálculo está desactualizado: {detalle.frescura.nuevas} participación(es) nueva(s), {detalle.frescura.cambiadas} corregida(s)
+              {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}. {p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.
             </p>
           )}
-          {det.data.incidencias.length > 0 && (
+          {detalle.incidencias.length > 0 && (
             <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert">
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
-                <AlertCircle className="h-3.5 w-3.5" /> {det.data.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas (configura la tarifa faltante y recalcula, o anula la participación).
+                <AlertCircle className="h-3.5 w-3.5" /> {detalle.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas (configura la tarifa faltante y recalcula, o anula la participación).
               </p>
               <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
-                {det.data.incidencias.map((i) => (
+                {detalle.incidencias.map((i) => (
                   <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle || MOTIVO_LABEL[i.motivo]}</li>
                 ))}
               </ul>
@@ -485,9 +488,9 @@ const NominaProductiva = ({ canEdit }) => {
               <p className="font-mono text-[16px] font-semibold text-primary">{dinero(p.total)}</p>
             </div>
           </div>
-          {det.data.excluidas.length > 0 && (
+          {detalle.excluidas.length > 0 && (
             <p className="shrink-0 border-b px-4 py-1.5 text-[10px] text-muted-foreground sm:px-5">
-              No pagables por regla en este cálculo: {det.data.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
+              No pagables por regla en este cálculo: {detalle.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
             </p>
           )}
 

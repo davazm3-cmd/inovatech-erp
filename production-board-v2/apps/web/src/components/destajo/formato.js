@@ -90,7 +90,7 @@ export const ESTADO_PERIODO = {
   cancelado: { label: 'Cancelado', tone: 'slate' },
 };
 // Estados del corte por empleado: los del prototipo más «sin pago» (total ≤ 0 en un periodo aprobado o pagado).
-export const ESTADO_CORTE = { ...ESTADO_CORTE_PROTOTIPO, 'sin-pago': { label: 'Sin pago (total ≤ 0)', tone: 'slate' } };
+export const ESTADO_CORTE = { ...ESTADO_CORTE_PROTOTIPO, 'sin-pago': { label: 'Sin pago (total ≤ 0)', tone: 'slate' }, cancelado: { label: 'Periodo cancelado', tone: 'slate' } };
 export const COMPLEJIDAD_LABEL = { simple: 'Simple', media: 'Media', alta: 'Alta' };
 export const MARCA_LABEL = {
   bono_calidad: 'Bono de calidad',

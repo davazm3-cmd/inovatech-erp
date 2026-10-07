@@ -145,7 +145,7 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
   try {
     await hasta(async () => /lo autoriza una persona distinta de quien lo registró/.test(await textoDialogo()), 'el diálogo dice que el reverso lo autoriza otra persona');
   } catch (e) {
-    await rec.page.screenshot({path: `${CAPTURAS ?? '/tmp'}/fallo-reverso-propio.png`}).catch(() => {});
+    if (CAPTURAS) await rec.page.screenshot({path: `${CAPTURAS}/fallo-reverso-propio.png`}).catch(() => {});
     const pagosBD = await q('SELECT folio,recorded_by,reversed_by FROM payroll_payments WHERE staff_id=(SELECT id FROM staff_members WHERE employee_code=$1) ORDER BY payment_number', [pago.employee_code]);
     assert.fail(`${e.message}. Diálogo: «${await textoDialogo()}». Pagos: ${JSON.stringify(pagosBD)}`);
   }
