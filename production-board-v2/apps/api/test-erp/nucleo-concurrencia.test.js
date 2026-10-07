@@ -220,7 +220,8 @@ test('CI10 cambiar la receta vigente no altera un evento congelado ni uno resuel
   // La variante de prueba sale del catálogo vigente al terminar (no tiene ruta asignada).
   t.after(() => owner.query('UPDATE catalog_item_versions SET enabled=false WHERE laboratory_id=$1 AND item_id=$2', [L, itemId]));
   // Alta v2 con el detalle dental vacío de la variante (capturarOrden envía details vacío) y aprobación con importe manual:
-  // la variante propia no tiene precio de lista. El importe manual es mayor que cero y con 2 decimales (DAT-03; antes '0').
+  // la variante propia no tiene precio de lista. El importe manual lleva motivo y hasta 2 decimales (DAT-03); desde AUD-27 también
+  // podría ser 0 (sin cargo), pero esta prueba no depende del cargo.
   const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [L, USERS.recepcion])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [L, ctx.customer_id])).rows[0].dentist_id;

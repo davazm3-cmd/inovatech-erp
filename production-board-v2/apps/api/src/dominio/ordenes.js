@@ -61,23 +61,27 @@ export async function cotizar(c, config, orderId) {
   // Así cotización, order_price_lines, cargo y el oráculo (tests/oraculo/calc-spec.mjs, precioPorRegla) coinciden, y el
   // ingreso de cada UP (su línea congelada) suma el cargo de la orden (H-71). `unit_price` sigue siendo el precio de la lista
   // (el que se congela en order_price_lines, con el descuento en order_admin); `discounted_unit_price` es el que se
-  // multiplica por la cantidad.
-  const lines = (await c.query(`SELECT w.id AS work_id,v.catalog_item_id,cv.display_name,v.quantity::text AS quantity,v.unit,
-    pli.price::text AS unit_price,n.precio::text AS discounted_unit_price,round(n.precio*v.quantity,2)::text AS line_amount
+  // multiplica por la cantidad. `added`: el trabajo se agregó al corregir la orden (039; AUD-28 lo dice del que no tiene precio).
+  const lines = (await c.query(`SELECT w.id AS work_id,w.position,v.catalog_item_id,cv.display_name,v.quantity::text AS quantity,v.unit,
+    pli.price::text AS unit_price,n.precio::text AS discounted_unit_price,round(n.precio*v.quantity,2)::text AS line_amount,
+    EXISTS(SELECT 1 FROM order_events e WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id AND e.type='orden_corregida'
+      AND e.data->'added_works' @> jsonb_build_array(jsonb_build_object('work_id',w.id))) AS added
     FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
     JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
     JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
     LEFT JOIN price_list_items pli ON (pli.laboratory_id,pli.price_list_id,pli.catalog_item_id)=(w.laboratory_id,$3,v.catalog_item_id) AND pli.retired_at IS NULL
     CROSS JOIN LATERAL (SELECT round(pli.price*(1-$4::numeric/100),2) AS precio) n
     WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, orderId, listId, discount])).rows;
-  const missing = lines.filter(l => l.unit_price === null).map(l => ({work_id: l.work_id, display_name: l.display_name}));
+  // AUD-28 (David, 2026-10-06; R7): la cotización dice qué concepto no tiene precio: su trabajo (o trabajo agregado al
+  // corregir) y su variante. Sin lista aplicable, ninguno tiene precio.
+  const sinPrecio = l => ({work_id: l.work_id, position: l.position, display_name: l.display_name, added: l.added});
+  const missing = lines.filter(l => !listId || l.unit_price === null).map(sinPrecio);
   let total = null;
   if (!missing.length && listId) {
     total = (await c.query('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS total FROM unnest($1::text[]) x', [lines.map(l => l.line_amount)])).rows[0].total;
   }
   return {customer_id: ctx.customer_id, price_list_id: listId, price_source: priceSource, discount_pct: discount, segment_name: ctx.segment_name,
-    lines, missing_prices: listId ? missing : lines.map(l => ({work_id: l.work_id, display_name: l.display_name})), total,
-    reglas_configuradas: !!reglas};
+    lines, missing_prices: missing, total, reglas_configuradas: !!reglas};
 }
 
 // Fecha compromiso sugerida a partir de `produccion.plazos` (días por línea × factor de prioridad). Solo sugerencia.
