@@ -13,8 +13,10 @@ import { Separator } from '@/components/ui/separator';
 import { SkuPhoto, Field } from './shared';
 import { AvisoConteoCiego, QueryState, Vacio } from './ui';
 import { useDebounced, useInvQuery, usePermisos } from './useInventario';
-import { fmtQty, fmtMoney } from './meta';
+import { fmtQty } from './meta';
+import { cn } from '@/lib/utils';
 import ArticuloForm from './ArticuloForm';
+import { CambiarCostoReferencia, sinReferencia, textoReferencia } from './CostoReferencia';
 
 const Catalogo = ({ onSelectSku }) => {
   const [search, setSearch] = useState('');
@@ -81,30 +83,40 @@ const Catalogo = ({ onSelectSku }) => {
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {d.items.map((s) => (
-                <button key={s.id} onClick={() => onSelectSku && onSelectSku(s.id)} data-testid="inv-art-tarjeta"
-                  className="group flex gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/40">
-                  <SkuPhoto photo={s.photo_key} name={s.name} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-muted-foreground">{s.code}</span>
-                      <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                        {s.active ? (catMap[s.category_code]?.label || s.category_label || 'Sin categoría') : 'Inactivo'}
+                <div key={s.id} className="group flex flex-col rounded-xl border bg-card transition-colors hover:border-primary/40">
+                  <button onClick={() => onSelectSku && onSelectSku(s.id)} data-testid="inv-art-tarjeta" className="flex flex-1 gap-3 p-3.5 text-left">
+                    <SkuPhoto photo={s.photo_key} name={s.name} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] text-muted-foreground">{s.code}</span>
+                        <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          {s.active ? (catMap[s.category_code]?.label || s.category_label || 'Sin categoría') : 'Inactivo'}
+                        </span>
+                      </div>
+                      <h3 className="mt-1 text-[13px] font-semibold leading-snug text-foreground">{s.name}</h3>
+                      <Separator className="my-2.5" />
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+                        <Field label="Presentación" value={s.presentation ? `${s.presentation}${s.purchase_factor ? ` (${fmtQty(s.purchase_factor)} ${s.unit})` : ''}` : '—'} />
+                        <Field label="Unidad" value={s.unit} />
+                        <Field label="Almacenamiento" value={s.storage} />
+                        <Field label="Mín. / Máx." value={s.reorder_min ? `${fmtQty(s.reorder_min)} / ${fmtQty(s.reorder_max)} ${s.unit}` : 'Sin punto de reorden'} />
+                        <Field label="Existencia" value={fmtQty(s.on_hand, s.unit)} />
+                        <Field label="Rendimiento" value={s.yield_per_unit ? `${fmtQty(s.yield_per_unit)} ${s.yield_label}` : '—'} />
+                      </dl>
+                      <p className="mt-2 text-[10px] font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">Ver detalle de artículo →</p>
+                    </div>
+                  </button>
+                  {/* AUD-35: el costo de referencia lo cambia aquí quien tiene el permiso de costos (solo ese dato). */}
+                  {d.costs_visible && (
+                    <div className="flex items-center justify-between gap-2 border-t px-3.5 py-2" data-testid="inv-art-tarjeta-costo" data-codigo={s.code}>
+                      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Costo de referencia</span>
+                      <span className={cn('flex items-center gap-1 font-mono text-[12px] tabular-nums', sinReferencia(s.reference_cost) ? 'text-amber-700' : 'text-foreground')}>
+                        {textoReferencia(s.reference_cost)}
+                        <CambiarCostoReferencia articulo={{ id: s.id, code: s.code, name: s.name, unit: s.unit, reference_cost: s.reference_cost, revision: s.revision }} />
                       </span>
                     </div>
-                    <h3 className="mt-1 text-[13px] font-semibold leading-snug text-foreground">{s.name}</h3>
-                    <Separator className="my-2.5" />
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-                      <Field label="Presentación" value={s.presentation ? `${s.presentation}${s.purchase_factor ? ` (${fmtQty(s.purchase_factor)} ${s.unit})` : ''}` : '—'} />
-                      <Field label="Unidad" value={s.unit} />
-                      <Field label="Almacenamiento" value={s.storage} />
-                      <Field label="Mín. / Máx." value={s.reorder_min ? `${fmtQty(s.reorder_min)} / ${fmtQty(s.reorder_max)} ${s.unit}` : 'Sin punto de reorden'} />
-                      <Field label="Existencia" value={fmtQty(s.on_hand, s.unit)} />
-                      <Field label="Rendimiento" value={s.yield_per_unit ? `${fmtQty(s.yield_per_unit)} ${s.yield_label}` : '—'} />
-                      {d.costs_visible && <Field label="Costo de referencia" value={s.reference_cost ? fmtMoney(s.reference_cost) : '—'} />}
-                    </dl>
-                    <p className="mt-2 text-[10px] font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">Ver detalle de artículo →</p>
-                  </div>
-                </button>
+                  )}
+                </div>
               ))}
             </div>
           ))}

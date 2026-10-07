@@ -160,7 +160,9 @@ const PorCaducar = ({ onSelectLot }) => {
                             <TableCell className={cn('text-right font-mono text-[12px] font-semibold tabular-nums', TONE_TEXT[tono(dias, d.umbral_critico_dias)])}>
                               {dias < 0 ? 'Vencido' : `${dias} d`}
                             </TableCell>
-                            {conCostos && <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>}
+                            {conCostos && (e.value === null
+                              ? <TableCell className="text-right text-[11px] font-medium text-amber-700">Sin costo</TableCell>
+                              : <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>)}
                             <TableCell onClick={(ev) => ev.stopPropagation()}>
                               {dias < 0 && permisos.ajustar && (
                                 <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setBaja(e)} data-testid="inv-caducar-baja">
