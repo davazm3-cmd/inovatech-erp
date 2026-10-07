@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, movimientosIngreso, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
+import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, movimientosIngreso, netoPorCliente, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
   from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
   inventarioValor, inventarioReorden, inventarioProveedores, inventarioReportes, esReordenAlerta} from './inteligencia-modulos.js';
@@ -157,11 +157,12 @@ const HECHOS = {
     FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) WHERE o.laboratory_id=$1 AND o.submitted_at>=$4::timestamptz AND o.submitted_at<$3::timestamptz
     GROUP BY cu.id,cu.display_name HAVING count(*) FILTER (WHERE o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz)>0 ORDER BY 4 DESC,cu.display_name LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, w.pini, w.pfin])}),
-  // Ingreso cargado neto por cliente (cargos menos notas de crédito del periodo), como el indicador (H-15).
+  // Ingreso cargado neto por cliente (cargos menos notas de crédito del periodo), como el indicador (H-15): solo los clientes
+  // con neto positivo entran al top y al total (R2 de la revisión de la etapa 3), así ninguna participación es negativa.
   'clientes.concentracion_top5': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('posicion', '#', 'numero'), col('cliente', 'Cliente'), col('cargado', 'Cargado neto', 'dinero'),
     col('participacion', 'Participación', 'pct'), col('top5', 'Top 5')],
-  filas: await filas(c, `WITH t AS (SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso('$2', '$3', '$4', '$5')}) m GROUP BY customer_id HAVING sum(importe)<>0),
-      k AS (SELECT customer_id,s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn,sum(s) OVER () AS total FROM t)
+  filas: await filas(c, `WITH t AS (${netoPorCliente('$2', '$3', '$4', '$5')}),
+      k AS (SELECT customer_id,s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn,sum(s) OVER () AS total FROM t WHERE s>0)
     SELECT k.rn::int AS posicion,cu.display_name AS cliente,k.s::numeric(14,2)::text AS cargado,
       CASE WHEN k.total>0 THEN round(100*k.s/k.total,1)::text END AS participacion,CASE WHEN k.rn<=5 THEN 'Sí' ELSE 'No' END AS top5
     FROM k JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,k.customer_id) ORDER BY k.rn LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin])}),
