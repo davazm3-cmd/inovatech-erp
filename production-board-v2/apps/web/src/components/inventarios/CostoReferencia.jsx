@@ -22,7 +22,7 @@ export const sinReferencia = (v) => v === null || v === undefined || !/[1-9]/.te
 export const textoReferencia = (v) => (sinReferencia(v) ? `Sin referencia${v !== null && v !== undefined ? ' (en cero)' : ''}` : fmtMoney(v));
 
 // Diálogo del costo de referencia. `articulo`: {id, code, name, unit, reference_cost, revision} (revisión del perfil).
-export function CostoReferenciaDialog({ articulo, onOpenChange, onGuardado }) {
+function CostoReferenciaDialog({ articulo, onOpenChange, onGuardado }) {
   const open = !!articulo;
   const [costo, setCosto] = useState('');
   const { run, busy } = useInvCommand();
