@@ -164,7 +164,9 @@ prueba --caso api --sin-servidores -- npm run erp:test
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do
-  prueba --caso "$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)" --web 3022 --api 3122 -- \
+  # erp-invitacion corre sobre un laboratorio recién instalado (--instalar); las demás, sobre la semilla.
+  extra=(); [ "$(basename "$t")" = erp-invitacion.e2e.mjs ] && extra=(--instalar)
+  prueba --caso "$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)" --web 3022 --api 3122 "${extra[@]}" -- \
     node --test --test-concurrency=1 "$t" || break
 done
 prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs     # 18 recorridos
@@ -179,6 +181,9 @@ for t in logistica-cierre-browser inteligencia-browser rutas-browser dentistas-r
 done
 # Barrido de SOLO LECTURA de los 9 módulos y todas sus pestañas con un rol (sirve también sobre la base de trabajo):
 prueba --caso barrido  -- node tests/erp-barrido.mjs admin-lab    # o coordinador, tecnico, calidad, almacen, logistica, finanzas, direccion, recepcion
+
+# Volumen (H-21): unas 2 000 órdenes con los comandos reales y tiempo máximo de las lecturas principales (lento, unos 15 min).
+npm run erp:volumen
 
 # 3) Regresión del repositorio (SSR, formularios de Configuración, fórmulas de estimación sin pilas, build):
 npm run build && npm test && npm run lint

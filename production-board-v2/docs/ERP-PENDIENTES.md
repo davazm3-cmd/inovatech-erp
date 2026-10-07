@@ -3135,3 +3135,94 @@ Sigue:
 **Siguiente:**
 - la etapa 1, rendimiento con historia, empezando por un job de volumen (H-21);
 - la etapa 2: H-04 ya tiene su decisión (AUD-01).
+
+### 13.3 Etapas 1, 2 y 4 (2026-10-06)
+
+Construidas en paralelo, cada una en su rama, por tres sesiones con archivos separados. Se fusionaron en `dev` y se
+verificaron juntas. Migraciones nuevas: 054 a 059.
+
+**Etapa 1 · lecturas con historia** (054 y 059).
+- **Qué se hizo:**
+  - **Funciones de costo y de demanda (H-10):** las funciones de costo (`inventory_movement_costs`, `inventory_lot_costs`,
+    `inventory_material_charges`, `inventory_custody_value`, `inventory_material_line`) y las de demanda vigente de la 055
+    son ahora SQL de una sola consulta y sin `SET`. El planificador las expande en la consulta que las une, sin tocar sus
+    llamadas.
+  - **Índices:** cuatro nuevos.
+  - **Inteligencia:**
+    - H-09: «Salud del dato» ya no hace recorridos cuadráticos, y Metas y la portada no corren la conciliación completa;
+    - H-11: Inteligencia ya no anida conexiones del pool.
+  - **Ventanas y páginas (H-12):** historial, feed, eventos, trazabilidad y CSV del tablero, que acepta `dia_desde` y
+    `dia_hasta`, opcionales.
+  - **Conexiones (PRU-11):** las de la aplicación van sin compilación JIT (`config.js`).
+  - **Prueba de volumen (H-21):** `npm run erp:volumen` y el job manual `volumen` del CI (`workflow_dispatch`, sin cron).
+    Genera unas 2 000 órdenes con los comandos reales y exige un tiempo máximo a las lecturas principales.
+- **Tiempos con unas 5 400 órdenes en 3 años** (antes → después):
+
+  | Lectura | Antes | Después |
+  |---|---|---|
+  | Surtido y consumo | 503 | 38 ms |
+  | Historial de 365 días | 503 | 238 ms |
+  | Metas | 503 | 390 ms |
+  | Salud del dato | 503 | 2 187 ms |
+  | Diferencias de consumo | 19,5 s | 3,2 s |
+  | Ronda del tablero con 20 usuarios | 11,6 s y 78 de 112 lecturas con 503 | 1,9 s, ninguna con 503 |
+  | 16 lecturas simultáneas de Inteligencia | 6 con 503 | 0,4 s, todas con 200 |
+
+- **Queda:**
+  - «Salud del dato» pasa de los 2 s de la meta: el cálculo D20 es por trabajo;
+  - «Diferencias de consumo» sigue creciendo con la historia (`diferencias.js`, que también lee la demanda por su cuenta);
+  - el resumen del feed cuenta toda la historia porque la web lo presenta así.
+
+**Etapa 2 · demanda y cuarentena** (055 y 056).
+- **H-04, AUD-01:**
+  - la cantidad del trabajo, en la captura y la corrección, es mayor que cero, con hasta dos decimales y hasta 8 enteros:
+    422 `CANTIDAD_INVALIDA`. La web valida igual;
+  - la demanda congelada se redondea a 4 decimales.
+- **H-13:**
+  - la 055 da una sola definición de la demanda vigente (`inventory_work_demand`) y la vista `inventory_pending_demand`;
+  - el estado de materiales «Demanda en proceso» lo ven el tablero, Producción y Calidad, que exige justificación;
+  - el consumidor ya no reserva para trabajos entregados, cancelados o retirados;
+  - el detalle de la orden y el consumo por UP leen la demanda vigente.
+- **H-14:**
+  - los errores pasajeros no cuentan para la cuarentena, y `statement_timeout` sí;
+  - cuando un evento entra en cuarentena, se avisa;
+  - un evento sin resolución de demanda se reintenta con motivo (056; contrato de cuarentena §10).
+- **TRX-05 y TRX-09:**
+  - la cancelación con cargo toma la cuenta antes que las claves de inventario;
+  - completar un retrabajo bloquea primero la unidad.
+- **Quedan:** TRX-05 (b) y (c), TRX-12 y DAT-10.
+
+**Etapa 4 · identidad y operación** (057 y 058), con H-07 y H-25 de la etapa 3.
+- **H-03, AUD-18 · alta por invitación:**
+  - Administración invita desde Configuración › Usuarios y recibe un enlace de un solo uso (`/auth/invitacion#código`), que
+    se muestra una vez y vence en 72 h;
+  - la persona entra con su cuenta del proveedor, y la 057 la vincula una sola vez, con sus roles y en la bitácora;
+  - no se guarda el código, solo su huella.
+- **H-54:** `vincular-identidad` reemplaza la cuenta anterior, cierra sus sesiones y deja rastro.
+- **SEG-07:**
+  - el segundo factor se exige a Administración y a quien ve dinero o costos: siempre en producción y, en desarrollo, con
+    `OIDC_SEGUNDO_FACTOR=exigir`;
+  - el realm de desarrollo trae el bloqueo por intentos, que se aplica al recrearlo.
+- **H-07:** la bitácora de auditoría oculta los importes a quien no los ve en su módulo.
+- **H-25:** la política de nómina exige a Finanzas «Pagos y costos».
+- **H-17:** el proveedor OIDC se descubre de forma diferida y con reintento.
+- **H-18 y OPE-08:** una línea JSON por petición y por rechazo, con un `request_id` único.
+- **OPE-09:** el endpoint `GET /api/v1/salud`.
+- **H-28 y OPE-11:**
+  - el respaldo va con su `.sha256`;
+  - la restauración verifica el archivo, restaura en una base temporal y conserva los permisos.
+- **H-29:** la API no arranca sin las migraciones de su código (058, `schema_migrations_applied`).
+- **H-30:** el migrador envía el verificador SCRAM, no la contraseña.
+- **H-32:** la subida autentica antes de leer el cuerpo.
+- **H-33:** cabeceras de seguridad.
+- **SEG-09:** salir revoca la sesión local.
+- **Quedan:**
+  - el bloqueo por intentos no está aplicado en el Keycloak compartido de desarrollo;
+  - no hay prueba de navegador con OTP real;
+  - los límites del proxy solo están documentados (`ERP-PRODUCCION.md`).
+
+**Verificación sobre `dev`, con las tres etapas:**
+- lint;
+- `npm test`, 76/76, y build;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30.
+- La suite de API y las de navegador están en el informe de la sesión.
