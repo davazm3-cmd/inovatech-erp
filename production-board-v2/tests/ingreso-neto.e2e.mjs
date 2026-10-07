@@ -5,8 +5,11 @@
 // production-board-v2):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/ingreso-neto.e2e.mjs
+// Con INGRESO_CAPTURAS=<carpeta> guarda una captura de cada vista revisada.
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 
@@ -16,6 +19,9 @@ if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
 const BASE = `http://127.0.0.1:${process.env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(process.env.ERP_OIDC_PORT || 58091);
 const dinero = (v) => Number(v).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
+const CAPTURAS = process.env.INGRESO_CAPTURAS ?? null;
+if (CAPTURAS) mkdirSync(CAPTURAS, {recursive: true});
+const captura = async (page, nombre) => {if (CAPTURAS) await page.screenshot({path: join(CAPTURAS, `${nombre}.png`), fullPage: true});};
 let app, http, browser;
 const S = {};
 const cancelada = {};
@@ -79,6 +85,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const fila = page.getByTestId(`rent-cancelada-${cancelada.folio}`);
   assert.ok((await fila.innerText()).includes(dinero(cancelada.importe)), 'la cancelada con su importe');
   assert.equal(await page.getByTestId(`rent-orden-${cancelada.folio}`).count(), 0, 'la cancelada no es una fila de rentabilidad');
+  await captura(page, '1-finanzas-rentabilidad');
 
   // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte.
   await page.getByRole('button', {name: 'Dentistas'}).first().click();
@@ -90,6 +97,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.equal(facturado.trim(), dinero(kpi), 'Dentistas muestra el mismo ingreso neto');
   assert.ok((await page.getByTestId('dent-canceladas').innerText())
     .includes(`Canceladas en el periodo: ${dent.economia.canceladas.ordenes} orden(es) · ${dinero(dent.economia.canceladas.importe)}`));
+  await captura(page, '2-dentistas-estadisticas');
 
   // Inteligencia › Rentabilidad (periodo configurado por omisión): el recuadro de canceladas es el del servidor.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
@@ -100,6 +108,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await recuadro.waitFor({timeout: 20000});
   assert.ok((await recuadro.innerText()).includes(`Canceladas en el periodo: ${bi.canceladas.ordenes} orden(es) · ${dinero(bi.canceladas.importe)}`));
   assert.ok(bi.canceladas.ordenes >= 1);
+  await captura(page, '3-inteligencia-rentabilidad');
   assert.deepEqual(errores, []);
   await context.close();
 });
