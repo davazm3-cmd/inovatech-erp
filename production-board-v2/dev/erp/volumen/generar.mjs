@@ -123,7 +123,13 @@ async function avanzar(orderId, objetivo) {
   if (oa.cancelled_at) return;
   if (!oa.approved_at) {
     const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
-    const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+    // La fecha comprometida sale de la sugerencia de la cotización. Si la cotización falla o no sugiere fecha, se registra con su
+    // estado y código y la orden no se aprueba: así una falla de la API bajo carga se ve como tal y no como un 400 de formato.
+    const qr = await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`);
+    if (qr.status !== 200 || !qr.body?.suggested_committed_due_date) {
+      avisar(`cotizacion_${qr.status}_${qr.body?.code ?? 'sin_fecha_sugerida'}`, JSON.stringify(qr.body).slice(0, 300)); return;
+    }
+    const q = qr.body;
     const ap = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision,
       priority: pick(['normal', 'normal', 'alta', 'urgente']), committed_due_date: q.suggested_committed_due_date, incorporar: true});
     if (ap.status !== 200) {avisar(`aprobacion_${ap.status}_${ap.body?.code}`, JSON.stringify(ap.body)); return;}
