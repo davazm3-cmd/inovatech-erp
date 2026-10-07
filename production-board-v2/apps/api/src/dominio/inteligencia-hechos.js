@@ -1,7 +1,8 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, pronostico, precisionPronostico, puedeVer} from './inteligencia.js';
+import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
+  from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
   inventarioValor, inventarioReorden, inventarioProveedores, inventarioReportes, esReordenAlerta} from './inteligencia-modulos.js';
 
@@ -201,15 +202,16 @@ const HECHOS = {
     FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
     WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND oa.committed_due_date IS NOT NULL ORDER BY pu.delivered_at DESC LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, ctx.tz])}),
+  // Coberturas y fuentes sin la conciliación completa de Inventarios (solo la necesitan conflictos y brechas; H-09).
   'salud.cobertura_global': async (c, ctx) => {
-    const s = await saludDato(c, ctx);
+    const coberturas = await coberturasSalud(c, ctx);
     return {modulo: 'Inteligencia', columnas: [col('titulo', 'Cobertura'), col('afecta', 'Afecta a'), col('num', 'Completos', 'numero'), col('den', 'Total', 'numero'), col('pct', '%', 'pct')],
-      filas: s.coberturas.filter(x => !x.restringida).map(({titulo, afecta, num, den, pct}) => ({titulo, afecta, num, den, pct}))};
+      filas: coberturas.filter(x => !x.restringida).map(({titulo, afecta, num, den, pct}) => ({titulo, afecta, num, den, pct}))};
   },
   'salud.fuentes_conectadas': async (c, ctx) => {
-    const s = await saludDato(c, ctx);
+    const fts = await fuentes(c, ctx);
     return {modulo: 'Inteligencia', columnas: [col('fuente', 'Fuente'), col('estado', 'Estado'), col('ultimo_hecho', 'Último hecho', 'instante')],
-      filas: Object.values(s.fuentes).map(f => ({fuente: f.label, estado: f.conectada ? (f.restringida ? 'Conectada (sin permiso de lectura)' : 'Conectada') : `Pendiente: ${f.pendiente}`,
+      filas: Object.values(fts).map(f => ({fuente: f.label, estado: f.conectada ? (f.restringida ? 'Conectada (sin permiso de lectura)' : 'Conectada') : `Pendiente: ${f.pendiente}`,
         ultimo_hecho: f.restringida ? null : f.ultimo_hecho}))};
   },
   'salud.conflictos': async (c, ctx) => hallazgosComoFilas((await saludDato(c, ctx)).conflictos, 'descripcion'),

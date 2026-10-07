@@ -20,7 +20,8 @@ const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
 const idParam = z.strictObject({id: uuid});
 const prioridad = z.enum(['normal', 'alta', 'urgente']);
 
-const BASE_SQL = `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
+// `materiales`: el estado de materiales de cada orden (una evaluación por reserva); la exportación no lo usa y lo omite (H-12).
+const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
   oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
   ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
   d.id AS dentist_id,d.display_name AS dentist_name,cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
@@ -35,9 +36,9 @@ const BASE_SQL = `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,
    JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
    WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL) AS works,
   -- D1: antes de aprobar, la demanda congelada aún no compromete existencia («por reservar»).
-  CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM business_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id
+  ${materiales ? `CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM business_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id
     AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]')) THEN 'por-reservar'
-    ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,
+    ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,` : ''}
   oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date
  FROM orders o
  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
@@ -47,6 +48,7 @@ const BASE_SQL = `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,
  LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
  ${UNIDADES_LATERAL}
  ${COBRO_LATERAL}`;
+const BASE_SQL = baseSql();
 
 function proyectar(row, auth, today) {
   const economia = verEconomia(auth);
@@ -115,16 +117,13 @@ export async function registrar({app, pool, config}) {
       FROM order_deliveries d JOIN users u ON (u.laboratory_id,u.id)=(d.laboratory_id,d.actor_id) WHERE d.laboratory_id=$1 AND d.order_id=$2 ORDER BY d.delivered_at`, [config.labId, id])).rows;
     const reservations = (await c.query(`SELECT sr.id,s.code AS sku_code,s.display_name AS sku_name,sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status,sr.work_id
       FROM stock_reservations sr JOIN skus s ON (s.laboratory_id,s.id)=(sr.laboratory_id,sr.sku_id) WHERE sr.laboratory_id=$1 AND sr.order_id=$2 ORDER BY s.code`, [config.labId, id])).rows;
-    // D1: demanda congelada de cada trabajo vigente (su último evento completo). Antes de aprobar no compromete existencia.
-    const demand = (await c.query(`SELECT w.id AS work_id,w.position,s.code AS sku_code,s.display_name AS sku_name,l->>'quantity' AS quantity,l->>'unit' AS unit
-      FROM works w CROSS JOIN LATERAL (SELECT e.content FROM business_events e WHERE e.laboratory_id=w.laboratory_id AND e.order_id=w.order_id AND e.type='orden_enviada'
-          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
-          AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-            WHERE d->>'work_id'=w.id::text) ORDER BY e.sequence DESC LIMIT 1) ev
-      CROSS JOIN LATERAL jsonb_array_elements(ev.content->'demand') d
-      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END) l
-      JOIN skus s ON (s.laboratory_id,s.id)=(w.laboratory_id,(l->>'sku_id')::uuid)
-      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND d->>'work_id'=w.id::text ORDER BY w.position,s.code`, [config.labId, id])).rows;
+    // D1: demanda vigente de cada trabajo (055, inventory_work_demand: la misma que se reserva, con la resolución autorizada
+    // aplicada). Solo sus líneas; lo que cubre material entregado por resolver no se reserva. Antes de aprobar no compromete
+    // existencia.
+    const demand = (await c.query(`SELECT w.id AS work_id,w.position,s.code AS sku_code,s.display_name AS sku_name,d.quantity::text AS quantity,d.unit
+      FROM works w CROSS JOIN LATERAL inventory_work_demand(w.laboratory_id,w.id) d
+      JOIN skus s ON (s.laboratory_id,s.id)=(w.laboratory_id,d.sku_id)
+      WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND d.kind='linea' ORDER BY w.position,s.code`, [config.labId, id])).rows;
     const counts = (await c.query(`SELECT (SELECT count(*) FROM order_notes WHERE laboratory_id=$1 AND order_id=$2 AND status<>'archivada')::int AS notes,
       (SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND withdrawn_at IS NULL)::int AS files`, [config.labId, id])).rows[0];
     const cancelacion = row.cancelled_at ? (await c.query(`SELECT u.display_name AS actor FROM order_admin oa JOIN users u ON (u.laboratory_id,u.id)=(oa.laboratory_id,oa.cancelled_by)
@@ -702,9 +701,14 @@ export async function registrar({app, pool, config}) {
 
   // Exportación CSV (Excel la abre directamente). Los importes solo con permiso de economía (ACC-03). Las celdas que
   // empiezan con = + - @ se neutralizan para evitar inyección de fórmulas.
+  // Sin el estado de materiales, que el archivo no lleva (H-12). `dia_desde` y `dia_hasta` (opcionales, día de alta en la zona del
+  // laboratorio) acotan la exportación; sin ellos sale como siempre.
   read('/api/v1/tablero/ordenes.csv', LEER, async (c, req, auth, reply) => {
+    const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
     const today = await labToday(c, config);
-    const rows = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 ORDER BY o.submitted_at DESC,o.id LIMIT 20000`, [config.labId])).rows.map(r => proyectar(r, auth, today));
+    const rows = (await c.query(`${baseSql({materiales: false})} WHERE o.laboratory_id=$1
+      AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
+      ORDER BY o.submitted_at DESC,o.id LIMIT 20000`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows.map(r => proyectar(r, auth, today));
     const economia = verEconomia(auth);
     const cell = v => {
       let s = v === null || v === undefined ? '' : String(v);
