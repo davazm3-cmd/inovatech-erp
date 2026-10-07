@@ -4,6 +4,7 @@
 //    `ordenes.exportar_pacientes`, como el CSV; con el permiso, con ella. La hoja de una orden no cambia (erp-browser).
 //  · AUD-27 y AUD-28 (R5 y R7): en la revisión, el diálogo dice qué concepto no tiene precio junto al importe manual; con
 //    importe 0 y motivo la orden se aprueba sin cargo; un importe negativo o con más de dos decimales no se envía.
+//  · El aviso de la aprobación dice el importe del cargo solo a quien ve la economía de las órdenes (SPEC §3.3.1; H-07).
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso precio_nav --web 3025 --api 3125 -- node --test --test-concurrency=1 tests/erp-precio-aprobacion.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -142,5 +143,38 @@ test('AUD-27 y AUD-28 · revisión con un concepto sin precio: el diálogo lo no
   assert.deepEqual([despues.review_status, despues.amount, despues.amount_source, despues.cargos], ['revisada_conforme', '0.00', 'manual', 0]);
   assert.deepEqual([despues.bitacora.amount, despues.bitacora.manual_reason], ['0', 'Sin cargo mientras se captura el precio (e2e AUD-27)']);
   assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
+test('aviso de la aprobación: sin la economía de las órdenes nombra el cargo sin su importe; con ella, con su importe (SPEC §3.3.1; H-07)', async () => {
+  // Dos órdenes en revisión con todos sus precios: la de la prueba anterior ya se aprobó (y su variante perdió el precio).
+  const adm = await login('admin-lab');
+  const conPrecios = [];
+  for (const o of await q(`SELECT oa.order_id AS id,oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id
+    JOIN customer_profiles cp ON cp.customer_id=o.customer_id WHERE oa.review_status='en_revision' AND cp.status='activo' ORDER BY oa.folio_number`)) {
+    const cot = (await lectura(adm.page, `/tablero/ordenes/${o.id}/cotizacion`)).body;
+    if (cot.manual_amount_allowed === false && cot.pending_settings.length === 0 && Number(cot.pricing.total) > 0) conPrecios.push(o);
+  }
+  assert.ok(conPrecios.length >= 2, `dos órdenes en revisión con todos sus precios: ${JSON.stringify(conPrecios)}`);
+  const coord = await login('coordinador');
+  for (const [sesion, orden, conImporte] of [[coord, conPrecios[0], false], [adm, conPrecios[1], true]]) {
+    await abrirOrden(sesion.page, orden.folio);
+    await sesion.page.getByRole('button', {name: 'Revisar'}).click();
+    const dialogo = sesion.page.getByRole('dialog').filter({hasText: 'Fecha compromiso'});
+    await dialogo.getByText('Incorporar a producción al aprobar').click();
+    await dialogo.getByRole('button', {name: 'Aprobar orden'}).click();
+    const aviso = sesion.page.locator('[data-sonner-toast]').filter({hasText: `${orden.folio} aprobada`}).first();
+    await aviso.waitFor({timeout: 15000});
+    const texto = await aviso.innerText();
+    // La aprobación sí creó el cargo con su importe: lo que cambia es quién lo ve en el aviso.
+    const [cargo] = await q("SELECT folio,amount::text AS amount FROM charges WHERE order_id=$1 AND kind='orden'", [orden.id]);
+    assert.ok(cargo && Number(cargo.amount) > 0, JSON.stringify(cargo));
+    assert.ok(texto.includes(`Cargo ${cargo.folio}`), texto);
+    const importe = Number(cargo.amount).toLocaleString('es-MX', {style: 'currency', currency: 'MXN'});
+    assert.equal(texto.includes(importe), conImporte, `${conImporte ? 'con' : 'sin'} el importe ${importe}: ${texto}`);
+    if (!conImporte) assert.ok(!texto.includes('$'), `ningún importe en el aviso de Coordinación: ${texto}`);
+    assert.deepEqual(sesion.errores, []);
+  }
+  await coord.context.close();
   await adm.context.close();
 });

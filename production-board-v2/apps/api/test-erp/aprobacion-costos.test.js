@@ -84,6 +84,9 @@ test('H-24: con todos los precios de lista el importe manual se rechaza (409) y 
   assert.deepEqual([q.pricing.missing_prices, q.manual_amount_allowed, q.pending_settings], [[], false, []]);
   let r = await aprobar({manual_amount: '100.00', manual_reason: 'Intento con todos los precios (prueba)'});
   assert.deepEqual([r.status, r.body.code], [409, 'IMPORTE_MANUAL_NO_PERMITIDO'], JSON.stringify(r.body));
+  // AUD-27: el importe manual de 0 (sin cargo) también exige que falte un precio.
+  r = await aprobar({manual_amount: '0', manual_reason: 'Sin cargo con todos los precios (prueba)'});
+  assert.deepEqual([r.status, r.body.code], [409, 'IMPORTE_MANUAL_NO_PERMITIDO'], JSON.stringify(r.body));
   r = await aprobar({});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.amount, q.pricing.total);

@@ -113,8 +113,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
           ...(incorporar && rutasParaEnviar(rutasQ.data?.works, eleccion) ? { rutas: rutasParaEnviar(rutasQ.data?.works, eleccion) } : {}),
         });
         // AUD-27: con importe manual de 0 la orden se aprueba sin cargo (un importe manual mayor que cero siempre lo crea).
+        // El importe del cargo solo a quien ve la economía de las órdenes, como en la cotización (SPEC §3.3.1; H-07, AUD-03):
+        // Coordinación revisa y aprueba sin ver importes, y el aviso le nombra el cargo sin su importe.
         toast.success(`${order.code} aprobada`, {
-          description: [r.charge_folio ? `Cargo ${r.charge_folio}${r.amount ? ` · ${formatCurrency(Number(r.amount))}` : ''}` : manual ? 'Sin cargo (importe manual 0)' : null,
+          description: [r.charge_folio ? `Cargo ${r.charge_folio}${economia && r.amount ? ` · ${formatCurrency(Number(r.amount))}` : ''}` : manual ? 'Sin cargo (importe manual 0)' : null,
             r.units?.length ? `${r.units.length} UP en producción` : 'Pendiente de incorporar'].filter(Boolean).join(' · '),
         });
       }
