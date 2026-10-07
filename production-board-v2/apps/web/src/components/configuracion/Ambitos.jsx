@@ -50,7 +50,7 @@ function aFormularioCampo(f, valor) {
 }
 // Sin configuración vigente, un campo puede proponer su valor `inicial` (p. ej., el método de costeo aprobado, D11).
 export const formularioDe = (fields, payload) =>
-  Object.fromEntries(fields.filter((f) => f.type !== 'info').map((f) => [f.id, aFormulario(f, payload ? payload[f.id] : f.inicial)]));
+  Object.fromEntries(fields.filter((f) => f.type !== 'info').map((f) => [f.id, aFormulario(f, payload ? (payload[f.id] ?? f.inicial) : f.inicial)]));
 // Fila nueva de una lista (valores vacíos o los que proponga la definición).
 const filaNueva = (field, extra = {}) => ({ ...aFormulario({ type: 'grupo', fields: field.fields }, undefined), ...(field.nuevo ?? {}), ...extra });
 

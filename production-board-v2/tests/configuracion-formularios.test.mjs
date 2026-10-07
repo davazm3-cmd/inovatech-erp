@@ -76,7 +76,8 @@ const EJEMPLOS = {
       porcentaje: '0', aplica_a: 'todos', activo: false },
   ] },
   'destajo.reglas_estacion': { vigente_desde: '2026-07-01', evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false },
-  'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['transferencia', 'efectivo'] },
+  'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true, separar_ajuste_y_aprobacion: true,
+    separar_pago_y_reverso: true, metodos_pago: ['transferencia', 'efectivo'] },
   'equipos.mantenimiento': { recordatorio_activo: true, dias_recordatorio: 7, umbral_uso_aviso_pct: 85, exigir_evidencia_cierre: true, bloquear_en_falla_critica: true },
   'equipos.vida_util': { vida_util_default_anios: 5, umbral_evaluar_pct: 75, evaluar_con_desgaste_alto: true, estimacion_reposicion: true },
   'logistica.empaque': { exigir_numero_sello: false, receta: [

@@ -427,8 +427,8 @@ export const CATEGORIAS = [
         fields: [
           VIGENTE_DESDE,
           { id: 'evidencia', type: 'select', label: 'Evidencia para pagar', options: opciones([['ninguna', 'No se exige'], ['declarada', 'Declarada o con archivo'], ['archivo', 'Archivo adjunto obligatorio']]), aplica: 'Sin la evidencia exigida, la participación queda excluida del cálculo.' },
-          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Si se activa, una participación parcial se paga por las unidades registradas. Si no, solo se paga el trabajo completo.', aplica: 'Lo aplica el cálculo de destajo.' },
-          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['exacto', 'Sin redondeo'], ['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), aplica: 'Lo aplica el cálculo a cada línea de pago.' },
+          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Si se activa, una participación parcial se paga por las unidades hechas que se registren; sin unidades no se paga. Si no, solo se paga el trabajo completo.', aplica: 'Lo aplica el cálculo de destajo.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), microcopy: 'El importe a pagar siempre va en centavos.', aplica: 'Lo aplica el cálculo a cada línea de pago.' },
           { id: 'tiempo_como_trabajo', type: 'const', valor: false, danger: true, label: 'Considerar tiempo como trabajo pagable', afecta: 'produccion', constHint: 'Decisión pendiente: no puede activarse.', microcopy: 'El pago por minuto es una decisión pendiente y no puede activarse: el tiempo de espera nunca es trabajo pagable.' },
         ],
       },
@@ -476,9 +476,13 @@ export const CATEGORIAS = [
       {
         id: 'politica-nomina', kind: 'ambito', scope: 'nomina.politica', title: 'Política de nómina productiva',
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Si el laboratorio no tiene dos personas, apágalas explicando el motivo al guardar: queda en la bitácora y cada operación que se apoye en una regla apagada lo deja escrito.',
         fields: [
           { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
-          { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', aplica: 'Lo aplica el servidor al registrar pagos.' },
+          { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
+          { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
+          { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
+          { id: 'separar_pago_y_reverso', type: 'toggle', label: 'Quien registró un pago no lo reversa', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al reversar un pago.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
       },

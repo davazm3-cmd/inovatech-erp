@@ -51,7 +51,7 @@ const participacionesCte = (col, filtro) => `part AS (SELECT p.id,p.${col} AS k,
     WHERE p.laboratory_id=$1 AND p.${col} IN (${filtro})),
   corrida AS (SELECT DISTINCT ON (i.participation_id) i.participation_id,i.period_id,i.run,i.outcome,per.status AS period_status,per.code AS period_code
     FROM payroll_run_items i JOIN payroll_periods per ON (per.laboratory_id,per.id,per.current_run)=(i.laboratory_id,i.period_id,i.run)
-    WHERE i.laboratory_id=$1 AND i.participation_id IN (SELECT id FROM part)
+    WHERE i.laboratory_id=$1 AND i.participation_id IN (SELECT id FROM part) AND per.status<>'cancelado'
     ORDER BY i.participation_id,(i.outcome='pagable' AND per.status IN ('aprobado','pagado')) DESC,per.starts_on DESC,per.id),
   pmo AS (SELECT p.*,cr.period_code,cr.period_status,cr.outcome,
       CASE WHEN cr.outcome='pagable' THEN (SELECT coalesce(sum(l.amount),0.00) FROM payroll_lines l WHERE l.laboratory_id=$1 AND l.period_id=cr.period_id AND l.run=cr.run
