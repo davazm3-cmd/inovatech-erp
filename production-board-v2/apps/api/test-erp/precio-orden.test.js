@@ -74,7 +74,9 @@ test('la semilla trae un segmento con descuento y un cliente con lista propia en
     LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(cp.laboratory_id,cp.price_list_id) WHERE cp.laboratory_id=$1 AND cp.code IN ('CLN-007','CLN-008') ORDER BY cp.code`, [lab])).rows;
   assert.deepEqual(clientes, [{code: 'CLN-007', segmento: 'convenio', lista: null}, {code: 'CLN-008', segmento: 'convenio', lista: 'ESPECIAL-CL08'}]);
   // Los segmentos que ya usaban las pruebas siguen sin descuento (CLN-001 sigue dando 2160.00).
-  const otros = (await owner.query("SELECT code,discount_pct::text AS d FROM customer_segments WHERE laboratory_id=$1 AND code<>'convenio' ORDER BY code", [lab])).rows;
+  // (Solo los cuatro de la semilla: otras pruebas de la suite crean segmentos propios.)
+  const otros = (await owner.query(`SELECT code,discount_pct::text AS d FROM customer_segments WHERE laboratory_id=$1
+    AND code IN ('premium','estandar','independiente','riesgo') ORDER BY code`, [lab])).rows;
   assert.ok(otros.length === 4 && otros.every(s => s.d === '0.0000'), JSON.stringify(otros));
 });
 
