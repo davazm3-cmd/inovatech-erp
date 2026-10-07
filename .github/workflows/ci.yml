@@ -68,6 +68,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run erp:up
       - run: node dev/erp/entorno-prueba.mjs --caso ci --sin-servidores -- npm run erp:test
+      # H-26 (REQ-12; revisión de la etapa 3, R9 y R27): sobre un laboratorio recién instalado (npm run instalar, sin datos de
+      # ejemplo), aprobar sin la configuración comercial responde 409 CONFIGURACION_PENDIENTE. Base de prueba propia.
+      - name: Instalación real sin datos de ejemplo, aprobar sin configuración comercial responde 409 (H-26)
+        run: node dev/erp/entorno-prueba.mjs --caso ci_instalacion --sin-servidores --instalar -- node --test tests/instalacion-aprobacion.e2e.mjs
       - if: always()
         run: node dev/erp/compose.mjs down
 
@@ -110,7 +114,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Solo se agregan migraciones nuevas (AGENTS.md)
+      # El nombre del job no cambia: la protección de main lo exige por ese nombre. La prueba sin base
+      # tests/migraciones-integradas.test.mjs ejecuta este mismo script sobre repositorios de git desechables.
+      - name: Solo se agregan migraciones nuevas, con número mayor que la última integrada (AGENTS.md)
         env:
           BASE_PR: ${{ github.event.pull_request.base.sha }}
           ANTES: ${{ github.event.before }}
@@ -119,11 +125,44 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "Sin base de comparación (primer push o rama nueva): nada que verificar."; exit 0
           fi
-          cambios=$(git diff --name-status --no-renames "$base" HEAD -- production-board-v2/apps/api/migrations | grep -v '^A' || true)
+          dir=production-board-v2/apps/api/migrations
+          cambios=$(git diff --name-status --no-renames "$base" HEAD -- "$dir" | grep -v '^A' || true)
           if [ -n "$cambios" ]; then
             echo "Una migración ya integrada no se edita, borra ni renombra: se corrige con una nueva."
             echo "$cambios"; exit 1
           fi
+          # R30 (revisión de la etapa 3): el migrador y el arranque exigen que lo aplicado sea el prefijo íntegro de la lista
+          # ordenada por nombre (src/database-identity.js). Una migración nueva que ordene antes de la última ya integrada, o
+          # que repita su número, deja sin arrancar toda base ya migrada. Cada nueva se llama NNN_tema.sql, con un número mayor
+          # que el de la última integrada y distinto del de las demás nuevas: un número que quedó vacante (la 060) ya no se usa.
+          ultima=$(git ls-tree --name-only "$base:$dir" 2>/dev/null | grep '\.sql$' | LC_ALL=C sort | tail -n 1 || true)
+          ultnum=""; siguiente=""
+          if printf '%s\n' "$ultima" | grep -Eq '^[0-9]{3}_'; then
+            ultnum=${ultima%%_*}; siguiente=$(printf '%03d' $((10#$ultnum + 1)))
+          fi
+          nuevas=$(git diff --name-only --diff-filter=A --no-renames "$base" HEAD -- "$dir" || true)
+          fallo=0; vistos=" "
+          while IFS= read -r ruta; do
+            [ -n "$ruta" ] || continue
+            n=${ruta#"$dir"/}
+            if ! printf '%s\n' "$n" | grep -Eq '^[0-9]{3}_[a-z0-9_]+\.sql$'; then
+              echo "$ruta: una migración nueva va en $dir y se llama NNN_tema.sql (tres cifras, guion bajo y el tema en minúsculas)."
+              fallo=1; continue
+            fi
+            num=${n%%_*}
+            if [ -n "$ultima" ] && [ "$(printf '%s\n%s\n' "$n" "$ultima" | LC_ALL=C sort | head -n 1)" = "$n" ]; then
+              echo "$n ordena antes que $ultima, la última migración ya integrada: toda base ya migrada dejaría de arrancar (el migrador exige el prefijo íntegro). Use el número siguiente libre: $siguiente o mayor."
+              fallo=1
+            elif [ -n "$ultnum" ] && [ $((10#$num)) -le $((10#$ultnum)) ]; then
+              echo "$n repite el número de $ultima, la última migración ya integrada. Use el número siguiente libre: $siguiente o mayor."
+              fallo=1
+            fi
+            case "$vistos" in *" $num "*) echo "Dos migraciones nuevas usan el número $num: una por tema, cada una con su número."; fallo=1;; esac
+            vistos="$vistos$num "
+          done <<< "$nuevas"
+          if [ "$fallo" != 0 ]; then exit 1; fi
+          echo "Última integrada en la base: ${ultima:-ninguna}. Migraciones nuevas:"
+          printf '%s\n' "${nuevas:-ninguna}"
 
   navegador:
     name: Recorridos de navegador (manual)

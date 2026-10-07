@@ -25,7 +25,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'direccion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
@@ -225,9 +225,20 @@ test('H-74: Almacén prepara la OC sin precio y la recibe; el precio lo captura 
   const rl = await uno(`SELECT rl.unit_cost::text AS c FROM inventory_purchase_receipt_lines rl JOIN stock_lots l ON (l.laboratory_id,l.id)=(rl.laboratory_id,rl.lot_id)
     WHERE rl.laboratory_id=$1 AND rl.purchase_order_id=$2 AND l.code=$3`, [lab, id, lote]);
   assert.equal(rl.c, '13.0000');
-  // La bitácora de la captura muestra el precio solo a quien tiene el permiso de costos.
-  const cap = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='orden_compra_precios_capturados' ORDER BY occurred_at LIMIT 1", [lab, id]);
+  // La bitácora de la captura guarda el precio, y por la API lo muestra solo a quien tiene el permiso de costos (R27 de la revisión
+  // de la etapa 3: se lee por la ruta, con Dirección, que lee la auditoría y no tiene ese permiso).
+  const cap = await uno("SELECT id::text AS id,data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='orden_compra_precios_capturados' ORDER BY occurred_at LIMIT 1", [lab, id]);
   assert.deepEqual(cap.data.lines, [{line: '1', unit_cost: '12.5'}]);
+  let vista = null;
+  for (let cursor = null, i = 0; !vista && i < 500; i++) {
+    const r2 = await http.get(S.direccion, `/api/v1/configuracion/auditoria?limit=100${cursor ? `&cursor=${cursor}` : ''}`);
+    assert.equal(r2.status, 200, JSON.stringify(r2.body));
+    vista = r2.body.items.find(e => String(e.id) === cap.id) ?? null;
+    cursor = r2.body.next_cursor;
+    if (!cursor) break;
+  }
+  assert.ok(vista, 'Dirección ve la entrada de la captura de precios');
+  assert.ok(!JSON.stringify(vista.data).includes('12.5'), `Dirección no recibe el precio: ${JSON.stringify(vista.data)}`);
 });
 
 test('H-74: las cotizaciones las registra quien tiene el permiso de costos; Almacén las ve sin precio y sin el orden por precio', async () => {
