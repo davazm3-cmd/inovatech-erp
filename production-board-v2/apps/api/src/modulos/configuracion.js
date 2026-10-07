@@ -58,21 +58,30 @@ export const CATALOGOS = Object.freeze({
 
 const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
 
-// ── Importes en la bitácora (AUD-03, David 2026-10-06; H-07, SEG-01, REQ-11) ─────────────────────────────────────────
+// ── Importes en la bitácora (AUD-03, David 2026-10-06; H-07, SEG-01, REQ-11; AUD-40, 2026-10-07) ──────────────────────
 // La bitácora muestra cada importe solo a quien ya lo ve en su módulo: quién, qué y cuándo siguen visibles con
 // auditoria.leer, pero las claves de dinero o costo de `data` se retiran, en cualquier nivel (objetos y listas), si quien
 // lee no tiene el permiso del módulo. La entrada lo dice en `data.importes_ocultos` (sin el valor). Las reglas nombran
 // las claves que cada módulo escribe hoy con audit(); la última es una red para módulos futuros.
 const PAGOS_Y_COSTOS = 'requiere «Pagos y costos»';
 const CLAVE_COSTO = /(^|_)(cost|costs|costo|costos)(_|$)/;
+// AUD-40 (David, 2026-10-07; R18): otra excepción acotada de DEC-5, como AUD-21. Los precios de compra de Inventarios (el de cada
+// cotización de una solicitud y los capturados en una OC) los ve también quien tiene el permiso de cuentas por pagar: es el
+// precio de lo que paga, el mismo que ve en Finanzas › Compras y CxP. Los demás costos (la referencia de los artículos, los
+// lotes, la valuación) siguen solo con el permiso de costos.
+const PRECIOS_COMPRA = e => e.module === 'inventarios' && ['solicitud_compra', 'orden_compra'].includes(e.entity);
 const SIN_IMPORTE = new Set(['without_cost', 'con_importe', 'amount_source']);
 const DINERO_GENERICO = new Set(['amount', 'importe', 'importes', 'monto', 'montos', 'precio', 'price', 'unit_price', 'saldo', 'balance', 'tarifa', 'pagado']);
 const IMPORTES_BITACORA = Object.freeze([
   // Nómina y destajo: con «Pagos y costos» (nomina.leer), DEC-5.
   {aplica: e => e.module === 'nomina' || e.module === 'destajo', permisos: ['nomina.leer'], requiere: PAGOS_Y_COSTOS,
     clave: k => DINERO_GENERICO.has(k) || k === 'total'},
-  // Costos y precios de compra (inventario y compras): con el permiso de costos. Equipos tiene su propia regla.
-  {aplica: e => e.module !== 'equipos', permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS, clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
+  // Costos (inventario): con el permiso de costos. Equipos tiene su propia regla.
+  {aplica: e => e.module !== 'equipos' && !PRECIOS_COMPRA(e), permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS,
+    clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
+  // Precios de compra (solicitudes y OC): con el permiso de costos o con el de cuentas por pagar (AUD-40).
+  {aplica: PRECIOS_COMPRA, permisos: ['inventario.costos', 'finanzas.cxp'], requiere: 'requiere «Pagos y costos» o el permiso de cuentas por pagar',
+    clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
   // Finanzas (cobranza, pagos, notas, CxP): con la lectura de Finanzas.
   {aplica: e => e.module === 'finanzas', permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas',
     clave: k => DINERO_GENERICO.has(k) || ['applied', 'unapplied', 'promise_amount', 'total'].includes(k)},
