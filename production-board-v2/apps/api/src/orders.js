@@ -8,6 +8,7 @@ import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
 import {demandSnapshot} from './inventory.js';
 import {almacenPredeterminado} from './almacen.js';
+import {exigirCatalogoDentalPermitido} from './dental-contract.js';
 
 // Las rutas de captura son del contrato 2: siempre con el contexto de captura elegido (cabecera X-Order-Context).
 export function contextoRequerido(req) {
@@ -38,6 +39,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    execute:async({client:c,auth,key})=>{
     // AUD-01: escala y rango de la cantidad, después de autorizar (rechazo terminal 422; contracts.js).
     body.works.forEach((work,i)=>validarCantidadTrabajo(work.quantity,`trabajo ${i+1}`));
+    // FUN-12 (H-23): fuera de desarrollo no se guardan datos dentales del catálogo de prueba (dental-contract.js).
+    exigirCatalogoDentalPermitido(config,body.works);
     for(const work of body.works) {
      const item=(await c.query(`SELECT i.category,i.current_version,v.* FROM catalog_items i JOIN catalog_item_versions v
       ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
