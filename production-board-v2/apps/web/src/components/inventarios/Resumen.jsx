@@ -122,6 +122,12 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                     <p className="text-[11px] text-muted-foreground">
                       {costos ? `Valor en pesos (método ${d.costs.method.replace(/_/g, ' ')}). No se suman unidades incompatibles.` : 'Lote × almacén con existencia. Los valores requieren «Pagos y costos» y método configurado.'}
                     </p>
+                    {/* AUD-36: lo que no tiene costo (tampoco referencia, o la tiene en cero) no suma y nunca vale $0. */}
+                    {costos && d.by_state.some((s) => s.sin_costo > 0) && (
+                      <p className="text-[11px] text-amber-700" data-testid="inv-resumen-sin-costo">
+                        Hay posiciones sin costo conocido: no suman al valor y nunca se toman como cero.
+                      </p>
+                    )}
                   </div>
                   <button onClick={() => onNavigate('existencias')} className="text-[11px] font-medium text-primary hover:underline">Ver detalle</button>
                 </div>

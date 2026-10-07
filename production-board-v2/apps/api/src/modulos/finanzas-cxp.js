@@ -19,6 +19,13 @@ import {folio} from '../dominio/inventarios.js';
 //  · reversar un pago a proveedor: finanzas.cxp y finanzas.reversar (motivo obligatorio).
 const LEER = ['finanzas.leer', 'finanzas.cxp'];
 const CXP = ['finanzas.cxp'];
+// AUD-40 (David, 2026-10-07; R18): otra excepción acotada de DEC-5, como AUD-21. Quien tiene el permiso de cuentas por pagar ve
+// el precio de lo que paga: los precios de compra que vienen de Inventarios (costo unitario de cada línea de la OC y de cada
+// línea recibida) y lo que se calcula con ellos (valor pedido, valor recibido, comprometido, recibido sin factura y la
+// conciliación contra lo recibido). También quien tiene el permiso de costos. Quien solo lee Finanzas (p. ej. Dirección) los
+// recibe vacíos, con `precios_visibles: false`; los importes de facturas, pagos y saldos del proveedor siguen con la lectura de
+// Finanzas. No abre nada más: los costos de lotes, la valuación y el kardex siguen solo con inventario.costos.
+const verPreciosCompra = auth => labScope(auth, 'finanzas.cxp') || labScope(auth, 'inventario.costos');
 const idParam = z.strictObject({id: uuid});
 const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 const importe = z.string().max(15).regex(MONEY2).refine(v => /[1-9]/.test(v), 'importe no positivo');
@@ -40,13 +47,18 @@ export async function registrar({app, pool, config}) {
   // Indicadores de compras y CxP. «Comprometido» = lo pendiente de recibir de OC enviadas o parciales (cantidad × costo de
   // la OC); «recibido sin factura» = valor de recepciones que ninguna factura vigente ampara; «por conciliar» = facturas
   // con saldo sin recepción amparada o cuyo importe difiere del valor recibido (informativo: puede incluir impuestos).
-  read('/api/v1/finanzas/cxp/resumen', LEER, async (c) => {
+  // AUD-40: sin el permiso de cuentas por pagar ni el de costos, sin lo que sale de los precios de compra: comprometido, recibido
+  // sin factura y «por conciliar» (compara cada factura con lo recibido) llegan nulos; con el permiso nunca lo son. La forma es la
+  // misma que el bloque de cuentas por pagar de Inteligencia › Finanzas.
+  read('/api/v1/finanzas/cxp/resumen', LEER, async (c, req, auth) => {
     const today = await labToday(c, config);
-    return {hoy: today, ...(await resumenCxp(c, config, today))};
+    const r = await resumenCxp(c, config, today);
+    return {hoy: today, ...r, ...(verPreciosCompra(auth) ? {} : {comprometido: null, recibido_sin_factura: null, por_conciliar: null})};
   });
 
-  // Órdenes de compra de Inventarios con su valor pedido, recibido y facturado (solo lectura).
-  read('/api/v1/finanzas/cxp/compras', LEER, async (c, req) => {
+  // Órdenes de compra de Inventarios con su valor pedido, recibido y facturado (solo lectura). AUD-40: el valor pedido y el
+  // recibido son precios de compra; lo facturado es el importe de las facturas del proveedor.
+  read('/api/v1/finanzas/cxp/compras', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['borrador', 'enviada', 'parcial', 'recibida', 'cerrada', 'cancelada']).optional(), supplier_id: uuid.optional(),
       q: busqueda}), req.query ?? {});
     const items = (await c.query(`WITH ${RECEPCIONES_CTE}
@@ -66,10 +78,12 @@ export async function registrar({app, pool, config}) {
       WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::uuid IS NULL OR o.supplier_id=$3)
         AND ($4::text IS NULL OR concat_ws(' ',${FOLIO_OC('o.number')},sup.code,sup.name) ILIKE $4)
       ORDER BY o.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.supplier_id ?? null, patronBusqueda(q.q), OC_FACTURABLES])).rows;
-    return {items};
+    const precios = verPreciosCompra(auth);
+    return {items: precios ? items : items.map(o => ({...o, ordered_value: null, received_value: null})), precios_visibles: precios};
   });
 
-  read('/api/v1/finanzas/cxp/compras/:id', LEER, async (c, req) => {
+  // AUD-40: sin el permiso, ni el costo ni el importe de cada línea, ni el valor ni el costo de lo recibido; las facturas, sí.
+  read('/api/v1/finanzas/cxp/compras/:id', LEER, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     const o = (await c.query(`SELECT o.id,${FOLIO_OC('o.number')} AS folio,o.status,o.supplier_id,sup.code AS supplier_code,sup.name AS supplier_name,
       w.code AS warehouse_code,w.display_name AS warehouse_name,o.expected_date::text AS expected_date,${isoText('o.sent_at')} AS sent_at,(o.status=ANY($3::text[])) AS facturable,
@@ -90,11 +104,18 @@ export async function registrar({app, pool, config}) {
     o.invoices = (await c.query(`WITH ${FACTURAS_CTE} SELECT f.id,f.folio,f.supplier_folio,f.invoice_date::text AS invoice_date,f.amount::text AS amount,f.balance::text AS balance,
       ${ESTADO_FACTURA_SQL('f', '$3::date')} AS estado FROM facturas f WHERE f.purchase_order_id=$2 ORDER BY f.invoice_number`,
     [config.labId, id, await labToday(c, config)])).rows;
+    o.precios_visibles = verPreciosCompra(auth);
+    if (!o.precios_visibles) {
+      o.lines = o.lines.map(l => ({...l, unit_cost: null, amount: null}));
+      o.receipts = o.receipts.map(r => ({...r, value: null, lines: (r.lines ?? []).map(l => ({...l, unit_cost: null}))}));
+    }
     return o;
   });
 
-  // Facturas de proveedor con saldo, vencimiento y conciliación informativa contra el valor recibido que amparan.
-  read('/api/v1/finanzas/cxp/facturas', LEER, async (c, req) => {
+  // Facturas de proveedor con saldo, vencimiento y conciliación informativa contra el valor recibido que amparan. AUD-40: el
+  // valor recibido, la diferencia y la conciliación salen de los precios de compra (con el importe de la factura a la vista,
+  // «cuadra» diría el valor recibido): sin el permiso llegan vacíos.
+  read('/api/v1/finanzas/cxp/facturas', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['abierta', 'vencida', 'pagada', 'anulada', 'con_saldo', 'todas']).optional().default('todas'),
       supplier_id: uuid.optional(), q: busqueda}), req.query ?? {});
     const today = await labToday(c, config);
@@ -115,7 +136,9 @@ export async function registrar({app, pool, config}) {
       WHERE ($3='todas' OR ($3='con_saldo' AND f.balance>0) OR ${ESTADO_FACTURA_SQL('f', '$2::date')}=$3) AND ($4::uuid IS NULL OR f.supplier_id=$4)
         AND ($5::text IS NULL OR concat_ws(' ',f.folio,f.supplier_folio,sup.code,sup.name,${FOLIO_OC('o.number')}) ILIKE $5)
       ORDER BY f.due_date,f.invoice_number LIMIT 501`, [config.labId, today, q.estado, q.supplier_id ?? null, patronBusqueda(q.q)])).rows;
-    return {hoy: today, items: rows.slice(0, 500), truncated: rows.length > 500};
+    const precios = verPreciosCompra(auth);
+    const items = rows.slice(0, 500).map(f => (precios ? f : {...f, received_value: null, difference: null, conciliacion: null}));
+    return {hoy: today, items, truncated: rows.length > 500, precios_visibles: precios};
   });
 
   // Proveedores con su saldo por pagar, vencido, anticipos y días de crédito vigentes (finanzas.cxp).

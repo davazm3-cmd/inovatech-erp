@@ -5,8 +5,9 @@ import {owner, sesion, nuevaApp, cliente, config, USERS, pagosYCostos} from './h
 import {proyectarBitacora} from '../src/modulos/configuracion.js';
 
 // AUD-03 (David, 2026-10-06) · H-07 (SEG-01, REQ-11): la bitácora de Configuración › Auditoría muestra cada importe solo a
-// quien ya lo ve en su módulo. Montos de nómina y destajo con «Pagos y costos» (nomina.leer); costos y precios de compra con
-// el permiso de costos (inventario.costos); quién, qué y cuándo siguen visibles con auditoria.leer.
+// quien ya lo ve en su módulo. Montos de nómina y destajo con «Pagos y costos» (nomina.leer); costos con el permiso de costos
+// (inventario.costos); quién, qué y cuándo siguen visibles con auditoria.leer. AUD-40 (2026-10-07): los precios de compra
+// (cotizaciones y OC) también con el permiso de cuentas por pagar, que Administración tiene de fábrica.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -38,7 +39,10 @@ async function todasLasPaginas(s) {
 }
 const COSTO = /(^|_)(cost|costs|costo|costos)(_|$)/;
 
-test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben montos de nómina ni costos en ninguna página; con el rol, sí', async () => {
+// Precios de compra (AUD-40): las entradas de solicitudes y OC de Inventarios.
+const precioCompra = e => e.module === 'inventarios' && ['solicitud_compra', 'orden_compra'].includes(e.entity);
+
+test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben montos de nómina ni costos en ninguna página (Administración, por cuentas por pagar, sí los precios de compra, AUD-40); con el rol, todo', async () => {
   // Entradas con las formas exactas que escriben hoy los módulos (destajo.js, maestros.js, abastecimiento.js, finanzas.js).
   const marca = randomUUID().slice(0, 8);
   const entradas = [
@@ -62,12 +66,15 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
   assert.equal((await http.get(S.coordinador, '/api/v1/configuracion/auditoria')).status, 403);
 
   for (const quien of ['direccion', 'admin']) {
+    // AUD-40: Administración tiene de fábrica el permiso de cuentas por pagar (Dirección, no): ve los precios de compra.
+    const cxp = quien === 'admin';
     const items = await todasLasPaginas(S[quien]);
     for (const e of items) {
       const k = claves(e.data);
       if (['nomina', 'destajo'].includes(e.module)) {
         for (const prohibida of ['monto', 'total', 'pagado']) assert.ok(!k.has(prohibida), `${quien} recibe ${prohibida} en ${e.module}/${e.action}`);
       }
+      if (cxp && precioCompra(e)) continue;
       const costos = [...k].filter(x => COSTO.test(x) && x !== 'without_cost');
       assert.deepEqual(costos, [], `${quien} recibe costos en ${e.module}/${e.action}`);
     }
@@ -78,7 +85,14 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
     assert.equal(ajuste.data.motivo, 'Prueba AUD-03');
     assert.match(ajuste.data.importes_ocultos, /^monto: requiere «Pagos y costos»$/);
     assert.match(propias.get('articulo_editado').data.importes_ocultos, /reference_cost, reference_cost_before: requiere «Pagos y costos»/);
-    assert.deepEqual(propias.get('orden_compra_creada').data.lines, [{line: '1', quantity: '2'}], 'también en listas anidadas');
+    if (cxp) {
+      assert.equal(propias.get('cotizacion_registrada').data.unit_cost, '77.10');
+      assert.deepEqual(propias.get('orden_compra_creada').data.lines, [{line: '1', unit_cost: '10.00', quantity: '2'}]);
+      assert.equal(propias.get('orden_compra_creada').data.importes_ocultos, undefined);
+    } else {
+      assert.deepEqual(propias.get('orden_compra_creada').data.lines, [{line: '1', quantity: '2'}], 'también en listas anidadas');
+      assert.match(propias.get('cotizacion_registrada').data.importes_ocultos, /^unit_cost: requiere «Pagos y costos» o el permiso de cuentas por pagar$/);
+    }
     // Dirección y Administración ven Finanzas (finanzas.leer): el importe del pago sigue visible para ellas.
     assert.equal(propias.get('pago_registrado').data.amount, '500.00');
     assert.equal(propias.get('pago_registrado').data.importes_ocultos, undefined);

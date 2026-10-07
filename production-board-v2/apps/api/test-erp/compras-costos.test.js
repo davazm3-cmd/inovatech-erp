@@ -12,6 +12,8 @@ import {ROLES} from '../src/roles-propuestos.js';
 //  · AUD-21 (David, 2026-10-06; R13, R26): quien aprueba compras ve el precio y el total de lo que aprueba (excepción acotada
 //    de DEC-5); la cotización la elige quien ve precios, no Almacén; «Pagos y costos» (rol real, sin inventario.leer) entra
 //    solo a Compras.
+//  · AUD-40 (David, 2026-10-07): la bitácora muestra los precios de compra también a quien tiene el permiso de cuentas por
+//    pagar (Administración de fábrica); el resto de AUD-33 a AUD-40 se prueba en compras-eleccion, costo-referencia y cxp-precios.
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -305,13 +307,18 @@ test('R17: la bitácora de la aprobación de una OC no guarda la huella (con ell
   assert.deepEqual(Object.keys(entrada.data).sort(), ['folio', 'note'], JSON.stringify(entrada.data));
   const conHuella = await uno('SELECT count(*)::int AS n FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND strpos(data::text,$3)>0', [lab, id, huella]);
   assert.equal(conHuella.n, 0, 'ninguna entrada de la OC lleva la huella');
-  // Administración (auditoria.leer, sin el permiso de costos) lee quién, qué y cuándo; ni la huella ni el costo.
+  // Administración (auditoria.leer y cuentas por pagar, sin el permiso de costos) lee quién, qué y cuándo y, desde AUD-40, el
+  // precio capturado (lo ve quien paga); nunca la huella. Dirección (auditoria.leer, sin cuentas por pagar ni costos), tampoco el precio.
   const api = await http.get(S.admin, `/api/v1/configuracion/auditoria?entidad_id=${id}`);
   assert.equal(api.status, 200, JSON.stringify(api.body));
   const aprobada = api.body.items.find(e => e.action === 'orden_compra_aprobada');
   assert.deepEqual([aprobada.data.folio, aprobada.data.note, aprobada.actor_id], [c.folio, 'Precio conforme (prueba)', S.admin.user]);
   const datos = JSON.stringify(api.body.items.map(e => e.data));
-  assert.ok(!datos.includes(huella) && !datos.includes('37.25'), datos);
+  assert.ok(!datos.includes(huella) && datos.includes('37.25'), datos);
+  const dir = await http.get(S.direccion, `/api/v1/configuracion/auditoria?entidad_id=${id}`);
+  assert.equal(dir.status, 200, JSON.stringify(dir.body));
+  const datosDir = JSON.stringify(dir.body.items.map(e => e.data));
+  assert.ok(!datosDir.includes(huella) && !datosDir.includes('37.25'), datosDir);
 });
 
 test('R14: una OC que queda con precios pendientes avisa a quien tiene el permiso de costos (no a quien aprueba, que aún no puede aprobarla); con todos los precios avisa a quien aprueba', async () => {
@@ -502,7 +509,8 @@ test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const lot = r.body.lines[0].lot_id;
   // Acotada: Administración no ve la valuación, ni el costo del lote recibido, de su recepción o de su kardex, ni el costo de
-  // referencia del artículo, y la bitácora le oculta los precios capturados.
+  // referencia del artículo. La bitácora le muestra los precios capturados desde AUD-40 por el permiso de cuentas por pagar, no
+  // por aprobar compras: a quien solo aprueba (sin cuentas por pagar ni costos) se los oculta.
   for (const url of ['/api/v1/inventario/valor', '/api/v1/inventario/costos/procedencia']) assert.equal((await http.get(S.admin, url)).status, 403, url);
   const lote = (await http.get(S.admin, `/api/v1/inventario/lotes/${lot}`)).body;
   assert.equal(lote.costs.visible, false);
@@ -511,7 +519,11 @@ test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso
   assert.equal((await http.get(S.admin, `/api/v1/inventario/articulos/${sku}`)).body.sku.reference_cost, null);
   const bitacora = (await http.get(S.admin, `/api/v1/configuracion/auditoria?entidad_id=${c.purchase_order_id}`)).body.items;
   const captura = bitacora.find(e => e.action === 'orden_compra_precios_capturados');
-  assert.ok(captura && captura.data.lines.every(l => !('unit_cost' in l)) && /unit_cost/.test(captura.data.importes_ocultos ?? ''), JSON.stringify(captura?.data));
+  assert.ok(captura && captura.data.lines.every(l => l.unit_cost === '31.13') && captura.data.importes_ocultos === undefined, JSON.stringify(captura?.data));
+  const soloAprueba = await usuarioCon('Aprueba y lee la bitácora', ['inventario.leer', 'inventario.aprobar_compras', 'auditoria.leer']);
+  const oculta = (await http.get(soloAprueba, `/api/v1/configuracion/auditoria?entidad_id=${c.purchase_order_id}`)).body.items
+    .find(e => e.action === 'orden_compra_precios_capturados');
+  assert.ok(oculta && oculta.data.lines.every(l => !('unit_cost' in l)) && /unit_cost/.test(oculta.data.importes_ocultos ?? ''), JSON.stringify(oculta?.data));
 });
 
 test('AUD-21: elegir la cotización exige el permiso de costos o el de aprobar compras: Almacén recibe 403 y nada queda registrado; «Pagos y costos» y quien aprueba la eligen', async () => {

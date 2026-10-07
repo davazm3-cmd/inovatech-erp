@@ -12,6 +12,14 @@ import {reordenSql} from './abastecimiento-sql.js';
 const idParam = z.strictObject({id: uuid});
 const TIPOS = ['recepcion', 'carga_inicial', 'transferencia', 'surtido', 'consumo', 'devolucion', 'merma', 'baja', 'ajuste', 'correccion'];
 const dia = z.iso.date();
+// AUD-36: por qué un lote queda sin costo con cada método (todos toman la referencia del artículo cuando les falta su costo, y una
+// referencia en cero cuenta como ninguna).
+const SIN_COSTO_LOTE = {
+  estandar: 'Lote sin costo: con el método estándar vale el costo de referencia, y su artículo no lo tiene (o lo tiene en cero).',
+  identificado_por_lote: 'Lote sin costo: no tiene costo de compra ni de carga, y su artículo no tiene costo de referencia (o lo tiene en cero).',
+  promedio_ponderado: 'Lote sin costo: su artículo no tiene promedio vigente ni costo de referencia (o lo tiene en cero).',
+};
+const SIN_COSTO_NOTA = 'No suma al valor del inventario y nunca se toma como cero.';
 
 export async function costeoDe(c, config, auth) {
   const visibles = verCostos(auth);
@@ -254,6 +262,9 @@ export function registrarLecturas({read, config}) {
     if (caducidad && lot.days_to_expiry !== null && lot.days_to_expiry >= 0 && lot.days_to_expiry <= caducidad.ventana_dias && Number(total) > 0) {
       alertas.push({kind: 'por_caducar', text: `Caduca en ${lot.days_to_expiry} día(s): usar primero este lote (FEFO).`});
     }
+    // AUD-36 (David, 2026-10-07): un lote con existencia y sin costo con el método vigente (ninguno de sus costos y su artículo sin
+    // costo de referencia, o con la referencia en cero) no vale $0: no suma al valor y se avisa. Solo a quien ve costos.
+    if (costeo.metodo && posiciones.some(p => p.unit_cost === null)) alertas.push({kind: 'sin_costo', text: `${SIN_COSTO_LOTE[costeo.metodo]} ${SIN_COSTO_NOTA}`});
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
       lot, total, value: valor, positions: posiciones, origins: origenes, kardex, holds: retenciones, uses: usos.items, uses_summary: usos.resumen,
       patients_visible: verPacientes(auth), recalls, alerts: alertas, unquantified: sinCuantificar, in_production: enProduccion};
@@ -271,9 +282,13 @@ export function registrarLecturas({read, config}) {
       [config.labId, fecha, costeo.metodo, id])).rows.map(r => posicion(r, !!costeo.metodo));
     const estados = (await c.query(`${POSICIONES_SQL}${PARTES_SQL}
       SELECT state,sum(q)::numeric(14,4)::text AS qty,sum(v)::text AS valor FROM partes WHERE sku_id=$4 GROUP BY state`, [config.labId, fecha, costeo.metodo, id])).rows;
-    const totales = (await c.query(`SELECT coalesce(sum(b.on_hand),0)::text AS on_hand ${costeo.metodo ? ',sum(round(b.on_hand*lc.unit_cost,2))::text AS valor' : ''}
+    const totales = (await c.query(`SELECT coalesce(sum(b.on_hand),0)::text AS on_hand
+        ${costeo.metodo ? ',(sum(round(b.on_hand*lc.unit_cost,2)) FILTER (WHERE b.on_hand>0))::text AS valor' : ''}
       FROM stock_balances b ${costeo.metodo ? 'LEFT JOIN inventory_lot_costs($1,$3::text) lc ON lc.lot_id=b.lot_id' : ''}
       WHERE b.laboratory_id=$1 AND b.sku_id=$2 ${costeo.metodo ? '' : 'AND $3::text IS NULL'}`, [config.labId, id, costeo.metodo])).rows[0];
+    // AUD-36: las posiciones sin costo no suman al valor y se cuentan aparte; si ninguna posición con existencia tiene costo, el
+    // valor es desconocido (null), no $0.
+    const sinCosto = costeo.metodo ? posiciones.filter(p => p.unit_cost === null).length : null;
     const movimientos = (await c.query(`SELECT m.id,${isoText('m.created_at')} AS at,${TIPO_MOVIMIENTO_SQL} AS kind,m.quantity::text AS quantity,m.unit,
         m.lot_id,l.code AS lot_code,w.code AS warehouse_code,u.display_name AS actor,${ORIGEN_MOVIMIENTO_SQL} AS origin
       FROM stock_movements m JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(m.laboratory_id,m.warehouse_id)
@@ -296,7 +311,7 @@ export function registrarLecturas({read, config}) {
       JOIN inventory_suppliers sup ON (sup.laboratory_id,sup.id)=(o.laboratory_id,o.supplier_id)
       WHERE pl.laboratory_id=$1 AND pl.sku_id=$2 AND o.status IN ('borrador','enviada','parcial') ORDER BY o.created_at DESC`, [config.labId, id])).rows : null;
     return {lab_date: fecha, costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente}, sku,
-      totals: {on_hand: totales.on_hand, value: costeo.metodo ? totales.valor ?? '0.00' : null,
+      totals: {on_hand: totales.on_hand, value: costeo.metodo ? totales.valor ?? (sinCosto ? null : '0.00') : null, sin_costo: sinCosto,
         lots: new Set(posiciones.map(p => p.lot.id)).size},
       by_state: ESTADOS.map(s => ({state: s, qty: estados.find(e => e.state === s)?.qty ?? '0.0000', valor: costeo.metodo ? estados.find(e => e.state === s)?.valor ?? '0.00' : null})),
       positions: posiciones, movements: movimientos, orders: ordenes, patients_visible: verPacientes(auth), reorder: reorden, purchases: compras};

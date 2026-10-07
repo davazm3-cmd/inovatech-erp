@@ -27,6 +27,9 @@ import { useComando } from './useComando';
 // documento; SIN cálculo fiscal), la paga (efectivo o transferencia con referencia), aplica los pagos y los reversa con
 // motivo. Vencimiento por los días de crédito de finanzas.cxp. Facultades del servidor: `puede.cxp` (capturar, pagar,
 // aplicar, anular) y `puede.reversar_cxp` (reversar pagos); el servidor las vuelve a evaluar en cada comando.
+// AUD-40 (David, 2026-10-07): los precios de compra (costo de cada línea, valor pedido y recibido y la conciliación contra lo
+// recibido) llegan solo a quien tiene el permiso de cuentas por pagar o el de costos (`precios_visibles`); a quien solo lee
+// Finanzas le llegan vacíos y la pantalla lo explica. Facturas, pagos y saldos siguen a la vista.
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
@@ -79,6 +82,14 @@ const Buscador = ({ value, onChange, placeholder, label }) => (
   </div>
 );
 
+// AUD-40: explicación para quien solo lee Finanzas.
+const TEXTO_PRECIOS_OCULTOS = 'Los precios de compra (el costo de cada línea, el valor pedido y el recibido, y la conciliación contra lo recibido) los ve quien tiene el permiso de cuentas por pagar o «Pagos y costos». Con tu permiso ves las facturas, los pagos y los saldos de los proveedores.';
+const PreciosOcultos = ({ className }) => (
+  <p className={cn('flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700', className)} data-testid="cxp-precios-ocultos">
+    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {TEXTO_PRECIOS_OCULTOS}
+  </p>
+);
+
 // ── Indicadores ────────────────────────────────────────────────────────────────────────────────────────────────────
 const Kpi = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
   <button type="button" onClick={onClick} disabled={!onClick} data-testid={testid}
@@ -99,10 +110,11 @@ function Indicadores({ onSub }) {
     <div className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto border-b bg-muted/10 px-4 py-3 sm:px-5 lg:grid lg:grid-cols-6 lg:overflow-visible" data-testid="cxp-indicadores">
       <Kpi icon={Wallet} tone="blue" label="Saldo por pagar" value={money(r.saldo)} sub={`${r.facturas_abiertas} factura(s) con saldo`} onClick={() => onSub('facturas')} testid="cxp-saldo" />
       <Kpi icon={AlertTriangle} tone="red" label="Vencido" value={money(r.vencido)} sub={`${r.facturas_vencidas} factura(s) vencida(s)`} onClick={() => onSub('antiguedad')} />
-      <Kpi icon={Truck} tone="violet" label="Comprometido en OC" value={money(r.comprometido)} sub={`${r.oc_abiertas} OC por recibir · ${r.solicitudes_sin_oc} solicitud(es) sin OC`} onClick={() => onSub('compras')} />
-      <Kpi icon={PackageCheck} tone="amber" label="Recibido sin factura" value={money(r.recibido_sin_factura)} sub={`${r.recepciones_sin_factura} recepción(es)`} onClick={() => onSub('compras')} />
+      {/* AUD-40: sin el permiso, el servidor manda nulos lo que sale de los precios de compra (con el permiso nunca lo son). */}
+      <Kpi icon={Truck} tone="violet" label="Comprometido en OC" value={r.comprometido === null ? 'Restringido' : money(r.comprometido)} sub={`${r.oc_abiertas} OC por recibir · ${r.solicitudes_sin_oc} solicitud(es) sin OC`} onClick={() => onSub('compras')} testid="cxp-comprometido" />
+      <Kpi icon={PackageCheck} tone="amber" label="Recibido sin factura" value={r.recibido_sin_factura === null ? 'Restringido' : money(r.recibido_sin_factura)} sub={`${r.recepciones_sin_factura} recepción(es)`} onClick={() => onSub('compras')} />
       <Kpi icon={Banknote} tone="emerald" label="Anticipos a proveedores" value={money(r.anticipos)} sub="Pagos sin aplicar" onClick={() => onSub('pagos')} />
-      <Kpi icon={Scale} label="Por conciliar" value={r.por_conciliar} sub="Con saldo, sin recepción o con diferencia" onClick={() => onSub('facturas')} />
+      <Kpi icon={Scale} label="Por conciliar" value={r.por_conciliar === null ? 'Restringido' : r.por_conciliar} sub={r.por_conciliar === null ? 'Requiere cuentas por pagar o «Pagos y costos»' : 'Con saldo, sin recepción o con diferencia'} onClick={() => onSub('facturas')} />
     </div>
   );
 }
@@ -591,7 +603,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
             <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha · vence</dt><dd>{factura?.invoice_date} · {factura?.due_date}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Importe</dt><dd className="font-mono">{money(factura?.amount)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Saldo</dt><dd className="font-mono">{money(factura?.balance)}</dd></div>
-            <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{money(factura?.received_value)}</dd></div>
+            <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{factura?.conciliacion === null ? 'Restringido' : money(factura?.received_value)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Capturó</dt><dd>{factura?.created_by}</dd></div>
             {factura?.notes && <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Notas</dt><dd className="whitespace-pre-wrap">{factura.notes}</dd></div>}
             {factura?.cancelled_at && <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">Anulada el {new Date(factura.cancelled_at).toLocaleString('es-MX')}: {factura.cancel_reason}</div>}
@@ -651,6 +663,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={compras} loadingLabel="Cargando compras…">
           {(d) => (d.items.length === 0 ? <EmptyState icon={ShoppingCart} title="Sin órdenes de compra" description="Las órdenes de compra se crean en Inventarios; aquí se facturan y se pagan." /> : (
+            <>
+            {d.precios_visibles === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
             <Table>
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow>
@@ -670,8 +684,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
                     <TableCell className="font-mono text-[11px]">{o.folio}{o.requests && <span className="block text-[10px] text-muted-foreground">{o.requests}</span>}</TableCell>
                     <TableCell className="text-[12px] font-medium">{o.supplier_name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{o.supplier_code} · {o.warehouse_code}</span></TableCell>
                     <TableCell><Meta meta={ESTADO_OC[o.status]} /></TableCell>
-                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.ordered_value)}</TableCell>
-                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.received_value)}</TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{d.precios_visibles === false ? 'Restringido' : money(o.ordered_value)}</TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{d.precios_visibles === false ? 'Restringido' : money(o.received_value)}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.invoiced_amount)}</TableCell>
                     <TableCell className="text-[11px]">
                       {o.receipts} recepción(es)
@@ -688,6 +702,7 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
                 ))}
               </TableBody>
             </Table>
+            </>
           ))}
         </ApiEstado>
       </div>
@@ -727,6 +742,8 @@ function Facturas({ puede, onPagar }) {
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={facturas} loadingLabel="Cargando facturas de proveedor…">
           {(d) => (d.items.length === 0 ? <EmptyState icon={FileText} title="Sin facturas en este filtro" description="Registra la factura de un proveedor desde «Compras (OC)»." /> : (
+            <>
+            {d.precios_visibles === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
             <Table>
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow>
@@ -748,7 +765,7 @@ function Facturas({ puede, onPagar }) {
                     <TableCell className="text-[11px]">{f.invoice_date}<span className={cn('block text-[10px]', f.dias_vencida > 0 ? 'text-red-700' : 'text-muted-foreground')}>vence {f.due_date}{f.dias_vencida > 0 ? ` · ${f.dias_vencida} d vencida` : ''}</span></TableCell>
                     <TableCell><Meta meta={ESTADO_FACTURA[f.estado]} /></TableCell>
                     <TableCell className="text-[11px]">
-                      <Meta meta={CONCILIACION[f.conciliacion]} />
+                      {d.precios_visibles === false ? <span className="text-muted-foreground">Restringido</span> : <Meta meta={CONCILIACION[f.conciliacion]} />}
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(f.amount)}</TableCell>
@@ -768,6 +785,7 @@ function Facturas({ puede, onPagar }) {
                 ))}
               </TableBody>
             </Table>
+            </>
           ))}
         </ApiEstado>
       </div>

@@ -64,10 +64,11 @@ test('H-10: mismos costos por método, sin método no hay filas y un método des
     assert.equal(x.n, x.esperado, `${metodo}: un costo por movimiento`);
     assert.equal(x.distintos, 0, `${metodo}: el costo de su columna`);
   }
-  // Valuación por lote (046/051): estándar = referencia; promedio = promedio vigente del artículo (o la referencia).
+  // Valuación por lote (046/051): estándar = referencia; promedio = promedio vigente del artículo (o la referencia). AUD-36 (067):
+  // una referencia cero cuenta como ninguna.
   const lotes = await uno(`SELECT count(*)::int AS lotes,
-      count(*) FILTER (WHERE e.unit_cost IS DISTINCT FROM p.reference_cost::numeric)::int AS estandar,
-      count(*) FILTER (WHERE pp.unit_cost IS DISTINCT FROM coalesce(round(r.avg,4),p.reference_cost::numeric))::int AS promedio
+      count(*) FILTER (WHERE e.unit_cost IS DISTINCT FROM nullif(p.reference_cost,0)::numeric)::int AS estandar,
+      count(*) FILTER (WHERE pp.unit_cost IS DISTINCT FROM coalesce(round(r.avg,4),nullif(p.reference_cost,0)::numeric))::int AS promedio
     FROM stock_lots l LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(l.laboratory_id,l.sku_id)
     LEFT JOIN inventory_cost_running r ON (r.laboratory_id,r.sku_id)=(l.laboratory_id,l.sku_id)
     JOIN inventory_lot_costs($1,'estandar') e ON e.lot_id=l.id JOIN inventory_lot_costs($1,'promedio_ponderado') pp ON pp.lot_id=l.id WHERE l.laboratory_id=$1`, [lab]);
