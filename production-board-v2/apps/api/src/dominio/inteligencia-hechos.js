@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
+import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, movimientosIngreso, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
   from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
   inventarioValor, inventarioReorden, inventarioProveedores, inventarioReportes, esReordenAlerta} from './inteligencia-modulos.js';
@@ -157,20 +157,28 @@ const HECHOS = {
     FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) WHERE o.laboratory_id=$1 AND o.submitted_at>=$4::timestamptz AND o.submitted_at<$3::timestamptz
     GROUP BY cu.id,cu.display_name HAVING count(*) FILTER (WHERE o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz)>0 ORDER BY 4 DESC,cu.display_name LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, w.pini, w.pfin])}),
-  'clientes.concentracion_top5': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('posicion', '#', 'numero'), col('cliente', 'Cliente'), col('cargado', 'Cargado', 'dinero'),
+  // Ingreso cargado neto por cliente (cargos menos notas de crédito del periodo), como el indicador (H-15).
+  'clientes.concentracion_top5': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('posicion', '#', 'numero'), col('cliente', 'Cliente'), col('cargado', 'Cargado neto', 'dinero'),
     col('participacion', 'Participación', 'pct'), col('top5', 'Top 5')],
-  filas: await filas(c, `WITH t AS (SELECT customer_id,sum(amount) AS s FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date GROUP BY customer_id),
+  filas: await filas(c, `WITH t AS (SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso('$2', '$3', '$4', '$5')}) m GROUP BY customer_id HAVING sum(importe)<>0),
       k AS (SELECT customer_id,s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn,sum(s) OVER () AS total FROM t)
-    SELECT k.rn::int AS posicion,cu.display_name AS cliente,k.s::numeric(14,2)::text AS cargado,round(100*k.s/k.total,1)::text AS participacion,CASE WHEN k.rn<=5 THEN 'Sí' ELSE 'No' END AS top5
-    FROM k JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,k.customer_id) ORDER BY k.rn LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta])}),
+    SELECT k.rn::int AS posicion,cu.display_name AS cliente,k.s::numeric(14,2)::text AS cargado,
+      CASE WHEN k.total>0 THEN round(100*k.s/k.total,1)::text END AS participacion,CASE WHEN k.rn<=5 THEN 'Sí' ELSE 'No' END AS top5
+    FROM k JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,k.customer_id) ORDER BY k.rn LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin])}),
   'finanzas.saldo_por_cobrar': (c, ctx) => saldos(c, ctx, false),
   'finanzas.vencido': (c, ctx) => saldos(c, ctx, true),
   'finanzas.cobrado': (c, ctx, w) => pagosRecibidos(c, ctx, w.desde, w.hasta),
   'finanzas.dso': async (c, ctx, w) => {
-    const x = (await c.query(`SELECT (SELECT coalesce(sum(s.saldo),0) FROM (${SALDOS_SQL}) s WHERE s.saldo>0)::numeric(14,2)::text AS saldo,
-      coalesce((SELECT sum(amount) FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date),0)::numeric(14,2)::text AS cargos`, [ctx.lab, w.desde, w.hasta])).rows[0];
+    // Denominador del indicador: ingreso cargado neto del periodo (cargos emitidos menos notas de crédito registradas; H-15).
+    const x = (await c.query(`WITH m AS (${movimientosIngreso('$2', '$3', '$4', '$5')})
+      SELECT (SELECT coalesce(sum(s.saldo),0) FROM (${SALDOS_SQL}) s WHERE s.saldo>0)::numeric(14,2)::text AS saldo,
+        coalesce((SELECT sum(importe) FROM m WHERE es_cargo=1),0)::numeric(14,2)::text AS cargos,
+        coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0),0)::numeric(14,2)::text AS notas,
+        coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS neto`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin])).rows[0];
     return {modulo: 'Finanzas', columnas: [col('concepto', 'Componente'), col('valor', 'Valor')], filas: [
-      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo', valor: `$${x.cargos}`}, {concepto: 'Días del periodo', valor: String(w.dias)}]};
+      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo', valor: `$${x.cargos}`},
+      {concepto: 'Notas de crédito registradas en el periodo', valor: `−$${x.notas}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
+      {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,sk.unit AS unidad,coalesce(sum(b.on_hand),0)::text AS existencia FROM skus sk

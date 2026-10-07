@@ -1,9 +1,10 @@
 import {randomUUID} from 'node:crypto';
+import {MONEY2} from './finanzas.js';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
-  isoDate, money, positiveMoney, labToday, currentSettings, isoText} from '../comun.js';
+  isoDate, money, labToday, currentSettings, isoText} from '../comun.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden} from '../dominio/flujo.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
@@ -17,6 +18,24 @@ import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dom
 const LEER = ['ordenes.leer'];
 const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
+// TRV-05 y CLI-05 (David, 2026-10-05; H-06, REQ-02): exportar listados con el nombre del paciente exige un permiso explícito
+// (061). En pantalla el nombre lo ve quien lee órdenes (fabrica o entrega); el CSV sin el permiso sale sin la columna.
+const EXPORTAR_PACIENTES = 'ordenes.exportar_pacientes';
+// Importe manual en pesos (DAT-03): hasta 12 enteros y 2 decimales (MONEY2, como Finanzas) y mayor que cero. Las columnas
+// order_admin.amount y charges.amount son numeric(14,2): un tercer decimal nunca se redondea en silencio. El formato general
+// (`money`) lo filtra el esquema (400); la escala y el signo se rechazan con 422 después de autorizar, como la cantidad (AUD-01).
+function validarImporteManual(v) {
+  if (!MONEY2.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual admite como máximo 2 decimales');
+  if (!/[1-9]/.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual debe ser mayor que cero');
+}
+// REQ-12 (H-26): sin estos ámbitos la aprobación aplicaba valores implícitos (segmento y sin redondeo; ningún estado del
+// cliente bloquea). ERP-GUIA §1: sin configuración vigente, 409 CONFIGURACION_PENDIENTE.
+const AJUSTES_APROBACION = ['comercial.precios', 'clientes.estados'];
+async function ajustesPendientes(c, config) {
+  const pendientes = [];
+  for (const scope of AJUSTES_APROBACION) if (!(await currentSettings(c, config, scope))) pendientes.push(scope);
+  return pendientes;
+}
 const idParam = z.strictObject({id: uuid});
 const prioridad = z.enum(['normal', 'alta', 'urgente']);
 
@@ -177,10 +196,14 @@ export async function registrar({app, pool, config}) {
       LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
       WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, id])).rows;
     const economia = verEconomia(auth);
+    // pending_settings: ámbitos sin configurar que impiden aprobar (H-26). manual_amount_allowed: el importe manual solo se
+    // acepta si falta algún precio (FIN-16 d; H-24).
     return {order_id: id, review_status: order.review_status, revision: order.revision_text, priority, suggested_committed_due_date: sugerida,
       routes: rutas, customer: cliente ? {status: cliente.status, overdue_charges: cliente.overdue_charges,
         ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit} : {}), credit_days: cliente.credit_days} : null,
-      credit_policy: credito, pricing: economia ? quote : {visible: false, missing_prices: quote.missing_prices}};
+      credit_policy: credito, pending_settings: [...await ajustesPendientes(c, config), ...(credito ? [] : ['finanzas.credito'])],
+      manual_amount_allowed: quote.missing_prices.length > 0,
+      pricing: economia ? quote : {visible: false, missing_prices: quote.missing_prices}};
   });
 
   // Rutas de los trabajos para revisar o incorporar (bloque D, opción c): la propuesta del catálogo y las alternas vigentes
@@ -252,12 +275,16 @@ export async function registrar({app, pool, config}) {
       if (body.manual_amount !== undefined && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
     },
     execute: async ({client: c, auth, key, params, body}) => {
+      if (body.manual_amount !== undefined) validarImporteManual(body.manual_amount);
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
       if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
       if (!order.customer_id) fail(409, 'CLIENTE_REQUERIDO', 'la orden no tiene cliente responsable (contrato v1)');
       const today = await labToday(c, config);
       if (body.committed_due_date < today) fail(422, 'DATOS_INVALIDOS', 'la fecha compromiso no puede ser anterior a hoy');
+      // H-26 (REQ-12): sin reglas de precio ni estados del cliente configurados no se aprueba (nada se aplica por omisión).
+      const pendientes = await ajustesPendientes(c, config);
+      if (pendientes.length) fail(409, 'CONFIGURACION_PENDIENTE', `el laboratorio no ha configurado ${pendientes.join(' ni ')} (Configuración)`);
       const perfil = (await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, order.customer_id])).rows[0];
       const estados = (await currentSettings(c, config, 'clientes.estados'))?.payload;
       if (perfil && estados?.[perfil.status]?.bloquea_aprobacion) fail(409, 'CLIENTE_BLOQUEADO', `cliente en estado ${perfil.status}`);
@@ -273,8 +300,14 @@ export async function registrar({app, pool, config}) {
       if (body.site_id && !(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.site_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente');
       const quote = await cotizar(c, config, params.id);
       let amount = quote.total, source = 'lista';
-      if (body.manual_amount !== undefined) {amount = body.manual_amount; source = 'manual';}
-      else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${quote.missing_prices.map(m => m.display_name).join(', ')}`);
+      if (body.manual_amount !== undefined) {
+        // FIN-16 (d), confirmada para pruebas (David, 2026-10-05): el importe manual, con motivo, solo cuando falta un precio
+        // (H-24, REQ-07). Con todos los precios manda la lista y se conserva su desglose.
+        if (!quote.missing_prices.length) {
+          fail(409, 'IMPORTE_MANUAL_NO_PERMITIDO', 'todos los trabajos tienen precio de lista: el importe manual solo se acepta cuando falta un precio');
+        }
+        amount = body.manual_amount; source = 'manual';
+      } else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${quote.missing_prices.map(m => m.display_name).join(', ')}`);
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
         VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);
       for (const line of quote.lines) {
@@ -699,8 +732,10 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // Exportación CSV (Excel la abre directamente). Los importes solo con permiso de economía (ACC-03). Las celdas que
-  // empiezan con = + - @ se neutralizan para evitar inyección de fórmulas.
+  // Exportación CSV (Excel la abre directamente). Los importes solo con permiso de economía (ACC-03) y la columna Paciente solo
+  // con `ordenes.exportar_pacientes` (TRV-05 y CLI-05; H-06): sin él, el archivo sale sin esa columna. El ajuste
+  // seguridad.privacidad.permitir_exportacion no interviene: su efecto no está decidido. Las celdas que empiezan con
+  // = + - @ se neutralizan para evitar inyección de fórmulas.
   // Sin el estado de materiales, que el archivo no lleva (H-12). `dia_desde` y `dia_hasta` (opcionales, día de alta en la zona del
   // laboratorio) acotan la exportación; sin ellos sale como siempre.
   read('/api/v1/tablero/ordenes.csv', LEER, async (c, req, auth, reply) => {
@@ -709,16 +744,17 @@ export async function registrar({app, pool, config}) {
     const rows = (await c.query(`${baseSql({materiales: false})} WHERE o.laboratory_id=$1
       AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
       ORDER BY o.submitted_at DESC,o.id LIMIT 20000`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows.map(r => proyectar(r, auth, today));
-    const economia = verEconomia(auth);
+    const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
     const cell = v => {
       let s = v === null || v === undefined ? '' : String(v);
       if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
       return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const head = ['Folio', 'Paciente', 'Dentista', 'Cliente', 'Trabajos', 'Prioridad', 'Estado', 'Ingreso', 'Compromiso', 'Unidades', ...(economia ? ['Importe', 'Saldo', 'Cobranza'] : [])];
+    const head = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Prioridad', 'Estado', 'Ingreso', 'Compromiso', 'Unidades',
+      ...(economia ? ['Importe', 'Saldo', 'Cobranza'] : [])];
     const lines = [head.map(cell).join(',')];
     for (const r of rows) {
-      lines.push([r.folio, r.patient_reference, r.dentist_name, r.customer_name, r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
+      lines.push([r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name, r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
         new Date(r.submitted_at).toLocaleDateString('sv-SE', {timeZone: config.laboratoryTimezone}), r.committed_due_date, `${r.units_delivered}/${r.units_total}`,
         ...(economia ? [r.economy.amount, r.economy.balance, r.economy.payment_status] : [])].map(cell).join(','));
     }

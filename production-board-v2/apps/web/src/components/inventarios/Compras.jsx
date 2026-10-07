@@ -48,7 +48,7 @@ function NuevaSolicitud({ open, onOpenChange, onCreada }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Nueva solicitud de compra</SheetTitle>
-          <SheetDescription className="text-xs">Después se registran cotizaciones de proveedores, se selecciona una y (según configuración) se aprueba antes de generar la OC.</SheetDescription>
+          <SheetDescription className="text-xs">Después, quien tiene el permiso de costos registra las cotizaciones de proveedores (con su precio); se selecciona una y (según configuración) se aprueba antes de generar la OC.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Artículo" value={sku} onChange={setSku} testId="inv-sol-sku"
@@ -114,7 +114,9 @@ function CotizacionDialog({ solicitud, onOpenChange }) {
   );
 }
 
-const SolicitudDetalle = ({ s, settings, onVerOC }) => {
+// AUD-03: los precios de las cotizaciones llegan solo a quien tiene el permiso de costos (`prices_visible`); sin él, la tabla
+// muestra proveedor, plazo y vigencia, en el orden en que se registraron.
+const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
   const permisos = usePermisos();
   const [cotizar, setCotizar] = useState(false);
   const [dialogo, setDialogo] = useState(null); // aprobar | rechazar | devolver | cancelar
@@ -175,18 +177,21 @@ const SolicitudDetalle = ({ s, settings, onVerOC }) => {
         <div className="flex items-center gap-2">
           <Scale className="h-4 w-4 text-primary" />
           <h3 className="text-sm font-semibold">Cotizaciones y comparación</h3>
-          {s.status === 'abierta' && permisos.comprar && (
+          {s.status === 'abierta' && permisos.costos && (
             <Button size="sm" variant="outline" className="ml-auto h-7 gap-1.5 text-[11px]" onClick={() => setCotizar(true)} data-testid="inv-cot-nueva"><Plus className="h-3 w-3" /> Cotización</Button>
           )}
         </div>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">Ordenadas por costo unitario. El total es costo × cantidad solicitada.</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="inv-cot-precios-nota">
+          {preciosVisibles ? 'Ordenadas por costo unitario. El total es costo × cantidad solicitada.'
+            : 'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos»); también es quien registra las cotizaciones.'}
+        </p>
         <div className="mt-3 overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
             <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Proveedor</th>
-                <th className="px-3 py-2 text-right font-medium">Costo unit.</th>
-                <th className="px-3 py-2 text-right font-medium">Total</th>
+                {preciosVisibles && <th className="px-3 py-2 text-right font-medium">Costo unit.</th>}
+                {preciosVisibles && <th className="px-3 py-2 text-right font-medium">Total</th>}
                 <th className="px-3 py-2 text-left font-medium">Plazo</th>
                 <th className="px-3 py-2 text-left font-medium">Vigencia</th>
                 <th className="px-3 py-2 text-left font-medium">Nota</th>
@@ -194,12 +199,12 @@ const SolicitudDetalle = ({ s, settings, onVerOC }) => {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {s.quotes.length === 0 && <tr><td colSpan={7} className="px-3 py-3 text-[11px] text-muted-foreground">Sin cotizaciones registradas.</td></tr>}
+              {s.quotes.length === 0 && <tr><td colSpan={preciosVisibles ? 7 : 5} className="px-3 py-3 text-[11px] text-muted-foreground">Sin cotizaciones registradas.</td></tr>}
               {s.quotes.map((q) => (
                 <tr key={q.id} className={cn(q.selected && 'bg-emerald-50/60')} data-testid="inv-cot-fila">
                   <td className="px-3 py-2 font-medium text-foreground">{q.supplier}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(q.unit_cost)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(q.total)}</td>
+                  {preciosVisibles && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(q.unit_cost)}</td>}
+                  {preciosVisibles && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(q.total)}</td>}
                   <td className="px-3 py-2 text-foreground/80">{q.lead_time_days === null ? '—' : `${q.lead_time_days} día(s)`}</td>
                   <td className="px-3 py-2 text-foreground/80">{fmtDate(q.valid_until)}</td>
                   <td className="px-3 py-2 text-muted-foreground">{q.note ?? ''}</td>
@@ -238,7 +243,7 @@ const SolicitudDetalle = ({ s, settings, onVerOC }) => {
           {['abierta', 'en_aprobacion', 'aprobada'].includes(s.status) && permisos.comprar && (
             <Button size="sm" variant="ghost" className="gap-1.5 text-red-600" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar solicitud</Button>
           )}
-          <span className="ml-auto text-[11px] text-muted-foreground">Costos protegidos por permiso de compras</span>
+          <span className="ml-auto text-[11px] text-muted-foreground">{preciosVisibles ? 'Precios visibles por el permiso de costos' : 'Precios ocultos: requieren el permiso de costos'}</span>
         </div>
       </div>
       <CotizacionDialog solicitud={cotizar ? s : null} onOpenChange={(o) => !o && setCotizar(false)} />
@@ -321,7 +326,7 @@ function Solicitudes({ onVerOC }) {
               })}
             </div>
             <div className="flex min-h-0 flex-1">
-              {selected && <SolicitudDetalle key={selected.id} s={selected} settings={query.data.settings} onVerOC={onVerOC} />}
+              {selected && <SolicitudDetalle key={selected.id} s={selected} settings={query.data.settings} preciosVisibles={Boolean(query.data.prices_visible)} onVerOC={onVerOC} />}
             </div>
           </div>
         ))}

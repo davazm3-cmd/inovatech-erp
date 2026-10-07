@@ -122,7 +122,8 @@ Prefijo común `/api/v1/inventario`. Todas son `GET`. Los parámetros no listado
 ### 8.1 Bandeja · `/eventos/cuarentena?limit(1-50, 20)&cursor`
 - **Filtro.** `published_at IS NULL AND quarantined_at IS NOT NULL`, todos los tipos.
 - **Respuesta.** `{evaluated_at, items, next_cursor}`.
-- **Elemento.** `{event_id, sequence, type, schema_version, order_id, created_at, quarantined_at, attempt_count, error, resolution_admitted, selected_resolution_version, out_of_contract_fields}`.
+- **Elemento.** `{event_id, sequence, type, schema_version, order_id, created_at, quarantined_at, attempt_count, error, resolution_admitted, retry_admitted, state_token, selected_resolution_version, out_of_contract_fields}`.
+- **`retry_admitted`** (etapa 2 de la auditoría, 2026-10-06): verdadero si el evento está en cuarentena por un error que una resolución de demanda no libera (todo error salvo `DEMANDA_CRITICA_VACIA`). Lo libera el reintento (§10).
 
 ### 8.2 Cabecera · `/eventos/:eventId`
 Se consulta aunque el snapshot sea inválido. Respuesta:
@@ -161,6 +162,7 @@ Se consulta aunque el snapshot sea inválido. Respuesta:
 - **Respuesta.** `{event_id, evaluated_at, state_token, items, next_cursor}`.
 - **Elemento de autorización.** `{kind:'autorizacion', entry_id, audit_id, created_at, actor: {user_id, display_name}, operation_id, reason, previous_selected_version, new_selected_version, previous_attempt_count, previous_quarantined_at, previous_next_attempt_at, previous_error, out_of_contract_fields}`. `previous_error` es la proyección de `previous_last_error`; el texto crudo nunca se devuelve.
 - **Elemento de cierre.** `{kind:'cierre_intencion', entry_id (clave de la operación), created_at (instante del cierre), actor, operation_id, reason, out_of_contract_fields}`. **Sin campos de versión:** un cierre no crea ni selecciona resolución.
+- **Elemento de reintento** (migración 056). `{kind:'reintento', entry_id, created_at, actor, operation_id, reason, previous_attempt_count, previous_quarantined_at, …}`: el evento volvió a la cola sin resolución de demanda.
 - **Orden total.** (`created_at` DESC, `kind` DESC, `entry_id` DESC, `actor_id` DESC), con colación `"C"`. El cursor lleva los cuatro valores.
 - **Cursores anteriores.** La ligadura cambió de `auditoria` a `auditoria-v2`: un cursor anterior al incremento IV responde `400 CURSOR_INCOMPATIBLE`.
 - **Cabecera.** `totals` incluye `closures`.
@@ -253,3 +255,19 @@ Identidad: laboratorio del servidor + actor de la sesión + clave de operación 
   - mismo evento: devuelve el rechazo original, sin insertar cierre;
   - rechazo histórico: se devuelve marcado como no verificable.
 - **Sin cambios:** identidad, huella del payload, idempotencia, proyección de mensajes y estados `confirmed`, `unknown` y `closed`. Un fallo técnico sigue revirtiendo todo, sin rechazo persistido.
+
+## 10. Reintento de un evento en cuarentena (etapa 2 de la auditoría, migración 056)
+
+- **Ruta.** `POST /api/v1/inventario/eventos/:eventId/reintento`, comando idempotente (`reintentarEvento`) con el permiso de resolver
+  la cuarentena.
+- **Cuerpo.** `{reason, state_token}`: el motivo es obligatorio, y el token es el que el cliente leyó en la bandeja o la cabecera.
+- **Reglas.** La función `retry_quarantined_event` (056) tiene la misma frontera que la 017:
+  - token comprobado bajo el bloqueo del evento, permiso y operación reservada;
+  - con un token viejo, 409, y hay que actualizar la bandeja;
+  - si el error es `DEMANDA_CRITICA_VACIA`, se rechaza: eso se libera con una resolución (§3).
+- **Efecto.** El evento sale de cuarentena, su contador vuelve a cero y regresa a la cola del despachador. Queda una fila de
+  solo alta en `event_retries`, que la auditoría del evento muestra como `reintento`. Si la causa sigue, el evento vuelve a
+  cuarentena tras sus intentos.
+- **Errores pasajeros.** Desde la etapa 2, el despachador no cuenta como intento un error pasajero de PostgreSQL:
+  interbloqueo, serialización, `lock_timeout`, conexión, arranque o apagado. `statement_timeout` sí cuenta.
+- **Aviso.** Al entrar en cuarentena, el aviso `inventario.evento_cuarentena` llega a quien puede resolverla.

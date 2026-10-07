@@ -15,6 +15,8 @@ export const ROLES = {
   tecnico: {label: 'Técnico de producción', permisos: ['ordenes.leer', 'produccion.leer', 'produccion.operar', 'calidad.leer', 'equipos.leer', 'inventario.leer']},
   calidad: {label: 'Calidad', permisos: ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'calidad.inspeccionar', 'calidad.gestionar', 'calidad.configurar', 'equipos.leer', 'inventario.leer',
     'calidad.liberar_material', 'calidad.revisar_diferencias']},
+  // AUD-03 (David, 2026-10-06): Almacén no ve costos de compra (sin inventario.costos). Prepara solicitudes y órdenes de
+  // compra sin precio y recibe; el precio de una OC lo captura quien tiene el permiso de costos («Pagos y costos»).
   almacen: {label: 'Almacén', permisos: ['inventario.leer', 'inventario.surtir', 'inventario.recibir', 'inventario.ajustar', 'inventario.comprar', 'inventario.configurar',
     'inventario.resolver', 'equipos.leer', 'equipos.gestionar', 'ordenes.leer', 'produccion.leer']},
   logistica: {label: 'Logística', permisos: ['logistica.leer', 'logistica.operar', 'logistica.caja', 'logistica.configurar', 'ordenes.leer', 'produccion.leer', 'dentistas.leer']},
@@ -28,7 +30,9 @@ export const ROLES = {
 
 // Permisos de «Administración»: todos menos administrar accesos (protegido: se concede directo, nunca por rol), liberar
 // material devuelto (Calidad o un responsable técnico, política del 2026-10-04), aceptar y revisar diferencias de material
-// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5).
+// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5). Incluye exportar listados con el nombre del paciente
+// (`ordenes.exportar_pacientes`, TRV-05 y CLI-05, 061): nadie decidió qué otro rol lo recibe de fábrica, así que ningún rol
+// propuesto lo trae; el laboratorio lo concede en Configuración.
 export async function permisosAdministracion(c) {
   return (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
     'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);

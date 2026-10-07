@@ -22,7 +22,7 @@ const EDITABLES_AQUI = new Set(['finanzas.credito', 'finanzas.aging', 'finanzas.
 const METODOS_DEPRECIACION = { linea_recta: 'Línea recta', saldos_decrecientes: 'Saldos decrecientes' };
 const ETIQUETAS = {
   dias_credito_default: 'Días de crédito por defecto (si el cliente no tiene los suyos)', avisar_tope_credito: 'Avisar cuando el saldo excede el límite de crédito del cliente',
-  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', precio_por_segmento: 'Precio por segmento', redondeo: 'Redondeo del importe',
+  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', precio_por_segmento: 'Precio por segmento', redondeo: 'Redondeo de precios',
   mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
   margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora de la restricción',
   'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
@@ -31,7 +31,9 @@ const ETIQUETAS = {
   evaluar_con_desgaste_alto: 'Evaluar con desgaste alto', estimacion_reposicion: 'Estimación operativa de reposición', moneda: 'Moneda',
 };
 const etiqueta = (scope, k) => ETIQUETAS[`${scope}.${k}`] || ETIQUETAS[k] || k;
-const textoValor = (v) => (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v));
+// Valores con nombre propio (el resto se muestra tal cual). Redondeo de precios: DP1, al centavo por línea (H-73).
+const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea, mitad hacia arriba (el total no se redondea)' } };
+const textoValor = (v, scope, k) => (VALORES[`${scope}.${k}`]?.[v] ?? (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v)));
 
 function Formulario({ scope, payload, onChange }) {
   if (scope === 'finanzas.credito') {
@@ -203,7 +205,7 @@ function AmbitoCard({ item }) {
                 {Object.entries(d.payload).map(([k, x]) => (
                   <div key={k} className="flex items-start justify-between gap-3 text-[12px]">
                     <dt className="text-muted-foreground">{etiqueta(item.scope, k)}</dt>
-                    <dd className="text-right font-mono">{k === 'metodo' && METODOS_DEPRECIACION[x] ? METODOS_DEPRECIACION[x] : textoValor(x)}</dd>
+                    <dd className="text-right font-mono">{k === 'metodo' && METODOS_DEPRECIACION[x] ? METODOS_DEPRECIACION[x] : textoValor(x, item.scope, k)}</dd>
                   </div>
                 ))}
               </dl>

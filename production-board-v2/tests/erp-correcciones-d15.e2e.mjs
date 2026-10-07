@@ -57,13 +57,18 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   const [principal] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
   const [fecha] = (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+400)::text AS d")).map(x => x.d);
 
-  // 1. Una OC propia (Almacén la crea y envía, Administración la aprueba) y su recepción de 10 tornillos, capturada de más.
+  // 1. Una OC propia (Almacén la crea sin precio y la envía, Recepción —«Pagos y costos» de fábrica— captura el precio,
+  // AUD-03, y Administración la aprueba) y su recepción de 10 tornillos, capturada de más.
   const adm = await login('admin-lab');
+  const rec = await login('recepcion');
   let s = await login('almacen');
-  let r = await comando(s.page, '/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: principal.id, lines: [{sku_id: sku.id, quantity: '10', unit_cost: '92'}]});
+  let r = await comando(s.page, '/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: principal.id, lines: [{sku_id: sku.id, quantity: '10'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body;
-  r = await comando(adm.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: oc.revision, note: 'Aprobada (prueba D15)'});
+  r = await comando(rec.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: oc.revision, lines: [{line: 1, unit_cost: '92'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await rec.context.close();
+  r = await comando(adm.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: r.body.revision, note: 'Aprobada (prueba D15)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await comando(s.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: r.body.revision});
   assert.equal(r.status, 200, JSON.stringify(r.body));

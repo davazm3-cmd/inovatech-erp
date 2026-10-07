@@ -32,6 +32,16 @@ export const CLINICAS = [
   {key: 'CL-06', name: 'Ortodoncia Coyoacán', legal: 'Ortodoncia Coyoacán (ejemplo) S.C.', status: 'suspendido', segment: 'riesgo', site: 'sur', days: 15, limit: '0.00',
     channels: ['email'], portal: ['dentistas', 'laboratorio', ['ordenes', 'estado_cuenta', 'historial']],
     contacts: [['Lic. Elena Torres', 'Administración', true, true]]},
+  // H-62 (auditoría del 2026-10-06): casos de precio que el resto de la semilla no ejercita. CL-07 cotiza con la lista y el
+  // descuento de su segmento (Convenio, 7.25 %: deja medios centavos que se redondean por línea, mitad hacia arriba; DP1).
+  // CL-08 es del mismo segmento pero tiene lista propia: su precio especial gana y en sus líneas no se aplica el descuento
+  // del segmento (R-98, DEC-CAP-51 b). Son entidades nuevas: los importes de CL-01 a CL-06 no cambian.
+  {key: 'CL-07', name: 'Clínica Dental Convenio Oriente', legal: 'Convenio Oriente (ejemplo) S.C.', status: 'activo', segment: 'convenio', site: 'centro', days: 30, limit: '5000.00',
+    channels: ['email'], portal: ['dentistas', 'laboratorio', ['ordenes', 'estado_cuenta', 'historial']],
+    contacts: [['Lic. Fabiola Mora', 'Administración', true, true]]},
+  {key: 'CL-08', name: 'Clínica Dental Lista Especial Poniente', legal: 'Lista Especial Poniente (ejemplo) S.C.', status: 'activo', segment: 'convenio', list: 'especial-cl08',
+    site: 'norte', days: 30, limit: '5000.00', channels: ['telefono'], portal: ['dentistas', 'laboratorio', ['ordenes', 'estado_cuenta', 'historial']],
+    contacts: [['Lic. Gerardo Peña', 'Administración', true, true]]},
 ];
 // [clave, nombre, especialidad, clasificación, clínica | null (independiente), preferencias técnicas]
 export const DOCTORES = [
@@ -45,6 +55,8 @@ export const DOCTORES = [
   ['DOC-08', 'Dr. Ricardo Salas', 'general', 'riesgo', 'CL-06', ['Sin preferencias registradas']],
   ['DOC-09', 'Dr. Manuel Cifuentes', 'prostodoncia', 'nuevo', null, ['Coronas de zirconio']],
   ['DOC-10', 'Dra. Fernanda Ortega', 'removible', 'nuevo', null, ['Prótesis flexibles']],
+  ['DOC-11', 'Dr. Héctor Ibarra', 'prostodoncia', 'b', 'CL-07', ['Coronas de zirconio']],
+  ['DOC-12', 'Dra. Irene Navarro', 'general', 'b', 'CL-08', ['Sin preferencias registradas']],
 ];
 
 export async function sembrar(c, config) {
@@ -54,17 +66,21 @@ export async function sembrar(c, config) {
   await c.query("INSERT INTO price_lists(laboratory_id,id,code,name) VALUES($1,$2,'PREMIUM','Lista Premium · EJEMPLO')", [lab, sid('lista:premium')]);
   const items = (await c.query(`SELECT i.id,v.display_name FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
     WHERE i.laboratory_id=$1`, [lab])).rows;
+  // Lista propia de CL-08 (H-62): los precios de la general con 5 % menos, como ejemplo de precio especial.
+  await c.query("INSERT INTO price_lists(laboratory_id,id,code,name) VALUES($1,$2,'ESPECIAL-CL08','Lista especial Poniente · EJEMPLO')", [lab, sid('lista:especial-cl08')]);
   for (const it of items) {
     const price = PRECIOS[it.display_name];
     if (!price) continue;
     await c.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price) VALUES($1,$2,$3,$4)', [lab, sid('lista:general'), it.id, price]);
     await c.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price) VALUES($1,$2,$3,round($4::numeric*0.9,2))', [lab, sid('lista:premium'), it.id, price]);
+    await c.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price) VALUES($1,$2,$3,round($4::numeric*0.95,2))', [lab, sid('lista:especial-cl08'), it.id, price]);
   }
-  for (const [code, name, desc, list] of [['premium', 'Premium', 'Clínicas de alto volumen con condiciones preferentes', 'premium'],
-    ['estandar', 'Estándar', 'Condiciones generales', 'general'], ['independiente', 'Independiente', 'Doctores sin clínica', 'general'],
-    ['riesgo', 'En riesgo', 'Sin compra reciente o con saldos vencidos', 'general']]) {
-    await c.query('INSERT INTO customer_segments(laboratory_id,id,code,name,description,discount_pct,price_list_id) VALUES($1,$2,$3,$4,$5,0,$6)',
-      [lab, sid(`segmento:${code}`), code, name, desc, sid(`lista:${list}`)]);
+  for (const [code, name, desc, list, discount] of [['premium', 'Premium', 'Clínicas de alto volumen con condiciones preferentes', 'premium', '0'],
+    ['estandar', 'Estándar', 'Condiciones generales', 'general', '0'], ['independiente', 'Independiente', 'Doctores sin clínica', 'general', '0'],
+    ['riesgo', 'En riesgo', 'Sin compra reciente o con saldos vencidos', 'general', '0'],
+    ['convenio', 'Convenio · EJEMPLO', 'Clínicas con convenio de descuento sobre la lista general (ejemplo sintético)', 'general', '7.25']]) {
+    await c.query('INSERT INTO customer_segments(laboratory_id,id,code,name,description,discount_pct,price_list_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [lab, sid(`segmento:${code}`), code, name, desc, discount, sid(`lista:${list}`)]);
   }
   // Clínicas (clientes responsables) con perfil, contactos y configuración de portal.
   let n = 0;
@@ -72,9 +88,10 @@ export async function sembrar(c, config) {
     const id = sid(`cliente:${cl.key}`);
     n += 1;
     await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'clinic',$3)", [lab, id, cl.name]);
-    await c.query(`INSERT INTO customer_profiles(laboratory_id,customer_id,code,legal_name,status,address,phone,email,schedule,preferred_channels,segment_id,credit_days,credit_limit,site_id,zone_code)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, [lab, id, `CLN-${String(n).padStart(3, '0')}`, cl.legal, cl.status, `Dirección de ensayo ${n}`,
-      `+52 00 0000 ${String(1000 + n)}`, `contacto${n}@example.invalid`, 'Lun–Vie 09:00–18:00', cl.channels, sid(`segmento:${cl.segment}`), cl.days, cl.limit, sid(`sede:${cl.site}`), cl.site]);
+    await c.query(`INSERT INTO customer_profiles(laboratory_id,customer_id,code,legal_name,status,address,phone,email,schedule,preferred_channels,segment_id,credit_days,credit_limit,site_id,zone_code,price_list_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, [lab, id, `CLN-${String(n).padStart(3, '0')}`, cl.legal, cl.status, `Dirección de ensayo ${n}`,
+      `+52 00 0000 ${String(1000 + n)}`, `contacto${n}@example.invalid`, 'Lun–Vie 09:00–18:00', cl.channels, sid(`segmento:${cl.segment}`), cl.days, cl.limit, sid(`sede:${cl.site}`), cl.site,
+      cl.list ? sid(`lista:${cl.list}`) : null]);
     let k = 0, billing = null;
     for (const [name, role, isBilling, isPrimary] of cl.contacts) {
       const cid = sid(`contacto:${cl.key}:${k += 1}`);

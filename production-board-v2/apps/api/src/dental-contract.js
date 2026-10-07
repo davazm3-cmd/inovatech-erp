@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {dentalErrors,dentalVariant,dentalCategory} from '../../../shared/dental-model.mjs';
+import {ApiError} from './security.js';
 const color=z.strictObject({guide:z.string().max(80),tone:z.string().max(30)});
 export const dentalDetails=z.strictObject({
  variant:z.enum(['bridge','total','mixed']),arch:z.enum(['upper','lower']),
@@ -27,4 +28,15 @@ export function projectDentalRead(work){
  return {details_schema_version:projected.details_schema_version,details:{variant:d.variant,arch:d.arch,
   colors:{work:colorRead(d.colors.work),substrate:colorRead(d.colors.substrate),gum:colorRead(d.colors.gum)},
   positions:d.positions.map(p=>({tooth:p.tooth,absent:p.absent,support:p.support,role:p.role,treatments:[...p.treatments],material:p.material,component:p.component}))}};
+}
+// FUN-12 (H-23): las variantes «dental-v1/*» se validan contra el catálogo SINTÉTICO de diseño (shared/dental-catalog.mjs:
+// «Cerámica demo», «Pilar implantario demo»…), que no es un catálogo aprobado por el laboratorio. Solo el entorno de
+// desarrollo lo ofrece: en otra instalación una orden no se captura ni se corrige con esos datos dentales (su reemplazo es la
+// captura de la SPEC, R-08 y R-45). Se decide con la configuración del servidor, nunca con un dato del navegador.
+export const catalogoDentalDePrueba=schema=>dentalVariant(schema)!==null;
+export function exigirCatalogoDentalPermitido(config,works){
+ if(config.environment==='desarrollo') return;
+ const index=works.findIndex(w=>catalogoDentalDePrueba(w.details_schema_version));
+ if(index>=0) throw new ApiError(422,'CATALOGO_DENTAL_DE_PRUEBA',
+  `CATALOGO_DENTAL_DE_PRUEBA: el trabajo ${index+1} usa el catálogo dental de prueba (no aprobado); en esta instalación no se ofrece.`);
 }

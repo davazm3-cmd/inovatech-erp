@@ -220,7 +220,7 @@ test('CI10 cambiar la receta vigente no altera un evento congelado ni uno resuel
   // La variante de prueba sale del catálogo vigente al terminar (no tiene ruta asignada).
   t.after(() => owner.query('UPDATE catalog_item_versions SET enabled=false WHERE laboratory_id=$1 AND item_id=$2', [L, itemId]));
   // Alta v2 con el detalle dental vacío de la variante (capturarOrden envía details vacío) y aprobación con importe manual:
-  // la variante propia no tiene precio de lista.
+  // la variante propia no tiene precio de lista. El importe manual es mayor que cero y con 2 decimales (DAT-03; antes '0').
   const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [L, USERS.recepcion])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [L, ctx.customer_id])).rows[0].dentist_id;
@@ -232,7 +232,7 @@ test('CI10 cambiar la receta vigente no altera un evento congelado ni uno resuel
     const d = (await http.get(S.admin, `/api/v1/tablero/ordenes/${r.body.order_id}`)).body;
     const q = (await http.get(S.admin, `/api/v1/tablero/ordenes/${r.body.order_id}/cotizacion`)).body;
     const a = await http.post(S.admin, `/api/v1/tablero/ordenes/${r.body.order_id}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
-      committed_due_date: q.suggested_committed_due_date, manual_amount: '0', manual_reason: 'Variante de prueba sin precio de lista (CI10)'});
+      committed_due_date: q.suggested_committed_due_date, manual_amount: '100.00', manual_reason: 'Variante de prueba sin precio de lista (CI10)'});
     assert.equal(a.status, 200, JSON.stringify(a.body));
     return conCategorias((await owner.query("SELECT * FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [L, r.body.order_id])).rows[0]);
   };
