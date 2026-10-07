@@ -477,16 +477,19 @@ export const CATEGORIAS = [
         id: 'politica-nomina', kind: 'ambito', scope: 'nomina.politica', title: 'Política de nómina productiva',
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
         // AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos exige el permiso propio «Política de nómina»; el servidor dice en
-        // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx).
-        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora y cada operación que se apoye en una regla apagada lo deja escrito. Encenderlas no exige ese permiso.',
+        // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx). AUD-32 (2026-10-07):
+        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige).
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora y cada operación que se apoye en una regla de cuatro ojos apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
           { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
           { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_pago_y_reverso', type: 'toggle', label: 'Quien registró un pago no lo reversa', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al reversar un pago.' },
+          // AUD-29 a AUD-31 (David, 2026-10-07): la solicitud también se rechaza con motivo, no la autoriza quien tiene ajustes en su
+          // propia ficha y, al pedirla, se avisa a quienes aprueban la nómina.
           { id: 'separar_cancelacion_con_ajustes', type: 'toggle', label: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona', afecta: 'finanzas', inicial: true,
-            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice; al cancelarse se avisa a quien registró los ajustes.',
+            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire. No la autoriza quien tiene ajustes en su propia ficha en ese periodo. Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes.',
             aplica: 'Lo aplica el servidor al cancelar un periodo abierto.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
@@ -998,6 +1001,10 @@ export const AVISOS = {
   'logistica.ruta_publicada': 'Ruta publicada',
   // AUD-23: aviso dirigido a cada persona que registró ajustes de un periodo de nómina cancelado (sin montos).
   'nomina.ajustes_descartados': 'Nómina cancelada con ajustes que registraste (aviso dirigido)',
+  // AUD-31: al pedir una cancelación de nómina, aviso a quienes pueden autorizarla (de fábrica, aprobar nómina), menos a quien la pidió.
+  'nomina.cancelacion_solicitada': 'Cancelación de nómina por autorizar',
+  // AUD-29: aviso dirigido a quien pidió una cancelación de nómina que otra persona rechazó (sin montos).
+  'nomina.cancelacion_rechazada': 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)',
 };
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.

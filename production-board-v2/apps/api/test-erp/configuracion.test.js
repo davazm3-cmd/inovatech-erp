@@ -519,13 +519,17 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
     assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/ajustes/destajo.tarifas')).body.puede_editar, false);
     r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision, payload: {...politica.payload, metodos_pago: []}, reason: 'Prueba'});
     assert.equal(r.status, 422, 'al menos un método de pago');
-    // Con el rol, Finanzas la guarda (200) y la deja como estaba. AUD-23: apagar una regla de cuatro ojos exige además «Política
-    // de nómina», que Finanzas no tiene (nomina-cuatro-ojos.test.js); aquí cambia «Quien calcula no aprueba», que no es de cuatro ojos.
+    // Con el rol, Finanzas la guarda (200) y la deja como estaba. AUD-23 y AUD-32: apagar una regla de cuatro ojos o «Quien calcula no
+    // aprueba» exige además «Política de nómina», que Finanzas no tiene (nomina-cuatro-ojos.test.js); aquí cambia los métodos de pago
+    // y los restaura (ninguno de los dos guardados apaga una regla).
+    const otrosMetodos = politica.payload.metodos_pago.length > 1 ? politica.payload.metodos_pago.slice(0, 1) : ['transferencia', 'efectivo'];
     r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision,
-      payload: {...politica.payload, separar_calculo_y_aprobacion: !politica.payload.separar_calculo_y_aprobacion}, reason: 'Prueba REQ-10 con el rol'});
+      payload: {...politica.payload, metodos_pago: otrosMetodos}, reason: 'Prueba REQ-10 con el rol'});
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual((await ajuste(S.admin, 'nomina.politica')).payload.metodos_pago, otrosMetodos, 'se guardó el cambio de Finanzas');
     r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: r.body.revision, payload: politica.payload, reason: 'Restaurar (prueba)'});
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual((await ajuste(S.admin, 'nomina.politica')).payload, politica.payload, 'queda como estaba');
   } finally {
     await pagosYCostos(http, S.admin, ['finanzas'], false);
   }

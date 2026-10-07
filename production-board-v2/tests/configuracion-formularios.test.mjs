@@ -7,6 +7,8 @@ import { createServer } from 'vite';
 import { ambitos } from '../apps/api/src/ajustes/index.js';
 import { KPIS, KPI_META, PERIODO_IDS, esEconomico } from '../apps/api/src/dominio/inteligencia-kpis.js';
 import { CATALOGOS } from '../apps/api/src/modulos/configuracion.js';
+import { reglasQueApaga } from '../apps/api/src/modulos/ajustes.js';
+import { CUATRO_OJOS } from '../apps/api/src/ajustes/destajo.js';
 
 // Configuración: cada ámbito versionado REGISTRADO en el servidor (todos los archivos de apps/api/src/ajustes/) tiene su
 // formulario en la interfaz y el formulario reconstruye EXACTAMENTE el payload que el esquema del servidor acepta (ida y
@@ -323,23 +325,25 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
 // (nomina.politica). El servidor declara qué reglas (apagarExige) y la sección impide apagarlas sin el permiso (Ambitos.jsx).
 test('AUD-23: cada regla de cuatro ojos que el servidor protege es un interruptor encendido de fábrica; sin el permiso no se apaga en el formulario', () => {
   const def = registrados.get('nomina.politica');
-  const reglas = Object.keys(def.apagarExige.reglas);
+  // AUD-32: el servidor protege las cinco de cuatro ojos y, además, «Quien calcula no aprueba» (prueba siguiente).
+  const reglas = Object.keys(def.apagarExige.reglas).filter((k) => k !== 'separar_calculo_y_aprobacion');
   assert.equal(def.apagarExige.permiso, 'nomina.politica');
   assert.deepEqual(reglas, ['prohibir_autoajuste', 'separar_ajuste_y_aprobacion', 'separar_aprobacion_y_pago', 'separar_pago_y_reverso', 'separar_cancelacion_con_ajustes']);
+  assert.deepEqual(reglas, Object.keys(CUATRO_OJOS));
   const s = seccion('nomina.politica');
   for (const k of reglas) {
     const f = s.fields.find((x) => x.id === k);
     assert.ok(f && f.type === 'toggle' && f.inicial === true, `${k}: interruptor encendido de fábrica`);
   }
   assert.match(s.fields.find((x) => x.id === 'separar_cancelacion_con_ajustes').label, /lo autoriza otra persona/);
-  assert.ok(!reglas.includes('separar_calculo_y_aprobacion'), '«Quien calcula no aprueba» no es de cuatro ojos: sigue con el permiso de escritura');
   // Una clave ausente cuenta como encendida en el servidor (default true) y en el formulario (inicial).
   assert.equal(def.esquema.parse({ separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['efectivo'] }).separar_cancelacion_con_ajustes, true);
   const sinClave = { ...EJEMPLOS['nomina.politica'] };
   delete sinClave.separar_cancelacion_con_ajustes;
   assert.equal(formularioDe(s.fields, sinClave).separar_cancelacion_con_ajustes, true);
 
-  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas, puede: false };
+  // La lista completa que manda el servidor (con «Quien calcula no aprueba», que en el ejemplo está apagada y por eso no se fija).
+  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: Object.keys(def.apagarExige.reglas), puede: false };
   // Sin el permiso: las reglas encendidas en la versión guardada quedan fijas; la que ya estaba apagada (el reverso) se enciende.
   const conUnaApagada = formularioDe(s.fields, { ...EJEMPLOS['nomina.politica'], separar_pago_y_reverso: false });
   const bloqueos = bloqueosDeApagado(apagarExige, conUnaApagada);
@@ -360,5 +364,60 @@ test('AUD-23: cada regla de cuatro ojos que el servidor protege es un interrupto
   assert.equal(etiquetaPermiso('nomina.politica'), 'Nómina · Política de nómina (apagar reglas de cuatro ojos)');
   assert.equal(etiquetaPermiso('nomina.aprobar'), 'Nómina · Aprobar');
   assert.equal(AVISOS['nomina.ajustes_descartados'], 'Nómina cancelada con ajustes que registraste (aviso dirigido)');
+});
+
+// AUD-32 (David, 2026-10-07): apagar «Quien calcula no aprueba» también exige «Política de nómina»; encenderla, no. No tiene valor
+// de fábrica: sin versión guardada cuenta como apagada en el servidor (`sinValorDeFabrica`) y en el formulario (sin `inicial`), así
+// que la primera configuración puede traerla apagada sin el permiso, como antes.
+test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de cuatro ojos; sin versión guardada cuenta como apagada (servidor y formulario)', () => {
+  const def = registrados.get('nomina.politica');
+  assert.deepEqual(Object.keys(def.apagarExige.reglas), [...Object.keys(CUATRO_OJOS), 'separar_calculo_y_aprobacion']);
+  assert.equal(def.apagarExige.reglas.separar_calculo_y_aprobacion, 'Quien calcula no aprueba');
+  assert.deepEqual(def.apagarExige.sinValorDeFabrica, ['separar_calculo_y_aprobacion']);
+  const s = seccion('nomina.politica');
+  const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
+  assert.ok(f && f.type === 'toggle' && f.label === 'Quien calcula no aprueba' && f.inicial === undefined, 'interruptor sin valor de fábrica');
+  assert.throws(() => def.esquema.parse({ separar_aprobacion_y_pago: true, metodos_pago: ['efectivo'] }), 'el esquema la sigue exigiendo');
+  const base = EJEMPLOS['nomina.politica'];
+  assert.equal(base.separar_calculo_y_aprobacion, false);
+  // Servidor: con la versión vigente en true, guardarla en false la apaga (exige el permiso); encenderla o dejarla igual, no.
+  const encendidaGuardada = { ...base, separar_calculo_y_aprobacion: true };
+  assert.deepEqual(reglasQueApaga(def.apagarExige, encendidaGuardada, base), ['separar_calculo_y_aprobacion']);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, base, encendidaGuardada), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, base, base), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, encendidaGuardada, encendidaGuardada), []);
+  // Sin versión guardada (primera configuración): traerla apagada no es apagarla; una de cuatro ojos ausente sí cuenta como encendida.
+  assert.deepEqual(reglasQueApaga(def.apagarExige, null, base), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, null, { ...base, prohibir_autoajuste: false }), ['prohibir_autoajuste']);
+  // Formulario: sin versión guardada la propone apagada y no la fija; guardada en true, sin el permiso queda fija con la explicación
+  // y un formulario que la trae apagada no se guarda.
+  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: Object.keys(def.apagarExige.reglas), puede: false };
+  const sinConfigurar = formularioDe(s.fields, null);
+  assert.equal(sinConfigurar.separar_calculo_y_aprobacion, false);
+  assert.deepEqual(Object.keys(bloqueosDeApagado(apagarExige, sinConfigurar)).sort(), Object.keys(CUATRO_OJOS).sort(), 'fija solo las cinco de cuatro ojos');
+  const encendida = formularioDe(s.fields, encendidaGuardada);
+  const bloqueos = bloqueosDeApagado(apagarExige, encendida);
+  assert.equal(bloqueos.separar_calculo_y_aprobacion, 'Política de nómina');
+  const errores = {};
+  erroresDeApagado(bloqueos, { ...encendida, separar_calculo_y_aprobacion: false }, errores);
+  assert.deepEqual(Object.keys(errores), ['separar_calculo_y_aprobacion']);
+  assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, encendida), {}, 'con el permiso se apaga');
+  // La nota de la sección lo dice.
+  assert.match(s.nota, /Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina»/);
+});
+
+// AUD-29 y AUD-31 (David, 2026-10-07): los avisos nuevos tienen su etiqueta en Configuración › Avisos.
+test('AUD-29 y AUD-31: etiquetas de los avisos de la solicitud de cancelación de nómina', () => {
+  assert.equal(AVISOS['nomina.cancelacion_solicitada'], 'Cancelación de nómina por autorizar');
+  assert.equal(AVISOS['nomina.cancelacion_rechazada'], 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)');
+});
+
+// AUD-29 a AUD-31 (revisión de aud2/nomina2): la explicación de la regla en Configuración dice cómo sale el periodo de la pausa
+// (autorizada, rechazada con motivo o retirada), quién no la autoriza y a quién se avisa, no solo la autorización.
+test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…» incluye el rechazo, quién no autoriza y los avisos', () => {
+  const f = seccion('nomina.politica').fields.find((x) => x.id === 'separar_cancelacion_con_ajustes');
+  assert.match(f.microcopy, /hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire/);
+  assert.match(f.microcopy, /No la autoriza quien tiene ajustes en su propia ficha en ese periodo/);
+  assert.match(f.microcopy, /Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes/);
 });
 

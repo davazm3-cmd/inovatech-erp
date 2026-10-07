@@ -15,6 +15,8 @@ import {CUATRO_OJOS} from '../ajustes/destajo.js';
 //    pago y reverso (AUD-09); el importe a pagar va en centavos (AUD-16).
 //  - AUD-23 (David, 2026-10-06; migración 065): cancelar un periodo abierto con ajustes de otra persona, o en la ficha de quien
 //    cancela, lo pide una persona y lo autoriza otra; mientras la solicitud está pendiente el periodo queda en pausa.
+//  - AUD-29 y AUD-30 (David, 2026-10-07; migración 066): otra persona con permiso de aprobar nómina rechaza la solicitud con motivo
+//    (el periodo sale de la pausa), y no la autoriza quien tiene ajustes en su propia ficha en ese periodo.
 
 export const AMBITOS_CALCULO = ['destajo.tarifas', 'destajo.reglas_especialidad', 'destajo.ajustes', 'destajo.reglas_estacion'];
 const CLAVE_AMBITO = {'destajo.tarifas': 'tarifas', 'destajo.reglas_especialidad': 'reglas_especialidad', 'destajo.ajustes': 'ajustes', 'destajo.reglas_estacion': 'reglas_estacion'};
@@ -285,11 +287,21 @@ export async function solicitudPendiente(c, config, periodoId, {bloquear = false
     FROM payroll_cancellation_requests r JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
     WHERE r.laboratory_id=$1 AND r.period_id=$2 AND r.status='pendiente'${bloquear ? ' FOR UPDATE OF r' : ''}`, [config.labId, periodoId])).rows[0] ?? null;
 }
+// AUD-29: la última solicitud del periodo si quedó rechazada (quién la pidió y por qué; quién la rechazó, cuándo y por qué); null
+// si no hay solicitudes o la última no es una rechazada (pendiente, autorizada o retirada).
+export async function ultimaRechazada(c, config, periodoId) {
+  const r = (await c.query(`SELECT r.id,r.status,r.reason AS motivo_solicitud,us.display_name AS solicitada_por,${isoText('r.requested_at')} AS solicitada_en,
+      ur.display_name AS rechazada_por,${isoText('r.resolved_at')} AS rechazada_en,r.resolution_reason AS motivo
+    FROM payroll_cancellation_requests r JOIN users us ON (us.laboratory_id,us.id)=(r.laboratory_id,r.requested_by)
+    LEFT JOIN users ur ON (ur.laboratory_id,ur.id)=(r.laboratory_id,r.resolved_by)
+    WHERE r.laboratory_id=$1 AND r.period_id=$2 ORDER BY r.requested_at DESC,r.id DESC LIMIT 1`, [config.labId, periodoId])).rows[0];
+  return r?.status === 'rechazada' ? r : null;
+}
 // Periodo en pausa: con una solicitud de cancelación pendiente no se calcula, no se ajusta ni se envía a revisión (065 lo repite).
 async function exigirSinSolicitud(c, config, p) {
   const s = await solicitudPendiente(c, config, p.id);
   if (s) {
-    fail(409, 'CANCELACION_PENDIENTE', `${s.solicitada_por} pidió cancelar ${p.code}: el periodo queda en pausa hasta que otra persona autorice la cancelación o quien la pidió la retire`);
+    fail(409, 'CANCELACION_PENDIENTE', `${s.solicitada_por} pidió cancelar ${p.code}: el periodo queda en pausa hasta que otra persona autorice o rechace la cancelación, o quien la pidió la retire`);
   }
 }
 // Cancela el periodo abierto: sus ajustes no se pagan. Devuelve cuántos se descartan y quién los registró (para avisarle).
@@ -306,8 +318,8 @@ async function efectuarCancelacion(c, config, {periodo: p, actor, operation, mot
 // el periodo correcto). Uno en revisión se reabre primero; uno aprobado no se edita: se corrige con un ajuste en el siguiente.
 // AUD-23: si tiene ajustes que registró otra persona, o ajustes en la ficha de quien cancela, la cancelación la autoriza otra
 // persona (regla separar_cancelacion_con_ajustes): aquí queda solo la solicitud y el periodo en pausa (sin cálculo, ajustes ni envío
-// a revisión) hasta que otra persona la autorice o quien la pidió la retire. Sin esos ajustes la cancelación es directa, como
-// antes; con la regla apagada también, y la auditoría deja la excepción.
+// a revisión) hasta que otra persona la autorice o la rechace (AUD-29), o quien la pidió la retire. Sin esos ajustes la cancelación
+// es directa, como antes; con la regla apagada también, y la auditoría deja la excepción.
 export async function cancelarPeriodo(c, config, {periodo: p, actor, operation, motivo}) {
   if (p.status === 'en_revision') fail(409, 'TRANSICION_INVALIDA', 'un periodo en revisión se reabre antes de cancelarlo');
   if (p.status !== 'abierto') fail(409, 'TRANSICION_INVALIDA', `un periodo ${p.status} no se cancela: se corrige con un ajuste en el periodo siguiente`);
@@ -330,14 +342,22 @@ export async function cancelarPeriodo(c, config, {periodo: p, actor, operation, 
 
 // AUD-23: la autoriza una persona distinta de quien la pidió (con la regla apagada, también la misma, y la auditoría deja la
 // excepción). Resuelve la solicitud y cancela el periodo con su motivo en la misma operación (065 lo comprueba al confirmar).
+// AUD-30 (David, 2026-10-07): tampoco la autoriza quien tiene ajustes en su propia ficha en el periodo (descartarlos lo
+// beneficiaría), con el mismo vínculo entre personal y cuenta que prohibir_autoajuste; quien solo registró ajustes de otras
+// personas sí la autoriza. Con la regla apagada la autoriza igual y la auditoría deja la excepción (una sola, aunque concurran
+// las dos causas).
 export async function autorizarCancelacion(c, config, {periodo: p, actor, operation}) {
   const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
   if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
   const excepciones = [];
-  if (s.requested_by === actor) {
+  const propia = s.requested_by === actor;
+  const enFicha = (await ajustesDeCancelacion(c, config, p.id, actor)).en_ficha_propia;
+  if (propia || enFicha) {
     const pol = await politicaNomina(c, config);
     if (reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes')) {
-      fail(409, 'SEGREGACION_FUNCIONES', `usted pidió cancelar ${p.code}: la cancelación la autoriza otra persona`);
+      if (propia) fail(409, 'SEGREGACION_FUNCIONES', `usted pidió cancelar ${p.code}: la cancelación la autoriza otra persona`);
+      fail(409, 'SEGREGACION_FUNCIONES', `usted tiene ${enFicha} ajuste(s) en su propia ficha en ${p.code} y la cancelación los descartaría: la autoriza otra `
+        + 'persona que pueda aprobar la nómina (usted sí puede rechazarla)');
     }
     excepciones.push(excepcion(pol, 'separar_cancelacion_con_ajustes'));
   }
@@ -346,7 +366,21 @@ export async function autorizarCancelacion(c, config, {periodo: p, actor, operat
   return {...await efectuarCancelacion(c, config, {periodo: p, actor, operation, motivo: s.motivo}), solicitud: s, excepciones};
 }
 
-// AUD-23: quien pidió la cancelación la retira y el periodo sale de la pausa. Otra persona no la retira: la autoriza o la deja.
+// AUD-29 (David, 2026-10-07): otra persona con permiso de aprobar nómina rechaza la solicitud con motivo; el periodo sale de la
+// pausa y sigue abierto. Quien la pidió no la rechaza: la retira (066 lo repite en la base). Rechazar no descarta nada, así que
+// tener ajustes en la ficha propia (AUD-30) no lo impide.
+export async function rechazarCancelacion(c, config, {periodo: p, actor, operation, motivo}) {
+  const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
+  if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
+  if (s.requested_by === actor) fail(409, 'RECHAZO_NO_PERMITIDO', `usted pidió cancelar ${p.code}: no la rechaza, la retira`);
+  await c.query(`UPDATE payroll_cancellation_requests SET status='rechazada',resolved_by=$3,resolved_at=clock_timestamp(),resolved_operation_id=$4,
+    resolution_reason=$5 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id, actor, operation, motivo]);
+  await avanzarRevision(c, config, p.id);
+  return {solicitud: s};
+}
+
+// AUD-23: quien pidió la cancelación la retira y el periodo sale de la pausa. Otra persona no la retira: la autoriza, la rechaza
+// (AUD-29) o la deja.
 export async function retirarCancelacion(c, config, {periodo: p, actor, operation}) {
   const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
   if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
