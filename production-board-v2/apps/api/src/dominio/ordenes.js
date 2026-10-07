@@ -28,8 +28,13 @@ export function estadoCobro(row, today) {
   return String(row.due_date) < today ? 'vencido' : 'pendiente';
 }
 
-// Lista de precios aplicable: la del cliente, si no la de su segmento, si no la lista por defecto activa. Un precio retirado
-// de la lista (037) no cotiza: cuenta como faltante.
+// Lista de precios aplicable:
+//  · la lista propia del cliente, si la tiene: su precio especial gana sobre el segmento y en sus líneas no se aplican ni la
+//    lista ni el descuento del segmento (R-98, DEC-CAP-51 b: no se acumulan dos rebajas que nadie pactó);
+//  · si no, la lista y el descuento de su segmento, salvo que `comercial.precios.precio_por_segmento` esté apagado o el
+//    segmento inactivo;
+//  · si no, la lista por defecto activa, sin descuento.
+// Un precio retirado de la lista (037) no cotiza: cuenta como faltante.
 export async function cotizar(c, config, orderId) {
   const ctx = (await c.query(`SELECT o.customer_id,cp.price_list_id AS customer_list,cs.price_list_id AS segment_list,
     coalesce(cs.discount_pct,0)::text AS discount_pct,cs.name AS segment_name,cs.active AS segment_active,
@@ -39,10 +44,14 @@ export async function cotizar(c, config, orderId) {
     WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, orderId])).rows[0];
   if (!ctx) fail(404, 'NO_ENCONTRADO');
   const reglas = (await currentSettings(c, config, 'comercial.precios'))?.payload ?? null;
-  const usarSegmento = reglas?.precio_por_segmento !== false && ctx.segment_active !== false;
+  // El segmento solo cotiza si el cliente no tiene lista propia (R-98).
+  const usarSegmento = ctx.customer_list === null && reglas?.precio_por_segmento !== false && ctx.segment_active !== false;
   const listId = ctx.customer_list ?? (usarSegmento ? ctx.segment_list : null) ?? ctx.default_list;
   const discount = usarSegmento ? ctx.discount_pct : '0';
-  // Toda la aritmética en numeric de PostgreSQL; el redondeo de la regla se aplica al total.
+  const priceSource = ctx.customer_list !== null ? 'cliente' : usarSegmento && ctx.segment_list !== null ? 'segmento' : listId ? 'predeterminada' : null;
+  // Toda la aritmética en numeric de PostgreSQL. Redondeo (DP1, DEC-CAP-04): cada línea al centavo, mitad hacia arriba
+  // (round de numeric redondea las mitades alejándose de cero); el total es la suma exacta de las líneas y no se redondea
+  // (FIN-16 b sustituida; H-73). Así el ingreso de cada UP (su línea congelada) suma el cargo de la orden (H-71).
   const lines = (await c.query(`SELECT w.id AS work_id,v.catalog_item_id,cv.display_name,v.quantity::text AS quantity,v.unit,
     pli.price::text AS unit_price,
     CASE WHEN pli.price IS NULL THEN NULL ELSE round(pli.price*v.quantity*(1-$4::numeric/100),2)::text END AS line_amount
@@ -54,12 +63,9 @@ export async function cotizar(c, config, orderId) {
   const missing = lines.filter(l => l.unit_price === null).map(l => ({work_id: l.work_id, display_name: l.display_name}));
   let total = null;
   if (!missing.length && listId) {
-    const redondeo = reglas?.redondeo ?? 'ninguno';
-    const sum = (await c.query(`SELECT CASE $2 WHEN 'peso' THEN round(s) WHEN 'decena' THEN round(s/10)*10 ELSE round(s,2) END::numeric(14,2)::text AS total
-      FROM (SELECT coalesce(sum(x::numeric),0) AS s FROM unnest($1::text[]) x) t`, [lines.map(l => l.line_amount), redondeo])).rows[0];
-    total = sum.total;
+    total = (await c.query('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS total FROM unnest($1::text[]) x', [lines.map(l => l.line_amount)])).rows[0].total;
   }
-  return {customer_id: ctx.customer_id, price_list_id: listId, discount_pct: discount, segment_name: ctx.segment_name,
+  return {customer_id: ctx.customer_id, price_list_id: listId, price_source: priceSource, discount_pct: discount, segment_name: ctx.segment_name,
     lines, missing_prices: listId ? missing : lines.map(l => ({work_id: l.work_id, display_name: l.display_name})), total,
     reglas_configuradas: !!reglas};
 }

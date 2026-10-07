@@ -4,6 +4,8 @@ import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, m
 
 // Ingreso cargado por dimensión (real) y costo directo/margen con el cálculo de Finanzas · Rentabilidad: solo órdenes
 // con costos completos (material con costo y mano de obra de destajo); lo demás se informa como cobertura, nunca se supone.
+// Ingreso cargado NETO: cargos del periodo menos notas de crédito del periodo, como el KPI (H-15). Un renglón puede quedar en
+// cero (orden cancelada antes de producción) o negativo (nota de un cargo de otro periodo): su barra no se dibuja.
 const Barras = ({ filas }) => {
   const max = Math.max(...filas.map((f) => Number(f.ingreso)), 1);
   return (
@@ -15,11 +17,11 @@ const Barras = ({ filas }) => {
             <span className="tabular-nums text-foreground">{money(f.ingreso)}</span>
           </div>
           <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-primary/70" style={{ width: `${(Number(f.ingreso) / max) * 100}%` }} />
+            <div className="h-full bg-primary/70" style={{ width: `${(Math.max(0, Number(f.ingreso)) / max) * 100}%` }} />
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-            <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}</span>
-            <span>Bruto, antes de notas de crédito</span>
+            <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>
+            <span>Neto de notas de crédito</span>
           </div>
         </div>
       ))}
@@ -75,10 +77,10 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               </EstadoSeccion>
             </Section>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos brutos (antes de notas de crédito)">
+              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos del periodo menos notas de crédito del periodo, como el ingreso cargado">
                 {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
-              <Section title="Ingreso cargado por línea" description="Cada cargo se reparte entre sus trabajos según el importe de lista congelado al aprobar">
+              <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista congelado al aprobar">
                 {data.por_linea.length ? <Barras filas={data.por_linea} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
             </div>

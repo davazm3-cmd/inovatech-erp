@@ -3,7 +3,8 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, fail, audit, notify, currentSettings, requireSettings,
-  labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, money, AT, ID, KEY} from '../comun.js';
+  labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID, KEY} from '../comun.js';
+import {MONEY2} from './finanzas.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
@@ -695,8 +696,10 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Comandos de clientes ───────────────────────────────────────────────────────────────────────────────
+  // Límite de crédito en pesos con hasta 2 decimales, como su columna numeric(14,2): un tercer decimal se rechaza, nunca se
+  // redondea en silencio (H-22, auditoría del 2026-10-06).
   const condiciones = z.strictObject({segmento_id: uuid.nullable(), lista_precios_id: uuid.nullable(),
-    dias_credito: z.number().int().min(0).max(365).nullable(), limite_credito: money.nullable()});
+    dias_credito: z.number().int().min(0).max(365).nullable(), limite_credito: z.string().max(15).regex(MONEY2).nullable()});
   const datosCliente = {nombre: z.string().trim().min(1).max(200), codigo, razon_social: texto(200), direccion: texto(500), telefono, email: correo,
     horario: texto(200), canales: unicos(z.enum(CANALES)).max(4).optional().default([]), sede_id: uuid.nullable().optional().default(null), zona};
   // Las condiciones comerciales (segmento, lista, crédito) son economía: solo con ordenes.economia | finanzas.leer.

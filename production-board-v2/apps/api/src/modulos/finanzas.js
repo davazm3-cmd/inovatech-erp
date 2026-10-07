@@ -27,8 +27,9 @@ const INTERNOS = new Set(['lab_admin', 'lab_staff', 'technician']);
 const PAGO_MANUAL = 'payments.manual.record';
 const idParam = z.strictObject({id: uuid});
 const clienteParam = z.strictObject({customerId: uuid});
-// Importe con hasta 2 decimales (numeric(14,2)): nunca se redondea en silencio un tercer decimal.
-const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
+// Importe con hasta 2 decimales (numeric(14,2)): nunca se redondea en silencio un tercer decimal. Lo reutiliza Dentistas
+// para el límite de crédito (H-22).
+export const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 const importe = z.string().max(15).regex(MONEY2).refine(v => /[1-9]/.test(v), 'importe no positivo');
 const aplicaciones = z.array(z.strictObject({charge_id: uuid, amount: importe})).max(100)
   .refine(v => new Set(v.map(a => a.charge_id)).size === v.length, 'cargo repetido en las aplicaciones');
