@@ -120,6 +120,13 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   await page.getByRole('region', {name: 'Usuarios del laboratorio'}).getByRole('button', {name: 'Invitar usuario'}).click();
   await page.getByRole('dialog').getByText('Este sistema no envía correos').waitFor();
   await page.keyboard.press('Escape');
+  // Mientras el diálogo de Radix está abierto, el resto de la página queda oculto a la accesibilidad (aria-hidden) y la
+  // navegación no se encuentra por su rol: se espera a que se cierre (bajo carga, el Escape puede llegar antes de que el
+  // diálogo esté listo; entonces se cierra con su botón).
+  if (!(await page.getByRole('dialog').waitFor({state: 'detached', timeout: 5000}).then(() => true, () => false))) {
+    await page.getByRole('dialog').getByRole('button', {name: /Cancelar|Cerrar|Close/}).first().click();
+    await page.getByRole('dialog').waitFor({state: 'detached'});
+  }
   // La impresión: ventana nueva con su script en línea (amparado por la huella).
   lugar = 'Órdenes › Imprimir';
   const ordenes = modulos.find(m => /Órdenes/.test(m));

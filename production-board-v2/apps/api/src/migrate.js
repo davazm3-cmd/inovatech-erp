@@ -61,4 +61,19 @@ export async function migrate(config = cargarConfig()) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await migrate();
+// Desde la línea de comandos (el arnés de pruebas y `npm run migrar`): si otro migrador del mismo clúster cambió el rol a la vez
+// («tuple concurrently updated», XX000), esta transacción ya se revirtió entera; se reintenta unas veces con espera creciente.
+export async function migrarConReintento(config = cargarConfig(), {intentos = 5, espera = ms => new Promise(r => setTimeout(r, ms)), ejecutar = migrate} = {}) {
+  for (let intento = 1; ; intento++) {
+    try {
+      return await ejecutar(config);
+    } catch (error) {
+      const choque = error?.code === 'XX000' && /tuple concurrently updated/.test(String(error.message));
+      if (!choque || intento >= intentos) throw error;
+      console.error(`Otro migrador cambió el rol innovatech_api a la vez (intento ${intento} de ${intentos}); se reintenta.`);
+      await espera(300 * intento);
+    }
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await migrarConReintento();
