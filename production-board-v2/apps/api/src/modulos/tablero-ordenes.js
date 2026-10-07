@@ -344,7 +344,9 @@ export async function registrar({app, pool, config}) {
         entity: 'orden', entityId: params.id, audience: 'produccion.leer'});
       let units = [];
       if (body.incorporar) units = await incorporar(c, auth, key, params.id, body.rutas);
-      return {status: 200, result: {operation_id: key, order_id: params.id, folio: order.folio, amount, charge_folio: cargo?.folio ?? null,
+      // El importe congelado solo a quien ve la economía de las órdenes (SPEC §3.3.1; H-07): Coordinación aprueba sin verlo y
+      // el acuse le nombra el cargo sin su importe, como el aviso de la web.
+      return {status: 200, result: {operation_id: key, order_id: params.id, folio: order.folio, amount: verEconomia(auth) ? amount : null, charge_folio: cargo?.folio ?? null,
         due_date: cargo?.due_date ?? null, anticipos_aplicados: String(cargo?.anticipos_aplicados.length ?? 0), units, reservations: reservas}};
     },
   });

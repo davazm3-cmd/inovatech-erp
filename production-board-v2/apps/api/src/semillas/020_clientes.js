@@ -33,7 +33,8 @@ export const CLINICAS = [
     channels: ['email'], portal: ['dentistas', 'laboratorio', ['ordenes', 'estado_cuenta', 'historial']],
     contacts: [['Lic. Elena Torres', 'Administración', true, true]]},
   // H-62 (auditoría del 2026-10-06): casos de precio que el resto de la semilla no ejercita. CL-07 cotiza con la lista y el
-  // descuento de su segmento (Convenio, 7.25 %: deja medios centavos que se redondean por línea, mitad hacia arriba; DP1).
+  // descuento de su segmento (Convenio, 7.25 %: deja medios centavos en el precio unitario, que se redondea al centavo, mitad
+  // hacia arriba, antes de multiplicarlo por la cantidad; AUD-26 y DP1).
   // CL-08 es del mismo segmento pero tiene lista propia: su precio especial gana y en sus líneas no se aplica el descuento
   // del segmento (R-98, DEC-CAP-51 b). Son entidades nuevas: los importes de CL-01 a CL-06 no cambian.
   {key: 'CL-07', name: 'Clínica Dental Convenio Oriente', legal: 'Convenio Oriente (ejemplo) S.C.', status: 'activo', segment: 'convenio', site: 'centro', days: 30, limit: '5000.00',

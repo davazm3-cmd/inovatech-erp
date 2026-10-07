@@ -63,8 +63,9 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.charge_folio, /^CAR-\d{5}$/);
   assert.equal(r.body.units.length, 1);
-  // Lista Premium del cliente CLN-001: 2400 × 0.9 = 2160.00, congelado en la orden y en el cargo.
-  assert.equal(r.body.amount, '2160.00');
+  // Lista Premium del cliente CLN-001: 2400 × 0.9 = 2160.00, congelado en la orden y en el cargo (se comprueba abajo).
+  // Coordinación no ve la economía de las órdenes: el acuse no trae el importe (SPEC §3.3.1; H-07).
+  assert.equal(r.body.amount, null);
   const replay = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, body, {key: r.key});
   assert.deepEqual(replay.body, r.body, 'el reintento con la misma clave reproduce el acuse');
   const otra = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {...body, priority: 'normal'}, {key: r.key});
