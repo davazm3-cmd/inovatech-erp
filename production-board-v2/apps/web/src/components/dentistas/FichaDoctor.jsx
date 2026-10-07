@@ -218,7 +218,10 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                       <Field label="Retrabajos" value={`${est.retrabajos}`} />
                       <Field label="Tasa de retrabajo" value={est.tasa_retrabajo !== null ? `${est.tasa_retrabajo}%` : '—'} />
                     </dl>
-                    <p className="mt-2 text-[10px] text-muted-foreground">Derivadas de las órdenes donde es solicitante. Tasa de retrabajo = órdenes con retrabajo / órdenes incorporadas a producción.</p>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Derivadas de las órdenes donde es solicitante. La facturación son cargos menos notas de crédito, cada uno en su fecha, sin órdenes canceladas; promedio por orden =
+                      facturación histórica ÷ órdenes con cargo. Tasa de retrabajo = órdenes con retrabajo / órdenes incorporadas a producción.
+                    </p>
                   </section>
 
                   <Separator className="my-4" />

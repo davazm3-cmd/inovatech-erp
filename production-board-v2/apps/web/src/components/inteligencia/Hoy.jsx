@@ -42,7 +42,7 @@ const HOJAS = {
       { id: 'ultima_orden', etiqueta: 'Última orden', render: (r) => <><span className="font-mono text-[10px]">{r.ultima_orden}</span><p className="text-[10px] text-muted-foreground">{instante(r.ultima_orden_at)}</p></> },
       { id: 'dias', etiqueta: 'Días', num: true, render: (r) => r.dias },
       { id: 'ordenes_total', etiqueta: 'Órdenes (total)', num: true, render: (r) => r.ordenes_total },
-      // Histórico = cargos del cliente menos sus notas de crédito (una orden cancelada antes de producción no suma; H-15).
+      // Histórico = cargos del cliente menos sus notas de crédito, sin órdenes canceladas (cálculo único de ingreso, AUD-25).
       { id: 'historico', etiqueta: 'Histórico (neto)', num: true, render: (r) => (r.historico == null ? '—' : money(r.historico)) },
       { id: 'segmento', etiqueta: 'Segmento · estado', render: (r) => `${r.segmento || 'Sin segmento'} · ${ESTADO_CLIENTE[r.estado] || '—'}` },
     ],

@@ -62,7 +62,7 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                   )}
                 </Section>
 
-                <Section title="Cargado vs. cobrado" description="Mensual (MXN) · cargado = cargos menos notas de crédito del mes · * mes en curso, parcial · hechos separados">
+                <Section title="Cargado vs. cobrado" description="Mensual (MXN) · cargado = cargos menos notas de crédito del mes, cada una en su fecha y sin órdenes canceladas · * mes en curso, parcial · hechos separados">
                   <div className="rounded-xl border bg-card p-4">
                     <div className="h-48">
                       <ResponsiveContainer width="100%" height="100%">

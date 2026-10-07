@@ -55,8 +55,10 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard icon={Wallet} label="Saldo por cobrar" value={money(e.kpis.saldo)} tone="amber" sub="Todos los clientes" />
               <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(e.kpis.vencido)} tone="red" sub={`${e.kpis.clientes_con_vencido} cliente(s) con vencido`} />
-              <StatCard icon={TrendingUp} label="Facturación del año" value={money(e.kpis.facturado_anio)} tone="emerald" sub="Cargos − notas de crédito" />
-              <StatCard icon={Wallet} label="Facturación histórica" value={money(e.kpis.facturado_total)} tone="blue" sub="Desde el primer cargo" />
+              {/* AUD-25: facturación = cargos − notas de crédito, cada uno en su fecha y sin órdenes canceladas (aparte). */}
+              <StatCard icon={TrendingUp} label="Facturación del año" value={money(e.kpis.facturado_anio)} tone="emerald"
+                sub={`Cargos − notas de crédito, cada uno en su fecha · fuera: ${e.kpis.canceladas_anio.ordenes} cancelada(s), ${money(e.kpis.canceladas_anio.importe)}`} />
+              <StatCard icon={Wallet} label="Facturación histórica" value={money(e.kpis.facturado_total)} tone="blue" sub="Desde el primer cargo · sin órdenes canceladas" />
             </div>
 
             {vista === 'clinicas' ? (
@@ -167,6 +169,7 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                 </div>
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
                   {[['Facturación año', money(d.resumen.facturado_anio)], ['Facturación histórica', money(d.resumen.facturado_total)], ['Cargos del mes', money(d.resumen.cargos_mes)],
+                    ['Canceladas (año)', `${d.resumen.canceladas_anio.ordenes} · ${money(d.resumen.canceladas_anio.importe)}`],
                     ['Límite de crédito', d.cliente.limite_credito ? money(d.cliente.limite_credito) : 'Sin límite registrado'], ['Días de crédito', d.cliente.dias_credito ?? 'Valor por defecto']].map(([k, v]) => (
                     <div key={k}><dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{k}</dt><dd className="mt-0.5 font-mono text-[13px] text-foreground">{v}</dd></div>
                   ))}
