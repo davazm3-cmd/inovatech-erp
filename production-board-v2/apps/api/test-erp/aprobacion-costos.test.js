@@ -412,7 +412,7 @@ test('R14: una OC que queda con precios pendientes avisa a quien tiene el permis
   let a = await avisos(id);
   assert.deepEqual(a.map(x => [x.kind, x.audiencia]), [['inventario.compra_precios', 'inventario.costos']], JSON.stringify(a));
   assert.equal(a[0].title, `${c.folio}: precios por capturar`);
-  assert.match(a[0].body, /1 línea\(s\) sin precio/);
+  assert.match(a[0].body, /1 línea\(s\) sin precio: .*Inventarios › Compras › Órdenes de compra \(«Capturar precios»\)/);
   // Lo ve quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica); Almacén y Administración no.
   assert.deepEqual(await panel(S.recepcion, id), ['inventario.compra_precios']);
   assert.deepEqual(await panel(S.almacen, id), []);

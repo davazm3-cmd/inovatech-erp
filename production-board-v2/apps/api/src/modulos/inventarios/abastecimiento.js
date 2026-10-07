@@ -44,7 +44,7 @@ const faltanPrecios = (folioOc, lineas, para) => fail(409, 'PRECIOS_INCOMPLETOS'
 const AVISO_PRECIOS = 'inventario.compra_precios';
 const avisarPreciosPendientes = (c, config, {id, folioOc, lineas, motivo = null}) => notify(c, config, {kind: AVISO_PRECIOS, severity: 'advertencia',
   module: MODULO, title: `${folioOc}: precios por capturar`,
-  body: `${motivo ? `${motivo} ` : ''}Orden de compra en borrador con ${lineas} línea(s) sin precio: quien tiene el permiso de costos los captura antes de aprobarla y enviarla.`,
+  body: `${motivo ? `${motivo} ` : ''}Orden de compra en borrador con ${lineas} línea(s) sin precio: quien tiene el permiso de costos los captura en Inventarios › Compras › Órdenes de compra («Capturar precios») antes de aprobarla y enviarla.`,
   entity: 'orden_compra', entityId: id, audience: COSTOS});
 const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
 const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
