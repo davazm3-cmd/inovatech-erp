@@ -72,6 +72,12 @@ async function elegirPeriodo(page, code) {
   await page.getByRole('combobox', {name: 'Periodo'}).click();
   await page.getByRole('option', {name: new RegExp(code)}).click();
 }
+// Abre el corte de un empleado cuando ya no queda ningún diálogo ni hoja abiertos (sus animaciones de cierre interceptan el clic).
+async function abrirCorte(page, codigo) {
+  await hasta(async () => (await page.getByRole('dialog').count()) === 0, 'se cierran los diálogos y el corte anterior');
+  await page.getByTestId(`corte-${codigo}`).click();
+  await page.getByRole('heading', {name: 'Corte de nómina'}).waitFor({timeout: 15000});
+}
 // Diálogo de transición con motivo: escribe el motivo y confirma con el botón de la acción.
 async function confirmarConMotivo(page, accion, motivo) {
   const dialogo = page.getByRole('dialog');
@@ -118,7 +124,7 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
     WHERE pp.period_id=$1 AND pp.reversed_at IS NULL AND pp.recorded_by<>$2 ORDER BY sm.employee_code LIMIT 1`, [(await periodoBD(pagado.period_code)).id, RECEPCION]);
   assert.equal(pagos.length, 1, 'hay un pago registrado por otra persona');
   const [pago] = pagos;
-  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  await abrirCorte(rec.page, pago.employee_code);
   await rec.page.getByRole('button', {name: 'Reversar pago'}).click();
   await rec.page.getByRole('dialog').getByText('Lo autoriza una persona distinta de quien registró el pago').waitFor();
   await captura(rec.page, '03-reversar-pago');
@@ -128,7 +134,7 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
   assert.equal((await periodoBD(pagado.period_code)).status, 'aprobado', 'el periodo pagado vuelve a aprobado');
 
   // 3. Registrar el pago correcto (aprobó Administración, paga Recepción) y no poder reversar el propio.
-  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  await abrirCorte(rec.page, pago.employee_code);
   await rec.page.getByText(/reversado por .*Se pagó a la cuenta equivocada/).waitFor({timeout: 15000});
   await captura(rec.page, '04-corte-con-pago-reversado');
   await rec.page.getByRole('button', {name: 'Marcar como pagado'}).click();
@@ -136,7 +142,7 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
   await hasta(async () => (await q('SELECT 1 FROM payroll_payments WHERE period_id=$1 AND recorded_by=$2 AND reversed_at IS NULL',
     [(await periodoBD(pagado.period_code)).id, RECEPCION])).length === 1, 'se registra el pago correcto');
   assert.equal((await periodoBD(pagado.period_code)).status, 'pagado');
-  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  await abrirCorte(rec.page, pago.employee_code);
   // El corte muestra el pago nuevo (registrado por Recepción) antes de intentar el reverso.
   await rec.page.getByText(/registró Paola Ríos/).first().waitFor({timeout: 15000});
   await rec.page.getByRole('button', {name: 'Reversar pago'}).click();
@@ -151,8 +157,11 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
   }
   await captura(rec.page, '05-reverso-propio-rechazado');
   assert.equal((await q('SELECT count(*)::int AS n FROM payroll_payments WHERE recorded_by=$1 AND reversed_at IS NOT NULL', [RECEPCION]))[0].n, 0);
-  await rec.page.keyboard.press('Escape');
-  await rec.page.keyboard.press('Escape');
+  await rec.page.getByRole('dialog').getByRole('button', {name: 'Cancelar', exact: true}).click();
+  await hasta(async () => {
+    if (await rec.page.getByRole('dialog').count()) await rec.page.keyboard.press('Escape');
+    return (await rec.page.getByRole('dialog').count()) === 0;
+  }, 'se cierran el diálogo y el corte');
   // Historial: el pago reversado se ve tachado con su motivo.
   await rec.page.getByRole('button', {name: /Historial de pagos/}).click();
   await rec.page.getByText(/Reversado por .*Se pagó a la cuenta equivocada \(recorrido 062\)/).waitFor({timeout: 15000});
@@ -166,7 +175,7 @@ test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, revers
   const corte = rec.page.locator('[data-testid^="corte-"]').first();
   await corte.waitFor({timeout: 15000});
   const codigo = (await corte.getAttribute('data-testid')).replace('corte-', '');
-  await corte.click();
+  await abrirCorte(rec.page, codigo);
   await rec.page.getByRole('combobox', {name: 'Periodo que corrige'}).click();
   await rec.page.getByRole('option', {name: new RegExp(aprobado.period_code)}).click();
   await rec.page.getByLabel('Monto del ajuste').fill('-7.50');
