@@ -3225,4 +3225,9 @@ verificaron juntas. Migraciones nuevas: 054 a 059.
 - lint;
 - `npm test`, 76/76, y build;
 - clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30.
-- La suite de API y las de navegador están en el informe de la sesión.
+- suite de API con el arnés: 574 de 574;
+- navegador: las 33 suites `erp-*.e2e.mjs`, cada una con su base, dieron 167 aprobadas y 1 fallida (`erp-cabeceras`, por tiempo
+  agotado mientras corría la suite de API; repetida sola, 2 de 2);
+- `configuracion-browser`, correcto, e `instalacion` con `--instalar`, 1 de 1.
+
+La base de trabajo de David se migró de la 053 a la 059 (con su OK) y su API se reinició con el código nuevo.
