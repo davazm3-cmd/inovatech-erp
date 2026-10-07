@@ -3231,3 +3231,100 @@ verificaron juntas. Migraciones nuevas: 054 a 059.
 - `configuracion-browser`, correcto, e `instalacion` con `--instalar`, 1 de 1.
 
 La base de trabajo de David se migró de la 053 a la 059 (con su OK) y su API se reinició con el código nuevo.
+
+### 13.4 Etapa 3 y su revisión (2026-10-06 y 2026-10-07)
+
+Construida en tres ramas con archivos separados y fusionada en `dev` en orden A, B, C. Migraciones 061 y 062. La 060 no
+existe ni existirá (R30, abajo).
+
+**3 A · precio y dinero** (sin migración).
+- **H-05:** la lista propia del cliente gana al segmento, y en esa línea no se aplica el descuento del segmento (R-98 y
+  DEC-CAP-51 b).
+- **H-71 y H-73:** cada línea se redondea al centavo y el total es la suma de las líneas, sin redondearlo otra vez (DP1); el
+  ingreso por UP suma el cargo.
+- **H-15:** los ingresos de Inteligencia restan las notas de crédito, con el criterio del KPI «ingreso cargado».
+- **H-22:** el límite de crédito admite hasta dos decimales (MONEY2) y rechaza un tercero sin redondearlo.
+- **H-72:** Economía de flujo ya no resta medio día de demora a las UP en riesgo, y Cuellos de botella ya no menciona ese
+  factor (DEF-05).
+- **H-62:** la semilla trae el segmento Convenio (7.25 %) y dos clínicas nuevas, una con lista propia (CLN-007 y CLN-008).
+
+**3 B · aprobación, CSV y costos de compra** (061).
+- **H-06:** el CSV de órdenes lleva la columna Paciente solo con `ordenes.exportar_pacientes`; de fábrica la tiene solo
+  Administración.
+- **H-24 y DAT-03:** el importe manual solo cuando falta un precio, con motivo y con dos decimales.
+- **H-26:** sin `comercial.precios` ni `clientes.estados`, aprobar responde 409 `CONFIGURACION_PENDIENTE`.
+- **H-74 (AUD-03):** Almacén no ve costos de compra. El precio de una OC lo captura quien tiene `inventario.costos`, y sin
+  precios la OC no se aprueba ni se envía.
+- **H-75:** el nombre visible propio no puede ser el de otro usuario activo.
+- **H-23:** fuera de desarrollo, la captura y la corrección rechazan el catálogo dental de prueba.
+
+**3 C · destajo y nómina** (062; H-08, H-27, H-41 y H-89).
+- **H-08:** un trabajo parcial se paga por las unidades hechas que se capturan; sin unidades no se paga.
+- **AUD-08:**
+  - la corrección de un periodo aprobado es un ajuste en el periodo en curso;
+  - un periodo abierto sin pagos se cancela, y un pago se reversa, con motivo;
+  - una regla en la base impide liquidar dos veces la misma participación.
+- **AUD-09:** cuatro ojos en nómina. Nadie se ajusta a sí mismo, quien aprueba un periodo con ajustes no los registró,
+  quien paga no aprobó y el reverso lo autoriza otra persona. Vienen encendidas y, si se apagan, queda rastro.
+- **AUD-16:** el importe a pagar va en centavos.
+
+**Verificación sobre `dev` 81830f5:**
+- API 598/598; clúster desechable 37/37, 4/4 y 30/30; lint; `npm test` 79/79; build.
+- Navegador: 36 suites. Tres fallaron por las propias pruebas, no por el producto:
+  - la de cuarentena mandaba siempre importe manual;
+  - la de cabeceras no esperaba a que se cerrara un diálogo;
+  - dos migradores chocaban en el mismo clúster. El migrador ahora reintenta, con su prueba.
+  Corregidas: 18/18, 2/2 y 1/1.
+- La base de trabajo de David se migró a la 062, con su OK.
+
+**Revisión adversarial de la etapa 3** (2026-10-06). Un flujo de agentes revisó la etapa y confirmó 31 hallazgos, de R1 a
+R31. Están, con su evidencia, en `../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/revision-etapa3/`.
+- **Corregidos el 2026-10-07**, en cuatro ramas:
+  - **nómina (063):**
+    - R19: una corrección de ubicación de dos nodos o más volvía a pagar destajo en los nodos intermedios;
+    - R20: corregir un parcial a «completa» sin capturar unidades lo pagaba como parcial;
+    - R21 y R28: el rastro de una regla apagada cita la versión que la apagó, con quién, cuándo y por qué;
+    - R31: los estados nuevos de nómina tienen guarda en el alta.
+  - **compras:**
+    - R14: el aviso «Orden de compra con precios por capturar» llega a quien tiene el permiso de costos, y «por aprobar»
+      sale solo con todos los precios;
+    - R16 y R25: cambiar el proveedor de una OC deja pendientes sus precios;
+    - R17: la huella de la aprobación ya no va a la bitácora.
+  - **precio y textos:**
+    - R2: la concentración top 5 solo cuenta clientes con neto positivo;
+    - R3: el origen del precio que informa la cotización es el correcto;
+    - R11: los textos «de ejemplo» salen solo en desarrollo.
+  - **CI e identidad (064):**
+    - R9 y R27: la prueba de H-26 corre en el CI sobre una instalación real; H-23 se prueba fuera de desarrollo; la máscara
+      de la bitácora de compras se prueba por la API;
+    - R10 y R29: el nombre visible se compara normalizado. Cuenta igual con espacios Unicode, formas descompuestas,
+      caracteres invisibles o letras cirílicas o griegas que se dibujan como latinas, sin distinguir mayúsculas. Pide base
+      UTF8 y PostgreSQL 17 o posterior (`ERP-PRODUCCION.md` §1);
+    - R30: el CI rechaza una migración nueva que ordene antes de la última integrada.
+- **Decididos por David:** R1, R4, R5, R6, R7, R13, R14 (en la parte de roles), R15, R22, R23 y R26. Los decidió el mismo
+  día: AUD-21 a AUD-28 (`ERP-DECISIONES-PENDIENTES.md` §4.13).
+- **Interpretaciones que David debe confirmar:**
+  - **R19:**
+    - una visita de corrección no paga si el nodo ya tuvo una salida antes;
+    - un nodo que un adelanto saltó y que se alcanza después de la corrección sí se paga;
+    - una repetición después de un regreso que no es corrección se paga (DEC-3);
+    - el nodo de origen de un adelanto, repetido por una corrección, nunca paga.
+  - **R16:** en el mismo cambio de proveedor, el precio que manda quien tiene el permiso de costos se acepta.
+- **Quedan abiertos:**
+  - **R8:** Finanzas › Cuentas por cobrar muestra el nombre del paciente a quien solo tiene `finanzas.leer`, y el listado de
+    órdenes por API trae hasta 3 000 órdenes con paciente a cualquier lector de órdenes;
+  - **R12:** fuera de la aprobación quedan valores implícitos (`produccion.tablero`, `calidad.no_conformidades`);
+  - **R18 (decisión):** Finanzas › Compras y CxP muestra precios de compra sin el permiso de costos;
+  - **R24:** «nadie se ajusta a sí mismo» depende de que la ficha esté vinculada a la cuenta, y quien gestiona Personal
+    puede desvincular la suya;
+  - los hallazgos menores del informe de la revisión.
+
+**Verificación sobre `dev` 74358eb**, con las cuatro ramas de corrección:
+- lint; `npm test` 99/99; build;
+- instalación real con `--instalar`, 1/1;
+- clúster desechable 37/37, 4/4 y 30/30;
+- API 614 de 615. La que falló era la prueba nueva de R2: con la suite completa, un cliente pequeño redondea su
+  participación a 0.0 %, y la prueba exigía «mayor que cero». Ahora exige que no sea negativa (cc974d0).
+
+Las pruebas de costos de compra pasaron a `compras-costos.test.js`, separadas de la aprobación de órdenes, para que las
+ramas de AUD-21 a AUD-28 no compartan archivo (1f64cde).
