@@ -13,6 +13,7 @@ import {
   Wrench,
   Stethoscope,
   Loader2,
+  Wallet,
 } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,7 @@ const TYPES = {
   finanzas: { label: 'Finanzas', Icon: CircleDollarSign, tone: 'border-teal-200 bg-teal-50 text-teal-600' },
   equipos: { label: 'Equipos', Icon: Wrench, tone: 'border-orange-200 bg-orange-50 text-orange-600' },
   dentistas: { label: 'Dentistas', Icon: Stethoscope, tone: 'border-pink-200 bg-pink-50 text-pink-600' },
+  nomina: { label: 'Nómina', Icon: Wallet, tone: 'border-teal-200 bg-teal-50 text-teal-600' },
   sistema: { label: 'Sistema', Icon: Info, tone: 'border-slate-200 bg-slate-50 text-slate-600' },
 };
 const typeOf = (module) => TYPES[module] || TYPES.sistema;
@@ -194,6 +196,10 @@ const NotificationsPanel = () => {
                             <span className={cn('h-1.5 w-1.5 rounded-full', sev.dot)} />
                             {type.label}
                           </span>
+                          {/* AUD-23: aviso dirigido solo a esta persona (p. ej., ajustes suyos que una cancelación descartó). */}
+                          {n.dirigido && (
+                            <span className="rounded-full border border-primary/30 bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary">Para ti</span>
+                          )}
                           <span className="ms-auto text-[11px] text-muted-foreground">
                             {relTime(n.created_at)}
                           </span>

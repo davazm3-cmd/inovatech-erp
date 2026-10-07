@@ -50,7 +50,8 @@ import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared'
 // pago manual por empleado. Sin integración bancaria ni timbrado; sin reglas fiscales.
 // AUD-08 (David, 2026-10-06): un periodo abierto se cancela con motivo, un pago equivocado se reversa con motivo y un periodo
 // aprobado se corrige con un ajuste en el siguiente. AUD-09: cuatro ojos (el servidor decide; aquí se muestra si alguna regla
-// está apagada y con qué motivo).
+// está apagada y con qué motivo). AUD-23: si el periodo tiene ajustes de otra persona (o en la ficha de quien cancela), cancelar
+// deja una solicitud que autoriza otra persona y quien la pidió puede retirar; mientras tanto el periodo está en pausa.
 
 const EstadoBadge = ({ meta }) => {
   if (!meta) return null;
@@ -206,6 +207,11 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
               </li>
             ))}
           </ul>
+          {data.periodo.cancelacion_pendiente && (
+            <p className="mt-2 text-[11px] text-amber-700" role="status">
+              El periodo está en pausa: hay una solicitud para cancelarlo. No se registran ajustes hasta que otra persona la autorice o quien la pidió la retire.
+            </p>
+          )}
           {presentar && data.acciones.ajustar && (
             <div className="mt-3 grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -331,6 +337,13 @@ const NominaProductiva = ({ canEdit }) => {
   const cuatroOjos = detalle?.cuatro_ojos;
   // R21: cada regla apagada trae la versión de la política que la apagó; si se apagaron en versiones distintas, se dice de cada una.
   const variasVersiones = new Set((cuatroOjos?.apagadas ?? []).map((x) => x.revision)).size > 1;
+  // AUD-23: si cancelar lo autoriza otra persona (visto por quien consulta) y la solicitud pendiente, si la hay.
+  const cancelacion = detalle?.cancelacion;
+  const solicitud = cancelacion?.solicitud;
+  const conAutorizacion = Boolean(cancelacion?.requiere_autorizacion);
+  const ajustesCancelacion = cancelacion?.ajustes;
+  const motivoAutorizacion = ajustesCancelacion ? [ajustesCancelacion.de_otros ? `${ajustesCancelacion.de_otros} ajuste(s) que registró otra persona` : null,
+    ajustesCancelacion.en_ficha_propia ? `${ajustesCancelacion.en_ficha_propia} en tu ficha` : null].filter(Boolean).join(' y ') : '';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -400,7 +413,17 @@ const NominaProductiva = ({ canEdit }) => {
                 )}
                 {acciones.cancelar && (
                   <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-red-700" onClick={() => setDialogo('cancelar')} disabled={busy}>
-                    <Ban className="h-3.5 w-3.5" /> Cancelar periodo
+                    <Ban className="h-3.5 w-3.5" /> {conAutorizacion ? 'Solicitar cancelación' : 'Cancelar periodo'}
+                  </Button>
+                )}
+                {acciones.autorizar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-red-700" onClick={() => setDialogo('autorizar-cancelacion')} disabled={busy}>
+                    <ShieldCheck className="h-3.5 w-3.5" /> Autorizar cancelación
+                  </Button>
+                )}
+                {acciones.retirar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('retirar-cancelacion')} disabled={busy}>
+                    <Undo2 className="h-3.5 w-3.5" /> Retirar solicitud
                   </Button>
                 )}
                 {acciones.reabrir && (
@@ -431,7 +454,17 @@ const NominaProductiva = ({ canEdit }) => {
           {p.estado === 'cancelado' && (
             <p className="flex shrink-0 items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status">
               <Ban className="h-3.5 w-3.5 shrink-0" />
-              Periodo cancelado por {p.cancelado_por} ({fechaHora(p.cancelado_en, zona)}): {p.motivo_cancelacion}. No se aprueba ni se paga; sus participaciones quedan para el periodo correcto.
+              Periodo cancelado por {p.cancelado_por} ({fechaHora(p.cancelado_en, zona)}){p.cancelado_a_solicitud_de ? `, a solicitud de ${p.cancelado_a_solicitud_de}` : ''}: {p.motivo_cancelacion}. No se aprueba ni se paga; sus participaciones quedan para el periodo correcto.
+            </p>
+          )}
+          {solicitud && (
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-900 sm:px-5" role="status" data-testid="cancelacion-pendiente">
+              <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Cancelación solicitada por {solicitud.por} ({fechaHora(solicitud.en, zona)}) con el motivo «{solicitud.motivo}». El periodo tiene ajustes de otra persona o en la
+                {' '}ficha de quien la pidió: la autoriza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}. Mientras tanto el periodo está
+                {' '}en pausa: no se calcula, no se ajusta ni se envía a revisión. Al autorizarse, sus {ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan y se avisa a quienes los registraron.
+              </span>
             </p>
           )}
           {cuatroOjos?.apagadas?.length > 0 && (
@@ -545,10 +578,23 @@ const NominaProductiva = ({ canEdit }) => {
             titulo={`Aprobar ${p.period_code}`} accion="Aprobar periodo"
             descripcion={`Total ${dinero(p.total)} para ${p.empleados} empleado(s). Al aprobar, el periodo y sus líneas quedan inmutables y las participaciones pagables quedan liquidadas (una participación no se liquida dos veces). Si registraste ajustes de este periodo, lo aprueba otra persona.`}
             onConfirm={() => transicion('aprobacion', {}, `${p.period_code} aprobado`)} />
+          {/* AUD-23: con ajustes de otra persona (o en tu ficha), cancelar deja una solicitud que autoriza otra persona. */}
           <TransicionDialog open={dialogo === 'cancelar'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
-            titulo={`Cancelar ${p.period_code}`} accion="Cancelar periodo"
-            descripcion="El periodo abierto queda cancelado: no se aprueba ni se paga y no cuenta para las fechas del siguiente. Sus participaciones quedan libres para el periodo correcto; sus ajustes no se pagan (regístralos de nuevo allí). Queda en la bitácora con el motivo."
-            onConfirm={(motivo) => transicion('cancelacion', { motivo }, `${p.period_code} cancelado`)} />
+            titulo={conAutorizacion ? `Solicitar la cancelación de ${p.period_code}` : `Cancelar ${p.period_code}`}
+            accion={conAutorizacion ? 'Solicitar cancelación' : 'Cancelar periodo'}
+            descripcion={conAutorizacion
+              ? `El periodo tiene ${motivoAutorizacion}: la cancelación la autoriza otra persona que pueda aprobar la nómina. Queda tu solicitud con el motivo y el periodo en pausa (no se calcula, no se ajusta ni se envía a revisión) hasta que la autoricen o la retires. Al autorizarse, el periodo queda cancelado, sus ajustes no se pagan y se avisa a quienes los registraron.`
+              : 'El periodo abierto queda cancelado: no se aprueba ni se paga y no cuenta para las fechas del siguiente. Sus participaciones quedan libres para el periodo correcto; sus ajustes no se pagan (regístralos de nuevo allí). Queda en la bitácora con el motivo.'}
+            onConfirm={(motivo) => transicion('cancelacion', { motivo },
+              (x) => (x.cancelacion === 'solicitada' ? `Cancelación de ${p.period_code} solicitada: la autoriza otra persona` : `${p.period_code} cancelado`))} />
+          <TransicionDialog open={dialogo === 'autorizar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
+            titulo={`Autorizar la cancelación de ${p.period_code}`} accion="Autorizar cancelación"
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. La autoriza una persona distinta de quien la pidió.`}
+            onConfirm={() => transicion('cancelacion/autorizacion', {}, `${p.period_code} cancelado`)} />
+          <TransicionDialog open={dialogo === 'retirar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
+            titulo={`Retirar la solicitud de cancelación de ${p.period_code}`} accion="Retirar solicitud"
+            descripcion="El periodo sale de la pausa y sigue abierto: se puede calcular, ajustar y enviar a revisión. El retiro queda en la bitácora."
+            onConfirm={() => transicion('cancelacion/retiro', {}, `Solicitud de cancelación de ${p.period_code} retirada`)} />
           <TransicionDialog open={!!dialogo?.reversar} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
             titulo={`Reversar el pago ${dialogo?.reversar?.pago?.folio ?? ''}`} accion="Reversar pago"
             descripcion={`${dialogo?.reversar?.pago?.nombre ?? ''} · ${dinero(dialogo?.reversar?.pago?.monto)}. El pago queda reversado (no se borra) y el corte vuelve a quedar pendiente de pago para registrar el correcto. Lo autoriza una persona distinta de quien registró el pago.`}
