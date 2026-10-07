@@ -34,8 +34,11 @@ const PROCEDENCIA = { capturado: 'Capturado', referencia: 'De referencia', sin_c
 function descargarPlantilla(costos) {
   const url = URL.createObjectURL(new Blob([`\uFEFF${plantilla(costos)}`], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
-  a.href = url; a.download = 'plantilla-carga-inicial.csv'; a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = 'plantilla-carga-inicial.csv';
+  // Como download() de lib/api.js: el enlace en el documento y la URL viva un momento (Firefox cancela la descarga si se
+  // revoca enseguida).
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 // Costo de la línea en la vista previa: con el permiso, el monto y su procedencia; sin él, solo la procedencia.
 const costoLinea = (l, costos) => {
