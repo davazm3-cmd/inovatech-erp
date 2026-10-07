@@ -7,6 +7,13 @@
 //  · Carga inicial: Almacén descarga la plantilla sin costo_unitario, un archivo con costos se rechaza con su motivo y la
 //    vista previa dice de dónde saldrá el costo (referencia o desconocido) sin montos; con «Pagos y costos», la plantilla y la
 //    vista previa traen el costo.
+//  · AUD-33 (2026-10-07): con «aprobador distinto», quien eligió la cotización ve «Aprobar» deshabilitado con la explicación; si
+//    eligió otra persona, la aprueba.
+//  · AUD-35: «Pagos y costos» fija el costo de referencia en Compras › Costos de referencia y la carga inicial de Almacén lo toma;
+//    con costos y lectura del inventario se cambia desde el catálogo y el detalle del artículo.
+//  · AUD-36: el lote de un artículo con referencia cero sale «Sin costo», con su aviso, en Existencias y en el detalle del lote.
+//  · AUD-34 y AUD-40: Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Dirección ve en Finanzas ›
+//    Compras y CxP la explicación de los precios ocultos; Finanzas, los precios.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso compras_costos --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-compras-costos.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -280,4 +287,202 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
   assert.deepEqual([...alm.errores, ...adm.errores], []);
   await alm.context.close();
   await adm.context.close();
+});
+
+// ── AUD-33 a AUD-36 y AUD-40 (David, 2026-10-07) ───────────────────────────────────────────────────────────────────────────
+// Política de compras con el comando real (Administración tiene «Política de compras»); devuelve lo que había.
+async function politicaCompras(adm, cambios) {
+  const cur = await adm.page.evaluate(() => fetch('/api/v1/configuracion/ajustes/inventario.compras').then(r => r.json()));
+  ok(await comando(adm.page, '/configuracion/ajustes/inventario.compras', {expected_revision: cur.revision, payload: {...cur.payload, ...cambios},
+    reason: `Prueba de navegador AUD-33 ${tag} (sintético)`}));
+  return Object.fromEntries(Object.keys(cambios).map(k => [k, cur.payload[k]]));
+}
+// Solicitud de Almacén con dos cotizaciones de «Pagos y costos» (Recepción).
+async function solicitudCotizada(alm, rec, motivo) {
+  const {prov, w, sku} = await datos();
+  const [otro] = await q('SELECT id FROM inventory_suppliers WHERE active AND id<>$1 ORDER BY code LIMIT 1', [prov.id]);
+  const sol = ok(await comando(alm.page, '/inventario/compras/solicitudes', {sku_id: sku.id, warehouse_id: w.id, quantity: '2', reason: `${motivo} ${tag}`}), 201);
+  let r = ok(await comando(rec.page, `/inventario/compras/solicitudes/${sol.request_id}/cotizaciones`, {expected_revision: '1', supplier_id: prov.id, unit_cost: '16.4'}), 201);
+  r = ok(await comando(rec.page, `/inventario/compras/solicitudes/${sol.request_id}/cotizaciones`, {expected_revision: r.revision, supplier_id: otro.id, unit_cost: '15.8'}), 201);
+  return {...sol, revision: r.revision};
+}
+// Inventarios abierto con el resumen pintado (con inventario.leer) y la pestaña indicada.
+async function abrirInventario(page, pestana) {
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await resumenPintado(page);
+  await page.getByTestId(`inv-tab-${pestana}`).click();
+}
+
+test('AUD-33 · con «aprobador distinto», quien eligió la cotización ve «Aprobar» deshabilitado con la explicación; la que eligió otra persona la aprueba', async () => {
+  const alm = await login('almacen');
+  const rec = await login('recepcion');
+  const adm = await login('admin-lab');
+  const antes = await politicaCompras(adm, {requiere_aprobacion: true, aprobador_distinto: true});
+  try {
+    // Administración elige en pantalla la cotización de una solicitud: no la aprueba.
+    const propia = await solicitudCotizada(alm, rec, 'AUD-33 propia e2e');
+    await abrirCompras(adm.page);
+    await adm.page.getByTestId('inv-sol-item').filter({hasText: propia.folio}).first().click();
+    await adm.page.getByTestId('inv-cot-fila').first().getByTestId('inv-cot-seleccionar').click();
+    await adm.page.getByText(`${propia.folio}: En aprobación`).first().waitFor();
+    await adm.page.getByTestId('inv-sol-aprobar-bloqueado').filter({hasText: 'Elegiste la cotización'}).waitFor();
+    assert.equal(await adm.page.getByTestId('inv-sol-aprobar').isDisabled(), true);
+    await adm.page.getByText('Cotización elegida por').waitFor();
+    await adm.page.getByText(/aprueba alguien distinto de quien solicitó y de quien eligió la cotización/).first().waitFor();
+    const [s1] = await q('SELECT status,selected_by FROM inventory_purchase_requests WHERE id=$1', [propia.request_id]);
+    assert.deepEqual([s1.status, s1.selected_by], ['en_aprobacion', 'a0000000-0000-4000-8000-000000000001']);
+    // La que eligió «Pagos y costos»: Administración la aprueba desde el diálogo.
+    const ajena = await solicitudCotizada(alm, rec, 'AUD-33 ajena e2e');
+    const [cot] = await q('SELECT id FROM inventory_purchase_quotes WHERE request_id=$1 ORDER BY unit_cost LIMIT 1', [ajena.request_id]);
+    ok(await comando(rec.page, `/inventario/compras/solicitudes/${ajena.request_id}/seleccion`, {expected_revision: ajena.revision, quote_id: cot.id}));
+    await abrirCompras(adm.page);
+    await adm.page.getByTestId('inv-sol-item').filter({hasText: ajena.folio}).first().click();
+    await adm.page.getByText('Cotización elegida por').waitFor();
+    assert.equal(await adm.page.getByTestId('inv-sol-aprobar').isDisabled(), false);
+    assert.equal(await adm.page.getByTestId('inv-sol-aprobar-bloqueado').count(), 0);
+    await adm.page.getByTestId('inv-sol-aprobar').click();
+    const dlg = adm.page.getByRole('dialog').filter({hasText: `Aprobar ${ajena.folio}`});
+    await dlg.locator('textarea').fill(`Eligió otra persona (e2e ${tag})`);
+    await dlg.getByRole('button', {name: 'Aprobar', exact: true}).click();
+    await adm.page.getByText(`${ajena.folio}: Aprobada`).first().waitFor();
+  } finally {
+    await politicaCompras(adm, antes);
+  }
+  for (const s of [alm, rec, adm]) {
+    assert.deepEqual(s.errores, []);
+    await s.context.close();
+  }
+});
+
+test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Costos de referencia y la carga inicial de Almacén lo toma; con costos y lectura del inventario se cambia desde el catálogo y el detalle', async () => {
+  const alm = await login('almacen');
+  const adm = await login('admin-lab');
+  const code = `ART-${tag}-R35`;
+  ok(await comando(alm.page, '/inventario/articulos', {code, name: `Artículo AUD-35 ${code} · SINTÉTICO`, unit: 'g', category_code: 'acrilicos'}), 201);
+  // Almacén (sin el permiso de costos): Compras sin la vista de costos de referencia.
+  await abrirCompras(alm.page);
+  assert.equal(await alm.page.getByTestId('inv-compras-costos').count(), 0);
+  // Recepción («Pagos y costos», solo Compras) lo fija en la vista de costos de referencia.
+  const rec = await login('recepcion');
+  rec.rechazos.length = 0;
+  await rec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await rec.page.getByTestId('inv-tab-compras').waitFor();
+  await rec.page.getByTestId('inv-compras-costos').click();
+  await rec.page.getByTestId('aviso-datos-costo-referencia').waitFor();
+  await rec.page.getByPlaceholder('Buscar código o artículo…').fill(code);
+  const fila = rec.page.locator(`[data-testid="inv-costo-ref-fila"][data-codigo="${code}"]`);
+  await fila.getByTestId('inv-costo-ref-monto').filter({hasText: 'Sin referencia'}).waitFor();
+  await fila.getByTestId('inv-costo-ref-cambiar').click();
+  const dlg = rec.page.getByTestId('inv-costo-ref-dialogo');
+  await dlg.getByTestId('inv-costo-ref-valor').fill('18.75');
+  await dlg.getByTestId('inv-costo-ref-guardar').click();
+  await rec.page.getByText(`${code}: costo de referencia $18.75`).first().waitFor();
+  await fila.getByTestId('inv-costo-ref-monto').filter({hasText: '$18.75'}).waitFor();
+  const [p1] = await q('SELECT p.reference_cost::text AS c FROM inventory_sku_profiles p JOIN skus s ON s.id=p.sku_id WHERE s.code=$1', [code]);
+  assert.equal(p1.c, '18.7500');
+  assert.deepEqual(rec.rechazos, [], 'ninguna consulta rechazada');
+  // La carga inicial de Almacén sin costo toma esa referencia (sin mostrarle el monto).
+  await abrirInventario(alm.page, 'carga-inicial');
+  await alm.page.getByTestId('inv-carga-formulario').waitFor();
+  const [{d: vence}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
+  await alm.page.getByTestId('inv-carga-referencia').fill(`Inventario AUD-35 ${tag}`);
+  await alm.page.getByTestId('inv-carga-archivo').setInputFiles({name: 'existencias.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(`articulo,almacen,lote,caducidad,cantidad\r\n${code},ALMACEN-PRINCIPAL,L-${tag}-35,${vence},4\r\n`, 'utf8')});
+  await alm.page.getByTestId('inv-carga-validar').click();
+  await alm.page.getByTestId('inv-carga-resumen').waitFor();
+  assert.deepEqual(await alm.page.getByTestId('inv-carga-linea-costo').allInnerTexts(), ['De referencia']);
+  // Con «Pagos y costos» y la lectura del inventario (Almacén con el rol), el costo se cambia desde el catálogo y lo muestra el detalle.
+  await almacenConCostos(adm, async () => {
+    await abrirInventario(alm.page, 'catalogo');
+    const tarjeta = alm.page.locator(`[data-testid="inv-art-tarjeta-costo"][data-codigo="${code}"]`);
+    await tarjeta.filter({hasText: '$18.75'}).waitFor();
+    await tarjeta.getByTestId('inv-costo-ref-cambiar').click();
+    const d2 = alm.page.getByTestId('inv-costo-ref-dialogo');
+    await d2.getByTestId('inv-costo-ref-valor').fill('19');
+    await d2.getByTestId('inv-costo-ref-guardar').click();
+    await alm.page.getByText(`${code}: costo de referencia $19.00`).first().waitFor();
+    await tarjeta.filter({hasText: '$19.00'}).waitFor();
+    await alm.page.getByTestId('inv-art-tarjeta').filter({hasText: code}).first().click();
+    await alm.page.getByTestId('inv-art-costo-referencia').filter({hasText: '$19.00'}).waitFor();
+  });
+  const [p2] = await q('SELECT p.reference_cost::text AS c FROM inventory_sku_profiles p JOIN skus s ON s.id=p.sku_id WHERE s.code=$1', [code]);
+  assert.equal(p2.c, '19.0000');
+  for (const s of [alm, rec, adm]) {
+    assert.deepEqual(s.errores, []);
+    await s.context.close();
+  }
+});
+
+test('AUD-36 · el lote de un artículo con referencia cero sale «Sin costo» con su aviso en Existencias y en el detalle del lote', async () => {
+  const alm = await login('almacen');
+  const rec = await login('recepcion');
+  const adm = await login('admin-lab');
+  const code = `ART-${tag}-C36`;
+  const art = ok(await comando(alm.page, '/inventario/articulos', {code, name: `Artículo AUD-36 ${code} · SINTÉTICO`, unit: 'g', category_code: 'acrilicos'}), 201);
+  ok(await comando(rec.page, `/inventario/articulos/${art.sku_id}/costo-referencia`, {expected_revision: '1', reference_cost: '0'}));
+  const [{d: vence}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
+  const {w} = await datos();
+  ok(await comando(alm.page, '/inventario/recepciones', {contract_version: '1', warehouse_id: w.id, reference: `AUD-36 ${tag}`,
+    lines: [{sku_id: art.sku_id, new_lot: {code: `L-${tag}-36`, expires_at: vence}, quantity: '5'}]}), 201);
+  await almacenConCostos(adm, async () => {
+    await abrirInventario(alm.page, 'existencias');
+    await alm.page.getByPlaceholder('Buscar artículo, lote, almacén o ubicación…').fill(code);
+    const filaExistencia = alm.page.getByTestId('inv-existencia-fila').filter({hasText: code});
+    await filaExistencia.filter({hasText: 'Sin costo'}).waitFor();
+    await alm.page.getByTestId('inv-existencias-pie').filter({hasText: 'una posición sin costo no suma'}).waitFor();
+    await filaExistencia.first().click();
+    await alm.page.getByTestId('inv-lote-valor').filter({hasText: 'Sin costo'}).waitFor();
+    assert.match(await alm.page.getByTestId('inv-lote-alertas').innerText(), /Lote sin costo: .*\(o lo tiene en cero\)\. No suma al valor del inventario y nunca se toma como cero\./);
+  });
+  for (const s of [alm, rec, adm]) {
+    assert.deepEqual(s.errores, []);
+    await s.context.close();
+  }
+});
+
+test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Dirección ve en Finanzas › Compras y CxP la explicación de los precios ocultos; Finanzas, los precios', async () => {
+  const alm = await login('almacen');
+  const rec = await login('recepcion');
+  const {prov, w, sku} = await datos();
+  const oc = ok(await comando(alm.page, '/inventario/compras/ordenes', {supplier_id: prov.id, warehouse_id: w.id, notes: `AUD-34 e2e ${tag}`,
+    lines: [{sku_id: sku.id, quantity: '3'}]}), 201);
+  ok(await comando(rec.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: oc.revision, lines: [{line: 1, unit_cost: '41.25'}]}));
+  for (const s of [alm, rec]) await s.context.close();
+  // AUD-34: Administración (aprueba compras, sin costos) ve el total en Compras, pero en Inteligencia › Inventario, «Restringido».
+  const adm = await login('admin-lab');
+  await adm.page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await adm.page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
+  await adm.page.getByRole('tab', {name: 'Inventario/Compras', exact: true}).click();
+  const filaBi = adm.page.locator(`table[data-tabla="compras"] tr[data-oc="${oc.folio}"]`);
+  await filaBi.waitFor({timeout: 15000});
+  assert.match(await filaBi.innerText(), /Restringido/);
+  assert.ok(!/123\.75/.test(await filaBi.innerText()));
+  await adm.page.getByText('el total solo con «Pagos y costos»').first().waitFor();
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+  // AUD-40: Dirección (solo lee Finanzas) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
+  const dir = await login('direccion');
+  await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await dir.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await dir.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
+  await dir.page.getByTestId('cxp-comprometido').filter({hasText: 'Restringido'}).waitFor({timeout: 15000});
+  await dir.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await dir.page.getByTestId('cxp-precios-ocultos').first().waitFor();
+  const filaDir = dir.page.getByTestId(`cxp-oc-${oc.folio}`);
+  await filaDir.waitFor();
+  assert.match(await filaDir.innerText(), /Restringido/);
+  assert.ok(!/123\.75/.test(await filaDir.innerText()));
+  assert.deepEqual(dir.errores, []);
+  await dir.context.close();
+  const fin = await login('finanzas');
+  await fin.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await fin.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await fin.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
+  await fin.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await fin.page.getByTestId(`cxp-oc-${oc.folio}`).filter({hasText: '$123.75'}).waitFor({timeout: 15000});
+  assert.equal(await fin.page.getByTestId('cxp-precios-ocultos').count(), 0);
+  assert.deepEqual(fin.errores, []);
+  await fin.context.close();
 });
