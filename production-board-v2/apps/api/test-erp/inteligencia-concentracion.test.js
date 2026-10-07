@@ -72,10 +72,10 @@ test('una nota del periodo sobre un cargo anterior: el cliente queda con neto ne
   assert.deepEqual([despues.kpi.valor, c1.positivos, c1.negativos], [esperado.v, esperado.n, esperado.negativos]);
 
   // La tabla de hechos cuadra con el indicador: una fila por cliente con neto positivo, ninguna participación negativa y sin
-  // el cliente de neto negativo.
+  // el cliente de neto negativo. Una participación muy pequeña redondea a 0.0 con un decimal: se exige que no sea negativa.
   const nombre = (await uno('SELECT display_name FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, elegido.customer_id])).display_name;
   const hechos = ok(await http.get(S.admin, `/api/v1/inteligencia/hechos?kpi=clientes.concentracion_top5&periodo=${PERIODO}`));
   assert.equal(hechos.filas.length, c1.positivos, 'una fila por cliente con neto positivo');
   assert.ok(!hechos.filas.some(f => f.cliente === nombre), 'el cliente con neto negativo no aparece en la tabla');
-  assert.ok(hechos.filas.every(f => Number(f.cargado) > 0 && Number(f.participacion) > 0), JSON.stringify(hechos.filas));
+  assert.ok(hechos.filas.every(f => Number(f.cargado) > 0 && Number(f.participacion) >= 0), JSON.stringify(hechos.filas));
 });
