@@ -106,12 +106,17 @@ async function notaAlInstante(noteId, local) {
     throw e;
   } finally {c.release();}
 }
+// El importe de la orden es el de su cargo en la base: el acuse de la aprobación solo lo trae a quien ve la economía de las
+// órdenes (Coordinación aprueba sin verlo y recibe el folio del cargo sin su importe; SPEC §3.3.1, H-07).
+const cargoDe = orderId => uno(`SELECT ch.amount::text AS importe,ch.folio FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id=$2 AND ch.kind='orden'`,
+  [lab, orderId]);
 async function ordenAprobada() {
   const {orderId, customerId} = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE});
   const ap = await aprobarOrden(http, S.coordinador, orderId);
-  assert.ok(Number(ap.amount) > 0 && ap.charge_folio, `la orden nace con cargo: ${JSON.stringify(ap)}`);
+  const cargo = await cargoDe(orderId);
+  assert.ok(cargo && Number(cargo.importe) > 0 && ap.charge_folio === cargo.folio, `la orden nace con cargo: ${JSON.stringify({ap, cargo})}`);
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
-  return {orderId, customerId, importe: ap.amount, folio};
+  return {orderId, customerId, importe: cargo.importe, folio};
 }
 async function datosCliente() {
   return uno(`SELECT cu.id,cu.display_name AS nombre FROM customers cu JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
@@ -307,6 +312,7 @@ test('cancelada en producción (D27): el cargo sigue en la cuenta sin nota, pero
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE});
   const ap = await aprobarOrden(http, S.coordinador, orderId, {incorporar: true});
   assert.ok(ap.units?.length > 0, 'la orden entra a producción al aprobarla');
+  const {importe} = await cargoDe(orderId);
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
   const d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
   const can = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
@@ -319,10 +325,10 @@ test('cancelada en producción (D27): el cargo sigue en la cuenta sin nota, pero
   assert.ok(!x.rentP2.items.some(i => i.order_id === orderId), 'sin fila de rentabilidad');
   // ...aparte, como cancelada del periodo...
   assert.equal(x.intel.canceladas.ordenes, base.intel.canceladas.ordenes + 1);
-  assert.ok(x.rentP2.canceladas.items.some(i => i.order_id === orderId && i.importe === ap.amount && i.notas_credito === '0.00'));
+  assert.ok(x.rentP2.canceladas.items.some(i => i.order_id === orderId && i.importe === importe && i.notas_credito === '0.00'));
   // ...y su saldo sigue en la cuenta del cliente.
   const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
-  assert.ok(cuenta.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === ap.amount), 'el cargo sigue abierto en Cuentas por cobrar');
+  assert.ok(cuenta.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === importe), 'el cargo sigue abierto en Cuentas por cobrar');
   // Finanzas decide una nota parcial: baja el saldo, pero no cuenta como ingreso (es de una orden cancelada).
   const chargeId = (await uno("SELECT id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'", [lab, orderId])).id;
   ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: chargeId, amount: '100.00', reason: 'Prueba AUD-25: nota de una cancelada · SINTÉTICO',

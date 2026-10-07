@@ -33,12 +33,15 @@ before(async () => {
   // Una orden aprobada y cancelada hoy, antes de producción (D28: nota automática por el total): sale del ingreso y queda
   // en «canceladas» del periodo.
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', patient: 'Paciente AUD-25 · SINTÉTICO'});
-  const ap = await aprobarOrden(http, S.coordinador, orderId);
+  await aprobarOrden(http, S.coordinador, orderId);
   const d = (await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`)).body;
   const r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision, reason: 'Recorrido AUD-25 · SINTÉTICO'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  Object.assign(cancelada, {orderId, importe: ap.amount, folio: (await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
-    [config.labId, orderId])).rows[0].folio});
+  // El importe es el del cargo en la base: el acuse de la aprobación no lo trae a Coordinación, que no ve la economía.
+  const {importe, folio} = (await owner.query(`SELECT ch.amount::text AS importe,oa.folio FROM charges ch
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.order_id=$2 AND ch.kind='orden'`,
+  [config.labId, orderId])).rows[0];
+  Object.assign(cancelada, {orderId, importe, folio});
   browser = await chromium.launch();
 });
 after(async () => {await browser?.close(); await app?.close(); await owner.end();});
