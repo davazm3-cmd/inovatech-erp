@@ -64,11 +64,14 @@ try {
     await irA(page, 'Nómina por destajo');
     await page.getByRole('region', { name: 'Tarifas por destajo' }).getByLabel('Solo lectura').waitFor();
     const pol = page.getByRole('region', { name: 'Política de nómina productiva' });
-    const antes = payload('nomina.politica').separar_aprobacion_y_pago;
-    await pol.getByRole('switch', { name: 'Quien aprueba no paga' }).click();
+    // AUD-23: sin «Política de nómina», Finanzas no apaga una regla de cuatro ojos encendida (interruptor fijo, con la explicación);
+    // edita «Quien calcula no aprueba», que no es de cuatro ojos.
+    assert.equal(await pol.getByRole('switch', { name: 'Quien aprueba no paga' }).isDisabled(), true);
+    const antes = payload('nomina.politica').separar_calculo_y_aprobacion;
+    await pol.getByRole('switch', { name: 'Quien calcula no aprueba' }).click();
     await guardar(page, `Política finanzas ${sufijo}`);
     assert.match(vigente('nomina.politica'), new RegExp(` \\| ${USUARIO.finanzas} \\| Política finanzas ${sufijo}$`));
-    assert.equal(payload('nomina.politica').separar_aprobacion_y_pago, !antes);
+    assert.equal(payload('nomina.politica').separar_calculo_y_aprobacion, !antes);
     await irA(page, 'Finanzas y cobranza');
     const ag = page.getByRole('region', { name: 'Tramos de antigüedad de saldos' });
     const tramos = payload('finanzas.aging').limites_dias;
