@@ -51,9 +51,11 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
             <StatCard icon={UserPlus} label="Prospectos" value={porEstado.prospecto.n} tone="teal" sub="Clínicas en prospección" onClick={() => onNavigateTab?.('clinicas')} />
             <StatCard icon={PauseCircle} label="Suspendidas" value={porEstado.suspendido.n} tone="red" sub="Estado comercial suspendido" onClick={() => onNavigateTab?.('clinicas')} />
             <StatCard icon={Activity} label="Órdenes activas" value={m.ordenes.activas} tone="amber" sub={`${m.ordenes.activas_clinicas} de clínicas · ${m.ordenes.activas_independientes} de independientes`} onClick={() => onNavigateTab?.('historial')} />
-            {/* AUD-25: cargos y notas de crédito del año, cada uno en su fecha; las canceladas del año, aparte. */}
+            {/* AUD-25: cargos y notas de crédito del año, cada uno en su fecha; las canceladas del año, aparte: las de antes de producción
+                fuera y las de en producción dentro, por su neto (AUD-37). */}
             <StatCard icon={TrendingUp} label="Facturación del año" value={m.economia.visible ? money(m.economia.facturado_anio) : <Restringido className="text-sm" />} tone="emerald"
-              sub={m.economia.visible ? `Cargos menos notas de crédito, cada uno en su fecha · fuera: ${m.economia.canceladas_anio.ordenes} cancelada(s), ${money(m.economia.canceladas_anio.importe)}`
+              sub={m.economia.visible ? `Cargos menos notas de crédito, cada uno en su fecha · fuera: ${m.economia.canceladas_anio.ordenes} cancelada(s) antes de producción, ${money(m.economia.canceladas_anio.importe)}`
+                + ` · dentro: ${m.economia.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, ${money(m.economia.canceladas_en_produccion_anio.neto)} neto`
                 : 'Cargos de CxC menos notas de crédito'} onClick={() => onNavigateTab?.('estadisticas')} />
             <StatCard icon={Wallet} label="Saldo por cobrar" value={m.economia.visible ? money(m.economia.saldo) : <Restringido className="text-sm" />} tone="amber"
               sub={m.economia.visible ? `Vencido ${money(m.economia.vencido)}` : 'Requiere permiso de economía'} onClick={() => onNavigateTab?.('cuenta')} />

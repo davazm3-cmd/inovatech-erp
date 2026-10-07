@@ -2,8 +2,8 @@ import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
 import {movimientosIngreso, netoPorCliente, resumenCanceladas} from './ingreso-neto.js';
-import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer}
-  from './inteligencia.js';
+import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
+  notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
   inventarioValor, inventarioReorden, inventarioProveedores, inventarioReportes, esReordenAlerta} from './inteligencia-modulos.js';
 
@@ -128,16 +128,16 @@ const HECHOS = {
   'rentabilidad.margen_contribucion': (c, ctx, w) => ordenesConCosto(c, ctx, w),
   'rentabilidad.margen_pct': (c, ctx, w) => ordenesConCosto(c, ctx, w),
   // Los documentos que forman el indicador: los movimientos de ingreso del periodo (cálculo único, AUD-25), sin las órdenes
-  // canceladas; las canceladas del periodo se nombran en la nota.
+  // canceladas antes de producción y con las canceladas en producción (AUD-37); las canceladas del periodo se nombran en la nota.
   'rentabilidad.ingreso_cargado': async (c, ctx, w) => {
-    const k = await resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta});
+    const k = notaCanceladas(await resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta}));
     return {modulo: 'Finanzas', columnas: [col('folio', 'Documento'), col('tipo', 'Tipo'), col('cliente', 'Cliente'), col('orden', 'Orden'),
       col('fecha', 'Fecha', 'fecha'), col('importe', 'Importe', 'dinero')],
     filas: await filas(c, `SELECT m.folio,CASE WHEN m.es_cargo=0 THEN 'Nota de crédito' WHEN m.kind='orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,
         cu.display_name AS cliente,oa.folio AS orden,m.fecha::text AS fecha,m.importe::text AS importe
       FROM (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}) m JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,m.customer_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, ctx.tz]),
-    nota: k.ordenes ? `Fuera del indicador: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}); una orden cancelada no cuenta en ningún periodo.` : null};
+    nota: k ? `${k} Una orden cancelada antes de producción no cuenta en ningún periodo; la cancelada en producción cuenta como venta por lo que no se acredite.` : null};
   },
   'clientes.activos': async (c, ctx) => {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;
@@ -174,16 +174,16 @@ const HECHOS = {
   'finanzas.vencido': (c, ctx) => saldos(c, ctx, true),
   'finanzas.cobrado': (c, ctx, w) => pagosRecibidos(c, ctx, w.desde, w.hasta),
   'finanzas.dso': async (c, ctx, w) => {
-    // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas). El saldo
-    // por cobrar es la cuenta: cuenta todos los cargos y notas.
+    // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas antes de
+    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas.
     const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})})
       SELECT (SELECT coalesce(sum(s.saldo),0) FROM (${SALDOS_SQL}) s WHERE s.saldo>0)::numeric(14,2)::text AS saldo,
         coalesce((SELECT sum(importe) FROM m WHERE es_cargo=1),0)::numeric(14,2)::text AS cargos,
         coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0),0)::numeric(14,2)::text AS notas,
         coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS neto`, [ctx.lab, w.desde, w.hasta, ctx.tz])).rows[0];
     return {modulo: 'Finanzas', columnas: [col('concepto', 'Componente'), col('valor', 'Valor')], filas: [
-      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas)', valor: `$${x.cargos}`},
-      {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas)', valor: `−$${x.notas}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
+      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
+      {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
       {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],

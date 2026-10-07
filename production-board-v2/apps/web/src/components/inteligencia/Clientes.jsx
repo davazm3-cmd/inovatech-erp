@@ -27,7 +27,7 @@ const Clientes = ({ periodo, onDrilldown }) => {
 
             <Section
               title={porIngreso ? 'Top clientes por ingreso cargado' : 'Top clientes por órdenes'}
-              description={porIngreso ? 'Ingreso cargado (cargos menos notas de crédito del periodo, cada una en su fecha y sin órdenes canceladas) ≠ cobrado · saldo vencido al corte' : 'Sin permiso de economía: el ranking usa el número de órdenes del periodo'}
+              description={porIngreso ? 'Ingreso cargado (cargos menos notas de crédito del periodo, cada una en su fecha y sin órdenes canceladas antes de producción) ≠ cobrado · saldo vencido al corte' : 'Sin permiso de economía: el ranking usa el número de órdenes del periodo'}
             >
               {!data.top.length ? <AvisoSinDatos>Sin clientes con órdenes o cargos en el periodo.</AvisoSinDatos> : (
                 <div className="overflow-hidden rounded-xl border bg-card">

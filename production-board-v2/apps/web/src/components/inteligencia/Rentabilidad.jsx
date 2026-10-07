@@ -1,4 +1,4 @@
-import { ExternalLink, Info, Ban } from 'lucide-react';
+import { ExternalLink, Info, Ban, Factory, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, money, pct, periodoTexto, useConsultaEconomica } from './shared.jsx';
 
@@ -6,7 +6,9 @@ import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, m
 // con costos completos (material con costo y mano de obra de destajo); lo demás se informa como cobertura, nunca se supone.
 // Ingreso cargado NETO: el cálculo único de ingreso (AUD-25), el mismo de Dentistas y de Finanzas › Rentabilidad: cargos del
 // periodo menos notas de crédito del periodo, cada una en su fecha. Un renglón puede quedar negativo (nota de un cargo de
-// otro periodo): su barra no se dibuja. Las órdenes canceladas no cuentan en ningún periodo (R-194): se muestran aparte.
+// otro periodo): su barra no se dibuja. Las órdenes canceladas antes de producción no cuentan en ningún periodo (R-194); las
+// canceladas en producción cuentan por lo que no se acredite (AUD-37). Las dos se muestran aparte, y el costo de las
+// canceladas que salen de ventas, junto al costo directo (AUD-38).
 const Barras = ({ filas }) => {
   const max = Math.max(...filas.map((f) => Number(f.ingreso)), 1);
   return (
@@ -30,14 +32,41 @@ const Barras = ({ filas }) => {
   );
 };
 
-// Órdenes canceladas en el periodo (fecha de su cancelación): cuántas y el importe de su cargo, fuera del ingreso (AUD-25).
-const Canceladas = ({ canceladas }) => (
-  <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas">
-    <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+// Órdenes canceladas en el periodo (fecha de su cancelación), aparte: antes de producción, cuántas y el importe de su cargo,
+// fuera del ingreso (AUD-25, R-194); en producción, cuántas y su neto, dentro del ingreso (AUD-37).
+const Canceladas = ({ canceladas, enProduccion }) => (
+  <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
+    <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas">
+      <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <p>
+        <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {canceladas.ordenes} orden(es) · {money(canceladas.importe)}.</span>{' '}
+        Una orden cancelada antes de producción no cuenta en el ingreso, la rentabilidad ni los indicadores de ningún periodo, ni su cargo ni sus notas de crédito;
+        aparece aquí en el periodo de su cancelación.
+      </p>
+    </div>
+    {enProduccion && (
+      <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas-produccion">
+        <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <p>
+          <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {enProduccion.ordenes} orden(es) · {money(enProduccion.neto)} neto.</span>{' '}
+          Cuentan como venta por lo que Finanzas no acredite: su cargo ({money(enProduccion.importe)}) en el periodo de su emisión y cada nota de crédito
+          ({money(enProduccion.notas_credito)} a la fecha) en el suyo; aparecen aquí en el periodo de su cancelación.
+        </p>
+      </div>
+    )}
+  </div>
+);
+
+// Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas del periodo que no cuentan como venta, aparte del
+// costo directo y del margen.
+const CostoCanceladas = ({ c }) => (
+  <div className="flex items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground" data-seccion="costo-canceladas">
+    <Receipt className="mt-0.5 h-3.5 w-3.5 shrink-0" />
     <p>
-      <span className="font-semibold text-foreground">Canceladas en el periodo: {canceladas.ordenes} orden(es) · {money(canceladas.importe)}.</span>{' '}
-      Una orden cancelada no cuenta en el ingreso, la rentabilidad ni los indicadores de ningún periodo, ni su cargo ni sus notas de crédito;
-      aparece aquí en el periodo de su cancelación.
+      <span className="font-semibold text-foreground">Costo de órdenes canceladas en el periodo: {money(c.total)} · {c.ordenes} orden(es)</span>{' '}
+      (material {money(c.material)} · destajo {money(c.mano_obra)}). Es el costo de las canceladas en el periodo que no cuentan como venta (antes de producción o sin cargo);
+      no entra al costo directo ni al margen. La cancelada en producción con cargo lleva su costo con su orden.
+      {c.ordenes_con_material_en_custodia ? ` ${c.ordenes_con_material_en_custodia} con material entregado aún sin resolver: el costo puede crecer.` : ''}
     </p>
   </div>
 );
@@ -67,7 +96,7 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
           <div className="flex flex-col gap-6">
             <Section title="Rentabilidad" description={`Margen de contribución · ${periodoTexto(data.periodo)} · ${data.periodo.comparador.etiqueta}`}>
               <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
-              {data.canceladas && <Canceladas canceladas={data.canceladas} />}
+              {data.canceladas && <Canceladas canceladas={data.canceladas} enProduccion={data.canceladas_en_produccion} />}
             </Section>
             <Section title="Costo directo y margen por orden" description="Cálculo de Finanzas · Rentabilidad sobre las órdenes del periodo con costos completos (material valorado y destajo)"
               action={onNavigateModule && (
@@ -86,12 +115,13 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                     </p>
                     <Tabla columnas={COLUMNAS_MARGEN} filas={costos.menor_margen} clave={(f) => f.order_id} dataTabla="menor-margen"
                       vacio="Ninguna orden del periodo tiene todavía costos completos." minWidth={640} />
+                    {costos.costo_canceladas?.visible && <CostoCanceladas c={costos.costo_canceladas} />}
                   </div>
                 )}
               </EstadoSeccion>
             </Section>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos del periodo menos notas de crédito del periodo, cada una en su fecha y sin canceladas, como el ingreso cargado">
+              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos del periodo menos notas de crédito del periodo, cada una en su fecha y sin canceladas antes de producción, como el ingreso cargado">
                 {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
               <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista congelado al aprobar">

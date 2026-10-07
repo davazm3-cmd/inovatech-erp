@@ -3,9 +3,16 @@
 //  · Cada cargo cuenta en su fecha de emisión (charges.issued_on) y cada nota de crédito en SU PROPIA fecha: la fecha del
 //    laboratorio en que se registró (created_at en la zona del laboratorio). Una nota de un periodo posterior resta en ese
 //    periodo; nunca reexpresa un periodo ya informado.
-//  · Excepción R-194: la orden cancelada sale de ventas, rentabilidad e indicadores en TODOS los periodos: no cuentan ni su
-//    cargo ni sus notas de crédito (tampoco la nota automática de D28). Se informa aparte, como «canceladas» (cuántas órdenes
-//    y el importe de su cargo), en el periodo de la fecha de su cancelación.
+//  · Excepción R-194: la orden cancelada ANTES de producción sale de ventas, rentabilidad e indicadores en TODOS los periodos:
+//    no cuentan ni su cargo ni sus notas de crédito (tampoco la nota automática de D28). Se informa aparte, como «canceladas»
+//    (cuántas órdenes y el importe de su cargo), en el periodo de la fecha de su cancelación.
+//  · AUD-37 (David, 2026-10-07; alinea R-194 y D28 de la SPEC): la orden cancelada EN producción (D27) cuenta como venta por lo
+//    que Finanzas no acredite: su cargo en su fecha y cada nota de crédito en la suya, como cualquier orden. Además se informa
+//    aparte, como «canceladas en producción» (cuántas y su importe neto: cargo − notas de crédito a la fecha), en el periodo de
+//    su cancelación. Así ventas, saldo y DSO cuadran: su cargo sigue en la cuenta del cliente hasta que Finanzas decida.
+//  · Antes o en producción lo dice el mismo dato con que la cancelación decidió la nota (D28): si la orden tiene unidades de
+//    producción (llegoAProduccion). Ese dato ya no cambia al cancelar: las unidades no se borran (el runtime no tiene DELETE) y
+//    una orden cancelada no incorpora unidades (incorporar cambia order_admin y guard_order_admin cierra la orden cancelada).
 //  · Las notas de cargo (cargos sin orden) cuentan como cualquier cargo, con sus notas de crédito.
 //  · Saldos por cobrar, antigüedad de saldos y estados de cuenta NO usan este cálculo: siguen contando todos los cargos y todas
 //    las notas, porque son la cuenta del cliente, no la venta.
@@ -15,40 +22,54 @@
 // Fecha de negocio de una nota de crédito (alias de charge_credits): la del laboratorio en que se registró.
 export const fechaNota = (alias, tz) => `(${alias}.created_at AT TIME ZONE ${tz})::date`;
 
-// La orden (expresión con su id; NULL en una nota de cargo) no está cancelada.
-export const ordenVigente = (lab, orderId) => `NOT EXISTS(SELECT 1 FROM order_admin oa_c WHERE oa_c.laboratory_id=${lab} AND oa_c.order_id=${orderId}
-  AND oa_c.cancelled_at IS NOT NULL)`;
+// La orden (expresión con su id) llegó a producción: tiene unidades de producción, de cualquier estado (D28, AUD-37).
+export const llegoAProduccion = (lab, orderId) => `EXISTS(SELECT 1 FROM production_units pu_p WHERE pu_p.laboratory_id=${lab} AND pu_p.order_id=${orderId})`;
+
+// La orden (expresión con su id; NULL en una nota de cargo) cuenta en ventas: no es una orden cancelada antes de producción
+// (R-194). La cancelada en producción sí cuenta (AUD-37).
+export const cuentaEnVentas = (lab, orderId) => `NOT EXISTS(SELECT 1 FROM order_admin oa_c WHERE oa_c.laboratory_id=${lab} AND oa_c.order_id=${orderId}
+  AND oa_c.cancelled_at IS NOT NULL AND NOT ${llegoAProduccion('oa_c.laboratory_id', 'oa_c.order_id')})`;
 
 // Movimientos de ingreso de la ventana: cada cargo en su fecha (+) y cada nota de crédito en la suya (−), sin las órdenes
-// canceladas. Columnas: customer_id, order_id (NULL en notas de cargo), charge_id, kind ('orden' | 'nota_cargo' del cargo),
-// folio (del documento: cargo o nota), fecha, emitido (fecha de emisión del cargo), importe (con signo), es_cargo (1 | 0).
+// canceladas antes de producción. Columnas: customer_id, order_id (NULL en notas de cargo), charge_id, kind ('orden' |
+// 'nota_cargo' del cargo), folio (del documento: cargo o nota), fecha, emitido (fecha de emisión del cargo), importe (con
+// signo), es_cargo (1 | 0).
 export const movimientosIngreso = ({lab = '$1', tz, desde = 'NULL', hasta = 'NULL'}) => `SELECT m.* FROM (
     SELECT ch.customer_id,ch.order_id,ch.id AS charge_id,ch.kind,ch.folio,ch.issued_on AS fecha,ch.issued_on AS emitido,ch.amount AS importe,1 AS es_cargo
       FROM charges ch WHERE ch.laboratory_id=${lab}
     UNION ALL SELECT ch.customer_id,ch.order_id,ch.id,ch.kind,x.folio,${fechaNota('x', tz)},ch.issued_on,-x.amount,0
       FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) WHERE x.laboratory_id=${lab}) m
   WHERE (${desde}::date IS NULL OR m.fecha>=${desde}::date) AND (${hasta}::date IS NULL OR m.fecha<=${hasta}::date)
-    AND ${ordenVigente(lab, 'm.order_id')}`;
+    AND ${cuentaEnVentas(lab, 'm.order_id')}`;
 
 // Ingreso neto de cada cliente en la ventana (base de la concentración top 5, del top de clientes y de su tabla de hechos).
 export const netoPorCliente = p => `SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso(p)}) m GROUP BY customer_id`;
 
-// Órdenes canceladas con cargo de orden, en la ventana de la FECHA DE SU CANCELACIÓN (zona del laboratorio): lo que salió de
-// ventas por R-194. Columnas: customer_id, cliente, order_id, orden_folio, charge_id, cargo_folio, importe (el cargo), notas
-// (Σ de sus notas de crédito, que tampoco cuentan), fecha (de cancelación) y cancelled_at.
+// Órdenes canceladas con cargo de orden, en la ventana de la FECHA DE SU CANCELACIÓN (zona del laboratorio). Columnas:
+// customer_id, cliente, order_id, orden_folio, charge_id, cargo_folio, importe (el cargo), notas (Σ de sus notas de crédito a
+// la fecha), fecha (de cancelación), cancelled_at y en_produccion: false = cancelada antes de producción, salió de ventas
+// (R-194) y sus notas tampoco cuentan; true = cancelada en producción, cuenta como venta por cargo − notas (AUD-37).
 export const ordenesCanceladas = ({lab = '$1', tz, desde = 'NULL', hasta = 'NULL'}) => `SELECT k.* FROM (
     SELECT ch.customer_id,cu.display_name AS cliente,ch.order_id,oa.folio AS orden_folio,ch.id AS charge_id,ch.folio AS cargo_folio,ch.amount AS importe,
       coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS notas,
-      (oa.cancelled_at AT TIME ZONE ${tz})::date AS fecha,oa.cancelled_at
+      (oa.cancelled_at AT TIME ZONE ${tz})::date AS fecha,oa.cancelled_at,${llegoAProduccion('oa.laboratory_id', 'oa.order_id')} AS en_produccion
     FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
     JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
     WHERE ch.laboratory_id=${lab} AND ch.kind='orden' AND oa.cancelled_at IS NOT NULL) k
   WHERE (${desde}::date IS NULL OR k.fecha>=${desde}::date) AND (${hasta}::date IS NULL OR k.fecha<=${hasta}::date)`;
 
-// Resumen de las canceladas de una ventana: {ordenes, importe, notas_credito} (dinero como texto). `donde` es una condición
-// extra sobre la fila `k` (cliente, doctor o búsqueda) cuyos marcadores empiezan en $5; `args`, sus valores.
+// Resumen de las canceladas de una ventana (dinero como texto):
+//  · canceladas: {ordenes, importe, notas_credito}, las canceladas antes de producción, fuera de ventas (R-194);
+//  · en_produccion: {ordenes, importe, notas_credito, neto}, las canceladas en producción, que cuentan como venta por su neto
+//    (AUD-37). Se muestran aparte; su cargo y sus notas ya están en el ingreso, cada uno en su fecha.
+// `donde` es una condición extra sobre la fila `k` (cliente, doctor o búsqueda) cuyos marcadores empiezan en $5; `args`, sus
+// valores.
 export async function resumenCanceladas(c, {lab, tz, desde = null, hasta = null, donde = 'true', args = []}) {
-  return (await c.query(`SELECT count(*)::int AS ordenes,coalesce(sum(k.importe),0)::numeric(14,2)::text AS importe,
-      coalesce(sum(k.notas),0)::numeric(14,2)::text AS notas_credito
+  const suma = (col, etapa) => `coalesce(sum(${col}) FILTER (WHERE ${etapa}),0)::numeric(14,2)::text`;
+  const r = (await c.query(`SELECT count(*) FILTER (WHERE NOT k.en_produccion)::int AS a_ordenes,${suma('k.importe', 'NOT k.en_produccion')} AS a_importe,
+      ${suma('k.notas', 'NOT k.en_produccion')} AS a_notas,count(*) FILTER (WHERE k.en_produccion)::int AS p_ordenes,${suma('k.importe', 'k.en_produccion')} AS p_importe,
+      ${suma('k.notas', 'k.en_produccion')} AS p_notas,${suma('k.importe-k.notas', 'k.en_produccion')} AS p_neto
     FROM (${ordenesCanceladas({lab: '$1', tz: '$2', desde: '$3', hasta: '$4'})}) k WHERE ${donde}`, [lab, tz, desde, hasta, ...args])).rows[0];
+  return {canceladas: {ordenes: r.a_ordenes, importe: r.a_importe, notas_credito: r.a_notas},
+    en_produccion: {ordenes: r.p_ordenes, importe: r.p_importe, notas_credito: r.p_notas, neto: r.p_neto}};
 }

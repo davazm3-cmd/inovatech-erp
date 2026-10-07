@@ -250,7 +250,8 @@ export const SALDOS_SQL = `SELECT ch.id,ch.folio,ch.customer_id,ch.order_id,ch.k
 // Ingreso cargado NETO: el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Dentistas y de Finanzas ›
 // Rentabilidad. Cada cargo cuenta en su fecha de emisión y cada nota de crédito en su propia fecha (zona del laboratorio),
 // atribuida al cliente, la orden y la sede de su cargo; una nota no reexpresa el periodo ya informado de su cargo. La orden
-// cancelada no cuenta en ningún periodo, ni su cargo ni sus notas (R-194): se informa aparte («canceladas»). Todo desglose
+// cancelada antes de producción no cuenta en ningún periodo, ni su cargo ni sus notas (R-194): se informa aparte
+// («canceladas»). La cancelada en producción cuenta como cualquier orden y también se informa aparte (AUD-37). Todo desglose
 // (sede, línea, clientes, DSO, mensual) suma lo mismo que el KPI. `desde`, `hasta` y `tz` son marcadores de parámetro ($n) del
 // código, nunca texto de la petición; $1 es el laboratorio.
 const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde, hasta});
@@ -258,8 +259,16 @@ const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde
 // notas de crédito del periodo sobre cargos de periodos anteriores, y en el denominador llevaba la concentración por encima de
 // 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
 const netoClientesEn = (desde, hasta, tz) => netoPorCliente({lab: '$1', tz, desde, hasta});
-// Órdenes canceladas en la ventana (fecha de su cancelación): cuántas y el importe de su cargo, que salió del ingreso.
+// Órdenes canceladas en la ventana (fecha de su cancelación): {canceladas} antes de producción, cuántas y el importe de su
+// cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que sí cuenta en el ingreso (AUD-37).
 export const canceladasEn = (c, ctx, desde, hasta) => resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde, hasta});
+// Nota de las canceladas del periodo para el ingreso cargado (KPI y sus hechos).
+export function notaCanceladas(k) {
+  const a = k.canceladas, p = k.en_produccion;
+  return [a.ordenes ? `Fuera del ingreso: ${a.ordenes} orden(es) cancelada(s) antes de producción en el periodo ($${a.importe}).` : null,
+    p.ordenes ? `Dentro del ingreso: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null]
+    .filter(Boolean).join(' ');
+}
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
   FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id`;
 const enRango = (dias, rg) => dias >= rg.min && (rg.max === null || dias <= rg.max);
@@ -388,7 +397,8 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
   }
   if (tipo === 'clientes_inactivos') {
     const ventanaDias = ctx.tablero?.ventana_clientes_activos_dias ?? null;
-    // Histórico = ingreso neto de toda la vida del cliente con el cálculo único (AUD-25): sin órdenes canceladas.
+    // Histórico = ingreso neto de toda la vida del cliente con el cálculo único (AUD-25): sin las órdenes canceladas antes de
+    // producción (la cancelada en producción cuenta, AUD-37).
     const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}),
       hist AS (SELECT customer_id,sum(importe) AS s FROM (${ingresoEn('NULL', 'NULL', '$3')}) m WHERE $5::boolean GROUP BY customer_id)
       SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
@@ -664,18 +674,19 @@ export async function kpisRentabilidad(c, ctx, w) {
     coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS v,coalesce((SELECT sum(importe) FROM p),0)::numeric(14,2)::text AS p,
     (SELECT count(*) FROM m WHERE es_cargo=1)::int AS n,(SELECT count(*) FROM m WHERE es_cargo=0)::int AS nc`,
   [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ctx.tz]);
-  const k = await canceladasEn(c, ctx, w.desde, w.hasta);
-  const fuera = k.ordenes ? ` Fuera del ingreso: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}).` : '';
+  const k = notaCanceladas(await canceladasEn(c, ctx, w.desde, w.hasta));
   return [
     r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo`,
-      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas no cuentan en ningún periodo.${fuera}`}),
+      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas antes de producción no cuentan en ningún periodo; las canceladas en producción cuentan por lo que no se acredite.${k ? ` ${k}` : ''}`}),
     ...(await kpisCostoDirecto(c, ctx, w)),
   ];
 }
 // El margen mezcla ventas y costos: exige economía, costos de inventario (con método de costeo) y nómina.
 const verMargen = ctx => Boolean(ctx.economia && ctx.rent?.material && ctx.rent?.mano_obra);
 // Costo directo y margen de contribución del periodo: el cálculo de Finanzas (dominio/rentabilidad.js) sobre las órdenes
-// cuyo cargo se emitió en la ventana (sin canceladas; su ingreso resta las notas de crédito del periodo, AUD-25). Solo
+// cuyo cargo se emitió en la ventana (sin las canceladas antes de producción y con las canceladas en producción, AUD-37; su
+// ingreso resta las notas de crédito del periodo, AUD-25). El costo de las canceladas que salen de ventas no entra aquí: se
+// muestra aparte (AUD-38). Solo
 // cuentan las órdenes con costos completos (material con costo y mano de obra de destajo); la cobertura dice cuántas son. El
 // margen mezcla ventas y costos: exige ambos permisos.
 async function kpisCostoDirecto(c, ctx, w) {
@@ -811,7 +822,7 @@ export async function kpisFinanzas(c, ctx, w) {
     r('finanzas.saldo_por_cobrar', ahora.saldo, antes.saldo, {periodo: 'Al corte', comparador: cmpCorte, cobertura: `${ahora.cargos} cargo(s) con saldo`}),
     r('finanzas.vencido', ahora.vencido, antes.vencido, {periodo: 'Al corte', comparador: cmpCorte, cobertura: 'Vencimiento = fecha del cargo + días de crédito'}),
     r('finanzas.cobrado', cob.v, cob.p, {cobertura: `${cob.n} pago(s) recibidos en el periodo`, nota: 'Por fecha de recepción; incluye anticipos sin aplicar.'}),
-    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ÷ ingreso cargado del periodo ($${dso.cargos}, cargos menos notas de crédito, sin canceladas) × ${w.dias} día(s)`,
+    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ÷ ingreso cargado del periodo ($${dso.cargos}, cargos menos notas de crédito, sin canceladas antes de producción) × ${w.dias} día(s)`,
       sin_datos: 'Sin ingreso cargado en el periodo.'}),
   ];
 }
@@ -827,7 +838,7 @@ export async function agingCartera(c, ctx) {
     GROUP BY r.id,r.etiqueta,r.orden ORDER BY r.orden`, [ctx.lab, ctx.hoy, JSON.stringify(rangos.map((x, i) => ({...x, orden: i})))]);
 }
 // Cargado del mes = cargos emitidos en el mes menos notas de crédito registradas en el mes (fecha del laboratorio), sin órdenes
-// canceladas: el cálculo único del KPI «ingreso cargado» (AUD-25).
+// canceladas antes de producción: el cálculo único del KPI «ingreso cargado» (AUD-25, AUD-37).
 export async function cargadoCobradoMensual(c, ctx, meses = 6) {
   return filas(c, `WITH m AS (SELECT (date_trunc('month',$2::date::timestamp)-make_interval(months=>g))::date AS mes FROM generate_series(0,$3::int-1) g),
     mv AS (${ingresoEn("(date_trunc('month',$2::date::timestamp)-make_interval(months=>$3::int-1))::date", '$2', '$4')})

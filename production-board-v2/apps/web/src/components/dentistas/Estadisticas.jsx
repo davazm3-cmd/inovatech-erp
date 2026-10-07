@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban } from 'lucide-react';
+import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban, Factory } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -54,7 +54,8 @@ const Tarjeta = ({ icon: Icon, title, children, aside }) => (
 // Estadísticas DERIVADAS de órdenes, unidades de producción, calidad y (con permiso) cuentas por cobrar. No hay cifras
 // almacenadas ni inventadas: mientras no llegan datos se muestra el estado de carga. El facturado es el cálculo único de
 // ingreso (AUD-25), el mismo de Inteligencia y de Finanzas › Rentabilidad: cargos y notas de crédito del periodo, cada uno
-// en su fecha, sin órdenes canceladas, que se muestran aparte.
+// en su fecha, sin las órdenes canceladas antes de producción y con las canceladas en producción (AUD-37); las dos se
+// muestran aparte.
 export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpenClinica }) {
   const [periodo, setPeriodo] = useState('anio');
   const [cliente, setCliente] = useState('all');
@@ -107,12 +108,21 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                   sub={e.economia.visible ? `Saldo de las órdenes enviadas en el periodo ${money(e.economia.saldo)}` : 'Requiere permiso de economía'} />
               </div>
               {e.economia.visible && (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas">
-                  <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <p>
-                    <span className="font-semibold text-foreground">Canceladas en el periodo: {e.economia.canceladas.ordenes} orden(es) · {money(e.economia.canceladas.importe)}.</span>{' '}
-                    No cuentan como facturado en ningún periodo (ni su cargo ni sus notas de crédito); aparecen aquí en el periodo de su cancelación.
-                  </p>
+                <div className="mt-3 grid gap-2 lg:grid-cols-2">
+                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas">
+                    <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <p>
+                      <span className="font-semibold text-foreground">Canceladas antes de producción en el periodo: {e.economia.canceladas.ordenes} orden(es) · {money(e.economia.canceladas.importe)}.</span>{' '}
+                      No cuentan como facturado en ningún periodo (ni su cargo ni sus notas de crédito); aparecen aquí en el periodo de su cancelación.
+                    </p>
+                  </div>
+                  <div className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-produccion">
+                    <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <p>
+                      <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {e.economia.canceladas_en_produccion.ordenes} orden(es) · {money(e.economia.canceladas_en_produccion.neto)} neto.</span>{' '}
+                      Cuentan como facturado por lo que Finanzas no acredite: su cargo en su fecha y cada nota de crédito en la suya; aparecen aquí en el periodo de su cancelación.
+                    </p>
+                  </div>
                 </div>
               )}
 
