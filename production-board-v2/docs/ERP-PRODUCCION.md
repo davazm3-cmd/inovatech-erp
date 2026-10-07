@@ -9,9 +9,9 @@ dominio y el proveedor de identidad aún no están elegidos (D9 y D10 en `docs/s
 | Pieza | Qué es | Notas |
 |---|---|---|
 | PostgreSQL 18 | Una base para el laboratorio | Dos roles con nombre fijo: `innovatech_owner` (dueño: migra e instala) e `innovatech_api` (la API). TLS hacia la base por omisión (`DB_SSL=require`). |
-| Proveedor OIDC | Cuentas de las personas (Keycloak u otro compatible) | Un cliente confidencial con redirección a `https://<origen>/auth/callback`. |
+| Proveedor OIDC | Cuentas de las personas (Keycloak u otro compatible) | Un cliente confidencial con redirección a `https://<origen>/auth/callback`. Lo opera David hasta elegir la nube (AUD-18). Segundo factor y bloqueo por intentos: §4.4. |
 | API (Node 22) | `node apps/api/src/server.js` | Atiende `/api` y `/auth`; incluye el despachador de eventos. Escucha en `API_HOST:API_PORT` (por omisión `127.0.0.1:3120`), detrás de un proxy https. |
-| Web | `npm run build` → `dist/apps/web` | Archivos estáticos. El mismo origen https sirve la web y reenvía `/api` y `/auth` a la API. |
+| Web | `npm run build` → `dist/apps/web` | Archivos estáticos. El mismo origen https sirve la web y reenvía `/api` y `/auth` a la API. Cabeceras y límites del proxy: §5. |
 
 ## 2. Variables de entorno de la API
 
@@ -21,22 +21,32 @@ el gestor de secretos del servicio donde corre, nunca en el repositorio ni en un
 | Variable | Obligatoria | Ejemplo / valor por omisión | Uso |
 |---|---|---|---|
 | `APP_ENV` | sí | `produccion` | Entorno. `desarrollo` es la pila local. |
-| `APP_ORIGIN` | sí | `https://portal.<dominio>` | Origen https del portal (sin ruta). Fija la redirección OIDC y la comprobación CSRF. |
+| `APP_ORIGIN` | sí | `https://portal.<dominio>` | Origen https del portal (sin ruta). Fija la redirección OIDC, la comprobación CSRF y el enlace de las invitaciones. |
 | `OIDC_ISSUER` | sí | `https://<proveedor>/realms/<realm>` | Emisor OIDC (https). |
 | `OIDC_CLIENT_ID` | sí | — | Cliente del portal en el proveedor. |
 | `OIDC_CLIENT_SECRET` | sí, secreto | — | Secreto de ese cliente. |
+| `OIDC_SEGUNDO_FACTOR` | no | `exigir` en producción (no se puede apagar); `no` en desarrollo | Segundo factor para Administración y para quien ve dinero o costos (§4.4). En desarrollo, `exigir` lo enciende para probarlo. |
+| `OIDC_AMR_SEGUNDO_FACTOR` | no | `mfa,otp,hwk,swk,sms,tel,sc,fpt,face,iris,retina,vbm` | Valores de `amr` del token que acreditan el segundo factor. |
+| `OIDC_ACR_SEGUNDO_FACTOR` | no | vacío | Valores de `acr` que también lo acreditan (si el proveedor usa niveles). |
+| `OIDC_TIMEOUT_SEGUNDOS` | no | `5` | Tiempo de espera del descubrimiento del proveedor (§4.6). |
 | `DB_HOST` | sí | — | Servidor de PostgreSQL. |
 | `DB_PORT` | no | `5432` | |
 | `DB_NAME` | sí | — | Base del laboratorio. |
-| `DB_PASSWORD` | sí, secreto | — | Contraseña de `innovatech_api`. `migrar` se la asigna al rol. |
+| `DB_PASSWORD` | sí, secreto | — | Contraseña de `innovatech_api`, solo caracteres ASCII imprimibles. `migrar` le asigna su verificador SCRAM (§4.7). |
 | `DB_SSL` | no | `require` | `require` (TLS verificado) o `disable`. |
 | `DB_POOL_MAX` | no | `10` | Conexiones de la API. |
 | `DB_OWNER_PASSWORD` | solo administración, secreto | — | Contraseña de `innovatech_owner`. La piden `migrar`, `instalar`, `vincular-identidad` y la auditoría; la API no. |
 | `API_HOST` / `API_PORT` | no | `127.0.0.1` / `3120` | Dónde escucha la API. |
 | `LAB_TIMEZONE` | no | `America/Mexico_City` | Zona horaria del laboratorio (confirmada por el responsable). |
 
-Comportamiento en producción: las cookies llevan `Secure`, `HttpOnly` y `SameSite=Lax`. El origen y el emisor OIDC
-solo se aceptan por https. La semilla de ejemplo y las recetas de referencia se niegan a correr.
+Las cuatro variables `OIDC_SEGUNDO_FACTOR`, `OIDC_AMR_SEGUNDO_FACTOR`, `OIDC_ACR_SEGUNDO_FACTOR` y `OIDC_TIMEOUT_SEGUNDOS`
+las lee `apps/api/src/config.js`. Sin ellas, la API usa los valores de la tabla.
+
+Comportamiento en producción:
+- las cookies llevan `Secure`, `HttpOnly` y `SameSite=Lax`;
+- el origen y el emisor OIDC solo se aceptan por https;
+- la semilla de ejemplo y las recetas de referencia se niegan a correr;
+- la API envía `Strict-Transport-Security` (§5).
 
 ## 3. Primera instalación
 
@@ -44,7 +54,7 @@ Desde `production-board-v2`, con las variables del §2 (incluida `DB_OWNER_PASSW
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-npm run migrar        # crea el esquema, el rol innovatech_api (si falta) y le asigna DB_PASSWORD
+npm run migrar        # crea el esquema, el rol innovatech_api (si falta) y le asigna DB_PASSWORD (verificador SCRAM)
 npm run instalar -- --admin-nombre "Nombre del responsable" --admin-subject "<sub de su cuenta OIDC>" [--admin-correo …]
 npm run build         # web estática en dist/apps/web
 ```
@@ -56,38 +66,252 @@ npm run build         # web estática en dist/apps/web
   en Configuración;
 - el primer administrador, con su cuenta OIDC;
 - el almacén predeterminado («Almacén principal», renombrable);
-- el modo de incorporación inicial (orden completa).
+- el modo de incorporación inicial (orden completa);
+- su entrada en la bitácora («laboratorio_instalado»).
 
 No carga catálogo, precios, clientes, recetas ni ajustes: el administrador los captura en el portal. Mientras falte un
 ajuste, la pantalla que lo necesita lo dice (409 `CONFIGURACION_PENDIENTE`).
 
-El «sub» del administrador lo da el proveedor OIDC (en Keycloak: Usuarios › el usuario › ID).
+El «sub» del administrador lo da el proveedor OIDC (en Keycloak: Usuarios › el usuario › ID). El resto del personal se
+da de alta por invitación (§4.1): ninguna herramienta del dueño crea usuarios.
 
 ## 4. Operación
 
-- **Proceso de la API:** correrla bajo un supervisor que la reinicie si termina (systemd, el del contenedor o el de la
-  plataforma). Una conexión que la base corta ya no la tumba: se descarta, queda una línea `{"where":"pg-pool"}` o
-  `{"where":"pg-cliente-en-uso"}` en el registro, y la petición que la usaba responde 503 con su clave intacta. Otro
-  fallo fatal sí termina el proceso.
-- **Actualizar:** `npm run migrar` antes de arrancar la versión nueva. Las migraciones integradas no se editan; cada
-  cambio es una migración nueva (lo comprueba CI).
-- **Recuperar el acceso de un administrador** (cambió su cuenta en el proveedor):
-  `npm run vincular-identidad -- --usuario <id del usuario> --subject <sub nuevo>`. No concede permisos.
+### 4.1 Alta del personal: por invitación
+
+Decisión de David del 2026-10-06 (AUD-18). La persona ya tiene su cuenta en el proveedor de identidad: quien opera el
+proveedor la crea ahí. El sistema no envía correos.
+
+1. Configuración › Política de acceso: «Permitir invitaciones». En una instalación nueva no viene configurada.
+2. Configuración › Usuarios, roles y permisos › «Invitar usuario»: correo de contacto, nombre y roles.
+3. La pantalla muestra **una sola vez** un enlace de un solo uso, `https://<origen>/auth/invitacion#<código>`, que vence a
+   las 72 horas. Administración lo copia y lo entrega a la persona por un medio confiable, en persona o por mensaje directo.
+4. La persona abre el enlace y pulsa «Continuar con mi cuenta». Entra en el proveedor con su propia cuenta. Al volver,
+   el sistema:
+   - crea su usuario y lo vincula a esa cuenta (emisor + `sub`);
+   - le asigna los roles de la invitación;
+   - marca la invitación «vinculada»;
+   - abre su sesión;
+   - deja la entrada «invitacion_aceptada» en la bitácora.
+5. Si el enlace se perdió, venció o se entregó a quien no era: en la lista de invitaciones, «Enlace nuevo». El anterior
+   deja de servir. «Cancelar» invalida la invitación y su enlace.
+
+Seguridad del vínculo:
+- la base guarda solo la huella (sha256) del código y su vencimiento; el código no queda en la base, en la bitácora ni en
+  el resultado guardado de la operación;
+- el código viaja en el fragmento del enlace (`#…`), que el navegador no envía al servidor ni al proxy, así que no queda
+  en sus registros;
+- el código solo inicia el inicio de sesión: la invitación se consume en el callback, después de validar el token del
+  proveedor, una sola vez y bajo bloqueo (función controlada `accept_user_invitation`, migración 057);
+- se rechaza si quien invitó ya no administra accesos, si un rol cambió a permisos que solo concede el propietario, si la
+  cuenta ya está vinculada a otra persona o si el código venció;
+- con segundo factor exigido, una invitación con roles de administración, dinero o costos no se acepta sin él, y sigue
+  pendiente.
+
+Las cuentas del **portal de clientes** son otro trabajo (A9 / DEC-CAP-39).
+
+### 4.2 Recuperar el acceso de una persona
+
+Si su cuenta del proveedor cambió o la anterior se comprometió (AUD-18, H-54):
+
+```sh
+npm run vincular-identidad -- --usuario <id del usuario> --subject <sub nuevo> [--motivo "…"]
+```
+
+En una sola transacción:
+- reemplaza la cuenta: las anteriores dejan de abrir sesión;
+- cierra todas las sesiones abiertas de la persona;
+- deja la entrada «identidad_reemplazada» en la bitácora, con la cuenta nueva, las retiradas, las sesiones cerradas,
+  el motivo y quién la ejecutó.
+
+No concede permisos. Para quitar el acceso a alguien, se le suspende en Configuración › Usuarios: deshabilitarlo solo en
+el proveedor no cierra su sesión del ERP.
+
+### 4.3 Bitácora (Configuración › Auditoría)
+
+Muestra quién, qué y cuándo a quien tiene `auditoria.leer`. Cada importe solo lo ve quien ya lo ve en su módulo
+(AUD-03):
+- montos de nómina y destajo: con «Pagos y costos» (`nomina.leer`);
+- costos y precios de compra: con el permiso de costos (`inventario.costos`);
+- Finanzas, Caja, importes de órdenes y precios de lista: con el permiso de su módulo.
+
+A los demás, la entrada les dice qué importes se ocultan, sin el valor.
+
+### 4.4 Segundo factor y bloqueo por intentos (AUD-18)
+
+**La API** exige el segundo factor a Administración (`configuracion.usuarios`, `configuracion.gestionar`) y a quien ve
+dinero o costos:
+- nómina y destajo;
+- costos de inventario;
+- Finanzas;
+- economía de órdenes;
+- Caja.
+
+Lo comprueba en el token del inicio de sesión: un `amr` de `OIDC_AMR_SEGUNDO_FACTOR` o un `acr` de
+`OIDC_ACR_SEGUNDO_FACTOR`.
+- Sin segundo factor, esa persona no abre sesión y ve «Su cuenta necesita segundo factor».
+- Una sesión abierta sin segundo factor no ejerce esos permisos aunque se los den después: los recupera al volver a
+  entrar con él (`/api/v1/session` → `segundo_factor.permisos_retenidos`).
+- En desarrollo está apagado, para que la pila local y las pruebas entren con contraseña.
+
+**El proveedor** pide el segundo factor y bloquea los intentos fallidos. En Keycloak:
+1. Bloqueo por intentos: Realm settings › Security defenses › Brute force detection. Modo temporal, nunca permanente;
+   10 fallos; espera que crece de 1 a 15 minutos. Son los valores del realm de desarrollo (`dev/erp/preparar.mjs`).
+2. Segundo factor (OTP): a las cuentas de Administración, Finanzas, «Pagos y costos» y Dirección, la acción requerida
+   «Configure OTP» (o un grupo con esa exigencia). El flujo «browser» de Keycloak pide el OTP a quien lo tiene configurado.
+3. Que el token lo declare, de una de dos formas:
+   - **`amr`:** al cliente del portal, el mapeador «Authentication Method Reference (AMR)». En el flujo «browser», la
+     referencia `pwd` en «Username Password Form» y `otp` en «OTP Form».
+   - **`acr`:** en Realm settings › General, «ACR to LoA Mapping» (por ejemplo `mfa` → 2) y el flujo con condiciones de
+     nivel. Después, `OIDC_ACR_SEGUNDO_FACTOR=mfa`.
+4. Probar antes de abrir el servicio:
+   - una cuenta de Administración sin OTP no entra;
+   - con OTP, entra;
+   - un técnico entra con contraseña.
+
+Con otro proveedor, el equivalente: segundo factor para esas cuentas, bloqueo temporal por intentos y `amr`/`acr` en el
+id_token.
+
+### 4.5 Registro de operación y salud
+
+- **Salida estándar (una línea JSON por evento):**
+  - `peticion`, una por petición: método, ruta (el patrón, sin la consulta), estado, duración y `request_id`;
+  - rechazos de seguridad: `sesion_rechazada` (401), `permiso_rechazado` (403), `csrf_rechazado`,
+    `inicio_sesion_rechazado` (con su motivo), `invitacion_rechazada` e `invitacion_aceptada`;
+  - estado del proveedor: `proveedor_identidad_no_disponible` y `proveedor_identidad_disponible`.
+  - Nunca llevan cuerpo, cookies, cabeceras, tokens ni códigos.
+- **Salida de errores:** los 503 inesperados y las conexiones cortadas (`{"where":"pg-pool"}`).
+- **`request_id`:** un UUID por petición, único entre reinicios y réplicas. Es el que recibe quien ve un 503.
+- **Recolección:** el supervisor o la plataforma recoge stdout y stderr. Conviene alertar por 503 repetidos, por
+  `proveedor_identidad_no_disponible` y por la salud.
+- **Salud:** `GET /api/v1/salud`, sin sesión.
+  - Responde 200 `{"estado":"ok","base":"ok","proveedor_identidad":"disponible|no_disponible"}`, o 503
+    `BASE_NO_DISPONIBLE` si la base no responde en 2 s.
+  - El proveedor de identidad se informa, pero no decide el estado.
+- **Arranque fallido:** si la API no puede arrancar (configuración, base o versión del esquema), deja una línea
+  `arranque_fallido` con el motivo y termina con código 1. No se queda escuchando.
+
+### 4.6 Proceso de la API y proveedor de identidad
+
+- **Supervisor:** correr la API bajo un supervisor que la reinicie si termina (systemd, el del contenedor o el de la
+  plataforma).
+- **Conexión cortada:** una conexión que la base corta ya no la tumba. Se descarta, queda la línea en el registro y la
+  petición que la usaba responde 503 con su clave intacta. Otro fallo fatal sí termina el proceso.
+- **Proveedor caído:** la API arranca aunque el proveedor no responda.
+  - Las sesiones abiertas siguen funcionando: solo dependen de la base.
+  - «Iniciar sesión» responde 503 `PROVEEDOR_IDENTIDAD_NO_DISPONIBLE` y, en el navegador, una página que lo explica.
+  - El descubrimiento se reintenta solo, de 1 s a 30 s entre intentos, con 5 s de espera por intento
+    (`OIDC_TIMEOUT_SEGUNDOS`) y 10 s por cada petición posterior al proveedor.
+- **«Salir»:** cierra siempre la sesión local y después la del proveedor.
+
+### 4.7 Despliegue, migraciones y vuelta atrás
+
+La API **no arranca** si la base no tiene exactamente las migraciones de su código, con sus huellas (H-29). Cada error
+dice qué hacer:
+- `ESQUEMA_PENDIENTE`: faltan migraciones; hay que migrar;
+- `ESQUEMA_MAS_NUEVO`: es código anterior sobre una base más nueva;
+- `ESQUEMA_INCOMPATIBLE`: una migración no coincide.
+
+El runtime solo puede leer esa lista (función `schema_migrations_applied`, migración 058).
+
+Procedimiento de despliegue:
+1. Detener la API (y el despachador, que corre en el mismo proceso).
+2. Tomar una instantánea o un respaldo de la base, y anotar la versión del código que corría.
+3. Instalar la versión nueva (`npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`).
+4. `npm run migrar`: una sola transacción; si falla, no queda nada a medias.
+5. Arrancar la API y comprobar `GET /api/v1/salud` e iniciar sesión.
+
+Vuelta atrás: detener la API, restaurar la instantánea del paso 2 (§4.8) y desplegar la versión anterior del código.
+No hay migraciones de bajada. Una versión anterior sobre la base migrada no arranca (`ESQUEMA_MAS_NUEVO`).
+
+Reglas del migrador:
+- **Contraseña del runtime:** `migrar` envía a PostgreSQL el verificador SCRAM-SHA-256 de `DB_PASSWORD`, calculado por
+  el propio migrador. La contraseña no viaja ni queda en el texto de la sentencia, que la base puede registrar.
+- **Rotar la contraseña:** cambiar `DB_PASSWORD`, ejecutar `npm run migrar` (sin migraciones pendientes solo cambia la
+  contraseña) y reiniciar la API.
+- **Rol creado por otra persona:** si `innovatech_api` lo creó quien administra la base, el dueño necesita
+  `GRANT innovatech_api TO innovatech_owner WITH ADMIN OPTION` (PostgreSQL 16+) para asignarle la contraseña.
+- **Un solo migrador a la vez por clúster:** el bloqueo del migrador es por base, pero `innovatech_api` es un rol del
+  clúster. Dos `migrar` simultáneos, en dos bases del mismo clúster, chocan con «tuple concurrently updated» al cambiar
+  su contraseña. El que pierde se revierte entero; basta con volver a ejecutarlo.
+- **Migraciones:** las integradas no se editan; cada cambio es una migración nueva (lo comprueba CI).
+
+### 4.8 Respaldos y restauración
+
+Objetivos que decidió David el 2026-10-06 (AUD-17):
+- se pierden como máximo 15 minutos de datos, con recuperación a un instante (PITR) del servicio de PostgreSQL;
+- respaldos diarios guardados 30 días y uno mensual guardado 12 meses, en otra región;
+- se restaura en 4 horas o menos, en horario laboral;
+- hay un procedimiento de desastre escrito y un simulacro antes de producción y luego cada 3 meses;
+- responsable: David o quien designe;
+- el servicio de pago requiere su autorización (D9 y D10).
+
+Restaurar un respaldo lógico (`pg_dump` / `pg_restore`). Así lo hace `npm run erp:restaurar` en desarrollo:
+1. Verificar el archivo antes de tocar nada:
+   - su huella sha256;
+   - que `pg_restore --list` lo lea completo;
+   - que sea de esta aplicación (tabla `innovatech_database_identity`).
+2. Los roles `innovatech_owner` e `innovatech_api` deben existir antes: `pg_dump` no los guarda.
+3. Restaurar en una base nueva y vacía, en una sola transacción (`pg_restore --no-owner --exit-on-error
+   --single-transaction`):
+   - la base conserva el **mismo nombre** que la original: el marcador lo exige;
+   - el laboratorio conserva el mismo entorno (`produccion`).
+4. `REVOKE TEMPORARY ON DATABASE <base> FROM PUBLIC`: `pg_dump` no guarda los permisos de la base (H-28). Sin esto el
+   runtime podría crear tablas temporales y el migrador rechazaría la base.
+5. Verificar con `npm run migrar` (comprueba el marcador, el historial y la frontera de privilegios) y con la auditoría
+   de Inventarios (`node apps/api/src/auditar-inventario.js`).
+6. Arrancar la API: si la base es de otra versión del código, no arranca (§4.7).
+
+`npm run erp:respaldo` y `erp:restaurar` son solo para la pila local:
+- **`erp:respaldo`:** guarda el volcado por flujo, sin tope de tamaño, con su archivo `.sha256`.
+- **`erp:restaurar`:**
+  - exige la huella;
+  - hace un respaldo previo;
+  - restaura en una base temporal;
+  - intercambia las dos bases en una transacción;
+  - verifica la restaurada;
+  - si algo falla, deja intacta la base anterior.
+
+Los adjuntos de hasta 60 MiB viven en la base (`bytea`) y dominan el tamaño y el tiempo de respaldo y restauración.
+
+### 4.9 Otras herramientas
+
 - **Auditoría de Inventarios** (solo lectura): `node apps/api/src/auditar-inventario.js`.
-- **Respaldos:** los del servicio de PostgreSQL elegido. `npm run erp:respaldo` y `erp:restaurar` son solo para la pila
-  local de desarrollo. Objetivos que decidió David el 2026-10-06 (AUD-17):
-  - se pierden como máximo 15 minutos de datos, con recuperación a un instante (PITR);
-  - respaldos diarios guardados 30 días y uno mensual guardado 12 meses, en otra región;
-  - se restaura en 4 horas o menos, en horario laboral;
-  - responsable: David o quien designe.
 
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).
+- Configurar en el proveedor el segundo factor y el bloqueo por intentos (§4.4) y probarlos.
 - Definir cómo se crean los dos roles en la base administrada. Las migraciones crean `innovatech_api` si el dueño puede
-  crear roles; si no, lo crea antes quien administra la base.
-- Montar el proxy https que sirve la web y reenvía `/api` y `/auth`.
-- Escribir el procedimiento de desastre (roles, permisos de la base, marcador, `migrar` y auditoría de Inventarios) y
-  hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
-- Probar la instalación de punta a punta en ese entorno. En local ya lo prueban `test-aislado/instalar.test.js` y
-  `tests/instalacion.e2e.mjs`.
+  crear roles; si no, lo crea antes quien administra la base (§4.7). El migrador exige una base **vacía**, sin
+  extensiones salvo `plpgsql` y sin privilegios por defecto.
+- Montar el proxy https que sirve la web y reenvía `/api` y `/auth`:
+  - **Rutas de la web:** las que no son archivos responden `index.html` (la web es de una sola página).
+  - **Cabeceras de la web:** las que comprueba `tests/erp-cabeceras.e2e.mjs` sobre la web compilada (H-33):
+    ```
+    Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-fsTzI+NGZgNBdbYA141Kyco8/0ktywEpjs005bdTPEo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://<origen del proveedor OIDC>; frame-ancestors 'none'
+    Strict-Transport-Security: max-age=31536000
+    Referrer-Policy: no-referrer
+    X-Frame-Options: DENY
+    X-Content-Type-Options: nosniff
+    ```
+    - La huella ampara el único script en línea de la web: el de la ventana de impresión (`impresion.js`). Si ese script
+      cambia, la prueba lo detecta y la huella se actualiza.
+    - `style-src 'unsafe-inline'` lo necesitan los componentes de la interfaz, que insertan estilos.
+    - HSTS sin `includeSubDomains` hasta conocer el dominio.
+  - **Cabeceras de la API:** en `/api` y `/auth` las pone la API (su propia CSP, `X-Frame-Options`, `Referrer-Policy`,
+    `Cross-Origin-Resource-Policy`, `nosniff` y HSTS en producción). El proxy no debe sobrescribirlas: la página de
+    invitación usa `Referrer-Policy: same-origin` para que su formulario conserve el origen.
+  - **Tamaño de cuerpo:** al menos 60 MiB para `POST /api/v1/archivos`; el resto, 256 KiB basta.
+  - **Límite de frecuencia por IP (H-32):**
+    - `POST /api/v1/archivos`: subidas grandes;
+    - `GET /auth/login` y `POST /auth/invitacion`: cada llamada anónima guarda un intento de inicio de sesión de 5 minutos.
+
+    La API ya rechaza sin sesión o de otro origen antes de leer el cuerpo de una subida, pero no limita la frecuencia.
+- Escribir el procedimiento de desastre (§4.8: roles, permisos de la base, marcador, `migrar` y auditoría de
+  Inventarios) y hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
+- Probar la instalación de punta a punta en ese entorno, con el alta de una persona por invitación. En local ya lo
+  prueban:
+  - `test-aislado/instalar.test.js`;
+  - `tests/instalacion.e2e.mjs`;
+  - `tests/erp-invitacion.e2e.mjs`.

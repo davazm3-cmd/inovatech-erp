@@ -506,6 +506,12 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
   assert.equal((await ajuste(S.admin, 'nomina.politica')).puede_editar, true);
   assert.equal((await ajuste(S.recepcion, 'nomina.politica')).puede_editar, false);
   assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica')).status, 403);
+  // REQ-10 (H-25): sin «Pagos y costos», finanzas.configurar no basta para reescribir la política de nómina.
+  const vigente = await ajuste(S.admin, 'nomina.politica');
+  r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: vigente.revision,
+    payload: {...vigente.payload, separar_aprobacion_y_pago: !vigente.payload.separar_aprobacion_y_pago}, reason: 'Prueba REQ-10'});
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], 'Finanzas sin «Pagos y costos» no guarda la política de nómina');
+  assert.equal((await ajuste(S.admin, 'nomina.politica')).revision, vigente.revision, 'nada se escribe');
   await pagosYCostos(http, S.admin, ['finanzas']);
   try {
     const politica = await ajuste(S.finanzas, 'nomina.politica');
@@ -513,6 +519,12 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
     assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/ajustes/destajo.tarifas')).body.puede_editar, false);
     r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision, payload: {...politica.payload, metodos_pago: []}, reason: 'Prueba'});
     assert.equal(r.status, 422, 'al menos un método de pago');
+    // Con el rol, Finanzas la guarda (200) y la deja como estaba.
+    r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision,
+      payload: {...politica.payload, separar_aprobacion_y_pago: !politica.payload.separar_aprobacion_y_pago}, reason: 'Prueba REQ-10 con el rol'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: r.body.revision, payload: politica.payload, reason: 'Restaurar (prueba)'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
   } finally {
     await pagosYCostos(http, S.admin, ['finanzas'], false);
   }

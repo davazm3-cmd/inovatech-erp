@@ -1,7 +1,8 @@
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import pg from 'pg';
-import {registerOidc} from './oidc.js';
+import {randomUUID} from 'node:crypto';
+import {registerOidc,proveedorOidc} from './oidc.js';
 import {registerOrders,contextoRequerido} from './orders.js';
 import {registerManualPaymentGrants} from './manual-payment-grants.js';
 import {registerResolutions} from './resolutions.js';
@@ -18,6 +19,7 @@ import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
 import {vigilarConexiones} from './conexiones.js';
+import {verificarVersionEsquema} from './database-identity.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -30,35 +32,81 @@ async function registerModules(app,pool,config,options) {
   await mod.registrar({app,pool,config,options});
  }
 }
+// Registro de operación (H-18, OPE-07, SEG-14): una línea JSON por petición y por cada rechazo de seguridad, sin cuerpo,
+// cookies, cabeceras ni consulta de la URL. options.registro: true escribe en stdout (server.js); una función recibe cada
+// línea (pruebas); sin él no se registra (las suites en proceso).
+function registroDe(opcion) {
+ if(typeof opcion==='function') return opcion;
+ if(opcion===true) return linea=>process.stdout.write(`${JSON.stringify(linea)}\n`);
+ return null;
+}
+// Cabeceras de seguridad de toda respuesta de la API (H-33, SEG-06). Una ruta que entrega un documento propio (página
+// OIDC, archivo adjunto) fija su propia Content-Security-Policy. La web estática la sirve el proxy con su propia política
+// (docs/ERP-PRODUCCION.md §5).
+const CSP_API="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const conTiempo=(promesa,ms)=>{
+ let t;
+ promesa.catch(()=>{});
+ return Promise.race([promesa,new Promise((_,no)=>{t=setTimeout(()=>no(new Error('TIEMPO_AGOTADO')),ms);})]).finally(()=>clearTimeout(t));
+};
 export async function createApp(config,options={}) {
  const pool=vigilarConexiones(new pg.Pool(config.db));
- try {config=await resolverLaboratorio(pool,config);} catch(e) {await pool.end();throw e;}
- const app=Fastify({logger:false,bodyLimit:256*1024});
+ try {
+  config=await resolverLaboratorio(pool,config);
+  // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
+  await verificarVersionEsquema(pool);
+ } catch(e) {await pool.end();throw e;}
+ const registro=registroDe(options.registro);
+ const registrar=linea=>{if(registro) registro({momento:new Date().toISOString(),...linea});};
+ // OPE-08: identificador de petición único entre reinicios y réplicas (Fastify numera req-1, req-2… por proceso).
+ const app=Fastify({logger:false,bodyLimit:256*1024,genReqId:()=>randomUUID()});
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
- app.addHook('onClose',async()=>{await dispatcher?.stop();await pool.end();});
+ // Proveedor OIDC con descubrimiento diferido (H-17); options.oidc es una costura de pruebas con el mismo contrato.
+ const proveedor=options.oidc??proveedorOidc(config,{registrar});
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
+ app.addHook('onReady',async()=>{proveedor.calentar?.();});
+ const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,
+  ruta:req.routeOptions?.url??null,...datos});
  try {
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
   await app.register(cookie);
   app.addHook('onRequest',async(req,reply)=>{
-   reply.header('Cache-Control','no-store').header('X-Content-Type-Options','nosniff');
+   reply.header('Cache-Control','no-store').header('X-Content-Type-Options','nosniff').header('Content-Security-Policy',CSP_API)
+    .header('X-Frame-Options','DENY').header('Referrer-Policy','no-referrer').header('Cross-Origin-Resource-Policy','same-origin');
+   if(config.environment==='produccion') reply.header('Strict-Transport-Security','max-age=31536000');
    // Session inactivity is refreshed only after validating it, never from a browser identity.
    if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) {
     const auth=await authFor(pool,config,req.cookies.innovatech_session);
     await pool.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1',[auth.token_hash]);
    }
   });
+  if(registro) app.addHook('onResponse',async(req,reply)=>{
+   registrar({nivel:reply.statusCode>=500?'error':reply.statusCode>=400?'aviso':'info',evento:'peticion',request_id:req.id,metodo:req.method,
+    ruta:req.routeOptions?.url??null,estado:reply.statusCode,duracion_ms:Math.round(reply.elapsedTime*10)/10});
+  });
   app.setErrorHandler((error,req,reply)=>{
    const status=error instanceof ApiError?error.status:error.statusCode===413?413:error.statusCode===400?400:503;
    // Error inesperado: se registra en stderr con el request_id que recibe el cliente (sin cookies, cabeceras ni cuerpo).
    if(status===503) console.error(JSON.stringify({level:'error',request_id:req.id,method:req.method,route:req.routeOptions?.url??null,
     code:error.code??null,message:String(error.message).slice(0,300),where:String(error.stack??'').split('\n').slice(1,3).map(l=>l.trim())}));
+   // Rechazos de seguridad (SEG-14): sesión, permiso y CSRF, una línea cada uno.
+   if(error instanceof ApiError&&(status===401||status===403)) {
+    seguridad(req,error.code==='CSRF_INVALIDO'?'csrf_rechazado':status===401?'sesion_rechazada':'permiso_rechazado',{estado:status,codigo:error.code});
+   }
    reply.code(status).send({code:error.code&&error instanceof ApiError?error.code:status===413?'SOLICITUD_DEMASIADO_GRANDE':status===400?'DATOS_INVALIDOS':'SERVICIO_NO_DISPONIBLE',
     message:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserve la clave de operación.':'Solicitud inválida.',request_id:req.id});
   });
-  await registerOidc(app,pool,config);
+  await registerOidc(app,pool,config,{proveedor,seguridad});
+  // Salud (OPE-09): comprueba la base con un tiempo límite corto, sin sesión y sin datos. El proveedor de identidad se
+  // informa pero no decide el estado (las sesiones abiertas no lo necesitan).
+  app.get('/api/v1/salud',async(req,reply)=>{
+   try {await conTiempo(pool.query('SELECT 1'),2000);}
+   catch {return reply.code(503).send({code:'BASE_NO_DISPONIBLE',message:'La base de datos no responde.',request_id:req.id});}
+   return {estado:'ok',base:'ok',proveedor_identidad:proveedor.actual()?'disponible':'no_disponible'};
+  });
   app.get('/api/v1/session',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    // Roles y puesto: solo presentación (la autorización usa los permisos efectivos).
@@ -74,6 +122,8 @@ export async function createApp(config,options={}) {
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
     lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,environment:config.environment,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
+    // AUD-18: si la sesión se abrió sin segundo factor, los permisos que lo exigen quedan retenidos hasta volver a entrar.
+    segundo_factor:{presente:Boolean(a.second_factor),permisos_retenidos:a.permisos_retenidos??[]},
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });
   app.get('/api/v1/alta/solicitantes',async req=>{

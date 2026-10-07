@@ -79,17 +79,43 @@ test('instalar exige nombre y subject del administrador, y una base migrada', as
   try {assert.equal((await db.query('SELECT count(*)::int AS n FROM laboratory_context')).rows[0].n, 0, 'nada se escribe');} finally {await db.end();}
 });
 
-test('vincular-identidad: otra cuenta para el mismo usuario, sin repetir ni robar cuentas; sube su revisión de autoridad', async () => {
+test('vincular-identidad (H-54, AUD-18): reemplaza la cuenta, retira la anterior, cierra sus sesiones y queda en la bitácora', async () => {
   const target = await desechable();
   const r = await instalar(target, {adminNombre: 'Responsable', adminSubject: 'sub-original'});
   const db = new pg.Pool(ownerDb(target));
   try {
     const rev = async () => (await db.query('SELECT auth_revision::int AS n FROM users WHERE id=$1', [r.admin_user_id])).rows[0].n;
     const antes = await rev();
-    await vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'});
-    assert.deepEqual((await db.query('SELECT subject FROM user_identities WHERE user_id=$1 ORDER BY subject', [r.admin_user_id])).rows.map(x => x.subject), ['sub-nueva', 'sub-original']);
+    // Una sesión abierta con la cuenta anterior.
+    await db.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES('sesion-anterior',$1,$2,'x',now()+interval '1 hour')",
+      [r.laboratory_id, r.admin_user_id]);
+    const v = await vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva', motivo: 'La cuenta anterior se comprometió (prueba)'});
+    assert.deepEqual([v.retiradas, v.sesiones_revocadas], [1, 1]);
+    assert.deepEqual((await db.query('SELECT subject FROM user_identities WHERE user_id=$1 ORDER BY subject', [r.admin_user_id])).rows.map(x => x.subject), ['sub-nueva'],
+      'la cuenta anterior ya no abre sesión');
     assert.equal(await rev(), antes + 1);
+    assert.equal((await db.query("SELECT revoked FROM sessions WHERE token_hash='sesion-anterior'")).rows[0].revoked, true);
+    const [bit] = (await db.query("SELECT actor_id,entity_id,occurred_at IS NOT NULL AS fecha,data FROM audit_entries WHERE action='identidad_reemplazada'")).rows;
+    assert.equal(bit.actor_id, r.admin_user_id);
+    assert.equal(bit.entity_id, r.admin_user_id);
+    assert.equal(bit.fecha, true);
+    assert.deepEqual([bit.data.subject_nuevo, bit.data.cuentas_retiradas, bit.data.sesiones_revocadas, bit.data.herramienta, bit.data.motivo],
+      ['sub-nueva', ['sub-original'], '1', 'vincular-identidad', 'La cuenta anterior se comprometió (prueba)']);
+    assert.match(bit.data.ejecutada_por, /^innovatech_owner \(dueño de la base\)$/);
     await assert.rejects(vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'}), /ya está vinculada a ese usuario/);
     await assert.rejects(vincularIdentidad(target, {usuario: randomUUID(), subject: 'otra'}), /No existe ese usuario/);
+    // La instalación también dejó su rastro.
+    assert.equal((await db.query("SELECT count(*)::int n FROM audit_entries WHERE action='laboratorio_instalado' AND actor_id=$1", [r.admin_user_id])).rows[0].n, 1);
   } finally {await db.end();}
+});
+
+test('migrar (H-30) asigna al runtime un verificador SCRAM-SHA-256 calculado por el migrador; el runtime entra con su contraseña', async () => {
+  const target = await desechable();
+  const db = new pg.Pool(ownerDb(target));
+  try {
+    const p = (await db.query("SELECT rolpassword FROM pg_authid WHERE rolname='innovatech_api'")).rows[0].rolpassword;
+    assert.match(p, /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+  } finally {await db.end();}
+  const runtime = new pg.Pool({...target.db, max: 1});
+  try {assert.equal((await runtime.query('SELECT current_user AS u')).rows[0].u, 'innovatech_api');} finally {await runtime.end();}
 });

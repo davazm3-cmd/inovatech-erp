@@ -18,6 +18,11 @@ const unico = (lista, clave) => new Set(lista.map(clave)).size === lista.length;
 
 const LEER = ['configuracion.leer', 'destajo.leer', 'destajo.configurar', 'nomina.leer'];
 const ESCRIBIR = ['configuracion.gestionar', 'destajo.configurar'];
+// «Alguno de» con conjunciones: cada opción es un permiso o una lista que exige todos sus permisos. Los evaluadores comunes
+// (modulos/ajustes.js y modulos/destajo.js) preguntan `escribir.some(p => labScope(auth, p))`; aquí `some` compone la
+// conjunción sin cambiar ese contrato (también expone `length`, que exige el registro de ámbitos).
+const algunoDe = (...opciones) => Object.freeze({length: opciones.length, opciones,
+  some: tiene => opciones.some(o => (Array.isArray(o) ? o.every(tiene) : tiene(o)))});
 
 export const CONDICIONES_AJUSTE = ['prioridad_urgente', 'prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
 
@@ -71,8 +76,10 @@ export const AMBITOS = {
       tiempo_como_trabajo: z.literal(false),
     })},
   // Política de la nómina productiva: separación de funciones y métodos con que se registra un pago (sin banco).
+  // DEC-5 (§11.23.1) y REQ-10 (H-25): de fábrica la edita Administración (configuracion.gestionar); Finanzas
+  // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). Recepción la consulta.
   'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
-    escribir: ['configuracion.gestionar', 'finanzas.configurar'],
+    escribir: algunoDe('configuracion.gestionar', ['finanzas.configurar', 'nomina.leer']),
     esquema: z.strictObject({
       separar_calculo_y_aprobacion: z.boolean(),
       separar_aprobacion_y_pago: z.boolean(),
