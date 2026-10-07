@@ -57,10 +57,14 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
     'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
+// El resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese instante se perdía en
+// Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
+const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirOC(page, folio) {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId('inv-compras-ordenes').click();
   await page.getByTestId('inv-oc-item').filter({hasText: folio}).first().click();
@@ -227,6 +231,7 @@ test('cambiar el proveedor desde la interfaz deja pendientes los precios del ant
 test('solicitudes de compra: Almacén ve las cotizaciones sin precios, no las registra y no elige (AUD-21)', async () => {
   const alm = await login('almacen');
   await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await resumenPintado(alm.page);
   await alm.page.getByTestId('inv-tab-compras').click();
   // La solicitud de resina de la semilla está en comparación: dos cotizaciones abiertas, ninguna elegida.
   const [resina] = await q(`SELECT 'SOL-'||lpad(r.number::text,5,'0') AS folio FROM inventory_purchase_requests r JOIN skus s ON s.id=r.sku_id

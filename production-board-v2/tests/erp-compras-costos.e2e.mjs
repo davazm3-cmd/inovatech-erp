@@ -62,10 +62,14 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const modulos = async page => (await page.locator('nav[aria-label="Módulos principales"]').getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+// Con inventario.leer, el resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese
+// instante se perdía en Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
+const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirCompras(page, vista = 'solicitudes') {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId(`inv-compras-${vista}`).click();
 }
@@ -222,6 +226,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
     await page.reload();
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await resumenPintado(page);
     await page.getByTestId('inv-tab-carga-inicial').click();
     await page.getByTestId('inv-carga-formulario').waitFor();
     // Guarda el contenido de la plantilla que se descarga (Blob) para leerlo.
