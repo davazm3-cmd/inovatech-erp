@@ -221,10 +221,11 @@ test('AUD-22: sin costo capturado, el lote toma el costo de referencia del artí
   const r = await cargar(csv, S.almacen, {key});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   // La línea guarda la referencia; la valuación la toma como el costo del lote («carga_inicial»). Sin referencia: sin costo.
+  // AUD-36 (2026-10-07): con referencia cero, también sin costo en la valuación (antes el lote valía $0 por la referencia).
   const esperado = [
     {line: 1, costo: '40.2581', prom: '40.2581', fuente: 'carga_inicial', cl: '40.2581', fl: 'carga_inicial', lote_costo: '40.2581', lote_fuente: 'carga_inicial'},
     {line: 2, costo: null, prom: null, fuente: 'sin_costo', cl: null, fl: 'sin_costo', lote_costo: null, lote_fuente: 'sin_costo'},
-    {line: 3, costo: null, prom: '0.0000', fuente: 'referencia', cl: '0.0000', fl: 'referencia', lote_costo: '0.0000', lote_fuente: 'referencia'}];
+    {line: 3, costo: null, prom: null, fuente: 'sin_costo', cl: null, fl: 'sin_costo', lote_costo: null, lote_fuente: 'sin_costo'}];
   assert.deepEqual(await lineasCargadas(r.body.load_id), esperado);
   // Congelado: cambiar después la referencia no cambia el costo de la carga ni el del lote.
   await conPagosYCostos(async () => {
