@@ -16,6 +16,10 @@ export const LAB_TIMEZONE = 'America/Mexico_City';
 export const ENTORNOS = Object.freeze(['desarrollo', 'produccion']);
 export const ERP_DEFAULTS = Object.freeze({web: 3020, api: 3120, db: 55441, oidc: 58091, database: 'innovatech_erp_local'});
 const ERP_DATABASE = /^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/;
+// Sin compilación JIT en las conexiones de la aplicación (PRU-11, auditoría técnica del 2026-10-06): las lecturas con muchas
+// subconsultas por fila tienen un costo estimado alto y PostgreSQL las compilaba en cada petición, sin reutilizar nada entre
+// peticiones (hasta 0,7 s por consulta). Es un ajuste de la sesión (jit es de usuario): no toca la configuración del servidor.
+const SIN_JIT = '-c jit=off';
 const env = name => {const v = process.env[name]; return v === undefined || v === '' ? undefined : v;};
 function puerto(name, fallback) {
   const raw = env(name);
@@ -50,7 +54,7 @@ function desarrollo() {
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
     db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: 10,
-      connectionTimeoutMillis: 5000, statement_timeout: 10000},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
   });
 }
@@ -69,7 +73,7 @@ function produccion() {
     redirectUri: `${origin.origin}/auth/callback`,
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 10),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
     owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},

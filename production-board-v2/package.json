@@ -23,6 +23,7 @@
     "erp:web": "npm run dev --prefix apps/web",
     "erp:test": "APP_ENV=desarrollo node --env-file-if-exists=.env --test --test-concurrency=1 apps/api/test-erp/*.test.js",
     "erp:e2e": "node --env-file-if-exists=.env --test --test-concurrency=1 tests/erp-browser.e2e.mjs",
+    "erp:volumen": "node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso volumen --sin-servidores -- node dev/erp/volumen/correr.mjs",
     "erp:base-prueba": "node --env-file-if-exists=.env dev/erp/base-prueba.mjs",
     "erp:auditar-inventario": "APP_ENV=desarrollo node --env-file-if-exists=.env apps/api/src/auditar-inventario.js",
     "erp:respaldo": "node --env-file-if-exists=.env dev/erp/respaldo.mjs",

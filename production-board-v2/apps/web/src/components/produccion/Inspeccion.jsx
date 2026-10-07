@@ -91,7 +91,8 @@ const PartidaCard = ({ partida, active, onClick }) => (
         {QUALITY_STATUS[partida.qualityStatus]?.label}
       </span>
       {!partida.materialsComplete && (
-        <span className="inline-flex items-center gap-1 text-amber-600"><AlertCircle className="h-3 w-3" /> {partida.materialsStatus === 'surtido' ? 'Material sin consumo registrado' : 'Material sin surtir'}</span>
+        <span className="inline-flex items-center gap-1 text-amber-600"><AlertCircle className="h-3 w-3" /> {partida.materialsStatus === 'surtido' ? 'Material sin consumo registrado'
+          : partida.materialsStatus === 'demanda-pendiente' ? 'Demanda de material en proceso' : 'Material sin surtir'}</span>
       )}
     </div>
   </button>
@@ -374,7 +375,9 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="flex-1">
               <p className="font-semibold">{partida.materialsShortage ? 'Material faltante para este trabajo'
-                : partida.materialsStatus === 'surtido' ? 'Material entregado sin consumo registrado (o con material entregado por resolver)' : 'Material reservado sin surtir'}</p>
+                : partida.materialsStatus === 'surtido' ? 'Material entregado sin consumo registrado (o con material entregado por resolver)'
+                  : partida.materialsStatus === 'demanda-pendiente' ? 'Inventarios aún no procesa la demanda de material de este trabajo (en curso, en reintento o en cuarentena)'
+                    : 'Material reservado sin surtir'}</p>
               <p className="mt-0.5 text-amber-700/80">La trazabilidad de materiales está incompleta: entregar a producción no es consumir. Según la política del laboratorio, liberar exige una justificación o queda bloqueado hasta registrar el consumo.</p>
               {pendiente && canInspect && (
                 <Input value={justificacion} maxLength={500} onChange={(e) => setJustificacion(e.target.value)} placeholder="Justificación para liberar con materiales incompletos" className="mt-2 h-8 bg-white text-xs" />

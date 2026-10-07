@@ -936,10 +936,13 @@ const COBERTURAS = [
     sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'`},
   {id: 'pasos_tecnico', fuente: 'produccion', titulo: 'Salidas de estación con técnico registrado', afecta: 'Productividad por persona (Destajo)',
     sql: `SELECT count(*) FILTER (WHERE technician_staff_id IS NOT NULL)::int AS num,count(*)::int AS den FROM production_unit_events WHERE laboratory_id=$1 AND type='salida'`},
+  // Una salida tiene inicio si el último «inicio» anterior de su UP es posterior a su última «entrada» anterior: un solo recorrido
+  // de los eventos por UP en orden (H-09), en lugar de dos búsquedas por cada salida.
   {id: 'pasos_inicio', fuente: 'produccion', titulo: 'Salidas de estación con inicio registrado', afecta: 'Tiempo trabajado vs. espera',
-    sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM production_unit_events i WHERE i.laboratory_id=e.laboratory_id AND i.unit_id=e.unit_id AND i.type='inicio'
-      AND i.seq<e.seq AND i.seq>coalesce((SELECT max(x.seq) FROM production_unit_events x WHERE x.laboratory_id=e.laboratory_id AND x.unit_id=e.unit_id AND x.type='entrada' AND x.seq<e.seq),0)))::int AS num,
-      count(*)::int AS den FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='salida'`},
+    sql: `SELECT count(*) FILTER (WHERE x.type='salida' AND x.ult_inicio>coalesce(x.ult_entrada,0))::int AS num,count(*) FILTER (WHERE x.type='salida')::int AS den
+      FROM (SELECT e.type,max(e.seq) FILTER (WHERE e.type='inicio') OVER w AS ult_inicio,max(e.seq) FILTER (WHERE e.type='entrada') OVER w AS ult_entrada
+        FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type IN ('salida','inicio','entrada')
+        WINDOW w AS (PARTITION BY e.unit_id ORDER BY e.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)) x`},
   {id: 'calidad_liberacion', fuente: 'calidad', titulo: 'UP liberadas o entregadas con inspección aprobada registrada', afecta: 'Rendimiento a primera pasada',
     sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada'))::int AS num,
       count(*)::int AS den FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.status IN ('lista','entregada'))`},
@@ -1058,7 +1061,8 @@ async function hallazgos(c, ctx, reglas) {
   }
   return out;
 }
-export async function saludDato(c, ctx) {
+// Coberturas medidas con su estado contra el umbral configurado (sin la conciliación de Inventarios).
+export async function coberturasSalud(c, ctx) {
   const coberturas = [];
   for (const cb of COBERTURAS) {
     if (cb.fuente === 'finanzas' && !ctx.economia) {coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, restringida: true}); continue;}
@@ -1073,6 +1077,26 @@ export async function saludDato(c, ctx) {
     } else x = await fila(c, `SELECT q.num,q.den,CASE WHEN q.den>0 THEN round(100.0*q.num/q.den,1)::text END AS pct FROM (${cb.sql}) q`, [ctx.lab]);
     coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, num: x.num, den: x.den, pct: x.pct});
   }
+  const minima = ctx.tablero?.cobertura_minima_pct ?? null;
+  for (const cb of coberturas) {
+    cb.estado = cb.restringida ? 'restringida' : cb.sin_lectura || cb.pct === null || cb.pct === undefined ? 'sin_datos' : minima === null ? 'sin_umbral'
+      : (await fila(c, 'SELECT $1::numeric>=$2::numeric AS ok', [cb.pct, String(minima)])).ok ? 'ok' : 'advertencia';
+  }
+  return coberturas;
+}
+// Cobertura global (promedio simple de las medidas) y fuentes conectadas: los indicadores de salud que no necesitan la
+// conciliación de Inventarios.
+async function kpisCobertura(c, coberturas, fts) {
+  const medidas = coberturas.filter(x => x.pct !== null && x.pct !== undefined);
+  const global = medidas.length ? (await fila(c, 'SELECT round(avg(x::numeric),1)::text AS v FROM unnest($1::text[]) x', [medidas.map(x => x.pct)])).v : null;
+  const conectadas = Object.values(fts).filter(f => f.conectada).length, totalFuentes = Object.keys(fts).length;
+  return {conectadas, totalFuentes, kpis: [
+    r('salud.cobertura_global', global, undefined, {periodo: 'Al corte', cobertura: `${medidas.length} cobertura(s) medida(s)`, sin_datos: 'Sin registros para medir cobertura.'}),
+    r('salud.fuentes_conectadas', String(conectadas), undefined, {periodo: 'Al corte', cobertura: `${conectadas} de ${totalFuentes} fuentes previstas`}),
+  ]};
+}
+export async function saludDato(c, ctx) {
+  const coberturas = await coberturasSalud(c, ctx);
   const conflictos = await hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar')));
   const brechas = await hallazgos(c, ctx, BRECHAS);
   // Conciliación de Inventarios (auditoría de consistencia, dominio/consistencia-inventario.js): sus comprobaciones de error
@@ -1098,21 +1122,20 @@ export async function saludDato(c, ctx) {
   }
   const reglasConciliacion = conflictos.filter(x => !x.id.startsWith('inventario_')).length + errores.length;
   const fts = await fuentes(c, ctx);
-  const minima = ctx.tablero?.cobertura_minima_pct ?? null;
-  const medidas = coberturas.filter(x => x.pct !== null && x.pct !== undefined);
-  const global = medidas.length ? (await fila(c, 'SELECT round(avg(x::numeric),1)::text AS v FROM unnest($1::text[]) x', [medidas.map(x => x.pct)])).v : null;
-  for (const cb of coberturas) {
-    cb.estado = cb.restringida ? 'restringida' : cb.sin_lectura || cb.pct === null || cb.pct === undefined ? 'sin_datos' : minima === null ? 'sin_umbral'
-      : (await fila(c, 'SELECT $1::numeric>=$2::numeric AS ok', [cb.pct, String(minima)])).ok ? 'ok' : 'advertencia';
-  }
-  const conectadas = Object.values(fts).filter(f => f.conectada).length, totalFuentes = Object.keys(fts).length;
+  const base = await kpisCobertura(c, coberturas, fts);
   const kpis = [
-    r('salud.cobertura_global', global, undefined, {periodo: 'Al corte', cobertura: `${medidas.length} cobertura(s) medida(s)`, sin_datos: 'Sin registros para medir cobertura.'}),
-    r('salud.fuentes_conectadas', String(conectadas), undefined, {periodo: 'Al corte', cobertura: `${conectadas} de ${totalFuentes} fuentes previstas`}),
+    ...base.kpis,
     r('salud.conflictos', String(conflictos.reduce((a, x) => a + x.conteo, 0)), undefined, {periodo: 'Al corte', cobertura: `${reglasConciliacion} regla(s) de conciliación evaluadas`}),
     r('salud.brechas', String(brechas.reduce((a, x) => a + x.conteo, 0)), undefined, {periodo: 'Al corte', cobertura: `${brechas.length} regla(s) de captura evaluadas`}),
   ];
-  return {kpis, coberturas, conflictos, brechas, fuentes: fts, cobertura_minima_pct: minima, total_fuentes: totalFuentes, conectadas};
+  return {kpis, coberturas, conflictos, brechas, fuentes: fts, cobertura_minima_pct: ctx.tablero?.cobertura_minima_pct ?? null, total_fuentes: base.totalFuentes,
+    conectadas: base.conectadas};
+}
+// Indicadores de salud pedidos (metas, portada, estrategias): la conciliación completa (conflictos y brechas) solo corre si se
+// pide uno de esos dos; la cobertura global y las fuentes conectadas no la necesitan (H-09). Mismos valores que saludDato.
+async function kpisSalud(c, ctx, ids) {
+  if (ids.some(id => id === 'salud.conflictos' || id === 'salud.brechas')) return (await saludDato(c, ctx)).kpis;
+  return (await kpisCobertura(c, await coberturasSalud(c, ctx), await fuentes(c, ctx))).kpis;
 }
 
 // ── Operacional: pronóstico semanal, precisión y retrabajos activos ──────────────────────────────
@@ -1172,7 +1195,7 @@ const CALCULADORES = {
   produccion: (c, ctx, w) => kpisProduccion(c, ctx, w), calidad: (c, ctx, w) => kpisCalidad(c, ctx, w), productividad: (c, ctx, w) => kpisProductividad(c, ctx, w),
   rentabilidad: (c, ctx, w) => kpisRentabilidad(c, ctx, w), clientes: (c, ctx, w) => kpisClientes(c, ctx, w), finanzas: (c, ctx, w) => kpisFinanzas(c, ctx, w),
   inventario: (c, ctx, w) => kpisInventario(c, ctx, w), logistica: (c, ctx, w) => kpisLogistica(c, ctx, w), equipos: (c, ctx) => kpisEquipos(c, ctx),
-  salud: async (c, ctx) => (await saludDato(c, ctx)).kpis,
+  salud: (c, ctx, w, ids) => kpisSalud(c, ctx, ids),
   operacional: async (c, ctx) => {
     const p = await precisionPronostico(c, ctx);
     return [r('operacional.precision_pronostico', p.promedio, undefined, {periodo: 'Semanas cerradas', cobertura: `${p.semanas_cerradas} semana(s) cerrada(s)`,
@@ -1183,7 +1206,7 @@ export async function indicadores(c, ctx, ids, w) {
   const grupos = [...new Set(ids.map(id => id.split('.')[0]))].filter(g => CALCULADORES[g]);
   const crudos = new Map();
   // Un indicador puede venir de dos grupos (p. ej., calidad.fpy también en productividad): se toma una sola vez.
-  for (const g of grupos) for (const x of await CALCULADORES[g](c, ctx, w)) if (ids.includes(x.id) && !crudos.has(x.id)) crudos.set(x.id, x);
+  for (const g of grupos) for (const x of await CALCULADORES[g](c, ctx, w, ids)) if (ids.includes(x.id) && !crudos.has(x.id)) crudos.set(x.id, x);
   return finalizar(c, ctx, [...crudos.values()], w);
 }
 // Indicadores fuera de su meta configurada (observaciones derivadas; no son decisiones automáticas).

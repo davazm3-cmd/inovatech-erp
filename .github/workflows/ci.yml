@@ -1,5 +1,6 @@
 # Verificación continua de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas
-# y sin servicios externos: solo comprueba cada push y cada pull request a main y dev.
+# y sin servicios externos: solo comprueba cada push y cada pull request a main y dev. Los recorridos de navegador y la
+# prueba de volumen solo corren a mano (workflow_dispatch).
 name: CI
 
 on:
@@ -11,6 +12,10 @@ on:
     inputs:
       navegador:
         description: 'Ejecutar también los recorridos de navegador (lento)'
+        type: boolean
+        default: false
+      volumen:
+        description: 'Ejecutar también la prueba de volumen: unas 2 000 órdenes en 1 año y presupuesto de las lecturas (lento)'
         type: boolean
         default: false
 
@@ -146,5 +151,36 @@ jobs:
           done
       - name: Portal sobre un laboratorio recién instalado (sin datos de ejemplo)
         run: node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
+      - if: always()
+        run: node dev/erp/compose.mjs down
+
+  # Prueba de volumen (H-21, auditoría técnica del 2026-10-06). Solo a mano: genera en la base de prueba del arnés unas 2 000
+  # órdenes con los comandos reales (alta, aprobación, reservas, surtido, consumo, avance, Calidad, entrega y pago), las reparte
+  # en un año y exige a las lecturas principales de cada módulo su presupuesto de tiempo (dev/erp/volumen/medir.mjs). La base
+  # se crea aquí y se borra al terminar; nada se versiona. Las medidas quedan como artefacto del job.
+  volumen:
+    name: Prueba de volumen (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.volumen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ERP_COMPOSE_PROJECT: labden-erp-ci
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run erp:up
+      - name: Unas 2 000 órdenes en 1 año y presupuesto de las lecturas principales
+        run: node dev/erp/entorno-prueba.mjs --caso volumen --sin-servidores -- node dev/erp/volumen/correr.mjs --ordenes 2000 --dias 365 --procesos 4 --salida volumen-medidas.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: volumen-medidas
+          path: production-board-v2/volumen-medidas.json
+          if-no-files-found: ignore
       - if: always()
         run: node dev/erp/compose.mjs down

@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {ApiError} from '../security.js';
+import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, requireAny, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
+import {readOnly, commandRoute, receiptFrom, requireAny, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
@@ -125,28 +125,63 @@ async function costosDelPeriodo(c, ctx, w) {
     cliente: o.customer_name, ingreso: o.ingreso, material: o.material, mano_obra: o.mano_obra, margen: o.margen, margen_pct: o.margen_pct}))};
 }
 
-export async function registrar({app, pool, config}) {
-  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+// Lecturas de otros módulos sin anidar conexiones (H-11, ARQ-03). Inteligencia lee Inventarios y Equipos con su API (app.inject
+// con la sesión de quien consulta), y cada una de esas lecturas toma su propia conexión del pool. Antes se hacían con la
+// transacción de BI abierta: con tantas lecturas de BI simultáneas como conexiones, ninguna obtenía la segunda y el pool se
+// agotaba (503 para todos). Ahora ninguna se hace con la transacción de BI abierta:
+//  · cada intento corre la lectura de BI con las lecturas de módulo ya hechas; si pide una que falta, la recibe como «pendiente»,
+//    el intento termina y se descarta (ROLLBACK: la conexión vuelve al pool), se lee lo que faltó y se repite;
+//  · las lecturas que pidió la misma ruta (con los mismos parámetros) la última vez se hacen antes del primer intento, así que
+//    lo normal es un solo intento.
+// La respuesta es la misma: cada lectura de módulo sigue siendo la del módulo dueño, con sus permisos.
+const INTENTOS_BI = 4;
+const MAX_PREVISTAS = 200;
+const PENDIENTE = Object.freeze({estado: 'error', detalle: 'lectura pendiente'});
+class LecturaPendiente extends Error {}
 
-  // Lector de la API de lectura de otros módulos (Inventarios, Equipos) con la sesión de quien consulta: se aplican sus
-  // permisos, estados derivados y cálculos tal cual, sin replicarlos en BI. Una llamada por URL y petición; el dominio
-  // las hace una a una para no ocupar más de una conexión adicional del pool mientras la lectura de BI está abierta.
-  const lector = req => {
-    const memo = new Map();
-    return url => {
-      if (!memo.has(url)) {
-        memo.set(url, app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
-          let body = null;
-          try {body = res.json();} catch {body = null;}
-          if (res.statusCode === 200) return {estado: 'ok', datos: body};
-          if (res.statusCode === 401 || res.statusCode === 403) return {estado: 'restringido', detalle: body?.code ?? null};
-          if (res.statusCode === 409 && body?.code === 'CONFIGURACION_PENDIENTE') return {estado: 'configuracion_pendiente', detalle: body.message ?? null};
-          return {estado: 'error', detalle: `HTTP ${res.statusCode}${body?.code ? ` ${body.code}` : ''}`};
-        }, e => ({estado: 'error', detalle: String(e?.message ?? e).slice(0, 120)})));
+export async function registrar({app, pool, config}) {
+  const command = commandRoute(app, pool, config);
+  // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
+  const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
+    let body = null;
+    try {body = res.json();} catch {body = null;}
+    if (res.statusCode === 200) return {estado: 'ok', datos: body};
+    if (res.statusCode === 401 || res.statusCode === 403) return {estado: 'restringido', detalle: body?.code ?? null};
+    if (res.statusCode === 409 && body?.code === 'CONFIGURACION_PENDIENTE') return {estado: 'configuracion_pendiente', detalle: body.message ?? null};
+    return {estado: 'error', detalle: `HTTP ${res.statusCode}${body?.code ? ` ${body.code}` : ''}`};
+  }, e => ({estado: 'error', detalle: String(e?.message ?? e).slice(0, 120)}));
+  // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
+  const previstas = new Map();
+  // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
+  const read = (path, permissions, handler) => app.get(path, async (req, reply) => {
+    const leidas = new Map();
+    const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
+    await leerFuera(previstas.get(req.url) ?? []);
+    for (let intento = 1; ; intento++) {
+      const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
+      // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
+      req.lectorBI = url => {
+        usadas.add(url);
+        return leidas.has(url) ? Promise.resolve(leidas.get(url)) : ultimo ? inyectar(req, url) : (faltan.add(url), Promise.resolve(PENDIENTE));
+      };
+      try {
+        const res = await readOnly(pool, async c => {
+          const auth = await authFor(c, config, req.cookies.innovatech_session);
+          requireAny(auth, ...permissions);
+          const out = await handler(c, req, auth, reply);
+          if (faltan.size) throw new LecturaPendiente();
+          return out;
+        });
+        if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
+        previstas.set(req.url, [...usadas]);
+        return res;
+      } catch (e) {
+        if (!faltan.size) throw e;
       }
-      return memo.get(url);
-    };
-  };
+      await leerFuera(faltan);
+    }
+  });
+  const lector = req => req.lectorBI;
 
   // ── Resumen del módulo: periodo por defecto, permisos y estado de la configuración ──────────────
   read('/api/v1/inteligencia/resumen', LEER, async (c, req, auth) => {

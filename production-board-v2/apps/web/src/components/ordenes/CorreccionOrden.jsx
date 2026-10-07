@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import { dentalVariant, emptyDental, dentalErrors } from '../../../../../shared/dental-model.mjs';
+import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
 
 // Corregir y reenviar una orden devuelta con «requiere corrección» (SPEC-02 §9.5.2; PATCH /orders/:id, `corregirOrden`).
 // Se eligen los trabajos que se corrigen, los que se retiran y los que se agregan. Retirar conserva la historia del trabajo
@@ -82,6 +83,8 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
       const nueva = recaptura(work, e);
       const dental = nueva && variant ? (e.dental?.variant === variant ? e.dental : emptyDental(variant)) : null;
       if (dental && dentalErrors(dental).length) { setError(`Revise los datos dentales del trabajo ${work.position}.`); return; }
+      const motivo = errorCantidadTrabajo(e.quantity.trim());
+      if (motivo) { setError(`La cantidad del trabajo ${work.position} ${motivo}.`); return; }
       works.push({ work_id: work.work_id, category: item.category, catalog_item_id: item.catalog_item_id, catalog_item_version: item.catalog_item_version,
         quantity: e.quantity.trim(), unit: item.unit, details_schema_version: item.details_schema_version,
         ...(nueva ? { description: e.description.trim() || null, instructions: e.instructions.trim() || null, details: dental || {} } : {}) });
@@ -93,6 +96,8 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
       const variant = dentalVariant(item.details_schema_version);
       const dental = variant ? (a.dental?.variant === variant ? a.dental : emptyDental(variant)) : null;
       if (dental && dentalErrors(dental).length) { setError(`Revise los datos dentales del trabajo agregado ${i + 1}.`); return; }
+      const motivo = errorCantidadTrabajo(a.quantity.trim());
+      if (motivo) { setError(`La cantidad del trabajo agregado ${i + 1} ${motivo}.`); return; }
       added_works.push({ client_work_key: a.key, category: item.category, catalog_item_id: item.catalog_item_id, catalog_item_version: item.catalog_item_version,
         description: a.description.trim() || null, quantity: a.quantity.trim(), unit: item.unit, instructions: a.instructions.trim() || null,
         details_schema_version: item.details_schema_version, details: dental || {} });
@@ -172,7 +177,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
               <label>Variante del trabajo {work.position}<select aria-label={`Variante del trabajo ${work.position}`} className={control} required value={e.item}
                 onChange={(ev) => editar(work, { item: ev.target.value })}><option value="">Seleccione la variante</option>
                 {catalog.map((i) => <option key={i.catalog_item_id} value={i.catalog_item_id}>{i.display_name}</option>)}</select></label>
-              <label>Cantidad del trabajo {work.position}<Input required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" value={e.quantity}
+              <label>Cantidad del trabajo {work.position}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={e.quantity}
                 onChange={(ev) => editar(work, { quantity: ev.target.value })} /></label>
             </div>
             {mismoEsquema(work, e)
@@ -200,7 +205,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
             <label>Variante del trabajo agregado {i + 1}<select aria-label={`Variante del trabajo agregado ${i + 1}`} className={control} required value={a.item}
               onChange={(ev) => editarAlta(a.key, { item: ev.target.value, dental: null })}><option value="">Seleccione la variante</option>
               {catalog.map((x) => <option key={x.catalog_item_id} value={x.catalog_item_id}>{x.display_name}</option>)}</select></label>
-            <label>Cantidad del trabajo agregado {i + 1}<Input required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" value={a.quantity}
+            <label>Cantidad del trabajo agregado {i + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={a.quantity}
               onChange={(ev) => editarAlta(a.key, { quantity: ev.target.value })} /></label>
             <label>Descripción del trabajo agregado {i + 1} (opcional)<Input value={a.description} onChange={(ev) => editarAlta(a.key, { description: ev.target.value })} /></label>
             <label>Instrucciones del trabajo agregado {i + 1} (opcional)<textarea className={control} value={a.instructions}

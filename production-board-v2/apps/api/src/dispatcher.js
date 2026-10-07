@@ -1,4 +1,6 @@
 import {RESERVATION_CONSUMER,inventoryReservationConsumer} from './inventory.js';
+import {notify} from './comun.js';
+import {projectDispatcherError} from './error-projection.js';
 
 export const defaultConsumers={orden_enviada:[{name:RESERVATION_CONSUMER,handle:inventoryReservationConsumer}]};
 // Tipos CONOCIDOS emitidos por comandos que todavía no tienen consumidor activo. Se emiten en la
@@ -19,6 +21,28 @@ export const deferredTypes=['material_surtido'];
 // del intento: no existe ventana en que el evento esté libre con un fallo sin registrar.
 // Sin consumidores para el tipo, o con demanda inválida, el evento FALLA: nada se publica
 // en silencio. Un tick procesa hasta `batch` eventos, uno tras otro.
+// H-14 (TRX-06, auditoría del 2026-10-06):
+//  · un error pasajero de PostgreSQL (TRANSITORIO: interbloqueo, serialización, lock_timeout, conexión, arranque o apagado del
+//    servidor) no cuenta como intento: el evento sigue pendiente, conserva el error y vuelve a intentarse tras el retroceso que
+//    le toca a su contador actual. Nunca llega a la cuarentena por contención. statement_timeout (57014) SÍ cuenta: una
+//    consulta que siempre tarda demasiado fallaría siempre, y debe llegar a la cuarentena (con su aviso y su reintento) en
+//    lugar de reintentarse sin fin;
+//  · al entrar en cuarentena, un aviso (inventario.evento_cuarentena) para quien puede resolverla (inventario.resolver). El
+//    aviso va en su propio savepoint: si fallara, la contabilidad del intento se confirma igual.
+export const TRANSITORIO=/^(40001|40P01|55P03|57P0[123]|53300|08[0-9A-Z]{3})$/;
+export const esTransitorio=e=>typeof e?.code==='string'&&TRANSITORIO.test(e.code);
+async function avisarCuarentena(c,config,event,error) {
+ const p=projectDispatcherError(error);
+ await c.query('SAVEPOINT aviso_cuarentena');
+ try {
+  const folio=event.order_id?(await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,event.order_id])).rows[0]?.folio:null;
+  await notify(c,config,{kind:'inventario.evento_cuarentena',severity:'critica',module:'inventarios',
+   title:`Evento en cuarentena${folio?` · orden ${folio}`:''}`.slice(0,200),
+   body:`${p?.message??'Error técnico no clasificado.'} El procesador no volverá a tomarlo: revise la bandeja de cuarentena de Inventarios (resolver o reintentar).`.slice(0,2000),
+   entity:event.order_id?'orden':null,entityId:event.order_id??null,audience:'inventario.resolver'});
+  await c.query('RELEASE SAVEPOINT aviso_cuarentena');
+ } catch(e) {await c.query('ROLLBACK TO SAVEPOINT aviso_cuarentena');console.error('[dispatcher] aviso de cuarentena no registrado',e);}
+}
 // `eventIds` restringe la selección a esos eventos (procesamiento dirigido y pruebas); sin él se
 // procesa todo el outbox del laboratorio.
 export function createDispatcher(pool,config,{consumers=defaultConsumers,deferred=deferredTypes,intervalMs=5000,batch=10,maxAttempts=5,backoffSeconds=10,eventIds=null,onError=e=>console.error('[dispatcher]',e)}={}) {
@@ -51,13 +75,20 @@ export function createDispatcher(pool,config,{consumers=defaultConsumers,deferre
     result={event,status:'published',delivered,skipped};
    } catch(e) {
     await c.query('ROLLBACK TO SAVEPOINT business_logic');
-    const row=(await c.query(`UPDATE business_events SET attempt_count=attempt_count+1,last_error=$3,
-     next_attempt_at=CASE WHEN attempt_count+1>=$4 THEN NULL ELSE clock_timestamp()+(power(2,attempt_count+1)*$5)*interval '1 second' END,
-     quarantined_at=CASE WHEN attempt_count+1>=$4 THEN clock_timestamp() ELSE NULL END
-     WHERE laboratory_id=$1 AND id=$2 RETURNING attempt_count,quarantined_at,next_attempt_at`,
-     [config.labId,event.id,String(e?.message??e).slice(0,2000),maxAttempts,backoffSeconds])).rows[0];
+    const transient=esTransitorio(e);
+    const row=transient
+     // Pasajero: el contador no cambia (nunca lleva a la cuarentena) y el siguiente intento espera el retroceso del contador actual.
+     ?(await c.query(`UPDATE business_events SET last_error=$3,next_attempt_at=clock_timestamp()+(power(2,attempt_count+1)*$4)*interval '1 second'
+      WHERE laboratory_id=$1 AND id=$2 RETURNING attempt_count,quarantined_at,next_attempt_at`,
+      [config.labId,event.id,String(e?.message??e).slice(0,2000),backoffSeconds])).rows[0]
+     :(await c.query(`UPDATE business_events SET attempt_count=attempt_count+1,last_error=$3,
+      next_attempt_at=CASE WHEN attempt_count+1>=$4 THEN NULL ELSE clock_timestamp()+(power(2,attempt_count+1)*$5)*interval '1 second' END,
+      quarantined_at=CASE WHEN attempt_count+1>=$4 THEN clock_timestamp() ELSE NULL END
+      WHERE laboratory_id=$1 AND id=$2 RETURNING attempt_count,quarantined_at,next_attempt_at`,
+      [config.labId,event.id,String(e?.message??e).slice(0,2000),maxAttempts,backoffSeconds])).rows[0];
     const status=row?.quarantined_at?'quarantined':'failed';
-    onError(Object.assign(e,{event_id:event.id,event_type:event.type,attempt_count:row?.attempt_count,next_attempt_at:row?.next_attempt_at,status}));
+    if(status==='quarantined') await avisarCuarentena(c,config,event,String(e?.message??e));
+    onError(Object.assign(e,{event_id:event.id,event_type:event.type,attempt_count:row?.attempt_count,next_attempt_at:row?.next_attempt_at,status,transient}));
     result={event,status,delivered:0,skipped:0};
    }
    await c.query('COMMIT');

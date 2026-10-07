@@ -115,7 +115,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/produccion/unidades', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
     const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
-    const items = (await c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista') OR (pu.status='entregada' AND pu.delivered_at>clock_timestamp()-make_interval(days=>$2)))
+    const items = (await c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista') OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2)))
       ORDER BY pu.unit_number`, [config.labId, q.dias_entregadas, config.laboratoryTimezone])).rows;
     const economia = ECONOMIA.some(p => labScope(auth, p));
     if (!economia) for (const it of items) delete it.amount_share;
@@ -137,7 +137,8 @@ export async function registrar({app, pool, config}) {
     const today = await labToday(c, config);
     // Procesadas hoy por estación: salidas de la estación y, en Entrega, las entregas (su cierre).
     const processedToday = (await c.query(`SELECT s.code,count(*)::int AS n FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
-      WHERE e.laboratory_id=$1 AND e.type IN ('salida','entregada') AND (e.at AT TIME ZONE $2)::date=$3::date GROUP BY s.code`, [config.labId, config.laboratoryTimezone, today])).rows;
+      WHERE e.laboratory_id=$1 AND e.type IN ('salida','entregada') AND e.at>=($3::date::timestamp AT TIME ZONE $2) AND e.at<(($3::date+1)::timestamp AT TIME ZONE $2)
+      GROUP BY s.code`, [config.labId, config.laboratoryTimezone, today])).rows;
     return {now, today, items, pending, processed_today: Object.fromEntries(processedToday.map(r => [r.code, r.n])), economy_visible: economia};
   });
 
@@ -157,39 +158,54 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/produccion/historial', LEER, async (c, req) => {
     const q = parse(z.strictObject({dias: z.coerce.number().int().min(1).max(365).optional().default(30)}), req.query ?? {});
     const tz = config.laboratoryTimezone;
-    const days = (await c.query(`WITH d AS (SELECT generate_series((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1),(clock_timestamp() AT TIME ZONE $2)::date,'1 day')::date AS day)
-      SELECT d.day::text AS day,
-       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='entregada' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS delivered,
-       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='creada' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS created,
-       (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='lista' AND (e.at AT TIME ZONE $2)::date=d.day)::int AS completed,
-       (SELECT count(*) FROM reworks r WHERE r.laboratory_id=$1 AND (r.created_at AT TIME ZONE $2)::date=d.day)::int AS reworks,
-       (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $2)::date=d.day)::int AS nonconformities,
-       (SELECT round(avg(extract(epoch FROM pu.delivered_at-pu.created_at)/86400)::numeric,2)::text FROM production_units pu
-         WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS lead_time_days,
-       (SELECT count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=oa.committed_due_date)::int FROM production_units pu
-         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-         WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS delivered_on_time
-      FROM d ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
+    // Un recorrido por tabla en la ventana (rango de instantes sobre los índices de fecha) agrupado por día del laboratorio, en
+    // lugar de una subconsulta por día que recorría toda la historia (H-12, PRU-05). Mismos valores por día.
+    const days = (await c.query(`WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),
+      d AS (SELECT generate_series(b.hoy-($3::int-1),b.hoy,'1 day')::date AS day FROM b),
+      w AS (SELECT (b.hoy-($3::int-1))::timestamp AT TIME ZONE $2 AS ini,(b.hoy+1)::timestamp AT TIME ZONE $2 AS fin FROM b),
+      ev AS (SELECT (e.at AT TIME ZONE $2)::date AS day,count(*) FILTER (WHERE e.type='entregada') AS delivered,count(*) FILTER (WHERE e.type='creada') AS created,
+          count(*) FILTER (WHERE e.type='lista') AS completed
+        FROM production_unit_events e,w WHERE e.laboratory_id=$1 AND e.type IN ('entregada','creada','lista') AND e.at>=w.ini AND e.at<w.fin GROUP BY 1),
+      rw AS (SELECT (r.created_at AT TIME ZONE $2)::date AS day,count(*) AS n FROM reworks r,w WHERE r.laboratory_id=$1 AND r.created_at>=w.ini AND r.created_at<w.fin GROUP BY 1),
+      nc AS (SELECT (x.created_at AT TIME ZONE $2)::date AS day,count(*) AS n FROM nonconformities x,w
+        WHERE x.laboratory_id=$1 AND x.created_at>=w.ini AND x.created_at<w.fin GROUP BY 1),
+      en AS (SELECT (pu.delivered_at AT TIME ZONE $2)::date AS day,round(avg(extract(epoch FROM pu.delivered_at-pu.created_at)/86400)::numeric,2)::text AS lead_time_days,
+          count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=oa.committed_due_date) AS on_time
+        FROM production_units pu LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id),w
+        WHERE pu.laboratory_id=$1 AND pu.delivered_at>=w.ini AND pu.delivered_at<w.fin GROUP BY 1)
+      SELECT d.day::text AS day,coalesce(ev.delivered,0)::int AS delivered,coalesce(ev.created,0)::int AS created,coalesce(ev.completed,0)::int AS completed,
+        coalesce(rw.n,0)::int AS reworks,coalesce(nc.n,0)::int AS nonconformities,en.lead_time_days,coalesce(en.on_time,0)::int AS delivered_on_time
+      FROM d LEFT JOIN ev ON ev.day=d.day LEFT JOIN rw ON rw.day=d.day LEFT JOIN nc ON nc.day=d.day LEFT JOIN en ON en.day=d.day ORDER BY d.day`,
+    [config.labId, tz, q.dias])).rows;
+    // Los límites de cada ventana se toman de statement_timestamp() (el inicio de la sentencia): PostgreSQL los conoce al planear y
+    // usa el índice por fecha de los eventos; con clock_timestamp(), que es volátil, recorría todos los eventos (H-12).
     const stationFlow = (await c.query(`SELECT s.code,(e.at AT TIME ZONE $2)::date::text AS day,e.type,count(*)::int AS n FROM production_unit_events e
       JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,coalesce(e.from_station_id,e.to_station_id))
-      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>clock_timestamp()-make_interval(days=>$3)
+      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>statement_timestamp()-make_interval(days=>$3)
       GROUP BY s.code,day,e.type ORDER BY day`, [config.labId, tz, q.dias])).rows;
     // Tiempo real por estación (salida − entrada del mismo paso), en horas.
     const stationTimes = (await c.query(`SELECT s.code,round(avg(extract(epoch FROM sal.at-ent.at)/3600)::numeric,2)::text AS avg_hours,count(*)::int AS samples
       FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
         AND e.type='entrada' AND e.seq<sal.seq ORDER BY e.seq DESC LIMIT 1) ent ON true
       JOIN stations s ON (s.laboratory_id,s.id)=(sal.laboratory_id,sal.from_station_id)
-      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>clock_timestamp()-make_interval(days=>$2) GROUP BY s.code`, [config.labId, q.dias])).rows;
-    // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas todavía a esa hora.
-    const wip = (await c.query(`WITH d AS (SELECT generate_series((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1),(clock_timestamp() AT TIME ZONE $2)::date,'1 day')::date AS day)
-      SELECT d.day::text AS day,(SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1
-        AND pu.created_at<((d.day+1)::timestamp AT TIME ZONE $2) AND (pu.delivered_at IS NULL OR pu.delivered_at>=((d.day+1)::timestamp AT TIME ZONE $2))
-        AND (pu.cancelled_at IS NULL OR pu.cancelled_at>=((d.day+1)::timestamp AT TIME ZONE $2)))::int AS wip
-      FROM d ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
+      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>statement_timestamp()-make_interval(days=>$2) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias])).rows;
+    // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas (ni canceladas) todavía a esa hora.
+    // El del primer día se cuenta una vez; cada día siguiente suma las UP creadas ese día y resta las cerradas (entregadas o
+    // canceladas) ese día, en lugar de recorrer todas las UP por cada día.
+    const wip = (await c.query(`WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),
+      d AS (SELECT generate_series(b.hoy-($3::int-1),b.hoy,'1 day')::date AS day FROM b),
+      w AS (SELECT (b.hoy-($3::int-1)+1)::timestamp AT TIME ZONE $2 AS fin0 FROM b),
+      u AS (SELECT pu.created_at,least(pu.delivered_at,pu.cancelled_at) AS cierre FROM production_units pu WHERE pu.laboratory_id=$1),
+      base AS (SELECT count(*) AS n FROM u,w WHERE u.created_at<w.fin0 AND (u.cierre IS NULL OR u.cierre>=w.fin0)),
+      delta AS (SELECT x.day,sum(x.k) AS k FROM (SELECT (u.created_at AT TIME ZONE $2)::date AS day,1 AS k FROM u,w WHERE u.created_at>=w.fin0
+          UNION ALL SELECT (u.cierre AT TIME ZONE $2)::date,-1 FROM u,w WHERE u.cierre>=w.fin0) x GROUP BY x.day)
+      SELECT d.day::text AS day,(base.n+sum(coalesce(delta.k,0)) OVER (ORDER BY d.day))::int AS wip
+      FROM d CROSS JOIN base LEFT JOIN delta ON delta.day=d.day ORDER BY d.day`, [config.labId, tz, q.dias])).rows;
     const wipByDay = Object.fromEntries(wip.map(r => [r.day, r.wip]));
     for (const d of days) d.wip_close = wipByDay[d.day] ?? 0;
     const todayHourly = (await c.query(`SELECT extract(hour FROM e.at AT TIME ZONE $2)::int AS hour,count(*)::int AS n FROM production_unit_events e
-      WHERE e.laboratory_id=$1 AND e.type='entregada' AND (e.at AT TIME ZONE $2)::date=(clock_timestamp() AT TIME ZONE $2)::date GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
+      WHERE e.laboratory_id=$1 AND e.type='entregada' AND e.at>=((statement_timestamp() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
+        AND e.at<(((statement_timestamp() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2) GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
     return {days, station_flow: stationFlow, station_times: stationTimes, today_hourly: todayHourly};
   });
 
@@ -205,7 +221,18 @@ export async function registrar({app, pool, config}) {
     const after = codec.decode(q.cursor, [AT, ID]);
     const tipos = q.tipo ? q.tipo.flatMap(g => FEED_TIPOS[g]) : null;
     const incluirEvidencias = !q.tipo || q.tipo.includes('evidencia');
-    const rows = (await c.query(`WITH feed AS (
+    // Sin búsqueda de texto, la página se elige de los eventos y evidencias (por fecha, con su índice) antes de unirles sus datos
+    // (H-12, PRU-07): cada evento tiene exactamente una UP, orden, trabajo y autor, así que el resultado es el mismo sin armar toda
+    // la historia. La búsqueda de texto, que filtra por datos unidos, recorre todo como antes.
+    const pagina = q.q ? '' : `pagina AS (SELECT x.id,x.k FROM (
+        SELECT e.id,e.at,'e' AS k FROM production_unit_events e WHERE e.laboratory_id=$1 AND ($2::text[] IS NULL OR e.type=ANY($2::text[]))
+          AND ($3::uuid IS NULL OR e.unit_id=$3) AND ($6::timestamptz IS NULL OR (e.at,e.id)<($6::timestamptz,$7::uuid))
+        UNION ALL
+        SELECT a.id,a.uploaded_at,'a' FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='unidad' AND a.withdrawn_at IS NULL AND $4::boolean
+          AND ($3::uuid IS NULL OR a.entity_id=$3) AND ($6::timestamptz IS NULL OR (a.uploaded_at,a.id)<($6::timestamptz,$7::uuid))
+          AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=a.laboratory_id AND pu.id=a.entity_id)
+        ORDER BY at DESC,id DESC LIMIT $8) x),`;
+    const rows = (await c.query(`WITH ${pagina} feed AS (
         SELECT e.id,e.at,e.type,pu.id AS unit_id,pu.code AS unit_code,oa.folio,h.patient_reference,cv.display_name AS work_name,
           fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,u.display_name AS actor,sm.display_name AS technician,e.data
         FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
@@ -219,6 +246,7 @@ export async function registrar({app, pool, config}) {
         LEFT JOIN stations fs ON (fs.laboratory_id,fs.id)=(e.laboratory_id,e.from_station_id) LEFT JOIN stations ts ON (ts.laboratory_id,ts.id)=(e.laboratory_id,e.to_station_id)
         LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
         WHERE e.laboratory_id=$1 AND ($2::text[] IS NULL OR e.type=ANY($2::text[])) AND ($3::uuid IS NULL OR e.unit_id=$3)
+          ${q.q ? '' : "AND e.id=ANY(ARRAY(SELECT id FROM pagina WHERE k='e'))"}
         UNION ALL
         SELECT a.id,a.uploaded_at,'evidencia',pu.id,pu.code,oa.folio,h.patient_reference,cv.display_name,NULL,s.code,NULL,NULL,a.file_name,u.display_name,NULL,
           jsonb_build_object('attachment_id',a.id,'file_name',a.file_name)
@@ -231,7 +259,8 @@ export async function registrar({app, pool, config}) {
         JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
         JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
         JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.uploaded_by)
-        WHERE a.laboratory_id=$1 AND a.entity='unidad' AND a.withdrawn_at IS NULL AND $4::boolean AND ($3::uuid IS NULL OR a.entity_id=$3))
+        WHERE a.laboratory_id=$1 AND a.entity='unidad' AND a.withdrawn_at IS NULL AND $4::boolean AND ($3::uuid IS NULL OR a.entity_id=$3)
+          ${q.q ? '' : "AND a.id=ANY(ARRAY(SELECT id FROM pagina WHERE k='a'))"})
       SELECT f.*,${isoText('f.at')} AS at_iso,${atText('f.at')} AS k_at FROM feed f
       WHERE ($5::text IS NULL OR f.unit_code ILIKE $5 OR f.folio ILIKE $5 OR f.patient_reference ILIKE $5 OR f.work_name ILIKE $5 OR f.actor ILIKE $5)
         AND ($6::timestamptz IS NULL OR (f.at,f.id)<($6::timestamptz,$7::uuid))
@@ -239,8 +268,12 @@ export async function registrar({app, pool, config}) {
       [config.labId, tipos, q.unit_id ?? null, incluirEvidencias, q.q ? `%${q.q}%` : null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
     const out = page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']);
     out.items = out.items.map(({at, at_iso, ...r}) => ({...r, at: at_iso}));
-    const resumen = (await c.query(`SELECT count(*)::int AS total,count(DISTINCT unit_id)::int AS unidades,count(DISTINCT actor_id)::int AS usuarios,
-      count(*) FILTER (WHERE at>clock_timestamp()-interval '24 hours')::int AS ultimas_24h FROM production_unit_events WHERE laboratory_id=$1`, [config.labId])).rows[0];
+    // Totales de toda la historia (así los presenta la web: «todas las unidades»), cada uno con su recorrido más barato: los
+    // conteos por índice y las últimas 24 h por rango de fecha, en lugar de dos conteos distintos ordenando todos los eventos.
+    const resumen = (await c.query(`SELECT (SELECT count(*) FROM production_unit_events WHERE laboratory_id=$1)::int AS total,
+      (SELECT count(*) FROM (SELECT DISTINCT unit_id FROM production_unit_events WHERE laboratory_id=$1) x)::int AS unidades,
+      (SELECT count(*) FROM (SELECT DISTINCT actor_id FROM production_unit_events WHERE laboratory_id=$1) x)::int AS usuarios,
+      (SELECT count(*) FROM production_unit_events WHERE laboratory_id=$1 AND at>statement_timestamp()-interval '24 hours')::int AS ultimas_24h`, [config.labId])).rows[0];
     return {...out, resumen};
   });
 
@@ -248,6 +281,11 @@ export async function registrar({app, pool, config}) {
   // consumo desde la custodia de producción (no mueve el almacén: el surtido ya entregó ese material al trabajo).
   read('/api/v1/produccion/trazabilidad', LEER, async (c, req) => {
     const q = parse(z.strictObject({unit_id: uuid.optional(), q: z.string().trim().max(80).optional()}), req.query ?? {});
+    // Sin búsqueda de texto se eligen primero los 500 registros más recientes con UP (de la pedida, si la hay) y solo a ellos se
+    // les unen sus datos (H-12, PRU-07): cada registro tiene a lo sumo una UP (un trabajo, una UP) y las demás uniones son llaves
+    // foráneas obligatorias, así que el resultado es el mismo sin armar toda la historia. La búsqueda de texto recorre todo.
+    const recientes = q.q ? '' : `,mp AS (SELECT m.* FROM m WHERE EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=m.laboratory_id AND pu.work_id=m.work_id
+        AND ($2::uuid IS NULL OR pu.id=$2)) ORDER BY m.created_at DESC,m.id DESC LIMIT 500)`;
     const items = (await c.query(`WITH m AS (
         SELECT id,laboratory_id,work_id,sku_id,lot_id,movement_type,quantity,unit,created_at,actor_id,reason FROM stock_movements
         WHERE laboratory_id=$1 AND movement_type IN ('surtido','consumo','devolucion','merma')
@@ -258,10 +296,10 @@ export async function registrar({app, pool, config}) {
         -- D15 (051): lo corregido de un consumo deja de ser consumo (regresa al almacén o a la custodia).
         SELECT cc.id,cc.laboratory_id,co.work_id,co.sku_id,co.lot_id,'consumo_corregido',cc.quantity,co.unit,cc.created_at,cc.created_by,cc.reason
         FROM inventory_capture_corrections cc JOIN inventory_consumptions co ON (co.laboratory_id,co.id)=(cc.laboratory_id,cc.consumption_id)
-        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')
+        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')${recientes}
       SELECT m.id,pu.id AS unit_id,pu.code AS unit_code,oa.folio,cv.display_name AS work_name,sk.code AS sku_code,sk.display_name AS sku_name,
       l.code AS lot_code,l.expires_at::text AS lot_expires,m.movement_type,(-m.quantity)::text AS quantity,m.unit,${isoText('m.created_at')} AS created_at,u.display_name AS actor,m.reason
-      FROM m JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(m.laboratory_id,m.work_id)
+      FROM ${q.q ? 'm' : 'mp'} m JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(m.laboratory_id,m.work_id)
       JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
       JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
       JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
@@ -270,7 +308,7 @@ export async function registrar({app, pool, config}) {
       JOIN users u ON (u.laboratory_id,u.id)=(m.laboratory_id,m.actor_id)
       WHERE ($2::uuid IS NULL OR pu.id=$2)
         AND ($3::text IS NULL OR pu.code ILIKE $3 OR oa.folio ILIKE $3 OR sk.code ILIKE $3 OR sk.display_name ILIKE $3 OR l.code ILIKE $3)
-      ORDER BY m.created_at DESC LIMIT 500`, [config.labId, q.unit_id ?? null, q.q ? `%${q.q}%` : null])).rows;
+      ORDER BY m.created_at DESC,m.id DESC LIMIT 500`, [config.labId, q.unit_id ?? null, q.q ? `%${q.q}%` : null])).rows;
     // Reservas pendientes de surtir (demanda congelada de la orden) para ver lo que falta por UP.
     const pendientes = (await c.query(`SELECT pu.id AS unit_id,pu.code AS unit_code,oa.folio,sk.code AS sku_code,sk.display_name AS sku_name,
       sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status

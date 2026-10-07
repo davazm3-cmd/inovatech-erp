@@ -69,6 +69,7 @@ export default function DetalleEvento({ eventId, onAuth, session }) {
         <Campos label="Contadores">Resoluciones {h.totals.resolutions} · auditorías {h.totals.audits} · cierres de intención {h.totals.closures} · reservas {h.totals.reservations} · entregas {h.totals.deliveries}</Campos>
       </dl>
       <p className="text-sm">{h.resolution_admitted ? 'Candidata a resolución (informativo).' : 'No es candidata a resolución.'} La candidatura no autoriza nada: una resolución se prepara, se revisa y se confirma explícitamente, y el servidor decide.</p>
+      {h.retry_admitted && <p className="text-sm" data-retry-admitted="true">Su error no se resuelve con una resolución de demanda: si la causa ya se corrigió, se puede reintentar desde la bandeja, con motivo.</p>}
     </section>
 
     <section aria-label="Datos del evento" className="space-y-2 rounded-md border p-3">
@@ -128,9 +129,17 @@ export default function DetalleEvento({ eventId, onAuth, session }) {
         {['sku_id', 'quantity', 'unit'].map((f) => <td key={f} data-field={f}><Valor value={l[f]} field={f} invalid={l.invalid_fields} ooc={l.out_of_contract_fields} empty={l.kind === 'trabajo_sin_lineas' ? 'No aplica' : 'Sin valor'} /></td>)}
       </tr>} />}
 
-    <SeccionPaginada {...common} titulo="Auditoría de reanudaciones" naturaleza="Histórico: autorizaciones y cierres de intención" paginator={audits} paginatorName="auditoria" consultar="Consultar auditoría" vacio="Sin reanudaciones ni cierres registrados."
+    <SeccionPaginada {...common} titulo="Auditoría de reanudaciones" naturaleza="Histórico: autorizaciones, reintentos y cierres de intención" paginator={audits} paginatorName="auditoria" consultar="Consultar auditoría" vacio="Sin reanudaciones ni cierres registrados."
       columnas={['Registrada', 'Tipo', 'Actor', 'Motivo', 'Versión anterior → nueva', 'Intentos previos', 'Cuarentena previa', 'Error previo']}
-      fila={(a) => a.kind === 'cierre_intencion'
+      fila={(a) => a.kind === 'reintento'
+        ? <tr key={`reintento-${a.entry_id}`} data-retry-id={a.entry_id} className="border-t align-top">
+          <td><Instante value={a.created_at} /></td><td>Reintento (sin resolución de demanda; el evento volvió a la cola)</td>
+          <td><Valor value={a.actor.display_name} field="actor.display_name" ooc={a.out_of_contract_fields} /></td>
+          <td><Valor value={a.reason} field="reason" ooc={a.out_of_contract_fields} /></td>
+          <td>No aplica</td><td>{a.previous_attempt_count}</td><td><Instante value={a.previous_quarantined_at} empty="No estaba en cuarentena" /></td>
+          <td data-error-code={a.previous_error?.code}><ErrorProyectado error={a.previous_error} /></td>
+        </tr>
+        : a.kind === 'cierre_intencion'
         ? <tr key={`cierre-${a.actor.user_id}-${a.entry_id}`} data-closure-id={a.entry_id} data-closure-actor={a.actor.user_id} className="border-t align-top">
           <td><Instante value={a.created_at} /></td><td>Cierre de intención (la clave no puede ejecutarse; el evento no queda resuelto)</td>
           <td><Valor value={a.actor.display_name} field="actor.display_name" ooc={a.out_of_contract_fields} /></td>
