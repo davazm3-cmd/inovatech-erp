@@ -62,13 +62,22 @@ async function completarRetrabajosAbiertos(c, config, unit, actor, operation) {
   return open.length;
 }
 
-// Origen de la visita que termina con esta salida (AUD-08, David 2026-10-06; migración 062): si la UP llegó a su nodo actual
-// por un regreso de tipo «corrección de ubicación», la visita nace de esa corrección y no genera destajo. Solo marca el evento:
-// el flujo de producción no cambia. (El adelanto marca su propia salida en adelantarUnidad.)
+// Origen de la visita que termina con esta salida (AUD-08, David 2026-10-06; migración 062): una visita que nace de una
+// corrección de ubicación no genera destajo, porque no hubo trabajo. Solo marca el evento: el flujo de producción no cambia.
+// (El adelanto marca su propia salida en adelantarUnidad.)
+// R19 (revisión de la etapa 3): un regreso «corrección de ubicación» del nodo F al nodo T obliga a completar otra vez cada nodo
+// del tramo [T, F), no solo T. La salida de un nodo N repite sin trabajo si N ya tenía una salida y el último regreso que, desde
+// entonces, llevó la UP a N o antes (to_node ≤ N < from_node) es una corrección de ubicación. Así:
+//  · cada nodo del tramo de la corrección cobra una sola vez (su primera pasada);
+//  · un nodo que la UP nunca había completado (lo saltó un adelanto) sí genera destajo al completarlo tras la corrección;
+//  · si después de la corrección otro regreso (retorno operativo, retrabajo…) vuelve a llevarla antes de N, esa repetición la
+//    provoca ese regreso y sigue la regla de siempre (DEC-3, abierta: hoy se paga).
 async function origenDeLaVisita(c, config, unit) {
-  const ultimo = (await c.query(`SELECT type,return_type FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type IN ('salida','regreso')
-    ORDER BY seq DESC LIMIT 1`, [config.labId, unit.id])).rows[0];
-  return ultimo?.type === 'regreso' && ultimo.return_type === 'correccion-ubicacion' ? 'correccion_ubicacion' : null;
+  const regreso = (await c.query(`SELECT r.return_type FROM production_unit_events r
+    WHERE r.laboratory_id=$1 AND r.unit_id=$2 AND r.type='regreso' AND r.to_node<=$3 AND r.from_node>$3
+      AND r.seq>(SELECT max(s.seq) FROM production_unit_events s WHERE s.laboratory_id=$1 AND s.unit_id=$2 AND s.type='salida' AND s.from_node=$3)
+    ORDER BY r.seq DESC LIMIT 1`, [config.labId, unit.id, unit.node_ordinal])).rows[0];
+  return regreso?.return_type === 'correccion-ubicacion' ? 'correccion_ubicacion' : null;
 }
 
 // Completa el nodo actual y entra al siguiente.

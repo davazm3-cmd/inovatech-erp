@@ -85,17 +85,20 @@ const LIQUIDADA = `(SELECT json_build_object('period_id',per.id,'code',per.code,
 export const NO_LIQUIDADA = `NOT EXISTS(SELECT 1 FROM payroll_settlements st WHERE st.laboratory_id=p.laboratory_id AND st.participation_id=p.id)`;
 // Origen de una visita que no genera destajo (AUD-08): adelanto | correccion_ubicacion | null, desde su evento `salida`.
 export const ORIGEN_VISITA = alias => `public.origen_sin_destajo(${alias}.data)`;
+// work_quantity: cantidad VIGENTE del trabajo, la que paga una participación «completa» sin unidades declaradas (R20).
 const HECHOS_SQL = `SELECT p.id,p.code,p.unit_id,pu.code AS unit_code,p.order_id,oa.folio,p.source_event_id,p.station_id,s.code AS station_code,s.label AS station_label,
   p.node_ordinal,n.node_code,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,p.priority,p.visit_number,p.origin,
   ${isoText('p.work_at')} AS work_at,(p.work_at AT TIME ZONE $2)::date::text AS work_date,p.revision,
   v.responsible_staff_id,v.collaborators,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,v.units_declared,v.work_minutes,v.marks,v.voided,
   v.source AS version_source,v.reason AS version_reason,${isoText('v.created_at')} AS version_at,${ORIGEN_VISITA('ev')} AS visit_origin,
   (SELECT count(*) FROM attachments a WHERE a.laboratory_id=p.laboratory_id AND a.entity='participacion_destajo' AND a.entity_id=p.id AND a.withdrawn_at IS NULL)::int AS files,
-  ${LIQUIDADA} AS liquidada
+  ${LIQUIDADA} AS liquidada,wv.quantity::text AS work_quantity
  FROM piecework_participations p
  JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
  JOIN production_unit_events ev ON (ev.laboratory_id,ev.id)=(p.laboratory_id,p.source_event_id)
  JOIN production_units pu ON (pu.laboratory_id,pu.id)=(p.laboratory_id,p.unit_id)
+ JOIN works w ON (w.laboratory_id,w.id)=(p.laboratory_id,p.work_id)
+ JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(p.laboratory_id,p.order_id)
  JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id)
  JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(p.laboratory_id,p.route_id,p.route_version,p.node_ordinal)
@@ -208,22 +211,46 @@ export const CUATRO_OJOS = Object.freeze({
   separar_pago_y_reverso: 'El reverso de un pago lo autoriza otra persona',
 });
 export const reglaActiva = (politica, clave) => politica?.[clave] !== false;
-// Versión vigente de nomina.politica con su motivo y autor (null si no está configurada).
+// R21/R28 (revisión de la etapa 3): para cada regla apagada en la última de `versiones` (en orden de revisión, la última es la
+// vigente), la versión en la que pasó a false: el inicio del tramo en que sigue apagada, con su revisión, fecha, autor y motivo.
+// Una edición posterior de otro campo (p. ej., los métodos de pago) no cambia a quién ni a qué motivo se atribuye el apagado.
+export function apagadasDesde(versiones) {
+  const desde = {};
+  for (const v of versiones) {
+    for (const k of Object.keys(CUATRO_OJOS)) {
+      if (reglaActiva(v.payload, k)) delete desde[k];
+      else desde[k] ??= {revision: v.revision, en: v.en, actor: v.actor, reason: v.reason};
+    }
+  }
+  return desde;
+}
+// Versión vigente de nomina.politica con su motivo y autor (null si no está configurada) y, en `apagadas_desde`, la versión que
+// apagó cada regla que hoy está apagada (apagadasDesde, sobre su historial hasta la vigente).
 export async function politicaNomina(c, config, {requerida = false} = {}) {
-  const pol = (await c.query(`SELECT v.revision::text AS revision,v.payload,v.reason,${isoText('v.created_at')} AS en,u.display_name AS actor
-    FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
-    JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id) WHERE s.laboratory_id=$1 AND s.scope='nomina.politica'`, [config.labId])).rows[0] ?? null;
+  const versiones = (await c.query(`SELECT v.revision::text AS revision,v.payload,v.reason,${isoText('v.created_at')} AS en,u.display_name AS actor
+    FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope)=(s.laboratory_id,s.scope) AND v.revision<=s.revision
+    JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id) WHERE s.laboratory_id=$1 AND s.scope='nomina.politica' ORDER BY v.revision`, [config.labId])).rows;
+  const pol = versiones.at(-1) ?? null;
   if (!pol && requerida) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado nomina.politica');
-  return pol;
+  return pol && {...pol, apagadas_desde: apagadasDesde(versiones)};
 }
-// Estado de las reglas para mostrarlo: cuáles están apagadas, desde qué versión y con qué motivo.
+// Estado de las reglas para mostrarlo: cuáles están apagadas y, de cada una, la versión que la apagó (revisión, fecha, autor y
+// motivo). Los campos de primer nivel (motivo, revision, desde, por) son los de la última versión que apagó una de ellas, para el
+// aviso de una sola línea; sin reglas apagadas, revision es la vigente.
 export function estadoCuatroOjos(pol) {
-  const apagadas = Object.keys(CUATRO_OJOS).filter(k => !reglaActiva(pol?.payload, k));
-  return {configurada: !!pol, apagadas: apagadas.map(k => ({regla: k, etiqueta: CUATRO_OJOS[k]})),
-    motivo: apagadas.length ? pol.reason : null, revision: pol?.revision ?? null, desde: apagadas.length ? pol.en : null, por: apagadas.length ? pol.actor : null};
+  const apagadas = Object.keys(CUATRO_OJOS).filter(k => !reglaActiva(pol?.payload, k)).map(k => {
+    const o = pol.apagadas_desde[k];
+    return {regla: k, etiqueta: CUATRO_OJOS[k], revision: o.revision, desde: o.en, por: o.actor, motivo: o.reason};
+  });
+  const ultima = apagadas.reduce((a, x) => (!a || Number(x.revision) > Number(a.revision) ? x : a), null);
+  return {configurada: !!pol, apagadas, motivo: ultima?.motivo ?? null, revision: ultima?.revision ?? pol?.revision ?? null, desde: ultima?.desde ?? null,
+    por: ultima?.por ?? null};
 }
-// La operación la hace la misma persona porque la regla está apagada: se audita con el motivo de la política vigente.
-const excepcion = (pol, regla) => ({regla, politica_revision: pol?.revision ?? null, motivo: pol?.reason ?? null});
+// La operación la hace la misma persona porque la regla está apagada: se audita con la versión que apagó esa regla (R21/R28).
+const excepcion = (pol, regla) => {
+  const o = pol?.apagadas_desde?.[regla];
+  return {regla, politica_revision: o?.revision ?? null, apagada_por: o?.actor ?? null, apagada_en: o?.en ?? null, motivo: o?.reason ?? null};
+};
 
 export async function abrirPeriodo(c, config, {actor, operation, desde, hasta, etiqueta}) {
   if (hasta < desde) fail(422, 'DATOS_INVALIDOS', 'la fecha final es anterior a la inicial');
