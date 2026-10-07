@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, isoText, labScope, positiveQuantity, quantity} from '../../comun.js';
-import {MODULO, LEER, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio, ocultosPorConteo} from '../../dominio/inventarios.js';
+import {MODULO, LEER, COSTOS, verCostos, fechaLaboratorio, funcionControlada, codigoCatalogo, existeActivo, almacenActivo, folio, ocultosPorConteo} from '../../dominio/inventarios.js';
 
 // Datos maestros del inventario: almacenes (con su perfil y ubicaciones) y artículos (SKU con su perfil).
 // warehouses y skus siguen protegidos: el alta, la edición del nombre y la (des)activación pasan por las funciones
@@ -295,6 +295,35 @@ export function registrarMaestros({read, command, config}) {
       if (body.reference_cost !== undefined && body.reference_cost !== (p?.reference_cost ?? null)) Object.assign(data, {reference_cost_before: p?.reference_cost ?? null, reference_cost: body.reference_cost});
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: params.id, action: 'articulo_editado', data});
       return {status: 200, result: {operation_id: key, sku_id: params.id, sku_code: s.code, active: s.active, revision: rev, created: false}};
+    },
+  });
+
+  // AUD-35 (David, 2026-10-07): el costo de referencia lo captura quien tiene el permiso de costos («Pagos y costos»), solo ese
+  // dato y sin inventario.configurar: desde el catálogo, el detalle del artículo o Compras. Así la carga inicial de Almacén toma
+  // ese costo (AUD-22). Editar el nombre, la unidad, la categoría o el resto del perfil sigue en guardarArticulo (configurar).
+  // Misma revisión del perfil que guardarArticulo: dos ediciones simultáneas no se pisan (409 REVISION_CAMBIO). null quita la
+  // referencia; cero cuenta como sin referencia en la carga y en la valuación (AUD-36). El acuse no lleva el monto y la
+  // bitácora lo guarda con claves de costo (solo las ve quien tiene el permiso de costos).
+  command('/api/v1/inventario/articulos/:id/costo-referencia', {
+    name: 'fijarCostoReferencia', params: idParam, permissions: [COSTOS],
+    schema: z.strictObject({expected_revision: revision, reference_cost: quantity.nullable()}),
+    receipt: receiptFrom({operation_id: z.string(), sku_id: z.string(), sku_code: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      // Mismo orden de bloqueo que guardarArticulo: el artículo y después su perfil.
+      const s = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
+      if (!s) fail(404, 'NO_ENCONTRADO');
+      const p = (await c.query('SELECT revision::text AS revision,reference_cost::text AS reference_cost FROM inventory_sku_profiles WHERE laboratory_id=$1 AND sku_id=$2 FOR UPDATE',
+        [config.labId, params.id])).rows[0];
+      const actual = p?.revision ?? '0';
+      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el artículo cambió (revisión vigente ${actual})`);
+      const rev = p
+        ? (await c.query(`UPDATE inventory_sku_profiles SET reference_cost=$3::numeric,revision=revision+1,updated_at=clock_timestamp()
+            WHERE laboratory_id=$1 AND sku_id=$2 RETURNING revision::text AS r`, [config.labId, params.id, body.reference_cost])).rows[0].r
+        : (await c.query('INSERT INTO inventory_sku_profiles(laboratory_id,sku_id,reference_cost) VALUES($1,$2,$3::numeric) RETURNING revision::text AS r',
+          [config.labId, params.id, body.reference_cost])).rows[0].r;
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'articulo', entityId: params.id, action: 'costo_referencia_fijado',
+        data: {code: s.code, revision: rev, reference_cost_before: p?.reference_cost ?? null, reference_cost: body.reference_cost}});
+      return {status: 200, result: {operation_id: key, sku_id: params.id, sku_code: s.code, revision: rev}};
     },
   });
 

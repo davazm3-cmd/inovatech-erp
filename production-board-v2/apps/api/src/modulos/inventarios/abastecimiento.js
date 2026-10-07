@@ -30,10 +30,23 @@ const PRECIOS = [COSTOS];
 // Administración) ve el precio y el total de lo que aprueba: en cada solicitud, el precio y el total de sus cotizaciones y
 // cuál está seleccionada; en cada OC, el precio de cada línea y el total; en las listas y en el detalle de Compras. No abre
 // nada más: la valuación, el costo de lotes, recepciones y kardex, el costo de referencia de los artículos, la carga
-// inicial y la bitácora siguen solo con inventario.costos, y capturar precios o registrar cotizaciones también.
+// inicial y la bitácora siguen solo con inventario.costos, y capturar precios o registrar cotizaciones también. AUD-34
+// (2026-10-07): la excepción se queda en Compras; los totales de compras de Inteligencia › Inventario siguen con el permiso
+// de costos (dominio/inteligencia-modulos.js). AUD-40: la bitácora muestra los precios de compra también a quien tiene el
+// permiso de cuentas por pagar (configuracion.js).
 const verPreciosCompra = auth => verCostos(auth) || labScope(auth, APROBAR[0]);
-// AUD-21: la cotización la elige quien ve los precios (permiso de costos o de aprobar compras), no Almacén.
+// AUD-21: la cotización la elige quien ve los precios (permiso de costos o de aprobar compras), no Almacén. AUD-33 (David,
+// 2026-10-07): con «aprobador distinto», quien la eligió no aprueba la solicitud (tampoco quien la pidió), así el precio que se
+// compromete lo ven dos personas. La solicitud guarda quién la eligió (selected_by, 067).
 const SELECCIONAR = [COSTOS, ...APROBAR];
+// AUD-33: por qué quien consulta no puede aprobar la solicitud (null si puede, o si la política no lo exige). Lo usa la lista
+// para deshabilitar «Aprobar» con su explicación; la decisión lo vuelve a comprobar con la solicitud bloqueada.
+const bloqueoAprobacion = (r, politica, userId) => {
+  if (!politica?.aprobador_distinto || r.status !== 'en_aprobacion') return null;
+  if (r.requested_by_id === userId) return 'solicitante';
+  if (r.selected_by_id === userId) return 'eligio_cotizacion';
+  return null;
+};
 const SIN_PERMISO_PRECIO = 'el precio de compra lo captura quien tiene el permiso de costos («Pagos y costos»)';
 const exigirPermisoPrecio = (auth, lines) => {
   if (lines?.some(l => l.unit_cost !== undefined && l.unit_cost !== null) && !verCostos(auth)) throw new ApiError(403, 'NO_AUTORIZADO', `NO_AUTORIZADO: ${SIN_PERMISO_PRECIO}`);
@@ -74,7 +87,7 @@ const ordenReceipt = receiptFrom({operation_id: z.string(), purchase_order_id: z
 
 async function solicitud(c, config, id) {
   const r = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.sku_id,r.unit,r.warehouse_id,r.quantity::text AS quantity,r.status,r.selected_quote_id,
-    r.requested_by,r.revision::text AS revision FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
+    r.requested_by,r.selected_by,r.revision::text AS revision FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
   if (!r) fail(404, 'NO_ENCONTRADO');
   return r;
 }
@@ -231,6 +244,7 @@ export function registrarAbastecimiento({read, command, config}) {
     const items = (await c.query(`SELECT * FROM (SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.status,${ETAPA_SQL} AS stage,r.origin,r.reason,r.quantity::text AS quantity,r.unit,
         r.revision::text AS revision,${isoText('r.created_at')} AS created_at,u.display_name AS requested_by,r.requested_by AS requested_by_id,
         s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,w.id AS warehouse_id,w.code AS warehouse_code,r.selected_quote_id,
+        r.selected_by AS selected_by_id,eu.display_name AS selected_by,
         ${isoText('r.decided_at')} AS decided_at,du.display_name AS decided_by,r.decision_note,r.purchase_order_id,${folio('OC', 'po.number')} AS po_folio,po.status AS po_status,
         (SELECT coalesce(json_agg(json_build_object('id',q.id,'supplier_id',q.supplier_id,'supplier',sp.name,'unit_cost',CASE WHEN $5 THEN q.unit_cost::text END,
           'total',CASE WHEN $5 THEN round(q.unit_cost*r.quantity,2)::text END,'lead_time_days',q.lead_time_days,'valid_until',q.valid_until::text,'note',q.note,
@@ -239,27 +253,35 @@ export function registrarAbastecimiento({read, command, config}) {
           WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id) AS quotes
       FROM inventory_purchase_requests r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.warehouse_id)
       JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by) LEFT JOIN users du ON (du.laboratory_id,du.id)=(r.laboratory_id,r.decided_by)
+      LEFT JOIN users eu ON (eu.laboratory_id,eu.id)=(r.laboratory_id,r.selected_by)
       LEFT JOIN inventory_purchase_orders po ON (po.laboratory_id,po.id)=(r.laboratory_id,r.purchase_order_id)
       WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2)
         AND ($4::text IS NULL OR ${folio('SOL', 'r.number')} ILIKE $4 OR s.code ILIKE $4 OR s.display_name ILIKE $4 OR coalesce(${folio('OC', 'po.number')},'') ILIKE $4 OR u.display_name ILIKE $4)) x
       WHERE ($3::text IS NULL OR x.stage=$3) ORDER BY x.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.etapa ?? null, q.q ? `%${q.q}%` : null,
       verPreciosCompra(auth)])).rows;
     const ajustes = await ajustesOpcionales(c, config, 'inventario.compras');
-    return {items, stages: ETAPAS, settings: ajustes, configured: !!ajustes, prices_visible: verPreciosCompra(auth)};
+    // AUD-33: approval_blocked dice por qué quien consulta no aprobaría cada solicitud en aprobación (la pidió o eligió su
+    // cotización, con «aprobador distinto»); la interfaz deshabilita «Aprobar» y lo explica.
+    return {items: items.map(r => ({...r, approval_blocked: bloqueoAprobacion(r, ajustes, auth.user_id)})), stages: ETAPAS, settings: ajustes, configured: !!ajustes,
+      prices_visible: verPreciosCompra(auth)};
   });
 
   // Opciones de los formularios de Compras (AUD-21): proveedores, almacenes y artículos con lo que piden la solicitud, la
   // cotización y la OC. Las lee quien entra a Compras (comprar, costos o aprobar compras): «Pagos y costos» registra
   // cotizaciones sin inventario.leer, que le abriría existencias, lotes y movimientos (/inventario/catalogos lo exige).
-  read('/api/v1/inventario/compras/catalogos', LEER_COMPRAS, async (c) => {
+  // AUD-35 (David, 2026-10-07): con el permiso de costos, cada artículo trae su costo de referencia y la revisión de su perfil,
+  // para capturarlo desde Compras (fijarCostoReferencia). A nadie más: la excepción de AUD-21 no abre la referencia.
+  read('/api/v1/inventario/compras/catalogos', LEER_COMPRAS, async (c, req, auth) => {
+    const costos = verCostos(auth);
     const proveedores = (await c.query('SELECT id,code,name,active FROM inventory_suppliers WHERE laboratory_id=$1 ORDER BY active DESC,name', [config.labId])).rows;
     const almacenes = (await c.query(`SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind FROM warehouses w
       LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 ORDER BY w.active DESC,w.code`,
     [config.labId])).rows;
     const articulos = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.purchase_unit,sp.purchase_factor::text AS purchase_factor
+        ${costos ? ',sp.reference_cost::text AS reference_cost,coalesce(sp.revision,0)::text AS profile_revision' : ''}
       FROM skus s LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.code`,
     [config.labId])).rows;
-    return {proveedores, almacenes, articulos, default_warehouse_id: await almacenPredeterminado(c, config)};
+    return {proveedores, almacenes, articulos, default_warehouse_id: await almacenPredeterminado(c, config), costs_visible: costos};
   });
 
   command('/api/v1/inventario/compras/solicitudes', {
@@ -296,6 +318,7 @@ export function registrarAbastecimiento({read, command, config}) {
   });
 
   // AUD-21: elige quien compara precios (permiso de costos o de aprobar compras); Almacén, solo con comprar, recibe 403.
+  // AUD-33: queda quién la eligió (selected_by); con «aprobador distinto», esa persona no aprueba la solicitud.
   command('/api/v1/inventario/compras/solicitudes/:id/seleccion', {
     name: 'seleccionarCotizacion', params: idParam, permissions: SELECCIONAR,
     schema: z.strictObject({expected_revision: revision, quote_id: uuid}),
@@ -310,7 +333,7 @@ export function registrarAbastecimiento({read, command, config}) {
       if (!q) fail(422, 'DATOS_INVALIDOS', 'la cotización no pertenece a la solicitud');
       if (!q.active) fail(409, 'REFERENCIA_INACTIVA', 'el proveedor de la cotización está inactivo');
       const status = ajustes.requiere_aprobacion ? 'en_aprobacion' : 'aprobada';
-      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=$4,decided_by=CASE WHEN $3='aprobada' THEN $5::uuid ELSE NULL END,
+      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=$4,selected_by=$5,decided_by=CASE WHEN $3='aprobada' THEN $5::uuid ELSE NULL END,
         decided_at=CASE WHEN $3='aprobada' THEN clock_timestamp() ELSE NULL END,decision_note=CASE WHEN $3='aprobada' THEN 'La configuración no exige aprobación.' ELSE NULL END,
         approval_kind=CASE WHEN $3='aprobada' THEN 'no_requerida' END,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
       [config.labId, r.id, status, q.id, auth.user_id])).rows[0].r;
@@ -333,11 +356,18 @@ export function registrarAbastecimiento({read, command, config}) {
       const r = await solicitud(c, config, params.id);
       revisa(r.revision, body.expected_revision, 'la solicitud');
       if (r.status !== 'en_aprobacion') fail(409, 'TRANSICION_INVALIDA', `la solicitud está ${r.status}`);
-      if (ajustes.aprobador_distinto && r.requested_by === auth.user_id && body.decision === 'aprobar') {
-        fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien solicitó');
+      // Con «aprobador distinto», no aprueba quien pidió la solicitud ni, desde AUD-33, quien eligió la cotización. Devolver y
+      // rechazar no cambian.
+      if (ajustes.aprobador_distinto && body.decision === 'aprobar') {
+        if (r.requested_by === auth.user_id) fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien solicitó');
+        if (r.selected_by === auth.user_id) {
+          fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien eligió la cotización: así el precio que se compromete lo ven dos personas');
+        }
       }
       const status = {aprobar: 'aprobada', rechazar: 'rechazada', devolver: 'abierta'}[body.decision];
+      // Devolver la deja de nuevo en cotización: sin cotización elegida ni quien la eligió (AUD-33).
       const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=CASE WHEN $3='abierta' THEN NULL ELSE selected_quote_id END,
+        selected_by=CASE WHEN $3='abierta' THEN NULL ELSE selected_by END,
         decided_by=$4,decided_at=clock_timestamp(),decision_note=$5,approval_kind=CASE WHEN $3='aprobada' THEN 'explicita' END,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, r.id, status, auth.user_id, body.note])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: `solicitud_${status}`,

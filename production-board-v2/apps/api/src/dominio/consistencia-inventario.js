@@ -16,7 +16,7 @@ export const COMANDOS_INVENTARIO = Object.freeze([
   'abrirUnidad', 'aceptarDiferencia', 'aprobarOrdenCompra', 'asignarUbicacion', 'atribuirUnidad', 'cambiarEstadoAlmacen', 'cambiarEstadoArticulo', 'cancelarConteo',
   'cancelarOrdenCompra', 'cancelarReserva', 'cancelarSolicitudCompra', 'cargarInventarioInicial', 'cerrarOrdenCompra', 'cerrarRecall', 'cerrarUnidad',
   'consumirMaterial', 'conteoMovil', 'corregirCaptura', 'corregirConsumo', 'crearConteo', 'crearOrdenCompra', 'crearSolicitudCompra', 'cuantificarDevolucion', 'darDeBajaNoApto', 'decidirConteo', 'decidirSolicitudCompra',
-  'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
+  'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'fijarCostoReferencia', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
   'guardarPuntoReorden', 'guardarUbicacion', 'iniciarRecall', 'inutilizarConsumo', 'liberarLote', 'protegerReservas', 'recibirDevolucion',
   'recibirOrdenCompra', 'registrarConteo', 'registrarCotizacion', 'registrarMerma', 'registrarRemanente', 'resolverMaterialEntregado', 'revisarReservas', 'retenerLote', 'revisarDiferencia',
   'seleccionarCotizacion', 'transferirMaterial',
