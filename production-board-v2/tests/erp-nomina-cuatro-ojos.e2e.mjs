@@ -427,9 +427,18 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
     assert.doesNotMatch(textoAviso, /\$|Para ti|Fechas equivocadas/, 'sin montos ni el motivo; no es dirigido');
     await captura(rec.page, '11-aviso-cancelacion-solicitada');
     await rec.page.keyboard.press('Escape');
+    // Al abrirse, el panel vuelve a leer sus avisos, pero mientras tanto muestra los que leyó al entrar, antes de la solicitud. Se espera
+    // esa lectura nueva y a que el pie del panel pinte su total antes de contar (revisión de aud2/nomina2: contar sobre la lista
+    // anterior seguía en verde aunque el servidor le mostrara el aviso a quien lo pidió).
+    const lecturaCoord = coord.page.waitForResponse(r => {
+      const u = new URL(r.url());
+      return u.pathname === '/api/v1/avisos' && u.searchParams.get('limit') === '50' && r.request().method() === 'GET';
+    });
     await coord.page.getByRole('button', {name: 'Notificaciones'}).click();
-    // Se espera a que el panel pinte su lista (o que no hay avisos) antes de contar.
-    await coord.page.getByRole('dialog').locator('li').first().or(coord.page.getByRole('dialog').getByText('No hay notificaciones')).waitFor({timeout: 15000});
+    const avisosCoord = await (await lecturaCoord).json();
+    assert.deepEqual(avisosCoord.items.filter(n => n.kind === 'nomina.cancelacion_solicitada' && n.entity_id === curso.id
+      && n.body?.startsWith(`${nombreCoord} pidió cancelar`)), [], 'el servidor no se lo da a quien la pidió');
+    await coord.page.getByRole('dialog').getByText(new RegExp(`^${avisosCoord.counts.total} avisos · `)).waitFor({timeout: 15000});
     assert.equal(await delAviso(coord.page).count(), 0, 'quien la pidió no lo recibe');
     await coord.page.keyboard.press('Escape');
 

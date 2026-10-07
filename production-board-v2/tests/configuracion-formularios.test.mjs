@@ -412,3 +412,12 @@ test('AUD-29 y AUD-31: etiquetas de los avisos de la solicitud de cancelación d
   assert.equal(AVISOS['nomina.cancelacion_rechazada'], 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)');
 });
 
+// AUD-29 a AUD-31 (revisión de aud2/nomina2): la explicación de la regla en Configuración dice cómo sale el periodo de la pausa
+// (autorizada, rechazada con motivo o retirada), quién no la autoriza y a quién se avisa, no solo la autorización.
+test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…» incluye el rechazo, quién no autoriza y los avisos', () => {
+  const f = seccion('nomina.politica').fields.find((x) => x.id === 'separar_cancelacion_con_ajustes');
+  assert.match(f.microcopy, /hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire/);
+  assert.match(f.microcopy, /No la autoriza quien tiene ajustes en su propia ficha en ese periodo/);
+  assert.match(f.microcopy, /Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes/);
+});
+

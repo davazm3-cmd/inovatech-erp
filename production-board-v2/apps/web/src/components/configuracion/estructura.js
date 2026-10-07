@@ -486,8 +486,10 @@ export const CATEGORIAS = [
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
           { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_pago_y_reverso', type: 'toggle', label: 'Quien registró un pago no lo reversa', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al reversar un pago.' },
+          // AUD-29 a AUD-31 (David, 2026-10-07): la solicitud también se rechaza con motivo, no la autoriza quien tiene ajustes en su
+          // propia ficha y, al pedirla, se avisa a quienes aprueban la nómina.
           { id: 'separar_cancelacion_con_ajustes', type: 'toggle', label: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona', afecta: 'finanzas', inicial: true,
-            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice; al cancelarse se avisa a quien registró los ajustes.',
+            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire. No la autoriza quien tiene ajustes en su propia ficha en ese periodo. Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes.',
             aplica: 'Lo aplica el servidor al cancelar un periodo abierto.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
