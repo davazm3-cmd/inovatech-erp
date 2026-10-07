@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {leerCsv} from '../src/dominio/csv.js';
 
 // AUD-35 y AUD-36 (David, 2026-10-07) sobre PostgreSQL real con los comandos reales:
 //  · AUD-35: «Pagos y costos» captura el costo de referencia de un artículo con un comando propio (fijarCostoReferencia), solo
@@ -217,6 +218,12 @@ test('AUD-36: con cualquier método, el lote de un artículo con referencia cero
     const finDespues = ok(await http.get(S.direccion, '/api/v1/finanzas/inventario/valuacion'));
     assert.deepEqual([finDespues.totals.total, finDespues.totals.posiciones_sin_costo], [await suma(finAntes.totals.total, '25.00'), finAntes.totals.posiciones_sin_costo + 1]);
     assert.equal(finDespues.totals.total, valorDespues.totals.total, 'Finanzas y Inventarios, el mismo total');
+    // La exportación del valor tampoco lo cuenta en cero: valor vacío, una posición sin costo y procedencia «Sin costo».
+    const exportado = await http.get(S.direccion, '/api/v1/inventario/valor.csv');
+    assert.equal(exportado.status, 200);
+    const {filas} = leerCsv(exportado.body);
+    const filaCsv = filas.find(f => f[0] === cero.code);
+    assert.deepEqual(['Valor en almacén', 'Posiciones sin costo', 'Procedencia del costo'].map(c => filaCsv[filas[0].indexOf(c)]), ['', '1', 'Sin costo']);
     // Una salida del lote sin costo tampoco vale cero: su merma queda sin costo.
     const merma = ok(await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: e0.lotId, warehouse_id: ALMACEN_PRINCIPAL, quantity: '1',
       reason_code: 'manipulacion', note: 'AUD-36 (prueba)'}), 201);
