@@ -222,7 +222,14 @@ export const esAlertaMantenimiento = a => (a.origin === 'calendario' && a.kind =
 export const inventarioValor = ctx => leerModulo(ctx, '/api/v1/inventario/valor');
 export const inventarioReorden = ctx => leerModulo(ctx, '/api/v1/inventario/reorden');
 export const inventarioProveedores = ctx => leerModulo(ctx, '/api/v1/inventario/proveedores');
-export const inventarioOrdenes = ctx => leerModulo(ctx, '/api/v1/inventario/compras/ordenes');
+// AUD-34 (David, 2026-10-07): la excepción de AUD-21 (quien aprueba compras ve precios y totales) se queda en Compras. Aquí los
+// totales de las órdenes de compra siguen exigiendo el permiso de costos (DEC-5): sin él llegan vacíos, aunque Inventarios se los
+// entregue a quien aprueba compras.
+export async function inventarioOrdenes(ctx) {
+  const res = await leerModulo(ctx, '/api/v1/inventario/compras/ordenes');
+  if (res.estado !== 'ok' || ctx.costos) return res;
+  return {...res, datos: {...res.datos, prices_visible: false, items: res.datos.items.map(o => ({...o, total: null}))}};
+}
 export const inventarioReportes = (ctx, w) => leerModulo(ctx, `/api/v1/inventario/reportes?dia_desde=${w.desde}&dia_hasta=${w.hasta}`);
 // Puntos de reorden que Inventarios marca como críticos o en reorden (su cálculo: existencia libre + pedido vs. mínimo).
 export const esReordenAlerta = it => it.status === 'critico' || it.status === 'reorden';
