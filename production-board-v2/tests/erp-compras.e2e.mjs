@@ -3,8 +3,9 @@
 // crea y edita la OC manual SIN precio y sin verlo; no la aprueba ni la envía sin precios ni aprobación. Quien tiene el
 // permiso de costos captura el precio desde la interfaz: aquí Administración, a quien la prueba da «Pagos y costos» como lo
 // haría el administrador del laboratorio (de fábrica solo lo tiene Recepción, que no entra a Inventarios). Administración la
-// aprueba; editar las líneas vence la aprobación y conserva el precio; con la aprobación vigente, Almacén la envía. Casos
-// denegados por la API con la sesión del navegador y comprobación en la base.
+// aprueba; editar las líneas vence la aprobación y conserva el precio; con la aprobación vigente, Almacén la envía. Cambiar el
+// proveedor deja pendientes los precios del anterior (R16/R25, revisión de la etapa 3). Casos denegados por la API con la
+// sesión del navegador y comprobación en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso compras --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-compras.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -149,6 +150,63 @@ test('compra manual: Almacén la prepara sin precio y sin verlo; quien tiene el 
   const fin = await oc(id);
   assert.equal(fin.status, 'enviada');
   assert.equal(fin.send_policy?.requiere_aprobacion, true);
+  assert.deepEqual(alm.errores, []);
+  assert.deepEqual(adm.errores, []);
+  await alm.context.close();
+  await adm.context.close();
+});
+
+test('cambiar el proveedor desde la interfaz deja pendientes los precios del anterior (R16/R25) y avisa a quien tiene el permiso de costos (R14)', async () => {
+  const [prov, otro] = await q('SELECT id,code,name FROM inventory_suppliers WHERE active ORDER BY code LIMIT 2');
+  assert.ok(otro, 'la semilla trae al menos dos proveedores activos');
+  const [w] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
+  const [sku] = await q("SELECT id FROM skus WHERE code='SKU-COLORANTE'");
+  const alm = await login('almacen');
+  const adm = await login('admin-lab');
+  let r = await comando(alm.page, '/inventario/compras/ordenes', {supplier_id: prov.id, warehouse_id: w.id, notes: `Cambio de proveedor (e2e ${tag})`,
+    lines: [{sku_id: sku.id, quantity: '5'}]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const {purchase_order_id: id, folio} = r.body;
+  r = await comando(adm.page, `/inventario/compras/ordenes/${id}/precios`, {expected_revision: r.body.revision, lines: [{line: 1, unit_cost: '120'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const elegir = async (page, p) => {
+    await page.getByTestId('inv-oc-proveedor').click();
+    await page.getByRole('option', {name: `${p.code} · ${p.name}`, exact: true}).click();
+  };
+
+  // Con el permiso de costos, el precio precargado era del proveedor anterior: elegir otro lo vacía y lo avisa; volver al
+  // original lo repone. Se cierra sin guardar.
+  await abrirOC(adm.page, folio);
+  await adm.page.getByTestId('inv-oc-editar').click();
+  const hojaAdm = adm.page.getByRole('dialog').filter({hasText: `Editar ${folio}`});
+  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '120');
+  await elegir(adm.page, otro);
+  await hojaAdm.getByTestId('inv-oc-cambio-proveedor').filter({hasText: 'los precios del anterior no pasan al nuevo'}).waitFor();
+  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '');
+  await elegir(adm.page, prov);
+  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '120');
+  assert.equal(await hojaAdm.getByTestId('inv-oc-cambio-proveedor').count(), 0);
+  await adm.page.keyboard.press('Escape');
+  await hojaAdm.waitFor({state: 'hidden'});
+
+  // Almacén cambia el proveedor desde la interfaz: ve el aviso, guarda y la línea queda con el precio pendiente.
+  await abrirOC(alm.page, folio);
+  await alm.page.getByTestId('inv-oc-editar').click();
+  const hoja = alm.page.getByRole('dialog').filter({hasText: `Editar ${folio}`});
+  await elegir(alm.page, otro);
+  await hoja.getByTestId('inv-oc-cambio-proveedor').filter({hasText: 'deja todas las líneas con precio pendiente'}).waitFor();
+  await hoja.getByTestId('inv-oc-crear').click();
+  await alm.page.getByText(`${folio} guardada · cambió el proveedor: precios pendientes`).first().waitFor();
+  await hoja.waitFor({state: 'hidden'});
+  const [fila] = await q('SELECT o.supplier_id,l.unit_cost FROM inventory_purchase_orders o JOIN inventory_purchase_order_lines l ON l.purchase_order_id=o.id WHERE o.id=$1', [id]);
+  assert.deepEqual([fila.supplier_id, fila.unit_cost], [otro.id, null]);
+  await abrirOC(alm.page, folio);
+  await alm.page.getByTestId('inv-oc-precios-pendientes').filter({hasText: '1 línea(s) sin precio'}).waitFor();
+  await alm.page.getByTestId('inv-oc-bloqueo-envio').filter({hasText: 'Faltan precios'}).waitFor();
+  assert.equal(await alm.page.getByTestId('inv-oc-enviar').isDisabled(), true);
+  // R14: el alta sin precio y el cambio de proveedor avisaron a quien tiene el permiso de costos.
+  const avisos = await q("SELECT audience_permission AS a FROM notifications WHERE entity_id=$1 AND kind='inventario.compra_precios' ORDER BY created_at", [id]);
+  assert.deepEqual(avisos.map(x => x.a), ['inventario.costos', 'inventario.costos']);
   assert.deepEqual(alm.errores, []);
   assert.deepEqual(adm.errores, []);
   await alm.context.close();
