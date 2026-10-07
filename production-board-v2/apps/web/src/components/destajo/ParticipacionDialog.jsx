@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { COMPLEJIDAD_LABEL, MARCA_LABEL, editable, sumaPorcentajes } from './formato';
+import { COMPLEJIDAD_LABEL, MARCA_LABEL, cambioDeCompletitud, cantidad, editable, sumaPorcentajes } from './formato';
 
 // Registro posterior o corrección de la participación de UNA visita (salida de la UP de un nodo). Todo cambio es una
 // versión nueva con motivo; el servidor valida personal activo, porcentajes (suma ≤ 100), reglas por empleado y que
@@ -20,7 +20,8 @@ const AUTO = '__auto__';
 
 function inicial({ modo, participacion, ajuste }) {
   if (modo === 'registrar' || !participacion) {
-    return { responsable: '', colaboradores: [], complejidad: AUTO, evidencia: false, completitud: 'completa', unidades: '', tiempo: '', marcas: [], motivo: '', anulada: false };
+    return { responsable: '', colaboradores: [], complejidad: AUTO, evidencia: false, completitud: 'completa', unidades: '', avisoUnidades: false, tiempo: '', marcas: [], motivo: '',
+      anulada: false };
   }
   const p = participacion;
   const base = {
@@ -30,6 +31,7 @@ function inicial({ modo, participacion, ajuste }) {
     evidencia: !!p.evidencia,
     completitud: p.completitud,
     unidades: editable(p.unidades),
+    avisoUnidades: false,
     tiempo: p.tiempo_min ?? '',
     marcas: p.marcas ?? [],
     motivo: '',
@@ -60,6 +62,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
   const nombre = (id) => personal.find((s) => s.id === id)?.display_name ?? '—';
   const reglaResp = personal.find((s) => s.id === form.responsable)?.regla;
   const destino = participacion ? participacion : visita;
+  const cantidadTrabajo = destino?.cantidad_trabajo ?? null;
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const setColab = (i, patch) => set({ colaboradores: form.colaboradores.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
 
@@ -190,8 +193,8 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
               </div>
               <div className="grid gap-1.5">
                 <Label className="text-xs">Completitud</Label>
-                {/* Al pasar a parcial se vacían las unidades: las hechas se capturan, no se heredan de la cantidad del trabajo (H-08). */}
-                <Select value={form.completitud} onValueChange={(v) => set({ completitud: v, ...(v === 'parcial' && form.completitud !== 'parcial' ? { unidades: '' } : {}) })}>
+                {/* Cambiar la completitud vacía las unidades: las de un parcial se capturan (H-08) y no pasan a la completa (R20). */}
+                <Select value={form.completitud} onValueChange={(v) => set(cambioDeCompletitud(form, v))}>
                   <SelectTrigger className="h-8 text-xs" aria-label="Completitud"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="completa">Completa</SelectItem>
@@ -214,6 +217,12 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
             {form.completitud === 'parcial' && (
               <p className="text-[10px] text-muted-foreground">
                 Parcial: se paga por las unidades hechas que captures (si la regla de destajo paga el trabajo parcial). Sin unidades no se paga.
+              </p>
+            )}
+            {form.completitud === 'completa' && form.avisoUnidades && form.unidades === '' && (
+              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800" role="status" data-testid="aviso-unidades-completa">
+                Se vaciaron las unidades del parcial: sin unidades, una participación completa se paga por la cantidad del trabajo
+                {cantidadTrabajo ? ` (${cantidad(cantidadTrabajo)})` : ''}.
               </p>
             )}
 

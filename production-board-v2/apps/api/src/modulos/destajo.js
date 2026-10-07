@@ -61,9 +61,11 @@ async function conGuardas(fn) {
 }
 // Texto visible del origen de una visita sin destajo (AUD-08).
 const SIN_DESTAJO = {adelanto: 'Nace de un adelanto: no genera destajo', correccion_ubicacion: 'Nace de una corrección de ubicación: no genera destajo'};
-// Datos de una excepción de cuatro ojos para la auditoría de la operación (regla apagada y el motivo con que se apagó).
+// Datos de una excepción de cuatro ojos para la auditoría de la operación: la regla apagada y la versión de nomina.politica que
+// la apagó, con su autor, su fecha y su motivo (R21/R28: no la versión vigente).
 const auditoriaExcepciones = excepciones => (excepciones?.length
-  ? {excepciones_cuatro_ojos: excepciones.map(x => `${x.regla} (política rev. ${x.politica_revision ?? '—'}: ${x.motivo ?? 'sin motivo'})`).join('; ')} : {});
+  ? {excepciones_cuatro_ojos: excepciones.map(x => `${x.regla} (política rev. ${x.politica_revision ?? '—'}, apagada por ${x.apagada_por ?? '—'} el ${x.apagada_en ?? '—'}: ${
+    x.motivo ?? 'sin motivo'})`).join('; ')} : {});
 
 // ── Utilidades de presentación ───────────────────────────────────────────────────────────────────────────────────
 async function personal(c, config, ids) {
@@ -103,7 +105,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
     responsable: persona(mapa, h.responsible_staff_id),
     colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
     complejidad: h.complexity, evidencia: h.evidence_declared, archivos: h.files, completitud: h.completeness, unidades: h.units,
-    unidades_declaradas: !!h.units_declared, sin_destajo: h.visit_origin ?? null,
+    unidades_declaradas: !!h.units_declared, cantidad_trabajo: h.work_quantity, sin_destajo: h.visit_origin ?? null,
     tiempo_min: h.work_minutes, marcas: h.marks, anulada: h.voided,
     ultima_version: {origen: h.version_source, motivo: h.version_reason, en: h.version_at},
     liquidada: h.liquidada ?? null,
@@ -247,6 +249,7 @@ export async function registrar({app, pool, config}) {
     return {
       unidad: vistaUnidad(u, auth),
       visitas: visitas.map(v => ({visita_id: v.visita_id, seq: v.seq, salida_en: v.at, fecha: v.fecha, nodo: {ordinal: v.node_ordinal, code: v.node_code, label: v.node_label},
+        cantidad_trabajo: u.quantity,
         estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, repeticion: v.visita_numero > 1, tecnico: v.tecnico,
         registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena,
         sin_destajo: v.sin_destajo ? {origen: v.sin_destajo, texto: SIN_DESTAJO[v.sin_destajo]} : null,
@@ -395,9 +398,13 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, anulada: z.boolean().optional().default(false), ...CONTENIDO}).refine(marcasUnicas, 'marca repetida'),
     receipt: participacionReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
-      const p = (await c.query(`SELECT p.id,p.code,p.revision,p.line_id,pl.code AS line_code,s.code AS station_code,s.label AS station_label,(p.work_at AT TIME ZONE $3)::date::text AS fecha
+      const p = (await c.query(`SELECT p.id,p.code,p.revision,p.line_id,pl.code AS line_code,s.code AS station_code,s.label AS station_label,(p.work_at AT TIME ZONE $3)::date::text AS fecha,
+        wv.quantity::text AS quantity
         FROM piecework_participations p JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(p.laboratory_id,p.line_id)
-        JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id) WHERE p.laboratory_id=$1 AND p.id=$2 FOR UPDATE OF p`,
+        JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id)
+        JOIN works w ON (w.laboratory_id,w.id)=(p.laboratory_id,p.work_id)
+        JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        WHERE p.laboratory_id=$1 AND p.id=$2 FOR UPDATE OF p`,
       [config.labId, params.id, config.laboratoryTimezone])).rows[0];
       if (!p) fail(404, 'NO_ENCONTRADO');
       if (String(p.revision) !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la participación cambió (revisión vigente ${p.revision})`);
@@ -411,12 +418,17 @@ export async function registrar({app, pool, config}) {
         fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
       }
       const colaboradores = await validarContenido(c, {body, fecha: p.fecha, linea: p.line_code, estacion: {code: p.station_code, label: p.station_label}, anterior});
+      // Unidades de la versión nueva: las que lleguen, declaradas. Sin ellas, un parcial conserva las que ya tenía declaradas
+      // (pasar a parcial sin unidades se rechazó arriba) y una «completa» se paga por la cantidad VIGENTE del trabajo, sin
+      // declarar, como en el registro: nunca hereda las unidades de un parcial anterior (R20).
+      const [unidadesNuevas, declaradas] = body.unidades !== undefined ? [body.unidades, true]
+        : body.completitud === 'completa' ? [p.quantity, false] : [anterior.units, anterior.units_declared];
       const next = p.revision + 1;
       await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
         evidence_declared,completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'correccion',$14,$15,$16)`,
       [config.labId, p.id, next, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud,
-        body.unidades ?? anterior.units, body.unidades !== undefined || anterior.units_declared, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
+        unidadesNuevas, declaradas, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
       await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, p.id, next]);
       const accion = body.anulada && !anterior.voided ? 'participacion_anulada' : !body.anulada && anterior.voided ? 'participacion_restaurada' : 'participacion_corregida';
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'destajo', entity: 'participacion', entityId: p.id, action: accion,

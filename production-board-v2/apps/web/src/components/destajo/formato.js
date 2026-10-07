@@ -43,6 +43,14 @@ export function editable(texto) {
   return `${negativo ? '-' : ''}${BigInt(entero)}${d ? `.${d}` : ''}`;
 }
 export const porcentaje = (texto) => (texto === null || texto === undefined ? '—' : `${cantidad(texto)}%`);
+// Cambio de completitud en el diálogo de participación: devuelve lo que cambia del formulario. Cambiar la completitud vacía las
+// unidades: al pasar a parcial, las hechas se capturan y no se heredan de la cantidad del trabajo (H-08); al salir de parcial,
+// las unidades parciales no pasan a la completa, que sin unidades se paga por la cantidad vigente del trabajo (R20), y se avisa
+// si había unidades capturadas.
+export function cambioDeCompletitud(form, completitud) {
+  if (completitud === form.completitud) return {};
+  return { completitud, unidades: '', avisoUnidades: form.completitud === 'parcial' && form.unidades !== '' };
+}
 // Suma exacta de porcentajes de texto (hasta 4 decimales) para validar en la interfaz; el servidor revalida.
 export function sumaPorcentajes(lista) {
   const total = lista.reduce((a, t) => {

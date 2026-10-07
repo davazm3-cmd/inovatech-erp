@@ -4,6 +4,8 @@ import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, USERS} from './helpers.js';
 import {AMBITOS} from '../src/ajustes/destajo.js';
 import {evaluar, conMontos, periodo as cargarPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, cancelarPeriodo, abrirPeriodo} from '../src/dominio/destajo.js';
+import * as nomina from '../src/dominio/destajo.js';
+import {runtimePrivilegeDrift} from '../src/database-identity.js';
 import {operacion} from '../src/semillas/_util.js';
 
 // Etapa 3 C de la auditoría técnica del 2026-10-06 (migración 062), sobre PostgreSQL real:
@@ -12,6 +14,12 @@ import {operacion} from '../src/semillas/_util.js';
 //    lo liquidado y la base impide liquidar dos veces aunque el código fallara; cancelar un periodo abierto; reversar un pago;
 //  · H-41 (SEG-02, AUD-09): cuatro ojos en ajustes, aprobación, pago y reverso; reglas encendidas y excepción auditada;
 //  · H-89 (DAT-05, AUD-16): ningún importe a pagar con más de 2 decimales con ninguna configuración válida.
+// Revisión independiente de la etapa 3 (hallazgos R19, R20, R21/R28 y R31; migración 063):
+//  · R19: una corrección de ubicación de dos o más nodos no vuelve a pagar los nodos intermedios; un nodo que saltó un adelanto
+//    sí se paga al completarlo tras la corrección;
+//  · R20: un parcial corregido a «completa» sin unidades se paga por la cantidad vigente del trabajo;
+//  · R21/R28: el rastro de una regla de cuatro ojos apagada cita la versión de la política que la apagó;
+//  · R31: la base solo admite un pago que nace vigente y un periodo que nace abierto.
 // Las pruebas comparten el periodo en curso (único por diseño) y lo dejan abierto, sin ajustes, al terminar.
 let app, http;
 const S = {};
@@ -189,6 +197,45 @@ test('H-08: con pagar_parcial, un parcial sin unidades da 422 (registro, correcc
   }
 });
 
+test('R20 (H-08): un parcial corregido a «completa» sin unidades se paga por la cantidad vigente del trabajo, sin declararlas', async () => {
+  await guardarAjuste('destajo.reglas_estacion', x => ({...x, pagar_parcial: true}), 'Prueba R20: se paga el trabajo parcial');
+  try {
+    const url = '/api/v1/destajo/participaciones';
+    const vista = x => [x.completitud, x.unidades, x.unidades_declaradas, x.calculo.monto_estacion];
+    // Parcial de 1 sobre 3: escaneo · fija 22 × 1 = 22.
+    const u = await unidadNueva({quantity: '3'});
+    await avanzar(u);
+    const visita = (await detalleUnidad(u)).visitas[0];
+    let r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({completitud: 'parcial', unidades: '1'})});
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    let x = (await detalleUnidad(u)).visitas[0].participacion;
+    assert.deepEqual(vista(x), ['parcial', '1.0000', true, '22.0000']);
+    // Se corrige a «completa» sin unidades: no conserva la unidad del parcial; paga las 3 del trabajo (66), sin declararlas.
+    const corr = `${url}/${x.id}/correccion`;
+    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'completa', motivo: 'Terminó el trabajo completo (R20)'})});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    x = (await detalleUnidad(u)).visitas[0].participacion;
+    assert.deepEqual(vista(x), ['completa', '3.0000', false, '66.0000'], 'completa sin unidades = cantidad del trabajo, como el registro');
+    // La participación y su visita traen la cantidad vigente del trabajo: el diálogo la muestra al vaciar las unidades.
+    const d = await detalleUnidad(u);
+    assert.deepEqual([d.visitas[0].participacion.cantidad_trabajo, d.visitas[0].cantidad_trabajo], ['3', '3']);
+    // Con unidades explícitas se conservan como declaradas (completa o parcial); un parcial declarado las conserva si no llegan.
+    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'completa', unidades: '2', motivo: 'Unidades explícitas (R20)'})});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    x = (await detalleUnidad(u)).visitas[0].participacion;
+    assert.deepEqual(vista(x), ['completa', '2.0000', true, '44.0000']);
+    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'parcial', unidades: '1.5', motivo: 'Vuelve a parcial (R20)'})});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    x = (await detalleUnidad(u)).visitas[0].participacion;
+    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'parcial', marcas: ['bono_calidad'], motivo: 'Solo la marca (R20)'})});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    x = (await detalleUnidad(u)).visitas[0].participacion;
+    assert.deepEqual(vista(x).slice(0, 3), ['parcial', '1.5000', true]);
+  } finally {
+    await guardarAjuste('destajo.reglas_estacion', x => ({...x, pagar_parcial: false}), 'Fin de la prueba R20');
+  }
+});
+
 test('AUD-08: las visitas que nacen de un adelanto o de una corrección de ubicación no generan destajo (sin cambiar el flujo)', async () => {
   const url = '/api/v1/destajo/participaciones';
   // Adelanto (supervisión): su salida queda marcada; no se registra y la base no admite su participación.
@@ -226,6 +273,88 @@ test('AUD-08: las visitas que nacen de un adelanto o de una corrección de ubica
   r = await http.post(S.coordinador, url, {visita_id: d.visitas[0].visita_id, ...contenido({motivo: 'La visita original sí genera destajo'})});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(d.unidad.visitas_sin_registro, 2, 'las visitas normales siguen «sin registro» hasta registrarse');
+});
+
+// R19 (AUD-08): la visita de un nodo que la UP ya había completado y que repite porque una corrección de ubicación la regresó
+// antes de él no genera destajo: cada nodo del tramo [destino, origen) de la corrección, no solo el primero. Un nodo que la UP
+// nunca había completado (lo saltó un adelanto) sí genera destajo al completarlo tras la corrección: ahí hubo trabajo.
+test('R19 (AUD-08): una corrección de ubicación de dos o tres nodos no vuelve a pagar los nodos intermedios; el nodo que saltó un adelanto sí se paga', async () => {
+  const url = '/api/v1/destajo/participaciones';
+  const ruta = d => d.visitas.map(v => [v.nodo.ordinal, v.sin_destajo?.origen ?? null]);
+  const resultados = d => d.visitas.map(v => v.participacion?.calculo?.resultado ?? (v.cuarentena ? 'cuarentena' : null));
+  const corregirUbicacion = (u, toNode) => mover(u, 'regreso', {to_node: toNode, tipo: 'correccion-ubicacion', causa: 'La unidad seguía atrás (prueba R19)'});
+  const otra = participacion({responsable_staff_id: P['EMP-02']});
+  // La base no admite la participación de una visita sin destajo aunque el código fallara (062, guard_participation_visit).
+  const insertarEnLaBase = visitaId => enTransaccion(owner, async c => {
+    await assert.rejects(c.query(`INSERT INTO piecework_participations(laboratory_id,id,unit_id,order_id,work_id,line_id,route_id,route_version,node_ordinal,station_id,
+      source_event_id,visit_number,work_at,priority,origin)
+      SELECT e.laboratory_id,gen_random_uuid(),e.unit_id,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,e.from_node,e.from_station_id,e.id,2,e.at,'normal','registro'
+      FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id) WHERE e.laboratory_id=$1 AND e.id=$2`,
+    [lab, visitaId]), /VISITA_SIN_DESTAJO/);
+  });
+
+  // Dos nodos: 1→2→3 con participación, corrección de 3 a 1 y 1→2→3→4. Escaneo y recepción ya se habían completado: su
+  // repetición no cobra (ni se materializa la participación del avance, ni queda en cuarentena); diseño cobra una vez.
+  const u = await unidadNueva();
+  await avanzar(u, participacion());
+  await avanzar(u, participacion());
+  await corregirUbicacion(u, 1);
+  await avanzar(u, otra);
+  await avanzar(u, otra);
+  await avanzar(u, participacion());
+  let d = await detalleUnidad(u);
+  assert.deepEqual(ruta(d), [[1, null], [2, null], [1, 'correccion_ubicacion'], [2, 'correccion_ubicacion'], [3, null]]);
+  assert.deepEqual(resultados(d), ['pagable', 'pagable', null, null, 'pagable']);
+  assert.deepEqual([d.destajo.pagables, d.destajo.estimado], [3, '85.0000'], 'escaneo 22 + recepción 18 + diseño 45: recepción no cobra dos veces');
+  assert.deepEqual([d.unidad.visitas_sin_destajo, d.unidad.visitas_sin_registro], [2, 0]);
+  const intermedia = d.visitas[3];
+  const r = await http.post(S.coordinador, url, {visita_id: intermedia.visita_id, ...contenido({responsable_staff_id: P['EMP-02']})});
+  assert.deepEqual([r.status, r.body.code], [422, 'VISITA_SIN_DESTAJO']);
+  await insertarEnLaBase(intermedia.visita_id);
+
+  // Tres nodos: 1→2→3→4, corrección de 4 a 1 y 1→2→3→4→5: los tres nodos del tramo repiten sin destajo.
+  const u3 = await unidadNueva();
+  for (let i = 0; i < 3; i++) await avanzar(u3, participacion());
+  await corregirUbicacion(u3, 1);
+  for (let i = 0; i < 4; i++) await avanzar(u3, otra);
+  d = await detalleUnidad(u3);
+  assert.deepEqual(ruta(d), [[1, null], [2, null], [3, null], [1, 'correccion_ubicacion'], [2, 'correccion_ubicacion'], [3, 'correccion_ubicacion'], [4, null]]);
+  assert.deepEqual(resultados(d), ['pagable', 'pagable', 'pagable', null, null, null, 'pagable']);
+  assert.deepEqual([d.destajo.pagables, d.destajo.estimado], [4, '113.0000'], 'escaneo 22 + recepción 18 + diseño 45 + fresado 28, una vez cada uno');
+  for (const v of d.visitas.slice(3, 6)) await insertarEnLaBase(v.visita_id);
+
+  // Adelanto de 1 a 3 (salta recepción) y corrección de 3 a 2: recepción nunca se había completado, así que completarla ahora
+  // es trabajo real y cobra (la participación del avance se materializa); la salida del adelanto sigue sin destajo.
+  const ua = await unidadNueva();
+  await mover(ua, 'adelanto', {to_node: 3, motivo: 'Adelanto por error (prueba R19)'});
+  await corregirUbicacion(ua, 2);
+  await avanzar(ua, participacion());
+  await avanzar(ua, participacion());
+  d = await detalleUnidad(ua);
+  assert.deepEqual(ruta(d), [[1, 'adelanto'], [2, null], [3, null]]);
+  assert.deepEqual(resultados(d), [null, 'pagable', 'pagable']);
+
+  // El nodo de origen de un adelanto ya tuvo una salida (la del adelanto, sin destajo): su repetición tras una corrección de
+  // ubicación tampoco cobra, como cualquier nodo ya completado (interpretación de R19, por confirmar con David).
+  const ub = await unidadNueva();
+  await mover(ub, 'adelanto', {to_node: 3, motivo: 'Adelanto por error (prueba R19)'});
+  await corregirUbicacion(ub, 1);
+  await avanzar(ub);
+  await avanzar(ub);
+  d = await detalleUnidad(ub);
+  assert.deepEqual(ruta(d), [[1, 'adelanto'], [1, 'correccion_ubicacion'], [2, null]]);
+
+  // La repetición la provoca el último regreso que llevó la UP antes del nodo: si después de la corrección un regreso de otro
+  // tipo (aquí, retorno operativo) vuelve a llevarla antes del nodo, esa repetición es la de siempre (DEC-3: se paga).
+  const ur = await unidadNueva();
+  for (let i = 0; i < 3; i++) await avanzar(ur);
+  await corregirUbicacion(ur, 1);
+  await mover(ur, 'adelanto', {to_node: 4, motivo: 'La corrección fue un error: vuelve a fresado (prueba R19)'});
+  await mover(ur, 'regreso', {to_node: 2, tipo: 'retorno-operativo', causa: 'Se repite desde recepción (prueba R19)'});
+  await avanzar(ur);
+  await avanzar(ur);
+  d = await detalleUnidad(ur);
+  assert.deepEqual(ruta(d), [[1, null], [2, null], [3, null], [1, 'adelanto'], [2, null], [3, null]]);
 });
 
 const IDS = {};
@@ -403,7 +532,8 @@ test('H-41 / AUD-09 y AUD-08: cuatro ojos en ajuste, aprobación, pago y reverso
       pago5 = (await http.get(S.finanzas, `${url}/empleados/${P['EMP-05']}`)).body.pago;
       r = await http.post(S.finanzas, reverso(pago5.id), {expected_revision: await revisionDe(p2.id), motivo: 'Me equivoqué de cuenta (prueba)'});
       assert.equal(r.status, 200, JSON.stringify(r.body));
-      assert.match((await auditoria(r.key, 'pago_reversado')).excepciones_cuatro_ojos, new RegExp(`separar_pago_y_reverso \\(política rev\\. ${apagada.revision}: ${motivo}\\)`));
+      assert.match((await auditoria(r.key, 'pago_reversado')).excepciones_cuatro_ojos,
+        new RegExp(`separar_pago_y_reverso \\(política rev\\. ${apagada.revision}, apagada por .+ el .+: ${motivo}\\)`));
     } finally {
       await guardarAjuste('nomina.politica', x => ({...x, separar_pago_y_reverso: true}), 'Fin de la prueba AUD-09');
     }
@@ -413,6 +543,64 @@ test('H-41 / AUD-09 y AUD-08: cuatro ojos en ajuste, aprobación, pago y reverso
   } finally {
     await owner.query('UPDATE staff_members SET user_id=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, P['EMP-06']]);
   }
+});
+
+test('R21 / R28 (AUD-09): el aviso y la auditoría de una regla de cuatro ojos apagada citan la versión de la política que la apagó, no la vigente', async () => {
+  const p2 = IDS.siguiente;
+  const url = `/api/v1/nomina/periodos/${p2.id}`;
+  const nombre = async id => (await owner.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0].display_name;
+  const admin = await nombre(USERS.admin);
+  const politica = async () => (await http.get(S.admin, '/api/v1/configuracion/ajustes/nomina.politica')).body;
+  const fechaDe = async revision => (await politica()).versiones.find(v => v.revision === revision).created_at;
+  const original = (await politica()).payload;
+  const M1 = 'Prueba R21: una sola persona reversa los pagos';
+  const M2 = 'Prueba R21: ya no se paga en efectivo';
+  const M3 = 'Prueba R21: una sola persona aprueba y paga';
+  try {
+    // Administración apaga «el reverso lo autoriza otra persona»; después Finanzas («Pagos y costos» y finanzas.configurar)
+    // cambia solo los métodos de pago: la regla sigue apagada y la apagó Administración, con su motivo, en su versión.
+    const apagada = await guardarAjuste('nomina.politica', x => ({...x, separar_pago_y_reverso: false}), M1);
+    const cur = await http.get(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica');
+    let r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: cur.body.revision,
+      payload: {...cur.body.payload, metodos_pago: ['transferencia']}, reason: M2});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.notEqual(r.body.revision, apagada.revision);
+    const reverso = {regla: 'separar_pago_y_reverso', etiqueta: 'El reverso de un pago lo autoriza otra persona', revision: apagada.revision,
+      desde: await fechaDe(apagada.revision), por: admin, motivo: M1};
+    let estado = (await leerPeriodo(p2.id)).cuatro_ojos;
+    assert.deepEqual([estado.revision, estado.desde, estado.por, estado.motivo], [reverso.revision, reverso.desde, admin, M1], 'el aviso cita la versión que la apagó');
+    assert.deepEqual(estado.apagadas, [reverso]);
+    // Una operación que se apoya en la regla apagada (Finanzas reversa el pago que ella misma registró) cita esa versión.
+    const pago = (await http.get(S.finanzas, `${url}/empleados/${P['EMP-05']}`)).body.pago;
+    r = await http.post(S.finanzas, `${url}/pagos/${pago.id}/reverso`, {expected_revision: await revisionDe(p2.id), motivo: 'Referencia equivocada (prueba R21)'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal((await auditoria(r.key, 'pago_reversado')).excepciones_cuatro_ojos,
+      `separar_pago_y_reverso (política rev. ${apagada.revision}, apagada por ${admin} el ${reverso.desde}: ${M1})`);
+    r = await http.post(S.finanzas, `${url}/pagos`, {expected_revision: await revisionDe(p2.id), staff_ids: [P['EMP-05']], metodo: 'transferencia'});
+    assert.deepEqual([r.status, r.body.status], [200, 'pagado'], JSON.stringify(r.body));
+
+    // Otra regla apagada en una versión posterior: cada una conserva su versión, su autor y su motivo. El aviso de una sola
+    // línea (compatibilidad) da la última versión que apagó una regla.
+    const apagada2 = await guardarAjuste('nomina.politica', x => ({...x, separar_aprobacion_y_pago: false}), M3);
+    estado = (await leerPeriodo(p2.id)).cuatro_ojos;
+    const pagoYAprobacion = {regla: 'separar_aprobacion_y_pago', etiqueta: 'Quien paga no es quien aprobó', revision: apagada2.revision,
+      desde: await fechaDe(apagada2.revision), por: admin, motivo: M3};
+    assert.deepEqual(estado.apagadas, [pagoYAprobacion, reverso]);
+    assert.deepEqual([estado.revision, estado.motivo], [apagada2.revision, M3]);
+  } finally {
+    await guardarAjuste('nomina.politica', () => structuredClone(original), 'Fin de la prueba R21');
+  }
+  assert.deepEqual((await leerPeriodo(p2.id)).cuatro_ojos.apagadas, []);
+
+  // El tramo, con la función pura: la regla se atribuye a la versión en que pasó a false por última vez y sigue así hasta la
+  // vigente; una clave ausente cuenta como encendida (AUD-09: las reglas vienen encendidas).
+  const v = (revision, payload) => ({revision, payload, en: `t${revision}`, actor: `autor ${revision}`, reason: `motivo ${revision}`});
+  const desde = revision => ({revision, en: `t${revision}`, actor: `autor ${revision}`, reason: `motivo ${revision}`});
+  const versiones = [v('1', {separar_pago_y_reverso: true}), v('2', {separar_pago_y_reverso: false}), v('3', {separar_pago_y_reverso: false, metodos_pago: ['efectivo']}),
+    v('4', {}), v('5', {separar_pago_y_reverso: false}), v('6', {separar_pago_y_reverso: false, prohibir_autoajuste: false})];
+  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 3)), {separar_pago_y_reverso: desde('2')});
+  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 4)), {});
+  assert.deepEqual(nomina.apagadasDesde(versiones), {separar_pago_y_reverso: desde('5'), prohibir_autoajuste: desde('6')});
 });
 
 test('AUD-08: un periodo abierto se cancela con motivo (no cuenta para el traslape, libera sus participaciones); uno en revisión o aprobado no', async () => {
@@ -508,5 +696,39 @@ test('H-89 / AUD-16: «Sin redondeo» ya no se acepta y ningún importe a pagar 
     await assert.rejects(cx.query(`INSERT INTO payroll_adjustments(laboratory_id,id,period_id,staff_id,amount,reason,created_by,operation_id)
       SELECT laboratory_id,gen_random_uuid(),$2,staff_id,1.234,'prueba',created_by,operation_id FROM payroll_adjustments WHERE laboratory_id=$1 LIMIT 1`, [lab, abierto.id]),
     /payroll_adjustments_centavos/);
+  });
+});
+
+test('R31 (AUD-08, migración 063): la base solo admite un pago que nace vigente y un periodo que nace abierto, aunque el código fallara', async () => {
+  const p = IDS.aprobado;
+  assert.equal((await leerPeriodo(p.id)).periodo.estado, 'aprobado', 'periodo aprobado con pagos pendientes');
+  const op = (await owner.query('SELECT opened_by AS actor,opened_operation AS operacion FROM payroll_periods WHERE laboratory_id=$1 AND id=$2', [lab, p.id])).rows[0];
+  const desde = await diaMas((await http.get(S.finanzas, '/api/v1/nomina/periodos')).body.ultimo_hasta, 400);
+  const api = new pg.Pool(config.db);
+  try {
+    // El runtime conserva su INSERT de 025: un pago registrado ya reversado (con fecha futura, como el que devolvería un
+    // periodo pagado a aprobado sin reverso real) no entra, ni uno con un solo dato del reverso.
+    for (const [cols, vals] of [['reversed_at,reversed_by,reversal_reason,reversal_operation_id', "clock_timestamp()+interval '1 day',$4,'Reverso sin pago (prueba R31)',$5"],
+      ['reversal_reason', "'Solo el motivo (prueba R31)'"]]) {
+      await enTransaccion(api, async c => {
+        await assert.rejects(c.query(`INSERT INTO payroll_payments(laboratory_id,id,period_id,staff_id,amount,paid_on,method,recorded_by,operation_id,${cols})
+          VALUES($1,gen_random_uuid(),$2,$3,10,current_date,'efectivo',$4,$5,${vals})`, [lab, p.id, P['EMP-07'], op.actor, op.operacion]), /PAGO_NACE_VIGENTE/);
+      });
+    }
+    // Ni un periodo registrado ya cancelado. (Lo que hacen los comandos —abrir un periodo y registrar un pago vigente— lo
+    // ejercitan las pruebas anteriores con la 063 aplicada.)
+    await enTransaccion(api, async c => {
+      await assert.rejects(c.query(`INSERT INTO payroll_periods(laboratory_id,id,label,starts_on,ends_on,status,opened_by,opened_operation,cancelled_at,cancelled_by,
+        cancel_reason,cancel_operation_id) VALUES($1,gen_random_uuid(),'Nace cancelado (prueba R31)',$2,$2,'cancelado',$3,$4,clock_timestamp(),$3,'Prueba R31',$4)`,
+      [lab, desde, op.actor, op.operacion]), /PERIODO_NACE_ABIERTO/);
+    });
+  } finally {await api.end();}
+  // El contrato de privilegios (src/privilegios/063) exige las dos guardas: sin ellas, migrar, sembrar y arrancar se detienen.
+  await enTransaccion(owner, async c => {
+    const role = (await c.query('SELECT oid FROM pg_roles WHERE rolname=$1', [config.db.user])).rows[0].oid;
+    assert.deepEqual((await runtimePrivilegeDrift(c, role)).triggers, []);
+    await c.query('ALTER TABLE public.payroll_payments DISABLE TRIGGER guard_payroll_payment_insert');
+    await c.query('ALTER TABLE public.payroll_periods DISABLE TRIGGER guard_payroll_period_insert');
+    assert.deepEqual((await runtimePrivilegeDrift(c, role)).triggers, ['payroll_payments:guard_payroll_payment_insert', 'payroll_periods:guard_payroll_period_insert']);
   });
 });

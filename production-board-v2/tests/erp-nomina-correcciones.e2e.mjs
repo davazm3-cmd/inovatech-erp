@@ -3,7 +3,9 @@
 //    reversa con motivo un pago que registró otra persona (el periodo pagado vuelve a aprobado) y registra el correcto;
 //  · AUD-09: no puede reversar el pago que ella misma registró (el servidor lo rechaza y el diálogo lo dice);
 //  · AUD-08: un ajuste del periodo en curso señala el periodo aprobado que corrige;
-//  · H-08: en Destajo, un trabajo parcial sin unidades no se puede registrar.
+//  · H-08: en Destajo, un trabajo parcial sin unidades no se puede registrar;
+//  · R20: corregir ese parcial a «completa» vacía las unidades parciales con un aviso y paga la cantidad del trabajo;
+//  · R21: el aviso de cuatro ojos de Nómina cita la versión de la política que apagó la regla, no una edición posterior.
 // Cada paso se comprueba en la base. Deja capturas en $ERP_CAPTURAS si se indica.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso nomina062 --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-nomina-correcciones.e2e.mjs
@@ -226,6 +228,72 @@ test('H-08 en Destajo: un trabajo parcial sin unidades no se registra; con unida
   const v = (await q(`SELECT v.completeness,v.units::text AS units,v.units_declared FROM piecework_participations p
     JOIN piecework_participation_versions v ON (v.participation_id,v.revision)=(p.id,p.revision) WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.unit_id]))[0];
   assert.deepEqual(v, {completeness: 'parcial', units: '0.5000', units_declared: true});
+
+  // R20: al corregir ese parcial a «completa», el diálogo vacía las unidades parciales y avisa; sin unidades se paga la cantidad
+  // vigente del trabajo, sin declararlas (antes la completa conservaba las 0.5 del parcial y se pagaba como parcial).
+  const vigente = `SELECT p.id,p.code,p.revision,v.completeness,v.units_declared,(v.units=wv.quantity) AS cantidad_del_trabajo,wv.quantity::text AS cantidad
+    FROM piecework_participations p JOIN piecework_participation_versions v ON (v.participation_id,v.revision)=(p.id,p.revision)
+    JOIN works w ON w.id=p.work_id JOIN work_versions wv ON (wv.work_id,wv.work_revision)=(w.id,w.work_revision) WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`;
+  const par = (await q(vigente, [u.unit_id]))[0];
+  await hasta(async () => (await coord.page.getByRole('dialog').count()) === 0, 'se cierra el diálogo del registro');
+  await coord.page.getByTestId(`participacion-${par.code}`).getByRole('button', {name: 'Corregir'}).click();
+  const correccion = coord.page.getByRole('dialog');
+  assert.equal(await correccion.getByLabel('Unidades').inputValue(), '0.5', 'precarga las unidades del parcial');
+  await correccion.getByRole('combobox', {name: 'Completitud'}).click();
+  await coord.page.getByRole('option', {name: 'Completa'}).click();
+  const aviso = correccion.getByTestId('aviso-unidades-completa');
+  await aviso.waitFor();
+  assert.equal(await correccion.getByLabel('Unidades').inputValue(), '', 'las unidades del parcial no pasan a la completa');
+  assert.match(await aviso.innerText(), /se paga por la cantidad del trabajo \(\d/);
+  await captura(coord.page, '09-parcial-a-completa');
+  await correccion.getByLabel('Motivo').fill('Terminó el trabajo completo (recorrido R20)');
+  await correccion.getByRole('button', {name: 'Guardar corrección'}).click();
+  await hasta(async () => (await q(vigente, [u.unit_id]))[0].revision > par.revision, 'se guarda la corrección');
+  const corregida = (await q(vigente, [u.unit_id]))[0];
+  assert.deepEqual([corregida.completeness, corregida.units_declared, corregida.cantidad_del_trabajo], ['completa', false, true],
+    `completa sin unidades = cantidad del trabajo (${corregida.cantidad})`);
   assert.deepEqual(coord.errores, [], 'sin errores de la página');
   await coord.context.close();
+});
+
+test('R21 en Nómina productiva: el aviso de cuatro ojos cita la versión que apagó la regla aunque después se edite otro campo de la política', async () => {
+  const adm = await login('admin-lab');
+  const politica = async () => (await lectura(adm.page, '/configuracion/ajustes/nomina.politica')).body;
+  const guardar = async (cambiar, reason) => {
+    const cur = await politica();
+    const r = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur.revision, payload: cambiar(cur.payload), reason});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.revision;
+  };
+  const original = (await politica()).payload;
+  const M1 = 'Una sola persona reversa los pagos (recorrido R21)';
+  const M2 = 'Ya no se paga en efectivo (recorrido R21)';
+  try {
+    const apagada = await guardar(p => ({...p, separar_pago_y_reverso: false}), M1);
+    await guardar(p => ({...p, metodos_pago: ['transferencia']}), M2);
+    const rec = await login('recepcion');
+    await abrirNomina(rec.page);
+    const aviso = rec.page.getByText(/Reglas de cuatro ojos apagadas/);
+    await aviso.waitFor({timeout: 15000});
+    const texto = await aviso.innerText();
+    assert.match(texto, new RegExp(`El reverso de un pago lo autoriza otra persona\\. Las apagó .+ política\\s+rev\\. ${apagada}\\) con el motivo «${M1.replace(/[()]/g, '\\$&')}»`));
+    assert.doesNotMatch(texto, /Ya no se paga en efectivo/, 'la edición posterior de otro campo no se atribuye el apagado');
+    await captura(rec.page, '10-aviso-cuatro-ojos');
+    // Una segunda regla apagada en otra versión, por otro motivo: el aviso dice de cada una quién, cuándo y por qué (R28).
+    const M3 = 'Una sola persona en nómina (recorrido R21, segunda regla)';
+    const apagada2 = await guardar(p => ({...p, prohibir_autoajuste: false}), M3);
+    await rec.page.reload();
+    await abrirNomina(rec.page);
+    await aviso.waitFor({timeout: 15000});
+    const texto2 = await aviso.innerText();
+    const esc = m => m.replace(/[()]/g, '\\$&');
+    assert.match(texto2, new RegExp(`El reverso de un pago lo autoriza otra persona: la apagó .+ política rev\\. ${apagada}\\) con el motivo «${esc(M1)}»`));
+    assert.match(texto2, new RegExp(`Nadie registra un ajuste a su propia ficha: la apagó .+ política rev\\. ${apagada2}\\) con el motivo «${esc(M3)}»`));
+    assert.deepEqual(rec.errores, [], 'sin errores de la página');
+    await rec.context.close();
+  } finally {
+    await guardar(() => original, 'Fin del recorrido R21');
+  }
+  assert.deepEqual(adm.errores, [], 'sin errores de la página');
+  await adm.context.close();
 });
