@@ -742,6 +742,34 @@ test('AUD-30: con la regla apagada, quien tiene ajustes en su propia ficha autor
   }
 });
 
+// Revisión de aud2/nomina2: la prueba anterior tiene una sola causa (Finanzas no la pidió), y su expresión (`.+` anclada) aceptaría
+// también dos excepciones unidas con «; ». Aquí concurren las dos causas: quien la pidió y además tiene un ajuste en su propia ficha.
+test('AUD-30: con la regla apagada, quien la pidió y además tiene un ajuste en su propia ficha la autoriza; la auditoría deja una sola excepción', async () => {
+  const original = (await politica()).payload;
+  const p = await periodoNuevo('Cuatro ojos W');
+  await ajuste(S.recepcion, p.id, P['EMP-06'], '-7.00', 'Descuento registrado antes del vínculo');
+  await vincularFicha(USERS.finanzas);
+  try {
+    // Con la regla encendida, Finanzas (un ajuste en su ficha, que registró otra persona) deja la solicitud y no la autoriza.
+    let r = await cancelar(S.finanzas, p.id, 'Las dos causas a la vez (prueba AUD-30)');
+    assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada'], JSON.stringify(r.body));
+    r = await autorizar(S.finanzas, p.id);
+    assert.deepEqual([r.status, r.body.code], [409, 'SEGREGACION_FUNCIONES'], JSON.stringify(r.body));
+    const M = 'Prueba AUD-30: las dos causas a la vez';
+    const apagada = await politicaOk(S.admin, x => ({...x, separar_cancelacion_con_ajustes: false}), M);
+    r = await autorizar(S.finanzas, p.id);
+    assert.deepEqual([r.status, r.body.status], [200, 'cancelado'], JSON.stringify(r.body));
+    const datos = await auditoria(r.key, 'periodo_cancelado');
+    assert.match(datos.excepciones_cuatro_ojos, new RegExp(`^separar_cancelacion_con_ajustes \\(política rev\\. ${apagada.revision}, apagada por ${N.admin} el [^;]+: ${M}\\)$`),
+      'una sola excepción');
+    assert.equal(datos.solicitada_por, N.finanzas);
+    assert.deepEqual((await resueltas(p.id)).map(s => [s.status, s.resolved_by]), [['autorizada', USERS.finanzas]]);
+  } finally {
+    await vincularFicha(null);
+    await politicaOk(S.admin, () => structuredClone(original), 'Fin de la prueba AUD-30 (política original)');
+  }
+});
+
 // ── 8. AUD-31 · Aviso al pedir la cancelación ───────────────────────────────────────────────────────────────────────
 test('AUD-31: al pedir la cancelación, aviso en el panel a quienes pueden aprobar la nómina (no a quien la pidió ni a quien no tiene el permiso), sin montos; su regla se configura en Avisos', async () => {
   const KIND = 'nomina.cancelacion_solicitada';
