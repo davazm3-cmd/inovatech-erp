@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { fmtHours, fmtMin } from '@/lib/flow';
 import { useApiQuery } from '@/lib/useApi';
+import { useEntorno } from '@/lib/session';
 import { FlowKpi, SectionHeader, FlowNote, SlaChip, TONE } from '@/components/flow/shared';
 import { Badge, DotBadge, VistaApi, NoDisponible, hora, useLogistica } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
@@ -46,6 +47,19 @@ const Stage = ({ icon: Icon, label, count, sub, tone = 'sky', last }) => (
 );
 
 const riesgo = (t) => (t.vencida ? 'incumplido' : t.impacto ? 'en-riesgo' : t.impacto === false ? 'ok' : null);
+
+// Nota de configuración del flujo. El tránsito y el umbral de riesgo son configuración del laboratorio; que la semilla trae
+// valores de ejemplo solo se dice en desarrollo: una instalación real no tiene semilla (R11 de la revisión de la etapa 3).
+export function NotaFlujoLogistico() {
+  const entorno = useEntorno();
+  return (
+    <FlowNote>
+      <NoDisponible>Rastreo GPS y mapas: no disponibles en este entorno</NoDisponible>{' '}
+      El tránsito y el umbral de riesgo son configuración del laboratorio (logistica.transito, logistica.alertas
+      {entorno === 'desarrollo' && '; valores de ejemplo en la semilla'}).
+    </FlowNote>
+  );
+}
 
 const FlujoLogistico = () => {
   const { today, navegar } = useLogistica();
@@ -197,10 +211,7 @@ const FlujoLogistico = () => {
             </div>
           </div>
 
-          <FlowNote>
-            <NoDisponible>Rastreo GPS y mapas: no disponibles en este entorno</NoDisponible>{' '}
-            El tránsito y el umbral de riesgo son configuración del laboratorio (logistica.transito, logistica.alertas; valores de ejemplo en la semilla).
-          </FlowNote>
+          <NotaFlujoLogistico />
         </div>
       )}
     </VistaApi>

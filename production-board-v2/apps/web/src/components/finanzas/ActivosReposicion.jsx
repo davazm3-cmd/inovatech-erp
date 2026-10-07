@@ -3,13 +3,15 @@ import { Building2, ArrowRight, Settings2, CalendarClock, TrendingDown, Wrench, 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useEntorno } from '@/lib/session';
 import { money, ApiEstado, EmptyState, DotBadge, ConfigPendienteState, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos, sumaCentavos } from './dinero';
 
 // Activos y reposición (fase 2). Los equipos, su costo, fechas, vida útil y baja son de Equipos (no se copian). Finanzas
-// calcula la depreciación con su configuración (finanzas.depreciacion: método, valor residual y fecha base; valores de
-// EJEMPLO hasta que el laboratorio decida) y muestra la recomendación de reposición de Equipos (umbrales de
-// equipos.vida_util) junto con el costo de mantenimiento registrado. Ninguna cifra se supone: sin dato, «—».
+// calcula la depreciación con su configuración (finanzas.depreciacion: método, valor residual y fecha base; decisión
+// pendiente del laboratorio, FIN-09; solo la semilla de desarrollo trae valores de EJEMPLO) y muestra la recomendación de
+// reposición de Equipos (umbrales de equipos.vida_util) junto con el costo de mantenimiento registrado. Ninguna cifra se
+// supone: sin dato, «—».
 const METODO = { linea_recta: 'Línea recta', saldos_decrecientes: 'Saldos decrecientes' };
 const RECOMENDACION = {
   reponer: { label: 'Reponer', tone: 'red' },
@@ -26,6 +28,26 @@ const ESTADO_CALCULO = {
 };
 const Meta = ({ meta }) => (meta ? <DotBadge tone={meta.tone}>{meta.label}</DotBadge> : <span className="text-[11px] text-muted-foreground">—</span>);
 const mesesTexto = (m) => (m === null || m === undefined ? '—' : `${Math.floor(m / 12)} a ${m % 12} m`);
+
+// Configuración de depreciación vigente. El recuadro solo existe cuando hay configuración guardada: en una instalación real,
+// la del laboratorio. Por eso «los valores de la semilla son de EJEMPLO» solo se dice en desarrollo (R11 de la revisión de la
+// etapa 3, mismo criterio que EjemploNote); que método, residual y fecha base son decisión pendiente (FIN-09) vale siempre.
+export function NotaDepreciacion({ configuracion, vidaUtilDefault, onConfigurar }) {
+  const entorno = useEntorno();
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2" data-testid="nota-depreciacion">
+      <Info className="h-3.5 w-3.5 text-amber-700" />
+      <p className="min-w-0 flex-1 text-[11px] text-amber-900">
+        Depreciación con la configuración vigente: <span className="font-semibold">{METODO[configuracion.metodo]}</span>
+        {configuracion.metodo === 'saldos_decrecientes' ? ` (factor ${configuracion.factor_saldos_decrecientes})` : ''}, valor residual {configuracion.valor_residual_pct}% y
+        fecha base de {configuracion.fecha_base === 'compra' ? 'compra' : 'instalación'}. Método, residual y fecha base son decisión pendiente del laboratorio
+        {entorno === 'desarrollo' && ': los valores de la semilla son de EJEMPLO'}. Vida útil del equipo o, si falta, la de Equipos ({vidaUtilDefault ?? '—'} años).
+        No es depreciación fiscal.
+      </p>
+      <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={onConfigurar}><Settings2 className="h-3.5 w-3.5" /> Configurar</Button>
+    </div>
+  );
+}
 
 const ActivosReposicion = ({ onConfigurar, onNavigateModule, canNavigate }) => {
   const activos = useApiQuery('/finanzas/activos');
@@ -60,16 +82,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
   const t = a.totales;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6" data-testid="fin-activos">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
-        <Info className="h-3.5 w-3.5 text-amber-700" />
-        <p className="min-w-0 flex-1 text-[11px] text-amber-900">
-          Depreciación con la configuración vigente: <span className="font-semibold">{METODO[a.configuracion.metodo]}</span>
-          {a.configuracion.metodo === 'saldos_decrecientes' ? ` (factor ${a.configuracion.factor_saldos_decrecientes})` : ''}, valor residual {a.configuracion.valor_residual_pct}% y
-          fecha base de {a.configuracion.fecha_base === 'compra' ? 'compra' : 'instalación'}. Método, residual y fecha base son decisión pendiente del laboratorio: los valores de la
-          semilla son de EJEMPLO. Vida útil del equipo o, si falta, la de Equipos ({a.vida_util_default_anios ?? '—'} años). No es depreciación fiscal.
-        </p>
-        <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={onConfigurar}><Settings2 className="h-3.5 w-3.5" /> Configurar</Button>
-      </div>
+      <NotaDepreciacion configuracion={a.configuracion} vidaUtilDefault={a.vida_util_default_anios} onConfigurar={onConfigurar} />
 
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[

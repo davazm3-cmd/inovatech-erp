@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, EmptyState, useLogistica, useAccion } from './shared';
 import { RUTA_ESTADOS } from './constantes';
@@ -38,8 +39,19 @@ const SOL_ESTADO = {
   publicada: { label: 'Publicada', tone: 'emerald' },
 };
 
-// Despacho: rutas por fecha con mensajero (personal con rol «mensajero»), capacidad en bultos (configuración de ejemplo),
-// secuencia de paradas y publicación al mensajero. El servidor valida readiness, fecha de ventana y capacidad.
+// Capacidad de una ruta nueva: la propone la configuración logistica.despacho del laboratorio. Rotularla «(ejemplo)» solo
+// vale en desarrollo, con la semilla (R11 de la revisión de la etapa 3).
+export function CampoCapacidad({ value, onChange }) {
+  const entorno = useEntorno();
+  return (
+    <Campo label="Capacidad (bultos)" hint={`Valor por defecto de la configuración logistica.despacho${entorno === 'desarrollo' ? ' (ejemplo)' : ''}.`}>
+      <Input type="number" min="1" max="500" value={value ?? ''} onChange={(e) => onChange(e.target.value)} className="h-9 text-xs" />
+    </Campo>
+  );
+}
+
+// Despacho: rutas por fecha con mensajero (personal con rol «mensajero»), capacidad en bultos (configuración
+// logistica.despacho), secuencia de paradas y publicación al mensajero. El servidor valida readiness, fecha de ventana y capacidad.
 const Despacho = () => {
   const { opciones, permisos, today } = useLogistica();
   const [fecha, setFecha] = useState(today ?? '');
@@ -260,9 +272,7 @@ const Despacho = () => {
                 </SelectContent>
               </Select>
             </Campo>
-            <Campo label="Capacidad (bultos)" hint="Valor por defecto de la configuración logistica.despacho (ejemplo).">
-              <Input type="number" min="1" max="500" value={form.capacidad ?? ''} onChange={(e) => setForm((f) => ({ ...f, capacidad: e.target.value }))} className="h-9 text-xs" />
-            </Campo>
+            <CampoCapacidad value={form.capacidad} onChange={(capacidad) => setForm((f) => ({ ...f, capacidad }))} />
             <div className="grid grid-cols-2 gap-3">
               <Campo label="Salida desde"><Input type="time" value={form.inicio ?? ''} onChange={(e) => setForm((f) => ({ ...f, inicio: e.target.value }))} className="h-9 text-xs" /></Campo>
               <Campo label="Hasta"><Input type="time" value={form.fin ?? ''} onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))} className="h-9 text-xs" /></Campo>

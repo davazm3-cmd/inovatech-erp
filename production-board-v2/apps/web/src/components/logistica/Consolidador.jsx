@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useEntorno } from '@/lib/session';
 import { DotBadge, Badge, VistaApi, ReglasAviso, EmptyState, FormDialog, Campo, PrioridadBadge, useLogistica, useAccion } from './shared';
 import { CONTENIDO_MAX, errorContenido, errorPeso, cambiosBulto } from './datosBulto';
 import { PREFERIDA, franjaSugerida } from '@/lib/ventanas';
@@ -38,15 +39,18 @@ const ESTADO_CONS = {
 const estadoDe = (s) => (s.status === 'en_ruta' ? 'en_ruta' : s.status === 'entregada' ? 'entregada'
   : s.incidents.length || !s.preparacion.liberacion_tecnica ? 'excepcion' : s.preparacion.empacado ? 'consolidado' : 'parcial');
 
-// Ventana de entrega: fecha + franja de la configuración (logistica.despacho.ventanas) o franja manual.
-function VentanaCampos({ value, onChange, ventanas, sugerencia }) {
+// Ventana de entrega: fecha + franja de la configuración (logistica.despacho.ventanas) o franja manual. Las franjas son del
+// laboratorio; llamarlas «de ejemplo» solo vale en desarrollo, con la semilla (R11 de la revisión de la etapa 3).
+export function VentanaCampos({ value, onChange, ventanas, sugerencia }) {
+  const entorno = useEntorno();
   const franja = ventanas?.find((v) => v.inicio === value.start && v.fin === value.end)?.id ?? (value.start ? 'manual' : 'ninguna');
+  const pista = `${entorno === 'desarrollo' ? 'Franjas de ejemplo de la configuración' : 'Franjas de la configuración del laboratorio'}; el servidor valida inicio < fin.`;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Campo label="Fecha de entrega">
         <Input type="date" value={value.date} onChange={(e) => onChange({ ...value, date: e.target.value })} className="h-9 text-xs" data-testid="ventana-fecha" />
       </Campo>
-      <Campo label="Franja" hint={sugerencia ?? 'Franjas de ejemplo de la configuración; el servidor valida inicio < fin.'}>
+      <Campo label="Franja" hint={sugerencia ?? pista}>
         <Select value={franja} onValueChange={(id) => {
           if (id === 'ninguna') onChange({ ...value, start: '', end: '' });
           else if (id !== 'manual') { const v = ventanas.find((x) => x.id === id); onChange({ ...value, start: v.inicio, end: v.fin }); }
