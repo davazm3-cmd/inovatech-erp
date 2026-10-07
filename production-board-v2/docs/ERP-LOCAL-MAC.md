@@ -161,6 +161,9 @@ prueba() { node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs "$@"; }
 # 1) API (crean sus propios datos; sin servidores: el despachador de una API en marcha procesaría en paralelo los
 #    eventos que crean las pruebas).
 prueba --caso api --sin-servidores -- npm run erp:test
+# H-26 sobre una instalación real (sin datos de ejemplo): aprobar sin la configuración comercial responde 409. El CI la
+# corre en el job de la suite de API (revisión de la etapa 3, R9 y R27).
+prueba --caso instalacion_aprobacion --sin-servidores --instalar -- node --test tests/instalacion-aprobacion.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do
