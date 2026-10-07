@@ -170,6 +170,7 @@ test('AUD-21 · Almacén no ve precios ni «Seleccionar»; quien aprueba (Admini
   await adm.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();
   await adm.page.getByTestId('inv-sol-precios-visibilidad').filter({hasText: 'Precios visibles por el permiso de aprobar compras'}).waitFor();
   await adm.page.getByRole('columnheader', {name: 'Costo unit.'}).waitFor();
+  assert.equal(await adm.page.getByTestId('inv-cot-nueva').count(), 0, 'ver precios no es registrar cotizaciones: eso sigue con el permiso de costos');
   const filas = adm.page.getByTestId('inv-cot-fila');
   assert.match(await filas.first().innerText(), /\$27\.37[\s\S]*\$82\.11/, 'ordenadas por precio, con su total');
   await filas.filter({hasText: otro.name}).getByTestId('inv-cot-seleccionar').click();

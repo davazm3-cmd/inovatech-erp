@@ -24,10 +24,13 @@ cotizaciones de cada solicitud (y cuál está seleccionada) y el precio de cada 
 detalle. No abre nada más: la valuación, el costo de lotes, recepciones y kardex, el costo de referencia de los artículos, la
 carga inicial y la bitácora siguen solo con `inventario.costos`.
 
-**«Pagos y costos» sin `inventario.leer`.** Lee y opera Compras por las rutas de arriba; las demás lecturas del módulo
-(existencias, lotes, kardex, conteos, mermas, resumen, `/inventario/catalogos`) le responden 403. En la web, el módulo
-Inventarios aparece con la pestaña Compras como única pestaña. El aviso `inventario.compra_precios` (audiencia
-`inventario.costos`) le indica Inventarios › Compras › Órdenes de compra.
+**«Pagos y costos» sin `inventario.leer`.** Lee y opera Compras por las rutas de arriba. Las lecturas del módulo que exigen
+`inventario.leer` (existencias, lotes, kardex, conteos, mermas, resumen, reorden, proveedores, cargas iniciales,
+`/inventario/catalogos`) le responden 403. Las de valuación (`/inventario/valor`, `/inventario/valor.csv` y
+`/inventario/costos/procedencia`) exigen solo `inventario.costos` desde antes de AUD-21 y sí le responden, con el valor y la
+existencia por artículo; AUD-21 no las cambió y cerrarlas queda como decisión pendiente. En la web, el módulo Inventarios
+aparece con la pestaña Compras como única pestaña (la valuación la ve en Finanzas). El aviso `inventario.compra_precios`
+(audiencia `inventario.costos`) le indica Inventarios › Compras › Órdenes de compra.
 
 ## Carga inicial (`src/modulos/inventarios/carga-inicial.js`)
 
