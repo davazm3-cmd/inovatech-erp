@@ -1,0 +1,222 @@
+// Etapa 3 C de la auditoría técnica del 2026-10-06 (migración 062) en pantalla, con inicio de sesión real en Keycloak:
+//  · AUD-08: Recepción («Pagos y costos») cancela el periodo abierto con motivo y abre el correcto con las mismas fechas;
+//    reversa con motivo un pago que registró otra persona (el periodo pagado vuelve a aprobado) y registra el correcto;
+//  · AUD-09: no puede reversar el pago que ella misma registró (el servidor lo rechaza y el diálogo lo dice);
+//  · AUD-08: un ajuste del periodo en curso señala el periodo aprobado que corrige;
+//  · H-08: en Destajo, un trabajo parcial sin unidades no se puede registrar.
+// Cada paso se comprueba en la base. Deja capturas en $ERP_CAPTURAS si se indica.
+// MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
+//   node dev/erp/entorno-prueba.mjs --caso nomina062 --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-nomina-correcciones.e2e.mjs
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {chromium} from 'playwright';
+
+const env = process.env;
+const DB = env.ERP_DB_NAME || '';
+if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
+  throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
+}
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo.');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
+const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
+const CAPTURAS = env.ERP_CAPTURAS || null;
+const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+const RECEPCION = 'a0000000-0000-4000-8000-000000000009';
+let browser;
+before(async () => {browser = await chromium.launch();});
+after(async () => {await browser?.close(); await db.end();});
+
+async function login(usuario) {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  return {context, page, errores};
+}
+const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const r = await fetch(`/api/v1${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
+    'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, {path, body});
+const lectura = (page, path) => page.evaluate(async path => {
+  const r = await fetch(`/api/v1${path}`);
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, path);
+const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(600); await page.screenshot({path: `${CAPTURAS}/${nombre}.png`});}};
+async function hasta(condicion, mensaje) {
+  for (let i = 0; i < 75; i++) {
+    if (await condicion()) return;
+    await new Promise(r => setTimeout(r, 200));
+  }
+  assert.fail(mensaje);
+}
+const periodoBD = async code => (await q('SELECT id,status,code,label,starts_on::text AS desde,ends_on::text AS hasta FROM payroll_periods WHERE code=$1', [code]))[0];
+async function abrirNomina(page) {
+  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
+}
+async function elegirPeriodo(page, code) {
+  await page.getByRole('combobox', {name: 'Periodo'}).click();
+  await page.getByRole('option', {name: new RegExp(code)}).click();
+}
+// Diálogo de transición con motivo: escribe el motivo y confirma con el botón de la acción.
+async function confirmarConMotivo(page, accion, motivo) {
+  const dialogo = page.getByRole('dialog');
+  await dialogo.getByLabel('Motivo').fill(motivo);
+  await dialogo.getByRole('button', {name: accion}).click();
+}
+
+test('AUD-08 y AUD-09 en Nómina productiva: cancelar el periodo abierto, reversar un pago con motivo (no el propio) y ajuste que corrige un periodo aprobado', async () => {
+  const rec = await login('recepcion');
+  await abrirNomina(rec.page);
+  const lista = (await lectura(rec.page, '/nomina/periodos')).body;
+  const abierto = lista.items.find(x => x.estado === 'abierto');
+  const pagado = lista.items.find(x => x.estado === 'pagado');
+  const aprobado = lista.items.find(x => x.estado === 'aprobado');
+  assert.ok(abierto && pagado && aprobado, 'la semilla trae un periodo abierto, uno aprobado y uno pagado');
+
+  // 1. Cancelar el periodo abierto, con motivo; abrir el correcto con las mismas fechas (el cancelado no cuenta).
+  await elegirPeriodo(rec.page, abierto.period_code);
+  await rec.page.getByRole('button', {name: 'Cancelar periodo'}).click();
+  await rec.page.getByRole('dialog').getByText('El periodo abierto queda cancelado').waitFor();
+  await captura(rec.page, '01-cancelar-periodo');
+  await confirmarConMotivo(rec.page, 'Cancelar periodo', 'Se abrió con fechas equivocadas (recorrido 062)');
+  await rec.page.getByText(/Periodo cancelado por .*Se abrió con fechas equivocadas \(recorrido 062\)/).waitFor({timeout: 15000});
+  const cancelado = await periodoBD(abierto.period_code);
+  assert.equal(cancelado.status, 'cancelado');
+  assert.deepEqual((await q('SELECT cancel_reason,cancelled_by FROM payroll_periods WHERE id=$1', [cancelado.id]))[0],
+    {cancel_reason: 'Se abrió con fechas equivocadas (recorrido 062)', cancelled_by: RECEPCION});
+  await captura(rec.page, '02-periodo-cancelado');
+  await rec.page.getByRole('button', {name: 'Abrir periodo'}).click();
+  const dlg = rec.page.getByRole('dialog');
+  // El diálogo recalcula su propuesta al abrirse (efecto): se espera el valor en lugar de leerlo una sola vez.
+  await hasta(async () => (await dlg.getByLabel('Desde').inputValue()) === cancelado.desde, `propone empezar donde empezaba el cancelado (${cancelado.desde})`);
+  await dlg.getByLabel('Hasta').fill(cancelado.hasta);
+  await dlg.getByLabel('Etiqueta').fill('Periodo correcto (recorrido 062)');
+  await dlg.getByRole('button', {name: 'Abrir periodo'}).click();
+  await hasta(async () => (await q("SELECT 1 FROM payroll_periods WHERE label='Periodo correcto (recorrido 062)' AND status='abierto'")).length === 1,
+    'se abre el periodo correcto con las fechas del cancelado');
+  const nuevo = (await q("SELECT id,code,starts_on::text AS desde FROM payroll_periods WHERE label='Periodo correcto (recorrido 062)'"))[0];
+  assert.equal(nuevo.desde, cancelado.desde);
+
+  // 2. Reversar un pago del periodo pagado (lo registró Finanzas en la semilla): con motivo; el periodo vuelve a aprobado.
+  await elegirPeriodo(rec.page, pagado.period_code);
+  const pagos = await q(`SELECT pp.id,pp.folio,sm.employee_code FROM payroll_payments pp JOIN staff_members sm ON sm.id=pp.staff_id
+    WHERE pp.period_id=$1 AND pp.reversed_at IS NULL AND pp.recorded_by<>$2 ORDER BY sm.employee_code LIMIT 1`, [(await periodoBD(pagado.period_code)).id, RECEPCION]);
+  assert.equal(pagos.length, 1, 'hay un pago registrado por otra persona');
+  const [pago] = pagos;
+  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  await rec.page.getByRole('button', {name: 'Reversar pago'}).click();
+  await rec.page.getByRole('dialog').getByText('Lo autoriza una persona distinta de quien registró el pago').waitFor();
+  await captura(rec.page, '03-reversar-pago');
+  await confirmarConMotivo(rec.page, 'Reversar pago', 'Se pagó a la cuenta equivocada (recorrido 062)');
+  await hasta(async () => (await q('SELECT reversed_by FROM payroll_payments WHERE id=$1', [pago.id]))[0].reversed_by === RECEPCION, 'el pago queda reversado');
+  assert.deepEqual((await q('SELECT reversal_reason FROM payroll_payments WHERE id=$1', [pago.id]))[0], {reversal_reason: 'Se pagó a la cuenta equivocada (recorrido 062)'});
+  assert.equal((await periodoBD(pagado.period_code)).status, 'aprobado', 'el periodo pagado vuelve a aprobado');
+
+  // 3. Registrar el pago correcto (aprobó Administración, paga Recepción) y no poder reversar el propio.
+  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  await rec.page.getByText(/reversado por .*Se pagó a la cuenta equivocada/).waitFor({timeout: 15000});
+  await captura(rec.page, '04-corte-con-pago-reversado');
+  await rec.page.getByRole('button', {name: 'Marcar como pagado'}).click();
+  await rec.page.getByRole('dialog').getByRole('button', {name: 'Registrar pago'}).click();
+  await hasta(async () => (await q('SELECT 1 FROM payroll_payments WHERE period_id=$1 AND recorded_by=$2 AND reversed_at IS NULL',
+    [(await periodoBD(pagado.period_code)).id, RECEPCION])).length === 1, 'se registra el pago correcto');
+  assert.equal((await periodoBD(pagado.period_code)).status, 'pagado');
+  await rec.page.getByTestId(`corte-${pago.employee_code}`).click();
+  // El corte muestra el pago nuevo (registrado por Recepción) antes de intentar el reverso.
+  await rec.page.getByText(/registró Paola Ríos/).first().waitFor({timeout: 15000});
+  await rec.page.getByRole('button', {name: 'Reversar pago'}).click();
+  await confirmarConMotivo(rec.page, 'Reversar pago', 'Intento de reversar mi propio pago (recorrido 062)');
+  const textoDialogo = async () => (await rec.page.getByRole('dialog').allInnerTexts().catch(() => [])).join(' | ');
+  try {
+    await hasta(async () => /lo autoriza una persona distinta de quien lo registró/.test(await textoDialogo()), 'el diálogo dice que el reverso lo autoriza otra persona');
+  } catch (e) {
+    await rec.page.screenshot({path: `${CAPTURAS ?? '/tmp'}/fallo-reverso-propio.png`}).catch(() => {});
+    const pagosBD = await q('SELECT folio,recorded_by,reversed_by FROM payroll_payments WHERE staff_id=(SELECT id FROM staff_members WHERE employee_code=$1) ORDER BY payment_number', [pago.employee_code]);
+    assert.fail(`${e.message}. Diálogo: «${await textoDialogo()}». Pagos: ${JSON.stringify(pagosBD)}`);
+  }
+  await captura(rec.page, '05-reverso-propio-rechazado');
+  assert.equal((await q('SELECT count(*)::int AS n FROM payroll_payments WHERE recorded_by=$1 AND reversed_at IS NOT NULL', [RECEPCION]))[0].n, 0);
+  await rec.page.keyboard.press('Escape');
+  await rec.page.keyboard.press('Escape');
+  // Historial: el pago reversado se ve tachado con su motivo.
+  await rec.page.getByRole('button', {name: /Historial de pagos/}).click();
+  await rec.page.getByText(/Reversado por .*Se pagó a la cuenta equivocada \(recorrido 062\)/).waitFor({timeout: 15000});
+  await captura(rec.page, '06-historial-reversado');
+  await rec.page.getByRole('button', {name: /Cortes por empleado/}).click();
+
+  // 4. Ajuste del periodo en curso que corrige el periodo aprobado anterior.
+  await elegirPeriodo(rec.page, nuevo.code);
+  await rec.page.getByRole('button', {name: 'Calcular'}).click();
+  await hasta(async () => (await q('SELECT current_run FROM payroll_periods WHERE id=$1', [nuevo.id]))[0].current_run !== null, 'el periodo correcto se calcula');
+  const corte = rec.page.locator('[data-testid^="corte-"]').first();
+  await corte.waitFor({timeout: 15000});
+  const codigo = (await corte.getAttribute('data-testid')).replace('corte-', '');
+  await corte.click();
+  await rec.page.getByRole('combobox', {name: 'Periodo que corrige'}).click();
+  await rec.page.getByRole('option', {name: new RegExp(aprobado.period_code)}).click();
+  await rec.page.getByLabel('Monto del ajuste').fill('-7.50');
+  await rec.page.getByLabel('Motivo del ajuste').fill('Tarifa mal aplicada en el periodo anterior (recorrido 062)');
+  await rec.page.getByRole('button', {name: 'Aplicar ajuste'}).click();
+  await rec.page.getByText(`corrige ${aprobado.period_code}`).waitFor({timeout: 15000});
+  await captura(rec.page, '07-ajuste-que-corrige');
+  const ajuste = (await q(`SELECT a.amount::text AS monto,c.code AS corrige FROM payroll_adjustments a JOIN staff_members sm ON sm.id=a.staff_id
+    JOIN payroll_periods c ON c.id=a.corrects_period_id WHERE a.period_id=$1 AND sm.employee_code=$2`, [nuevo.id, codigo]))[0];
+  assert.deepEqual(ajuste, {monto: '-7.5000', corrige: aprobado.period_code});
+  assert.deepEqual(rec.errores, [], 'sin errores de la página');
+  await rec.context.close();
+});
+
+test('H-08 en Destajo: un trabajo parcial sin unidades no se registra; con unidades sí', async () => {
+  const coord = await login('coordinador');
+  // Una unidad con una estación completada sin registro (si la semilla no trae, Coordinación avanza una sin participación).
+  let lista = (await lectura(coord.page, '/destajo/unidades?filtro=sin_registro')).body;
+  if (!lista.items.length) {
+    const todas = (await lectura(coord.page, '/destajo/unidades')).body.items.filter(x => x.estado === 'en_flujo');
+    const u = todas[0];
+    const unidad = (await lectura(coord.page, `/tablero/ordenes/${u.order_id}`)).body.units.find(x => x.id === u.unit_id);
+    const r = await comando(coord.page, `/produccion/unidades/${u.unit_id}/avance`, {expected_revision: unidad.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    lista = (await lectura(coord.page, '/destajo/unidades?filtro=sin_registro')).body;
+  }
+  const u = lista.items[0];
+  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await coord.page.getByTestId(`unidad-${u.unit_code}`).click();
+  const tarjeta = coord.page.locator('[data-testid^="sin-registro-"]').first();
+  await tarjeta.getByRole('button', {name: 'Registrar'}).click();
+  const dlg = coord.page.getByRole('dialog');
+  await dlg.getByRole('combobox', {name: 'Responsable'}).click();
+  await coord.page.getByRole('option').first().click();
+  await dlg.getByRole('combobox', {name: 'Completitud'}).click();
+  await coord.page.getByRole('option', {name: 'Parcial'}).click();
+  await dlg.getByText('Parcial: se paga por las unidades hechas que captures').waitFor();
+  await dlg.getByLabel('Motivo').fill('Solo se hizo una parte (recorrido 062)');
+  const antes = (await q('SELECT count(*)::int AS n FROM piecework_participations WHERE unit_id=$1', [u.unit_id]))[0].n;
+  await dlg.getByRole('button', {name: 'Registrar'}).click();
+  await dlg.getByText('Un trabajo parcial se paga por las unidades hechas: captura las unidades.').waitFor();
+  await captura(coord.page, '08-parcial-sin-unidades');
+  assert.equal((await q('SELECT count(*)::int AS n FROM piecework_participations WHERE unit_id=$1', [u.unit_id]))[0].n, antes, 'nada se registra');
+  await dlg.getByLabel('Unidades').fill('0.5');
+  await dlg.getByRole('button', {name: 'Registrar'}).click();
+  await hasta(async () => (await q('SELECT count(*)::int AS n FROM piecework_participations WHERE unit_id=$1', [u.unit_id]))[0].n === antes + 1, 'se registra con sus unidades');
+  const v = (await q(`SELECT v.completeness,v.units::text AS units,v.units_declared FROM piecework_participations p
+    JOIN piecework_participation_versions v ON (v.participation_id,v.revision)=(p.id,p.revision) WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.unit_id]))[0];
+  assert.deepEqual(v, {completeness: 'parcial', units: '0.5000', units_declared: true});
+  assert.deepEqual(coord.errores, [], 'sin errores de la página');
+  await coord.context.close();
+});
