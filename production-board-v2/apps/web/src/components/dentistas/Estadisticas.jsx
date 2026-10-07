@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info } from 'lucide-react';
+import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -22,9 +22,10 @@ const Tile = ({ icon: Icon, label, value, sub }) => (
 );
 
 // Barras horizontales de una sola serie (magnitud, un solo tono). Cada barra lleva su valor y un título con la cifra exacta.
+// Un valor negativo (un mes con solo notas de crédito de cargos anteriores, AUD-25) se muestra con su cifra y sin barra.
 const Barras = ({ rows, formato = (v) => v, vacio = 'Sin datos en el periodo.' }) => {
   const max = Math.max(...rows.map((r) => Number(r.valor) || 0), 0);
-  if (!rows.length || max === 0) return <p className="text-[11px] text-muted-foreground">{vacio}</p>;
+  if (!rows.length || !rows.some((r) => Number(r.valor))) return <p className="text-[11px] text-muted-foreground">{vacio}</p>;
   return (
     <div className="space-y-2.5">
       {rows.map((r) => (
@@ -51,7 +52,9 @@ const Tarjeta = ({ icon: Icon, title, children, aside }) => (
 );
 
 // Estadísticas DERIVADAS de órdenes, unidades de producción, calidad y (con permiso) cuentas por cobrar. No hay cifras
-// almacenadas ni inventadas: mientras no llegan datos se muestra el estado de carga.
+// almacenadas ni inventadas: mientras no llegan datos se muestra el estado de carga. El facturado es el cálculo único de
+// ingreso (AUD-25), el mismo de Inteligencia y de Finanzas › Rentabilidad: cargos y notas de crédito del periodo, cada uno
+// en su fecha, sin órdenes canceladas, que se muestran aparte.
 export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpenClinica }) {
   const [periodo, setPeriodo] = useState('anio');
   const [cliente, setCliente] = useState('all');
@@ -93,21 +96,32 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           const facturadoMes = e.economia.visible ? e.economia.por_mes.map((m) => ({ key: m.mes, label: mesLabel(m.mes), valor: m.facturado })) : [];
           return (
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-              <p className="mb-4 text-[11px] text-muted-foreground">Periodo: {e.desde ? `${e.desde} a ${e.hasta}` : `todo hasta ${e.hasta}`} · fecha de envío de la orden en la zona del laboratorio.</p>
+              <p className="mb-4 text-[11px] text-muted-foreground">
+                Periodo: {e.desde ? `${e.desde} a ${e.hasta}` : `todo hasta ${e.hasta}`} · órdenes por su fecha de envío; facturado por la fecha de cada cargo y de cada nota de crédito (zona del laboratorio).
+              </p>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Tile icon={Activity} label="Órdenes del periodo" value={e.ordenes.total} sub={`${e.ordenes.activas} activas`} />
                 <Tile icon={PackageCheck} label="Entregadas" value={e.ordenes.entregadas} sub={e.entrega.promedio_dias ? `${e.entrega.promedio_dias} días en promedio` : 'Sin entregas'} />
                 <Tile icon={Timer} label="Entregas a tiempo" value={e.entrega.tasa_a_tiempo !== null ? `${e.entrega.tasa_a_tiempo}%` : '—'} sub={`${e.entrega.a_tiempo} de ${e.entrega.con_compromiso} con compromiso`} />
                 <Tile icon={TrendingUp} label="Facturado (cargos − notas de crédito)" value={e.economia.visible ? money(e.economia.facturado) : <Restringido className="text-sm" />}
-                  sub={e.economia.visible ? `Saldo de esas órdenes ${money(e.economia.saldo)}` : 'Requiere permiso de economía'} />
+                  sub={e.economia.visible ? `Saldo de las órdenes enviadas en el periodo ${money(e.economia.saldo)}` : 'Requiere permiso de economía'} />
               </div>
+              {e.economia.visible && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas">
+                  <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <p>
+                    <span className="font-semibold text-foreground">Canceladas en el periodo: {e.economia.canceladas.ordenes} orden(es) · {money(e.economia.canceladas.importe)}.</span>{' '}
+                    No cuentan como facturado en ningún periodo (ni su cargo ni sus notas de crédito); aparecen aquí en el periodo de su cancelación.
+                  </p>
+                </div>
+              )}
 
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <Tarjeta icon={BarChart3} title="Órdenes por estado"><Barras rows={porEstado} /></Tarjeta>
                 <Tarjeta icon={BarChart3} title="Trabajos por categoría"><Barras rows={categorias} /></Tarjeta>
                 <Tarjeta icon={Clock} title="Órdenes recibidas por mes"><Barras rows={meses} /></Tarjeta>
                 {e.economia.visible ? (
-                  <Tarjeta icon={TrendingUp} title="Facturado por mes (fecha del cargo)"><Barras rows={facturadoMes} formato={money} vacio="Sin cargos en el periodo." /></Tarjeta>
+                  <Tarjeta icon={TrendingUp} title="Facturado por mes (cargos y notas de crédito en su fecha)"><Barras rows={facturadoMes} formato={money} vacio="Sin facturado en el periodo." /></Tarjeta>
                 ) : (
                   <Tarjeta icon={TrendingUp} title="Facturado por mes"><Restringido /></Tarjeta>
                 )}

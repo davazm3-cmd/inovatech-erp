@@ -7,7 +7,7 @@ import {ambito} from '../ajustes/index.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
-  advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
+  advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
   kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, saludDato, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
@@ -120,7 +120,7 @@ async function costosDelPeriodo(c, ctx, w) {
     return {estado: !ctx.rent.metodo && ctx.costos ? 'configuracion_pendiente' : 'restringido',
       detalle: !ctx.rent.metodo && ctx.costos ? 'Falta el método de costeo de Inventarios (inventario.costeo).' : 'Lo ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).'};
   }
-  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 8, orden: 'margen'});
+  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 8, orden: 'margen'});
   return {estado: 'ok', totales: r.totales, menor_margen: r.items.filter(o => o.margen !== null).map(o => ({order_id: o.order_id, folio: o.folio,
     cliente: o.customer_name, ingreso: o.ingreso, material: o.material, mano_obra: o.mano_obra, margen: o.margen, margen_pct: o.margen_pct}))};
 }
@@ -284,12 +284,15 @@ export async function registrar({app, pool, config}) {
       por_persona: personas, equipos_estado: eq.estado === 'ok' ? 'ok' : eq.estado, fuentes: await fuentes(c, ctx)};
   });
 
+  // `canceladas` (AUD-25, R-194): órdenes canceladas en el periodo (fecha de su cancelación) y el importe de su cargo, que no
+  // cuentan en el ingreso de ningún periodo y se muestran aparte.
   read('/api/v1/inteligencia/rentabilidad', LEER, async (c, req, auth) => {
     requireAny(auth, ...ECONOMIA);
     const q = parse(periodoQuery, req.query ?? {});
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisRentabilidad(c, ctx, w), w), por_sede: await ingresoPorSede(c, ctx, w),
-      por_linea: await ingresoPorLinea(c, ctx, w), costos: await costosDelPeriodo(c, ctx, w), fuentes: await fuentes(c, ctx)};
+      por_linea: await ingresoPorLinea(c, ctx, w), canceladas: await canceladasEn(c, ctx, w.desde, w.hasta), costos: await costosDelPeriodo(c, ctx, w),
+      fuentes: await fuentes(c, ctx)};
   });
 
   read('/api/v1/inteligencia/clientes', LEER, async (c, req, auth) => {

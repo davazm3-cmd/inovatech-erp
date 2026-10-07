@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 
 // H-15 (REQ-08, FUN-02; auditoría del 2026-10-06): los ingresos de Inteligencia son netos de notas de crédito, con el mismo
-// criterio del KPI «ingreso cargado» (cargos por fecha de emisión menos notas por fecha de registro). Una orden cancelada antes
-// de producción (D28: nota de crédito automática por el total; R-194: no cuenta para finanzas) deja por sede, por línea, top de
-// clientes, concentración, DSO y cargado mensual como estaban, cuadrados con el KPI.
+// criterio del KPI «ingreso cargado». Desde AUD-25 (decisión de David del 2026-10-06) es el cálculo único de ingreso neto
+// (dominio/ingreso-neto.js): cargos por fecha de emisión, notas en su propia fecha y las órdenes canceladas fuera de todos los
+// periodos (R-194), ni su cargo ni sus notas, mostradas aparte como «canceladas». Una orden aprobada y cancelada antes de
+// producción en el mismo periodo (D28: nota de crédito automática por el total) deja por sede, por línea, top de clientes,
+// concentración, DSO, cargado mensual y los hechos del indicador como estaban, cuadrados con el KPI, y suma una a
+// «canceladas». El cruce de periodos (aprobar en uno y cancelar en el siguiente) está en ingreso-neto-periodos.test.js.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -31,13 +34,15 @@ async function leer(customerId) {
   const fin = ok(await http.get(S.admin, `/api/v1/inteligencia/finanzas?periodo=${PERIODO}`));
   const conc = ok(await http.get(S.admin, `/api/v1/inteligencia/hechos?kpi=clientes.concentracion_top5&periodo=${PERIODO}`));
   const dso = ok(await http.get(S.admin, `/api/v1/inteligencia/hechos?kpi=finanzas.dso&periodo=${PERIODO}`));
+  const hechos = ok(await http.get(S.admin, `/api/v1/inteligencia/hechos?kpi=rentabilidad.ingreso_cargado&periodo=${PERIODO}`));
   const nombre = (await uno('SELECT display_name FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, customerId])).display_name;
+  const k = kpi(rent, 'rentabilidad.ingreso_cargado');
   return {
-    kpi: kpi(rent, 'rentabilidad.ingreso_cargado').valor, sede: porId(rent.por_sede), linea: porId(rent.por_linea),
+    kpi: k.valor, cobertura: k.cobertura, sede: porId(rent.por_sede), linea: porId(rent.por_linea),
     sumaSede: await suma(rent.por_sede.map(f => f.ingreso)), sumaLinea: await suma(rent.por_linea.map(f => f.ingreso)),
     top: cli.top.find(x => x.id === customerId)?.ingreso_cargado ?? null, concentracion: kpi(cli, 'clientes.concentracion_top5'),
     concFilas: conc.filas, concNombre: nombre, dso: kpi(fin, 'finanzas.dso'), dsoFilas: dso.filas,
-    mes: fin.mensual.find(m => m.en_curso).cargado,
+    mes: fin.mensual.find(m => m.en_curso).cargado, canceladas: rent.canceladas, hechos: hechos.filas,
   };
 }
 
@@ -58,6 +63,8 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.ok(linea, 'el trabajo tiene línea de producción en el catálogo');
 
   const aprobada = await leer(perfil.customer_id);
+  const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
+  assert.ok(aprobada.hechos.some(f => f.orden === folio && f.tipo === 'Cargo de orden'), 'el cargo de la orden vigente está en los hechos del indicador');
   assert.equal(aprobada.kpi, await mas(antes.kpi, '2226.00'));
   assert.equal(aprobada.sumaSede, aprobada.kpi, 'por sede suma el KPI');
   assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2226.00'));
@@ -73,6 +80,11 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
 
   const despues = await leer(perfil.customer_id);
   assert.equal(despues.kpi, antes.kpi, 'el KPI vuelve a su valor');
+  // AUD-25: la cancelada sale del indicador (ni su cargo ni su nota se cuentan) y se muestra aparte.
+  assert.equal(despues.cobertura, antes.cobertura, 'mismos cargos y notas de crédito que antes de la orden');
+  assert.ok(!despues.hechos.some(f => f.orden === folio), 'ni el cargo ni la nota automática de la cancelada están en los hechos');
+  assert.deepEqual(despues.canceladas, {ordenes: antes.canceladas.ordenes + 1, importe: await mas(antes.canceladas.importe, '2226.00'),
+    notas_credito: await mas(antes.canceladas.notas_credito, '2226.00')}, 'canceladas del periodo');
   assert.equal(despues.sumaSede, despues.kpi, 'por sede suma el KPI');
   assert.equal(despues.sede[sede], await mas(antes.sede[sede] ?? '0', '0'), 'por sede, sin el importe de la cancelada');
   assert.equal(despues.linea[linea], await mas(antes.linea[linea] ?? '0', '0'), 'por línea, sin el importe de la cancelada');
@@ -88,7 +100,7 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.equal(despues.mes, antes.mes, 'cargado del mes en curso');
 });
 
-test('clientes inactivos: el histórico es cargos menos notas de crédito; una nota lo reduce sin volver activo al cliente', async () => {
+test('clientes inactivos: el histórico es cargos menos notas de crédito (sin canceladas); una nota lo reduce sin volver activo al cliente', async () => {
   const leerInactivos = async () => {
     const base = ok(await http.get(S.admin, '/api/v1/inteligencia/alertas/clientes_inactivos'));
     const items = [];
@@ -106,8 +118,11 @@ test('clientes inactivos: el histórico es cargos menos notas de crédito; una n
     if (cargo && Number(cargo.saldo) >= 10) {elegido = {it, cargo}; break;}
   }
   assert.ok(elegido, 'un cliente inactivo con saldo');
+  // Oráculo: cargos del cliente menos sus notas de crédito, sin los de órdenes canceladas (AUD-25).
+  const vigente = alias => `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=${alias}.laboratory_id AND oa.order_id=${alias}.order_id AND oa.cancelled_at IS NOT NULL)`;
   const esperado = async id => (await uno(`SELECT (coalesce(sum(ch.amount),0)-coalesce((SELECT sum(x.amount) FROM charge_credits x JOIN charges c2 ON (c2.laboratory_id,c2.id)=(x.laboratory_id,x.charge_id)
-    WHERE x.laboratory_id=$1 AND c2.customer_id=$2),0))::numeric(14,2)::text AS v FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2`, [lab, id])).v;
+    WHERE x.laboratory_id=$1 AND c2.customer_id=$2 AND ${vigente('c2')}),0))::numeric(14,2)::text AS v FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2
+    AND ${vigente('ch')}`, [lab, id])).v;
   assert.equal(elegido.it.historico, await esperado(elegido.it.id));
 
   const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${elegido.it.id}`));

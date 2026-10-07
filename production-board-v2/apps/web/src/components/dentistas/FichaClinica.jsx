@@ -222,6 +222,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                             <Field label="Vencido" value={money(c.economia.vencido)} />
                             <Field label="Facturado (año)" value={money(c.economia.facturado_anio)} />
+                            <Field label="Canceladas (año)" value={`${c.economia.canceladas_anio.ordenes} · ${money(c.economia.canceladas_anio.importe)}`} />
                             <Field label="Límite de crédito" value={c.condiciones.limite_credito ? money(c.condiciones.limite_credito) : 'Sin límite registrado'} />
                             <Field label="Días de crédito" value={c.condiciones.dias_credito ?? 'Valor por defecto'} />
                           </dl>

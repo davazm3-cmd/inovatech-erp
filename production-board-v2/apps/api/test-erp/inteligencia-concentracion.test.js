@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 
 // Concentración top 5 con un cliente de ingreso neto negativo (R2 de la revisión de la etapa 3). El ingreso cargado neto
-// resta cada nota de crédito en su fecha de registro (H-15), así que una nota del periodo sobre un cargo de un periodo
+// resta cada nota de crédito en su propia fecha (H-15; AUD-25), así que una nota del periodo sobre un cargo de un periodo
 // anterior deja al cliente con neto negativo. La concentración solo cuenta a los clientes con neto positivo: el negativo no
-// entra al top ni al denominador (antes la llevaba por encima de 100 %) y la cobertura lo nombra aparte.
+// entra al top ni al denominador (antes la llevaba por encima de 100 %) y la cobertura lo nombra aparte. Las órdenes
+// canceladas no cuentan en ningún periodo (R-194, AUD-25): el oráculo tampoco las cuenta.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -31,11 +32,13 @@ const cobertura = k => {
   return {positivos: Number(m[1]), negativos: Number(m[2] ?? 0)};
 };
 // Neto del periodo por cliente, calculado aquí sin el código de Inteligencia: cargos emitidos desde `desde` (fecha del
-// laboratorio) menos notas de crédito registradas desde el inicio de ese día, atribuidas al cliente de su cargo.
+// laboratorio) menos notas de crédito registradas desde el inicio de ese día, atribuidas al cliente de su cargo, sin los
+// cargos de órdenes canceladas ni sus notas.
+const SIN_CANCELADA = `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=ch.laboratory_id AND oa.order_id=ch.order_id AND oa.cancelled_at IS NOT NULL)`;
 const NETOS = `SELECT customer_id,sum(importe) AS s FROM (
-    SELECT ch.customer_id,ch.amount AS importe FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on>=$2::date
+    SELECT ch.customer_id,ch.amount AS importe FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on>=$2::date AND ${SIN_CANCELADA}
     UNION ALL SELECT ch.customer_id,-x.amount FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
-      WHERE x.laboratory_id=$1 AND x.created_at>=($2::date::timestamp AT TIME ZONE $3)) m GROUP BY customer_id`;
+      WHERE x.laboratory_id=$1 AND x.created_at>=($2::date::timestamp AT TIME ZONE $3) AND ${SIN_CANCELADA}) m GROUP BY customer_id`;
 
 test('una nota del periodo sobre un cargo anterior: el cliente queda con neto negativo y la concentración no lo cuenta ni pasa de 100 %', async () => {
   const antes = await concentracion();
@@ -43,11 +46,12 @@ test('una nota del periodo sobre un cargo anterior: el cliente queda con neto ne
   assert.ok(antes.kpi.valor !== null, `la semilla tiene ingreso cargado en el periodo: ${JSON.stringify(antes.kpi)}`);
   const c0 = cobertura(antes.kpi);
 
-  // Un cliente sin cargos ni notas en el periodo, con un cargo anterior con saldo: la nota (hasta 1000.00) lo deja en negativo.
+  // Un cliente sin cargos ni notas en el periodo, con un cargo anterior con saldo que no es de una orden cancelada (la nota
+  // sobre una cancelada no cuenta): la nota (hasta 1000.00) lo deja en negativo.
   const elegido = await uno(`SELECT ch.id,ch.customer_id,least(ch.amount
       -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
       -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0),1000)::numeric(14,2)::text AS nota
-    FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on<$2::date
+    FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on<$2::date AND ${SIN_CANCELADA}
       AND NOT EXISTS(SELECT 1 FROM charges o WHERE o.laboratory_id=ch.laboratory_id AND o.customer_id=ch.customer_id AND o.issued_on>=$2::date)
       AND NOT EXISTS(SELECT 1 FROM charge_credits x JOIN charges o ON (o.laboratory_id,o.id)=(x.laboratory_id,x.charge_id)
         WHERE x.laboratory_id=ch.laboratory_id AND o.customer_id=ch.customer_id AND x.created_at>=($2::date::timestamp AT TIME ZONE $3))
