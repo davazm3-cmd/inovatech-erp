@@ -127,13 +127,16 @@ async function capturar(rec, trabajos, paciente) {
   const [ev] = await q("SELECT id,order_id,content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [L, r.body.order_id]);
   return {orderId: r.body.order_id, id: ev.id, content: ev.content, works: ev.content.demand.map(d => d.work_id)};
 }
-// Aprobación por Administración con importe manual (la variante de prueba no tiene precio de lista). D1: la reserva nace al
-// aprobar; si el evento sigue sin procesar (o en cuarentena), la creará el consumidor al procesarlo.
+// Aprobación por Administración. El importe manual solo se acepta cuando falta un precio (FIN-16 d, REQ-07; etapa 3 de la
+// auditoría): la variante crítica de prueba no tiene precio de lista y lo lleva; la fija sí lo tiene y se aprueba con su precio.
+// D1: la reserva nace al aprobar; si el evento sigue sin procesar (o en cuarentena), la creará el consumidor al procesarlo.
 async function aprobar(adm, orderId) {
   const d = await lectura(adm.page, `/tablero/ordenes/${orderId}`);
   const cot = await lectura(adm.page, `/tablero/ordenes/${orderId}/cotizacion`);
+  const manual = cot.body.manual_amount_allowed
+    ? {manual_amount: '100.00', manual_reason: `e2e cuarentena ${TAG}: variante de prueba sin precio de lista`} : {};
   const r = await comando(adm.page, `/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.body.revision, priority: 'normal',
-    committed_due_date: cot.body.suggested_committed_due_date, manual_amount: '100.00', manual_reason: `e2e cuarentena ${TAG}: variante de prueba sin precio de lista`});
+    committed_due_date: cot.body.suggested_committed_due_date, ...manual});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 }
 const evento = async id => (await q(`SELECT attempt_count,quarantined_at,next_attempt_at,published_at,last_error,selected_resolution_version,
