@@ -55,8 +55,8 @@ captura:
   - Solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora.
   - Puede ser 0, y entonces la orden se aprueba sin cargo. No admite negativos ni más de dos decimales.
   - La cotización dice qué concepto no tiene precio.
-  - Esta SPEC lo sigue retirando en la captura nueva (R-106 y DEC-CAP-86). El cruce queda anotado en AUD-28 para cuando se
-    construya.
+  - Esta SPEC lo sigue retirando en la captura nueva (R-106 y DEC-CAP-86). David decidió el cruce el 2026-10-07 (AUD-41):
+    en la captura nueva manda esta SPEC, y AUD-27 y AUD-28 se retiran cuando F3 sustituya la aprobación del tablero.
 
 ## Cómo leer este documento
 
@@ -4812,8 +4812,9 @@ precio:
 - **No debe** existir un importe manual de toda la orden que reemplace o borre el desglose.
 - Un ajuste **no debe** dejar la línea en negativo (R-105).
 - **Cruce con AUD-28 (decisión de David del 2026-10-06):** el tablero actual conserva el importe manual de toda la orden,
-  solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora, y puede ser 0 (AUD-27). Esta regla
-  sigue vigente para la captura nueva; al construirla, el cruce se resuelve en AUD-28.
+  solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora, y puede ser 0 (AUD-27). **Decisión de
+  David del 2026-10-07 (AUD-41):** esta regla manda en la captura nueva; AUD-27 y AUD-28 se retiran cuando F3 sustituya
+  la aprobación del tablero.
 
 - **Origen:** Conserva LABDEN RL-154 y H-43 (el ajuste exige motivo y se audita). Corrige H-13, RL-165 e
   inovatech-modelo-H8. Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea; lo que falte
@@ -6918,7 +6919,10 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
 - Ventas, rentabilidad, antigüedad de saldos e indicadores dejan fuera las órdenes canceladas.
 - **En los informes (decisión de David del 2026-10-06, AUD-25):** la orden cancelada sale de ventas, rentabilidad e
   indicadores en todos los periodos, también si se aprobó en uno y se canceló en otro, y se muestra aparte como
-  «canceladas». Las demás notas de crédito cuentan en su propia fecha, sin reexpresar periodos ya informados.
+  «canceladas». Las demás notas de crédito cuentan en su propia fecha, sin reexpresar periodos ya informados. *(Precisión
+  de David del 2026-10-07, AUD-37: vale para la orden cancelada antes de producción; la cancelada en producción (D27)
+  cuenta como venta por lo que no se acredite y se muestra aparte como «cancelada en producción». AUD-38: el costo de las
+  órdenes canceladas se muestra aparte en Rentabilidad.)*
 - **D28, opción 3 (decisión de David del 2026-10-05):** esta regla vale para la orden que no llegó a producción. Si ya
   tenía unidades en producción, el cargo no cambia y Finanzas decide la nota de crédito (D27). Construida en el ERP
   (`ERP-PENDIENTES.md` §11.24).

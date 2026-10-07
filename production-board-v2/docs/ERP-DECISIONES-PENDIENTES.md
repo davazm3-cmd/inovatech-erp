@@ -3025,8 +3025,110 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
     bitácora;
   - la cotización dice qué concepto no tiene precio.
 - **Toca:** FIN-16 (d). Vale para el tablero actual. La captura nueva de la SPEC no tiene importe manual de toda la orden
-  (DEC-CAP-86, R-106); cuando se construya, esta ficha se cruza con la SPEC.
+  (DEC-CAP-86, R-106). David decidió el cruce en AUD-41: en la captura nueva manda la SPEC, y AUD-27 y AUD-28 se retiran
+  cuando F3 sustituya la aprobación del tablero.
 - **Construir:** en curso (2026-10-07), rama `aud/precio`.
+
+
+**Al construir AUD-21 a AUD-28 (2026-10-07).** Los cuatro grupos y sus verificadores dejaron 16 preguntas más. David aceptó
+las 16 sugerencias el mismo día. AUD-41 a AUD-43 solo cambian documentos. AUD-44 va en la etapa 6. Las demás se construyen
+en una tanda propia.
+
+**AUD-29 [M] · Rechazar una solicitud de cancelación de nómina**
+- **Antes:** mientras una solicitud de cancelación (AUD-23) esperaba, el periodo quedaba en pausa; solo salía si quien la
+  pidió la retiraba u otra persona la autorizaba.
+- **Decidida por David (2026-10-07):** otra persona con permiso de aprobar nómina puede rechazarla con motivo; el periodo
+  sale de la pausa y se avisa a quien la pidió.
+- **Toca:** AUD-23.
+
+**AUD-30 [M] · Quién autoriza la cancelación de un periodo**
+- **Antes:** autorizaba cualquier persona distinta de quien la pidió, aunque tuviera ajustes en su propia ficha.
+- **Decidida por David (2026-10-07):** no autoriza quien tiene ajustes en su propia ficha en ese periodo (se beneficiaría de
+  descartarlos); sí quien solo registró ajustes de otras personas. Con la regla apagada, la auditoría deja la excepción.
+- **Toca:** AUD-23.
+
+**AUD-31 [O] · Aviso al pedir una cancelación**
+- **Antes:** la solicitud solo se veía en la franja de Nómina productiva.
+- **Decidida por David (2026-10-07):** aviso en el panel a quienes pueden autorizarla (aprobar nómina), configurable en
+  Configuración › Avisos como los demás.
+- **Toca:** AUD-23.
+
+**AUD-32 [M] · «Quien calcula no aprueba» con «Política de nómina»**
+- **Antes:** es una regla de separación anterior a AUD-09; quien editaba la política la apagaba sin «Política de nómina».
+- **Decidida por David (2026-10-07):** apagarla exige «Política de nómina», como las demás reglas de cuatro ojos.
+- **Toca:** AUD-09, AUD-23 y DES-13.
+
+**AUD-33 [M] · Quien elige la cotización no aprueba la solicitud**
+- **Antes:** con AUD-21, quien aprueba compras podía elegir la cotización y aprobar él mismo la solicitud.
+- **Decidida por David (2026-10-07):** con «aprobador distinto» encendido, no aprueba la solicitud ni quien la pidió ni
+  quien eligió la cotización.
+- **Toca:** AUD-21.
+
+**AUD-34 [M] · Alcance de «ve lo que aprueba»**
+- **Antes:** quien aprueba compras veía precios y totales de todas las solicitudes y OC y también los totales de compras de
+  Inteligencia › Inventario.
+- **Decidida por David (2026-10-07):** precios y totales en Compras (listas, detalle y aprobación). Los totales de compras
+  de Inteligencia siguen pidiendo el permiso de costos: la excepción de DEC-5 se queda en Compras.
+- **Toca:** AUD-21 y DEC-5.
+
+**AUD-35 [M] · Quién fija el costo de referencia**
+- **Antes:** exigía configurar Inventarios y el permiso de costos a la vez; ningún rol de fábrica los junta, así que los
+  lotes de la carga inicial de Almacén quedaban sin costo.
+- **Decidida por David (2026-10-07):** «Pagos y costos» captura el costo de referencia de un artículo, solo ese dato, sin
+  editar el resto del artículo.
+- **Toca:** AUD-22 y P5.
+
+**AUD-36 [M] · Costo de referencia en cero**
+- **Antes:** la carga inicial dejaba «desconocido» el lote de un artículo con referencia cero, pero la valuación lo valía
+  en cero.
+- **Decidida por David (2026-10-07):** una referencia cero cuenta como «sin referencia» también en la valuación: el lote
+  sale «sin costo», nunca en cero.
+- **Toca:** AUD-22.
+
+**AUD-37 [M] · Orden cancelada en producción y el ingreso**
+- **Antes:** con AUD-25, toda orden cancelada salía de ventas, también la cancelada en producción (D27), cuyo cargo sigue
+  vigente hasta que Finanzas decide.
+- **Decidida por David (2026-10-07):**
+  - la excepción de AUD-25 vale para la orden cancelada antes de producción, cuyo cargo queda en cero (R-194, D28);
+  - la cancelada en producción cuenta como venta por lo que no se acredite y se muestra aparte como «cancelada en
+    producción».
+- **Toca:** AUD-25, D27, D28 y R-194.
+
+**AUD-38 [O] · Costo de las órdenes canceladas**
+- **Antes:** el material consumido y el destajo pagado de una orden cancelada salían de Rentabilidad con la orden.
+- **Decidida por David (2026-10-07):** Rentabilidad los muestra aparte, en el periodo de la cancelación, como «costo de
+  órdenes canceladas».
+- **Toca:** AUD-25.
+
+**AUD-39 [O] · Órdenes canceladas en el portal de la clínica**
+- **Antes:** «Tipos de trabajo» de la vista previa del portal sumaba también órdenes canceladas y no aprobadas.
+- **Decidida por David (2026-10-07):** deja fuera las órdenes canceladas.
+- **Toca:** AUD-25.
+
+**AUD-40 [M] · Precios de compra en Cuentas por pagar (R18)**
+- **Antes:** Finanzas › Compras y CxP mostraba precios de compra a quien lee Finanzas; la bitácora los ocultaba.
+- **Decidida por David (2026-10-07):** quien tiene el permiso de cuentas por pagar ve el precio de lo que paga, en CxP y en
+  la bitácora (excepción acotada de DEC-5, como AUD-21); quien solo lee Finanzas, no.
+- **Toca:** AUD-03, AUD-21 y DEC-5.
+
+**AUD-41 [M] · Importe manual en la captura nueva (F3)**
+- **Antes:** AUD-27 y AUD-28 conservaban el importe manual de toda la orden en el tablero actual, y la SPEC lo retira.
+- **Decidida por David (2026-10-07):** en la captura nueva manda la SPEC (R-102, R-103, R-106 y DEC-CAP-86). AUD-27 y
+  AUD-28 valen solo para el tablero actual y se retiran cuando F3 sustituya su aprobación.
+- **Construir:** nada ahora; F3.
+
+**AUD-42 [O] · R19 confirmada**
+- **Decidida por David (2026-10-07):** se confirma tal cual la interpretación del destajo tras una corrección de ubicación
+  (`ERP-PENDIENTES.md` §13.4).
+
+**AUD-43 [O] · R16 confirmada**
+- **Decidida por David (2026-10-07):** se confirma tal cual: cambiar el proveedor de una OC deja pendientes sus precios, y
+  solo vale el precio nuevo que mande en el mismo cambio quien tiene el permiso de costos.
+
+**AUD-44 [O] · Los avisos abren su pantalla**
+- **Antes:** el clic en un aviso solo lo marcaba leído.
+- **Decidida por David (2026-10-07):** cada aviso que tiene una pantalla la abre al hacer clic.
+- **Construir:** etapa 6.
 
 ---
 

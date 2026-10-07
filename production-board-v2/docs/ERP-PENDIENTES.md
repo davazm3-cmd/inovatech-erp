@@ -3303,7 +3303,7 @@ R31. Están, con su evidencia, en `../lab-inovatech-archivo/_analisis/auditoria-
     - R30: el CI rechaza una migración nueva que ordene antes de la última integrada.
 - **Decididos por David:** R1, R4, R5, R6, R7, R13, R14 (en la parte de roles), R15, R22, R23 y R26. Los decidió el mismo
   día: AUD-21 a AUD-28 (`ERP-DECISIONES-PENDIENTES.md` §4.13).
-- **Interpretaciones que David debe confirmar:**
+- **Interpretaciones que David confirmó el 2026-10-07 (AUD-42 y AUD-43):**
   - **R19:**
     - una visita de corrección no paga si el nodo ya tuvo una salida antes;
     - un nodo que un adelanto saltó y que se alcanza después de la corrección sí se paga;
@@ -3314,7 +3314,8 @@ R31. Están, con su evidencia, en `../lab-inovatech-archivo/_analisis/auditoria-
   - **R8:** Finanzas › Cuentas por cobrar muestra el nombre del paciente a quien solo tiene `finanzas.leer`, y el listado de
     órdenes por API trae hasta 3 000 órdenes con paciente a cualquier lector de órdenes;
   - **R12:** fuera de la aprobación quedan valores implícitos (`produccion.tablero`, `calidad.no_conformidades`);
-  - **R18 (decisión):** Finanzas › Compras y CxP muestra precios de compra sin el permiso de costos;
+  - **R18:** Finanzas › Compras y CxP muestra precios de compra sin el permiso de costos. David lo decidió el 2026-10-07
+    (AUD-40): los ve quien tiene el permiso de cuentas por pagar, en CxP y en la bitácora;
   - **R24:** «nadie se ajusta a sí mismo» depende de que la ficha esté vinculada a la cuenta, y quien gestiona Personal
     puede desvincular la suya;
   - los hallazgos menores del informe de la revisión.
