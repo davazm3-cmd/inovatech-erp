@@ -6,7 +6,7 @@ import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo}
 import {commandRunner} from '../commands.js';
 import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
-import {validateWorkDetails} from '../dental-contract.js';
+import {validateWorkDetails, exigirCatalogoDentalPermitido} from '../dental-contract.js';
 import {demandSnapshot} from '../inventory.js';
 import {receiptFrom, revision, shortText, fail, audit, notify, preautorizar} from '../comun.js';
 import {eventoOrden} from '../dominio/ordenes.js';
@@ -175,6 +175,8 @@ export async function registrar({app, pool, config}) {
     // AUD-01: el mismo validador de cantidad que la captura (contracts.js), antes de comparar o escribir nada.
     for (const nw of body.works) validarCantidadTrabajo(nw.quantity, `trabajo ${actuales.get(nw.work_id)?.position ?? 'corregido'}`);
     body.added_works.forEach((nw, i) => validarCantidadTrabajo(nw.quantity, `trabajo agregado ${i + 1}`));
+    // FUN-12 (H-23): fuera de desarrollo no se corrige con datos dentales del catálogo de prueba.
+    exigirCatalogoDentalPermitido(config, [...body.works, ...body.added_works]);
     const cambios = [];
     for (const nw of body.works) {
       const cur = vigente(nw.work_id, 'corrige');

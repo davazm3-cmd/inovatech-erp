@@ -52,7 +52,7 @@ export async function registrar({app, pool, config}) {
     const items = (await c.query(`WITH ${RECEPCIONES_CTE}
       SELECT o.id,${FOLIO_OC('o.number')} AS folio,o.status,o.supplier_id,sup.code AS supplier_code,sup.name AS supplier_name,w.code AS warehouse_code,
         ${isoText('o.created_at')} AS created_at,${isoText('o.sent_at')} AS sent_at,o.expected_date::text AS expected_date,
-        (SELECT round(sum(l.quantity*l.unit_cost),2) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id)::text AS ordered_value,
+        (SELECT CASE WHEN bool_or(l.unit_cost IS NULL) THEN NULL ELSE round(sum(l.quantity*l.unit_cost),2) END FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id)::text AS ordered_value,
         (SELECT coalesce(sum(x.valor),0.00) FROM recepciones x WHERE x.purchase_order_id=o.id)::text AS received_value,
         (SELECT coalesce(sum(i.amount),0.00) FROM supplier_invoices i WHERE i.laboratory_id=o.laboratory_id AND i.purchase_order_id=o.id AND i.cancelled_at IS NULL)::text AS invoiced_amount,
         (SELECT count(*) FROM recepciones x WHERE x.purchase_order_id=o.id)::int AS receipts,
