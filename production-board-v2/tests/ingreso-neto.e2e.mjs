@@ -85,7 +85,24 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const fila = page.getByTestId(`rent-cancelada-${cancelada.folio}`);
   assert.ok((await fila.innerText()).includes(dinero(cancelada.importe)), 'la cancelada con su importe');
   assert.equal(await page.getByTestId(`rent-orden-${cancelada.folio}`).count(), 0, 'la cancelada no es una fila de rentabilidad');
+  assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes('el mismo de Inteligencia y Dentistas'), 'sin búsqueda: el total del laboratorio');
   await captura(page, '1-finanzas-rentabilidad');
+  // Con una búsqueda (el cliente de la cancelada), las cifras son solo de lo buscado y el bloque ya no dice que sea el ingreso
+  // neto de Inteligencia y Dentistas; al borrarla, vuelve el total.
+  const nombre = fin.canceladas.items.find(i => i.order_id === cancelada.orderId).customer_name;
+  const finQ = await api(page, `/finanzas/rentabilidad/ordenes?desde=${desde}&hasta=${hasta}&q=${encodeURIComponent(nombre)}`);
+  assert.deepEqual([fin.busqueda, finQ.busqueda], [null, nombre], 'el servidor dice qué búsqueda aplicó');
+  await page.getByLabel('Buscar órdenes').fill(nombre);
+  await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto de lo buscado').waitFor({timeout: 20000});
+  const netoQ = await page.getByTestId('rent-ingreso-neto').innerText();
+  assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && !netoQ.includes('el mismo de Inteligencia'), netoQ);
+  assert.ok((await page.getByTestId('rent-neto').innerText()).includes(`búsqueda «${nombre}»`));
+  assert.ok((await page.getByTestId('rent-canceladas').innerText())
+    .includes(`Canceladas en el periodo: ${finQ.canceladas.ordenes} orden(es) · ${dinero(finQ.canceladas.importe)}`), 'canceladas de lo buscado');
+  await captura(page, '1b-finanzas-rentabilidad-busqueda');
+  await page.getByLabel('Buscar órdenes').fill('');
+  await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto (el mismo de Inteligencia y Dentistas)').waitFor({timeout: 20000});
+  assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'sin búsqueda, otra vez el total');
 
   // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte.
   await page.getByRole('button', {name: 'Dentistas'}).first().click();

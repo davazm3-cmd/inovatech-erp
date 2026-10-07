@@ -236,6 +236,8 @@ test('una nota de un periodo posterior resta en su periodo sin reexpresar el del
   const esperado = await oraculo(per.p2, cli.id);
   assert.ok(Number(esperado) > 0, `el cliente tiene ingreso neto positivo en P2: ${esperado}`);
   assert.ok(x.rentP2Cli.items.length > 0 && x.rentP2Cli.items.every(i => i.customer_id === cli.id), 'la búsqueda de Rentabilidad es solo del cliente');
+  // Rentabilidad dice qué búsqueda aplicó (la pantalla deja de llamar a esa cifra «el mismo de Inteligencia y Dentistas»).
+  assert.deepEqual([x.rentP2.busqueda, x.rentP2Cli.busqueda], [null, cli.nombre]);
   assert.deepEqual({inteligencia: x.concCliente, dentistas: x.dent30.facturado, rentabilidad: x.rentP2Cli.ingreso_neto},
     {inteligencia: esperado, dentistas: esperado, rentabilidad: esperado}, 'cliente en P2');
   // Rentabilidad: órdenes del periodo + ajustes = ingreso neto.

@@ -221,23 +221,26 @@ const LineaNeto = ({ label, valor, total = false, testid }) => (
 );
 
 // Ingreso neto del periodo (AUD-25): órdenes del periodo + notas de crédito del periodo sobre órdenes de periodos anteriores
-// + notas de cargo; y las órdenes canceladas en el periodo, aparte (R-194).
+// + notas de cargo; y las órdenes canceladas en el periodo, aparte (R-194). Con una búsqueda (la que el servidor dice haber
+// aplicado), las cifras son solo de lo que coincide con ella: ya no es el total que muestran Inteligencia y Dentistas, y el
+// bloque lo dice.
 function IngresoNeto({ d }) {
-  const t = d.totales, a = d.ajustes, k = d.canceladas;
+  const t = d.totales, a = d.ajustes, k = d.canceladas, busqueda = d.busqueda;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-2">
       <div className="rounded-xl border bg-card p-4" data-testid="rent-neto">
-        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Coins className="h-3.5 w-3.5 text-primary" /> Ingreso neto del periodo</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Coins className="h-3.5 w-3.5 text-primary" /> Ingreso neto del periodo{busqueda ? ` · búsqueda «${busqueda}»` : ''}</p>
         <dl className="mt-2 space-y-1">
           <LineaNeto label={`Órdenes del periodo (${t.ordenes})`} valor={t.ingreso} />
           <LineaNeto label={`Notas de crédito sobre órdenes de periodos anteriores (${a.notas_ordenes_anteriores.notas})`} valor={a.notas_ordenes_anteriores.importe}
             testid="rent-ajuste-anteriores" />
           <LineaNeto label={`Notas de cargo, sin orden (${a.notas_cargo.cargos} cargo(s) · ${a.notas_cargo.notas} nota(s) de crédito)`} valor={a.notas_cargo.importe}
             testid="rent-notas-cargo" />
-          <LineaNeto total label="Ingreso neto (el mismo de Inteligencia y Dentistas)" valor={d.ingreso_neto} testid="rent-ingreso-neto" />
+          <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto (el mismo de Inteligencia y Dentistas)'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
         </dl>
         <p className="mt-2 text-[10px] text-muted-foreground">
           Cada nota de crédito cuenta en su propia fecha: una nota registrada después del periodo de su orden no cambia ese periodo; resta aquí, en el suyo.
+          {busqueda ? ' Con la búsqueda, el ingreso y las canceladas son solo de lo que coincide; sin ella, el ingreso neto es el mismo de Inteligencia y Dentistas.' : ''}
         </p>
       </div>
       <div className="rounded-xl border bg-card p-4" data-testid="rent-canceladas">

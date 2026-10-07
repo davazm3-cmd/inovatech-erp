@@ -74,9 +74,11 @@ export async function registrar({app, pool, config}) {
     const ventana = {lab: config.labId, tz: config.laboratoryTimezone, desde: p.desde, hasta: p.hasta, busqueda: patronBusqueda(q.q)};
     const r = await rentabilidadOrdenes(c, {...ventana, vis, orden: q.orden});
     const {ingreso_neto, ...ajustes} = await ajustesIngreso(c, ventana);
+    // `busqueda`: la que se aplicó a filas, ajustes y canceladas (null sin búsqueda). Con ella el ingreso neto es solo de lo que
+    // coincide y ya no es el total de Inteligencia y Dentistas; la pantalla lo dice con el mismo dato que recibió.
     return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
       criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
-    visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: await canceladasDelPeriodo(c, ventana)};
+    busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: await canceladasDelPeriodo(c, ventana)};
   });
 
   // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de
