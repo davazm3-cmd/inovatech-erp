@@ -38,6 +38,26 @@ Los demás números de línea citados son del 2026-10-05 y pueden haberse movido
 - **Cantidad (AUD-01):** la captura actual del ERP acepta como máximo dos decimales, como tope técnico. Esta SPEC sigue
   pidiendo cantidades enteras mayores que cero (V-176 y V-181); David lo confirmó al cruzar las dos reglas.
 
+**Decisiones de David del 2026-10-06, tras la revisión de la etapa 3** (AUD-21 a AUD-28, mismo §4.13). Estas tocan la
+captura:
+
+- **Impresión del listado (AUD-24):** imprimir o guardar en PDF el listado de órdenes cuenta como exportar. Sin
+  `ordenes.exportar_pacientes` sale sin la columna Paciente, como el CSV (L22, R-34). La hoja de producción de una orden
+  no cambia.
+- **Ingreso neto en los informes (AUD-25):** se confirma R-194. La orden cancelada sale de ventas, rentabilidad e
+  indicadores en todos los periodos, aunque se haya aprobado en uno y cancelado en otro, y se muestra aparte como
+  «canceladas». Una nota de crédito cuenta en su propia fecha, sin reexpresar periodos ya informados. Inteligencia,
+  Dentistas y Finanzas › Rentabilidad usan un solo cálculo.
+- **Redondeo (AUD-26):** en el tablero actual se aplica R-96 y §7.0 con paso de centavo: el precio unitario con descuento
+  se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; el total es la suma de las líneas. El paso
+  configurable por segmento (centavo, peso o decena) sigue siendo de esta SPEC.
+- **Importe manual (AUD-27 y AUD-28):** el tablero actual conserva en producción el importe manual de toda la orden.
+  - Solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora.
+  - Puede ser 0, y entonces la orden se aprueba sin cargo. No admite negativos ni más de dos decimales.
+  - La cotización dice qué concepto no tiene precio.
+  - Esta SPEC lo sigue retirando en la captura nueva (R-106 y DEC-CAP-86). El cruce queda anotado en AUD-28 para cuando se
+    construya.
+
 ## Cómo leer este documento
 
 **Qué es.** La especificación funcional del módulo de captura de orden de Inovatech: qué debe hacer el sistema, con qué
@@ -357,7 +377,7 @@ como lo pide esta SPEC.
 | **Redondeo** | Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar la cotización. | `comercial.precios.redondeo`, sobre el total: cambia | DP1 |
 | **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Solo el laboratorio y solo antes de producción. | — | DP22; DEC-CAP-36 |
 | **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, también con incorporación «Por trabajos» (en el primer paso); cada línea conserva su nombre y su precio. | Hoy se congela al aprobar (`migrations/022_flujo.sql:158-160`): cambia | C2; DP22; DEC-CAP-36 |
-| **Precio manual** | Hoy, importe de toda la orden que el laboratorio fija con motivo cuando el catálogo no lo da. Esta SPEC lo retira: no hay total libre (R-106), y tampoco hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2; H-13 |
+| **Precio manual** | Hoy, importe de toda la orden que el laboratorio fija con motivo cuando el catálogo no lo da. Esta SPEC lo retira: no hay total libre (R-106), y tampoco hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. *(2026-10-06, AUD-28: el tablero actual lo conserva en producción, solo cuando falta un precio; la captura nueva lo sigue retirando.)* | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2; H-13 |
 
 ### 2.5 Fechas y urgencia
 
@@ -523,7 +543,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | L19 | Dar de alta usuarios del portal y sus contextos | Adición: comando controlado (A9; DEC-CAP-39) | — | Con su rol y, para el personal, la restricción opcional a ciertos dentistas o sucursales; nunca concede permisos internos | R-28 |
 | L20 | Leer y escribir en el chat de la orden | `ordenes.leer` con alcance laboratorio [I] | Todos | Desde que la orden deja de ser privada; en una orden cerrada solo se lee; no hay canal interno: lo interno va en las notas internas (Decisión de David, 2026-10-05, DEC-CAP-44) | R-238 a R-240 |
 | L21 | Reclasificar la visibilidad de un archivo, viejo o nuevo: de interno o comercial a compartido, o al revés | `ordenes.gestionar` [I] | Administración, Recepción, Coordinación [I] | Con motivo de 1 a 500 caracteres; queda en un registro de solo alta con quién y cuándo; la clínica nunca reclasifica (Decisión de David, 2026-10-05, CLI-03); nunca en una orden cerrada (V-270; Decisión de David, 2026-10-05) | R-147 |
-| L22 | Exportar listados (CSV) con el nombre del paciente | Adición `ordenes.exportar_pacientes` (A11; nombre propuesto [I]) | Los roles a los que el laboratorio dé el permiso | Sin el permiso, el listado con el nombre del paciente no se exporta (V-323) (Decisión de David, 2026-10-05, CLI-05 y TRV-05) | R-34 |
+| L22 | Exportar listados (CSV) con el nombre del paciente | Adición `ordenes.exportar_pacientes` (A11; nombre propuesto [I]) | Los roles a los que el laboratorio dé el permiso | Sin el permiso, el listado con el nombre del paciente no se exporta (V-323) (Decisión de David, 2026-10-05, CLI-05 y TRV-05). *(Decisión de David, 2026-10-06, AUD-24: «Imprimir / PDF» del listado también cuenta; sin el permiso sale sin la columna Paciente.)* | R-34 |
 
 **Matriz por actor con la semilla de ensayo.** Resume §3.3.1 y §3.4 para los cinco actores del laboratorio. Cambia si el
 laboratorio cambia los roles (TRV-01): la autoridad es el permiso.
@@ -4530,6 +4550,9 @@ El servicio se cobra según su unidad (R-88).
   precio ni quedar viejo: si cambia la lista, el precio de segmento cambia solo. Sus excepciones son precios fijos por
   concepto, en la lista propia del segmento (R-97).
 - Fuera del alcance, la línea **debe** usar el precio de lista (o el especial). Un segmento inactivo no aplica.
+- **Tablero actual (decisión de David del 2026-10-06, AUD-26):** mientras no exista el paso por segmento, el precio de
+  segmento se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad (§7.0); el total es la suma de las
+  líneas. La cotización, el cargo, las pruebas y el oráculo coinciden.
 - Dentistas y clínicas pertenecen a segmentos a través de su cliente (R-101); el descuento del dentista se suma solo si
   el laboratorio lo activa (R-107); la cotización no usa valores por defecto (R-111).
 - **Ejemplo (Vértice, configuración de ejemplo) [I]:**
@@ -4788,6 +4811,9 @@ precio:
   cuándo. El desglose **debe** mostrarlo en la línea como «ajuste».
 - **No debe** existir un importe manual de toda la orden que reemplace o borre el desglose.
 - Un ajuste **no debe** dejar la línea en negativo (R-105).
+- **Cruce con AUD-28 (decisión de David del 2026-10-06):** el tablero actual conserva el importe manual de toda la orden,
+  solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora, y puede ser 0 (AUD-27). Esta regla
+  sigue vigente para la captura nueva; al construirla, el cruce se resuelve en AUD-28.
 
 - **Origen:** Conserva LABDEN RL-154 y H-43 (el ajuste exige motivo y se audita). Corrige H-13, RL-165 e
   inovatech-modelo-H8. Decisión de David (2026-10-04): DEC-CAP-86, tampoco hay precio manual por línea; lo que falte
@@ -6890,6 +6916,9 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
   crédito «orden cancelada». Si tiene pagos aplicados, la captura **debe** avisar a cobranza y no toca el dinero: cobranza
   decide el reembolso o el saldo a favor (fuera de alcance; FIN-04).
 - Ventas, rentabilidad, antigüedad de saldos e indicadores dejan fuera las órdenes canceladas.
+- **En los informes (decisión de David del 2026-10-06, AUD-25):** la orden cancelada sale de ventas, rentabilidad e
+  indicadores en todos los periodos, también si se aprobó en uno y se canceló en otro, y se muestra aparte como
+  «canceladas». Las demás notas de crédito cuentan en su propia fecha, sin reexpresar periodos ya informados.
 - **D28, opción 3 (decisión de David del 2026-10-05):** esta regla vale para la orden que no llegó a producción. Si ya
   tenía unidades en producción, el cargo no cambia y Finanzas decide la nota de crédito (D27). Construida en el ERP
   (`ERP-PENDIENTES.md` §11.24).
