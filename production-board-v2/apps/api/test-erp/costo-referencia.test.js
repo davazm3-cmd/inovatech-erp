@@ -51,13 +51,19 @@ async function metodo(m) {
   ok(await http.post(S.admin, '/api/v1/configuracion/ajustes/inventario.costeo', {expected_revision: cur.revision, payload: {...cur.payload, metodo: m},
     reason: 'Prueba automatizada AUD-36 (sintético)'}));
 }
-// Artículo nuevo de Almacén (configura artículos, sin el permiso de costos): sin costo de referencia.
-async function articulo() {
+// Artículo nuevo de Almacén (configura artículos, sin el permiso de costos): sin costo de referencia. `extra`: más datos del perfil.
+async function articulo(extra = {}) {
   const code = codigo('ART');
-  const r = ok(await http.post(S.almacen, '/api/v1/inventario/articulos', {code, name: `Artículo AUD-35 ${code} · SINTÉTICO`, unit: 'g', category_code: 'acrilicos'}), 201);
+  const r = ok(await http.post(S.almacen, '/api/v1/inventario/articulos', {code, name: `Artículo AUD-35 ${code} · SINTÉTICO`, unit: 'g', category_code: 'acrilicos',
+    ...extra}), 201);
   return {id: r.sku_id, code};
 }
 const perfil = id => uno(`SELECT s.display_name AS name,s.unit,p.category_code,p.reference_cost::text AS reference_cost,p.revision::text AS revision
+  FROM skus s LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 AND s.id=$2`, [lab, id]);
+// Todo lo que guarda el artículo (su fila y su perfil), para comprobar que el comando del costo de referencia no toca nada más.
+const perfilCompleto = id => uno(`SELECT s.code,s.display_name AS name,s.unit,s.active,p.category_code,p.presentation,p.storage,p.purchase_unit,
+    p.purchase_factor::text AS purchase_factor,p.reference_cost::text AS reference_cost,p.default_supplier_id,p.yield_per_unit::text AS yield_per_unit,p.yield_label,
+    p.photo_key,p.notes,p.revision::text AS revision
   FROM skus s LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 AND s.id=$2`, [lab, id]);
 const URL_COSTO = id => `/api/v1/inventario/articulos/${id}/costo-referencia`;
 const fijar = (who, id, revision, costo, opts) => http.post(who, URL_COSTO(id), {expected_revision: revision, reference_cost: costo}, opts);
@@ -84,19 +90,23 @@ async function bitacora(who, entityId, action) {
 }
 
 test('AUD-35: una persona con solo «Pagos y costos» fija el costo de referencia (comando propio, idempotente, solo ese dato, en la bitácora) y la carga inicial de Almacén sin costo toma esa referencia', async () => {
-  const a = await articulo();
+  // Artículo con todo su perfil capturado: el comando del costo de referencia no debe tocar ninguno de esos datos.
+  const proveedor = (await uno('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).id;
+  const a = await articulo({presentation: 'Bolsa x 1 kg (ejemplo)', storage: 'Seco · temperatura ambiente (ejemplo)', purchase_unit: 'bolsa', purchase_factor: '1000',
+    default_supplier_id: proveedor, yield_per_unit: '12', yield_label: 'piezas', photo_key: 'resina', notes: 'Perfil completo AUD-35 (EJEMPLO)'});
   // En Compras ve el artículo con su referencia (vacía) y la revisión de su perfil, sin abrir el catálogo de Inventarios.
   const cat = ok(await http.get(S.pyc, '/api/v1/inventario/compras/catalogos'));
   assert.equal(cat.costs_visible, true);
   assert.deepEqual(cat.articulos.filter(x => x.id === a.id).map(x => [x.reference_cost, x.profile_revision]), [[null, '1']]);
   assert.equal((await http.get(S.pyc, '/api/v1/inventario/articulos')).status, 403, 'el catálogo de Inventarios sigue con inventario.leer');
-  const antes = await perfil(a.id);
+  const antes = await perfilCompleto(a.id);
+  assert.ok(Object.entries(antes).every(([k, v]) => k === 'reference_cost' || v !== null), `perfil completo antes de fijar: ${JSON.stringify(antes)}`);
   const key = randomUUID();
   const r = await fijar(S.pyc, a.id, '1', '33.75', {key});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(r.body, {operation_id: key, sku_id: a.id, sku_code: a.code, revision: '2'}, 'el acuse no lleva el monto');
   assert.deepEqual((await fijar(S.pyc, a.id, '1', '33.75', {key})).body, r.body, 'reintento con la misma clave: el mismo acuse');
-  const despues = await perfil(a.id);
+  const despues = await perfilCompleto(a.id);
   assert.deepEqual(despues, {...antes, reference_cost: '33.7500', revision: '2'}, 'solo cambian el costo de referencia y la revisión');
   const [entrada] = (await owner.query("SELECT actor_id,data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2 AND action='costo_referencia_fijado'", [lab, key])).rows;
   assert.deepEqual([entrada.actor_id, entrada.data], [S.pyc.user, {code: a.code, revision: '2', reference_cost_before: null, reference_cost: '33.75'}]);
@@ -168,6 +178,23 @@ test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operaci
     const entradas = await bitacora(S.direccion, a.id, 'costo_referencia_fijado');
     assert.deepEqual(entradas.map(e => e.data.reference_cost).sort(), ['21.4', '21.4', null].sort());
   } finally {await pagosYCostos(http, S.admin, ['direccion'], false);}
+});
+
+test('AUD-35: un artículo sin perfil (revisión 0): «Pagos y costos» le fija la referencia, el perfil nace solo con ese dato y otra captura con la revisión 0 responde 409', async () => {
+  // Fila de artículo sin perfil de Inventarios, como la que deja un alta anterior al catálogo (la escribe el dueño en la base de prueba).
+  const id = randomUUID(), code = codigo('SINPERFIL');
+  await owner.query('INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic) VALUES($1,$2,$3,$4,$5,true)', [lab, id, code, `Artículo AUD-35 ${code} · SINTÉTICO`, 'g']);
+  const fila = ok(await http.get(S.pyc, '/api/v1/inventario/compras/catalogos')).articulos.find(x => x.id === id);
+  assert.deepEqual([fila.reference_cost, fila.profile_revision], [null, '0']);
+  const r = await fijar(S.pyc, id, '0', '7.25');
+  assert.deepEqual([r.status, r.body.revision], [200, '1'], JSON.stringify(r.body));
+  const p = await perfilCompleto(id);
+  assert.deepEqual(p, {code, name: `Artículo AUD-35 ${code} · SINTÉTICO`, unit: 'g', active: true, category_code: null, presentation: null, storage: null,
+    purchase_unit: null, purchase_factor: null, reference_cost: '7.2500', default_supplier_id: null, yield_per_unit: null, yield_label: null, photo_key: null,
+    notes: null, revision: '1'});
+  const otra = await fijar(S.pyc, id, '0', '8');
+  assert.deepEqual([otra.status, otra.body.code], [409, 'REVISION_CAMBIO'], JSON.stringify(otra.body));
+  assert.equal((await perfil(id)).reference_cost, '7.2500');
 });
 
 test('AUD-36: con cualquier método, el lote de un artículo con referencia cero sale «sin costo» (no $0): el costo congelado, la valuación, el detalle del lote y del artículo y Finanzas lo cuentan aparte y no suma; una referencia positiva sí vale', async () => {
