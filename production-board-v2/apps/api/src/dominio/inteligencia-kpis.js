@@ -97,7 +97,7 @@ export const KPIS = Object.freeze({
   'clientes.retencion': k('Retención', '%', 'clientes', 'up',
     'Clientes con órdenes en el periodo anterior que también ordenaron en este periodo ÷ clientes con órdenes en el periodo anterior × 100.', {meta: true}),
   'clientes.concentracion_top5': k('Concentración top 5', '%', 'finanzas', 'down',
-    'Cargos emitidos a los 5 clientes con mayor cargo ÷ cargos emitidos totales del periodo × 100 (cargos brutos).', {economico: 'ventas', meta: true}),
+    'Ingreso cargado de los 5 clientes con mayor ingreso ÷ ingreso cargado total del periodo × 100. Ingreso cargado = cargos emitidos − notas de crédito del periodo.', {economico: 'ventas', meta: true}),
 
   // ── Finanzas ───────────────────────────────────────────────────────────────────────────────────
   'finanzas.saldo_por_cobrar': k('Saldo por cobrar', 'MXN', 'finanzas', 'down',
@@ -106,7 +106,7 @@ export const KPIS = Object.freeze({
     'Σ de saldos pendientes de cargos con vencimiento anterior a la fecha de corte.', {economico: 'ventas'}),
   'finanzas.cobrado': k('Cobrado', 'MXN', 'finanzas', 'up', 'Σ de pagos recibidos en el periodo (sin reversar).', {economico: 'ventas'}),
   'finanzas.dso': k('Días de cobro (DSO)', 'días', 'finanzas', 'down',
-    '(Saldo por cobrar al cierre ÷ cargos emitidos en el periodo) × días del periodo.', {economico: 'ventas', meta: true}),
+    '(Saldo por cobrar al cierre ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito) × días del periodo.', {economico: 'ventas', meta: true}),
 
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),
