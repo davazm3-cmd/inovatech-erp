@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {fail, guarded, isoText} from '../comun.js';
+import {CUATRO_OJOS} from '../ajustes/destajo.js';
 
 // Destajo y nómina productiva: motor de cálculo y ciclo del periodo. Lo usan el módulo HTTP (modulos/destajo.js) y la
 // semilla sintética (semillas/050_destajo.js), así la historia sembrada sigue exactamente las reglas de los comandos.
@@ -12,6 +13,8 @@ import {fail, guarded, isoText} from '../comun.js';
 //    visitas que nacen de un adelanto o de una corrección de ubicación no generan destajo, una participación se liquida una sola
 //    vez (payroll_settlements), un periodo abierto se cancela y un pago se reversa (AUD-08); cuatro ojos en ajustes, aprobación,
 //    pago y reverso (AUD-09); el importe a pagar va en centavos (AUD-16).
+//  - AUD-23 (David, 2026-10-06; migración 065): cancelar un periodo abierto con ajustes de otra persona, o en la ficha de quien
+//    cancela, lo pide una persona y lo autoriza otra; mientras la solicitud está pendiente el periodo queda en pausa.
 
 export const AMBITOS_CALCULO = ['destajo.tarifas', 'destajo.reglas_especialidad', 'destajo.ajustes', 'destajo.reglas_estacion'];
 const CLAVE_AMBITO = {'destajo.tarifas': 'tarifas', 'destajo.reglas_especialidad': 'reglas_especialidad', 'destajo.ajustes': 'ajustes', 'destajo.reglas_estacion': 'reglas_estacion'};
@@ -203,13 +206,9 @@ async function avanzarRevision(c, config, id, sets = '', params = []) {
 // ── Política de la nómina: cuatro ojos (AUD-09, David 2026-10-06) ─────────────────────────────────────────────────
 // Las reglas vienen encendidas: una clave ausente (política anterior a 062 o ámbito sin configurar) cuenta como encendida.
 // Si el laboratorio no tiene dos personas, apagarlas es un cambio de nomina.politica con motivo (queda en la bitácora de
-// Configuración) y cada operación que se apoya en una regla apagada lo deja escrito en su propia entrada de auditoría.
-export const CUATRO_OJOS = Object.freeze({
-  prohibir_autoajuste: 'Nadie registra un ajuste a su propia ficha',
-  separar_ajuste_y_aprobacion: 'Quien aprueba un periodo con ajustes no es quien los registró',
-  separar_aprobacion_y_pago: 'Quien paga no es quien aprobó',
-  separar_pago_y_reverso: 'El reverso de un pago lo autoriza otra persona',
-});
+// Configuración) y cada operación que se apoya en una regla apagada lo deja escrito en su propia entrada de auditoría. Las
+// reglas y su texto están en src/ajustes/destajo.js; apagarlas exige además «Política de nómina» (AUD-23).
+export {CUATRO_OJOS};
 export const reglaActiva = (politica, clave) => politica?.[clave] !== false;
 // R21/R28 (revisión de la etapa 3): para cada regla apagada en la última de `versiones` (en orden de revisión, la última es la
 // vigente), la versión en la que pasó a false: el inicio del tramo en que sigue apagada, con su revisión, fecha, autor y motivo.
@@ -271,21 +270,97 @@ export async function ultimoHasta(c, config) {
   return (await c.query("SELECT max(ends_on)::text AS hasta FROM payroll_periods WHERE laboratory_id=$1 AND status<>'cancelado'", [config.labId])).rows[0].hasta;
 }
 
+// ── Cancelación con cuatro ojos (AUD-23, David 2026-10-06; migración 065) ────────────────────────────────────────────────
+// Ajustes del periodo vistos por quien cancela: los que registró otra persona y los que están en su propia ficha (personal
+// vinculado a su cuenta) hacen que la cancelación la autorice otra persona.
+export async function ajustesDeCancelacion(c, config, periodoId, actor) {
+  return (await c.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE a.created_by<>$3)::int AS de_otros,
+      count(*) FILTER (WHERE sm.user_id=$3)::int AS en_ficha_propia,count(*) FILTER (WHERE a.created_by<>$3 OR sm.user_id=$3)::int AS exigen
+    FROM payroll_adjustments a JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(a.laboratory_id,a.staff_id)
+    WHERE a.laboratory_id=$1 AND a.period_id=$2`, [config.labId, periodoId, actor])).rows[0];
+}
+// Solicitud pendiente del periodo (a lo más una, 065) con el nombre de quien la pidió; `bloquear` solo dentro de un comando.
+export async function solicitudPendiente(c, config, periodoId, {bloquear = false} = {}) {
+  return (await c.query(`SELECT r.id,r.reason AS motivo,r.requested_by,u.display_name AS solicitada_por,${isoText('r.requested_at')} AS solicitada_en
+    FROM payroll_cancellation_requests r JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
+    WHERE r.laboratory_id=$1 AND r.period_id=$2 AND r.status='pendiente'${bloquear ? ' FOR UPDATE OF r' : ''}`, [config.labId, periodoId])).rows[0] ?? null;
+}
+// Periodo en pausa: con una solicitud de cancelación pendiente no se calcula, no se ajusta ni se envía a revisión (065 lo repite).
+async function exigirSinSolicitud(c, config, p) {
+  const s = await solicitudPendiente(c, config, p.id);
+  if (s) {
+    fail(409, 'CANCELACION_PENDIENTE', `${s.solicitada_por} pidió cancelar ${p.code}: el periodo queda en pausa hasta que otra persona autorice la cancelación o quien la pidió la retire`);
+  }
+}
+// Cancela el periodo abierto: sus ajustes no se pagan. Devuelve cuántos se descartan y quién los registró (para avisarle).
+async function efectuarCancelacion(c, config, {periodo: p, actor, operation, motivo}) {
+  const registraron = (await c.query(`SELECT created_by AS user_id,count(*)::int AS n FROM payroll_adjustments WHERE laboratory_id=$1 AND period_id=$2
+    GROUP BY created_by ORDER BY created_by`, [config.labId, p.id])).rows;
+  await avanzarRevision(c, config, p.id, "status='cancelado',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5",
+    [actor, motivo, operation]);
+  return {ajustes_descartados: registraron.reduce((a, r) => a + r.n, 0), registraron};
+}
+
 // AUD-08: un periodo abierto (nunca tiene pagos) se cancela con motivo, p. ej., si se abrió con fechas equivocadas. Sus
 // corridas quedan como historia; sus participaciones vuelven a estar libres y sus ajustes no se pagan (se registran de nuevo en
 // el periodo correcto). Uno en revisión se reabre primero; uno aprobado no se edita: se corrige con un ajuste en el siguiente.
+// AUD-23: si tiene ajustes que registró otra persona, o ajustes en la ficha de quien cancela, la cancelación la autoriza otra
+// persona (regla separar_cancelacion_con_ajustes): aquí queda solo la solicitud y el periodo en pausa (sin cálculo, ajustes ni envío
+// a revisión) hasta que otra persona la autorice o quien la pidió la retire. Sin esos ajustes la cancelación es directa, como
+// antes; con la regla apagada también, y la auditoría deja la excepción.
 export async function cancelarPeriodo(c, config, {periodo: p, actor, operation, motivo}) {
   if (p.status === 'en_revision') fail(409, 'TRANSICION_INVALIDA', 'un periodo en revisión se reabre antes de cancelarlo');
   if (p.status !== 'abierto') fail(409, 'TRANSICION_INVALIDA', `un periodo ${p.status} no se cancela: se corrige con un ajuste en el periodo siguiente`);
-  const ajustes = (await c.query('SELECT count(*)::int AS n FROM payroll_adjustments WHERE laboratory_id=$1 AND period_id=$2', [config.labId, p.id])).rows[0].n;
-  await avanzarRevision(c, config, p.id, "status='cancelado',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5",
-    [actor, motivo, operation]);
-  return {ajustes_descartados: ajustes};
+  await exigirSinSolicitud(c, config, p);
+  const ajustes = await ajustesDeCancelacion(c, config, p.id, actor);
+  const excepciones = [];
+  if (ajustes.exigen) {
+    const pol = await politicaNomina(c, config);
+    if (reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes')) {
+      const id = randomUUID();
+      await c.query('INSERT INTO payroll_cancellation_requests(laboratory_id,id,period_id,reason,requested_by,operation_id) VALUES($1,$2,$3,$4,$5,$6)',
+        [config.labId, id, p.id, motivo, actor, operation]);
+      await avanzarRevision(c, config, p.id);
+      return {solicitud: id, ajustes, excepciones, ajustes_descartados: 0, registraron: []};
+    }
+    excepciones.push(excepcion(pol, 'separar_cancelacion_con_ajustes'));
+  }
+  return {...await efectuarCancelacion(c, config, {periodo: p, actor, operation, motivo}), solicitud: null, ajustes, excepciones};
+}
+
+// AUD-23: la autoriza una persona distinta de quien la pidió (con la regla apagada, también la misma, y la auditoría deja la
+// excepción). Resuelve la solicitud y cancela el periodo con su motivo en la misma operación (065 lo comprueba al confirmar).
+export async function autorizarCancelacion(c, config, {periodo: p, actor, operation}) {
+  const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
+  if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
+  const excepciones = [];
+  if (s.requested_by === actor) {
+    const pol = await politicaNomina(c, config);
+    if (reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes')) {
+      fail(409, 'SEGREGACION_FUNCIONES', `usted pidió cancelar ${p.code}: la cancelación la autoriza otra persona`);
+    }
+    excepciones.push(excepcion(pol, 'separar_cancelacion_con_ajustes'));
+  }
+  await c.query(`UPDATE payroll_cancellation_requests SET status='autorizada',resolved_by=$3,resolved_at=clock_timestamp(),resolved_operation_id=$4
+    WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id, actor, operation]);
+  return {...await efectuarCancelacion(c, config, {periodo: p, actor, operation, motivo: s.motivo}), solicitud: s, excepciones};
+}
+
+// AUD-23: quien pidió la cancelación la retira y el periodo sale de la pausa. Otra persona no la retira: la autoriza o la deja.
+export async function retirarCancelacion(c, config, {periodo: p, actor, operation}) {
+  const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
+  if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
+  if (s.requested_by !== actor) fail(409, 'RETIRO_NO_PERMITIDO', `solo quien pidió cancelar ${p.code} (${s.solicitada_por}) retira la solicitud`);
+  await c.query(`UPDATE payroll_cancellation_requests SET status='retirada',resolved_by=$3,resolved_at=clock_timestamp(),resolved_operation_id=$4
+    WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id, actor, operation]);
+  await avanzarRevision(c, config, p.id);
+  return {solicitud: s};
 }
 
 // Calcula (o recalcula) el periodo abierto: nueva corrida inmutable con todas las participaciones elegibles.
 export async function calcularPeriodo(c, config, {periodo: p, actor, operation}) {
   if (p.status !== 'abierto') fail(409, 'PERIODO_NO_ABIERTO', 'solo se calcula un periodo abierto');
+  await exigirSinSolicitud(c, config, p);
   const cfg = await configuracionCalculo(c, config);
   // Un ámbito nunca configurado bloquea el cálculo; si existe pero no está vigente a la fecha de un trabajo, esa
   // participación queda como incidencia (configuración por fecha de vigencia).
@@ -365,6 +440,7 @@ export async function totalesPeriodo(c, config, p) {
 
 export async function enviarRevision(c, config, {periodo: p, actor}) {
   if (p.status !== 'abierto') fail(409, 'TRANSICION_INVALIDA', `${p.status} → en_revision no permitido`);
+  await exigirSinSolicitud(c, config, p);
   if (!p.current_run) fail(409, 'SIN_CALCULO', 'calcule el periodo antes de enviarlo a revisión');
   await avanzarRevision(c, config, p.id, "status='en_revision',review_by=$3,review_at=clock_timestamp()", [actor]);
 }
@@ -378,6 +454,7 @@ export async function reabrirPeriodo(c, config, {periodo: p}) {
 // que puede señalar el periodo que corrige (`corrigePeriodoId`). AUD-09: nadie registra un ajuste a su propia ficha.
 export async function registrarAjuste(c, config, {periodo: p, actor, operation, staffId, monto, motivo, corrigePeriodoId = null}) {
   if (!['abierto', 'en_revision'].includes(p.status)) fail(409, 'PERIODO_CERRADO', 'los ajustes solo se registran antes de aprobar el periodo');
+  await exigirSinSolicitud(c, config, p);
   const ficha = (await c.query('SELECT user_id FROM staff_members WHERE laboratory_id=$1 AND id=$2', [config.labId, staffId])).rows[0];
   if (!ficha) fail(422, 'DATOS_INVALIDOS', 'personal inexistente');
   const excepciones = [];

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, History, Info, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -192,6 +192,21 @@ export function payloadDe(fields, form, errores) {
     for (const [k, m] of Object.entries(typeof r === 'string' ? { [f.id]: r } : r)) if (!errores[k]) errores[k] = m;
   }
   return payload;
+}
+// AUD-23 (David, 2026-10-06): reglas que solo se apagan con un permiso propio («Política de nómina» en nomina.politica). El servidor
+// dice en `apagar_exige` cuáles son y si la sesión lo tiene; sin él, la que está encendida en la versión guardada (o ausente, que
+// cuenta como encendida: el valor `inicial`) no se puede apagar aquí. Devuelve {campo: nombre del permiso}. El servidor lo rechaza
+// con 403.
+export function bloqueosDeApagado(apagarExige, formGuardado) {
+  if (!apagarExige || apagarExige.puede || !formGuardado) return {};
+  return Object.fromEntries(apagarExige.reglas.filter((k) => formGuardado[k] === true).map((k) => [k, apagarExige.etiqueta]));
+}
+const textoBloqueo = (permiso) => `Apagarla exige el permiso «${permiso}», que asigna Administración. Encenderla no lo exige.`;
+// Un formulario que trae apagada una regla bloqueada (p. ej., al restaurar una versión anterior) no se guarda: se marca el campo.
+export function erroresDeApagado(bloqueos, form, errores) {
+  for (const [k, permiso] of Object.entries(bloqueos ?? {})) {
+    if (form?.[k] === false && !errores[k]) errores[k] = `Apagar esta regla exige el permiso «${permiso}» (lo asigna Administración): vuelve a encenderla para guardar.`;
+  }
 }
 const tieneErrores = (errores, prefijo) => Object.keys(errores).some((k) => k === prefijo || k.startsWith(`${prefijo}.`) || k.startsWith(`${prefijo}[`));
 const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-600">{texto}</p> : null);
@@ -554,8 +569,24 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
   );
 }
 
-function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigateModule }) {
+function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigateModule, bloqueo }) {
   const ruta = field.id;
+  // AUD-23: una regla que solo se apaga con un permiso que la sesión no tiene queda encendida y fija, con la explicación.
+  if (bloqueo) {
+    const fija = valor === true;
+    return (
+      <SettingRow field={field} onNavigateModule={onNavigateModule} error={errores[ruta]}>
+        <div className="flex flex-col items-start gap-1 sm:items-end">
+          <Control field={field} valor={valor} onChange={onChange} disabled={disabled || fija} error={errores[ruta]} ctx={ctx} />
+          {fija && (
+            <p className="flex max-w-[16rem] items-start gap-1 text-[10px] leading-snug text-amber-700 sm:text-right" data-bloqueo={field.id}>
+              <Lock className="mt-0.5 h-2.5 w-2.5 shrink-0" aria-hidden /> {textoBloqueo(bloqueo)}
+            </p>
+          )}
+        </div>
+      </SettingRow>
+    );
+  }
   if (field.type === 'info') {
     return (
       <SettingRow field={field} onNavigateModule={onNavigateModule}>
@@ -727,6 +758,8 @@ export function AmbitoSection({ section, onNavigateModule }) {
   const [conflicto, setConflicto] = useState('');
   const [historial, setHistorial] = useState(false);
   const data = query.data;
+  // AUD-23: reglas encendidas en la versión guardada que esta sesión no puede apagar (sin el permiso que pide el servidor).
+  const bloqueos = useMemo(() => (data?.puede_editar ? bloqueosDeApagado(data.apagar_exige, base ? JSON.parse(base.json) : null) : {}), [data, base]);
 
   useEffect(() => {
     if (!data) return;
@@ -740,8 +773,9 @@ export function AmbitoSection({ section, onNavigateModule }) {
     if (!enVivo || !form) return;
     const e = {};
     payloadDe(section.fields, form, e);
+    erroresDeApagado(bloqueos, form, e);
     setErrores(e);
-  }, [enVivo, form, section.fields]);
+  }, [enVivo, form, section.fields, bloqueos]);
 
   const dirty = Boolean(form && base && JSON.stringify(form) !== base.json);
   useEffect(() => { borradores?.marcar(section.scope, dirty); }, [borradores, section.scope, dirty]);
@@ -749,22 +783,24 @@ export function AmbitoSection({ section, onNavigateModule }) {
 
   // Último estado para las funciones registradas en la página (sin cierres obsoletos).
   const actual = useRef({});
-  actual.current = { form, base, reload: query.reload };
+  actual.current = { form, base, reload: query.reload, bloqueos };
   useEffect(() => borradores?.registrar(section.scope, {
     titulo: section.title,
     // Validación previa de todas las secciones modificadas: si alguna tiene valores por corregir no se guarda ninguna.
     validar: () => {
       const errs = {};
       payloadDe(section.fields, actual.current.form, errs);
+      erroresDeApagado(actual.current.bloqueos, actual.current.form, errs);
       if (!Object.keys(errs).length) return true;
       setErrores(errs);
       setEnVivo(true);
       return false;
     },
     guardar: async (motivo) => {
-      const { form: f, base: b, reload } = actual.current;
+      const { form: f, base: b, reload, bloqueos: bl } = actual.current;
       const errs = {};
       const payload = payloadDe(section.fields, f, errs);
+      erroresDeApagado(bl, f, errs);
       if (Object.keys(errs).length) { setErrores(errs); setEnVivo(true); return { ok: false, mensaje: 'hay valores por corregir' }; }
       setErrores({});
       setEnVivo(false);
@@ -845,7 +881,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
               <div>
                 {section.fields.map((field) => (
                   <CampoAmbito key={field.id} field={field} valor={form[field.id]} onChange={(v) => setCampo(field.id, v)} disabled={!puedeEditar}
-                    errores={errores} ctx={ctx} onNavigateModule={onNavigateModule} />
+                    errores={errores} ctx={ctx} onNavigateModule={onNavigateModule} bloqueo={field.type === 'toggle' ? bloqueos[field.id] : undefined} />
                 ))}
               </div>
             )}

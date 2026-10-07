@@ -172,15 +172,18 @@ export async function audit(c,config,{actor,operation=null,module,entity,entityI
 }
 // Aviso visible para quienes tengan `audience` (permiso con alcance laboratorio). Una regla configurada
 // puede deshabilitar el tipo; sin regla el aviso se registra con su audiencia declarada.
-export async function notify(c,config,{kind,severity='info',module,title,body=null,entity=null,entityId=null,audience}) {
+// AUD-23 (065): con `audienceUserId` el aviso va dirigido a esa persona y solo ella lo ve; la audiencia de una regla no lo
+// redirige (sí lo apaga una regla sin panel). Un aviso dirigido no lleva montos.
+export async function notify(c,config,{kind,severity='info',module,title,body=null,entity=null,entityId=null,audience=null,audienceUserId=null}) {
  // Canal «panel» desactivado en la configuración del laboratorio: no se registran avisos.
  const canales=(await currentSettings(c,config,'notificaciones.canales'))?.payload;
  if(canales&&canales.panel===false) return null;
  const rule=(await c.query('SELECT panel,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind=$2',[config.labId,kind])).rows[0];
  if(rule&&!rule.panel) return null;
  const id=randomUUID();
- await c.query(`INSERT INTO notifications(laboratory_id,id,kind,severity,module,title,body,entity,entity_id,audience_permission)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[config.labId,id,kind,severity,module,title,body,entity,entityId,rule?.audience_permission??audience]);
+ await c.query(`INSERT INTO notifications(laboratory_id,id,kind,severity,module,title,body,entity,entity_id,audience_permission,audience_user_id)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,id,kind,severity,module,title,body,entity,entityId,
+  audienceUserId?null:rule?.audience_permission??audience,audienceUserId]);
  return id;
 }
 

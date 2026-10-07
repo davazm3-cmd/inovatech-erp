@@ -476,13 +476,18 @@ export const CATEGORIAS = [
       {
         id: 'politica-nomina', kind: 'ambito', scope: 'nomina.politica', title: 'Política de nómina productiva',
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
-        nota: 'Las reglas de cuatro ojos vienen encendidas. Si el laboratorio no tiene dos personas, apágalas explicando el motivo al guardar: queda en la bitácora y cada operación que se apoye en una regla apagada lo deja escrito.',
+        // AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos exige el permiso propio «Política de nómina»; el servidor dice en
+        // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx).
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora y cada operación que se apoye en una regla apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
           { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
           { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_pago_y_reverso', type: 'toggle', label: 'Quien registró un pago no lo reversa', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al reversar un pago.' },
+          { id: 'separar_cancelacion_con_ajustes', type: 'toggle', label: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona', afecta: 'finanzas', inicial: true,
+            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice; al cancelarse se avisa a quien registró los ajustes.',
+            aplica: 'Lo aplica el servidor al cancelar un periodo abierto.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
       },
@@ -948,8 +953,13 @@ const ACCIONES_PERMISO = {
   aceptar_diferencias: 'Aceptar diferencias de material', revisar_diferencias: 'Revisión técnica de diferencias de material',
   aprobar_compras: 'Aprobar compras', politica_compras: 'Administrar la política de compras', recetas: 'Mantener recetas', cancelar: 'Cancelar',
 };
+// Permisos cuya acción sola no los describe (por código completo). AUD-23: «Política de nómina» solo hace falta para apagar una
+// regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.
+const PERMISOS_PROPIOS = {
+  'nomina.politica': 'Política de nómina (apagar reglas de cuatro ojos)',
+};
 export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? code.split('.')[0];
-export const accionPermiso = (code) => ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
+export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
 export const etiquetaPermiso = (code) => `${moduloPermiso(code)} · ${accionPermiso(code)}`;
 
 // Tipos de aviso conocidos (los define el código de cada módulo).
@@ -986,6 +996,8 @@ export const AVISOS = {
   'logistica.caja_diferencia': 'Diferencia de caja',
   'logistica.efectivo_por_recibir': 'Efectivo por recibir',
   'logistica.ruta_publicada': 'Ruta publicada',
+  // AUD-23: aviso dirigido a cada persona que registró ajustes de un periodo de nómina cancelado (sin montos).
+  'nomina.ajustes_descartados': 'Nómina cancelada con ajustes que registraste (aviso dirigido)',
 };
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.

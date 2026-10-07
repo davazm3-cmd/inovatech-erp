@@ -63,9 +63,10 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'destajo.reglas_estacion', {vigente_desde: vigente, evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false});
   // AUD-09 (David, 2026-10-06): las reglas de cuatro ojos vienen encendidas (nadie se ajusta a sí mismo, quien aprueba con
   // ajustes no los registró, quien paga no aprobó y el reverso de un pago lo autoriza otra persona). La historia de abajo las
-  // respeta: Finanzas calcula, ajusta y paga; Administración aprueba.
+  // respeta: Finanzas calcula, ajusta y paga; Administración aprueba. AUD-23: también la quinta (cancelar un periodo con ajustes de
+  // otra persona, o en la ficha propia, lo autoriza otra persona); apagar cualquiera exige «Política de nómina».
   await ajuste(c, config, 'nomina.politica', {separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true,
-    separar_ajuste_y_aprobacion: true, separar_pago_y_reverso: true, metodos_pago: ['transferencia', 'efectivo']});
+    separar_ajuste_y_aprobacion: true, separar_pago_y_reverso: true, separar_cancelacion_con_ajustes: true, metodos_pago: ['transferencia', 'efectivo']});
 
   // 3. Correcciones de EJEMPLO sobre las participaciones más recientes (colaborador, evidencia pendiente, anulación,
   //    marca de bono): como las haría corregirParticipacion, con motivo y operación.
