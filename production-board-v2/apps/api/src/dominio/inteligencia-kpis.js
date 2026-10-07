@@ -81,11 +81,11 @@ export const KPIS = Object.freeze({
     {economico: 'costos'}),
 
   // ── Rentabilidad ───────────────────────────────────────────────────────────────────────────────
-  // Ingreso: el cálculo único de dominio/ingreso-neto.js, el mismo de Dentistas y de Finanzas › Rentabilidad (AUD-25).
+  // Ingreso: el cálculo único de dominio/ingreso-neto.js, el mismo de Dentistas y de Finanzas › Rentabilidad (AUD-25, AUD-37).
   'rentabilidad.ingreso_cargado': k('Ingreso cargado', 'MXN', 'finanzas', 'up',
-    'Σ de cargos emitidos en el periodo − Σ de notas de crédito registradas en el periodo: cada nota cuenta en su propia fecha y no cambia un periodo ya informado. Las órdenes canceladas no cuentan en ningún periodo (ni su cargo ni sus notas); se muestran aparte. Cargado ≠ cobrado.', {economico: 'ventas'}),
+    'Σ de cargos emitidos en el periodo − Σ de notas de crédito registradas en el periodo: cada nota cuenta en su propia fecha y no cambia un periodo ya informado. Las órdenes canceladas antes de producción no cuentan en ningún periodo (ni su cargo ni sus notas); las canceladas en producción cuentan por lo que no se acredite. Ambas se muestran aparte. Cargado ≠ cobrado.', {economico: 'ventas'}),
   'rentabilidad.costo_directo': k('Costo directo', 'MXN', 'finanzas_f2', 'down',
-    'Material consumido con costo + mano de obra directa (destajo) de las órdenes del periodo con costos completos (sin órdenes canceladas).', {economico: 'ventas'}),
+    'Material consumido con costo + mano de obra directa (destajo) de las órdenes del periodo con costos completos (sin las órdenes canceladas antes de producción, cuyo costo se muestra aparte).', {economico: 'ventas'}),
   'rentabilidad.margen_contribucion': k('Margen de contribución', 'MXN', 'finanzas_f2', 'up',
     'Ingreso − costo directo de las órdenes del periodo con costos completos; el ingreso de cada orden es su cargo menos las notas de crédito registradas en el periodo (las posteriores cuentan en su propio periodo). No es utilidad neta (excluye indirectos, impuestos y costos fijos).', {economico: 'ventas'}),
   'rentabilidad.margen_pct': k('Margen de contribución %', '%', 'finanzas_f2', 'up',
@@ -98,7 +98,7 @@ export const KPIS = Object.freeze({
   'clientes.retencion': k('Retención', '%', 'clientes', 'up',
     'Clientes con órdenes en el periodo anterior que también ordenaron en este periodo ÷ clientes con órdenes en el periodo anterior × 100.', {meta: true}),
   'clientes.concentracion_top5': k('Concentración top 5', '%', 'finanzas', 'down',
-    'Ingreso cargado de los 5 clientes con mayor ingreso ÷ ingreso cargado de los clientes con ingreso positivo en el periodo × 100. Ingreso cargado = cargos emitidos − notas de crédito del periodo, cada una en su fecha y sin órdenes canceladas; un cliente con neto negativo (notas sobre cargos de periodos anteriores) no entra.', {economico: 'ventas', meta: true}),
+    'Ingreso cargado de los 5 clientes con mayor ingreso ÷ ingreso cargado de los clientes con ingreso positivo en el periodo × 100. Ingreso cargado = cargos emitidos − notas de crédito del periodo, cada una en su fecha y sin órdenes canceladas antes de producción; un cliente con neto negativo (notas sobre cargos de periodos anteriores) no entra.', {economico: 'ventas', meta: true}),
 
   // ── Finanzas ───────────────────────────────────────────────────────────────────────────────────
   'finanzas.saldo_por_cobrar': k('Saldo por cobrar', 'MXN', 'finanzas', 'down',
@@ -107,7 +107,7 @@ export const KPIS = Object.freeze({
     'Σ de saldos pendientes de cargos con vencimiento anterior a la fecha de corte.', {economico: 'ventas'}),
   'finanzas.cobrado': k('Cobrado', 'MXN', 'finanzas', 'up', 'Σ de pagos recibidos en el periodo (sin reversar).', {economico: 'ventas'}),
   'finanzas.dso': k('Días de cobro (DSO)', 'días', 'finanzas', 'down',
-    '(Saldo por cobrar al cierre ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas) × días del periodo.', {economico: 'ventas', meta: true}),
+    '(Saldo por cobrar al cierre ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas antes de producción) × días del periodo.', {economico: 'ventas', meta: true}),
 
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),

@@ -6,7 +6,8 @@ import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 // resta cada nota de crédito en su propia fecha (H-15; AUD-25), así que una nota del periodo sobre un cargo de un periodo
 // anterior deja al cliente con neto negativo. La concentración solo cuenta a los clientes con neto positivo: el negativo no
 // entra al top ni al denominador (antes la llevaba por encima de 100 %) y la cobertura lo nombra aparte. Las órdenes
-// canceladas no cuentan en ningún periodo (R-194, AUD-25): el oráculo tampoco las cuenta.
+// canceladas antes de producción no cuentan en ningún periodo (R-194, AUD-25) y las canceladas en producción sí (AUD-37): el
+// oráculo hace lo mismo.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -33,8 +34,9 @@ const cobertura = k => {
 };
 // Neto del periodo por cliente, calculado aquí sin el código de Inteligencia: cargos emitidos desde `desde` (fecha del
 // laboratorio) menos notas de crédito registradas desde el inicio de ese día, atribuidas al cliente de su cargo, sin los
-// cargos de órdenes canceladas ni sus notas.
-const SIN_CANCELADA = `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=ch.laboratory_id AND oa.order_id=ch.order_id AND oa.cancelled_at IS NOT NULL)`;
+// cargos de órdenes canceladas antes de producción (sin unidades) ni sus notas.
+const SIN_CANCELADA = `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=ch.laboratory_id AND oa.order_id=ch.order_id AND oa.cancelled_at IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id))`;
 const NETOS = `SELECT customer_id,sum(importe) AS s FROM (
     SELECT ch.customer_id,ch.amount AS importe FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on>=$2::date AND ${SIN_CANCELADA}
     UNION ALL SELECT ch.customer_id,-x.amount FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
@@ -46,8 +48,8 @@ test('una nota del periodo sobre un cargo anterior: el cliente queda con neto ne
   assert.ok(antes.kpi.valor !== null, `la semilla tiene ingreso cargado en el periodo: ${JSON.stringify(antes.kpi)}`);
   const c0 = cobertura(antes.kpi);
 
-  // Un cliente sin cargos ni notas en el periodo, con un cargo anterior con saldo que no es de una orden cancelada (la nota
-  // sobre una cancelada no cuenta): la nota (hasta 1000.00) lo deja en negativo.
+  // Un cliente sin cargos ni notas en el periodo, con un cargo anterior con saldo que no es de una orden cancelada antes de
+  // producción (la nota sobre ella no cuenta): la nota (hasta 1000.00) lo deja en negativo.
   const elegido = await uno(`SELECT ch.id,ch.customer_id,least(ch.amount
       -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
       -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0),1000)::numeric(14,2)::text AS nota

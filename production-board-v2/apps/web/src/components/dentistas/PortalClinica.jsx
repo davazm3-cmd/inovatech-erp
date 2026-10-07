@@ -267,7 +267,10 @@ const TiposTrabajoTab = ({ d }) => {
   return (
     <div className="px-4 py-4 sm:px-6">
       <h3 className="text-sm font-semibold">Tipos de trabajo solicitados</h3>
-      <p className="mt-1 text-[11px] text-muted-foreground">Trabajos de las órdenes de la clínica por categoría del catálogo (una orden puede tener varios trabajos).</p>
+      {/* AUD-39: el servidor deja fuera las órdenes canceladas (sus trabajos y su importe). */}
+      <p className="mt-1 text-[11px] text-muted-foreground" data-testid="portal-tipos-nota">
+        Trabajos de las órdenes de la clínica por categoría del catálogo (una orden puede tener varios trabajos). Sin las órdenes canceladas.
+      </p>
       {d.tipos.length === 0 ? <p className="mt-4 text-[11px] text-muted-foreground">Sin trabajos registrados.</p> : (
         <div className="mt-4 space-y-3">
           {d.tipos.map((t) => {

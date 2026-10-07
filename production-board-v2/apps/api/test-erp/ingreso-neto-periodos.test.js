@@ -4,8 +4,10 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 
 // AUD-25 (decisión de David del 2026-10-06; R1 de la revisión de la etapa 3): un solo cálculo del ingreso neto, compartido por
 // Inteligencia, Dentistas y Finanzas › Rentabilidad (dominio/ingreso-neto.js). La nota de crédito cuenta en su propia fecha y
-// no reexpresa un periodo ya informado. Excepción R-194: la orden cancelada sale de ventas, rentabilidad e indicadores en
-// todos los periodos y se muestra aparte como «canceladas» (en el periodo de su cancelación).
+// no reexpresa un periodo ya informado. Excepción R-194: la orden cancelada antes de producción sale de ventas, rentabilidad e
+// indicadores en todos los periodos y se muestra aparte como «canceladas» (en el periodo de su cancelación). AUD-37 (David,
+// 2026-10-07): la cancelada en producción (D27) cuenta como venta por lo que Finanzas no acredite y se muestra aparte como
+// «cancelada en producción»; ventas, saldo y DSO cuadran.
 // Periodos: P2 = «Últimos 30 días» de Inteligencia (el de Dentistas «30 días») y P1 = su comparador, los 30 días previos. Para
 // que una orden se apruebe en P1 se aprueba con el comando real y después se lleva la fecha de su cargo (el hecho que cuenta
 // para el ingreso) a P1 con SQL de dueño en la base del arnés; la cancelación y las notas se registran con los comandos
@@ -29,13 +31,15 @@ const menos = async (a, b) => (await uno('SELECT ($1::numeric-$2::numeric)::nume
 const kpi = (d, id) => d.kpis.find(k => k.id === id);
 
 // Oráculo independiente del código (otra formulación de la misma definición): Σ de cargos emitidos en [d, h] − Σ de notas de
-// crédito con fecha del laboratorio en [d, h], de cargos que no son de una orden cancelada; opcionalmente de un cliente.
+// crédito con fecha del laboratorio en [d, h], de cargos que no son de una orden cancelada antes de producción (sin unidades;
+// la cancelada en producción cuenta, AUD-37); opcionalmente de un cliente.
+const VENTA = `(oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=ch.laboratory_id AND pu.order_id=ch.order_id))`;
 const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
     SELECT ch.amount AS v FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
-      WHERE ch.laboratory_id=$1 AND ch.issued_on BETWEEN $2::date AND $3::date AND oa.cancelled_at IS NULL AND ($5::uuid IS NULL OR ch.customer_id=$5)
+      WHERE ch.laboratory_id=$1 AND ch.issued_on BETWEEN $2::date AND $3::date AND ${VENTA} AND ($5::uuid IS NULL OR ch.customer_id=$5)
     UNION ALL SELECT -x.amount FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
-      WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND oa.cancelled_at IS NULL
+      WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ${VENTA}
         AND ($5::uuid IS NULL OR ch.customer_id=$5)) t`;
 const oraculo = async (p, customerId = null) => (await uno(ORACULO, [lab, p.desde, p.hasta, tz, customerId])).neto;
 
@@ -62,9 +66,18 @@ async function leer(per, cli) {
     dent30: await est('30d'), dent90: await est('90d'), dent30Lab: await est('30d', ''),
     cuenta: ok(await http.get(S.admin, `/api/v1/dentistas/estado-cuenta/clientes/${cli.id}`)).resumen,
     estadoCuenta: ok(await http.get(S.admin, '/api/v1/dentistas/estado-cuenta')).kpis,
-    // Series por mes: «cargado» de Inteligencia (todo el laboratorio, 6 meses) y «facturado por mes» de Dentistas (el cliente, 12 meses).
-    mensual: ok(await http.get(S.admin, '/api/v1/inteligencia/finanzas?periodo=30d')).mensual, dent12: await est('12m'),
+    // Series por mes: «cargado» de Inteligencia (todo el laboratorio, 6 meses) y «facturado por mes» de Dentistas (el cliente, 12
+    // meses). `fin`: Inteligencia › Finanzas completa (saldo por cobrar y DSO).
+    ...(fin => ({mensual: fin.mensual, fin}))(ok(await http.get(S.admin, '/api/v1/inteligencia/finanzas?periodo=30d'))), dent12: await est('12m'),
   };
+}
+// Ventas, saldo y DSO cuadran (AUD-37): el DSO del periodo es el saldo por cobrar al corte ÷ el ingreso cargado del periodo × sus
+// días, con las cifras que muestra Inteligencia (oráculo en numeric).
+async function dsoCuadra(x, per) {
+  const saldo = kpi(x.fin, 'finanzas.saldo_por_cobrar').valor, dso = kpi(x.fin, 'finanzas.dso').valor;
+  const esperado = (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*($4::date-$3::date+1),1)::text END AS v',
+    [saldo, x.kpi.valor, per.p2.desde, per.p2.hasta])).v;
+  assert.equal(dso, esperado, `DSO = saldo ${saldo} ÷ ingreso ${x.kpi.valor} × días del periodo`);
 }
 // Valor de un mes (AAAA-MM) en una serie mensual; un mes sin movimientos no aparece en la de Dentistas: vale 0.
 const delMes = (serie, mes, campo) => serie.find(m => m.mes === mes)?.[campo] ?? '0.00';
@@ -182,7 +195,11 @@ test('aprobada en un periodo y cancelada en el siguiente: el primero no la cuent
   assert.deepEqual(x.dent30.canceladas, {ordenes: base.dent30.canceladas.ordenes + 1, importe: await mas(base.dent30.canceladas.importe, a.importe)});
   assert.deepEqual(x.cuenta.canceladas_anio, {ordenes: base.cuenta.canceladas_anio.ordenes + 1, importe: await mas(base.cuenta.canceladas_anio.importe, a.importe)});
   assert.equal(x.estadoCuenta.canceladas_anio.ordenes, base.estadoCuenta.canceladas_anio.ordenes + 1);
-  assert.match(kpi(x.intel, 'rentabilidad.ingreso_cargado').nota, /Fuera del ingreso: \d+ orden\(es\) cancelada\(s\) en el periodo/);
+  assert.match(kpi(x.intel, 'rentabilidad.ingreso_cargado').nota, /Fuera del ingreso: \d+ orden\(es\) cancelada\(s\) antes de producción en el periodo/);
+  // AUD-37: no llegó a producción, así que no es una «cancelada en producción» en ningún módulo.
+  assert.deepEqual([x.intel.canceladas_en_produccion, x.rentP2.canceladas_en_produccion.ordenes, x.dent30.canceladas_en_produccion, x.cuenta.canceladas_en_produccion_anio],
+    [base.intel.canceladas_en_produccion, base.rentP2.canceladas_en_produccion.ordenes, base.dent30.canceladas_en_produccion, base.cuenta.canceladas_en_produccion_anio]);
+  assert.ok(!x.rentP2.canceladas_en_produccion.items.some(i => i.order_id === a.orderId));
   // Los saldos no usan este cálculo: el cargo y su nota siguen en la cuenta (saldo 0 de ese cargo).
   const cargo = await uno(`SELECT ch.amount::text AS a,(SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id)::text AS n
     FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id=$2`, [lab, a.orderId]);
@@ -303,54 +320,112 @@ test('la fecha de una nota de crédito es la del laboratorio: a las 23:30 del ú
   assert.deepEqual([x.kpi.previo, x.kpi.valor], [await oraculo(per.p1), await oraculo(per.p2)]);
 });
 
-// AUD-25 dice «la orden cancelada», sin distinguir el avance: también la cancelada en producción (D27), cuyo cargo no cambia y
-// cuya nota decide Finanzas (D28), sale del ingreso. Su saldo sigue en la cuenta: los saldos no usan este cálculo.
-test('cancelada en producción (D27): el cargo sigue en la cuenta sin nota, pero sale del ingreso, y una nota posterior de Finanzas tampoco cuenta', async () => {
+// AUD-37 (David, 2026-10-07; antes, con AUD-25, también salía del ingreso): la orden cancelada EN producción (D27), cuyo cargo
+// no cambia y cuya nota decide Finanzas (D28), cuenta como venta por lo que Finanzas no acredite: su cargo en su fecha y cada
+// nota en la suya, como cualquier orden. Además se muestra aparte, como «cancelada en producción», en el periodo de su
+// cancelación. Aquí se aprueba con su cargo llevado a P1 y se cancela en producción hoy (P2): P1 conserva la venta y P2 no la
+// resta; la nota posterior de Finanzas resta en su fecha (P2) sin reexpresar P1. Su saldo sigue en la cuenta: ventas, saldo y
+// DSO cuadran.
+test('cancelada en producción (D27, AUD-37): cuenta como venta en el periodo de su cargo, sale aparte como «cancelada en producción» y una nota posterior de Finanzas resta en su fecha', async () => {
   const per = await periodos();
   const cli = await datosCliente();
+  const p1Dia = (await uno('SELECT ($1::date-40)::text AS d', [per.hoy])).d;
   const base = await leer(per, cli);
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE, patient: 'Paciente AUD-37 · SINTÉTICO'});
   const ap = await aprobarOrden(http, S.coordinador, orderId, {incorporar: true});
   assert.ok(ap.units?.length > 0, 'la orden entra a producción al aprobarla');
   const {importe} = await cargoDe(orderId);
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
+  const chargeId = await cargoAlDia(orderId, p1Dia);
   const d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
   const can = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
-    reason: 'Prueba AUD-25: cancelada en producción · SINTÉTICO'}));
+    reason: 'Prueba AUD-37: cancelada en producción · SINTÉTICO'}));
   assert.equal(can.credit_note, null, 'en producción el cargo no cambia: decide Finanzas (D27, D28)');
-  let x = await leer(per, cli);
-  // Fuera del ingreso en los tres módulos...
+  assert.ok(can.units_cancelled.length > 0, 'sus unidades se cancelan con ella');
+  const x = await leer(per, cli);
+
+  // P1, el periodo de su cargo: cuenta como venta en los tres módulos (control: antes de AUD-37 no contaba).
+  assert.equal(x.kpi.previo, await mas(base.kpi.previo, importe), 'Inteligencia: P1 la cuenta');
+  assert.equal(x.rentP1.ingreso_neto, await mas(base.rentP1.ingreso_neto, importe), 'Rentabilidad: P1 la cuenta');
+  const filaP1 = v => v.rentP1.items.find(i => i.order_id === orderId);
+  assert.deepEqual(filaP1(x) && [filaP1(x).ingreso, filaP1(x).notas_credito, filaP1(x).cancelada_el], [importe, '0.00', per.hoy],
+    'Rentabilidad: es fila de P1, marcada como cancelada en producción');
+  assert.equal(x.dent90.facturado, await mas(base.dent90.facturado, importe), 'Dentistas (90 días)');
+  assert.equal(x.cuenta.facturado_total, await mas(base.cuenta.facturado_total, importe), 'Dentistas: facturación histórica del cliente');
+  // P2, el de su cancelación: no la resta, y la muestra aparte sin tocar «canceladas» (las de antes de producción).
   assert.deepEqual([x.kpi.valor, x.rentP2.ingreso_neto, x.dent30.facturado, x.cuenta.cargos_mes],
-    [base.kpi.valor, base.rentP2.ingreso_neto, base.dent30.facturado, base.cuenta.cargos_mes]);
-  assert.ok(!x.rentP2.items.some(i => i.order_id === orderId), 'sin fila de rentabilidad');
-  // ...aparte, como cancelada del periodo...
-  assert.equal(x.intel.canceladas.ordenes, base.intel.canceladas.ordenes + 1);
-  assert.ok(x.rentP2.canceladas.items.some(i => i.order_id === orderId && i.importe === importe && i.notas_credito === '0.00'));
-  // ...y su saldo sigue en la cuenta del cliente.
+    [base.kpi.valor, base.rentP2.ingreso_neto, base.dent30.facturado, base.cuenta.cargos_mes], 'P2 no la resta');
+  assert.ok(!x.rentP2.items.some(i => i.order_id === orderId), 'no es fila de P2: su cargo es de P1');
+  assert.deepEqual([x.intel.canceladas, x.rentP2.canceladas.ordenes, x.dent30.canceladas, x.cuenta.canceladas_anio],
+    [base.intel.canceladas, base.rentP2.canceladas.ordenes, base.dent30.canceladas, base.cuenta.canceladas_anio], '«canceladas» es solo de antes de producción');
+  assert.ok(!x.rentP2.canceladas.items.some(i => i.order_id === orderId));
+  const b = base.intel.canceladas_en_produccion;
+  assert.deepEqual(x.intel.canceladas_en_produccion, {ordenes: b.ordenes + 1, importe: await mas(b.importe, importe), notas_credito: b.notas_credito,
+    neto: await mas(b.neto, importe)}, 'Inteligencia: cancelada en producción del periodo, con su neto');
+  const fila = v => v.rentP2.canceladas_en_produccion.items.find(i => i.order_id === orderId);
+  assert.deepEqual(fila(x) && {folio: fila(x).folio, importe: fila(x).importe, notas: fila(x).notas_credito, neto: fila(x).neto, el: fila(x).cancelada_el},
+    {folio, importe, notas: '0.00', neto: importe, el: per.hoy}, 'Rentabilidad: aparte, con su cargo, sus notas y su neto');
+  assert.deepEqual(x.rentP1.canceladas_en_produccion, base.rentP1.canceladas_en_produccion, 'P1 no la muestra aparte: se canceló en P2');
+  assert.deepEqual(x.dent30.canceladas_en_produccion, {...base.dent30.canceladas_en_produccion, ordenes: base.dent30.canceladas_en_produccion.ordenes + 1,
+    importe: await mas(base.dent30.canceladas_en_produccion.importe, importe), neto: await mas(base.dent30.canceladas_en_produccion.neto, importe)});
+  assert.equal(x.cuenta.canceladas_en_produccion_anio.ordenes, base.cuenta.canceladas_en_produccion_anio.ordenes + 1);
+  assert.equal(x.estadoCuenta.canceladas_en_produccion_anio.neto, await mas(base.estadoCuenta.canceladas_en_produccion_anio.neto, importe));
+  // La nota del indicador y la de sus hechos la nombran en P2, el periodo de su cancelación, sin decir que su neto esté en el
+  // ingreso de P2: su cargo cuenta en P1, el periodo de su emisión.
+  for (const nota of [kpi(x.intel, 'rentabilidad.ingreso_cargado').nota, x.hechos.nota]) {
+    assert.match(nota, /Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: \d+ orden\(es\) cancelada\(s\) en producción en el periodo/);
+    assert.doesNotMatch(nota, /Dentro del ingreso/);
+  }
+  // Su saldo sigue en la cuenta del cliente: la venta, el saldo y el DSO cuentan el mismo cargo.
   const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
   assert.ok(cuenta.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === importe), 'el cargo sigue abierto en Cuentas por cobrar');
-  // Finanzas decide una nota parcial: baja el saldo, pero no cuenta como ingreso (es de una orden cancelada).
-  const chargeId = (await uno("SELECT id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'", [lab, orderId])).id;
-  ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: chargeId, amount: '100.00', reason: 'Prueba AUD-25: nota de una cancelada · SINTÉTICO',
+  await dsoCuadra(x, per);
+  assert.deepEqual([x.kpi.valor, x.kpi.previo], [await oraculo(per.p2), await oraculo(per.p1)]);
+  // Cuenta para la rentabilidad: su desglose responde, a diferencia del de una cancelada antes de producción.
+  const det = ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${orderId}?desde=${per.p1.desde}&hasta=${per.p1.hasta}`));
+  assert.deepEqual([det.orden.ingreso, det.orden.cancelada_el], [importe, per.hoy]);
+
+  // Finanzas decide una nota parcial hoy (P2): resta en su fecha, como cualquier nota, y no reexpresa P1.
+  const NOTA = '100.00';
+  ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: chargeId, amount: NOTA, reason: 'Prueba AUD-37: nota de una cancelada en producción · SINTÉTICO',
     expected_account_revision: cuenta.revision}), 201);
-  x = await leer(per, cli);
-  assert.deepEqual([x.kpi.valor, x.rentP2.ingreso_neto, x.dent30.facturado], [base.kpi.valor, base.rentP2.ingreso_neto, base.dent30.facturado]);
-  assert.equal(x.intel.canceladas.notas_credito, await mas(base.intel.canceladas.notas_credito, '100.00'), 'la nota queda con su cancelada');
-  assert.equal(x.kpi.valor, await oraculo(per.p2));
+  const y = await leer(per, cli);
+  assert.deepEqual([y.kpi.previo, y.rentP1.ingreso_neto, y.cuenta.facturado_total], [x.kpi.previo, x.rentP1.ingreso_neto, await mas(x.cuenta.facturado_total, `-${NOTA}`)],
+    'P1 no se reexpresa; la histórica resta la nota una vez');
+  assert.deepEqual(filaP1(y) && [filaP1(y).ingreso, filaP1(y).notas_credito], [importe, '0.00'], 'la fila de P1 no resta la nota posterior');
+  assert.equal(y.kpi.valor, await mas(base.kpi.valor, `-${NOTA}`), 'Inteligencia: P2 resta la nota');
+  assert.equal(y.rentP2.ingreso_neto, await mas(base.rentP2.ingreso_neto, `-${NOTA}`), 'Rentabilidad: P2 resta la nota');
+  assert.deepEqual([y.rentP2.ajustes.notas_ordenes_anteriores.importe, y.rentP2.ajustes.notas_ordenes_anteriores.notas],
+    [await mas(x.rentP2.ajustes.notas_ordenes_anteriores.importe, `-${NOTA}`), x.rentP2.ajustes.notas_ordenes_anteriores.notas + 1], 'como nota sobre una orden de un periodo anterior');
+  assert.equal(y.dent30.facturado, await mas(base.dent30.facturado, `-${NOTA}`), 'Dentistas (30 días): P2 la resta');
+  assert.equal(y.dent90.facturado, await mas(x.dent90.facturado, `-${NOTA}`), 'Dentistas (90 días): una vez');
+  assert.equal(y.cuenta.cargos_mes, await mas(x.cuenta.cargos_mes, `-${NOTA}`), 'Dentistas: cargos del mes (la nota es de este mes y el cargo, de otro)');
+  assert.ok(y.hechos.filas.some(f => f.tipo === 'Nota de crédito' && f.orden === folio && f.importe === `-${NOTA}` && f.fecha === per.hoy),
+    'la nota está en los hechos del indicador, en su fecha');
+  assert.deepEqual(y.intel.canceladas_en_produccion, {...x.intel.canceladas_en_produccion, notas_credito: await mas(x.intel.canceladas_en_produccion.notas_credito, NOTA),
+    neto: await mas(x.intel.canceladas_en_produccion.neto, `-${NOTA}`)}, 'neto = cargo − notas de crédito a la fecha');
+  assert.deepEqual(fila(y) && [fila(y).notas_credito, fila(y).neto], [NOTA, await menos(importe, NOTA)]);
+  const saldo = await menos(importe, NOTA);
+  const cuentaY = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
+  assert.ok(cuentaY.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === saldo), 'la nota baja el saldo del cargo');
+  await dsoCuadra(y, per);
+  assert.deepEqual([y.kpi.valor, y.kpi.previo], [await oraculo(per.p2), await oraculo(per.p1)]);
 });
 
-test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la facturación del cálculo único (sin canceladas)', async () => {
+test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la facturación del cálculo único (sin canceladas antes de producción)', async () => {
   const cli = await datosCliente();
   // El doctor solicitante de las órdenes de la prueba (capturarOrden toma el primer doctor vinculado al cliente).
   const doc = await uno(`SELECT d.id,d.display_name AS nombre FROM customer_dentists cd JOIN dentists d ON (d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
     WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active ORDER BY cd.dentist_id LIMIT 1`, [lab, cli.id]);
   const hoy = (await uno('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [tz])).d;
-  // Oráculo: cargos de las órdenes del doctor (opcionalmente de un cliente) y sus notas de crédito, sin las órdenes canceladas;
-  // año = fechas desde el 1 de enero.
+  // Oráculo: cargos de las órdenes del doctor (opcionalmente de un cliente) y sus notas de crédito, sin las órdenes canceladas
+  // antes de producción (sin unidades; la cancelada en producción de la prueba anterior cuenta, AUD-37); año = fechas desde el
+  // 1 de enero.
   const oraculoDoctor = async (customerId = null) => uno(`WITH ord AS (SELECT o.id FROM orders o
         JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-        WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND oa.cancelled_at IS NULL AND ($5::uuid IS NULL OR o.customer_id=$5)),
+        WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND ($5::uuid IS NULL OR o.customer_id=$5)
+          AND (oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id))),
       mv AS (SELECT ch.issued_on AS f,ch.amount AS v,1 AS c FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
         UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,-x.amount,0 FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
           WHERE x.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord))
@@ -388,8 +463,9 @@ test('sin permiso de economía no se calcula ni se filtra el ingreso ni las canc
   assert.equal((await http.get(S.recepcion, '/api/v1/dentistas/estado-cuenta')).status, 403);
   assert.equal((await http.get(S.recepcion, '/api/v1/finanzas/rentabilidad/ordenes')).status, 403);
   assert.equal((await http.get(S.coordinador, '/api/v1/inteligencia/rentabilidad?periodo=30d')).status, 403);
-  // Con economía, sí (control positivo).
+  // Con economía, sí (control positivo), con las dos partes de las canceladas (AUD-37).
   const con = ok(await http.get(S.admin, `/api/v1/dentistas/estadisticas?periodo=30d&cliente=${cli.id}`));
   assert.equal(con.economia.visible, true);
   assert.ok(/^\d+$/.test(String(con.economia.canceladas.ordenes)) && /^-?\d+\.\d{2}$/.test(con.economia.facturado));
+  assert.ok(/^\d+$/.test(String(con.economia.canceladas_en_produccion.ordenes)) && /^-?\d+\.\d{2}$/.test(con.economia.canceladas_en_produccion.neto));
 });

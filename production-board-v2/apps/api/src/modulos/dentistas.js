@@ -44,15 +44,22 @@ export async function registrar({app, pool, config}) {
   const inicioAnio = p => `date_trunc('year',${p}::date)::date`;
   // Facturado = ingreso neto con el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Inteligencia y de Finanzas ›
   // Rentabilidad: cada cargo en su fecha de emisión, cada nota de crédito en su propia fecha (no reexpresa periodos ya
-  // informados) y sin órdenes canceladas, que se informan aparte («canceladas», R-194). Saldos, vencido y estado de cuenta
-  // siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas. `tzp` es el marcador ($n) de la zona del laboratorio.
+  // informados) y sin las órdenes canceladas antes de producción, que se informan aparte («canceladas», R-194). La cancelada en
+  // producción cuenta por lo que no se acredite y también se informa aparte («canceladas en producción», AUD-37). Saldos,
+  // vencido y estado de cuenta siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas. `tzp` es el marcador
+  // ($n) de la zona del laboratorio.
   const tz = config.laboratoryTimezone;
   const ingreso = (tzp, desde = 'NULL', hasta = 'NULL') => movimientosIngreso({lab: '$1', tz: tzp, desde, hasta});
   // Movimientos de ingreso de órdenes atribuidos al doctor solicitante de la orden (una nota de cargo no tiene doctor).
   const ingresoDoctor = mov => `SELECT m.*,h.requesting_dentist_id AS dentist_id FROM (${mov}) m JOIN orders o ON (o.laboratory_id,o.id)=($1,m.order_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)`;
-  // Canceladas del año en curso (fecha de su cancelación); `donde`/`args` filtran por cliente (marcadores desde $5).
-  const canceladasAnio = (c, today, donde = 'true', args = []) => resumenCanceladas(c, {lab, tz, desde: `${today.slice(0, 4)}-01-01`, hasta: today, donde, args});
+  // Canceladas del año en curso (fecha de su cancelación); `donde`/`args` filtran por cliente (marcadores desde $5). Devuelve
+  // las dos partes de la economía: canceladas_anio (antes de producción, fuera del facturado) y canceladas_en_produccion_anio
+  // (dentro del facturado por su neto, AUD-37).
+  const canceladasAnio = async (c, today, donde = 'true', args = []) => {
+    const k = await resumenCanceladas(c, {lab, tz, desde: `${today.slice(0, 4)}-01-01`, hasta: today, donde, args});
+    return {canceladas_anio: {ordenes: k.canceladas.ordenes, importe: k.canceladas.importe}, canceladas_en_produccion_anio: k.en_produccion};
+  };
 
   registrarEntidadArchivo('cliente', {modulo: 'dentistas', leer: LEER, subir: GESTIONAR, retirar: GESTIONAR,
     existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1});
@@ -114,7 +121,7 @@ export async function registrar({app, pool, config}) {
     return cid;
   }
   // Resumen económico de un cliente (solo se llama con permiso de economía). Saldos de CxC; facturado del año, histórico y
-  // cargos del mes con el cálculo único de ingreso (AUD-25) y las canceladas del año aparte.
+  // cargos del mes con el cálculo único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37).
   async function cuentaDeCliente(c, customerId, today, {movimientos = 100} = {}) {
     const r = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2)
       SELECT count(*)::int AS cargos,${dinero('sum(balance)')} AS saldo,${dinero('sum(balance) FILTER (WHERE due_date<$3::date AND balance>0)')} AS vencido,
@@ -122,8 +129,7 @@ export async function registrar({app, pool, config}) {
     Object.assign(r, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(m.importe)')} AS facturado_total,
         ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=date_trunc('month',$3::date)::date)`)} AS cargos_mes
       FROM (${ingreso('$4', 'NULL', '$3')}) m WHERE m.customer_id=$2`, [lab, customerId, today, tz])).rows[0]);
-    const k = await canceladasAnio(c, today, 'k.customer_id=$5', [customerId]);
-    r.canceladas_anio = {ordenes: k.ordenes, importe: k.importe};
+    Object.assign(r, await canceladasAnio(c, today, 'k.customer_id=$5', [customerId]));
     const pago = (await c.query(`SELECT folio,received_on::text AS fecha,amount::text AS monto,method AS metodo FROM payments
       WHERE laboratory_id=$1 AND customer_id=$2 AND reversed_at IS NULL ORDER BY received_on DESC,payment_number DESC LIMIT 1`, [lab, customerId])).rows[0] ?? null;
     const movs = movimientos <= 0 ? [] : (await c.query(`SELECT tipo,fecha,folio,concepto,monto,orden_folio FROM (
@@ -139,15 +145,14 @@ export async function registrar({app, pool, config}) {
     return {...r, estado_cobro: estadoCobro(r), ultimo_pago: pago, movimientos: movs};
   }
   // Economía de todo el laboratorio (Resumen y Estado de cuenta): saldos de CxC; facturado del año e histórico con el cálculo
-  // único de ingreso (AUD-25) y las canceladas del año aparte.
+  // único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37).
   async function economiaGeneral(c, today) {
     const e = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
         ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0)')} AS vencido,
         count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0)::int AS clientes_con_vencido FROM x`, [lab, today])).rows[0];
     Object.assign(e, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$2')})`)} AS facturado_anio,
         ${dinero('sum(m.importe)')} AS facturado_total FROM (${ingreso('$3', 'NULL', '$2')}) m`, [lab, today, tz])).rows[0]);
-    const k = await canceladasAnio(c, today);
-    return {...e, canceladas_anio: {ordenes: k.ordenes, importe: k.importe}};
+    return {...e, ...(await canceladasAnio(c, today))};
   }
 
   // ── Opciones de formularios y filtros ────────────────────────────────────────────────────────────────────
@@ -349,13 +354,16 @@ export async function registrar({app, pool, config}) {
       ...(verCuenta ? {monto, saldo, vence} : {})}));
     let tipos = null;
     if (ve.tipos_trabajo) {
+      // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
       tipos = (await c.query(`SELECT ci.category AS categoria,count(*)::int AS trabajos,count(DISTINCT w.order_id)::int AS ordenes,
           ${dinero('sum(pl.line_amount)')} AS monto
         FROM works w JOIN orders o ON (o.laboratory_id,o.id)=(w.laboratory_id,w.order_id)
         JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
         JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
         LEFT JOIN order_price_lines pl ON (pl.laboratory_id,pl.order_id,pl.work_id)=(w.laboratory_id,w.order_id,w.id)
-        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
+        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL
+          AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=w.laboratory_id AND oa.order_id=w.order_id AND oa.cancelled_at IS NOT NULL)
+        GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
     }
     const cuenta = verCuenta ? {...(await cuentaDeCliente(c, id, today, {movimientos: 50})), limite_credito: cli.limite_credito, dias_credito: cli.dias_credito} : null;
     // Saldo por doctor solicitante (numeric en PostgreSQL), solo si la economía es visible.
@@ -467,7 +475,8 @@ export async function registrar({app, pool, config}) {
     let economia = {visible: false};
     if (eco) {
       // Saldo de sus órdenes: CxC. Facturación (año e histórica), órdenes con cargo y promedio: ingreso neto de sus órdenes con
-      // el cálculo único (AUD-25), sin canceladas; promedio = facturación histórica ÷ órdenes con cargo.
+      // el cálculo único (AUD-25), sin las canceladas antes de producción (AUD-37); promedio = facturación histórica ÷ órdenes
+      // con cargo.
       const e = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.kind='orden'), ord AS (SELECT o.id FROM orders o
           JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
           WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2)
@@ -543,8 +552,9 @@ export async function registrar({app, pool, config}) {
     calidad.tasa_retrabajo = calidad.unidades ? (Math.round((calidad.unidades_con_retrabajo / calidad.unidades) * 1000) / 10).toFixed(1) : null;
     calidad.tasa_rechazo = calidad.inspecciones ? (Math.round((calidad.rechazos / calidad.inspecciones) * 1000) / 10).toFixed(1) : null;
     // Facturado del periodo (AUD-25): el cálculo único de ingreso neto, cargos y notas de crédito con fecha en el periodo (del
-    // inicio del periodo a hoy), sin órdenes canceladas, con los mismos filtros de cliente y doctor (la nota de cargo no tiene
-    // doctor). Las órdenes se siguen contando por su fecha de envío; el facturado, por la fecha de cada documento.
+    // inicio del periodo a hoy), sin las órdenes canceladas antes de producción (AUD-37), con los mismos filtros de cliente y
+    // doctor (la nota de cargo no tiene doctor). Las órdenes se siguen contando por su fecha de envío; el facturado, por la
+    // fecha de cada documento.
     const paramsEco = [...params, tz, today];
     const facturas = `mf AS (SELECT m.*,h.requesting_dentist_id AS dentist_id FROM (${ingreso('$5', '$2', '$6')}) m
       LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,m.order_id)
@@ -573,11 +583,12 @@ export async function registrar({app, pool, config}) {
             THEN round(coalesce(sum(importe) FILTER (WHERE kind='orden'),0)/count(*) FILTER (WHERE es_cargo=1 AND kind='orden'),2)::text END AS promedio_orden,
           coalesce((SELECT json_agg(json_build_object('mes',p.mes,'facturado',p.facturado) ORDER BY p.mes) FROM (SELECT to_char(fecha,'YYYY-MM') AS mes,
             ${dinero('sum(importe)')} AS facturado FROM mf GROUP BY 1) p),'[]') AS por_mes FROM mf`, paramsEco)).rows[0]);
-      // Canceladas del periodo (fecha de su cancelación), con los mismos filtros: no cuentan como facturado (R-194).
+      // Canceladas del periodo (fecha de su cancelación), con los mismos filtros: las de antes de producción no cuentan como
+      // facturado (R-194); las de en producción sí, por su neto, y se muestran aparte (AUD-37).
       const k = await resumenCanceladas(c, {lab, tz, desde, hasta: today, args: [q.cliente ?? null, q.dentista ?? null],
         donde: `($5::uuid IS NULL OR k.customer_id=$5) AND ($6::uuid IS NULL OR EXISTS(SELECT 1 FROM orders o JOIN order_header_versions h
           ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=k.order_id AND h.requesting_dentist_id=$6))`});
-      economia = {visible: true, ...e, canceladas: {ordenes: k.ordenes, importe: k.importe}};
+      economia = {visible: true, ...e, canceladas: {ordenes: k.canceladas.ordenes, importe: k.canceladas.importe}, canceladas_en_produccion: k.en_produccion};
     }
     return {today, periodo: q.periodo, desde, hasta: today, ordenes, categorias, meses, entrega, calidad, top_doctores: topDoctores, top_clientes: topClientes,
       economia, definiciones: {
@@ -586,7 +597,8 @@ export async function registrar({app, pool, config}) {
         a_tiempo: 'Entregadas cuya fecha de entrega (zona del laboratorio) no supera la fecha compromiso confirmada.',
         retrabajo: 'Unidades de producción con al menos un retrabajo / unidades incorporadas.',
         facturado: 'Cargos emitidos en el periodo menos notas de crédito registradas en el periodo, cada uno en su fecha (una nota no cambia un periodo ya informado); '
-          + 'las órdenes canceladas no cuentan en ningún periodo y se muestran aparte, en el periodo de su cancelación. Solo con permiso de economía.',
+          + 'las órdenes canceladas antes de producción no cuentan en ningún periodo y las canceladas en producción cuentan por lo que no se acredite; '
+          + 'las dos se muestran aparte, en el periodo de su cancelación. Solo con permiso de economía.',
       }};
   });
 

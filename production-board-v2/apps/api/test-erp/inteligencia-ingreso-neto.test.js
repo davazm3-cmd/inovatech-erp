@@ -4,9 +4,10 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 
 // H-15 (REQ-08, FUN-02; auditoría del 2026-10-06): los ingresos de Inteligencia son netos de notas de crédito, con el mismo
 // criterio del KPI «ingreso cargado». Desde AUD-25 (decisión de David del 2026-10-06) es el cálculo único de ingreso neto
-// (dominio/ingreso-neto.js): cargos por fecha de emisión, notas en su propia fecha y las órdenes canceladas fuera de todos los
-// periodos (R-194), ni su cargo ni sus notas, mostradas aparte como «canceladas». Una orden aprobada y cancelada antes de
-// producción en el mismo periodo (D28: nota de crédito automática por el total) deja por sede, por línea, top de clientes,
+// (dominio/ingreso-neto.js): cargos por fecha de emisión, notas en su propia fecha y las órdenes canceladas antes de
+// producción fuera de todos los periodos (R-194), ni su cargo ni sus notas, mostradas aparte como «canceladas» (la cancelada en
+// producción cuenta, AUD-37: ingreso-neto-periodos.test.js e ingreso-canceladas.test.js). Una orden aprobada y cancelada antes
+// de producción en el mismo periodo (D28: nota de crédito automática por el total) deja por sede, por línea, top de clientes,
 // concentración, DSO, cargado mensual y los hechos del indicador como estaban, cuadrados con el KPI, y suma una a
 // «canceladas». El cruce de periodos (aprobar en uno y cancelar en el siguiente) está en ingreso-neto-periodos.test.js.
 let app, http;
@@ -42,7 +43,7 @@ async function leer(customerId) {
     sumaSede: await suma(rent.por_sede.map(f => f.ingreso)), sumaLinea: await suma(rent.por_linea.map(f => f.ingreso)),
     top: cli.top.find(x => x.id === customerId)?.ingreso_cargado ?? null, concentracion: kpi(cli, 'clientes.concentracion_top5'),
     concFilas: conc.filas, concNombre: nombre, dso: kpi(fin, 'finanzas.dso'), dsoFilas: dso.filas,
-    mes: fin.mensual.find(m => m.en_curso).cargado, canceladas: rent.canceladas, hechos: hechos.filas,
+    mes: fin.mensual.find(m => m.en_curso).cargado, canceladas: rent.canceladas, enProduccion: rent.canceladas_en_produccion, hechos: hechos.filas,
   };
 }
 
@@ -85,6 +86,7 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.ok(!despues.hechos.some(f => f.orden === folio), 'ni el cargo ni la nota automática de la cancelada están en los hechos');
   assert.deepEqual(despues.canceladas, {ordenes: antes.canceladas.ordenes + 1, importe: await mas(antes.canceladas.importe, '2226.00'),
     notas_credito: await mas(antes.canceladas.notas_credito, '2226.00')}, 'canceladas del periodo');
+  assert.deepEqual(despues.enProduccion, antes.enProduccion, 'no llegó a producción: no es una cancelada en producción (AUD-37)');
   assert.equal(despues.sumaSede, despues.kpi, 'por sede suma el KPI');
   assert.equal(despues.sede[sede], await mas(antes.sede[sede] ?? '0', '0'), 'por sede, sin el importe de la cancelada');
   assert.equal(despues.linea[linea], await mas(antes.linea[linea] ?? '0', '0'), 'por línea, sin el importe de la cancelada');
@@ -100,7 +102,7 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.equal(despues.mes, antes.mes, 'cargado del mes en curso');
 });
 
-test('clientes inactivos: el histórico es cargos menos notas de crédito (sin canceladas); una nota lo reduce sin volver activo al cliente', async () => {
+test('clientes inactivos: el histórico es cargos menos notas de crédito (sin canceladas antes de producción); una nota lo reduce sin volver activo al cliente', async () => {
   const leerInactivos = async () => {
     const base = ok(await http.get(S.admin, '/api/v1/inteligencia/alertas/clientes_inactivos'));
     const items = [];
@@ -118,8 +120,10 @@ test('clientes inactivos: el histórico es cargos menos notas de crédito (sin c
     if (cargo && Number(cargo.saldo) >= 10) {elegido = {it, cargo}; break;}
   }
   assert.ok(elegido, 'un cliente inactivo con saldo');
-  // Oráculo: cargos del cliente menos sus notas de crédito, sin los de órdenes canceladas (AUD-25).
-  const vigente = alias => `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=${alias}.laboratory_id AND oa.order_id=${alias}.order_id AND oa.cancelled_at IS NOT NULL)`;
+  // Oráculo: cargos del cliente menos sus notas de crédito, sin los de órdenes canceladas antes de producción (AUD-25; la
+  // cancelada en producción, con unidades, cuenta: AUD-37).
+  const vigente = alias => `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=${alias}.laboratory_id AND oa.order_id=${alias}.order_id AND oa.cancelled_at IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id))`;
   const esperado = async id => (await uno(`SELECT (coalesce(sum(ch.amount),0)-coalesce((SELECT sum(x.amount) FROM charge_credits x JOIN charges c2 ON (c2.laboratory_id,c2.id)=(x.laboratory_id,x.charge_id)
     WHERE x.laboratory_id=$1 AND c2.customer_id=$2 AND ${vigente('c2')}),0))::numeric(14,2)::text AS v FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2
     AND ${vigente('ch')}`, [lab, id])).v;
