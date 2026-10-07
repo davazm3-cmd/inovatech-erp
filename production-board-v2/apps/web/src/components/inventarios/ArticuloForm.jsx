@@ -13,7 +13,8 @@ const limpio = (v) => (v === null || v === undefined ? '' : String(v).includes('
 const opcional = (v) => (v.trim() ? v.trim() : null);
 
 // Alta y edición de artículo (SKU + perfil). La unidad de existencia se elige al crear y no cambia (movimientos y recetas
-// la fijan). El costo de referencia solo lo ve y edita quien tiene inventario.costos.
+// la fijan). El costo de referencia solo lo ve y edita quien tiene inventario.costos. AUD-36: vacío o en cero es «sin
+// referencia» (el lote queda «sin costo», nunca en $0); el campo lo dice igual que el diálogo de Costos de referencia.
 export default function ArticuloForm({ open, onOpenChange, articulo = null, onSaved }) {
   const permisos = usePermisos();
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
@@ -84,7 +85,7 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
           {!coherente && <p className="text-[11px] text-amber-700">Unidad de compra y factor, así como rendimiento y su etiqueta, se capturan juntos.</p>}
           {permisos.costos ? (
             <CampoTexto label="Costo de referencia (MXN por unidad de existencia)" value={f.reference_cost} onChange={set('reference_cost')} placeholder="0.00"
-              hint="Base del método estándar y respaldo cuando una entrada no trae costo de compra." />
+              hint="Base del método estándar y respaldo cuando una entrada no trae costo de compra. Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0)." />
           ) : (
             <NoDisponible>El costo de referencia solo lo ve quien tiene «Pagos y costos».</NoDisponible>
           )}

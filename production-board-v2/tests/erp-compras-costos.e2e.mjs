@@ -406,6 +406,12 @@ test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Co
     await tarjeta.filter({hasText: '$19.00'}).waitFor();
     await alm.page.getByTestId('inv-art-tarjeta').filter({hasText: code}).first().click();
     await alm.page.getByTestId('inv-art-costo-referencia').filter({hasText: '$19.00'}).waitFor();
+    // AUD-36: el formulario del artículo (configurar y costos) dice, como el diálogo, que vacío o en cero es «sin referencia».
+    await alm.page.getByTestId('inv-art-editar').click();
+    const form = alm.page.getByRole('dialog').filter({hasText: `Editar ${code}`});
+    await form.getByText('Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0).').waitFor();
+    await alm.page.keyboard.press('Escape');
+    await form.waitFor({state: 'hidden'});
   });
   const [p2] = await q('SELECT p.reference_cost::text AS c FROM inventory_sku_profiles p JOIN skus s ON s.id=p.sku_id WHERE s.code=$1', [code]);
   assert.equal(p2.c, '19.0000');
