@@ -2,8 +2,8 @@
 //  · Configuración › Nómina por destajo: sin «Política de nómina», Finanzas no puede apagar una regla de cuatro ojos encendida
 //    (interruptor fijo con la explicación); Administración la apaga y Finanzas la vuelve a encender (encender no exige el permiso);
 //  · Finanzas › Nómina productiva: con ajustes de otra persona, Coordinación solicita la cancelación (el periodo queda en pausa),
-//    la retira y la vuelve a pedir; Recepción la autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin
-//    montos) y Recepción, que canceló, no.
+//    la retira y la vuelve a pedir; con la regla apagada, la pantalla le dice que también puede autorizarla; Recepción la
+//    autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin montos) y Recepción, que canceló, no.
 // Cada paso se comprueba en la base. Deja capturas en $ERP_CAPTURAS si se indica.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso b23_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-nomina-cuatro-ojos.e2e.mjs
@@ -205,6 +205,40 @@ test('AUD-23 en Nómina productiva: con ajustes de otra persona se solicita la c
     await coord.page.getByRole('button', {name: 'Solicitar cancelación'}).click();
     await confirmar(coord.page, 'Solicitar cancelación', 'Fechas equivocadas, segunda solicitud (recorrido AUD-23)');
     await banner.waitFor({timeout: 15000});
+
+    // 2 bis. Con la regla apagada (Administración), quien la pidió también la puede autorizar, y la franja y el diálogo lo dicen;
+    // encendida otra vez, ya no. Aquí no se autoriza: se cierra el diálogo.
+    const regla = async (valor, reason) => {
+      const cur = (await lectura(adm.page, '/configuracion/ajustes/nomina.politica')).body;
+      const r = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur.revision,
+        payload: {...cur.payload, separar_cancelacion_con_ajustes: valor}, reason});
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    };
+    // Vuelve a abrir Nómina productiva en el periodo (la pantalla lee del servidor las acciones de quien la consulta).
+    const recargar = async () => {
+      await coord.page.reload();
+      await coord.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+      await abrirNomina(coord.page);
+      await elegirPeriodo(coord.page, abierto.period_code);
+      await banner.waitFor({timeout: 15000});
+    };
+    await regla(false, 'Una sola persona en nómina (recorrido AUD-23)');
+    try {
+      await recargar();
+      await coord.page.getByRole('button', {name: 'Autorizar cancelación'}).waitFor({timeout: 15000});
+      assert.match(await banner.innerText(), /Con la regla de cuatro ojos apagada, también puedes autorizarla tú/);
+      await coord.page.getByRole('button', {name: 'Autorizar cancelación'}).click();
+      await coord.page.getByRole('dialog').getByText(/La pediste tú: la regla de cuatro ojos está apagada/).waitFor();
+      await coord.page.getByRole('dialog').getByRole('button', {name: 'Cancelar', exact: true}).click();
+      await hasta(async () => (await coord.page.getByRole('dialog').count()) === 0, 'se cierra el diálogo sin autorizar');
+    } finally {
+      await regla(true, 'Volvemos a dos personas (recorrido AUD-23)');
+    }
+    await recargar();
+    await hasta(async () => (await coord.page.getByRole('button', {name: 'Autorizar cancelación'}).count()) === 0, 'con la regla encendida, quien la pidió no la autoriza');
+    assert.doesNotMatch(await banner.innerText(), /también puedes autorizarla tú/);
+    assert.deepEqual((await q('SELECT status FROM payroll_cancellation_requests WHERE period_id=$1 ORDER BY requested_at', [abierto.id])).map(x => x.status),
+      ['retirada', 'pendiente'], 'sigue pendiente');
 
     // 3. Recepción la ve y la autoriza (no la puede retirar).
     await abrirNomina(rec.page);

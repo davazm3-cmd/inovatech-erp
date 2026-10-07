@@ -462,8 +462,11 @@ const NominaProductiva = ({ canEdit }) => {
               <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Cancelación solicitada por {solicitud.por} ({fechaHora(solicitud.en, zona)}) con el motivo «{solicitud.motivo}». El periodo tiene ajustes de otra persona o en la
-                {' '}ficha de quien la pidió: la autoriza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}. Mientras tanto el periodo está
-                {' '}en pausa: no se calcula, no se ajusta ni se envía a revisión. Al autorizarse, sus {ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan y se avisa a quienes los registraron.
+                {' '}ficha de quien la pidió: la autoriza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}.
+                {/* AUD-23: con la regla apagada, quien la pidió también la autoriza (el servidor lo permite y lo audita como excepción). */}
+                {solicitud.propia && acciones.autorizar_cancelacion ? ' Con la regla de cuatro ojos apagada, también puedes autorizarla tú (la auditoría lo deja escrito).' : ''}
+                {' '}Mientras tanto el periodo está en pausa: no se calcula, no se ajusta ni se envía a revisión. Al autorizarse, sus {ajustesCancelacion?.total ?? 0} ajuste(s) no se
+                {' '}pagan y se avisa a quienes los registraron.
               </span>
             </p>
           )}
@@ -589,7 +592,9 @@ const NominaProductiva = ({ canEdit }) => {
               (x) => (x.cancelacion === 'solicitada' ? `Cancelación de ${p.period_code} solicitada: la autoriza otra persona` : `${p.period_code} cancelado`))} />
           <TransicionDialog open={dialogo === 'autorizar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
             titulo={`Autorizar la cancelación de ${p.period_code}`} accion="Autorizar cancelación"
-            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. La autoriza una persona distinta de quien la pidió.`}
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. ${solicitud?.propia
+              ? 'La pediste tú: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
+              : 'La autoriza una persona distinta de quien la pidió.'}`}
             onConfirm={() => transicion('cancelacion/autorizacion', {}, `${p.period_code} cancelado`)} />
           <TransicionDialog open={dialogo === 'retirar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
             titulo={`Retirar la solicitud de cancelación de ${p.period_code}`} accion="Retirar solicitud"
