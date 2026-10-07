@@ -7,6 +7,7 @@ import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, sh
 import {MONEY2} from './finanzas.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {movimientosIngreso, resumenCanceladas} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
   ESTADO_EXTERNO, sql, transicionPermitida} from '../dominio/crm.js';
@@ -41,6 +42,17 @@ export async function registrar({app, pool, config}) {
   // Fecha del laboratorio de un instante (zona IANA del servidor, validada arriba).
   const fecha = col => `((${col}) AT TIME ZONE '${config.laboratoryTimezone}')::date`;
   const inicioAnio = p => `date_trunc('year',${p}::date)::date`;
+  // Facturado = ingreso neto con el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Inteligencia y de Finanzas ›
+  // Rentabilidad: cada cargo en su fecha de emisión, cada nota de crédito en su propia fecha (no reexpresa periodos ya
+  // informados) y sin órdenes canceladas, que se informan aparte («canceladas», R-194). Saldos, vencido y estado de cuenta
+  // siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas. `tzp` es el marcador ($n) de la zona del laboratorio.
+  const tz = config.laboratoryTimezone;
+  const ingreso = (tzp, desde = 'NULL', hasta = 'NULL') => movimientosIngreso({lab: '$1', tz: tzp, desde, hasta});
+  // Movimientos de ingreso de órdenes atribuidos al doctor solicitante de la orden (una nota de cargo no tiene doctor).
+  const ingresoDoctor = mov => `SELECT m.*,h.requesting_dentist_id AS dentist_id FROM (${mov}) m JOIN orders o ON (o.laboratory_id,o.id)=($1,m.order_id)
+    JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)`;
+  // Canceladas del año en curso (fecha de su cancelación); `donde`/`args` filtran por cliente (marcadores desde $5).
+  const canceladasAnio = (c, today, donde = 'true', args = []) => resumenCanceladas(c, {lab, tz, desde: `${today.slice(0, 4)}-01-01`, hasta: today, donde, args});
 
   registrarEntidadArchivo('cliente', {modulo: 'dentistas', leer: LEER, subir: GESTIONAR, retirar: GESTIONAR,
     existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1});
@@ -101,13 +113,17 @@ export async function registrar({app, pool, config}) {
     await sql(c, 'SELECT changed FROM public.crm_set_dentist_link($1,$2,$3,$4,true)', [auth.user_id, key, cid, dentistId]);
     return cid;
   }
-  // Resumen económico de un cliente (solo se llama con permiso de economía).
+  // Resumen económico de un cliente (solo se llama con permiso de economía). Saldos de CxC; facturado del año, histórico y
+  // cargos del mes con el cálculo único de ingreso (AUD-25) y las canceladas del año aparte.
   async function cuentaDeCliente(c, customerId, today, {movimientos = 100} = {}) {
     const r = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2)
       SELECT count(*)::int AS cargos,${dinero('sum(balance)')} AS saldo,${dinero('sum(balance) FILTER (WHERE due_date<$3::date AND balance>0)')} AS vencido,
-        ${dinero(`sum(amount-credited) FILTER (WHERE issued_on>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(amount-credited)')} AS facturado_total,
-        ${dinero(`sum(amount-credited) FILTER (WHERE issued_on>=date_trunc('month',$3::date)::date)`)} AS cargos_mes,
         count(*) FILTER (WHERE due_date<$3::date AND balance>0)::int AS cargos_vencidos FROM x`, [lab, customerId, today])).rows[0];
+    Object.assign(r, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(m.importe)')} AS facturado_total,
+        ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=date_trunc('month',$3::date)::date)`)} AS cargos_mes
+      FROM (${ingreso('$4', 'NULL', '$3')}) m WHERE m.customer_id=$2`, [lab, customerId, today, tz])).rows[0]);
+    const k = await canceladasAnio(c, today, 'k.customer_id=$5', [customerId]);
+    r.canceladas_anio = {ordenes: k.ordenes, importe: k.importe};
     const pago = (await c.query(`SELECT folio,received_on::text AS fecha,amount::text AS monto,method AS metodo FROM payments
       WHERE laboratory_id=$1 AND customer_id=$2 AND reversed_at IS NULL ORDER BY received_on DESC,payment_number DESC LIMIT 1`, [lab, customerId])).rows[0] ?? null;
     const movs = movimientos <= 0 ? [] : (await c.query(`SELECT tipo,fecha,folio,concepto,monto,orden_folio FROM (
@@ -121,6 +137,17 @@ export async function registrar({app, pool, config}) {
           FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) WHERE x.laboratory_id=$1 AND ch.customer_id=$2
       ) m ORDER BY fecha DESC,orden DESC LIMIT $3`, [lab, customerId, movimientos])).rows;
     return {...r, estado_cobro: estadoCobro(r), ultimo_pago: pago, movimientos: movs};
+  }
+  // Economía de todo el laboratorio (Resumen y Estado de cuenta): saldos de CxC; facturado del año e histórico con el cálculo
+  // único de ingreso (AUD-25) y las canceladas del año aparte.
+  async function economiaGeneral(c, today) {
+    const e = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
+        ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0)')} AS vencido,
+        count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0)::int AS clientes_con_vencido FROM x`, [lab, today])).rows[0];
+    Object.assign(e, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$2')})`)} AS facturado_anio,
+        ${dinero('sum(m.importe)')} AS facturado_total FROM (${ingreso('$3', 'NULL', '$2')}) m`, [lab, today, tz])).rows[0]);
+    const k = await canceladasAnio(c, today);
+    return {...e, canceladas_anio: {ordenes: k.ordenes, importe: k.importe}};
   }
 
   // ── Opciones de formularios y filtros ────────────────────────────────────────────────────────────────────
@@ -172,15 +199,15 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE ord.estado_general NOT IN ('entregada','cancelada') AND cu.kind='clinic')::int AS activas_clinicas,
         count(*) FILTER (WHERE ord.estado_general NOT IN ('entregada','cancelada') AND cu.kind='independent_dentist')::int AS activas_independientes
       FROM ord LEFT JOIN customers cu ON cu.laboratory_id=$1 AND cu.id=ord.customer_id`, [lab])).rows[0];
-    const top = (await c.query(`WITH ord AS (${ORDENES_SQL}), x AS (${CARGOS_SQL})
-      SELECT d.id,d.display_name AS nombre,dp.specialty AS especialidad,
-        count(DISTINCT ord.order_id) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio,
-        coalesce(sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$2')}),0) AS fact_num,
-        ${dinero(`sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$2')})`)} AS facturado_anio
+    // Facturación del año por doctor solicitante: ingreso neto del año de sus órdenes (AUD-25); sin economía no se calcula.
+    const top = (await c.query(`WITH ord AS (${ORDENES_SQL}),
+      cnt AS (SELECT dentist_id,count(*) FILTER (WHERE ${fecha('submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio FROM ord GROUP BY dentist_id),
+      fac AS (SELECT dentist_id,sum(importe) AS anio FROM (${ingresoDoctor(ingreso('$3', inicioAnio('$2'), '$2'))}) f WHERE $4::boolean GROUP BY dentist_id)
+      SELECT d.id,d.display_name AS nombre,dp.specialty AS especialidad,coalesce(cnt.ordenes_anio,0) AS ordenes_anio,coalesce(fac.anio,0) AS fact_num,
+        ${dinero('fac.anio')} AS facturado_anio
       FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
-      LEFT JOIN ord ON ord.dentist_id=d.id LEFT JOIN x ON x.order_id=ord.order_id AND x.kind='orden'
-      WHERE d.laboratory_id=$1 GROUP BY d.id,d.display_name,dp.specialty
-      ORDER BY ${eco ? 'fact_num DESC,' : ''}ordenes_anio DESC,lower(d.display_name) LIMIT 5`, [lab, today])).rows
+      LEFT JOIN cnt ON cnt.dentist_id=d.id LEFT JOIN fac ON fac.dentist_id=d.id WHERE d.laboratory_id=$1
+      ORDER BY ${eco ? 'fact_num DESC,' : ''}ordenes_anio DESC,lower(d.display_name) LIMIT 5`, [lab, today, tz, eco])).rows
       .map(({fact_num, facturado_anio, ...r}) => (eco ? {...r, facturado_anio} : r));
     const alertasDe = (entidad, alias) => `coalesce((SELECT json_agg(json_build_object('id',n.id,'severidad',n.severity,'texto',n.body) ORDER BY n.created_at DESC)
       FROM crm_notes n WHERE n.laboratory_id=${alias}.laboratory_id AND n.entity='${entidad}' AND n.entity_id=${alias}.id AND n.kind='alerta' AND n.resolved_at IS NULL),'[]')`;
@@ -197,14 +224,7 @@ export async function registrar({app, pool, config}) {
         (SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity IN ('cliente','dentista') AND withdrawn_at IS NULL AND ($2::boolean OR visibility<>'comercial'))::int AS archivos`,
       [lab, eco])).rows[0];
     let economia = {visible: false};
-    if (eco) {
-      const e = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
-          ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0)')} AS vencido,
-          count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0)::int AS clientes_con_vencido,
-          ${dinero(`sum(amount-credited) FILTER (WHERE issued_on>=${inicioAnio('$2')})`)} AS facturado_anio,${dinero('sum(amount-credited)')} AS facturado_total FROM x`,
-        [lab, today])).rows[0];
-      economia = {visible: true, ...e};
-    }
+    if (eco) economia = {visible: true, ...(await economiaGeneral(c, today))};
     const estados = Object.fromEntries([...ESTADOS, 'sin_perfil'].map(k => {
       const row = porEstado.find(r => r.estado === k);
       return [k, {n: row?.n ?? 0, nombres: row?.nombres ?? []}];
@@ -392,8 +412,8 @@ export async function registrar({app, pool, config}) {
           ORDER BY cd.active DESC,cu.kind,lower(cu.display_name)) AS vinculos
         FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
         LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cd.laboratory_id=$1 GROUP BY cd.dentist_id),
-      fac AS (SELECT ord.dentist_id,sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$2')}) AS anio,sum(x.amount-x.credited) AS total
-        FROM (${CARGOS_SQL}) x JOIN ord ON ord.order_id=x.order_id WHERE x.kind='orden' GROUP BY ord.dentist_id)
+      fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total
+        FROM (${ingresoDoctor(ingreso('$12', 'NULL', '$2'))}) f WHERE $13::boolean GROUP BY dentist_id)
       SELECT d.id,d.display_name AS nombre,d.active AS activo,dp.code AS codigo,dp.specialty AS especialidad,dp.phone AS telefono,dp.email,dp.preferred_channel AS canal,
         dp.classification AS segmento,coalesce(dp.preferences,'{}') AS preferencias,coalesce(dp.revision::text,'0') AS revision,coalesce(l.vinculos,'[]') AS vinculos,
         coalesce(a.activas,0) AS casos_activos,coalesce(a.total,0) AS ordenes_total,coalesce(a.recientes,0) AS ordenes_90_dias,coalesce(a.anio,0) AS ordenes_anio,
@@ -402,7 +422,7 @@ export async function registrar({app, pool, config}) {
       FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
       LEFT JOIN agg a ON a.dentist_id=d.id LEFT JOIN alr al ON al.entity_id=d.id LEFT JOIN lnk l ON l.dentist_id=d.id LEFT JOIN fac f ON f.dentist_id=d.id
       WHERE d.laboratory_id=$1 AND ${filtro} AND ($9::text IS NULL OR (lower(d.display_name),d.id)>($9::text,$10::uuid))
-      ORDER BY lower(d.display_name),d.id LIMIT $11`, [...params, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
+      ORDER BY lower(d.display_name),d.id LIMIT $11`, [...params, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1, tz, eco])).rows;
     const totals = (await c.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE ${filtro})::int AS filtrados FROM dentists d
       LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND $2::date IS NOT NULL`, params)).rows[0];
     const res = page(rows, q.limit, codec, r => [r.sort_key, r.id], ['sort_key']);
@@ -446,13 +466,16 @@ export async function registrar({app, pool, config}) {
       WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 20`, [lab, id])).rows;
     let economia = {visible: false};
     if (eco) {
+      // Saldo de sus órdenes: CxC. Facturación (año e histórica), órdenes con cargo y promedio: ingreso neto de sus órdenes con
+      // el cálculo único (AUD-25), sin canceladas; promedio = facturación histórica ÷ órdenes con cargo.
       const e = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.kind='orden'), ord AS (SELECT o.id FROM orders o
           JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
           WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2)
-        SELECT count(*)::int AS ordenes_con_cargo,${dinero(`sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$3')})`)} AS facturado_anio,
-          ${dinero('sum(x.amount-x.credited)')} AS facturado_total,${dinero('sum(x.balance)')} AS saldo_ordenes,
-          CASE WHEN count(*)>0 THEN round(sum(x.amount-x.credited)/count(*),2)::text END AS promedio_orden
-        FROM x WHERE x.order_id IN (SELECT id FROM ord)`, [lab, id, today])).rows[0];
+        SELECT ${dinero('sum(x.balance)')} AS saldo_ordenes FROM x WHERE x.order_id IN (SELECT id FROM ord)`, [lab, id])).rows[0];
+      Object.assign(e, (await c.query(`WITH f AS (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) SELECT count(*) FILTER (WHERE f.es_cargo=1)::int AS ordenes_con_cargo,
+          ${dinero(`sum(f.importe) FILTER (WHERE f.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(f.importe)')} AS facturado_total,
+          CASE WHEN count(*) FILTER (WHERE f.es_cargo=1)>0 THEN round(sum(f.importe)/count(*) FILTER (WHERE f.es_cargo=1),2)::text END AS promedio_orden
+        FROM f WHERE f.dentist_id=$2`, [lab, id, today, tz])).rows[0]);
       economia = {visible: true, ...e};
     }
     return {...base, vinculos, cuenta_independiente: vinculos.find(v => v.tipo === 'independent_dentist' && v.activo) ?? null, alertas, estadisticas: est, casos,
@@ -519,23 +542,42 @@ export async function registrar({app, pool, config}) {
         (SELECT count(*) FROM quality_inspections qi WHERE qi.laboratory_id=$1 AND qi.unit_id IN (SELECT id FROM up) AND qi.outcome='rechazada')::int AS rechazos`, params)).rows[0];
     calidad.tasa_retrabajo = calidad.unidades ? (Math.round((calidad.unidades_con_retrabajo / calidad.unidades) * 1000) / 10).toFixed(1) : null;
     calidad.tasa_rechazo = calidad.inspecciones ? (Math.round((calidad.rechazos / calidad.inspecciones) * 1000) / 10).toFixed(1) : null;
-    const facturas = eco ? `, fac AS (SELECT x.order_id,x.amount-x.credited AS neto,x.issued_on FROM (${CARGOS_SQL}) x WHERE x.kind='orden' AND x.order_id IN (SELECT order_id FROM ord))` : '';
-    const topDoctores = q.dentista ? [] : (await c.query(`${cte}${facturas} SELECT d.id,d.display_name AS nombre,count(*)::int AS ordenes,
-        count(*) FILTER (WHERE ord.estado_general='entregada')::int AS entregadas${eco ? `,${dinero('sum(fac.neto)')} AS facturado,coalesce(sum(fac.neto),0) AS fnum` : ''}
-      FROM ord JOIN dentists d ON (d.laboratory_id,d.id)=($1,ord.dentist_id) ${eco ? 'LEFT JOIN fac ON fac.order_id=ord.order_id' : ''}
-      GROUP BY d.id,d.display_name ORDER BY ${eco ? 'fnum DESC,' : ''}ordenes DESC,lower(d.display_name) LIMIT 10`, params)).rows.map(({fnum, ...r}) => r);
-    const topClientes = q.cliente ? [] : (await c.query(`${cte}${facturas} SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,count(*)::int AS ordenes,
-        count(*) FILTER (WHERE ord.estado_general='entregada')::int AS entregadas${eco ? `,${dinero('sum(fac.neto)')} AS facturado,coalesce(sum(fac.neto),0) AS fnum` : ''}
-      FROM ord JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,ord.customer_id) ${eco ? 'LEFT JOIN fac ON fac.order_id=ord.order_id' : ''}
-      GROUP BY cu.id,cu.display_name,cu.kind ORDER BY ${eco ? 'fnum DESC,' : ''}ordenes DESC,lower(cu.display_name) LIMIT 10`, params)).rows.map(({fnum, ...r}) => r);
+    // Facturado del periodo (AUD-25): el cálculo único de ingreso neto, cargos y notas de crédito con fecha en el periodo (del
+    // inicio del periodo a hoy), sin órdenes canceladas, con los mismos filtros de cliente y doctor (la nota de cargo no tiene
+    // doctor). Las órdenes se siguen contando por su fecha de envío; el facturado, por la fecha de cada documento.
+    const paramsEco = [...params, tz, today];
+    const facturas = `mf AS (SELECT m.*,h.requesting_dentist_id AS dentist_id FROM (${ingreso('$5', '$2', '$6')}) m
+      LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,m.order_id)
+      LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+      WHERE ($3::uuid IS NULL OR m.customer_id=$3) AND ($4::uuid IS NULL OR h.requesting_dentist_id=$4))`;
+    // Ranking por doctor o por cliente: los que tienen órdenes en el periodo o (con economía) facturado en el periodo.
+    const ranking = async (clave, tabla, extra) => (await c.query(`${cte}${eco ? `, ${facturas}` : ''},
+      n AS (SELECT ${clave} AS k,count(*)::int AS ordenes,count(*) FILTER (WHERE estado_general='entregada')::int AS entregadas FROM ord GROUP BY ${clave})
+      ${eco ? `, f AS (SELECT ${clave} AS k,sum(importe) AS neto FROM mf WHERE ${clave} IS NOT NULL GROUP BY ${clave})` : ''}
+      SELECT t.id,t.display_name AS nombre${extra},coalesce(n.ordenes,0) AS ordenes,coalesce(n.entregadas,0) AS entregadas
+        ${eco ? `,${dinero('f.neto')} AS facturado,coalesce(f.neto,0) AS fnum` : ''}
+      FROM (SELECT k FROM n ${eco ? 'UNION SELECT k FROM f' : ''}) ks JOIN ${tabla} t ON (t.laboratory_id,t.id)=($1,ks.k)
+      LEFT JOIN n ON n.k=ks.k ${eco ? 'LEFT JOIN f ON f.k=ks.k' : ''}
+      ORDER BY ${eco ? 'fnum DESC,' : ''}ordenes DESC,lower(t.display_name) LIMIT 10`, eco ? paramsEco : params)).rows.map(({fnum, ...r}) => r);
+    const topDoctores = q.dentista ? [] : await ranking('dentist_id', 'dentists', '');
+    const topClientes = q.cliente ? [] : await ranking('customer_id', 'customers', ',t.kind AS tipo');
     let economia = {visible: false};
     if (eco) {
+      // Saldo: CxC de los cargos de las órdenes enviadas en el periodo (todas sus notas). Promedio por orden = facturado de
+      // órdenes del periodo ÷ cargos de orden emitidos en el periodo.
       const e = (await c.query(`${cte}, x AS (${CARGOS_SQL} AND ch.kind='orden' AND ch.order_id IN (SELECT order_id FROM ord))
-        SELECT ${dinero('sum(amount-credited)')} AS facturado,${dinero('sum(balance)')} AS saldo,
-          CASE WHEN count(*)>0 THEN round(sum(amount-credited)/count(*),2)::text END AS promedio_orden,count(*)::int AS ordenes_con_cargo,
-          coalesce((SELECT json_agg(json_build_object('mes',m.mes,'facturado',m.facturado) ORDER BY m.mes) FROM (SELECT to_char(issued_on,'YYYY-MM') AS mes,
-            ${dinero('sum(amount-credited)')} AS facturado FROM x GROUP BY 1) m),'[]') AS por_mes FROM x`, params)).rows[0];
-      economia = {visible: true, ...e};
+        SELECT ${dinero('sum(balance)')} AS saldo FROM x`, params)).rows[0];
+      Object.assign(e, (await c.query(`WITH ${facturas}
+        SELECT ${dinero('sum(importe)')} AS facturado,count(*) FILTER (WHERE es_cargo=1 AND kind='orden')::int AS ordenes_con_cargo,
+          CASE WHEN count(*) FILTER (WHERE es_cargo=1 AND kind='orden')>0
+            THEN round(coalesce(sum(importe) FILTER (WHERE kind='orden'),0)/count(*) FILTER (WHERE es_cargo=1 AND kind='orden'),2)::text END AS promedio_orden,
+          coalesce((SELECT json_agg(json_build_object('mes',p.mes,'facturado',p.facturado) ORDER BY p.mes) FROM (SELECT to_char(fecha,'YYYY-MM') AS mes,
+            ${dinero('sum(importe)')} AS facturado FROM mf GROUP BY 1) p),'[]') AS por_mes FROM mf`, paramsEco)).rows[0]);
+      // Canceladas del periodo (fecha de su cancelación), con los mismos filtros: no cuentan como facturado (R-194).
+      const k = await resumenCanceladas(c, {lab, tz, desde, hasta: today, args: [q.cliente ?? null, q.dentista ?? null],
+        donde: `($5::uuid IS NULL OR k.customer_id=$5) AND ($6::uuid IS NULL OR EXISTS(SELECT 1 FROM orders o JOIN order_header_versions h
+          ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=k.order_id AND h.requesting_dentist_id=$6))`});
+      economia = {visible: true, ...e, canceladas: {ordenes: k.ordenes, importe: k.importe}};
     }
     return {today, periodo: q.periodo, desde, hasta: today, ordenes, categorias, meses, entrega, calidad, top_doctores: topDoctores, top_clientes: topClientes,
       economia, definiciones: {
@@ -543,7 +585,8 @@ export async function registrar({app, pool, config}) {
         entrega_promedio: 'Días naturales entre el envío y la entrega registrada.',
         a_tiempo: 'Entregadas cuya fecha de entrega (zona del laboratorio) no supera la fecha compromiso confirmada.',
         retrabajo: 'Unidades de producción con al menos un retrabajo / unidades incorporadas.',
-        facturado: 'Cargos de CxC de esas órdenes menos notas de crédito (solo con permiso de economía).',
+        facturado: 'Cargos emitidos en el periodo menos notas de crédito registradas en el periodo, cada uno en su fecha (una nota no cambia un periodo ya informado); '
+          + 'las órdenes canceladas no cuentan en ningún periodo y se muestran aparte, en el periodo de su cancelación. Solo con permiso de economía.',
       }};
   });
 
@@ -551,35 +594,33 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/dentistas/estado-cuenta', LEER, async (c, req, auth) => {
     requireAny(auth, ...ECONOMIA);
     const today = await labToday(c, config);
-    const kpis = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
-        ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0)')} AS vencido,
-        count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0)::int AS clientes_con_vencido,
-        ${dinero(`sum(amount-credited) FILTER (WHERE issued_on>=${inicioAnio('$2')})`)} AS facturado_anio,${dinero('sum(amount-credited)')} AS facturado_total FROM x`,
-      [lab, today])).rows[0];
+    const kpis = await economiaGeneral(c, today);
+    // Por cliente: saldos de CxC; facturación del año e histórica con el cálculo único de ingreso (AUD-25).
     const clientes = (await c.query(`WITH x AS (${CARGOS_SQL}),
-      e AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND balance>0) AS vencido,
-        sum(amount-credited) FILTER (WHERE issued_on>=${inicioAnio('$2')}) AS anio,sum(amount-credited) AS total FROM x GROUP BY customer_id),
+      e AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND balance>0) AS vencido FROM x GROUP BY customer_id),
+      f AS (SELECT customer_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total FROM (${ingreso('$3', 'NULL', '$2')}) m GROUP BY customer_id),
       l AS (SELECT customer_id,count(*) FILTER (WHERE active)::int AS doctores FROM customer_dentists WHERE laboratory_id=$1 GROUP BY customer_id),
       p AS (SELECT customer_id,max(received_on) AS ultimo FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL GROUP BY customer_id)
       SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,cp.credit_days AS dias_credito,
-        coalesce(l.doctores,0) AS doctores,coalesce(e.cargos,0) AS cargos,${dinero('e.anio')} AS facturado_anio,${dinero('e.total')} AS facturado_total,
+        coalesce(l.doctores,0) AS doctores,coalesce(e.cargos,0) AS cargos,${dinero('f.anio')} AS facturado_anio,${dinero('f.total')} AS facturado_total,
         ${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,p.ultimo::text AS ultimo_pago
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-      LEFT JOIN e ON e.customer_id=cu.id LEFT JOIN l ON l.customer_id=cu.id LEFT JOIN p ON p.customer_id=cu.id
-      WHERE cu.laboratory_id=$1 ORDER BY coalesce(e.saldo,0) DESC,lower(cu.display_name),cu.id`, [lab, today])).rows
+      LEFT JOIN e ON e.customer_id=cu.id LEFT JOIN f ON f.customer_id=cu.id LEFT JOIN l ON l.customer_id=cu.id LEFT JOIN p ON p.customer_id=cu.id
+      WHERE cu.laboratory_id=$1 ORDER BY coalesce(e.saldo,0) DESC,lower(cu.display_name),cu.id`, [lab, today, tz])).rows
       .map(r => ({...r, estado_cobro: estadoCobro(r)}));
-    const doctores = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.kind='orden'),
-      ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
-        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1)
-      SELECT d.id,d.display_name AS nombre,dp.code AS codigo,
-        count(DISTINCT ord.id) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio,
-        ${dinero(`sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$2')})`)} AS facturado_anio,${dinero('sum(x.amount-x.credited)')} AS facturado_total,
-        coalesce(sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$2')}),0) AS fnum,
+    // Por doctor solicitante: facturación de sus órdenes con el mismo cálculo (las notas de cargo no tienen doctor).
+    const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1),
+      cnt AS (SELECT dentist_id,count(*) FILTER (WHERE ${fecha('submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio FROM ord GROUP BY dentist_id),
+      fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$3', 'NULL', '$2'))}) f
+        GROUP BY dentist_id)
+      SELECT d.id,d.display_name AS nombre,dp.code AS codigo,coalesce(cnt.ordenes_anio,0) AS ordenes_anio,
+        ${dinero('fac.anio')} AS facturado_anio,${dinero('fac.total')} AS facturado_total,coalesce(fac.anio,0) AS fnum,
         (SELECT string_agg(cu.display_name,', ' ORDER BY lower(cu.display_name)) FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
           WHERE cd.laboratory_id=$1 AND cd.dentist_id=d.id AND cd.active) AS clientes
       FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
-      LEFT JOIN ord ON ord.dentist_id=d.id LEFT JOIN x ON x.order_id=ord.id
-      WHERE d.laboratory_id=$1 GROUP BY d.id,d.display_name,dp.code ORDER BY fnum DESC,lower(d.display_name)`, [lab, today])).rows.map(({fnum, ...r}) => r);
+      LEFT JOIN cnt ON cnt.dentist_id=d.id LEFT JOIN fac ON fac.dentist_id=d.id
+      WHERE d.laboratory_id=$1 ORDER BY fnum DESC,lower(d.display_name)`, [lab, today, tz])).rows.map(({fnum, ...r}) => r);
     return {today, kpis, clientes, doctores};
   });
 
@@ -596,13 +637,15 @@ export async function registrar({app, pool, config}) {
         x.due_date::text AS vence,x.amount::text AS monto,x.credited::numeric(14,2)::text AS notas_credito,x.balance::numeric(14,2)::text AS saldo,oa.folio AS orden_folio,
         CASE WHEN x.balance<=0 THEN 'pagado' WHEN x.due_date<$3::date THEN 'vencido' ELSE 'pendiente' END AS estado
       FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 200`, [lab, id, today])).rows;
-    const doctores = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2 AND ch.kind='orden')
-      SELECT d.id,d.display_name AS nombre,count(DISTINCT o.id) FILTER (WHERE ${fecha('o.submitted_at')}>=${inicioAnio('$3')})::int AS ordenes_anio,
-        ${dinero(`sum(x.amount-x.credited) FILTER (WHERE x.issued_on>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(x.amount-x.credited)')} AS facturado_total
-      FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
-      JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id) LEFT JOIN x ON x.order_id=o.id
-      WHERE o.laboratory_id=$1 AND o.customer_id=$2 GROUP BY d.id,d.display_name ORDER BY coalesce(sum(x.amount-x.credited),0) DESC,lower(d.display_name)`,
-      [lab, id, today])).rows;
+    // Doctores que ordenaron para este cliente, con la facturación de esas órdenes (cálculo único de ingreso, AUD-25).
+    const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2),
+      fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$3')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) f
+        WHERE f.customer_id=$2 GROUP BY dentist_id)
+      SELECT d.id,d.display_name AS nombre,count(*) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$3')})::int AS ordenes_anio,
+        ${dinero('max(fac.anio)')} AS facturado_anio,${dinero('max(fac.total)')} AS facturado_total
+      FROM ord JOIN dentists d ON (d.laboratory_id,d.id)=($1,ord.dentist_id) LEFT JOIN fac ON fac.dentist_id=ord.dentist_id
+      GROUP BY d.id,d.display_name ORDER BY coalesce(max(fac.total),0) DESC,lower(d.display_name)`, [lab, id, today, tz])).rows;
     return {today, cliente: cli, resumen: (({movimientos, ...r}) => r)(cuenta), movimientos: cuenta.movimientos, cargos, doctores};
   });
 

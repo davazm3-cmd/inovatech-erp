@@ -1,5 +1,6 @@
 import {fail, labScope, currentSettings, isoText} from '../comun.js';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
@@ -246,21 +247,19 @@ export const SALDOS_SQL = `SELECT ch.id,ch.folio,ch.customer_id,ch.order_id,ch.k
   ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
    -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS saldo
   FROM charges ch WHERE ch.laboratory_id=$1`;
-// Ingreso cargado NETO (D28, R-194; H-15 de la auditoría del 2026-10-06): el mismo criterio del KPI «ingreso cargado». Cada
-// cargo cuenta por su fecha de emisión (fechas `desde`..`hasta`) y cada nota de crédito resta por su fecha de registro
-// (instantes `ini`..`fin`), atribuida al cliente, la orden y la sede de su cargo. Una orden cancelada antes de producción
-// (nota automática por el total) deja de contar en el periodo de la cancelación y cualquier desglose suma lo mismo que el
-// KPI. `desde`, `hasta`, `ini` y `fin` son marcadores de parámetro ($n) del código, nunca texto de la petición.
-export const movimientosIngreso = (desde, hasta, ini, fin) => `SELECT ch.customer_id,ch.order_id,ch.kind,ch.amount AS importe,1 AS es_cargo
-    FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on BETWEEN ${desde}::date AND ${hasta}::date
-  UNION ALL SELECT ch.customer_id,ch.order_id,ch.kind,-x.amount,0 FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
-    WHERE x.laboratory_id=$1 AND x.created_at>=${ini}::timestamptz AND x.created_at<${fin}::timestamptz`;
-// Ingreso cargado neto de cada cliente en el periodo (movimientosIngreso): base de la concentración top 5, del indicador y de
-// su tabla de hechos. La concentración solo toma a los clientes con neto POSITIVO (R2 de la revisión de la etapa 3): un neto
-// negativo sale de notas de crédito del periodo sobre cargos de periodos anteriores, y en el denominador llevaba la
-// concentración por encima de 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
-export const netoPorCliente = (desde, hasta, ini, fin) => `SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso(desde, hasta, ini, fin)}) m
-  GROUP BY customer_id`;
+// Ingreso cargado NETO: el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Dentistas y de Finanzas ›
+// Rentabilidad. Cada cargo cuenta en su fecha de emisión y cada nota de crédito en su propia fecha (zona del laboratorio),
+// atribuida al cliente, la orden y la sede de su cargo; una nota no reexpresa el periodo ya informado de su cargo. La orden
+// cancelada no cuenta en ningún periodo, ni su cargo ni sus notas (R-194): se informa aparte («canceladas»). Todo desglose
+// (sede, línea, clientes, DSO, mensual) suma lo mismo que el KPI. `desde`, `hasta` y `tz` son marcadores de parámetro ($n) del
+// código, nunca texto de la petición; $1 es el laboratorio.
+const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde, hasta});
+// La concentración top 5 solo toma a los clientes con neto POSITIVO (R2 de la revisión de la etapa 3): un neto negativo sale de
+// notas de crédito del periodo sobre cargos de periodos anteriores, y en el denominador llevaba la concentración por encima de
+// 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
+const netoClientesEn = (desde, hasta, tz) => netoPorCliente({lab: '$1', tz, desde, hasta});
+// Órdenes canceladas en la ventana (fecha de su cancelación): cuántas y el importe de su cargo, que salió del ingreso.
+export const canceladasEn = (c, ctx, desde, hasta) => resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde, hasta});
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
   FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id`;
 const enRango = (dias, rg) => dias >= rg.min && (rg.max === null || dias <= rg.max);
@@ -389,16 +388,18 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
   }
   if (tipo === 'clientes_inactivos') {
     const ventanaDias = ctx.tablero?.ventana_clientes_activos_dias ?? null;
-    const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}) SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
+    // Histórico = ingreso neto de toda la vida del cliente con el cálculo único (AUD-25): sin órdenes canceladas.
+    const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}),
+      hist AS (SELECT customer_id,sum(importe) AS s FROM (${ingresoEn('NULL', 'NULL', '$3')}) m WHERE $5::boolean GROUP BY customer_id)
+      SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
       ${isoText('u.ultima')} AS ultima_orden_at,($2::date-(u.ultima AT TIME ZONE $3)::date) AS dias,u.total::int AS ordenes_total,
       (SELECT oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
         ORDER BY o.submitted_at DESC LIMIT 1) AS ultima_orden,
       CASE WHEN $4::int IS NULL THEN NULL ELSE (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
         AND o.submitted_at>=(($2::date-($4::int-1))::timestamp AT TIME ZONE $3))::int END AS ordenes_ventana,
-      CASE WHEN $5::boolean THEN (SELECT coalesce(sum(ch.amount-coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)),0)
-        ::numeric(14,2)::text FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=u.customer_id) END AS historico
+      CASE WHEN $5::boolean THEN coalesce(hist.s,0)::numeric(14,2)::text END AS historico
       FROM u JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,u.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-      LEFT JOIN customer_segments seg ON (seg.laboratory_id,seg.id)=(cp.laboratory_id,cp.segment_id)
+      LEFT JOIN customer_segments seg ON (seg.laboratory_id,seg.id)=(cp.laboratory_id,cp.segment_id) LEFT JOIN hist ON hist.customer_id=u.customer_id
       WHERE (u.primera AT TIME ZONE $3)::date<date_trunc('month',$2::date::timestamp)::date ORDER BY dias DESC,cu.display_name`,
     [ctx.lab, ctx.hoy, ctx.tz, ventanaDias, ctx.economia]);
     const rangos = cfg.rangos_inactividad.map(rg => ({...rg, conteo: rows.filter(x => enRango(x.dias, rg)).length}));
@@ -658,24 +659,25 @@ export function advertenciasProductividad(ctx, estaciones, regresos, ncDeteccion
 // ── Rentabilidad (económico) ──────────────────────────────────────────────────────────────────────
 export async function kpisRentabilidad(c, ctx, w) {
   if (!ctx.economia) return ['rentabilidad.ingreso_cargado', 'rentabilidad.costo_directo', 'rentabilidad.margen_contribucion', 'rentabilidad.margen_pct'].map(id => r(id, null, undefined));
-  const x = await fila(c, `SELECT
-    (coalesce((SELECT sum(amount) FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date),0)
-      -coalesce((SELECT sum(amount) FROM charge_credits WHERE laboratory_id=$1 AND created_at>=$6::timestamptz AND created_at<$7::timestamptz),0))::numeric(14,2)::text AS v,
-    (coalesce((SELECT sum(amount) FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $4::date AND $5::date),0)
-      -coalesce((SELECT sum(amount) FROM charge_credits WHERE laboratory_id=$1 AND created_at>=$8::timestamptz AND created_at<$9::timestamptz),0))::numeric(14,2)::text AS p,
-    (SELECT count(*) FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date)::int AS n,
-    (SELECT count(*) FROM charge_credits WHERE laboratory_id=$1 AND created_at>=$6::timestamptz AND created_at<$7::timestamptz)::int AS nc`,
-  [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, w.ini, w.fin, w.pini, w.pfin]);
+  // Ventana actual ($2..$3) y anterior ($4..$5), ambas en fechas del laboratorio ($6 = zona) para cargos y notas (AUD-25).
+  const x = await fila(c, `WITH m AS (${ingresoEn('$2', '$3', '$6')}), p AS (${ingresoEn('$4', '$5', '$6')}) SELECT
+    coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS v,coalesce((SELECT sum(importe) FROM p),0)::numeric(14,2)::text AS p,
+    (SELECT count(*) FROM m WHERE es_cargo=1)::int AS n,(SELECT count(*) FROM m WHERE es_cargo=0)::int AS nc`,
+  [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ctx.tz]);
+  const k = await canceladasEn(c, ctx, w.desde, w.hasta);
+  const fuera = k.ordenes ? ` Fuera del ingreso: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}).` : '';
   return [
-    r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo`, nota: 'Por fecha de emisión del cargo.'}),
+    r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo`,
+      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas no cuentan en ningún periodo (R-194).${fuera}`}),
     ...(await kpisCostoDirecto(c, ctx, w)),
   ];
 }
 // El margen mezcla ventas y costos: exige economía, costos de inventario (con método de costeo) y nómina.
 const verMargen = ctx => Boolean(ctx.economia && ctx.rent?.material && ctx.rent?.mano_obra);
 // Costo directo y margen de contribución del periodo: el cálculo de Finanzas (dominio/rentabilidad.js) sobre las órdenes
-// cuyo cargo se emitió en la ventana. Solo cuentan las órdenes con costos completos (material con costo y mano de obra de
-// destajo); la cobertura dice cuántas son. El margen mezcla ventas y costos: exige ambos permisos.
+// cuyo cargo se emitió en la ventana (sin canceladas; su ingreso resta las notas de crédito del periodo, AUD-25). Solo
+// cuentan las órdenes con costos completos (material con costo y mano de obra de destajo); la cobertura dice cuántas son. El
+// margen mezcla ventas y costos: exige ambos permisos.
 async function kpisCostoDirecto(c, ctx, w) {
   const ids = ['rentabilidad.costo_directo', 'rentabilidad.margen_contribucion', 'rentabilidad.margen_pct'];
   if (!ctx.rent.material || !ctx.rent.mano_obra) {
@@ -683,8 +685,8 @@ async function kpisCostoDirecto(c, ctx, w) {
       : 'Lo ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).';
     return ids.map(id => r(id, null, undefined, {estado: !ctx.rent.metodo && ctx.costos ? 'configuracion_pendiente' : 'restringido', detalle_estado: detalle}));
   }
-  const actual = await costoDirectoPeriodo(c, {lab: ctx.lab, desde: w.desde, hasta: w.hasta, vis: ctx.rent});
-  const previo = await costoDirectoPeriodo(c, {lab: ctx.lab, desde: w.pdesde, hasta: w.phasta, vis: ctx.rent});
+  const actual = await costoDirectoPeriodo(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent});
+  const previo = await costoDirectoPeriodo(c, {lab: ctx.lab, tz: ctx.tz, desde: w.pdesde, hasta: w.phasta, vis: ctx.rent});
   const costo = async t => (t.con_margen ? (await fila(c, 'SELECT ($1::numeric+$2::numeric)::numeric(14,2)::text AS v', [t.material_con_margen, t.mano_obra_con_margen])).v : null);
   const extra = {cobertura: `${actual.con_margen} de ${actual.ordenes} orden(es) del periodo con costos completos`,
     nota: 'Material valorado con el método de costeo vigente + mano de obra de destajo (Finanzas · Rentabilidad). Sin indirectos ni prorrateos.',
@@ -695,21 +697,21 @@ async function kpisCostoDirecto(c, ctx, w) {
     r(ids[2], actual.margen_pct, previo.margen_pct, extra),
   ];
 }
-// Ingreso por sede: ingreso cargado neto (movimientosIngreso) por la sede asignada a la orden al aprobarla; suma lo mismo que
-// el KPI «ingreso cargado».
+// Ingreso por sede: ingreso cargado neto (movimientos de ingreso, AUD-25) por la sede asignada a la orden al aprobarla; suma lo
+// mismo que el KPI «ingreso cargado».
 export async function ingresoPorSede(c, ctx, w) {
-  return filas(c, `WITH m AS (${movimientosIngreso('$2', '$3', '$4', '$5')})
+  return filas(c, `WITH m AS (${ingresoEn('$2', '$3', '$4')})
     SELECT coalesce(si.code,CASE WHEN m.kind='nota_cargo' THEN 'notas_cargo' ELSE 'sin_sede' END) AS id,
       coalesce(si.display_name,CASE WHEN m.kind='nota_cargo' THEN 'Notas de cargo (sin orden)' ELSE 'Sin sede asignada' END) AS etiqueta,
       sum(m.importe)::numeric(14,2)::text AS ingreso,sum(m.es_cargo)::int AS cargos,(count(*)-sum(m.es_cargo))::int AS notas_credito
     FROM m LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
-    GROUP BY 1,2 ORDER BY sum(m.importe) DESC,1`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin]);
+    GROUP BY 1,2 ORDER BY sum(m.importe) DESC,1`, [ctx.lab, w.desde, w.hasta, ctx.tz]);
 }
-// Ingreso por línea: cada cargo de orden y cada nota de crédito sobre él (movimientosIngreso) se reparten entre sus trabajos
-// en proporción al importe de lista congelado al aprobar; los importes capturados manualmente (sin desglose) y las notas de
-// cargo se informan aparte. Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
+// Ingreso por línea: cada cargo de orden y cada nota de crédito sobre él (movimientos de ingreso, AUD-25) se reparten entre sus
+// trabajos en proporción al importe de lista congelado al aprobar; los importes capturados manualmente (sin desglose) y las
+// notas de cargo se informan aparte. Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
 export async function ingresoPorLinea(c, ctx, w) {
-  return filas(c, `SELECT * FROM (WITH m AS (${movimientosIngreso('$2', '$3', '$4', '$5')}),
+  return filas(c, `SELECT * FROM (WITH m AS (${ingresoEn('$2', '$3', '$4')}),
     l AS (SELECT opl.order_id,opl.line_amount,coalesce(pl.code,'sin_linea') AS code,coalesce(pl.label,'Sin línea asignada') AS label,
       sum(opl.line_amount) OVER (PARTITION BY opl.order_id) AS total_lineas
       FROM order_price_lines opl
@@ -723,7 +725,7 @@ export async function ingresoPorLinea(c, ctx, w) {
       WHERE m.kind='orden' AND NOT EXISTS(SELECT 1 FROM order_price_lines opl WHERE opl.laboratory_id=$1 AND opl.order_id=m.order_id AND opl.line_amount>0)
       HAVING count(*)>0
     UNION ALL SELECT 'notas_cargo','Notas de cargo (sin orden)',sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='nota_cargo' HAVING count(*)>0) q
-    ORDER BY q.ingreso::numeric DESC,q.id`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin]);
+    ORDER BY q.ingreso::numeric DESC,q.id`, [ctx.lab, w.desde, w.hasta, ctx.tz]);
 }
 
 // ── Clientes ──────────────────────────────────────────────────────────────────────────────────────
@@ -753,13 +755,13 @@ export async function kpisClientes(c, ctx, w) {
   out.push(r('clientes.retencion', ret.v, ret.p, {cobertura: `${ret.r0} de ${ret.n1} clientes del periodo anterior`,
     sin_datos: 'Sin clientes con órdenes en el periodo anterior.', nota: 'Más significativa con periodos de 30 días o más.'}));
   if (ctx.economia) {
-    // Sobre el ingreso cargado neto de cada cliente (cargos menos notas de crédito, H-15), solo de los clientes con neto
+    // Sobre el ingreso cargado neto de cada cliente (cálculo único de ingreso neto, AUD-25), solo de los clientes con neto
     // positivo: ni el top ni el denominador cuentan a los de neto ≤ 0, y los negativos se nombran en la cobertura (R2).
-    const conc = async (d, h, i, f) => (await fila(c, `WITH t AS (${netoPorCliente('$2', '$3', '$4', '$5')}),
+    const conc = async (d, h) => (await fila(c, `WITH t AS (${netoClientesEn('$2', '$3', '$4')}),
       k AS (SELECT s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn FROM t WHERE s>0)
       SELECT CASE WHEN sum(s)>0 THEN round(100*coalesce(sum(s) FILTER (WHERE rn<=5),0)/sum(s),1)::text END AS v,count(*)::int AS n,
-        (SELECT count(*) FROM t WHERE s<0)::int AS negativos FROM k`, [ctx.lab, d, h, i, f]));
-    const cv = await conc(w.desde, w.hasta, w.ini, w.fin), cp = await conc(w.pdesde, w.phasta, w.pini, w.pfin);
+        (SELECT count(*) FROM t WHERE s<0)::int AS negativos FROM k`, [ctx.lab, d, h, ctx.tz]));
+    const cv = await conc(w.desde, w.hasta), cp = await conc(w.pdesde, w.phasta);
     const fuera = cv.negativos ? ` · fuera del cálculo: ${cv.negativos} cliente(s) con neto negativo (notas de crédito sobre cargos de periodos anteriores)` : '';
     out.push(r('clientes.concentracion_top5', cv.v, cp.v, {cobertura: `${cv.n} cliente(s) con ingreso cargado neto positivo en el periodo (cargos menos notas de crédito)${fuera}`,
       sin_datos: 'Sin ingreso cargado en el periodo.'}));
@@ -769,7 +771,7 @@ export async function kpisClientes(c, ctx, w) {
 export async function topClientes(c, ctx, w) {
   return filas(c, `WITH oc AS (SELECT o.customer_id,count(*) FILTER (WHERE o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz)::int AS ot_periodo,
       count(*)::int AS ot_total,max(o.submitted_at) AS ultima FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id),
-    ch AS (SELECT customer_id,sum(importe) AS cargado FROM (${movimientosIngreso('$4', '$5', '$2', '$3')}) m WHERE $6::boolean GROUP BY customer_id),
+    ch AS (SELECT customer_id,sum(importe) AS cargado FROM (${ingresoEn('$4', '$5', '$7')}) m WHERE $6::boolean GROUP BY customer_id),
     ve AS (SELECT s.customer_id,sum(s.saldo) AS vencido FROM (${SALDOS_SQL}) s WHERE $6::boolean AND s.saldo>0 AND s.due_date<$5::date GROUP BY s.customer_id)
     SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,oc.ot_periodo,oc.ot_total,${isoText('oc.ultima')} AS ultima_orden_at,
       CASE WHEN $6::boolean THEN coalesce(ch.cargado,0)::numeric(14,2)::text END AS ingreso_cargado,
@@ -778,7 +780,7 @@ export async function topClientes(c, ctx, w) {
     LEFT JOIN customer_segments seg ON (seg.laboratory_id,seg.id)=(cp.laboratory_id,cp.segment_id) LEFT JOIN ch ON ch.customer_id=oc.customer_id LEFT JOIN ve ON ve.customer_id=oc.customer_id
     WHERE oc.ot_periodo>0 OR ch.cargado>0
     ORDER BY CASE WHEN $6::boolean THEN coalesce(ch.cargado,0) ELSE 0 END DESC,oc.ot_periodo DESC,oc.ultima DESC LIMIT 10`,
-  [ctx.lab, w.ini, w.fin, w.desde, w.hasta, ctx.economia]);
+  [ctx.lab, w.ini, w.fin, w.desde, w.hasta, ctx.economia, ctx.tz]);
 }
 
 // ── Finanzas (económico) ──────────────────────────────────────────────────────────────────────────
@@ -798,17 +800,18 @@ export async function kpisFinanzas(c, ctx, w) {
     coalesce(sum(amount) FILTER (WHERE received_on BETWEEN $4::date AND $5::date),0)::numeric(14,2)::text AS p,
     count(*) FILTER (WHERE received_on BETWEEN $2::date AND $3::date)::int AS n
     FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL AND received_on BETWEEN $4::date AND $3::date`, [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta]);
-  // Denominador: ingreso cargado neto del periodo (cargos menos notas de crédito, como el KPI; H-15).
-  const dso = await fila(c, `WITH g AS (SELECT coalesce((SELECT sum(importe) FROM (${movimientosIngreso('$2', '$3', '$9', '$10')}) m),0) AS v,
-      coalesce((SELECT sum(importe) FROM (${movimientosIngreso('$4', '$5', '$11', '$12')}) m),0) AS p)
+  // Denominador: ingreso cargado neto del periodo (cálculo único, como el KPI; AUD-25). El numerador es saldo por cobrar: cuenta
+  // todas las notas y no usa ese cálculo.
+  const dso = await fila(c, `WITH g AS (SELECT coalesce((SELECT sum(importe) FROM (${ingresoEn('$2', '$3', '$9')}) m),0) AS v,
+      coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p)
     SELECT CASE WHEN g.v>0 THEN round($6::numeric/g.v*$8::numeric,1)::text END AS v,CASE WHEN g.p>0 THEN round($7::numeric/g.p*$8::numeric,1)::text END AS p,
-      g.v::numeric(14,2)::text AS cargos FROM g`, [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, w.ini, w.fin, w.pini, w.pfin]);
+      g.v::numeric(14,2)::text AS cargos FROM g`, [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz]);
   const cmpCorte = `vs. corte del ${w.phasta}`;
   return [
     r('finanzas.saldo_por_cobrar', ahora.saldo, antes.saldo, {periodo: 'Al corte', comparador: cmpCorte, cobertura: `${ahora.cargos} cargo(s) con saldo`}),
     r('finanzas.vencido', ahora.vencido, antes.vencido, {periodo: 'Al corte', comparador: cmpCorte, cobertura: 'Vencimiento = fecha del cargo + días de crédito'}),
     r('finanzas.cobrado', cob.v, cob.p, {cobertura: `${cob.n} pago(s) recibidos en el periodo`, nota: 'Por fecha de recepción; incluye anticipos sin aplicar.'}),
-    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ÷ ingreso cargado del periodo ($${dso.cargos}, cargos menos notas de crédito) × ${w.dias} día(s)`,
+    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ÷ ingreso cargado del periodo ($${dso.cargos}, cargos menos notas de crédito, sin canceladas) × ${w.dias} día(s)`,
       sin_datos: 'Sin ingreso cargado en el periodo.'}),
   ];
 }
@@ -823,14 +826,13 @@ export async function agingCartera(c, ctx) {
     FROM r LEFT JOIN b ON (r.min IS NULL OR b.dias>=r.min) AND (r.max IS NULL OR b.dias<=r.max) AND (r.id<>'corriente' OR b.dias<=0)
     GROUP BY r.id,r.etiqueta,r.orden ORDER BY r.orden`, [ctx.lab, ctx.hoy, JSON.stringify(rangos.map((x, i) => ({...x, orden: i})))]);
 }
-// Cargado del mes = cargos emitidos en el mes menos notas de crédito registradas en el mes (hora del laboratorio), como el
-// KPI «ingreso cargado» (H-15).
+// Cargado del mes = cargos emitidos en el mes menos notas de crédito registradas en el mes (fecha del laboratorio), sin órdenes
+// canceladas: el cálculo único del KPI «ingreso cargado» (AUD-25).
 export async function cargadoCobradoMensual(c, ctx, meses = 6) {
-  return filas(c, `WITH m AS (SELECT (date_trunc('month',$2::date::timestamp)-make_interval(months=>g))::date AS mes FROM generate_series(0,$3::int-1) g)
+  return filas(c, `WITH m AS (SELECT (date_trunc('month',$2::date::timestamp)-make_interval(months=>g))::date AS mes FROM generate_series(0,$3::int-1) g),
+    mv AS (${ingresoEn("(date_trunc('month',$2::date::timestamp)-make_interval(months=>$3::int-1))::date", '$2', '$4')})
     SELECT to_char(m.mes,'YYYY-MM') AS mes,m.mes=date_trunc('month',$2::date::timestamp)::date AS en_curso,
-      ((SELECT coalesce(sum(amount),0) FROM charges WHERE laboratory_id=$1 AND issued_on>=m.mes AND issued_on<(m.mes+interval '1 month')::date)
-        -(SELECT coalesce(sum(x.amount),0) FROM charge_credits x WHERE x.laboratory_id=$1 AND x.created_at>=(m.mes::timestamp AT TIME ZONE $4)
-          AND x.created_at<((m.mes+interval '1 month')::timestamp AT TIME ZONE $4)))::numeric(14,2)::text AS cargado,
+      (SELECT coalesce(sum(mv.importe),0) FROM mv WHERE mv.fecha>=m.mes AND mv.fecha<(m.mes+interval '1 month')::date)::numeric(14,2)::text AS cargado,
       (SELECT coalesce(sum(amount),0) FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL AND received_on>=m.mes AND received_on<(m.mes+interval '1 month')::date)::numeric(14,2)::text AS cobrado
     FROM m ORDER BY m.mes`, [ctx.lab, ctx.hoy, meses, ctx.tz]);
 }

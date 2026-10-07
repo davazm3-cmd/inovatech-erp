@@ -1,11 +1,16 @@
 import {labScope} from '../comun.js';
+import {movimientosIngreso, ordenesCanceladas, resumenCanceladas} from './ingreso-neto.js';
 
-// Rentabilidad DIRECTA por orden y por unidad de producción (Finanzas fase 2). Reutilizable (Inteligencia la usará para
+// Rentabilidad DIRECTA por orden y por unidad de producción (Finanzas fase 2). Reutilizable (Inteligencia la usa para
 // su margen de contribución): las funciones reciben el cliente de la transacción y banderas explícitas de visibilidad,
 // nunca la petición HTTP. Todo el dinero se calcula en numeric de PostgreSQL y sale como texto.
 //
 // Componentes (nada se prorratea: sin costos indirectos ni repartos inventados):
-//  · ingreso de la orden = cargo de la orden (024, kind 'orden', congelado al aprobar) − Σ notas de crédito de ese cargo;
+//  · ingreso de la orden = cargo de la orden (024, kind 'orden', congelado al aprobar) − Σ notas de crédito de ese cargo
+//    REGISTRADAS EN EL PERIODO, con el cálculo único de ingreso neto (dominio/ingreso-neto.js, AUD-25): cada orden en el
+//    periodo de su cargo y cada nota en el suyo. Una nota de un periodo posterior no reexpresa el periodo de la orden: cuenta
+//    en su periodo como ajuste aparte («notas de crédito de órdenes de periodos anteriores»). La orden cancelada no está en
+//    ningún periodo (R-194): se informa aparte como «canceladas»;
 //    ingreso de una UP = importe congelado de su trabajo (order_price_lines.line_amount; NULL si el importe se capturó a
 //    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP.
 //  · material = Σ cargos de material de la orden (o del trabajo de la UP) de inventory_material_charges (042), valorados con
@@ -90,15 +95,17 @@ const totales = `count(*)::int AS ordenes,coalesce(sum(x.ingreso),0.00)::text AS
   count(*) FILTER (WHERE x.en_custodia>0)::int AS material_en_custodia,
   count(*) FILTER (WHERE x.mano_obra_estado IN ('pendiente','sin_participaciones'))::int AS mano_obra_pendiente`;
 
-// Órdenes cuyo cargo se emitió entre `desde` y `hasta` (fechas del laboratorio, inclusive). $1 lab, $2 desde, $3 hasta,
-// $4 órdenes (uuid[] o NULL), $5 método, $6 búsqueda (patrón ILIKE o NULL).
+// Órdenes cuyo cargo se emitió entre `desde` y `hasta` (fechas del laboratorio, inclusive), con las notas de crédito de su
+// cargo registradas en esa misma ventana: los movimientos de ingreso de dominio/ingreso-neto.js (sin canceladas, AUD-25).
+// $1 lab, $2 desde, $3 hasta, $4 órdenes (uuid[] o NULL), $5 método, $6 búsqueda (patrón ILIKE o NULL), $7 zona del laboratorio.
 function cteOrdenes({material, manoObra}) {
-  return `WITH b AS (SELECT ch.order_id AS k,ch.id AS charge_id,ch.folio AS charge_folio,ch.issued_on,ch.amount AS cargo,ch.customer_id,
-      coalesce((SELECT sum(cc.amount) FROM charge_credits cc WHERE cc.laboratory_id=ch.laboratory_id AND cc.charge_id=ch.id),0.00) AS notas,
+  return `WITH mv AS (${movimientosIngreso({lab: '$1', tz: '$7', desde: '$2', hasta: '$3'})}),
+  nc AS (SELECT charge_id,-sum(importe) AS notas FROM mv WHERE es_cargo=0 GROUP BY charge_id),
+  b AS (SELECT ch.order_id AS k,ch.id AS charge_id,ch.folio AS charge_folio,ch.issued_on,ch.amount AS cargo,ch.customer_id,coalesce(nc.notas,0.00) AS notas,
       oa.folio,cu.display_name AS customer_name,oa.delivered_at
-    FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
-    JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
-    WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND ch.issued_on BETWEEN $2::date AND $3::date AND ($4::uuid[] IS NULL OR ch.order_id=ANY($4::uuid[]))
+    FROM mv JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,mv.charge_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+    JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id) LEFT JOIN nc ON nc.charge_id=ch.id
+    WHERE mv.es_cargo=1 AND mv.kind='orden' AND ($4::uuid[] IS NULL OR ch.order_id=ANY($4::uuid[]))
       AND ($6::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $6)),
   ${material ? materialCte('order_id', 'SELECT k FROM b', '$5') : sinMaterial('$5')},
   ${manoObra ? manoObraCte('order_id', 'SELECT k FROM b') : sinManoObra},
@@ -110,10 +117,10 @@ function cteOrdenes({material, manoObra}) {
 }
 
 // Rentabilidad por orden en un periodo: {items (máx. `limite`), truncado, totales}. `vis` = visibilidad(...) o banderas
-// equivalentes {material, metodo, mano_obra}.
-export async function rentabilidadOrdenes(c, {lab, desde, hasta, orderIds = null, busqueda = null, vis, limite = 500, orden = 'fecha'}) {
+// equivalentes {material, metodo, mano_obra}; `tz` = zona del laboratorio (fecha de las notas de crédito).
+export async function rentabilidadOrdenes(c, {lab, tz, desde, hasta, orderIds = null, busqueda = null, vis, limite = 500, orden = 'fecha'}) {
   const cte = cteOrdenes({material: vis.material, manoObra: vis.mano_obra});
-  const args = [lab, desde, hasta, orderIds, vis.material ? vis.metodo : null, busqueda];
+  const args = [lab, desde, hasta, orderIds, vis.material ? vis.metodo : null, busqueda, tz];
   const ord = {margen: 'x.margen ASC NULLS LAST,x.issued_on DESC,x.folio', fecha: 'x.issued_on DESC,x.folio', ingreso: 'x.ingreso DESC,x.folio'}[orden] ?? 'x.issued_on DESC';
   const filas = (await c.query(`${cte} SELECT x.k AS order_id,x.folio,x.customer_id,x.customer_name,x.charge_id,x.charge_folio,x.issued_on::text AS issued_on,
       x.cargo::text AS cargo,x.notas::text AS notas_credito,${proyeccion},x.delivered_at IS NOT NULL AS entregada
@@ -123,9 +130,41 @@ export async function rentabilidadOrdenes(c, {lab, desde, hasta, orderIds = null
 }
 
 // Totales del periodo (para indicadores): mismo cálculo, sin filas.
-export async function costoDirectoPeriodo(c, {lab, desde, hasta, vis}) {
+export async function costoDirectoPeriodo(c, {lab, tz, desde, hasta, vis}) {
   const cte = cteOrdenes({material: vis.material, manoObra: vis.mano_obra});
-  return (await c.query(`${cte} SELECT ${totales} FROM x`, [lab, desde, hasta, null, vis.material ? vis.metodo : null, null])).rows[0];
+  return (await c.query(`${cte} SELECT ${totales} FROM x`, [lab, desde, hasta, null, vis.material ? vis.metodo : null, null, tz])).rows[0];
+}
+
+// El resto del ingreso neto del periodo, aparte de las órdenes del periodo (AUD-25), con la misma búsqueda que las filas:
+//  · notas de crédito registradas en el periodo sobre órdenes cuyo cargo es de otro periodo (siempre anterior: una nota no
+//    precede a su cargo), que restan aquí y no reexpresan el periodo de la orden;
+//  · notas de cargo (cargos sin orden) emitidas en el periodo y las notas de crédito del periodo sobre notas de cargo.
+// Órdenes del periodo + esos ajustes = ingreso neto del periodo: el mismo «ingreso cargado» de Inteligencia y el «facturado»
+// de Dentistas para la misma ventana. $1 lab, $2 desde, $3 hasta, $4 búsqueda, $5 zona.
+export async function ajustesIngreso(c, {lab, tz, desde, hasta, busqueda = null}) {
+  const r = (await c.query(`WITH mv AS (${movimientosIngreso({lab: '$1', tz: '$5', desde: '$2', hasta: '$3'})}),
+    f AS (SELECT mv.* FROM mv JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,mv.charge_id) JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+      WHERE $4::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $4)
+    SELECT coalesce(sum(importe) FILTER (WHERE kind='orden' AND es_cargo=0 AND emitido NOT BETWEEN $2::date AND $3::date),0)::numeric(14,2)::text AS anteriores,
+      count(*) FILTER (WHERE kind='orden' AND es_cargo=0 AND emitido NOT BETWEEN $2::date AND $3::date)::int AS anteriores_notas,
+      coalesce(sum(importe) FILTER (WHERE kind='nota_cargo'),0)::numeric(14,2)::text AS notas_cargo,
+      count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=1)::int AS notas_cargo_cargos,count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=0)::int AS notas_cargo_notas,
+      coalesce(sum(importe),0)::numeric(14,2)::text AS ingreso_neto FROM f`, [lab, desde, hasta, busqueda, tz])).rows[0];
+  return {notas_ordenes_anteriores: {importe: r.anteriores, notas: r.anteriores_notas},
+    notas_cargo: {importe: r.notas_cargo, cargos: r.notas_cargo_cargos, notas: r.notas_cargo_notas}, ingreso_neto: r.ingreso_neto};
+}
+
+// Órdenes canceladas en el periodo (fecha de su cancelación) con la misma búsqueda: no cuentan en ningún periodo (R-194) y se
+// muestran aparte. {ordenes, importe, notas_credito, items (máx. `limite`), truncado}.
+export async function canceladasDelPeriodo(c, {lab, tz, desde, hasta, busqueda = null, limite = 50}) {
+  const donde = "($5::text IS NULL OR concat_ws(' ',k.orden_folio,k.cargo_folio,k.cliente) ILIKE $5)";
+  const resumen = await resumenCanceladas(c, {lab, tz, desde, hasta, donde, args: [busqueda]});
+  const items = (await c.query(`SELECT k.order_id,k.orden_folio AS folio,k.cliente AS customer_name,k.cargo_folio AS charge_folio,k.importe::text AS importe,
+      k.notas::numeric(14,2)::text AS notas_credito,k.fecha::text AS cancelada_el
+    FROM (${ordenesCanceladas({lab: '$1', tz: '$2', desde: '$3', hasta: '$4'})}) k WHERE ${donde} ORDER BY k.cancelled_at DESC,k.orden_folio LIMIT ${Number(limite) + 1}`,
+  [lab, tz, desde, hasta, busqueda])).rows;
+  return {...resumen, items: items.slice(0, limite), truncado: items.length > limite};
 }
 
 // Rentabilidad por UP. $1 lab, $2 UP (uuid[]), $3 método.
