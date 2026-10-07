@@ -49,7 +49,8 @@ Detalles:
   `{client: c, auth, key, params, body}` y devuelve `{status, result}`. `receipt` = `receiptFrom({...})` y define las
   claves del acuse. **No uses la clave `code` en un acuse exitoso**: `code` está reservada para rechazos.
   Errores de negocio con `fail(status, CODIGO, detalle)`; restricciones de BD conocidas con `guarded(map, fn)`.
-- Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso).
+- Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso), o a una
+  sola persona con `audienceUserId` (065, AUD-23), sin montos. Un aviso va a un permiso o a una persona, nunca a los dos.
 - Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
@@ -58,11 +59,13 @@ Detalles:
 
 Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configuracion.leer|gestionar|usuarios`,
 `auditoria.leer`, `ordenes.leer|crear|revisar|gestionar|economia`, `produccion.leer|operar|supervisar|configurar`,
-`calidad.leer|inspeccionar|gestionar|configurar`, `destajo.leer|registrar|configurar`, `nomina.leer|aprobar|pagar`,
+`calidad.leer|inspeccionar|gestionar|configurar`, `destajo.leer|registrar|configurar`, `nomina.leer|aprobar|pagar|politica`,
 `inventario.leer|ajustar|comprar|configurar|costos` (+ permisos heredados de inventario), `equipos.leer|gestionar|configurar`,
 `logistica.leer|operar|caja|configurar`, `finanzas.leer|facturar|cobranza|cxp|activos|reversar|configurar`,
-`dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. Si necesitas uno nuevo, insértalo en tu migración
-(`INSERT INTO permissions(code) VALUES …`) y asígnalo a los roles de la semilla en tu propia semilla.
+`dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. `nomina.politica` lo agrega la 065 (AUD-23): apagar
+una regla de cuatro ojos de la nómina. La migración no lo da a ningún rol; en una instalación nueva lo trae
+Administración. Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
+a los roles de la semilla en tu propia semilla.
 
 Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab` (Administración), `coordinador`,
 `tecnico`, `calidad`, `almacen`, `logistica`, `finanzas`, `direccion`, `recepcion`; además `dentista-a`, `dentista-b`

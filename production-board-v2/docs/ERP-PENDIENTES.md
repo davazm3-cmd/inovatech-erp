@@ -3302,7 +3302,7 @@ R31. Están, con su evidencia, en `../lab-inovatech-archivo/_analisis/auditoria-
       UTF8 y PostgreSQL 17 o posterior (`ERP-PRODUCCION.md` §1);
     - R30: el CI rechaza una migración nueva que ordene antes de la última integrada.
 - **Decididos por David:** R1, R4, R5, R6, R7, R13, R14 (en la parte de roles), R15, R22, R23 y R26. Los decidió el mismo
-  día: AUD-21 a AUD-28 (`ERP-DECISIONES-PENDIENTES.md` §4.13).
+  día: AUD-21 a AUD-28 (`ERP-DECISIONES-PENDIENTES.md` §4.13). Se construyeron el 2026-10-07 (§13.5).
 - **Interpretaciones que David confirmó el 2026-10-07 (AUD-42 y AUD-43):**
   - **R19:**
     - una visita de corrección no paga si el nodo ya tuvo una salida antes;
@@ -3329,3 +3329,282 @@ R31. Están, con su evidencia, en `../lab-inovatech-archivo/_analisis/auditoria-
 
 Las pruebas de costos de compra pasaron a `compras-costos.test.js`, separadas de la aprobación de órdenes, para que las
 ramas de AUD-21 a AUD-28 no compartan archivo (1f64cde).
+
+### 13.5 AUD-21 a AUD-28 (2026-10-07)
+
+David decidió AUD-21 a AUD-28 el 2026-10-06, sobre R1, R4 a R7, R13, R14 (en la parte de roles), R15, R22, R23 y R26 de la
+revisión de la etapa 3 (`ERP-DECISIONES-PENDIENTES.md` §4.13). Se construyeron el 2026-10-07 en cuatro ramas con archivos
+separados. Cada rama tuvo su revisión adversarial, que corrigió lo que encontró, y las cuatro están fusionadas en `dev`.
+Migración nueva: 065.
+
+Lo que las ramas dejaron como pregunta lo decidió David el mismo día (AUD-29 a AUD-44). Se construye en una tanda propia,
+salvo AUD-41 a AUD-43, que solo cambian documentos, y AUD-44, que va en la etapa 6. Esta sección no lo repite.
+
+#### 13.5.1 Compras y carga inicial (AUD-21 y AUD-22)
+
+Rama `aud/compras`, sin migración. Fusionada en 7a75d9f; su segunda revisión, en 6cc73e2; los ajustes fuera de
+Inventarios, en 663d59a.
+
+- **Quien aprueba compras ve lo que aprueba (AUD-21):**
+  - con `inventario.aprobar_compras` (de fábrica, Administración) se ven precios, importes, totales y el orden por precio
+    de solicitudes y OC en cualquier estado: en las listas, en el detalle y en los diálogos «Aprobar», que muestran la
+    cotización elegida y el «Total de la OC»;
+  - la excepción no abre la valuación, los costos de lotes, recepciones o kardex, la referencia de los artículos, la carga
+    inicial ni la bitácora. Registrar cotizaciones y capturar precios siguen con `inventario.costos` (403, sin reservar la
+    operación);
+  - elegir la cotización exige `inventario.costos` o `inventario.aprobar_compras`. Almacén recibe 403 y no queda operación
+    registrada.
+- **«Pagos y costos» entra a Compras (AUD-21):**
+  - el módulo Inventarios se abre con `inventario.leer` o `inventario.costos`. Sin `inventario.leer`, Compras es la única
+    pestaña («Solo Compras: cotizaciones y precios»), no se pide el resumen y el panel lateral lo explica, con «Abrir
+    Compras»;
+  - `GET /api/v1/inventario/compras/catalogos` da proveedores, almacenes y artículos a quien entra a Compras (comprar,
+    costos o aprobar compras). `/inventario/catalogos` sigue con `inventario.leer`, porque también trae personal,
+    estaciones y productos;
+  - Finanzas › Inventario · valuación ya no ofrece «Ver en Inventarios» sin `inventario.leer`: llevaba a una pestaña que
+    ese perfil no ve;
+  - la semilla registra las cotizaciones de ejemplo con Recepción, que trae «Pagos y costos».
+- **Carga inicial sin costos de Almacén (AUD-22):**
+  - sin `inventario.costos`, un archivo con alguna celda de `costo_unitario` recibe 403 `NO_AUTORIZADO` en la validación y
+    en la carga, antes de reservar la operación. Una columna vacía o ausente se acepta, y la plantilla de Almacén no la
+    trae;
+  - cada línea dice de dónde sale su costo: «capturado» (con el permiso), «referencia» (el costo de referencia del
+    artículo, leído al registrar y guardado en la línea, así que queda congelado) o «desconocido» (sin referencia o con
+    referencia cero: el lote queda sin costo);
+  - la vista previa muestra montos solo con el permiso. A Almacén le dice «De referencia» o «Desconocido», con el mismo
+    aviso para una referencia en cero que para la falta de referencia;
+  - la bitácora `carga_inicial` guarda `procedencia` (cuántas líneas de cada origen) y `procedencia_lineas`, sin montos.
+- **Contrato:** `apps/api/src/contracts/inventory-compras.contract.md`: la matriz de permisos de Compras, las reglas de la
+  carga inicial y qué lecturas responden a «Pagos y costos».
+- **Pruebas:** `compras-costos.test.js` (11), `compras-aprobacion.test.js` (10) y `carga-inicial.test.js` (6); navegador
+  `tests/erp-compras-costos.e2e.mjs` (3, nueva) y `tests/erp-compras.e2e.mjs` (3). En 663d59a se ajustaron
+  `correccion-capturas.test.js`, `correccion-oc-consumos.test.js` y `tests/erp-arranque.e2e.mjs`, que cargaban costos
+  como Almacén.
+- **Corregido por la revisión:**
+  - 2eb575c: el aviso de una línea sin costo ya no le revela a Almacén que la referencia es cero, y un costo de más de 10
+    enteros es un error de su línea (422), no un 503;
+  - e7f3c8b: pruebas de que quien aprueba ve precios pero no registra cotizaciones ni manda precios; el contrato enumera
+    qué lecturas responden a «Pagos y costos»;
+  - fa4aa41: las suites de compras esperan el resumen antes de pulsar una pestaña; en Firefox el clic se perdía.
+- **Verificación de la rama:** lint y build correctos; `npm test` 99/99; instalación real 1/1; API 621 de 623, y las 2 que
+  fallaban se ajustaron en 663d59a; `erp-compras` y `erp-compras-costos`, 6/6 en Chromium y 6/6 en Firefox, en dos
+  corridas.
+- **Queda abierto:** otras suites de navegador pulsan una pestaña de Inventarios recién abierto el módulo y en Firefox
+  pueden perder el clic, por ejemplo `erp-correcciones-d15`, `erp-conteo-ciego`, `erp-inventario-consultas`,
+  `erp-diferencias`, `erp-cierre`, `erp-bloque-a` y `erp-arranque`. El CI usa Chromium. El arreglo es el de fa4aa41:
+  esperar `[data-testid^="inv-estado-"]` antes de pulsar.
+
+#### 13.5.2 Nómina (AUD-23, migración 065)
+
+Rama `aud/nomina`, con la migración 065. Fusionada en 8ff1f02; su segunda revisión, en f25ec90; el ajuste de las pruebas
+de Configuración, en 1599bff.
+
+- **Permiso «Política de nómina» (`nomina.politica`):**
+  - apagar una de las cinco reglas de cuatro ojos lo exige: sin él, 403 `APAGAR_REGLA_NO_AUTORIZADO` y no se guarda nada.
+    Encender una regla o editar otro campo, no;
+  - se compara con la versión vigente, y una regla que falta en la versión guardada (una política anterior a la 065)
+    cuenta como encendida;
+  - la lectura del ámbito trae `apagar_exige`. En Configuración, sin el permiso, una regla encendida queda fija, con
+    candado y la explicación;
+  - la 065 no se lo da a ningún rol. En una instalación nueva lo trae Administración, que no ajusta, ni aprueba ni paga;
+    en una existente nadie lo tiene hasta que Administración lo asigne a otra persona (`ERP-PRODUCCION.md` §4.11).
+- **Cancelación con ajustes de otra persona** (regla nueva `separar_cancelacion_con_ajustes`, encendida de fábrica):
+  - si el periodo tiene ajustes que registró otra persona, o ajustes en la ficha de quien cancela,
+    `POST /api/v1/nomina/periodos/:id/cancelacion` deja una solicitud (`payroll_cancellation_requests`) y responde
+    `cancelacion: "solicitada"`;
+  - la autoriza otra persona con `nomina.aprobar` (`…/cancelacion/autorizacion`; la misma persona recibe 409
+    `SEGREGACION_FUNCIONES`), y solo quien la pidió la retira (`…/cancelacion/retiro`; otra persona recibe 409
+    `RETIRO_NO_PERMITIDO`);
+  - mientras está pendiente, el periodo queda en pausa: no se calcula, no se ajusta, no se envía a revisión ni se pide otra
+    cancelación (409 `CANCELACION_PENDIENTE`). La base repite la pausa;
+  - sin esos ajustes, la cancelación es directa, como antes. Con la regla apagada también, y la auditoría deja la
+    excepción.
+- **Aviso dirigido:** al cancelarse, cada persona que registró ajustes descartados recibe `nomina.ajustes_descartados`,
+  solo para ella y sin montos, salvo quien cancela. La 065 agrega `notifications.audience_user_id`: un aviso va a un
+  permiso o a una persona, nunca a los dos. En el panel, los avisos de nómina dicen «Nómina» (antes, «Sistema») y uno
+  dirigido lleva «Para ti».
+- **En pantalla:** Nómina productiva ofrece «Solicitar cancelación», muestra la franja de la solicitud pendiente y da
+  «Autorizar cancelación» a otra persona y «Retirar solicitud» a quien la pidió. Configuración tiene el interruptor nuevo.
+- **Pruebas:** `nomina-cuatro-ojos.test.js` (8), una prueba nueva en `tests/configuracion-formularios.test.mjs` y
+  `tests/erp-nomina-cuatro-ojos.e2e.mjs` (3, nueva). En 1599bff, `configuracion.test.js` y el recorrido f3 de
+  Configuración pasan a editar «Quien calcula no aprueba», que no es de cuatro ojos.
+- **Corregido por la revisión:**
+  - 1b02fcc: prueba de una política guardada antes de la 065; el corte de un empleado decide quién autoriza con la regla
+    vigente, como la lectura del periodo; el aviso de un solo ajuste va en singular;
+  - e4eec50: con la regla apagada, la franja y el diálogo ya no le dicen a quien pidió la cancelación que la autoriza otra
+    persona;
+  - 7833144: el diálogo nombra el ajuste en la ficha propia, y en pausa el aviso de cálculo desactualizado ya no pide
+    recalcular.
+- **Verificación de la rama:** API 623/623 con 1599bff; instalación real 1/1; clúster desechable 37/37, 4/4 y 30/30;
+  Configuración 18/18; `erp-nomina-cuatro-ojos` 3/3 y `erp-nomina-correcciones` 3/3, en Chromium y en Firefox;
+  `erp-finanzas` 9/9 y `erp-pagos-costos-dec5` 1/1.
+- **Queda abierto:** lo que dejó la rama lo decidió David en AUD-29 a AUD-32.
+
+#### 13.5.3 Precio, importe manual e impresión (AUD-24, AUD-26, AUD-27 y AUD-28)
+
+Rama `aud/precio`, sin migración. Fusionada en 704fcf5; el acuse sin importe y los textos del redondeo, en d372749.
+
+- **Redondeo con descuento de segmento (AUD-26):**
+  - `cotizar` (`dominio/ordenes.js`) redondea al centavo, mitad hacia arriba, el precio unitario con el descuento del
+    segmento y lo multiplica por la cantidad. Con una cantidad con decimales (AUD-01), la línea también se redondea al
+    centavo. El total es la suma de las líneas;
+  - una lista de 350 al 7.25 % por 3 da 324.63 × 3 = 973.89 (antes, 973.88);
+  - la cotización expone `discounted_unit_price`; `unit_price` sigue siendo el de la lista;
+  - solo `cotizar` calcula el precio: la semilla lo usa y la corrección no recalcula. El oráculo no cambió y coincide
+    (70/70 · 44/44 · 10/10);
+  - Configuración y la semilla explican el redondeo con AUD-26 (d372749).
+- **Importe manual en cero (AUD-27):**
+  - si falta un precio, 0 o 0.00 con motivo aprueba la orden sin cargo: importe 0.00, fuente manual, motivo en la revisión
+    y en la bitácora;
+  - con todos los precios, cualquier importe manual responde 409 `IMPORTE_MANUAL_NO_PERMITIDO`;
+  - negativos (también -0) y más de dos decimales: 422. Signo +, exponente, ceros a la izquierda o más de 12 enteros: 400;
+  - la revisión avisa «Con importe 0 la orden se aprueba sin cargo.».
+- **Importe manual en producción (AUD-28):**
+  - sin rama por entorno: solo si falta un precio (409), con motivo (400), con permiso de economía (403) y en la bitácora,
+    que guarda `amount`, `manual_reason` y `sin_precio`;
+  - la cotización lista cada concepto sin precio (trabajo, variante y si se agregó al corregir), también a quien no ve
+    importes, y la revisión lo muestra junto al importe manual: «Sin precio: variante (trabajo N)»;
+  - ni el aviso ni el acuse de la aprobación traen el importe a quien no ve la economía de las órdenes (SPEC §3.3.1,
+    H-07): Coordinación recibe el folio del cargo con `amount: null`.
+- **Impresión del listado (AUD-24):** `htmlListado` (`apps/web/src/components/ordenes/impresion.js`) lleva la columna
+  Paciente solo con `ordenes.exportar_pacientes`. Sin el permiso, la opción dice «Imprimir / PDF (filtro actual, sin
+  paciente)» y el aviso «Listado sin la columna Paciente» lo explica, como en el CSV. La hoja de la orden no cambia.
+- **Pruebas:** `precio-orden.test.js` y `precio-origen.test.js` (AUD-26, contra `precioPorRegla` del oráculo),
+  `aprobacion-costos.test.js` (AUD-27), `precio-importe-manual.test.js` (nueva: AUD-28 con una segunda instancia de la
+  API en producción), `flujo.test.js` (acuse sin importe), `tests/impresion-listado.test.mjs` (4, nueva, sin base) y
+  `tests/erp-precio-aprobacion.e2e.mjs` (3, nueva).
+- **Corregido por la revisión:**
+  - 89eb547: el aviso «OT-… aprobada» ya no muestra el importe del cargo a quien no ve la economía de las órdenes; con
+    todos los precios, un importe manual de 0 también se rechaza (409);
+  - d372749: el acuse de la aprobación trae `amount: null` sin la economía.
+- **Verificación de la rama** (89eb547): lint sin avisos; build; `npm test` 103/103; API 619/619; instalación real 1/1;
+  en Chromium, `erp-precio-aprobacion` 3/3, `erp-bloques` 11/11, `erp-browser` 13/13, `erp-bloque-a` 3/3, `erp-cierre`
+  10/10, `erp-rutas-alternas` 1/1, `erp-cuarentena` 18/18 y `erp-cabeceras` 2/2; en Firefox, `erp-precio-aprobacion`
+  3/3 y `erp-bloques` 11/11.
+- **Queda abierto:**
+  - el paso de redondeo propio de cada segmento (centavo, peso o decena; R-96) es de la SPEC y llega con la captura nueva;
+    hoy el tablero redondea al centavo;
+  - si el navegador bloquea la ventana de impresión, no se imprime nada y aun así sale el aviso «Listado sin la columna
+    Paciente». La hoja de una orden tampoco avisa del bloqueo;
+  - `precio-orden.test.js` importa el oráculo (`tests/oraculo/calc-spec.mjs`), que al cargarse lee `process.argv[2]` y
+    `[3]`. Funciona con `node --test`, que corre cada archivo en su propio proceso, como el CI; con
+    `--test-isolation=none` o con argumentos de más, la importación fallaría a la vista.
+
+#### 13.5.4 Ingreso neto (AUD-25)
+
+Rama `aud/ingreso`, sin migración. Fusionada en 12fd4df. En bf8407e la suite de navegador pasó a
+`tests/erp-ingreso-neto.e2e.mjs`, para que la recojan el CI y el bucle local, y el panel de Dentistas explica la
+facturación del año con las canceladas aparte.
+
+- **Un solo cálculo:** `apps/api/src/dominio/ingreso-neto.js` (`movimientosIngreso`, `netoPorCliente`,
+  `ordenesCanceladas` y `resumenCanceladas`). Cada cargo cuenta en su fecha de emisión y cada nota de crédito en la fecha
+  del laboratorio en que se registró. La orden cancelada no cuenta en ningún periodo, ni su cargo ni sus notas.
+- **Inteligencia:** KPI «ingreso cargado» y su comparador, ingreso por sede y por línea, concentración top 5, top de
+  clientes, DSO, cargado mensual, histórico de inactivos y sus hechos. En el comparador, cargos y notas cuentan por día
+  completo del laboratorio.
+- **Finanzas › Rentabilidad:**
+  - cada orden va en el periodo de su cargo, con las notas de ese periodo;
+  - las notas posteriores sobre órdenes de periodos anteriores y las notas de cargo son ajustes del periodo en que se
+    registran; órdenes + ajustes = ingreso neto, el de Inteligencia y Dentistas;
+  - el desglose de una orden acepta el periodo (`desde`, `hasta`), informa `notas_fuera_del_periodo` y responde 409
+    `ORDEN_CANCELADA` en una cancelada;
+  - con una búsqueda, la respuesta trae `busqueda` y la pantalla dice «Ingreso neto de lo buscado».
+- **Dentistas:** facturado del año e histórico, «cargos del mes» (ficha, estado de cuenta y vista previa del portal), por
+  cliente y por doctor, y Estadísticas.
+- **«Canceladas»:** órdenes canceladas con cargo, en el periodo de su cancelación, con cuántas son y el importe de su
+  cargo. Salen en `canceladas` de `/inteligencia/rentabilidad` y de `/finanzas/rentabilidad/ordenes`, en
+  `economia.canceladas` de `/dentistas/estadisticas` y en `canceladas_anio` del resumen, la ficha de la clínica y los
+  estados de cuenta de Dentistas.
+- **No cambian:** saldos por cobrar, antigüedad de saldos y estados de cuenta, que siguen con todos los cargos y notas.
+  Tampoco Finanzas › Resumen, «Tendencia mensual», que es la evolución de la cuenta por cobrar.
+- **Pruebas:** `ingreso-neto-periodos.test.js` (6, nueva): aprobar en un periodo y cancelar en el siguiente; nota en un
+  periodo posterior, con los tres módulos iguales contra un oráculo SQL; fecha de la nota en la zona del laboratorio;
+  cancelada en producción; por doctor; sin economía. `inteligencia-ingreso-neto.test.js` e
+  `inteligencia-concentracion.test.js` se actualizaron. Navegador: `tests/erp-ingreso-neto.e2e.mjs` (nueva;
+  `INGRESO_CAPTURAS=<carpeta>` guarda capturas).
+- **Corregido por la revisión:**
+  - 9ef1666: la prueba fija la fecha de la nota en la zona del laboratorio (23:30 y 00:10) y las series por mes; los
+    textos que lee el personal ya no citan «R-194»;
+  - b6fa703: con una búsqueda, Rentabilidad ya no llama a su total «el mismo de Inteligencia y Dentistas»;
+  - 86f672d: las pruebas toman el importe del cargo de la base, no del acuse de Coordinación, que desde d372749 no lo
+    trae.
+- **Verificación de la rama:** API 621/621 en la rama y 641/641 fusionada con `dev` d372749; la suite del ingreso neto en
+  Chromium y en Firefox; `erp-finanzas` 9/9; `dentistas-recorrido` A–F.
+- **Queda abierto:**
+  - descancelar (R-197) no está construido. Al construirlo hay que decidir cómo vuelve el ingreso de la orden: si regresa
+    a los periodos de su cargo, reexpresa periodos ya informados;
+  - la prueba de volumen no se ha corrido con el cálculo único. Varias lecturas recorren todos los cargos y notas, sin
+    índice por `issued_on`: `/dentistas/doctores`, `/dentistas/estadisticas`, `/dentistas/estado-cuenta`,
+    `/inteligencia/rentabilidad`, `/inteligencia/clientes`, `/inteligencia/finanzas` y `/finanzas/rentabilidad/ordenes`.
+    Conviene correrla antes de pasar a `main`.
+
+#### 13.5.5 Preguntas para David
+
+Preguntas nuevas, todavía sin decisión:
+
+- **Compras y valuación:**
+  - **Lecturas de valuación.** `/inventario/valor`, `/inventario/valor.csv` y `/inventario/costos/procedencia` exigen solo
+    `inventario.costos`, desde DEC-5. Por eso responden a «Pagos y costos» aunque no lea el inventario: el valor y la
+    existencia por artículo y, en la procedencia, los movimientos sin costo con artículo, lote y cantidad. En la web ese
+    perfil solo ve Compras y, en Finanzas, la valuación. ¿Se cierran a quien no tiene `inventario.leer`, o se quedan como
+    las dejó DEC-5?
+  - **Aviso de una solicitud por cotizar.** Almacén pide y «Pagos y costos» cotiza y elige, pero crear una solicitud de
+    compra no avisa a nadie: ese perfil tiene que revisar Compras por su cuenta. ¿Se le avisa?
+  - **Página de inicio de «Pagos y costos».** Quien solo tiene ese rol entra ahora por Inventarios › Compras y ya no por
+    Finanzas › Nómina, porque Inventarios va antes en la barra. Reordenar la barra cambia el orden para todos. ¿Se queda
+    así?
+  - **Enlaces hacia pestañas que «Pagos y costos» no ve.** Algunos botones de otros módulos llevan a pestañas de
+    Inventarios que ese perfil no tiene; por ejemplo, desde los materiales del detalle de una orden se pide «Consumo por
+    UP». El usuario cae en Compras sin explicación; no se expone ningún dato. ¿Se ocultan esos botones sin
+    `inventario.leer`, o Inventarios avisa que la pestaña no está disponible?
+  - **Inventarios con comprar o aprobar compras, sin leer.** El módulo se abre con `inventario.leer` o
+    `inventario.costos`; quien tuviera solo `inventario.comprar` o `inventario.aprobar_compras` no lo vería. Ningún rol
+    de fábrica está en ese caso. ¿Se abre también con esos permisos?
+- **Órdenes:** quien no ve la economía de las órdenes (Coordinación) tiene «Aprobar orden» habilitado aunque falte un
+  precio. El diálogo le avisa que será rechazada, y el rechazo `PRECIOS_PENDIENTES` le sugiere «indica un importe manual
+  con motivo», que AUD-28 reserva a quien tiene la economía. Ya pasaba antes. ¿Se deshabilita el botón, o el texto cambia
+  según el permiso?
+- **Ingreso y cartera:**
+  - **«Cargos del mes» en la vista previa del portal.** En «Estado de cuenta (resumen)», «Cargos del mes» es ahora el
+    ingreso neto del mes: sin canceladas, con las notas en su mes, y puede salir negativo. ¿La clínica debe ver eso, o su
+    cuenta: los cargos del mes con sus notas?
+  - **Cancelada antes de producción con un pago aplicado por una persona.** D28 deja su cargo sin cambio hasta que
+    Finanzas decide (el anticipo que aplicó el sistema vuelve a ser saldo a favor con AUD-07, en la etapa 5). Hoy la orden
+    sale del ingreso (AUD-25), pero su cargo sigue en la cuenta por cobrar, en la antigüedad de saldos y en el numerador
+    del DSO. AUD-37 habla de la cancelada antes de producción «cuyo cargo queda en cero», que no es este caso. ¿Esta orden
+    queda fuera del ingreso? ¿La antigüedad de saldos la excluye?
+- **Interpretaciones por confirmar:**
+  - las lecturas de Compras no se abrieron a `inventario.leer`: abrirlas daría Compras a Técnico, Calidad, Coordinación,
+    Finanzas y Dirección;
+  - en la carga inicial, una línea sin costo toma la referencia también cuando la carga quien tiene el permiso de costos;
+  - en el comparador de Inteligencia, las notas cuentan por día completo del laboratorio, como los cargos; antes contaban
+    por instante, hasta la misma hora del último día;
+  - «canceladas» va en el periodo de la fecha de cancelación y solo cuenta órdenes con cargo;
+  - en Dentistas › Estadísticas, el promedio por orden es el neto de las órdenes del periodo entre los cargos de orden
+    emitidos en el periodo.
+
+#### 13.5.6 Verificación conjunta
+
+Sobre `dev` bf8407e, con las cuatro ramas fusionadas y los ajustes de pruebas y pantalla que pidieron sus verificadores:
+- lint; `npm test`, 104/104; build;
+- suite de API con el arnés: 641/641;
+- instalación real con `--instalar` (`instalacion-aprobacion`): 1/1;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30;
+- navegador, en tres carriles, cada suite con su base, su API y su web: 41 corridas sin fallas. Son las 39 suites
+  `erp-*.e2e.mjs` (185/185 pruebas), `instalacion.e2e.mjs` con `--instalar` y los 18 recorridos de
+  `configuracion-browser`;
+- volumen (`npm run erp:volumen`, en el clúster de prueba):
+  - **primera corrida, no válida:** la Mac se durmió al cerrar la tapa, entre las 13:22 y las 14:26; las sesiones de la
+    prueba vencieron y solo se generaron 549 órdenes;
+  - **segunda corrida, completa:** 2 000 órdenes generadas (2 036 con la semilla) y 1 954 cargos, repartidos en un año.
+    Todas las lecturas quedaron dentro de su presupuesto:
+    - las que usan el ingreso neto: Finanzas › Rentabilidad por orden 194 ms, Inteligencia › Rentabilidad 61 ms,
+      Clientes 19 ms, Finanzas 29 ms, Dentistas › Estadísticas 53 ms y la vista previa del portal 28 ms;
+    - la ronda del tablero con 20 usuarios, 2,3 s, contra 8 s de presupuesto;
+    - 16 lecturas simultáneas de Inteligencia, 0,3 s;
+  - una de las 1 920 aprobaciones respondió 400 por el generador, no por el producto: manda la fecha comprometida que
+    sugiere la cotización, y en una orden venía vacía.
+
+La base de trabajo de David no tenía datos propios después de la semilla del 2026-10-06. Se recreó desde cero el
+2026-10-07: base nueva, migraciones hasta la 065 y semilla. Su API se reinició. Ahora Administración trae «Política de
+nómina» y existen las clínicas de ejemplo CLN-007 y CLN-008.

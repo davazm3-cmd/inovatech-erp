@@ -137,6 +137,9 @@ Muestra quién, qué y cuándo a quien tiene `auditoria.leer`. Cada importe solo
 
 A los demás, la entrada les dice qué importes se ocultan, sin el valor.
 
+La entrada «carga_inicial» dice de dónde salió el costo de cada línea (capturado, referencia o desconocido), sin montos:
+la lee cualquiera con `auditoria.leer` (AUD-22).
+
 ### 4.4 Segundo factor y bloqueo por intentos (AUD-18)
 
 **La API** exige el segundo factor a Administración (`configuracion.usuarios`, `configuracion.gestionar`) y a quien ve
@@ -277,6 +280,40 @@ Los adjuntos de hasta 60 MiB viven en la base (`bytea`) y dominan el tamaño y e
 ### 4.9 Otras herramientas
 
 - **Auditoría de Inventarios** (solo lectura): `node apps/api/src/auditar-inventario.js`.
+
+### 4.10 Compras y carga inicial: quién ve y captura precios y costos (AUD-21 y AUD-22)
+
+Decisiones de David del 2026-10-06. Desde AUD-03, Almacén no ve costos de compra; el permiso de costos
+(`inventario.costos`) lo trae el rol «Pagos y costos».
+
+- **Compras (AUD-21):**
+  - quien tiene `inventario.aprobar_compras` (de fábrica, Administración) ve los precios y totales de solicitudes y
+    órdenes de compra en Compras, sin registrar cotizaciones ni capturar precios;
+  - elegir la cotización exige `inventario.costos` o `inventario.aprobar_compras`. Almacén pide, arma la OC sin precio y
+    recibe;
+  - registrar cotizaciones y capturar precios siguen con `inventario.costos`;
+  - «Pagos y costos» entra a Inventarios › Compras sin `inventario.leer`; Compras es su única pestaña.
+- **Carga inicial (AUD-22):**
+  - Almacén carga cantidades, lotes y caducidades. Un archivo con costos se rechaza (403) si quien lo carga no tiene
+    `inventario.costos`;
+  - el costo de cada lote lo captura quien tiene `inventario.costos` o sale del costo de referencia del artículo, que
+    queda congelado al registrar la carga. Sin referencia, o con referencia cero, el lote queda sin costo;
+  - mientras no se construya AUD-35, fijar el costo de referencia exige configurar Inventarios y el permiso de costos a
+    la vez, y ningún rol de fábrica los junta.
+
+### 4.11 Política de nómina (AUD-23, migración 065)
+
+Decisión de David del 2026-10-06. Apagar una regla de cuatro ojos de la nómina (Configuración › Nómina por destajo ›
+Política de nómina productiva) exige el permiso «Política de nómina» (`nomina.politica`), además del de editar la
+política. Encender una regla o cambiar otro campo no lo exige.
+
+- **Instalación nueva:** lo trae Administración, que no ajusta, ni aprueba ni paga nómina. Ningún rol propuesto que
+  ajuste, apruebe o pague lo trae.
+- **Instalación existente** (migrada a la 065): nadie lo tiene, y las reglas siguen como estén. Para apagar una,
+  Administración crea en Configuración › Usuarios, roles y permisos › Roles y permisos un rol con `nomina.politica` y lo
+  asigna a otra persona, la que lo decide. Nadie se asigna roles a sí mismo ni edita un rol del que es miembro, así que
+  Administración no puede dárselo a sí misma.
+- Hoy «Quien calcula no aprueba» se apaga sin ese permiso; AUD-32 (2026-10-07) lo cambia en su tanda.
 
 ## 5. Pendiente antes de salir a producción
 

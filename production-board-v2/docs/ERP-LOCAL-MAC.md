@@ -172,6 +172,9 @@ for t in tests/erp-*.e2e.mjs; do
   prueba --caso "$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)" --web 3022 --api 3122 "${extra[@]}" -- \
     node --test --test-concurrency=1 "$t" || break
 done
+# Una sola suite, con su propia base. Por ejemplo, la de compras (AUD-21 y AUD-22: Compras con «Pagos y costos» y con
+# quien aprueba, y la carga inicial sin costos para Almacén); el bucle de arriba ya la recoge:
+prueba --caso compras_costos --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-compras-costos.e2e.mjs
 prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs     # 18 recorridos
 # El portal sobre un laboratorio recién instalado (sin datos de ejemplo): todos los módulos y pestañas sin errores.
 prueba --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
@@ -192,6 +195,12 @@ npm run erp:volumen
 npm run build && npm test && npm run lint
 ```
 
+Las suites de navegador abren Chromium (importan `chromium` de `playwright`), también en el CI. Para revisar una en
+Firefox, el navegador de David, sin modificarla:
+- instale el navegador una vez con `npx playwright install firefox`;
+- córrala con un registro de módulos de Node que resuelva `playwright` a un módulo que exporte `firefox` con el nombre
+  `chromium`: `node --import <registro.mjs> --test …`, dentro del arnés como cualquier otra suite.
+
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en
 `docs/ERP-ESTIMACIONES.md`; sus pruebas de unidad (`tests/estimaciones-*.test.mjs`) entran en `npm test` y su recorrido
 (`tests/estimaciones-browser.mjs`) crea historia sintética de pronósticos solo en la base de prueba.
@@ -211,6 +220,10 @@ no quedan contenedores, volúmenes ni el rol:
 ```sh
 npm run test:db-isolation
 ```
+
+Si otra sesión lo está corriendo en el mismo Docker, dé a la suya otro nombre de proyecto para no chocar:
+`COMPOSE_PROJECT_NAME=<propio> npm run test:db-isolation`. Docker Compose da prioridad a esa variable sobre el `name:` del
+archivo, y al terminar se baja solo ese proyecto.
 
 ## 6. Problemas frecuentes
 

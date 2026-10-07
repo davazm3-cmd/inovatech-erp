@@ -230,6 +230,11 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
     «Aprobador distinto».
 - (d) **Costos de compra y conteos (decididos por David el 2026-10-06):** Almacén no ve costos de compra (AUD-03). La
   política de conteos lleva un permiso propio fuera de Almacén, y el ajuste de un conteo lo aprueba otra persona (AUD-09).
+  - AUD-21 (2026-10-06; construida el 2026-10-07): quien aprueba compras ve el precio y el total de lo que aprueba, la
+    cotización la elige quien ve precios y «Pagos y costos» entra a Compras.
+  - AUD-22 (2026-10-06; construida el 2026-10-07): la carga inicial de Almacén no lleva costos; el costo sale del permiso
+    de costos o de la referencia del artículo.
+  - AUD-33 a AUD-36 (2026-10-07) las ajustan y se construyen en su tanda (`ERP-DECISIONES-PENDIENTES.md` §4.13).
 - **Bloquea:** no bloquea. Es control interno.
 
 ### D20 · Consumo distinto de lo estimado en la receta — decidida (2026-10-04)

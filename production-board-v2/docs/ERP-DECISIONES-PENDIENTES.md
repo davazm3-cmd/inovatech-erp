@@ -13,8 +13,10 @@ pruebas para este documento; las pruebas se citan por nombre.
 > - Pasan a implementación: CFG-01, la parte administrativa de ORD-02, el aviso de FIN-01 y LOG-17.
 > - Ninguna decisión se aprobó: las fichas siguen siendo preguntas abiertas.
 >
-> **Actualización del 2026-10-06 (auditoría técnica):** David decidió las 20 preguntas que dejó la auditoría (§4.13,
-> AUD-01 a AUD-20). Tocan DEC-1, DEC-3, DEC-5, TRV-04, FIN-04, FIN-12, DES-04, DES-13 e INV-09.
+> **Actualización del 2026-10-06 y del 2026-10-07 (auditoría técnica):** David decidió las 20 preguntas que dejó la
+> auditoría, las 8 de la revisión de la etapa 3 y las 16 que dejó su construcción (§4.13, AUD-01 a AUD-44). Tocan DEC-1,
+> DEC-3, DEC-5, TRV-04, TRV-05, CLI-05, FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y
+> DEC-CAP-86.
 
 ---
 
@@ -24,7 +26,7 @@ pruebas para este documento; las pruebas se citan por nombre.
 
 | Origen | Contenido | Dónde consta |
 |---|---|---|
-| **Acordado en la conversación** | 1) El cargo de CxC nace al aprobar la orden (importe congelado con la lista de precios del cliente; anticipos = pagos sin aplicar que se aplican al crear el cargo; vencimiento = fecha del cargo + días de crédito del cliente o el valor configurado). **Sustituido el 2026-10-04 por decisión de David (DEC-CAP-36, §4.12):** el cargo nace al pasar la orden a producción, con el importe congelado; aceptar no crea cargo y hay un solo cargo por orden. 2) Portal de clínica: solo vista interna del laboratorio, sin acceso externo. **Sustituido el 2026-10-04 por decisión de David:** el alcance de Captura de orden incluye los pedidos desde el portal de la clínica, con acceso externo (ficha E-10). 3) Restricciones del encargo: «No añadas módulos, microservicios ni servicios de pago sin necesidad demostrada»; «No conviertas datos ficticios ni comportamientos defectuosos del MVP en reglas definitivas»; «Pregunta únicamente por decisiones que cambien materialmente el negocio, la seguridad o el modelo de datos». 4) Política general de correcciones y materiales, aprobada por David el 2026-10-04: tratamiento por estado y cantidad del material entregado al corregir o retirar trabajos (ficha INV-10). 5) Recargo de urgencia, decidido por David: el dentista marca la urgencia y el laboratorio fija el % en cada orden, sin porcentaje por defecto (`_analisis/aprendizajes-labden/errores-y-mejoras.md`); y, el 2026-10-04, el recargo se calcula después de obtener el costo del trabajo con los precios del segmento del cliente o dentista. También el 2026-10-04: el recargo va al final, después de todos los descuentos (segmento, dentista cuando el laboratorio lo activa, y descuento por línea) (`docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, DP2). 6) Portal de la clínica y captura, decidido por David el 2026-10-04: el personal de la clínica hace pedidos directo al laboratorio sin ver precios; las cuentas que generan las órdenes de los dentistas solo las ve el administrador de la clínica, en el portal de clínicas que definirá la SPEC de Captura de orden; la SPEC contempla las órdenes de repetición; cada archivo de escaneo admite hasta 60 MB; ninguna prueba se cobra. 7) Captura de orden (registradas como DEC-CAP-01 a DEC-CAP-112 en §4.12; el 2026-10-05 David resolvió las 70 que seguían abiertas), respuestas de David del 2026-10-04 (detalle y estado de cada una en `docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, tabla 9.3 y sección 9.0): redondeo al centavo por línea, mitad hacia arriba; dentistas y clínicas pertenecen a segmentos; el descuento del dentista se suma solo si el laboratorio lo activa; puente provisional de las dos formas; la orden cancelada no cuenta para finanzas; renglón del removible fuera de la tabla: aviso en un modal y activación a decisión del usuario; fecha de recepción distinta de la de captura; repetición iniciada por el laboratorio, cobrada según el motivo y sin plazo; caso agrupado con urgencia y fecha por trabajo; un duplicado no se puede guardar; ayuda y asistente desde el inicio; archivar por actor: la clínica, antes de la aprobación; el laboratorio, siempre; no hay órdenes sin dentista; la clínica no ve notas internas, la cotización previa ni la lista de clientes; nada en una orden cerrada, ni chat; al menos un elemento enviado, con lista por tipo; un dentista trabaja con un solo laboratorio; no se importan órdenes de LABDEN; la fecha compromiso cuenta desde la llegada del trabajo físico; solo un administrador descancela, reabre o corrige estados; precios congelados al pasar a producción; implantes como tipo de trabajo; fotos sin girar al subirse; un descuento mayor que la línea se bloquea con un mensaje; la total exige subtipo y arcada, sin marcar dientes; «total» se sugiere con las posiciones 1 a 7 de ambos lados, sin terceros molares; límites de longitud con contador y mensaje claro; cada concepto declara sus días hábiles; la fecha compromiso no tiene hora de corte y no la mueven las pruebas ni la urgencia; antes de producción solo el laboratorio vuelve a cotizar; duplicado = mismo dentista, paciente, tipo y dientes o conceptos dentro de una ventana que configura el laboratorio; servicios digitales en un apartado de Servicios; el portal también es para dentistas independientes; odontograma estilo exocad con todas sus funciones: seleccionar varios dientes y aplicarles a todos el mismo tratamiento y material, selección por rango con Shift y arrastre, botones de cuadrante, arcada o todos, «copiar a», tipo de póntico por diente, tipo de pilar (corona completa o cofia), conectores puestos a mano, e implante y color por diente; exportación de la orden a exocad (`.dentalProject`) como función del módulo de captura, pendiente de probar que exocad abre el archivo generado; solo un administrador descancela, reabre o corrige un estado, y solo hasta que la orden está terminada; el personal de la clínica no ve precios y las cuentas de los dentistas solo las ve el administrador de la clínica, sin ocultar nada más; las pruebas pueden ir una tras otra o en paralelo; guardas, tabla del removible y estados por diente según las recomendaciones de la investigación de mercado, que David aceptó (radiografía §9.5); el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (resuelve DEC-2 para el laboratorio y sustituye ahí a O-2); el segmento que manda es el del cliente que paga y el precio especial lo reemplaza (DEC-CAP-51); la clínica edita su pedido antes de la aceptación y después pide cambios que el laboratorio aplica o rechaza (DEC-CAP-67); no hay precio manual por línea (DEC-CAP-86; en el ERP de pruebas sigue habilitado el importe manual con motivo cuando falta un precio, por decisión de David del 2026-10-05: FIN-16 d). Se registrarán como fichas DEC-CAP en la SPEC. | `production-board-v2/docs/ERP-DISENO.md` §2.1; `_analisis/integracion/ENCARGO-COMUN.md:9-24` (las dos primeras restricciones; la tercera consta en el encargo de esta tarea); INV-10 y `docs/ERP-PENDIENTES.md` §9 (política del 2026-10-04) |
+| **Acordado en la conversación** | 1) El cargo de CxC nace al aprobar la orden (importe congelado con la lista de precios del cliente; anticipos = pagos sin aplicar que se aplican al crear el cargo; vencimiento = fecha del cargo + días de crédito del cliente o el valor configurado). **Sustituido el 2026-10-04 por decisión de David (DEC-CAP-36, §4.12):** el cargo nace al pasar la orden a producción, con el importe congelado; aceptar no crea cargo y hay un solo cargo por orden. 2) Portal de clínica: solo vista interna del laboratorio, sin acceso externo. **Sustituido el 2026-10-04 por decisión de David:** el alcance de Captura de orden incluye los pedidos desde el portal de la clínica, con acceso externo (ficha E-10). 3) Restricciones del encargo: «No añadas módulos, microservicios ni servicios de pago sin necesidad demostrada»; «No conviertas datos ficticios ni comportamientos defectuosos del MVP en reglas definitivas»; «Pregunta únicamente por decisiones que cambien materialmente el negocio, la seguridad o el modelo de datos». 4) Política general de correcciones y materiales, aprobada por David el 2026-10-04: tratamiento por estado y cantidad del material entregado al corregir o retirar trabajos (ficha INV-10). 5) Recargo de urgencia, decidido por David: el dentista marca la urgencia y el laboratorio fija el % en cada orden, sin porcentaje por defecto (`_analisis/aprendizajes-labden/errores-y-mejoras.md`); y, el 2026-10-04, el recargo se calcula después de obtener el costo del trabajo con los precios del segmento del cliente o dentista. También el 2026-10-04: el recargo va al final, después de todos los descuentos (segmento, dentista cuando el laboratorio lo activa, y descuento por línea) (`docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, DP2). 6) Portal de la clínica y captura, decidido por David el 2026-10-04: el personal de la clínica hace pedidos directo al laboratorio sin ver precios; las cuentas que generan las órdenes de los dentistas solo las ve el administrador de la clínica, en el portal de clínicas que definirá la SPEC de Captura de orden; la SPEC contempla las órdenes de repetición; cada archivo de escaneo admite hasta 60 MB; ninguna prueba se cobra. 7) Captura de orden (registradas como DEC-CAP-01 a DEC-CAP-112 en §4.12; el 2026-10-05 David resolvió las 70 que seguían abiertas), respuestas de David del 2026-10-04 (detalle y estado de cada una en `docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`, tabla 9.3 y sección 9.0): redondeo al centavo por línea, mitad hacia arriba; dentistas y clínicas pertenecen a segmentos; el descuento del dentista se suma solo si el laboratorio lo activa; puente provisional de las dos formas; la orden cancelada no cuenta para finanzas; renglón del removible fuera de la tabla: aviso en un modal y activación a decisión del usuario; fecha de recepción distinta de la de captura; repetición iniciada por el laboratorio, cobrada según el motivo y sin plazo; caso agrupado con urgencia y fecha por trabajo; un duplicado no se puede guardar; ayuda y asistente desde el inicio; archivar por actor: la clínica, antes de la aprobación; el laboratorio, siempre; no hay órdenes sin dentista; la clínica no ve notas internas, la cotización previa ni la lista de clientes; nada en una orden cerrada, ni chat; al menos un elemento enviado, con lista por tipo; un dentista trabaja con un solo laboratorio; no se importan órdenes de LABDEN; la fecha compromiso cuenta desde la llegada del trabajo físico; solo un administrador descancela, reabre o corrige estados; precios congelados al pasar a producción; implantes como tipo de trabajo; fotos sin girar al subirse; un descuento mayor que la línea se bloquea con un mensaje; la total exige subtipo y arcada, sin marcar dientes; «total» se sugiere con las posiciones 1 a 7 de ambos lados, sin terceros molares; límites de longitud con contador y mensaje claro; cada concepto declara sus días hábiles; la fecha compromiso no tiene hora de corte y no la mueven las pruebas ni la urgencia; antes de producción solo el laboratorio vuelve a cotizar; duplicado = mismo dentista, paciente, tipo y dientes o conceptos dentro de una ventana que configura el laboratorio; servicios digitales en un apartado de Servicios; el portal también es para dentistas independientes; odontograma estilo exocad con todas sus funciones: seleccionar varios dientes y aplicarles a todos el mismo tratamiento y material, selección por rango con Shift y arrastre, botones de cuadrante, arcada o todos, «copiar a», tipo de póntico por diente, tipo de pilar (corona completa o cofia), conectores puestos a mano, e implante y color por diente; exportación de la orden a exocad (`.dentalProject`) como función del módulo de captura, pendiente de probar que exocad abre el archivo generado; solo un administrador descancela, reabre o corrige un estado, y solo hasta que la orden está terminada; el personal de la clínica no ve precios y las cuentas de los dentistas solo las ve el administrador de la clínica, sin ocultar nada más; las pruebas pueden ir una tras otra o en paralelo; guardas, tabla del removible y estados por diente según las recomendaciones de la investigación de mercado, que David aceptó (radiografía §9.5); el laboratorio ve exactamente lo mismo que el dentista, desde el odontograma hasta todas las especificaciones que pidió (resuelve DEC-2 para el laboratorio y sustituye ahí a O-2); el segmento que manda es el del cliente que paga y el precio especial lo reemplaza (DEC-CAP-51); la clínica edita su pedido antes de la aceptación y después pide cambios que el laboratorio aplica o rechaza (DEC-CAP-67); no hay precio manual por línea (DEC-CAP-86; en el tablero actual se conserva, también en producción, el importe manual con motivo cuando falta un precio: FIN-16 d y AUD-28, del 2026-10-06; se retira cuando F3 sustituya la aprobación del tablero: AUD-41, del 2026-10-07). Se registrarán como fichas DEC-CAP en la SPEC. | `production-board-v2/docs/ERP-DISENO.md` §2.1; `_analisis/integracion/ENCARGO-COMUN.md:9-24` (las dos primeras restricciones; la tercera consta en el encargo de esta tarea); INV-10 y `docs/ERP-PENDIENTES.md` §9 (política del 2026-10-04) |
 | **Decisión documentada del usuario** (no se reabre aquí salvo que usted lo pida) | SPEC-02 §9.1 (alcance confirmado: una orden con varios trabajos, revisión antes de producción, líneas Fija/Removible/Implanto, «Orden completa» por defecto, cambios controlados de fechas e instrucciones); §9.1.1 ACC-01…07 («decisión vigente de David, 2026-09-25»); O-2 D1–D7 (lectura dental solo del dentista solicitante, aprobada el 2026-09-28); recepción de material: «solo lotes vigentes con vencimiento conocido» (confirmada el 2026-09-27). | `lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:247-277`; `lab-inovatech/docs/auditoria/piloto-inventario/registro-decisiones.md:30`; `apps/api/migrations/016_material_reception.sql:2-5` |
 | **Regla del repositorio** | «No crear reglas fiscales, comerciales, clínicas ni identificadores productivos sin información confirmada»; «No activar CI con escrituras, despliegues, cron, servicios pagados o recursos de infraestructura sin autorización explícita». | `lab-inovatech/AGENTS.md` (Seguridad y dominio; Infraestructura y publicación) |
 
@@ -1025,7 +1027,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|
 | DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
 | DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
-| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. | `nomina.politica` = sin segregación; métodos transferencia y efectivo (`semillas/050_destajo.js:64`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
+| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. **AUD-23 (2026-10-06; construida el 2026-10-07, migración 065):** apagar una regla de cuatro ojos exige «Política de nómina» (`nomina.politica`); cancelar un periodo con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona (`separar_cancelacion_con_ajustes`) y se avisa a quien registró los ajustes. AUD-32 (2026-10-07) extiende el permiso a «Quien calcula no aprueba»; se construye en su tanda. | `nomina.politica`: «Quien calcula no aprueba» apagada y las cinco reglas de cuatro ojos encendidas, incluida la de AUD-23; métodos transferencia y efectivo (`semillas/050_destajo.js:68-69`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
 
 **Otras (Destajo)**
 
@@ -1285,9 +1287,11 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Filas:** :323.
 
 **FIN-16 [M] · Detalles de aplicación de la decisión acordada sobre el cargo**
-- **(d) confirmada para pruebas por David el 2026-10-05:** mientras se prueba, el revisor puede capturar el importe a mano,
-  con motivo, cuando falta un precio. DEC-CAP-86 (sin precio manual por línea) rige la captura de orden. Antes de operar
-  con datos reales hay que decidir si el importe manual se retira o se conserva. (a), (b) y (c) siguen sin confirmar.
+- **(d) Decidida por David el 2026-10-06 (AUD-28):** el importe manual se conserva también en producción, con sus límites:
+  solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora. Puede ser 0, y entonces la orden se
+  aprueba sin cargo (AUD-27). Vale solo para el tablero actual: en la captura nueva manda la SPEC, sin importe manual
+  (DEC-CAP-86, R-102, R-103 y R-106), y AUD-27 y AUD-28 se retiran cuando F3 sustituya la aprobación del tablero (AUD-41,
+  decidida por David el 2026-10-07). (a), (b) y (c) siguen sin confirmar.
 - **Pregunta:** La decisión dice «lista de precios del cliente». ¿Confirma estas cuatro reglas de aplicación?
   - (a) si el cliente no tiene lista propia, se usa la del segmento y luego la predeterminada;
   - (b) el total se redondea según `comercial.precios`;
@@ -2713,9 +2717,13 @@ La auditoría técnica independiente del 2026-10-06 dejó 20 preguntas para Davi
 - fijó la AUD-01 y la parte de Almacén de la AUD-03;
 - en las demás aceptó la sugerencia del auditor.
 
-Cada ficha dice qué pasaba antes, qué se decidió, qué hallazgo cierra y qué fichas de este registro toca. Lo decidido
-todavía no está construido: va en la hoja de ruta de la auditoría, por etapas, en
-`../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/`, fuera del repositorio.
+Cada ficha dice qué pasaba antes, qué se decidió, qué hallazgo cierra y qué fichas de este registro toca. Lo decidido se
+construye por etapas, según la hoja de ruta de la auditoría, que está fuera del repositorio, en
+`../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/`. La línea «Construir» de cada ficha dice la etapa que se
+le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §13. Al 2026-10-07:
+- las etapas 0 a 4 están construidas, con lo que quedó pendiente de cada una (§13.2 a §13.4);
+- AUD-21 a AUD-28 están construidas y fusionadas en `dev` (§13.5);
+- lo demás espera su etapa o su tanda.
 
 **AUD-01 [M] · Cantidad de un trabajo**
 - **Antes:**
@@ -2933,7 +2941,8 @@ todavía no está construido: va en la hoja de ruta de la auditoría, por etapas
 
 
 **Revisión de la etapa 3 (2026-10-06, noche).** La revisión adversarial de la etapa 3 dejó ocho preguntas más. En las ocho
-David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
+David aceptó la sugerencia. Se construyeron el 2026-10-07 en cuatro ramas, ya fusionadas en `dev`; el detalle, las pruebas
+y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
 
 **AUD-21 [M] · Compras con AUD-03: quién elige la cotización y quién ve el precio**
 - **Antes:**
@@ -2949,7 +2958,18 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - Almacén sigue pidiendo, recibiendo y armando la OC sin ver precios;
   - es una excepción acotada de DEC-5.
 - **Toca:** AUD-03, DEC-5 y P5.
-- **Construir:** en curso (2026-10-07), rama `aud/compras`. El aviso «precios por capturar» (R14) ya está en dev.
+- **Construida (2026-10-07, rama `aud/compras`, sin migración):**
+  - con `inventario.aprobar_compras` se ven precios, importes, totales y el orden por precio de solicitudes y órdenes de
+    compra, en las listas, en el detalle y en los diálogos de aprobación;
+  - esa excepción no abre la valuación, los costos de lotes, recepciones o kardex, la referencia de los artículos, la carga
+    inicial ni la bitácora, ni permite registrar cotizaciones o capturar precios, que siguen con `inventario.costos`;
+  - elegir la cotización exige `inventario.costos` o `inventario.aprobar_compras`: Almacén recibe 403;
+  - «Pagos y costos» entra a Inventarios con Compras como única pestaña, sin `inventario.leer`, y lee las opciones de sus
+    formularios en `GET /api/v1/inventario/compras/catalogos`;
+  - el aviso «precios por capturar» (R14) ya estaba en `dev`.
+- **Lo precisan:** AUD-33, AUD-34 y AUD-35 (2026-10-07), que se construyen en su tanda. Hasta entonces, quien aprueba
+  puede elegir la cotización y aprobar él mismo la solicitud, e Inteligencia › Inventario le muestra los totales de las OC
+  abiertas.
 
 **AUD-22 [M] · Costo del inventario inicial**
 - **Antes:** la carga inicial pedía solo `inventario.ajustar`, que Almacén tiene, y aceptaba el costo de cada lote, que
@@ -2959,7 +2979,17 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - el costo de cada lote lo captura quien tiene el permiso de costos o sale del costo de referencia del artículo;
   - si Almacén envía costos, se rechazan con 403.
 - **Toca:** AUD-03.
-- **Construir:** en curso (2026-10-07), rama `aud/compras`.
+- **Construida (2026-10-07, rama `aud/compras`, sin migración):**
+  - sin `inventario.costos`, un archivo con algún `costo_unitario` recibe 403 en la validación y en la carga; la columna es
+    opcional y la plantilla de Almacén no la trae;
+  - una línea sin costo toma el costo de referencia del artículo, que se guarda en la línea al registrar la carga y queda
+    congelado;
+  - sin referencia, o con referencia cero, el lote queda sin costo y la vista previa da el mismo aviso en los dos casos;
+  - un costo capturado de más de 10 enteros es un error de su línea (422);
+  - la vista previa muestra montos solo con el permiso, y la bitácora guarda de dónde salió el costo de cada línea, sin
+    montos.
+- **Lo precisan:** AUD-35 y AUD-36 (2026-10-07), que se construyen en su tanda. Hasta entonces, fijar el costo de
+  referencia exige configurar Inventarios y el permiso de costos a la vez, y ningún rol de fábrica los junta.
 
 **AUD-23 [M] · Cuatro ojos en nómina: quién apaga las reglas y la cancelación de un periodo**
 - **Antes:**
@@ -2972,7 +3002,17 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - cancelar un periodo abierto con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona, y se avisa a
     quien registró los ajustes.
 - **Toca:** AUD-08, AUD-09 y DES-13.
-- **Construir:** en curso (2026-10-07), rama `aud/nomina`, migración 065.
+- **Construida (2026-10-07, rama `aud/nomina`, migración 065):**
+  - permiso «Política de nómina» (`nomina.politica`): sin él, apagar una de las cinco reglas de cuatro ojos responde 403;
+    encenderla o editar otro campo, no. Una regla que falta en la versión guardada cuenta como encendida;
+  - en una instalación nueva lo trae solo Administración, que no ajusta, ni aprueba ni paga; en una existente nadie lo
+    tiene hasta que Administración lo asigne a otra persona;
+  - regla nueva, encendida de fábrica: «Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza
+    otra persona» (`separar_cancelacion_con_ajustes`). Cancelar deja una solicitud y el periodo queda en pausa; la
+    autoriza otra persona con `nomina.aprobar` y quien la pidió la puede retirar;
+  - al cancelarse, cada persona que registró ajustes descartados recibe un aviso dirigido solo a ella, sin montos, salvo
+    quien cancela.
+- **Lo precisan:** AUD-29 a AUD-32 (2026-10-07), que se construyen en su tanda.
 
 **AUD-24 [M] · Impresión del listado de órdenes**
 - **Antes:** el CSV ya salía sin la columna Paciente a quien no tiene el permiso (H-06), pero «Imprimir / PDF» del mismo
@@ -2981,7 +3021,11 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - sin `ordenes.exportar_pacientes`, «Imprimir / PDF» del listado sale sin la columna Paciente, como el CSV;
   - la hoja de producción de una orden no cambia.
 - **Toca:** TRV-05, CLI-05, y L22 y R-34 de la SPEC de captura.
-- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+- **Construida (2026-10-07, rama `aud/precio`, sin migración):**
+  - el listado impreso (`htmlListado`, en `apps/web/src/components/ordenes/impresion.js`) lleva la columna Paciente solo
+    con `ordenes.exportar_pacientes`;
+  - sin el permiso, la opción dice «Imprimir / PDF (filtro actual, sin paciente)» y un aviso lo explica, como en el CSV;
+  - la hoja de una orden no cambia.
 
 **AUD-25 [M] · Ingreso neto entre módulos**
 - **Antes:**
@@ -2995,7 +3039,16 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
     aparte como «canceladas»;
   - lleva una prueba que aprueba en un periodo y cancela en el siguiente.
 - **Toca:** H-15, D28 y R-194 de la SPEC de captura.
-- **Construir:** en curso (2026-10-07), rama `aud/ingreso`.
+- **Construida (2026-10-07, rama `aud/ingreso`, sin migración):**
+  - un solo cálculo, `apps/api/src/dominio/ingreso-neto.js`, para Inteligencia, Dentistas y Finanzas › Rentabilidad:
+    cada cargo cuenta en su fecha de emisión y cada nota de crédito en la fecha del laboratorio en que se registró;
+  - la orden cancelada no cuenta en ningún periodo, ni su cargo ni sus notas, y se informa aparte como «canceladas»
+    (órdenes e importe del cargo) en el periodo de su cancelación;
+  - en Rentabilidad, cada orden va en el periodo de su cargo con las notas de ese periodo; las notas posteriores y las
+    notas de cargo son ajustes del periodo en que se registran, y órdenes + ajustes = ingreso neto;
+  - saldos, antigüedad de saldos y estados de cuenta no cambian.
+- **Lo precisan:** AUD-37 a AUD-39 (2026-10-07), que se construyen en su tanda. Hasta entonces, también sale del ingreso
+  la orden cancelada en producción.
 
 **AUD-26 [M] · Redondeo del precio con descuento de segmento**
 - **Antes:** la cotización redondeaba la línea completa (precio × cantidad × descuento). La SPEC y el oráculo redondean el
@@ -3006,7 +3059,12 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - el total es la suma de las líneas;
   - cotización, cargo, prueba y oráculo coinciden.
 - **Toca:** DEC-CAP-04 y DEC-CAP-51.
-- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+- **Construida (2026-10-07, rama `aud/precio`, sin migración):**
+  - `cotizar` redondea al centavo, mitad hacia arriba, el precio unitario con el descuento del segmento y lo multiplica
+    por la cantidad; con una cantidad con decimales (AUD-01), la línea también se redondea al centavo;
+  - el total es la suma de las líneas: una lista de 350 al 7.25 % por 3 da 324.63 × 3 = 973.89 (antes, 973.88);
+  - la cotización expone `discounted_unit_price`; `unit_price` sigue siendo el precio de la lista;
+  - el oráculo no cambió, y la prueba toma de él el precio unitario esperado.
 
 **AUD-27 [M] · Importe manual en cero**
 - **Antes:** desde la etapa 3 el importe manual rechazaba 0, así que una orden con un precio faltante no se podía aprobar
@@ -3015,7 +3073,12 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
   - si falta un precio, el importe manual puede ser 0 con motivo, y la orden se aprueba sin cargo;
   - se rechazan los negativos y más de dos decimales.
 - **Toca:** FIN-16 (d).
-- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+- **Construida (2026-10-07, rama `aud/precio`, sin migración):**
+  - si falta un precio, un importe manual de 0 o 0.00 con motivo aprueba la orden sin cargo: importe 0.00, fuente manual,
+    motivo en la revisión y en la bitácora;
+  - con todos los precios, el importe manual, también el de 0, responde 409;
+  - los negativos y los de más de dos decimales responden 422.
+- **Lo precisa:** AUD-41 (2026-10-07): vale solo para el tablero actual y se retira cuando F3 sustituya su aprobación.
 
 **AUD-28 [M] · Importe manual en producción (FIN-16 d)**
 - **Antes:** FIN-16 (d) pedía decidir, antes del primer dato real, si el importe manual de toda la orden se retira o se
@@ -3027,7 +3090,14 @@ David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
 - **Toca:** FIN-16 (d). Vale para el tablero actual. La captura nueva de la SPEC no tiene importe manual de toda la orden
   (DEC-CAP-86, R-106). David decidió el cruce en AUD-41: en la captura nueva manda la SPEC, y AUD-27 y AUD-28 se retiran
   cuando F3 sustituya la aprobación del tablero.
-- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+- **Construida (2026-10-07, rama `aud/precio`, sin migración; el acuse, en d372749):**
+  - no hay rama por entorno: el importe manual se acepta solo si falta un precio (si no, 409), con motivo (si no, 400) y
+    con permiso de economía (si no, 403);
+  - queda en la bitácora con el importe, el motivo y los conceptos sin precio;
+  - la cotización, el rechazo `PRECIOS_PENDIENTES` y la revisión nombran cada concepto sin precio, también a quien no ve
+    importes: «variante (trabajo N)» o «variante (trabajo N agregado al corregir)»;
+  - ni el aviso ni el acuse de la aprobación traen el importe a quien no ve la economía de las órdenes (SPEC §3.3.1).
+- **Lo precisa:** AUD-41 (2026-10-07): vale solo para el tablero actual (ver «Toca»).
 
 
 **Al construir AUD-21 a AUD-28 (2026-10-07).** Los cuatro grupos y sus verificadores dejaron 16 preguntas más. David aceptó
