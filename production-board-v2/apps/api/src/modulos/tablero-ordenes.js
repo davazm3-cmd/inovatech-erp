@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {MONEY2} from './finanzas.js';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -23,7 +24,6 @@ const EXPORTAR_PACIENTES = 'ordenes.exportar_pacientes';
 // Importe manual en pesos (DAT-03): hasta 12 enteros y 2 decimales (MONEY2, como Finanzas) y mayor que cero. Las columnas
 // order_admin.amount y charges.amount son numeric(14,2): un tercer decimal nunca se redondea en silencio. El formato general
 // (`money`) lo filtra el esquema (400); la escala y el signo se rechazan con 422 después de autorizar, como la cantidad (AUD-01).
-const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 function validarImporteManual(v) {
   if (!MONEY2.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual admite como máximo 2 decimales');
   if (!/[1-9]/.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual debe ser mayor que cero');
