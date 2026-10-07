@@ -668,7 +668,7 @@ export async function kpisRentabilidad(c, ctx, w) {
   const fuera = k.ordenes ? ` Fuera del ingreso: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}).` : '';
   return [
     r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo`,
-      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas no cuentan en ningún periodo (R-194).${fuera}`}),
+      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas no cuentan en ningún periodo.${fuera}`}),
     ...(await kpisCostoDirecto(c, ctx, w)),
   ];
 }

@@ -137,7 +137,7 @@ const HECHOS = {
         cu.display_name AS cliente,oa.folio AS orden,m.fecha::text AS fecha,m.importe::text AS importe
       FROM (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}) m JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,m.customer_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, ctx.tz]),
-    nota: k.ordenes ? `Fuera del indicador: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}); una orden cancelada no cuenta en ningún periodo (R-194).` : null};
+    nota: k.ordenes ? `Fuera del indicador: ${k.ordenes} orden(es) cancelada(s) en el periodo ($${k.importe}); una orden cancelada no cuenta en ningún periodo.` : null};
   },
   'clientes.activos': async (c, ctx) => {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;

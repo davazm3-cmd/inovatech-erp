@@ -88,7 +88,7 @@ export async function registrar({app, pool, config}) {
     const desde = q.desde ?? '1900-01-01', hasta = q.hasta ?? '2999-12-31';
     if (desde > hasta) fail(400, 'DATOS_INVALIDOS', 'rango de fechas invertido');
     const oa = (await c.query('SELECT folio,cancelled_at IS NOT NULL AS cancelada FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, orderId])).rows[0];
-    if (oa?.cancelada) fail(409, 'ORDEN_CANCELADA', `la orden ${oa.folio} está cancelada: no cuenta para la rentabilidad en ningún periodo (R-194)`);
+    if (oa?.cancelada) fail(409, 'ORDEN_CANCELADA', `la orden ${oa.folio} está cancelada: no cuenta para la rentabilidad en ningún periodo`);
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
     const r = await rentabilidadOrdenes(c, {lab: config.labId, tz: config.laboratoryTimezone, desde, hasta, orderIds: [orderId], vis, limite: 1});
     if (!r.items.length) throw new ApiError(404, 'NO_ENCONTRADO', 'NO_ENCONTRADO: la orden no existe, aún no tiene cargo (se emite al aprobarla) o su cargo es de otro periodo');

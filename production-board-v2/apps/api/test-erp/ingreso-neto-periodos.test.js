@@ -62,8 +62,17 @@ async function leer(per, cli) {
     dent30: await est('30d'), dent90: await est('90d'), dent30Lab: await est('30d', ''),
     cuenta: ok(await http.get(S.admin, `/api/v1/dentistas/estado-cuenta/clientes/${cli.id}`)).resumen,
     estadoCuenta: ok(await http.get(S.admin, '/api/v1/dentistas/estado-cuenta')).kpis,
+    // Series por mes: «cargado» de Inteligencia (todo el laboratorio, 6 meses) y «facturado por mes» de Dentistas (el cliente, 12 meses).
+    mensual: ok(await http.get(S.admin, '/api/v1/inteligencia/finanzas?periodo=30d')).mensual, dent12: await est('12m'),
   };
 }
+// Valor de un mes (AAAA-MM) en una serie mensual; un mes sin movimientos no aparece en la de Dentistas: vale 0.
+const delMes = (serie, mes, campo) => serie.find(m => m.mes === mes)?.[campo] ?? '0.00';
+// Los dos meses que mueven las pruebas: el del cargo llevado a P1 (40 días atrás, siempre un mes anterior) y el mes en curso.
+const meses = (x, p1Dia, hoy) => ({
+  intel: [delMes(x.mensual, p1Dia.slice(0, 7), 'cargado'), delMes(x.mensual, hoy.slice(0, 7), 'cargado')],
+  dent: [delMes(x.dent12.por_mes, p1Dia.slice(0, 7), 'facturado'), delMes(x.dent12.por_mes, hoy.slice(0, 7), 'facturado')],
+});
 
 // Lleva el cargo de la orden a `dia` (fecha de emisión y registro): solo en esta transacción de dueño se suspenden los
 // disparadores (el cargo es inmutable para la aplicación); nada más cambia.
@@ -77,6 +86,21 @@ async function cargoAlDia(orderId, dia) {
     assert.equal(r.rowCount, 1, 'la orden tiene su cargo');
     await c.query('COMMIT');
     return r.rows[0].id;
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {c.release();}
+}
+// Lleva el registro de una nota de crédito a un instante dado en hora del laboratorio (`local`, 'AAAA-MM-DD HH:MI'), con la
+// misma suspensión de disparadores que cargoAlDia (la nota es inmutable para la aplicación).
+async function notaAlInstante(noteId, local) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SET LOCAL session_replication_role = replica');
+    const r = await c.query('UPDATE charge_credits SET created_at=$3::timestamp AT TIME ZONE $4 WHERE laboratory_id=$1 AND id=$2', [lab, noteId, local, tz]);
+    assert.equal(r.rowCount, 1, 'la nota existe');
+    await c.query('COMMIT');
   } catch (e) {
     await c.query('ROLLBACK');
     throw e;
@@ -113,6 +137,10 @@ test('aprobada en un periodo y cancelada en el siguiente: el primero no la cuent
   assert.equal(x.rentP1.ingreso_neto, await mas(base.rentP1.ingreso_neto, a.importe));
   assert.ok(x.rentP1.items.some(i => i.order_id === a.orderId && i.ingreso === a.importe), 'Rentabilidad: fila de la orden en P1');
   assert.equal(x.dent90.facturado, await mas(base.dent90.facturado, a.importe), 'Dentistas (90 días, P1 y P2)');
+  // Series por mes: el cargo cuenta en el mes de su emisión, no en el mes en curso.
+  const m0 = meses(base, p1Dia, per.hoy);
+  assert.deepEqual(meses(x, p1Dia, per.hoy), {intel: [await mas(m0.intel[0], a.importe), m0.intel[1]], dent: [await mas(m0.dent[0], a.importe), m0.dent[1]]},
+    'Inteligencia (cargado por mes) y Dentistas (facturado por mes): el cargo en el mes de P1');
 
   // Cancelación hoy (P2), antes de producción: D28 deja el saldo en cero con una nota de crédito automática por el total.
   const d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${a.orderId}`));
@@ -136,6 +164,7 @@ test('aprobada en un periodo y cancelada en el siguiente: el primero no la cuent
   assert.equal(x.cuenta.cargos_mes, base.cuenta.cargos_mes, 'Dentistas: cargos del mes sin la cancelada');
   assert.equal(x.estadoCuenta.facturado_anio, base.estadoCuenta.facturado_anio, 'Dentistas: facturación del año sin la cancelada');
   assert.ok(!x.hechos.filas.some(f => f.orden === a.folio), 'hechos del ingreso cargado: ni el cargo ni la nota de la cancelada');
+  assert.deepEqual(meses(x, p1Dia, per.hoy), m0, 'series por mes: ni el mes de P1 cuenta el cargo ni el mes en curso resta la nota automática');
   // «Canceladas» la muestra en P2 (el periodo de su cancelación) y no en P1.
   assert.deepEqual(x.intel.canceladas, {ordenes: base.intel.canceladas.ordenes + 1, importe: await mas(base.intel.canceladas.importe, a.importe),
     notas_credito: await mas(base.intel.canceladas.notas_credito, a.importe)}, 'Inteligencia: canceladas del periodo');
@@ -185,6 +214,10 @@ test('una nota de un periodo posterior resta en su periodo sin reexpresar el del
   const filaB = x.rentP1.items.find(i => i.order_id === b.orderId);
   assert.deepEqual(filaB && [filaB.cargo, filaB.notas_credito, filaB.ingreso], [b.importe, '0.00', b.importe], 'la fila de B en P1 no resta la nota posterior');
   assert.equal(x.dent90.facturado, await mas(antes.dent90.facturado, cOrd.importe, `-${NOTA}`), 'Dentistas (90 días): la nota resta una vez, en su fecha');
+  // Series por mes: el mes del cargo de B no cambia; la nota resta en el mes en curso, junto con el cargo de C.
+  const m0 = meses(antes, p1Dia, per.hoy);
+  assert.deepEqual(meses(x, p1Dia, per.hoy), {intel: [m0.intel[0], await mas(m0.intel[1], cOrd.importe, `-${NOTA}`)],
+    dent: [m0.dent[0], await mas(m0.dent[1], cOrd.importe, `-${NOTA}`)]}, 'Inteligencia y Dentistas por mes: la nota en su mes, sin reexpresar el del cargo');
   // P2: la nota resta en su periodo; en Rentabilidad, como ajuste aparte (B no es fila de P2).
   assert.equal(x.kpi.valor, await mas(antes.kpi.valor, cOrd.importe, `-${NOTA}`), 'Inteligencia: P2 = antes + C − nota');
   assert.ok(!x.rentP2.items.some(i => i.order_id === b.orderId), 'B no es fila de P2');
@@ -218,6 +251,49 @@ test('una nota de un periodo posterior resta en su periodo sin reexpresar el del
   // Los hechos del indicador listan la nota en su fecha (P2) y suman el valor del indicador.
   assert.ok(x.hechos.filas.some(f => f.tipo === 'Nota de crédito' && f.orden === b.folio && f.importe === `-${NOTA}` && f.fecha === per.hoy));
   if (!x.hechos.truncado) assert.equal(await mas(...x.hechos.filas.map(f => f.importe)), x.kpi.valor);
+});
+
+// «Su propia fecha» es la fecha del laboratorio en que se registró la nota (zona del laboratorio, America/Mexico_City por
+// omisión), no la del servidor: a las 23:30 del último día de P1 ya es el día siguiente en UTC, y la nota cuenta en P1; a las
+// 00:10 del primer día de P2, en P2. Lo mismo en los tres módulos y en el desglose de la orden.
+test('la fecha de una nota de crédito es la del laboratorio: a las 23:30 del último día de P1 cuenta en P1 y a las 00:10 del siguiente, en P2', async () => {
+  const per = await periodos();
+  const cli = await datosCliente();
+  const p1Dia = (await uno('SELECT ($1::date-40)::text AS d', [per.hoy])).d;
+  const dOrd = await ordenAprobada();
+  const charge = await cargoAlDia(dOrd.orderId, p1Dia);
+  const antes = await leer(per, cli);
+  const NOTA = '50.00';
+  const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
+  const nc = ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: charge, amount: NOTA,
+    reason: 'Prueba AUD-25: fecha de la nota en la zona del laboratorio · SINTÉTICO', expected_account_revision: cuenta.revision}), 201);
+  const filaP1 = x => x.rentP1.items.find(i => i.order_id === dOrd.orderId);
+  const desglose = async () => ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${dOrd.orderId}?desde=${per.p1.desde}&hasta=${per.p1.hasta}`));
+
+  // Último minuto de P1 en hora del laboratorio.
+  await notaAlInstante(nc.credit_id, `${per.p1.hasta} 23:30`);
+  const utc = (await uno(`SELECT (($1::timestamp AT TIME ZONE $2) AT TIME ZONE 'UTC')::date::text AS d`, [`${per.p1.hasta} 23:30`, tz])).d;
+  let x = await leer(per, cli);
+  assert.equal(x.kpi.previo, await mas(antes.kpi.previo, `-${NOTA}`), `Inteligencia: la nota cuenta en P1 (en UTC ya es ${utc})`);
+  assert.equal(x.rentP1.ingreso_neto, await mas(antes.rentP1.ingreso_neto, `-${NOTA}`), 'Rentabilidad: P1 la resta');
+  assert.deepEqual(filaP1(x) && [filaP1(x).notas_credito, filaP1(x).ingreso], [NOTA, await menos(dOrd.importe, NOTA)], 'en la fila de la orden, porque es del mismo periodo');
+  assert.deepEqual((await desglose()).notas_fuera_del_periodo, {importe: '0.00', notas: 0}, 'el desglose de P1 la cuenta dentro');
+  assert.deepEqual([x.kpi.valor, x.rentP2.ingreso_neto, x.dent30.facturado], [antes.kpi.valor, antes.rentP2.ingreso_neto, antes.dent30.facturado], 'P2 no la resta');
+  assert.deepEqual(x.rentP2.ajustes, antes.rentP2.ajustes);
+  assert.equal(x.dent90.facturado, await mas(antes.dent90.facturado, `-${NOTA}`), 'Dentistas (90 días): una vez');
+  assert.deepEqual([x.kpi.previo, x.kpi.valor], [await oraculo(per.p1), await oraculo(per.p2)]);
+
+  // Primeros minutos de P2: la misma nota ya es de P2 y resta como ajuste (notas sobre órdenes de periodos anteriores).
+  await notaAlInstante(nc.credit_id, `${per.p2.desde} 00:10`);
+  x = await leer(per, cli);
+  assert.deepEqual([x.kpi.previo, x.rentP1.ingreso_neto], [antes.kpi.previo, antes.rentP1.ingreso_neto], 'P1 ya no la cuenta');
+  assert.deepEqual(filaP1(x) && [filaP1(x).notas_credito, filaP1(x).ingreso], ['0.00', dOrd.importe]);
+  assert.deepEqual((await desglose()).notas_fuera_del_periodo, {importe: NOTA, notas: 1}, 'el desglose de P1 la informa aparte');
+  assert.equal(x.kpi.valor, await mas(antes.kpi.valor, `-${NOTA}`), 'Inteligencia: P2 la resta');
+  assert.equal(x.rentP2.ajustes.notas_ordenes_anteriores.importe, await mas(antes.rentP2.ajustes.notas_ordenes_anteriores.importe, `-${NOTA}`));
+  assert.equal(x.rentP2.ingreso_neto, await mas(antes.rentP2.ingreso_neto, `-${NOTA}`));
+  assert.equal(x.dent30.facturado, await mas(antes.dent30.facturado, `-${NOTA}`), 'Dentistas (30 días): P2 la resta');
+  assert.deepEqual([x.kpi.previo, x.kpi.valor], [await oraculo(per.p1), await oraculo(per.p2)]);
 });
 
 // AUD-25 dice «la orden cancelada», sin distinguir el avance: también la cancelada en producción (D27), cuyo cargo no cambia y
