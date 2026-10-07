@@ -257,8 +257,8 @@ const Bottlenecks = ({ model, onOpenTimeline }) => {
       <FlowNote>
         El Índice de Restricción combina utilización, espera, participación del trabajo en proceso y riesgo de entrega (0–100)
         con los pesos configurados. El Costo de Retraso es una estimación en MXN con los costos de referencia configurados
-        (UP excedentes × costo de demora por día + UP en proceso × horas de espera × costo de espera + UP en riesgo × ½ costo
-        de demora; el factor ½ está fijo en el código); sin permiso o sin costos configurados se muestra «—». Hechos registrados en la base.
+        (UP excedentes × costo de demora por día + UP en proceso × horas de espera × costo de espera; las UP en riesgo no suman
+        porque el costo esperado de su retraso no está configurado); sin permiso o sin costos configurados se muestra «—». Hechos registrados en la base.
       </FlowNote>
     </div>
   );
