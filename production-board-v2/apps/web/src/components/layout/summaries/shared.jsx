@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { useEntorno } from '@/lib/session';
 
 // Colores tonales para las métricas del sidebar contextual.
 // Cada métrica es navegación rápida: filtra o abre la vista correspondiente.
@@ -81,6 +82,10 @@ export function todayLabel() {
   return new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 }
 
+// Rótulo de datos de ejemplo: solo en el entorno de desarrollo (FUN-11, UX-17). En producción las cifras son reales y no
+// se rotulan; el entorno lo informa la API (sesión), como el aviso superior (AvisoEntorno).
 export function EjemploNote() {
-  return <p className="pt-1 text-[10px] text-muted-foreground/60">Datos de ejemplo · LAB INOVATECH</p>;
+  const entorno = useEntorno();
+  if (entorno !== 'desarrollo') return null;
+  return <p className="pt-1 text-[10px] text-muted-foreground/60" data-testid="nota-datos-ejemplo">Datos de ejemplo · LAB INOVATECH</p>;
 }

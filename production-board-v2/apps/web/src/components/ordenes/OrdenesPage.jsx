@@ -246,11 +246,14 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   // Nueva orden: la captura real (contrato v2, cliente responsable explícito) vive en /ordenes.
   const handleNewOrder = () => { window.location.href = '/ordenes'; };
 
-  // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía) e impresión/PDF del listado.
+  // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía; la columna Paciente solo con
+  // `ordenes.exportar_pacientes`, TRV-05 y CLI-05) e impresión/PDF del listado.
+  const exportaPacientes = can('ordenes.exportar_pacientes');
   const handleExport = async (kind) => {
     if (kind === 'PDF') { imprimirListado(filtered, { economia, titulo: activeTabLabel }); return; }
     try {
       await download('/tablero/ordenes.csv', 'ordenes.csv');
+      if (!exportaPacientes) toast.message('CSV sin la columna Paciente', { description: 'Exportar con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
     } catch (e) {
       toast.error(describeError(e));
     }
@@ -560,8 +563,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <DropdownMenuItem onClick={() => handleExport('PDF')}>
                   <Printer className="mr-2 h-4 w-4" /> Imprimir / PDF (filtro actual)
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleExport('Excel')}>
-                  <FileText className="mr-2 h-4 w-4" /> Exportar CSV (Excel)
+                <DropdownMenuItem onClick={() => handleExport('Excel')} data-testid="ordenes-exportar-csv">
+                  <FileText className="mr-2 h-4 w-4" /> {exportaPacientes ? 'Exportar CSV (Excel)' : 'Exportar CSV (Excel, sin paciente)'}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -589,7 +592,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </div>
               <p className="mt-4 text-sm font-semibold">No se pudieron cargar las órdenes</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Revisa tu conexión e inténtalo de nuevo. Datos de ejemplo.
+                Revisa tu conexión e inténtalo de nuevo.
               </p>
               <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={retry}>
                 <RotateCcw className="h-3.5 w-3.5" /> Reintentar

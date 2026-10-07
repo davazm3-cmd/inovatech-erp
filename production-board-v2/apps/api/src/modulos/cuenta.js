@@ -5,7 +5,8 @@ import {readRoute, commandRoute, receiptFrom, revision, fail, audit, guarded, is
 // Mi cuenta: perfil, preferencias y sesiones PROPIAS. Basta una sesión válida (no exige permisos de Configuración): el
 // actor sale siempre de la sesión y nunca del cuerpo, así nadie puede leer ni cambiar la cuenta de otra persona.
 //  - Nombre visible: vive en `users` (identidad protegida) y solo cambia con la función controlada self_set_display_name
-//    (020), que exige la operación reservada por guardarPerfilPropio y audita el antes/después.
+//    (020), que exige la operación reservada por guardarPerfilPropio y audita el antes/después. Desde la 061 (SEG-12) rechaza
+//    el nombre de otro usuario activo, sin distinguir mayúsculas ni espacios repetidos (409 NOMBRE_EN_USO).
 //  - Puesto, teléfono y correo de CONTACTO: user_profiles (019). El correo y la contraseña de ACCESO los gestiona el
 //    proveedor de identidad (Keycloak): el ERP no los guarda (la identidad se vincula por issuer/subject).
 //  - Preferencias: user_preferences (019). Se guardan; la interfaz aún no aplica tema, idioma ni zona (pendiente).
@@ -25,6 +26,8 @@ async function controlada(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' ? /^([A-Z_]+): ?([\s\S]*)$/.exec(String(e.message)) : null;
     if (m?.[1] === 'DATOS_INVALIDOS') throw new ApiError(422, m[1], `${m[1]}: ${m[2]}`);
+    // SEG-12 (H-75, 061): el nombre visible no puede ser el de otro usuario activo.
+    if (m?.[1] === 'NOMBRE_EN_USO') throw new ApiError(409, m[1], `${m[1]}: ${m[2]}`);
     if (m?.[1] === 'NO_AUTORIZADO') throw new ApiError(403, m[1], `${m[1]}: ${m[2]}`);
     throw e;
   }

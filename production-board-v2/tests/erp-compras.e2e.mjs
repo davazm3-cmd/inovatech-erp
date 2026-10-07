@@ -1,7 +1,10 @@
-// Compras con aprobación obligatoria (migración 043; decisión de David del 2026-10-04): recorrido de interfaz con
-// inicio de sesión real en Keycloak. Almacén (comprar) crea y edita la OC manual, no la aprueba ni la envía sin aprobación;
-// Administración (aprobar) la aprueba desde la interfaz; editar las líneas vence la aprobación; con la aprobación vigente,
-// Almacén la envía. Casos denegados por la API con la sesión del navegador y comprobación en la base.
+// Compras con aprobación obligatoria (migración 043; decisión de David del 2026-10-04) y costos de compra (AUD-03, David
+// 2026-10-06; 061): recorrido de interfaz con inicio de sesión real en Keycloak. Almacén (comprar, sin el permiso de costos)
+// crea y edita la OC manual SIN precio y sin verlo; no la aprueba ni la envía sin precios ni aprobación. Quien tiene el
+// permiso de costos captura el precio desde la interfaz: aquí Administración, a quien la prueba da «Pagos y costos» como lo
+// haría el administrador del laboratorio (de fábrica solo lo tiene Recepción, que no entra a Inventarios). Administración la
+// aprueba; editar las líneas vence la aprobación y conserva el precio; con la aprobación vigente, Almacén la envía. Casos
+// denegados por la API con la sesión del navegador y comprobación en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso compras --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-compras.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -23,9 +26,14 @@ const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const tag = randomUUID().slice(0, 6).toUpperCase();
+const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', ADMIN = 'a0000000-0000-4000-8000-000000000001';
+// «Pagos y costos» para Administración durante la prueba (DEC-5: el administrador del laboratorio lo reasigna por usuario).
+const pagosYCostos = miembro => q(miembro
+  ? "INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos' ON CONFLICT DO NOTHING"
+  : "DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id=$2 AND role_id=(SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos')", [LAB, ADMIN]);
 let browser;
-before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+before(async () => {browser = await chromium.launch(); await pagosYCostos(true);});
+after(async () => {await pagosYCostos(false); await browser?.close(); await db.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -59,31 +67,55 @@ async function abrirOC(page, folio) {
 const oc = async id => (await q(`SELECT status,approval_status,revision::text AS revision,approved_by IS NOT NULL AS aprobada_por,edited_by IS NOT NULL AS editada,
   send_policy FROM inventory_purchase_orders WHERE id=$1`, [id]))[0];
 
-test('compra manual con aprobación obligatoria desde la interfaz: Almacén crea y edita; solo quien aprueba aprueba; editar vence la aprobación; después se envía', async () => {
+const precio = async id => (await q('SELECT unit_cost::text AS c FROM inventory_purchase_order_lines WHERE purchase_order_id=$1 AND line=1', [id]))[0].c;
+
+test('compra manual: Almacén la prepara sin precio y sin verlo; quien tiene el permiso de costos lo captura; solo quien aprueba aprueba; editar vence la aprobación y conserva el precio; después se envía', async () => {
   const alm = await login('almacen');
   const [prov] = await q('SELECT id FROM inventory_suppliers WHERE active ORDER BY code LIMIT 1');
   const [w] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
   const [sku] = await q("SELECT id FROM skus WHERE code='SKU-COLORANTE'");
+  // AUD-03: un precio enviado por Almacén se rechaza; sin precio, la OC se crea en borrador.
+  const conPrecio = await comando(alm.page, '/inventario/compras/ordenes', {supplier_id: prov.id, warehouse_id: w.id, lines: [{sku_id: sku.id, quantity: '5', unit_cost: '120'}]});
+  assert.equal(conPrecio.status, 403, JSON.stringify(conPrecio.body));
   const r = await comando(alm.page, '/inventario/compras/ordenes', {supplier_id: prov.id, warehouse_id: w.id, notes: `Compra manual (e2e ${tag})`,
-    lines: [{sku_id: sku.id, quantity: '5', unit_cost: '120'}]});
+    lines: [{sku_id: sku.id, quantity: '5'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const {purchase_order_id: id, folio} = r.body;
-  assert.deepEqual([(await oc(id)).status, (await oc(id)).approval_status], ['borrador', 'pendiente']);
+  assert.deepEqual([(await oc(id)).status, (await oc(id)).approval_status, await precio(id)], ['borrador', 'pendiente', null]);
 
-  // Almacén ve la OC pendiente de aprobación, sin botón para aprobar y con el envío bloqueado y su motivo.
+  // Almacén ve la OC con el precio pendiente y sin precios visibles; sin botón para aprobar ni para capturar precios, y con el
+  // envío bloqueado y su motivo.
   await abrirOC(alm.page, folio);
   await alm.page.getByTestId('inv-oc-aprobacion').filter({hasText: 'Aprobación pendiente'}).waitFor();
-  await alm.page.getByTestId('inv-oc-bloqueo-envio').waitFor();
+  await alm.page.getByTestId('inv-oc-precios-pendientes').filter({hasText: '1 línea(s) sin precio'}).waitFor();
+  await alm.page.getByTestId('inv-oc-precios-visibilidad').filter({hasText: 'Precios ocultos'}).waitFor();
+  await alm.page.getByTestId('inv-oc-bloqueo-envio').filter({hasText: 'Faltan precios'}).waitFor();
+  assert.equal(await alm.page.getByRole('columnheader', {name: 'Costo unit.'}).count(), 0);
   assert.equal(await alm.page.getByTestId('inv-oc-enviar').isDisabled(), true);
   assert.equal(await alm.page.getByTestId('inv-oc-aprobar').count(), 0);
-  // Por la API tampoco: aprobar exige inventario.aprobar_compras y enviar exige la aprobación vigente.
+  assert.equal(await alm.page.getByTestId('inv-oc-precios').count(), 0);
+  // Por la API tampoco: aprobar exige inventario.aprobar_compras, capturar el precio exige el permiso de costos y enviar
+  // exige todos los precios.
   assert.equal((await comando(alm.page, `/inventario/compras/ordenes/${id}/aprobacion`, {expected_revision: '1', note: 'x'})).status, 403);
+  assert.equal((await comando(alm.page, `/inventario/compras/ordenes/${id}/precios`, {expected_revision: '1', lines: [{line: 1, unit_cost: '120'}]})).status, 403);
   const envio = await comando(alm.page, `/inventario/compras/ordenes/${id}/envio`, {expected_revision: '1'});
-  assert.deepEqual([envio.status, envio.body?.code], [409, 'APROBACION_REQUERIDA']);
+  assert.deepEqual([envio.status, envio.body?.code], [409, 'PRECIOS_INCOMPLETOS']);
 
-  // Administración la aprueba desde la interfaz, con comentario.
+  // Administración (con «Pagos y costos») no puede aprobarla sin precio; captura el precio desde la interfaz.
   const adm = await login('admin-lab');
   await abrirOC(adm.page, folio);
+  assert.equal(await adm.page.getByTestId('inv-oc-aprobar').isDisabled(), true, 'sin precios no se aprueba');
+  await adm.page.getByTestId('inv-oc-precios').click();
+  const captura = adm.page.getByRole('dialog').filter({hasText: `Capturar precios · ${folio}`});
+  await captura.getByTestId('inv-oc-precio-linea-0').fill('120');
+  await captura.getByTestId('inv-oc-precios-guardar').click();
+  await adm.page.getByText(`${folio}: precios guardados`).first().waitFor();
+  assert.equal(await precio(id), '120.0000');
+  await abrirOC(adm.page, folio);
+  await adm.page.getByTestId('inv-oc-precios-visibilidad').filter({hasText: 'Precios visibles'}).waitFor();
+  assert.equal(await adm.page.getByTestId('inv-oc-precios-pendientes').count(), 0);
+
+  // Administración la aprueba desde la interfaz, con comentario.
   await adm.page.getByTestId('inv-oc-aprobar').click();
   const dlg = adm.page.getByRole('dialog').filter({hasText: `Aprobar ${folio}`});
   await dlg.locator('textarea').fill(`Proveedor y precio conformes (e2e ${tag})`);
@@ -91,16 +123,19 @@ test('compra manual con aprobación obligatoria desde la interfaz: Almacén crea
   await adm.page.getByText(`${folio} aprobada`).first().waitFor();
   assert.deepEqual([(await oc(id)).approval_status, (await oc(id)).aprobada_por], ['aprobada', true]);
 
-  // Almacén edita la cantidad desde la interfaz: la aprobación vence y el envío vuelve a bloquearse.
+  // Almacén edita la cantidad desde la interfaz (sin campo de costo): la aprobación vence, el precio capturado se conserva y
+  // el envío vuelve a bloquearse.
   await abrirOC(alm.page, folio);
   await alm.page.getByTestId('inv-oc-aprobacion').filter({hasText: 'Aprobada'}).waitFor();
   await alm.page.getByTestId('inv-oc-editar').click();
   const hoja = alm.page.getByRole('dialog').filter({hasText: `Editar ${folio}`});
+  assert.equal(await hoja.getByTestId('inv-oc-linea-costo-0').count(), 0, 'Almacén no captura precios');
   await hoja.getByTestId('inv-oc-linea-cantidad-0').fill('8');
   await hoja.getByTestId('inv-oc-crear').click();
   await hoja.waitFor({state: 'hidden'});
   const tras = await oc(id);
   assert.deepEqual([tras.approval_status, tras.editada], ['pendiente', true], 'cambiar las líneas exige aprobar de nuevo');
+  assert.equal(await precio(id), '120.0000', 'el precio capturado se conserva');
   await abrirOC(alm.page, folio);
   await alm.page.getByTestId('inv-oc-aprobacion').filter({hasText: 'Aprobación pendiente'}).waitFor();
   assert.equal(await alm.page.getByTestId('inv-oc-enviar').isDisabled(), true);
@@ -118,4 +153,19 @@ test('compra manual con aprobación obligatoria desde la interfaz: Almacén crea
   assert.deepEqual(adm.errores, []);
   await alm.context.close();
   await adm.context.close();
+});
+
+test('solicitudes de compra: Almacén ve las cotizaciones sin precios y no las registra', async () => {
+  const alm = await login('almacen');
+  await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await alm.page.getByTestId('inv-tab-compras').click();
+  await alm.page.getByTestId('inv-sol-item').first().click();
+  await alm.page.getByTestId('inv-cot-precios-nota').filter({hasText: 'solo los ve quien tiene el permiso de costos'}).waitFor();
+  assert.equal(await alm.page.getByRole('columnheader', {name: 'Costo unit.'}).count(), 0);
+  assert.equal(await alm.page.getByTestId('inv-cot-nueva').count(), 0);
+  const lista = await alm.page.evaluate(() => fetch('/api/v1/inventario/compras/solicitudes').then(r => r.json()));
+  assert.equal(lista.prices_visible, false);
+  assert.ok(lista.items.flatMap(s => s.quotes).every(x => x.unit_cost === null && x.total === null));
+  assert.deepEqual(alm.errores, []);
+  await alm.context.close();
 });

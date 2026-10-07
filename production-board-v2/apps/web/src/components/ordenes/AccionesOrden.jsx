@@ -30,12 +30,18 @@ import { evaluarTopeCredito } from '@/lib/credito';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
 
+// Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
+const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
+// Importe manual en pesos: hasta 2 decimales y mayor que cero (el servidor aplica la misma regla).
+const importeValido = (v) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(v) && /[1-9]/.test(v);
+
 const mensajeRechazo = (e) => {
   const extra = {
     CLIENTE_BLOQUEADO: 'El estado del cliente bloquea nuevas aprobaciones (Configuración → Estados de clínica).',
     CLIENTE_CON_VENCIDO: 'El cliente tiene cargos vencidos y la política de crédito bloquea la aprobación.',
     PRECIOS_PENDIENTES: 'Faltan precios en la lista del cliente: captúralos o indica un importe manual con motivo.',
-    CONFIGURACION_PENDIENTE: 'Falta configuración del laboratorio para completar esta acción.',
+    IMPORTE_MANUAL_NO_PERMITIDO: 'Todos los trabajos tienen precio de lista: el importe manual solo se acepta cuando falta un precio.',
+    CONFIGURACION_PENDIENTE: 'Falta configuración del laboratorio para completar esta acción (Configuración).',
     REVISION_CAMBIO: 'La orden cambió mientras la revisabas; se recargó.',
     INCORPORACION_COMPLETA_REQUERIDA: 'La configuración exige incorporar la orden completa.',
     RUTA_NO_ASIGNADA: 'Hay trabajos sin ruta de producción asignada (Producción → Rutas).',
@@ -79,6 +85,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   useEffect(() => { if (cot.data?.suggested_committed_due_date && !fecha) setFecha(cot.data.suggested_committed_due_date); }, [cot.data, fecha]);
   const c = cot.data;
   const economia = c?.pricing?.visible !== false;
+  // FIN-16 (d): el importe manual solo se ofrece cuando falta algún precio de lista (el servidor responde 409 si no).
+  const manualPermitido = Boolean(c?.manual_amount_allowed);
+  const pendientes = c?.pending_settings || [];
+  useEffect(() => { if (!manualPermitido) setManual(false); }, [manualPermitido]);
   const sinRuta = (c?.routes || []).filter((r) => !r.route_id || !r.published);
   // Aviso de tope de crédito (informativo; no bloquea): solo con permiso de economía, porque la API entrega saldo,
   // límite e importes únicamente a quien lo tiene. Importe de la orden: el manual, si se fija; si no, el de la lista.
@@ -110,7 +120,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
       setBusy(false);
     }
   };
-  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && (!manual || (/^\d{1,12}(\.\d{1,2})?$/.test(monto.trim()) && motivo.trim()))
+  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && pendientes.length === 0 && (!manual || (importeValido(monto.trim()) && motivo.trim()))
     && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -143,6 +153,12 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               </div>
             ) : (
               <>
+                {pendientes.length > 0 && (
+                  <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aprobacion-configuracion-pendiente">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>No se puede aprobar: falta configurar {pendientes.map((p) => `${AJUSTES_PENDIENTES[p] ?? p} (${p})`).join(' y ')}. Nada se aplica por omisión: Administración lo define en Configuración.</span>
+                  </p>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Prioridad</Label>
@@ -169,19 +185,20 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                 </div>
                 {economia ? (
                   <div className="rounded-lg border px-3 py-2 text-xs">
-                    <p className="font-medium">Importe según la lista de precios del cliente{c.pricing?.segment_name ? ` · segmento ${c.pricing.segment_name}` : ''}</p>
+                    <p className="font-medium">{c.pricing?.price_source === 'cliente' ? 'Importe según la lista propia del cliente (sin descuento de segmento)' : `Importe según la lista de precios del cliente${c.pricing?.segment_name ? ` · segmento ${c.pricing.segment_name}` : ''}`}</p>
                     {(c.pricing?.lines || []).map((l) => (
                       <p key={l.work_id} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}
                     <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
                     {c.pricing?.missing_prices?.length > 0 && <p className="mt-1 text-[11px] text-amber-700">Sin precio: {c.pricing.missing_prices.map((m) => m.display_name).join(', ')}</p>}
-                    {can('ordenes.economia', 'finanzas.leer') && (
-                      <label className="mt-2 flex items-center gap-2 text-[11px]"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual (con motivo)</label>
+                    {can('ordenes.economia', 'finanzas.leer') && manualPermitido && (
+                      <label className="mt-2 flex items-center gap-2 text-[11px]" data-testid="aprobacion-importe-manual"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual porque falta un precio (con motivo)</label>
                     )}
                     {manual && (
                       <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN)" className="h-8 text-xs" inputMode="decimal" />
+                        <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" className="h-8 text-xs" inputMode="decimal" />
                         <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" className="h-8 text-xs" />
+                        {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-600 sm:col-span-2">Importe mayor que cero, con hasta 2 decimales.</span>}
                       </div>
                     )}
                   </div>

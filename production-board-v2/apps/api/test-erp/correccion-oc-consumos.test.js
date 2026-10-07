@@ -79,14 +79,17 @@ async function ordenEnProduccion() {
   const u = await uno('SELECT id,work_id,code FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId]);
   return {orderId, unitId: u.id, workId: u.work_id, unitCode: u.code};
 }
-// OC propia de la prueba (la semilla conserva sus OC para otras pruebas): Almacén la crea y la envía, Administración la aprueba.
+// OC propia de la prueba (la semilla conserva sus OC para otras pruebas): Almacén la crea y la envía, Recepción («Pagos y
+// costos» de fábrica) captura el precio (AUD-03) y Administración la aprueba.
 async function ocNueva(skuCode, quantity, unitCost) {
   const sku = await skuDe(skuCode);
   const prv = (await uno('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).id;
   let r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv, warehouse_id: PRINCIPAL,
-    lines: [{sku_id: sku.id, quantity, unit_cost: unitCost}]});
+    lines: [{sku_id: sku.id, quantity}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const id = r.body.purchase_order_id;
+  r = await http.post(S.recepcion, `/api/v1/inventario/compras/ordenes/${id}/precios`, {expected_revision: r.body.revision, lines: [{line: 1, unit_cost: unitCost}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${id}/aprobacion`, {expected_revision: r.body.revision, note: 'Aprobada (prueba D15)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${id}/envio`, {expected_revision: r.body.revision});
