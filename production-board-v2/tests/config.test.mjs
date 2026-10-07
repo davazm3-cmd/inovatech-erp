@@ -10,7 +10,8 @@ afterEach(() => {for (const k of Object.keys(process.env)) if (!(k in original))
 const limpio = vars => {
   for (const k of ['APP_ENV', 'APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'DB_HOST',
     'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
-    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT']) delete process.env[k];
+    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_SEGUNDO_FACTOR', 'OIDC_AMR_SEGUNDO_FACTOR', 'OIDC_ACR_SEGUNDO_FACTOR',
+    'OIDC_TIMEOUT_SEGUNDOS']) delete process.env[k];
   Object.assign(process.env, vars);
 };
 const PROD = {APP_ENV: 'produccion', APP_ORIGIN: 'https://portal.ejemplo.test', OIDC_ISSUER: 'https://id.ejemplo.test/realms/lab',
@@ -75,4 +76,21 @@ test('el laboratorio sale de la base y su entorno debe coincidir con APP_ENV', a
   // Quien fija el laboratorio (las pruebas, con el de la semilla) exige que sea el de la base.
   await assert.rejects(resolverLaboratorio(db([{id: 'OTRO', environment: 'desarrollo'}]), {...cargarConfig(), labId: LAB_ID}), /no es el de esta configuración/);
   assert.equal((await resolverLaboratorio(db([{id: 'INSTALADO', environment: 'desarrollo'}]), cargarConfig())).labId, 'INSTALADO');
+});
+
+test('segundo factor (AUD-18): siempre en producción, apagado en desarrollo salvo «exigir»; tiempo de espera OIDC acotado', () => {
+  limpio({APP_ENV: 'desarrollo'});
+  assert.deepEqual(cargarConfig().segundoFactor, {exigir: false});
+  assert.equal(cargarConfig().oidcTimeoutSegundos, 5);
+  limpio({APP_ENV: 'desarrollo', OIDC_SEGUNDO_FACTOR: 'exigir', OIDC_AMR_SEGUNDO_FACTOR: 'otp, hwk', OIDC_TIMEOUT_SEGUNDOS: '12'});
+  assert.deepEqual(cargarConfig().segundoFactor, {exigir: true, amr: ['otp', 'hwk']});
+  assert.equal(cargarConfig().oidcTimeoutSegundos, 12);
+  limpio({APP_ENV: 'desarrollo', OIDC_SEGUNDO_FACTOR: 'a-veces'});
+  assert.throws(cargarConfig, /OIDC_SEGUNDO_FACTOR inválido/);
+  limpio({APP_ENV: 'desarrollo', OIDC_TIMEOUT_SEGUNDOS: '0'});
+  assert.throws(cargarConfig, /OIDC_TIMEOUT_SEGUNDOS inválido/);
+  limpio({...PROD});
+  assert.equal(cargarConfig().segundoFactor.exigir, true);
+  limpio({...PROD, OIDC_SEGUNDO_FACTOR: 'no'});
+  assert.throws(cargarConfig, /no se admite en producción/);
 });
