@@ -342,8 +342,10 @@ const NominaProductiva = ({ canEdit }) => {
   const solicitud = cancelacion?.solicitud;
   const conAutorizacion = Boolean(cancelacion?.requiere_autorizacion);
   const ajustesCancelacion = cancelacion?.ajustes;
-  const motivoAutorizacion = ajustesCancelacion ? [ajustesCancelacion.de_otros ? `${ajustesCancelacion.de_otros} ajuste(s) que registró otra persona` : null,
-    ajustesCancelacion.en_ficha_propia ? `${ajustesCancelacion.en_ficha_propia} en tu ficha` : null].filter(Boolean).join(' y ') : '';
+  // Solo con ajustes en tu ficha se nombran («1 ajuste(s) en tu ficha»); con los de otra persona, «… y 1 en tu ficha».
+  const ajOtros = ajustesCancelacion?.de_otros ?? 0, ajFicha = ajustesCancelacion?.en_ficha_propia ?? 0;
+  const motivoAutorizacion = [ajOtros ? `${ajOtros} ajuste(s) que registró otra persona` : null,
+    ajFicha ? `${ajFicha}${ajOtros ? '' : ' ajuste(s)'} en tu ficha` : null].filter(Boolean).join(' y ');
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -490,7 +492,10 @@ const NominaProductiva = ({ canEdit }) => {
             <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               El cálculo está desactualizado: {detalle.frescura.nuevas} participación(es) nueva(s), {detalle.frescura.cambiadas} corregida(s)
-              {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}. {p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.
+              {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}.
+              {/* AUD-23: en pausa no se recalcula; no se pide algo que la pantalla no ofrece. */}
+              {' '}{solicitud ? 'Mientras la cancelación está pendiente no se recalcula; si se retira la solicitud, recalcula antes de aprobar.'
+                : `${p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.`}
             </p>
           )}
           {detalle.incidencias.length > 0 && (

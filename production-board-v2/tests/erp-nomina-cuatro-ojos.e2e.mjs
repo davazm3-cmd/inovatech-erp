@@ -3,7 +3,9 @@
 //    (interruptor fijo con la explicación); Administración la apaga y Finanzas la vuelve a encender (encender no exige el permiso);
 //  · Finanzas › Nómina productiva: con ajustes de otra persona, Coordinación solicita la cancelación (el periodo queda en pausa),
 //    la retira y la vuelve a pedir; con la regla apagada, la pantalla le dice que también puede autorizarla; Recepción la
-//    autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin montos) y Recepción, que canceló, no.
+//    autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin montos) y Recepción, que canceló, no;
+//  · con un ajuste solo en la ficha propia, el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide
+//    recalcular (Recalcular no aparece) y, retirada la solicitud, vuelve a pedirlo.
 // Cada paso se comprueba en la base. Deja capturas en $ERP_CAPTURAS si se indica.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso b23_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-nomina-cuatro-ojos.e2e.mjs
@@ -99,8 +101,15 @@ async function guardar(page, motivo) {
 async function abrirNomina(page) {
   await page.getByRole('button', {name: 'Finanzas'}).first().click();
   const pestana = page.getByRole('tab', {name: /Nómina productiva/});
-  if (await pestana.count()) await pestana.click();
-  await page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
+  const titulo = page.getByRole('heading', {name: 'Nómina productiva'});
+  // Para Finanzas es una pestaña más (no la primera): se espera a que la página la pinte y se pulsa hasta que queda elegida. En
+  // Firefox los contadores de las demás pestañas llegan mientras se pulsa y pueden moverla, y el clic no la elige.
+  await pestana.or(titulo).first().waitFor({timeout: 15000});
+  await hasta(async () => {
+    if (await titulo.isVisible()) return true;
+    if (await pestana.count() && (await pestana.getAttribute('aria-selected')) !== 'true') await pestana.click();
+    return false;
+  }, 'Nómina productiva queda a la vista');
 }
 async function elegirPeriodo(page, code) {
   await page.getByRole('combobox', {name: 'Periodo'}).click();
@@ -183,7 +192,7 @@ test('AUD-23 en Nómina productiva: con ajustes de otra persona se solicita la c
     await abrirNomina(coord.page);
     await elegirPeriodo(coord.page, abierto.period_code);
     await coord.page.getByRole('button', {name: 'Solicitar cancelación'}).click();
-    await coord.page.getByRole('dialog').getByText(/la cancelación la autoriza otra persona que pueda aprobar la nómina/).waitFor();
+    await coord.page.getByRole('dialog').getByText(/El periodo tiene \d+ ajuste\(s\) que registró otra persona: la cancelación la autoriza otra persona que pueda aprobar la nómina/).waitFor();
     await captura(coord.page, '03-solicitar-cancelacion');
     await confirmar(coord.page, 'Solicitar cancelación', 'Se abrió con fechas equivocadas (recorrido AUD-23)');
     const banner = coord.page.getByTestId('cancelacion-pendiente');
@@ -277,5 +286,64 @@ test('AUD-23 en Nómina productiva: con ajustes de otra persona se solicita la c
   } finally {
     await coord.context.close();
     await rec.context.close();
+  }
+});
+
+test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide recalcular', async () => {
+  const fin = await login('finanzas');
+  const emp06 = (await q("SELECT id,user_id FROM staff_members WHERE employee_code='EMP-06'"))[0];
+  try {
+    // Un periodo nuevo y calculado (el de la prueba anterior quedó cancelado): lo abre y lo calcula Finanzas, con «Pagos y costos».
+    const lista = (await lectura(fin.page, '/nomina/periodos')).body;
+    assert.ok(!lista.items.some(x => ['abierto', 'en_revision'].includes(x.estado)), 'sin periodo en curso');
+    const desde = lista.ultimo_hasta ? (await q('SELECT ($1::date+1)::text AS d', [lista.ultimo_hasta]))[0].d : lista.hoy;
+    const hastaF = (await q('SELECT greatest($1::date+14,$2::date)::text AS d', [desde, lista.hoy]))[0].d;
+    let r = await comando(fin.page, '/nomina/periodos', {desde, hasta: hastaF, etiqueta: 'Ficha propia (recorrido AUD-23) · SINTÉTICO'});
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const {period_id: id, period_code: code} = r.body;
+    const rev = async () => (await lectura(fin.page, `/nomina/periodos/${id}`)).body.periodo.revision;
+    r = await comando(fin.page, `/nomina/periodos/${id}/calculo`, {expected_revision: await rev()});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    // Finanzas registra un descuento a EMP-06 y después esa ficha queda vinculada a su cuenta: el ajuste está en su propia ficha.
+    r = await comando(fin.page, `/nomina/periodos/${id}/ajustes`, {expected_revision: await rev(), staff_id: emp06.id, monto: '-15.00',
+      motivo: 'Descuento del recorrido AUD-23 · SINTÉTICO'});
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [USUARIO.finanzas, emp06.id]);
+    // Administración guarda una versión nueva (sin cambios) de una regla de destajo: el cálculo queda desactualizado.
+    const cfg = (await lectura(adm.page, '/configuracion/ajustes/destajo.reglas_estacion')).body;
+    r = await comando(adm.page, '/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: cfg.revision, payload: cfg.payload,
+      reason: 'Versión nueva sin cambios (recorrido AUD-23)'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+
+    // 1. Fuera de la pausa, el aviso pide recalcular. El botón dice «Solicitar cancelación» y el diálogo nombra el ajuste de su ficha.
+    await abrirNomina(fin.page);
+    await elegirPeriodo(fin.page, code);
+    const desactualizado = fin.page.getByRole('status').filter({hasText: 'El cálculo está desactualizado'});
+    await desactualizado.waitFor({timeout: 15000});
+    assert.match(await desactualizado.innerText(), /configuración de destajo modificada\. Recalcula antes de aprobar\./);
+    await fin.page.getByRole('button', {name: 'Solicitar cancelación'}).click();
+    await fin.page.getByRole('dialog').getByText(/El periodo tiene 1 ajuste\(s\) en tu ficha: la cancelación la autoriza otra persona/).waitFor();
+    await captura(fin.page, '08-solicitar-ficha-propia');
+    await confirmar(fin.page, 'Solicitar cancelación', 'Quitar un descuento propio (recorrido AUD-23)');
+    await fin.page.getByTestId('cancelacion-pendiente').waitFor({timeout: 15000});
+    assert.deepEqual(await q('SELECT status,requested_by FROM payroll_cancellation_requests WHERE period_id=$1', [id]), [{status: 'pendiente', requested_by: USUARIO.finanzas}]);
+
+    // 2. En pausa no se recalcula: el aviso no lo pide y Recalcular no aparece.
+    await hasta(async () => /Mientras la cancelación está pendiente no se recalcula; si se retira la solicitud, recalcula antes de aprobar\./
+      .test(await desactualizado.innerText()), 'en pausa, el aviso explica que no se recalcula');
+    assert.doesNotMatch(await desactualizado.innerText(), /Recalcula antes de aprobar/);
+    assert.equal(await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).count(), 0);
+    await captura(fin.page, '09-desactualizado-en-pausa');
+
+    // 3. Retirada la solicitud, el aviso vuelve a pedir recalcular. El periodo queda abierto.
+    await fin.page.getByRole('button', {name: 'Retirar solicitud'}).click();
+    await confirmar(fin.page, 'Retirar solicitud');
+    await fin.page.getByTestId('cancelacion-pendiente').waitFor({state: 'detached', timeout: 15000});
+    await hasta(async () => /Recalcula antes de aprobar\./.test(await desactualizado.innerText()), 'fuera de la pausa, el aviso pide recalcular');
+    await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).waitFor();
+    assert.deepEqual(fin.errores, [], 'sin errores de la página');
+  } finally {
+    await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [emp06.user_id, emp06.id]);
+    await fin.context.close();
   }
 });
