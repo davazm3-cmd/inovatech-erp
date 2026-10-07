@@ -58,7 +58,8 @@ const Canceladas = ({ canceladas, enProduccion }) => (
 );
 
 // Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas del periodo que no cuentan como venta, aparte del
-// costo directo y del margen.
+// costo directo y del margen. Avisa lo que aún no suma (material en custodia o sin costo, destajo sin cálculo), como Finanzas ›
+// Rentabilidad: sin el aviso, un destajo sin calcular se leería como $0.
 const CostoCanceladas = ({ c }) => (
   <div className="flex items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground" data-seccion="costo-canceladas">
     <Receipt className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -67,6 +68,8 @@ const CostoCanceladas = ({ c }) => (
       (material {money(c.material)} · destajo {money(c.mano_obra)}). Es el costo de las canceladas en el periodo que no cuentan como venta (antes de producción o sin cargo);
       no entra al costo directo ni al margen. La cancelada en producción con cargo lleva su costo con su orden.
       {c.ordenes_con_material_en_custodia ? ` ${c.ordenes_con_material_en_custodia} con material entregado aún sin resolver: el costo puede crecer.` : ''}
+      {c.movimientos_sin_costo ? ` ${c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.` : ''}
+      {c.participaciones_pendientes ? ` ${c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.` : ''}
     </p>
   </div>
 );

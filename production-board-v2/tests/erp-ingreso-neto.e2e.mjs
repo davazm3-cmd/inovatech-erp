@@ -30,7 +30,7 @@ const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let app, http, runtime, browser;
 const S = {};
-const cancelada = {}, enProduccion = {}, conCosto = {};
+const cancelada = {}, enProduccion = {}, conCosto = {}, sinCargo = {};
 const CLIENTE = 'CLN-003';
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
@@ -84,6 +84,35 @@ before(async () => {
   const m = await uno("SELECT round(sum(quantity*unit_cost),2)::text AS v FROM inventory_material_charges($1,'promedio_ponderado') WHERE order_id=$2", [lab, o.orderId]);
   assert.ok(Number(m.v) > 0, 'la pérdida tiene costo');
   Object.assign(conCosto, {orderId: o.orderId, material: m.v, folio: (await cargoYFolio(o.orderId)).folio});
+  // 4. En producción sin cargo (importe manual 0 mientras falta el precio, AUD-27; el precio se retira y se restituye con los
+  //    comandos reales), con su participación de destajo aún sin cálculo de nómina, y cancelada: entra al «costo de órdenes
+  //    canceladas», que avisa que ese destajo todavía no suma (AUD-38).
+  o = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE, patient: 'Paciente AUD-38 sin cargo · SINTÉTICO'});
+  const listId = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${o.orderId}/cotizacion`)).pricing.price_list_id;
+  const item = (await uno(`SELECT v.catalog_item_id AS id FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2`, [lab, o.orderId])).id;
+  const precio = () => uno('SELECT price::text AS price,revision::text AS revision FROM price_list_items WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3',
+    [lab, listId, item]);
+  const antes = await precio();
+  ok(await http.post(S.admin, '/api/v1/configuracion/precios/retiro', {reason: `Faltante del recorrido AUD-38 (${sufijo})`,
+    retiros: [{price_list_id: listId, catalog_item_id: item, expected_revision: antes.revision}]}));
+  try {
+    const q = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${o.orderId}/cotizacion`));
+    assert.equal(q.manual_amount_allowed, true, 'falta el precio: se admite el importe manual');
+    const sin = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${o.orderId}/aprobacion`, {expected_revision: q.revision, priority: 'normal',
+      committed_due_date: q.suggested_committed_due_date, manual_amount: '0', manual_reason: 'Recorrido AUD-38: sin cargo mientras falta el precio · SINTÉTICO',
+      incorporar: true}));
+    assert.deepEqual([sin.charge_folio, sin.units.length > 0], [null, true], 'sin cargo y en producción');
+  } finally {
+    ok(await http.post(S.admin, '/api/v1/configuracion/precios', {reason: `Restituye el precio del recorrido AUD-38 (${sufijo})`,
+      cambios: [{price_list_id: listId, catalog_item_id: item, expected_revision: (await precio()).revision, price: antes.price}]}));
+  }
+  const up = await uno('SELECT id,revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId]);
+  const emp = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
+  ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${up.id}/avance`, {expected_revision: up.revision,
+    participacion: {responsable_staff_id: emp, colaboradores: [], evidencia: true, completitud: 'completa'}}));
+  await cancelar(o.orderId, 'Recorrido AUD-38 sin cargo · SINTÉTICO');
+  Object.assign(sinCargo, {orderId: o.orderId, folio: (await cargoYFolio(o.orderId)).folio});
   browser = await chromium.launch();
 });
 after(async () => {
@@ -150,6 +179,10 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok(costo.includes(`Costo de órdenes canceladas en el periodo: ${dinero(c.total)} · ${c.ordenes} orden(es)`), costo);
   assert.ok(costo.includes(`material ${dinero(c.material)}`) && costo.includes(`destajo ${dinero(c.mano_obra)}`), costo);
   assert.ok((await texto(page.getByTestId(`rent-costo-cancelada-${conCosto.folio}`))).includes(`material ${dinero(conCosto.material)}`));
+  // La cancelada en producción sin cargo también está aparte, y su destajo sin cálculo de nómina no suma: la pantalla lo avisa.
+  assert.ok(c.participaciones_pendientes >= 1 && c.items.some(i => i.order_id === sinCargo.orderId && i.en_produccion), 'la cancelada en producción sin cargo');
+  assert.ok(costo.includes(`${c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.`), costo);
+  assert.ok((await texto(page.getByTestId(`rent-costo-cancelada-${sinCargo.folio}`))).includes('cancelada en producción, sin cargo,'));
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes('el mismo de Inteligencia y Dentistas'), 'sin búsqueda: el total del laboratorio');
   await captura(page, '1-finanzas-rentabilidad');
   await page.getByTestId('rent-costo-canceladas').scrollIntoViewIfNeeded();
@@ -203,7 +236,10 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
     .includes(`Canceladas en producción en el periodo: ${bi.canceladas_en_produccion.ordenes} orden(es) · ${dinero(bi.canceladas_en_produccion.neto)} neto`));
   assert.equal(bi.costos.estado, 'ok', 'Finanzas con «Pagos y costos» ve el costo directo');
   const bc = bi.costos.costo_canceladas;
-  assert.ok((await texto(page.locator('[data-seccion="costo-canceladas"]'))).includes(`Costo de órdenes canceladas en el periodo: ${dinero(bc.total)} · ${bc.ordenes} orden(es)`));
+  const costoBi = await texto(page.locator('[data-seccion="costo-canceladas"]'));
+  assert.ok(costoBi.includes(`Costo de órdenes canceladas en el periodo: ${dinero(bc.total)} · ${bc.ordenes} orden(es)`), costoBi);
+  // Como en Finanzas › Rentabilidad, avisa el destajo que aún no suma (sin el aviso se leería como $0).
+  assert.ok(bc.participaciones_pendientes >= 1 && costoBi.includes(`${bc.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.`), costoBi);
   await captura(page, '3-inteligencia-rentabilidad');
   await page.locator('[data-seccion="costo-canceladas"]').scrollIntoViewIfNeeded();
   await captura(page, '3b-inteligencia-costo-canceladas');

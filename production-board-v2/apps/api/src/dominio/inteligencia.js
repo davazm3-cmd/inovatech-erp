@@ -260,13 +260,15 @@ const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde
 // 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
 const netoClientesEn = (desde, hasta, tz) => netoPorCliente({lab: '$1', tz, desde, hasta});
 // Órdenes canceladas en la ventana (fecha de su cancelación): {canceladas} antes de producción, cuántas y el importe de su
-// cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que sí cuenta en el ingreso (AUD-37).
+// cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que cuenta como venta en la fecha de cada documento (AUD-37).
 export const canceladasEn = (c, ctx, desde, hasta) => resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde, hasta});
-// Nota de las canceladas del periodo para el ingreso cargado (KPI y sus hechos).
+// Nota de las canceladas del periodo para el ingreso cargado (KPI y sus hechos). La cancelada en producción se informa en el
+// periodo de su cancelación, pero su cargo cuenta en el de su emisión, que puede ser anterior (AUD-37): la nota no dice que su
+// neto esté en el ingreso de este periodo.
 export function notaCanceladas(k) {
   const a = k.canceladas, p = k.en_produccion;
   return [a.ordenes ? `Fuera del ingreso: ${a.ordenes} orden(es) cancelada(s) antes de producción en el periodo ($${a.importe}).` : null,
-    p.ordenes ? `Dentro del ingreso: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null]
+    p.ordenes ? `Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null]
     .filter(Boolean).join(' ');
 }
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total

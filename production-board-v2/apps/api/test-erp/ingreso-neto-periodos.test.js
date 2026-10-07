@@ -370,7 +370,12 @@ test('cancelada en producción (D27, AUD-37): cuenta como venta en el periodo de
     importe: await mas(base.dent30.canceladas_en_produccion.importe, importe), neto: await mas(base.dent30.canceladas_en_produccion.neto, importe)});
   assert.equal(x.cuenta.canceladas_en_produccion_anio.ordenes, base.cuenta.canceladas_en_produccion_anio.ordenes + 1);
   assert.equal(x.estadoCuenta.canceladas_en_produccion_anio.neto, await mas(base.estadoCuenta.canceladas_en_produccion_anio.neto, importe));
-  assert.match(kpi(x.intel, 'rentabilidad.ingreso_cargado').nota, /Dentro del ingreso: \d+ orden\(es\) cancelada\(s\) en producción en el periodo/);
+  // La nota del indicador y la de sus hechos la nombran en P2, el periodo de su cancelación, sin decir que su neto esté en el
+  // ingreso de P2: su cargo cuenta en P1, el periodo de su emisión.
+  for (const nota of [kpi(x.intel, 'rentabilidad.ingreso_cargado').nota, x.hechos.nota]) {
+    assert.match(nota, /Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: \d+ orden\(es\) cancelada\(s\) en producción en el periodo/);
+    assert.doesNotMatch(nota, /Dentro del ingreso/);
+  }
   // Su saldo sigue en la cuenta del cliente: la venta, el saldo y el DSO cuentan el mismo cargo.
   const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
   assert.ok(cuenta.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === importe), 'el cargo sigue abierto en Cuentas por cobrar');
