@@ -525,10 +525,11 @@ export function registrarAbastecimiento({read, command, config}) {
   });
 
   // Capturar precios del borrador (AUD-03): quien tiene el permiso de costos fija el costo unitario de las líneas indicadas
-  // (las demás no cambian). Es un cambio relevante, como editar: si cambia la huella, la aprobación vigente deja de valer y
+  // (las demás no cambian). Es una edición del borrador (comando editarOrdenCompra, que la consistencia de Inventarios ya
+  // vigila; en la bitácora, «orden_compra_precios_capturados»): si cambia la huella, la aprobación vigente deja de valer y
   // queda quién lo hizo (con aprobador distinto, esa persona ya no puede aprobarla).
   command('/api/v1/inventario/compras/ordenes/:id/precios', {
-    name: 'capturarPreciosOrdenCompra', params: idParam, permissions: PRECIOS,
+    name: 'editarOrdenCompra', params: idParam, permissions: PRECIOS,
     schema: z.strictObject({expected_revision: revision,
       lines: z.array(z.strictObject({line: z.number().int().min(1).max(1000), unit_cost: quantity})).min(1).max(100)})
       .refine(v => new Set(v.lines.map(l => l.line)).size === v.lines.length, 'línea repetida'),

@@ -15,9 +15,9 @@
 -- No concede privilegios nuevos al runtime: unit_cost ya es actualizable en el borrador desde la 043 y CREATE OR REPLACE conserva
 -- los privilegios de las funciones (self_set_display_name sigue ejecutable solo por el runtime, como en la 020).
 
--- 1. Permiso y comando nuevos -----------------------------------------------------------------------------------------------
+-- 1. Permiso nuevo ---------------------------------------------------------------------------------------------------------
+-- (La captura de precios usa el comando editarOrdenCompra de la 043: es una edición del borrador.)
 INSERT INTO public.permissions(code) VALUES ('ordenes.exportar_pacientes');
-INSERT INTO public.commands(name) VALUES ('capturarPreciosOrdenCompra');
 
 -- 2. Precio pendiente en el borrador de una OC ------------------------------------------------------------------------------
 ALTER TABLE public.inventory_purchase_order_lines ALTER COLUMN unit_cost DROP NOT NULL;
