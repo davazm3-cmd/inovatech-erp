@@ -1,5 +1,5 @@
--- 058 · Rendimiento: la demanda vigente (055) se expande en la consulta que la usa (etapa 1 de la auditoría técnica del
--- 2026-10-06, H-09 y H-12; la 057 es de la etapa 4).
+-- 059 · Rendimiento: la demanda vigente (055) se expande en la consulta que la usa (etapa 1 de la auditoría técnica del
+-- 2026-10-06, H-09 y H-12; la 057 y la 058 son de la etapa 4).
 -- inventory_work_demand_event, inventory_work_demand e inventory_estimated_quantity llevaban SET search_path: PostgreSQL no
 -- expande en línea una función con SET y, además, cambia la configuración en cada llamada. La línea de material D20
 -- (inventory_material_line, 054) las evalúa por cada trabajo y artículo de la historia (conciliación de Inventarios en Salud

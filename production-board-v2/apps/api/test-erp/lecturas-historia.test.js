@@ -46,7 +46,7 @@ test('H-10: las funciones de costo, la línea D20 y la demanda vigente se expand
     inventory_custody_value: ['SELECT * FROM inventory_custody_value($1,$2::text)', [lab, 'promedio_ponderado']],
     inventory_material_line: [`SELECT sr.id,ml.pending FROM stock_reservations sr CROSS JOIN LATERAL inventory_material_line(sr.laboratory_id,sr.work_id,sr.sku_id) ml
       WHERE sr.laboratory_id=$1`, [lab]],
-    // Demanda vigente (055, sin SET desde la 058): la usan la línea D20 y las lecturas de demanda.
+    // Demanda vigente (055, sin SET desde la 059): la usan la línea D20 y las lecturas de demanda.
     inventory_work_demand: ['SELECT w.id,d.sku_id,d.quantity FROM works w CROSS JOIN LATERAL inventory_work_demand(w.laboratory_id,w.id) d WHERE w.laboratory_id=$1', [lab]],
   };
   for (const [fn, [sql, params]] of Object.entries(consultas)) {
