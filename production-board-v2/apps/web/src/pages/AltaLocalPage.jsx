@@ -10,7 +10,6 @@ import { forgetOperation, recalledOperation, recalledOperationContext, rememberO
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
-import { useEntorno } from '@/lib/session';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
@@ -40,8 +39,9 @@ export default function AltaLocalPage() {
     ...catalog.filter((item) => !categoryOrder.includes(item.category)),
   ];
   // FUN-12 (H-23): las variantes con datos dentales del catálogo de prueba (dental-v1, materiales «demo») solo se ofrecen en
-  // desarrollo; en otra instalación quedan deshabilitadas y el servidor las rechaza (CATALOGO_DENTAL_DE_PRUEBA).
-  const entorno = useEntorno();
+  // desarrollo; en otra instalación quedan deshabilitadas y el servidor las rechaza (CATALOGO_DENTAL_DE_PRUEBA). Esta página
+  // vive fuera del SessionProvider del tablero: el entorno sale de su propia sesión (GET /api/v1/session).
+  const entorno = session?.environment ?? null;
   const dentalDePrueba = (item) => entorno !== null && entorno !== 'desarrollo' && Boolean(dentalVariant(item?.details_schema_version));
   const hayDentalDePrueba = catalog.some(dentalDePrueba);
   const [orders, setOrders] = useState([]);
