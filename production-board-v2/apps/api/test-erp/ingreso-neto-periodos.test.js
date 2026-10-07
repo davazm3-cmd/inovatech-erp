@@ -220,6 +220,41 @@ test('una nota de un periodo posterior resta en su periodo sin reexpresar el del
   if (!x.hechos.truncado) assert.equal(await mas(...x.hechos.filas.map(f => f.importe)), x.kpi.valor);
 });
 
+// AUD-25 dice «la orden cancelada», sin distinguir el avance: también la cancelada en producción (D27), cuyo cargo no cambia y
+// cuya nota decide Finanzas (D28), sale del ingreso. Su saldo sigue en la cuenta: los saldos no usan este cálculo.
+test('cancelada en producción (D27): el cargo sigue en la cuenta sin nota, pero sale del ingreso, y una nota posterior de Finanzas tampoco cuenta', async () => {
+  const per = await periodos();
+  const cli = await datosCliente();
+  const base = await leer(per, cli);
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE});
+  const ap = await aprobarOrden(http, S.coordinador, orderId, {incorporar: true});
+  assert.ok(ap.units?.length > 0, 'la orden entra a producción al aprobarla');
+  const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
+  const d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
+  const can = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
+    reason: 'Prueba AUD-25: cancelada en producción · SINTÉTICO'}));
+  assert.equal(can.credit_note, null, 'en producción el cargo no cambia: decide Finanzas (D27, D28)');
+  let x = await leer(per, cli);
+  // Fuera del ingreso en los tres módulos...
+  assert.deepEqual([x.kpi.valor, x.rentP2.ingreso_neto, x.dent30.facturado, x.cuenta.cargos_mes],
+    [base.kpi.valor, base.rentP2.ingreso_neto, base.dent30.facturado, base.cuenta.cargos_mes]);
+  assert.ok(!x.rentP2.items.some(i => i.order_id === orderId), 'sin fila de rentabilidad');
+  // ...aparte, como cancelada del periodo...
+  assert.equal(x.intel.canceladas.ordenes, base.intel.canceladas.ordenes + 1);
+  assert.ok(x.rentP2.canceladas.items.some(i => i.order_id === orderId && i.importe === ap.amount && i.notas_credito === '0.00'));
+  // ...y su saldo sigue en la cuenta del cliente.
+  const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cli.id}`));
+  assert.ok(cuenta.cargos_abiertos.some(cg => cg.order_folio === folio && cg.balance === ap.amount), 'el cargo sigue abierto en Cuentas por cobrar');
+  // Finanzas decide una nota parcial: baja el saldo, pero no cuenta como ingreso (es de una orden cancelada).
+  const chargeId = (await uno("SELECT id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'", [lab, orderId])).id;
+  ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: chargeId, amount: '100.00', reason: 'Prueba AUD-25: nota de una cancelada · SINTÉTICO',
+    expected_account_revision: cuenta.revision}), 201);
+  x = await leer(per, cli);
+  assert.deepEqual([x.kpi.valor, x.rentP2.ingreso_neto, x.dent30.facturado], [base.kpi.valor, base.rentP2.ingreso_neto, base.dent30.facturado]);
+  assert.equal(x.intel.canceladas.notas_credito, await mas(base.intel.canceladas.notas_credito, '100.00'), 'la nota queda con su cancelada');
+  assert.equal(x.kpi.valor, await oraculo(per.p2));
+});
+
 test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la facturación del cálculo único (sin canceladas)', async () => {
   const cli = await datosCliente();
   // El doctor solicitante de las órdenes de la prueba (capturarOrden toma el primer doctor vinculado al cliente).
