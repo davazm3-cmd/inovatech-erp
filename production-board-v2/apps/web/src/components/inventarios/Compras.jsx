@@ -27,8 +27,11 @@ const reglas = (s) => (s
   ? `${s.requiere_aprobacion ? 'La selección de cotización requiere aprobación' : 'Seleccionar una cotización aprueba la solicitud'}${s.aprobador_distinto ? ' (aprueba alguien distinto de quien solicitó)' : ''} · tolerancia de recepción ${s.tolerancia_recepcion_pct} %.`
   : 'Configuración pendiente (inventario.compras): sin ella no se puede seleccionar cotización ni aprobar.');
 
+// Opciones de los formularios de Compras (AUD-21): las lee quien entra a Compras, también «Pagos y costos» sin inventario.leer.
+const CATALOGOS_COMPRAS = '/inventario/compras/catalogos';
+
 function NuevaSolicitud({ open, onOpenChange, onCreada }) {
-  const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
+  const catalogos = useInvQuery(open ? CATALOGOS_COMPRAS : null);
   const cat = catalogos.data;
   const [sku, setSku] = useState('');
   const [warehouse, setWarehouse] = useState('');
@@ -48,7 +51,7 @@ function NuevaSolicitud({ open, onOpenChange, onCreada }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle className="text-base">Nueva solicitud de compra</SheetTitle>
-          <SheetDescription className="text-xs">Después, quien tiene el permiso de costos registra las cotizaciones de proveedores (con su precio); se selecciona una y (según configuración) se aprueba antes de generar la OC.</SheetDescription>
+          <SheetDescription className="text-xs">Después, quien tiene el permiso de costos registra las cotizaciones de proveedores (con su precio); quien ve los precios (costos o aprobar compras) elige una y, según la configuración, se aprueba antes de generar la OC.</SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
           <CampoSelect label="Artículo" value={sku} onChange={setSku} testId="inv-sol-sku"
@@ -70,7 +73,7 @@ function NuevaSolicitud({ open, onOpenChange, onCreada }) {
 
 function CotizacionDialog({ solicitud, onOpenChange }) {
   const open = !!solicitud;
-  const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
+  const catalogos = useInvQuery(open ? CATALOGOS_COMPRAS : null);
   const [supplier, setSupplier] = useState('');
   const [costo, setCosto] = useState('');
   const [plazo, setPlazo] = useState('');
@@ -115,9 +118,12 @@ function CotizacionDialog({ solicitud, onOpenChange }) {
 }
 
 // AUD-03: los precios de las cotizaciones llegan solo a quien tiene el permiso de costos (`prices_visible`); sin él, la tabla
-// muestra proveedor, plazo y vigencia, en el orden en que se registraron.
+// muestra proveedor, plazo y vigencia, en el orden en que se registraron. AUD-21: también los ve quien aprueba compras, y la
+// cotización la eligen ellos (costos o aprobar compras), no Almacén; el diálogo de aprobación muestra el precio y el total.
 const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
   const permisos = usePermisos();
+  const eligeCotizacion = permisos.costos || permisos.aprobarCompras;
+  const elegida = s.quotes.find((q) => q.selected) ?? null;
   const [cotizar, setCotizar] = useState(false);
   const [dialogo, setDialogo] = useState(null); // aprobar | rechazar | devolver | cancelar
   const { run, busy } = useInvCommand();
@@ -183,7 +189,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
         </div>
         <p className="mt-0.5 text-[11px] text-muted-foreground" data-testid="inv-cot-precios-nota">
           {preciosVisibles ? 'Ordenadas por costo unitario. El total es costo × cantidad solicitada.'
-            : 'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos»); también es quien registra las cotizaciones.'}
+            : 'Los precios de compra solo los ve quien tiene el permiso de costos («Pagos y costos») o el de aprobar compras, y es quien elige la cotización; las cotizaciones las registra quien tiene el permiso de costos.'}
         </p>
         <div className="mt-3 overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
@@ -210,7 +216,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
                   <td className="px-3 py-2 text-muted-foreground">{q.note ?? ''}</td>
                   <td className="px-3 py-2 text-right">
                     {q.selected ? <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700"><Check className="h-3 w-3" /> Seleccionada</span>
-                      : s.status === 'abierta' && permisos.comprar && settings ? (
+                      : s.status === 'abierta' && eligeCotizacion && settings ? (
                         <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={busy} onClick={() => seleccionar(q)} data-testid="inv-cot-seleccionar">Seleccionar</Button>
                       ) : null}
                   </td>
@@ -243,7 +249,10 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
           {['abierta', 'en_aprobacion', 'aprobada'].includes(s.status) && permisos.comprar && (
             <Button size="sm" variant="ghost" className="gap-1.5 text-red-600" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar solicitud</Button>
           )}
-          <span className="ml-auto text-[11px] text-muted-foreground">{preciosVisibles ? 'Precios visibles por el permiso de costos' : 'Precios ocultos: requieren el permiso de costos'}</span>
+          <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-sol-precios-visibilidad">
+            {!preciosVisibles ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'
+              : permisos.costos ? 'Precios visibles por el permiso de costos' : 'Precios visibles por el permiso de aprobar compras'}
+          </span>
         </div>
       </div>
       <CotizacionDialog solicitud={cotizar ? s : null} onOpenChange={(o) => !o && setCotizar(false)} />
@@ -252,7 +261,14 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
         label={dialogo === 'cancelar' ? 'Motivo' : 'Nota de la decisión'}
         confirmLabel={{ aprobar: 'Aprobar', rechazar: 'Rechazar', devolver: 'Devolver', cancelar: 'Cancelar solicitud' }[dialogo] ?? 'Confirmar'}
         description={dialogo === 'devolver' ? 'La solicitud vuelve a «abierta» y se borra la selección de cotización.' : undefined}
-        onConfirm={decidir} />
+        onConfirm={decidir}>
+        {dialogo === 'aprobar' && elegida && (
+          <p className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px]" data-testid="inv-sol-aprobar-total">
+            Cotización seleccionada: {elegida.supplier}
+            {preciosVisibles ? ` · ${fmtMoney(elegida.unit_cost)} por ${s.unit} · total ${fmtMoney(elegida.total)}` : ''}
+          </p>
+        )}
+      </MotivoDialog>
     </div>
   );
 };

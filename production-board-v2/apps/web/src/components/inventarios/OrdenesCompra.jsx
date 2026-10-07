@@ -35,7 +35,8 @@ const precioValido = (v) => v.trim() === '' || isQty(v, { positive: false });
 const sinCeros = (v) => (v ?? '').replace(/\.?0+$/, '');
 function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
   const permisos = usePermisos();
-  const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
+  // Opciones de Compras (AUD-21): las mismas para quien compra y para quien solo ve Compras («Pagos y costos»).
+  const catalogos = useInvQuery(open ? '/inventario/compras/catalogos' : null);
   const cat = catalogos.data;
   const [supplier, setSupplier] = useState('');
   const [warehouse, setWarehouse] = useState('');
@@ -390,20 +391,32 @@ function OCDetalle({ id }) {
               {o.status === 'parcial' && permisos.comprar && (
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')}><Lock className="h-3.5 w-3.5" /> Cerrar con faltante</Button>
               )}
-              <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-oc-precios-visibilidad">{o.prices_visible ? 'Precios visibles por el permiso de costos' : 'Precios ocultos: requieren el permiso de costos'}</span>
+              <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-oc-precios-visibilidad">
+                {!o.prices_visible ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'
+                  : permisos.costos ? 'Precios visibles por el permiso de costos' : 'Precios visibles por el permiso de aprobar compras'}
+              </span>
             </div>
           </div>
           <RecibirOC orden={recibir ? o : null} onOpenChange={(v) => !v && setRecibir(false)} />
           <NuevaOC open={editar} onOpenChange={setEditar} orden={editar ? o : null} />
           <CapturarPrecios orden={capturar ? o : null} onOpenChange={(v) => !v && setCapturar(false)} />
+          {/* AUD-21: quien aprueba compras ve el precio de cada línea y el total de lo que aprueba. */}
           <MotivoDialog open={dialogo === 'aprobar'} onOpenChange={(v) => !v && setDialogo(null)} busy={busy} label="Comentario de la aprobación"
             title={`Aprobar ${o.folio}`} confirmLabel="Aprobar OC"
-            description={`Aprueba proveedor, almacén y líneas tal como están${o.total ? ` (total ${fmtMoney(o.total)})` : ''}. Si después cambian, la aprobación deja de valer.${o.policy?.aprobador_distinto ? ' Con aprobador distinto, no aprueba quien creó la OC ni quien la modificó.' : ''}`}
+            description={`Aprueba proveedor, almacén, líneas y precios tal como están. Si después cambian, la aprobación deja de valer.${o.policy?.aprobador_distinto ? ' Con aprobador distinto, no aprueba quien creó la OC ni quien la modificó.' : ''}`}
             onConfirm={async (nota) => {
               const r = await run(`/inventario/compras/ordenes/${o.id}/aprobacion`, { expected_revision: o.revision, note: nota }, { success: (x) => `${x.folio} aprobada` });
               if (r) setDialogo(null);
               return !!r;
-            }} />
+            }}>
+            <div className="grid gap-1 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px]" data-testid="inv-oc-aprobar-total">
+              <span>{o.supplier} → {o.warehouse_name}</span>
+              {o.prices_visible && o.lines_list.map((l) => (
+                <span key={l.line} className="font-mono text-[10px] text-muted-foreground">{l.line}. {l.sku_code} · {fmtQty(l.quantity, l.unit)} × {fmtMoney(l.unit_cost)} = {fmtMoney(l.amount)}</span>
+              ))}
+              <span className="font-semibold">{o.total ? `Total de la OC: ${fmtMoney(o.total)}` : 'Total no disponible: faltan precios o no tienes permiso para verlos.'}</span>
+            </div>
+          </MotivoDialog>
           <MotivoDialog open={['cancelar', 'cerrar'].includes(dialogo)} onOpenChange={(v) => !v && setDialogo(null)} busy={busy} destructive={dialogo === 'cancelar'}
             title={dialogo === 'cancelar' ? `Cancelar ${o.folio}` : `Cerrar ${o.folio} con faltante`} confirmLabel={dialogo === 'cancelar' ? 'Cancelar OC' : 'Cerrar OC'}
             description={dialogo === 'cancelar' ? 'Una OC sin recepciones se cancela; con recepciones solo se cierra.' : 'Lo pendiente deja de esperarse (sale de «en pedido» del reorden).'}

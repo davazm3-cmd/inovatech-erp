@@ -231,7 +231,9 @@ export const MODULES = [
   { id: 'produccion', label: 'Producción', icon: ProduccionIcon, read: ['produccion.leer', 'calidad.leer'] },
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer'] },
-  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer'] },
+  // AUD-21 (David, 2026-10-06): quien tiene el permiso de costos sin inventario.leer («Pagos y costos») entra solo a la pestaña
+  // Compras (InventariosPage la deja como única pestaña).
+  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
   { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
