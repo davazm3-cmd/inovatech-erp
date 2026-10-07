@@ -10,6 +10,7 @@ import { forgetOperation, recalledOperation, recalledOperationContext, rememberO
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
+import { useEntorno } from '@/lib/session';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
@@ -38,6 +39,11 @@ export default function AltaLocalPage() {
     ...categoryOrder.flatMap((category) => catalog.filter((item) => item.category === category)),
     ...catalog.filter((item) => !categoryOrder.includes(item.category)),
   ];
+  // FUN-12 (H-23): las variantes con datos dentales del catálogo de prueba (dental-v1, materiales «demo») solo se ofrecen en
+  // desarrollo; en otra instalación quedan deshabilitadas y el servidor las rechaza (CATALOGO_DENTAL_DE_PRUEBA).
+  const entorno = useEntorno();
+  const dentalDePrueba = (item) => entorno !== null && entorno !== 'desarrollo' && Boolean(dentalVariant(item?.details_schema_version));
+  const hayDentalDePrueba = catalog.some(dentalDePrueba);
   const [orders, setOrders] = useState([]);
   const [detail, setDetail] = useState(null);
   // O-2: el detalle (con datos dentales autorizados) solo se muestra para la orden y el contexto que lo pidieron.
@@ -324,6 +330,7 @@ export default function AltaLocalPage() {
           <form onSubmit={submit} className="space-y-4" aria-label="Capturar orden">
             <h2 className="text-xl font-semibold">Capturar y enviar al laboratorio</h2>
             {!solicitantes.length && <p>No hay solicitantes autorizados disponibles. Se requiere vínculo y concesión explícita del servidor.</p>}
+            {hayDentalDePrueba && <p role="note" data-testid="alta-dental-prueba-no-disponible" className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las variantes con datos dentales usan un catálogo de prueba no aprobado: en esta instalación no se ofrecen.</p>}
             <fieldset disabled={busy || Boolean(pending) || !solicitantes.length || !catalog.length} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
@@ -334,7 +341,7 @@ export default function AltaLocalPage() {
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">
                 <legend className="px-1 font-semibold">Trabajo {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id}>{categories[item.category] || item.category} · {item.display_name}</option>)}</select></label>
+                  <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id} disabled={dentalDePrueba(item)}>{categories[item.category] || item.category} · {item.display_name}{dentalDePrueba(item) ? ' · catálogo dental de prueba (no disponible)' : ''}</option>)}</select></label>
                   <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
                   <label>Descripción del trabajo {index + 1} (opcional)<Input value={work.description} onChange={(event) => editWork(work.key, 'description', event.target.value)} /></label>
                   <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} value={work.instructions} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /></label>

@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import { dentalVariant, emptyDental, dentalErrors } from '../../../../../shared/dental-model.mjs';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
+import { useEntorno } from '@/lib/session';
 
 // Corregir y reenviar una orden devuelta con «requiere corrección» (SPEC-02 §9.5.2; PATCH /orders/:id, `corregirOrden`).
 // Se eligen los trabajos que se corrigen, los que se retiran y los que se agregan. Retirar conserva la historia del trabajo
@@ -49,6 +50,10 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
   useEffect(cargar, [orderId, context.context_id]);
 
   const itemDe = (id) => catalog.find((i) => i.catalog_item_id === id);
+  // FUN-12 (H-23): fuera de desarrollo no se ofrece el catálogo dental de prueba (dental-v1); el servidor lo rechaza.
+  const entorno = useEntorno();
+  const dentalDePrueba = (item) => entorno !== null && entorno !== 'desarrollo' && Boolean(dentalVariant(item?.details_schema_version));
+  const etiqueta = (item) => `${item.display_name}${dentalDePrueba(item) ? ' · catálogo dental de prueba (no disponible)' : ''}`;
   const observacion = [...(tablero?.reviews || [])].reverse().find((r) => r.outcome === 'requiere_correccion');
   const editar = (work, cambios) => setEdits((cur) => ({ ...cur, [work.work_id]: { ...cur[work.work_id], ...cambios } }));
   const marcar = (work, on) => setEdits((cur) => {
@@ -176,7 +181,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
             <div className="grid gap-3 sm:grid-cols-2">
               <label>Variante del trabajo {work.position}<select aria-label={`Variante del trabajo ${work.position}`} className={control} required value={e.item}
                 onChange={(ev) => editar(work, { item: ev.target.value })}><option value="">Seleccione la variante</option>
-                {catalog.map((i) => <option key={i.catalog_item_id} value={i.catalog_item_id}>{i.display_name}</option>)}</select></label>
+                {catalog.map((i) => <option key={i.catalog_item_id} value={i.catalog_item_id} disabled={dentalDePrueba(i)}>{etiqueta(i)}</option>)}</select></label>
               <label>Cantidad del trabajo {work.position}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={e.quantity}
                 onChange={(ev) => editar(work, { quantity: ev.target.value })} /></label>
             </div>
@@ -204,7 +209,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
           <div className="grid gap-3 sm:grid-cols-2">
             <label>Variante del trabajo agregado {i + 1}<select aria-label={`Variante del trabajo agregado ${i + 1}`} className={control} required value={a.item}
               onChange={(ev) => editarAlta(a.key, { item: ev.target.value, dental: null })}><option value="">Seleccione la variante</option>
-              {catalog.map((x) => <option key={x.catalog_item_id} value={x.catalog_item_id}>{x.display_name}</option>)}</select></label>
+              {catalog.map((x) => <option key={x.catalog_item_id} value={x.catalog_item_id} disabled={dentalDePrueba(x)}>{etiqueta(x)}</option>)}</select></label>
             <label>Cantidad del trabajo agregado {i + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={a.quantity}
               onChange={(ev) => editarAlta(a.key, { quantity: ev.target.value })} /></label>
             <label>Descripción del trabajo agregado {i + 1} (opcional)<Input value={a.description} onChange={(ev) => editarAlta(a.key, { description: ev.target.value })} /></label>

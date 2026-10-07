@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, RotateCcw, ShoppingCart, Plus, Trash2, Loader2, Send, XCircle, PackageCheck, Lock, Pencil, ShieldCheck } from 'lucide-react';
+import { Search, RotateCcw, ShoppingCart, Plus, Trash2, Loader2, Send, XCircle, PackageCheck, Lock, Pencil, ShieldCheck, Coins } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -25,9 +25,13 @@ const lineaVacia = () => ({ key: Math.random().toString(36).slice(2), sku_id: ''
 const LOTE_RE = /^[A-Za-z0-9][A-Za-z0-9._\-/]*$/;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// OC directa (sin solicitud) o edición de un borrador: proveedor, almacén y líneas con costo unitario. Editar proveedor,
-// almacén o líneas de una OC aprobada anula su aprobación (el servidor lo aplica); fecha y notas no.
+// OC directa (sin solicitud) o edición de un borrador: proveedor, almacén y líneas. Editar proveedor, almacén o líneas de una
+// OC aprobada anula su aprobación (el servidor lo aplica); fecha y notas no. AUD-03: el costo unitario solo lo captura quien
+// tiene el permiso de costos (es opcional: lo que falte se captura antes de aprobar y enviar); sin el permiso no se muestra ni
+// se envía, y al editar se conservan los precios ya capturados de cada artículo.
+const precioValido = (v) => v.trim() === '' || isQty(v, { positive: false });
 function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
+  const permisos = usePermisos();
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
   const cat = catalogos.data;
   const [supplier, setSupplier] = useState('');
@@ -45,12 +49,13 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
   }, [open, orden]);
   useEffect(() => { if (cat && !warehouse && !orden) setWarehouse(cat.default_warehouse_id ?? ''); }, [cat, warehouse, orden]);
   const setLinea = (key, patch) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const validas = lineas.every((l) => l.sku_id && isQty(l.quantity) && isQty(l.unit_cost, { positive: false }));
+  const validas = lineas.every((l) => l.sku_id && isQty(l.quantity) && (!permisos.costos || precioValido(l.unit_cost)));
   const repetidas = new Set(lineas.map((l) => l.sku_id)).size !== lineas.length;
   const enviar = async () => {
     const campos = {
       supplier_id: supplier, warehouse_id: warehouse, expected_date: fecha || null, notes: notas.trim() || null,
-      lines: lineas.map((l) => ({ sku_id: l.sku_id, quantity: l.quantity.trim(), unit_cost: l.unit_cost.trim() })),
+      lines: lineas.map((l) => ({ sku_id: l.sku_id, quantity: l.quantity.trim(),
+        ...(permisos.costos && l.unit_cost.trim() !== '' ? { unit_cost: l.unit_cost.trim() } : {}) })),
     };
     const r = orden
       ? await run(`/inventario/compras/ordenes/${orden.id}`, { expected_revision: orden.revision, ...campos },
@@ -66,6 +71,8 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
           <SheetDescription className="text-xs">
             {orden ? 'Cambiar proveedor, almacén o líneas anula la aprobación vigente y exige aprobarla de nuevo; la fecha esperada y las notas no.'
               : 'Sin solicitud previa. Queda en borrador; si la política de compras exige aprobación, no se envía hasta que alguien con permiso la apruebe. El envío es un registro interno (este entorno no manda correos).'}
+            {permisos.costos ? ' El costo unitario puede quedar pendiente: sin todos los precios la OC no se aprueba ni se envía.'
+              : ' El precio de cada línea lo captura quien tiene el permiso de costos («Pagos y costos»); al editar se conservan los precios ya capturados.'}
           </SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
@@ -86,7 +93,9 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
                   options={(cat?.articulos ?? []).filter((a) => a.active).map((a) => ({ value: a.id, label: `${a.code} · ${a.name} (${a.unit})` }))} />
                 <div className="grid grid-cols-2 gap-2">
                   <CampoTexto label="Cantidad" value={l.quantity} onChange={(v) => setLinea(l.key, { quantity: v })} placeholder="0" data-testid={`inv-oc-linea-cantidad-${i}`} />
-                  <CampoTexto label="Costo unitario (MXN)" value={l.unit_cost} onChange={(v) => setLinea(l.key, { unit_cost: v })} placeholder="0.00" />
+                  {permisos.costos && (
+                    <CampoTexto label="Costo unitario (MXN, opcional)" value={l.unit_cost} onChange={(v) => setLinea(l.key, { unit_cost: v })} placeholder="pendiente" data-testid={`inv-oc-linea-costo-${i}`} />
+                  )}
                 </div>
               </div>
             ))}
@@ -98,6 +107,54 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
         <SheetFooter className="px-4 pb-6">
           <Button className="gap-1.5" disabled={!supplier || !warehouse || !validas || repetidas || busy} onClick={enviar} data-testid="inv-oc-crear">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {orden ? 'Guardar borrador' : 'Crear OC'}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// Capturar precios del borrador (AUD-03): solo con el permiso de costos. Se envían las líneas con precio escrito; las demás
+// no cambian. Cambiar un precio de una OC aprobada vence su aprobación (el servidor lo aplica).
+function CapturarPrecios({ orden, onOpenChange }) {
+  const open = !!orden;
+  const [precios, setPrecios] = useState({});
+  const { run, busy } = useInvCommand();
+  useEffect(() => {
+    if (open) setPrecios(Object.fromEntries((orden?.lines_list ?? []).map((l) => [l.line, (l.unit_cost ?? '').replace(/\.?0+$/, '')])));
+  }, [open, orden]);
+  const lineas = (orden?.lines_list ?? []).filter((l) => (precios[l.line] ?? '').trim() !== '');
+  const validas = lineas.length > 0 && lineas.every((l) => isQty(precios[l.line].trim(), { positive: false }));
+  const enviar = async () => {
+    const r = await run(`/inventario/compras/ordenes/${orden.id}/precios`, {
+      expected_revision: orden.revision, lines: lineas.map((l) => ({ line: l.line, unit_cost: precios[l.line].trim() })),
+    }, { success: (x) => `${x.folio}: precios guardados${x.approval_status === 'pendiente' && orden.approval_status === 'aprobada' ? ' · la aprobación anterior dejó de valer' : ''}` });
+    if (r) onOpenChange(false);
+  };
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="text-base">Capturar precios · {orden?.folio}</SheetTitle>
+          <SheetDescription className="text-xs">
+            Costo unitario por línea en MXN. Lo captura quien tiene el permiso de costos; Almacén prepara la OC y la recibe sin ver precios. Sin todos los precios la OC no se aprueba ni se envía.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="grid gap-2 px-4 py-4">
+          {(orden?.lines_list ?? []).map((l, i) => (
+            <div key={l.line} className="grid grid-cols-[1fr_9rem] items-end gap-2 rounded-lg border p-2.5">
+              <div className="min-w-0 text-[12px]">
+                <span className="font-medium">{l.line}. {l.sku_code} · {l.sku_name}</span>
+                <div className="font-mono text-[11px] text-muted-foreground">{fmtQty(l.quantity, l.unit)}{l.priced ? '' : ' · precio pendiente'}</div>
+              </div>
+              <CampoTexto label={`Costo por ${l.unit}`} value={precios[l.line] ?? ''} onChange={(v) => setPrecios((p) => ({ ...p, [l.line]: v }))} placeholder="0.00"
+                data-testid={`inv-oc-precio-linea-${i}`} />
+            </div>
+          ))}
+        </div>
+        <SheetFooter className="px-4 pb-6">
+          <Button className="gap-1.5" disabled={!validas || busy} onClick={enviar} data-testid="inv-oc-precios-guardar">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Coins className="h-4 w-4" />} Guardar precios
           </Button>
         </SheetFooter>
       </SheetContent>
@@ -190,12 +247,15 @@ function OCDetalle({ id }) {
   const [dialogo, setDialogo] = useState(null); // cancelar | cerrar | aprobar
   const [recibir, setRecibir] = useState(false);
   const [editar, setEditar] = useState(false);
+  const [capturar, setCapturar] = useState(false);
   const [corregir, setCorregir] = useState(null); // movimiento de una línea de recepción (D15)
   const { run, busy } = useInvCommand();
   const enviar = (o) => run(`/inventario/compras/ordenes/${o.id}/envio`, { expected_revision: o.revision }, { success: (x) => `${x.folio} enviada (registro interno)` });
   // Aprobación vigente: aprobada y sin cambios relevantes después (huella).
   const vigente = (o) => o.approval_status === 'aprobada' && !o.approval_stale;
-  const bloqueoEnvio = (o) => (o.policy?.requiere_aprobacion && !vigente(o)
+  // AUD-03: sin todos los precios no se aprueba ni se envía (los captura quien tiene el permiso de costos).
+  const faltan = (o) => (o.missing_prices > 0 ? `Faltan precios en ${o.missing_prices} línea(s): los captura quien tiene el permiso de costos («Pagos y costos»).` : null);
+  const bloqueoEnvio = (o) => faltan(o) ?? (o.policy?.requiere_aprobacion && !vigente(o)
     ? `La política de compras exige aprobar la OC antes de enviarla${o.approval_stale ? ' (cambió después de aprobarse)' : ''}.` : null);
   return (
     <QueryState query={query}>
@@ -209,6 +269,11 @@ function OCDetalle({ id }) {
                 {o.approval_stale ? 'Aprobación vencida por cambios' : PO_APPROVAL[o.approval_status]?.label}
               </span>
               {o.requests.length > 0 && <span className="font-mono text-[11px] text-muted-foreground">· {o.requests.map((r) => r.folio).join(', ')}</span>}
+              {o.status === 'borrador' && o.missing_prices > 0 && (
+                <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge('amber'))} data-testid="inv-oc-precios-pendientes">
+                  {o.missing_prices} línea(s) sin precio
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">{o.supplier} → {o.warehouse_name}{o.total ? ` · total ${fmtMoney(o.total)}` : ''}</p>
           </div>
@@ -241,7 +306,8 @@ function OCDetalle({ id }) {
                 <tbody className="divide-y">
                   {o.lines_list.map((l) => (
                     <tr key={l.line}>
-                      <td className="px-3 py-2"><span className="font-mono text-[10px] text-muted-foreground">{l.sku_code}</span><div className="text-foreground">{l.sku_name}</div></td>
+                      <td className="px-3 py-2"><span className="font-mono text-[10px] text-muted-foreground">{l.sku_code}</span><div className="text-foreground">{l.sku_name}</div>
+                        {!l.priced && <span className="text-[10px] font-medium text-amber-700">Precio pendiente</span>}</td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtQty(l.quantity, l.unit)}</td>
                       {o.prices_visible && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(l.unit_cost)}</td>}
                       {o.prices_visible && <td className="px-3 py-2 text-right font-mono tabular-nums">{fmtMoney(l.amount)}</td>}
@@ -282,8 +348,11 @@ function OCDetalle({ id }) {
           </div>
           <div className="shrink-0 border-t bg-card px-4 py-3 sm:px-5">
             <div className="flex flex-wrap items-center gap-2">
+              {o.can_capture_prices && (
+                <Button size="sm" variant="outline" className="gap-1.5" disabled={busy} onClick={() => setCapturar(true)} data-testid="inv-oc-precios"><Coins className="h-3.5 w-3.5" /> Capturar precios</Button>
+              )}
               {o.status === 'borrador' && permisos.aprobarCompras && !vigente(o) && (
-                <Button size="sm" variant="outline" className="gap-1.5" disabled={busy} onClick={() => setDialogo('aprobar')} data-testid="inv-oc-aprobar"><ShieldCheck className="h-3.5 w-3.5" /> Aprobar</Button>
+                <Button size="sm" variant="outline" className="gap-1.5" disabled={busy || Boolean(faltan(o))} title={faltan(o) ?? undefined} onClick={() => setDialogo('aprobar')} data-testid="inv-oc-aprobar"><ShieldCheck className="h-3.5 w-3.5" /> Aprobar</Button>
               )}
               {o.status === 'borrador' && permisos.comprar && (
                 <Button size="sm" variant="outline" className="gap-1.5" disabled={busy} onClick={() => setEditar(true)} data-testid="inv-oc-editar"><Pencil className="h-3.5 w-3.5" /> Editar</Button>
@@ -301,11 +370,12 @@ function OCDetalle({ id }) {
               {o.status === 'parcial' && permisos.comprar && (
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')}><Lock className="h-3.5 w-3.5" /> Cerrar con faltante</Button>
               )}
-              <span className="ml-auto text-[11px] text-muted-foreground">{o.prices_visible ? 'Costos visibles por permiso de compras' : 'Precios ocultos: tu perfil solo recibe'}</span>
+              <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-oc-precios-visibilidad">{o.prices_visible ? 'Precios visibles por el permiso de costos' : 'Precios ocultos: requieren el permiso de costos'}</span>
             </div>
           </div>
           <RecibirOC orden={recibir ? o : null} onOpenChange={(v) => !v && setRecibir(false)} />
           <NuevaOC open={editar} onOpenChange={setEditar} orden={editar ? o : null} />
+          <CapturarPrecios orden={capturar ? o : null} onOpenChange={(v) => !v && setCapturar(false)} />
           <MotivoDialog open={dialogo === 'aprobar'} onOpenChange={(v) => !v && setDialogo(null)} busy={busy} label="Comentario de la aprobación"
             title={`Aprobar ${o.folio}`} confirmLabel="Aprobar OC"
             description={`Aprueba proveedor, almacén y líneas tal como están${o.total ? ` (total ${fmtMoney(o.total)})` : ''}. Si después cambian, la aprobación deja de valer.${o.policy?.aprobador_distinto ? ' Con aprobador distinto, no aprueba quien creó la OC ni quien la modificó.' : ''}`}
@@ -390,7 +460,8 @@ export default function OrdenesCompra({ abrirId, onAbierto }) {
                     </span>
                   )}
                   <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{o.supplier}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">{o.lines_received}/{o.lines} línea(s) recibidas · {o.warehouse_code}{o.total ? ` · ${fmtMoney(o.total)}` : ''}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{o.lines_received}/{o.lines} línea(s) recibidas · {o.warehouse_code}{o.total ? ` · ${fmtMoney(o.total)}` : ''}
+                    {o.status === 'borrador' && o.missing_prices > 0 ? <span className="text-amber-700"> · precios pendientes</span> : null}</p>
                 </button>
               ))}
             </div>
