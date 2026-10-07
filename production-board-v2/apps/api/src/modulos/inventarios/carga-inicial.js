@@ -9,7 +9,7 @@ import {leerCsv, columnaCsv} from '../../dominio/csv.js';
 
 // D17 (David, 2026-10-04): carga inicial de inventario por importación CSV validada (migración 046). El laboratorio entrega
 // lo que ya tiene en sus almacenes el primer día; cada línea entra al libro mayor como un hecho propio («carga inicial»),
-// con lote, caducidad, almacén y costo explícito o desconocido (vacío: nunca cero).
+// con lote, caducidad, almacén y costo explícito, de referencia (AUD-22) o desconocido (nunca cero).
 //  · Validación sin efectos (POST …/carga-inicial/validacion) y carga (POST …/carga-inicial): la misma regla, línea por
 //    línea; la carga revalida bajo bloqueo y aplica todo o nada.
 //  · Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: lo que llegue después se recibe o se
@@ -17,16 +17,47 @@ import {leerCsv, columnaCsv} from '../../dominio/csv.js';
 //  · Caducidad vacía solo en una categoría «no caduca» (D18). Un lote vencido se acepta con aviso: refleja lo que hay y queda
 //    caducado (no elegible) hasta su baja.
 //  · La autoriza el permiso de ajuste (inventario.ajustar), el mismo de las correcciones de captura (D15).
+// AUD-22 (David, 2026-10-06; R15): Almacén carga cantidades, lotes y caducidades; el costo de cada lote lo captura quien
+// tiene el permiso de costos o sale del costo de referencia del artículo:
+//  · con inventario.costos, el costo_unitario que traiga la línea es el del lote («capturado»);
+//  · una línea sin costo toma el costo de referencia del artículo, leído al registrar la carga y guardado en su línea:
+//    queda congelado aunque la referencia cambie después («referencia»);
+//  · sin costo de referencia (o con referencia cero: la carga nunca guarda cero) el lote queda sin costo (NULL, como hoy:
+//    la valuación lo trata como cualquier lote sin costo, desconocido y nunca cero) y la vista previa lo avisa;
+//  · si quien no tiene el permiso envía algún costo_unitario, la validación y la carga completas se rechazan con 403, como
+//    el precio de una OC (AUD-03). Por eso la columna costo_unitario es opcional: la plantilla sin el permiso no la trae;
+//  · la vista previa muestra el costo solo con el permiso (a los demás, de dónde saldrá) y la bitácora guarda la procedencia
+//    de cada línea (capturado, referencia o desconocido), sin montos.
 export const COLUMNAS = ['articulo', 'almacen', 'lote', 'caducidad', 'cantidad', 'costo_unitario', 'documento'];
-const OBLIGATORIAS = COLUMNAS.filter(c => c !== 'documento');
+const OPCIONALES = ['costo_unitario', 'documento'];
+const OBLIGATORIAS = COLUMNAS.filter(c => !OPCIONALES.includes(c));
 const MAX_FILAS = 2000;
 const LOTE = /^[A-Za-z0-9][A-Za-z0-9._\-/]{0,59}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const AJUSTAR = 'inventario.ajustar';
 const cuerpo = z.strictObject({csv: z.string().min(1).max(250000), reference: z.string().trim().min(1).max(200),
   file_name: z.string().trim().min(1).max(200).nullable().optional().default(null)});
+// Procedencia del costo de cada línea: la escribió quien tiene el permiso, la referencia del artículo o ninguna (desconocido).
+const PROCEDENCIAS = {capturado: 'capturado', referencia: 'referencia', sin_costo: 'desconocido'};
+const SIN_PERMISO_COSTO = 'el costo de cada lote lo captura quien tiene el permiso de costos («Pagos y costos»); sin ese permiso, deje vacía la '
+  + 'columna costo_unitario o quítela: cada lote toma el costo de referencia del artículo';
+
+// ¿Trae el archivo algún costo (una celda no vacía en una columna costo_unitario)? Un archivo ilegible no se juzga aquí: la
+// validación lo rechaza con su error.
+function traeCostos(csv) {
+  let filas;
+  try {filas = leerCsv(csv).filas;} catch {return false;}
+  const columnas = (filas[0] ?? []).flatMap((x, i) => (columnaCsv(x) === 'costo_unitario' ? [i] : []));
+  return filas.slice(1).some(f => columnas.some(i => (f[i] ?? '').trim() !== ''));
+}
+// AUD-22: sin el permiso de costos, cualquier costo en el archivo rechaza la petición completa (403, antes de validar o cargar).
+function exigirPermisoCosto(auth, csv) {
+  if (!verCostos(auth) && traeCostos(csv)) throw new ApiError(403, 'NO_AUTORIZADO', `NO_AUTORIZADO: ${SIN_PERMISO_COSTO}`);
+}
 
 // Valida el archivo completo. Devuelve cada línea con sus errores y avisos, los errores del archivo y un resumen; sin efectos.
+// Cada línea con artículo trae de dónde sale su costo (cost_origin) y el costo que tendrá el lote (unit_cost): el capturado o
+// la referencia vigente del artículo. Quien llama oculta unit_cost a quien no tiene el permiso de costos.
 export async function validarCarga(c, config, {csv}) {
   const generales = [];
   let filas;
@@ -46,9 +77,12 @@ export async function validarCarga(c, config, {csv}) {
   const lineas = filas.slice(1).map((f, i) => ({line: i + 1, articulo: valor(f, 'articulo'), almacen: valor(f, 'almacen'), lote: valor(f, 'lote'),
     caducidad: valor(f, 'caducidad'), cantidad: valor(f, 'cantidad'), costo_unitario: valor(f, 'costo_unitario'),
     documento: cabecera.includes('documento') ? valor(f, 'documento') : '', errors: [], warnings: [], sku_id: null, warehouse_id: null, lot_id: null,
-    expires_at: null, unit: null, lot_exists: false, extra_cells: f.length > cabecera.length && f.slice(cabecera.length).some(x => x.trim() !== '')}));
+    expires_at: null, unit: null, lot_exists: false, cost_origin: null, unit_cost: null,
+    extra_cells: f.length > cabecera.length && f.slice(cabecera.length).some(x => x.trim() !== '')}));
   const fecha = await fechaLaboratorio(c, config);
-  const skus = new Map((await c.query(`SELECT s.id,s.code,s.unit,s.active FROM skus s WHERE s.laboratory_id=$1 AND s.code=ANY($2::text[])`,
+  // AUD-22: el costo de referencia vigente de cada artículo (el que tomará la línea sin costo capturado).
+  const skus = new Map((await c.query(`SELECT s.id,s.code,s.unit,s.active,p.reference_cost::text AS reference_cost FROM skus s
+    LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 AND s.code=ANY($2::text[])`,
     [config.labId, [...new Set(lineas.map(l => l.articulo))]])).rows.map(r => [r.code, r]));
   const almacenes = new Map((await c.query('SELECT id,code,active FROM warehouses WHERE laboratory_id=$1 AND code=ANY($2::text[])',
     [config.labId, [...new Set(lineas.map(l => l.almacen))]])).rows.map(r => [r.code, r]));
@@ -76,10 +110,20 @@ export async function validarCarga(c, config, {csv}) {
       if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${l.caducidad}: quedará como caducado (no elegible) hasta su baja.`);
     }
     if (!QUANTITY.test(l.cantidad) || !/[1-9]/.test(l.cantidad)) l.errors.push(`Cantidad inválida «${l.cantidad}»: un número mayor que cero, con punto decimal y hasta 4 decimales.`);
-    if (l.costo_unitario && (!MONEY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario))) {
-      l.errors.push(`Costo unitario inválido «${l.costo_unitario}»: mayor que cero, con punto decimal; déjelo vacío si no lo conoce.`);
+    const costoInvalido = l.costo_unitario && (!MONEY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario));
+    if (costoInvalido) {
+      l.errors.push(`Costo unitario inválido «${l.costo_unitario}»: mayor que cero, con punto decimal; déjelo vacío para tomar el costo de referencia del artículo.`);
     }
-    if (!l.costo_unitario) l.warnings.push('Sin costo: queda «desconocido» (nunca cero).');
+    // AUD-22: costo capturado, o el de referencia del artículo; sin referencia (o en cero) el lote queda sin costo.
+    if (!s || costoInvalido) l.cost_origin = null;
+    else if (l.costo_unitario) Object.assign(l, {cost_origin: 'capturado', unit_cost: l.costo_unitario});
+    else if (s.reference_cost !== null && /[1-9]/.test(s.reference_cost)) Object.assign(l, {cost_origin: 'referencia', unit_cost: s.reference_cost});
+    else {
+      l.cost_origin = 'sin_costo';
+      l.warnings.push(s.reference_cost === null
+        ? 'Sin costo: el artículo no tiene costo de referencia; el lote queda con costo «desconocido» (nunca cero).'
+        : 'Sin costo: el costo de referencia del artículo es cero; el lote queda con costo «desconocido» (nunca cero).');
+    }
     if (l.documento.length > 200) l.errors.push('El documento tiene más de 200 caracteres.');
   }
   // Repetidas en el archivo y lotes de un mismo artículo con dos caducidades.
@@ -115,10 +159,15 @@ export async function validarCarga(c, config, {csv}) {
   }
   return {general_errors: [], lines: lineas.map(({extra_cells, ...l}) => l), summary: resumen(lineas)};
 }
+// without_cost: líneas cuyo lote quedará sin costo (sin captura ni referencia); cost_captured y cost_from_reference, las demás.
 function resumen(lineas) {
+  const de = origen => lineas.filter(l => l.cost_origin === origen).length;
   return {lines: lineas.length, with_errors: lineas.filter(l => l.errors.length).length, with_warnings: lineas.filter(l => l.warnings.length).length,
-    without_cost: lineas.filter(l => !l.costo_unitario).length, new_lots: lineas.filter(l => l.sku_id && !l.lot_exists && !l.errors.length).length};
+    without_cost: de('sin_costo'), cost_captured: de('capturado'), cost_from_reference: de('referencia'),
+    new_lots: lineas.filter(l => l.sku_id && !l.lot_exists && !l.errors.length).length};
 }
+// Vista previa para quien la pide: el costo de cada lote (capturado o de referencia) solo con el permiso de costos (AUD-22).
+const vistaPrevia = (v, costos) => ({...v, costs_visible: costos, lines: costos ? v.lines : v.lines.map(l => ({...l, unit_cost: null}))});
 
 const cargaReceipt = receiptFrom({operation_id: z.string(), load_id: z.string(), folio: z.string(), line_count: z.number(), created_lots: z.number()});
 
@@ -129,10 +178,13 @@ export function registrarCargaInicial({app, pool, config, read, command}) {
     csrf(req, auth, config);
     requireAny(auth, AJUSTAR);
     const body = parse(cuerpo, req.body);
-    return validarCarga(c, config, body);
+    exigirPermisoCosto(auth, body.csv);
+    return vistaPrevia(await validarCarga(c, config, body), verCostos(auth));
   }));
 
   command('/api/v1/inventario/carga-inicial', {name: 'cargarInventarioInicial', permissions: [AJUSTAR], schema: cuerpo, receipt: cargaReceipt,
+    // AUD-22: un costo enviado sin el permiso rechaza la carga completa antes de reservar la operación (nada queda registrado).
+    authorize: async ({auth, body}) => exigirPermisoCosto(auth, body.csv),
     execute: async ({client: c, auth, key, body}) => {
       let v = await validarCarga(c, config, body);
       const rechazar = r => fail(422, 'CARGA_INVALIDA', r.general_errors.length ? r.general_errors.join(' ')
@@ -151,7 +203,8 @@ export function registrarCargaInicial({app, pool, config, read, command}) {
       await bloquearClaves(c, config, v.lines.map(l => ({sku_id: l.sku_id, warehouse_id: l.warehouse_id})));
       v = await validarCarga(c, config, body);
       if (v.general_errors.length || v.summary.with_errors) rechazar(v);
-      // 4. Cabecera, movimientos y líneas (el costo se congela al confirmar, con la procedencia «carga_inicial»).
+      // 4. Cabecera, movimientos y líneas (el costo se congela al confirmar, con la procedencia «carga_inicial»). AUD-22: la línea
+      //    guarda el costo capturado o el de referencia leído en esta revalidación; sin ninguno, queda sin costo (NULL).
       const id = randomUUID();
       const cab = (await c.query(`INSERT INTO inventory_initial_loads(laboratory_id,id,reference,file_name,line_count,created_by,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING ${folio('CI', 'number')} AS folio`, [config.labId, id, body.reference, body.file_name, v.lines.length, auth.user_id, key])).rows[0];
@@ -160,10 +213,15 @@ export function registrarCargaInicial({app, pool, config, read, command}) {
           unit: l.unit, actor: auth.user_id, operation: key, reason: `Carga inicial ${cab.folio}: ${body.reference}`});
         await c.query(`INSERT INTO inventory_initial_load_lines(laboratory_id,load_id,line,movement_id,sku_id,lot_id,warehouse_id,quantity,unit_cost,document)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10)`,
-        [config.labId, id, l.line, mov.id, l.sku_id, l.lot_id, l.warehouse_id, l.cantidad, l.costo_unitario || null, l.documento || null]);
+        [config.labId, id, l.line, mov.id, l.sku_id, l.lot_id, l.warehouse_id, l.cantidad, l.unit_cost, l.documento || null]);
       }
+      // AUD-22: la bitácora dice de dónde salió el costo de cada línea (número de línea del archivo), sin montos; las claves no
+      // son de costo, así que también las lee quien no tiene el permiso de costos.
+      const lineasDe = origen => v.lines.filter(l => l.cost_origin === origen).map(l => String(l.line));
+      const procedencia = Object.fromEntries(Object.entries(PROCEDENCIAS).map(([origen, nombre]) => [nombre, lineasDe(origen)]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'inventarios', entity: 'carga_inicial', entityId: id, action: 'carga_inicial',
-        data: {folio: cab.folio, reference: body.reference, file_name: body.file_name, lines: v.lines.length, created_lots: creados, without_cost: v.summary.without_cost}});
+        data: {folio: cab.folio, reference: body.reference, file_name: body.file_name, lines: v.lines.length, created_lots: creados, without_cost: v.summary.without_cost,
+          procedencia: Object.fromEntries(Object.entries(procedencia).map(([k, ls]) => [k, ls.length])), procedencia_lineas: procedencia}});
       return {status: 201, result: {operation_id: key, load_id: id, folio: cab.folio, line_count: v.lines.length, created_lots: creados}};
     }});
 
