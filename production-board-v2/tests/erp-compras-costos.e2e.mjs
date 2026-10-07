@@ -62,10 +62,14 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const modulos = async page => (await page.locator('nav[aria-label="Módulos principales"]').getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+// Con inventario.leer, el resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese
+// instante se perdía en Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
+const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirCompras(page, vista = 'solicitudes') {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId(`inv-compras-${vista}`).click();
 }
@@ -170,6 +174,7 @@ test('AUD-21 · Almacén no ve precios ni «Seleccionar»; quien aprueba (Admini
   await adm.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();
   await adm.page.getByTestId('inv-sol-precios-visibilidad').filter({hasText: 'Precios visibles por el permiso de aprobar compras'}).waitFor();
   await adm.page.getByRole('columnheader', {name: 'Costo unit.'}).waitFor();
+  assert.equal(await adm.page.getByTestId('inv-cot-nueva').count(), 0, 'ver precios no es registrar cotizaciones: eso sigue con el permiso de costos');
   const filas = adm.page.getByTestId('inv-cot-fila');
   assert.match(await filas.first().innerText(), /\$27\.37[\s\S]*\$82\.11/, 'ordenadas por precio, con su total');
   await filas.filter({hasText: otro.name}).getByTestId('inv-cot-seleccionar').click();
@@ -221,6 +226,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
     await page.reload();
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await resumenPintado(page);
     await page.getByTestId('inv-tab-carga-inicial').click();
     await page.getByTestId('inv-carga-formulario').waitFor();
     // Guarda el contenido de la plantilla que se descarga (Blob) para leerlo.

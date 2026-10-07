@@ -431,7 +431,7 @@ test('AUD-21: una persona con solo «Pagos y costos» (rol real) entra a Compras
   }
 });
 
-test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso de costos) ve el precio y el total de lo que aprueba, en la solicitud y en la OC, en la lista y en el detalle; Almacén no los ve en ninguna respuesta; la excepción no abre valuación, lotes, recepciones ni bitácora', async () => {
+test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso de costos) ve el precio y el total de lo que aprueba, en la solicitud y en la OC, en la lista y en el detalle; Almacén no los ve en ninguna respuesta; la excepción no abre valuación, lotes, recepciones ni bitácora, ni deja registrar cotizaciones o capturar precios', async () => {
   const caps = new Set((await http.get(S.admin, '/api/v1/session')).body.lab_capabilities);
   assert.ok(caps.has('inventario.aprobar_compras') && !caps.has('inventario.costos'), 'de fábrica Administración aprueba sin el permiso de costos');
   const sku = await skuDe('SKU-YESO-IV');
@@ -444,6 +444,14 @@ test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso
   let adm = await solicitudVista(S.admin, folio, id);
   assert.equal(adm.visibles, true);
   assert.deepEqual(adm.s.quotes.map(q => [q.unit_cost, q.total, q.selected === true]), [['27.3700', '82.11', false], ['30.0100', '90.03', false]], 'ordenadas por precio');
+  // Ver no es capturar (excepción acotada; revisión de aud/compras): sin el permiso de costos, quien aprueba no registra
+  // cotizaciones ni manda precios al crear una OC; 403 sin reservar la operación.
+  r = await cotizar(S.admin, id, adm.s.revision, otro, '25');
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.equal(await ops(r.key), 0, 'la cotización rechazada no reserva la operación');
+  r = await http.post(S.admin, '/api/v1/inventario/compras/ordenes', {supplier_id: otro, warehouse_id: ALMACEN_PRINCIPAL, lines: [{sku_id: sku, quantity: '1', unit_cost: '25'}]});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.equal(await ops(r.key), 0, 'la OC con precio rechazada no reserva la operación');
   r = await http.post(S.recepcion, `${SOL_URL(id)}/seleccion`, {expected_revision: adm.s.revision, quote_id: adm.s.quotes[0].id});
   assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
   // Lo que aprueba: la cotización seleccionada con su precio y su total.
@@ -465,6 +473,10 @@ test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso
   assert.deepEqual([d.prices_visible, d.lines_list[0].unit_cost, d.lines_list[0].amount, d.total, d.can_capture_prices], [true, '27.3700', '82.11', '82.11', false]);
   // OC manual: Recepción captura el precio y Administración la aprueba viendo línea y total; capturar precios sigue sin ser suyo.
   const c = await ocSinPrecio([sku], '2');
+  // Tampoco manda el precio editando el borrador (ver no es capturar).
+  r = await http.post(S.admin, OC_URL(c.purchase_order_id), {expected_revision: c.revision, lines: [{sku_id: sku, quantity: '2', unit_cost: '31.13'}]});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.equal(await ops(r.key), 0, 'la edición con precio rechazada no reserva la operación');
   r = await capturar(S.recepcion, c.purchase_order_id, c.revision, [{line: 1, unit_cost: '31.13'}]);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   d = await oc(S.admin, c.purchase_order_id);
