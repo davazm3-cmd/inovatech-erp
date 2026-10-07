@@ -49,7 +49,9 @@ export async function cotizar(c, config, orderId) {
   const listId = ctx.customer_list ?? (usarSegmento ? ctx.segment_list : null) ?? ctx.default_list;
   const discount = usarSegmento ? ctx.discount_pct : '0';
   const priceSource = ctx.customer_list !== null ? 'cliente' : usarSegmento && ctx.segment_list !== null ? 'segmento' : listId ? 'predeterminada' : null;
-  // Toda la aritmética en numeric de PostgreSQL; el redondeo de la regla se aplica al total.
+  // Toda la aritmética en numeric de PostgreSQL. Redondeo (DP1, DEC-CAP-04): cada línea al centavo, mitad hacia arriba
+  // (round de numeric redondea las mitades alejándose de cero); el total es la suma exacta de las líneas y no se redondea
+  // (FIN-16 b sustituida; H-73). Así el ingreso de cada UP (su línea congelada) suma el cargo de la orden (H-71).
   const lines = (await c.query(`SELECT w.id AS work_id,v.catalog_item_id,cv.display_name,v.quantity::text AS quantity,v.unit,
     pli.price::text AS unit_price,
     CASE WHEN pli.price IS NULL THEN NULL ELSE round(pli.price*v.quantity*(1-$4::numeric/100),2)::text END AS line_amount
@@ -61,10 +63,7 @@ export async function cotizar(c, config, orderId) {
   const missing = lines.filter(l => l.unit_price === null).map(l => ({work_id: l.work_id, display_name: l.display_name}));
   let total = null;
   if (!missing.length && listId) {
-    const redondeo = reglas?.redondeo ?? 'ninguno';
-    const sum = (await c.query(`SELECT CASE $2 WHEN 'peso' THEN round(s) WHEN 'decena' THEN round(s/10)*10 ELSE round(s,2) END::numeric(14,2)::text AS total
-      FROM (SELECT coalesce(sum(x::numeric),0) AS s FROM unnest($1::text[]) x) t`, [lines.map(l => l.line_amount), redondeo])).rows[0];
-    total = sum.total;
+    total = (await c.query('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS total FROM unnest($1::text[]) x', [lines.map(l => l.line_amount)])).rows[0].total;
   }
   return {customer_id: ctx.customer_id, price_list_id: listId, price_source: priceSource, discount_pct: discount, segment_name: ctx.segment_name,
     lines, missing_prices: listId ? missing : lines.map(l => ({work_id: l.work_id, display_name: l.display_name})), total,

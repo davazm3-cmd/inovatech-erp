@@ -21,13 +21,13 @@ after(async () => {await app.close(); await owner.end();});
 const uno = async (sql, args) => (await owner.query(sql, args)).rows[0];
 
 // Captura, cotiza (con economía) y aprueba; devuelve lo que se ve en cada lugar donde vive el importe.
-async function cotizarYAprobar(customerCode, works) {
+async function cotizarYAprobar(customerCode, works, {incorporar = false} = {}) {
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode, works});
   const cot = await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}/cotizacion`);
   assert.equal(cot.status, 200, JSON.stringify(cot.body));
   const d = (await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`)).body;
   const ap = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
-    committed_due_date: cot.body.suggested_committed_due_date});
+    committed_due_date: cot.body.suggested_committed_due_date, incorporar});
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
   const cargo = await uno("SELECT amount::text AS amount FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'", [lab, orderId]);
   const orden = await uno('SELECT amount::text AS amount,amount_source,discount_pct::text AS discount_pct FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId]);
@@ -129,4 +129,28 @@ test('precio_por_segmento = false: ni la lista ni el descuento del segmento; lis
     const {r} = await ajustar('comercial.precios', antes, 'Prueba: restaurar reglas de precio');
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
+});
+
+test('redondeo (DP1, H-73): la configuración solo admite «ninguno»; peso y decena se rechazan y el total es la suma exacta de las líneas', async () => {
+  for (const redondeo of ['peso', 'decena']) {
+    const {r} = await ajustar('comercial.precios', {redondeo}, `Prueba: redondeo ${redondeo}`);
+    assert.equal(r.status, 422, `«${redondeo}» ya no es un redondeo válido: ${JSON.stringify(r.body)}`);
+  }
+  assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes/comercial.precios')).body.payload.redondeo, 'ninguno');
+  // Con el único redondeo válido, dos líneas de 350 × (1 − 7.25 %) = 324.625: cada una 324.63 y el total 649.26
+  // (redondeando solo el total serían 649.25; truncando cada línea, 649.24).
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Modelo de trabajo · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '1'}]);
+  afirmarImporte(r, '649.26', [['Modelo de trabajo · EJEMPLO', '1', '350.00', '324.63'], ['Modelo de trabajo · EJEMPLO', '1', '350.00', '324.63']]);
+});
+
+test('Rentabilidad (H-71): el ingreso de las UP de una orden con descuento y medios centavos suma su cargo y el ingreso de la orden', async () => {
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}], {incorporar: true});
+  assert.equal(r.acuse.units.length, 2, JSON.stringify(r.acuse.units));
+  assert.equal(r.cargo, '1855.01');
+  const ups = (await http.get(S.admin, '/api/v1/finanzas/rentabilidad/unidades')).body.items.filter(u => u.order_id === r.orderId);
+  assert.deepEqual(ups.map(u => u.ingreso).sort(), ['881.13', '973.88']);
+  const suma = await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS s FROM unnest($1::text[]) x', [ups.map(u => u.ingreso)]);
+  assert.equal(suma.s, r.cargo, 'la suma del ingreso por UP es el cargo de la orden');
+  const orden = (await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${r.orderId}`)).body.orden;
+  assert.deepEqual([orden.cargo, orden.ingreso], ['1855.01', '1855.01']);
 });

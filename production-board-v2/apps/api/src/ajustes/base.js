@@ -35,7 +35,9 @@ export const AMBITOS = {
       z.strictObject({descripcion: texto(200), bloquea_aprobacion: z.boolean()})])))},
   'comercial.precios': {modulo: 'finanzas', titulo: 'Reglas de precio', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: GESTIONAR,
     // Sin cálculo de impuestos: `mostrar_iva_incluido` solo se guarda como preferencia de presentación [PEND fiscal].
-    esquema: z.strictObject({precio_por_segmento: z.boolean(), redondeo: z.enum(['ninguno', 'peso', 'decena']), mostrar_iva_incluido: z.boolean()})},
+    // Redondeo decidido (DP1, DEC-CAP-04; FIN-16 b sustituida): cada línea al centavo, mitad hacia arriba, y el total es la
+    // suma de las líneas, sin redondear. «ninguno» es el único valor: el total ya no se redondea a peso ni a decena (H-73).
+    esquema: z.strictObject({precio_por_segmento: z.boolean(), redondeo: z.enum(['ninguno']), mostrar_iva_incluido: z.boolean()})},
   'finanzas.credito': {modulo: 'finanzas', titulo: 'Política de crédito', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: [...GESTIONAR, 'finanzas.configurar'],
     esquema: z.strictObject({dias_credito_default: entero(0, 365), avisar_tope_credito: z.boolean(), bloquear_con_vencido: z.boolean()})},
   'produccion.tablero': {modulo: 'produccion', titulo: 'Reglas del tablero', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],
