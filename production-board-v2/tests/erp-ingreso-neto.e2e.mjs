@@ -1,8 +1,10 @@
-// AUD-25 en el navegador (perfil erp): el ingreso neto es el mismo en Finanzas › Rentabilidad por orden, Dentistas ›
-// Estadísticas e Inteligencia, y las órdenes canceladas se muestran aparte («Canceladas en el periodo») en las tres vistas,
-// con las cifras del servidor. Inicia sesión real en Keycloak. MODIFICA datos: crea una orden SINTÉTICA, la aprueba y la
-// cancela con los comandos reales (app en proceso sobre la misma base), así que solo corre con el arnés aislado. Uso (desde
-// production-board-v2):
+// AUD-25, AUD-37, AUD-38 y AUD-39 en el navegador (perfil erp): el ingreso neto es el mismo en Finanzas › Rentabilidad por
+// orden, Dentistas › Estadísticas e Inteligencia; las órdenes canceladas se muestran aparte en las tres vistas, separadas en
+// «antes de producción» (fuera del ingreso, R-194) y «en producción» (dentro del ingreso por su neto, AUD-37); Rentabilidad
+// muestra aparte el «costo de órdenes canceladas» (AUD-38) y el portal de la clínica cuenta sus «Tipos de trabajo» sin las
+// canceladas (AUD-39), todo con las cifras del servidor. Inicia sesión real en Keycloak. MODIFICA datos: crea órdenes
+// SINTÉTICAS, las aprueba, entrega y pierde material y las cancela con los comandos reales (app en proceso sobre la misma base),
+// así que solo corre con el arnés aislado. Uso (desde production-board-v2):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-ingreso-neto.e2e.mjs
 // Con INGRESO_CAPTURAS=<carpeta> guarda una captura de cada vista revisada.
@@ -10,8 +12,10 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
 import {chromium} from 'playwright';
-import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
+import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -22,29 +26,70 @@ const dinero = (v) => Number(v).toLocaleString('es-MX', {style: 'currency', curr
 const CAPTURAS = process.env.INGRESO_CAPTURAS ?? null;
 if (CAPTURAS) mkdirSync(CAPTURAS, {recursive: true});
 const captura = async (page, nombre) => {if (CAPTURAS) await page.screenshot({path: join(CAPTURAS, `${nombre}.png`), fullPage: true});};
-let app, http, browser;
+const lab = config.labId;
+const sufijo = randomUUID().slice(0, 6).toUpperCase();
+let app, http, runtime, browser;
 const S = {};
-const cancelada = {};
+const cancelada = {}, enProduccion = {}, conCosto = {};
+const CLIENTE = 'CLN-003';
+const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
+const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
+async function cancelar(orderId, reason) {
+  const d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
+  return ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision, reason}));
+}
+// El importe es el del cargo en la base: el acuse de la aprobación no lo trae a Coordinación, que no ve la economía.
+const cargoYFolio = orderId => uno(`SELECT ch.amount::text AS importe,oa.folio FROM order_admin oa
+  LEFT JOIN charges ch ON (ch.laboratory_id,ch.order_id,ch.kind)=(oa.laboratory_id,oa.order_id,'orden') WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [lab, orderId]);
 
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'recepcion', 'coordinador']) S[u] = await sesion(u);
-  // Una orden aprobada y cancelada hoy, antes de producción (D28: nota automática por el total): sale del ingreso y queda
-  // en «canceladas» del periodo.
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', patient: 'Paciente AUD-25 · SINTÉTICO'});
-  await aprobarOrden(http, S.coordinador, orderId);
-  const d = (await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`)).body;
-  const r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision, reason: 'Recorrido AUD-25 · SINTÉTICO'});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  // El importe es el del cargo en la base: el acuse de la aprobación no lo trae a Coordinación, que no ve la economía.
-  const {importe, folio} = (await owner.query(`SELECT ch.amount::text AS importe,oa.folio FROM charges ch
-    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.order_id=$2 AND ch.kind='orden'`,
-  [config.labId, orderId])).rows[0];
-  Object.assign(cancelada, {orderId, importe, folio});
+  runtime = new pg.Pool(config.db);
+  for (const u of ['admin', 'recepcion', 'coordinador', 'almacen']) S[u] = await sesion(u);
+  // DEC-5: «Pagos y costos» a Finanzas, como lo haría el administrador del laboratorio, para ver el costo de las canceladas.
+  await pagosYCostos(http, S.admin, ['finanzas']);
+  // 1. Aprobada y cancelada hoy, antes de producción (D28: nota automática por el total): sale del ingreso y queda en
+  //    «canceladas antes de producción» del periodo.
+  let o = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE, patient: 'Paciente AUD-25 · SINTÉTICO'});
+  await aprobarOrden(http, S.coordinador, o.orderId);
+  await cancelar(o.orderId, 'Recorrido AUD-25 · SINTÉTICO');
+  Object.assign(cancelada, {orderId: o.orderId, ...(await cargoYFolio(o.orderId))});
+  // 2. Aprobada, en producción y cancelada hoy (D27): el cargo no cambia y cuenta como venta (AUD-37); se muestra aparte.
+  o = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE, patient: 'Paciente AUD-37 · SINTÉTICO'});
+  const ap = await aprobarOrden(http, S.coordinador, o.orderId, {incorporar: true});
+  assert.ok(ap.units.length > 0, 'entra a producción');
+  const can = await cancelar(o.orderId, 'Recorrido AUD-37 · SINTÉTICO');
+  assert.equal(can.credit_note, null);
+  Object.assign(enProduccion, {orderId: o.orderId, ...(await cargoYFolio(o.orderId))});
+  // 3. Aprobada sin llegar a producción, con su colorante entregado, cancelada y con lo entregado perdido: su material es el
+  //    «costo de órdenes canceladas» del periodo de su cancelación (AUD-38).
+  o = await capturarOrden(http, S.recepcion, {customerCode: CLIENTE, patient: 'Paciente AUD-38 · SINTÉTICO'});
+  await aprobarOrden(http, S.coordinador, o.orderId);
+  await procesarEventos(runtime, o.orderId);
+  const res = await uno(`SELECT r.id,r.warehouse_id,r.quantity::text AS q,r.sku_id FROM stock_reservations r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id)
+    WHERE r.laboratory_id=$1 AND r.work_id=$2 AND s.code='SKU-COLORANTE' AND r.status IN ('reservada','faltante')`, [lab, o.workIds[0]]);
+  assert.ok(res, 'reserva de colorante');
+  const vence = (await uno("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+400)::text AS d")).d;
+  let r = ok(await http.post(S.almacen, '/api/v1/inventario/recepciones', {contract_version: '1', warehouse_id: res.warehouse_id, reference: `Recorrido AUD-38 ${sufijo}`,
+    lines: [{sku_id: res.sku_id, new_lot: {code: `R38-${sufijo}`, expires_at: vence}, quantity: '5'}]}), 201);
+  r = ok(await http.post(S.almacen, '/api/v1/inventario/surtidos', {contract_version: '1', order_id: o.orderId, warehouse_id: res.warehouse_id,
+    lines: [{reservation_id: res.id, lot_id: r.lines[0].lot_id, quantity: res.q}]}), 201);
+  const entrega = r.movements[0].movement_id;
+  await cancelar(o.orderId, 'Recorrido AUD-38 · SINTÉTICO');
+  const k = await uno('SELECT revision::text AS revision,pending::text AS pending FROM inventory_delivery_custody WHERE laboratory_id=$1 AND delivery_movement_id=$2', [lab, entrega]);
+  const motivo = (await uno("SELECT code FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='motivos_merma' AND active ORDER BY ordinal,code LIMIT 1", [lab])).code;
+  ok(await http.post(S.almacen, `/api/v1/inventario/material-entregado/${entrega}/resolucion`, {expected_revision: k.revision,
+    lines: [{kind: 'perdido', quantity: k.pending, reason_code: motivo, note: 'Recorrido AUD-38 · SINTÉTICO'}]}));
+  const m = await uno("SELECT round(sum(quantity*unit_cost),2)::text AS v FROM inventory_material_charges($1,'promedio_ponderado') WHERE order_id=$2", [lab, o.orderId]);
+  assert.ok(Number(m.v) > 0, 'la pérdida tiene costo');
+  Object.assign(conCosto, {orderId: o.orderId, material: m.v, folio: (await cargoYFolio(o.orderId)).folio});
   browser = await chromium.launch();
 });
-after(async () => {await browser?.close(); await app?.close(); await owner.end();});
+after(async () => {
+  await pagosYCostos(http, S.admin, ['finanzas'], false);
+  await browser?.close(); await app?.close(); await runtime?.end(); await owner.end();
+});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -64,8 +109,9 @@ async function login(usuario) {
   return {context, page, errores};
 }
 const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`)).json(), url);
+const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 
-test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el mismo ingreso neto y las canceladas aparte', async () => {
+test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el mismo ingreso neto, las canceladas aparte (antes y en producción) y el costo de canceladas', async () => {
   const {context, page, errores} = await login('finanzas');
   // Cifras del servidor con la sesión del navegador: últimos 30 días en los tres módulos.
   const bi30 = await api(page, '/inteligencia/rentabilidad?periodo=30d');
@@ -74,7 +120,10 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const dent = await api(page, '/dentistas/estadisticas?periodo=30d');
   const kpi = bi30.kpis.find(k => k.id === 'rentabilidad.ingreso_cargado').valor;
   assert.deepEqual([fin.ingreso_neto, dent.economia.facturado], [kpi, kpi], 'mismo ingreso neto en los tres módulos (servidor)');
-  assert.ok(fin.canceladas.ordenes >= 1 && fin.canceladas.items.some(i => i.order_id === cancelada.orderId), 'la orden cancelada de hoy está en «canceladas»');
+  assert.ok(fin.canceladas.items.some(i => i.order_id === cancelada.orderId), 'la cancelada antes de producción está en «canceladas»');
+  assert.ok(fin.canceladas_en_produccion.items.some(i => i.order_id === enProduccion.orderId), 'la cancelada en producción está aparte');
+  assert.ok(fin.items.some(i => i.order_id === enProduccion.orderId && i.cancelada_el), 'y es una fila: cuenta como venta (AUD-37)');
+  assert.ok(fin.costo_canceladas.items.some(i => i.order_id === conCosto.orderId && i.material === conCosto.material), 'su material perdido va al costo de canceladas');
 
   // Finanzas › Rentabilidad por orden (últimos 30 días, el periodo por omisión).
   await page.getByRole('button', {name: 'Finanzas'}).first().click();
@@ -83,14 +132,29 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByTestId('rent-ingreso-neto').waitFor({timeout: 20000});
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'ingreso neto en pantalla');
   assert.ok((await page.getByTestId('rent-ajuste-anteriores').innerText()).includes(dinero(fin.ajustes.notas_ordenes_anteriores.importe)));
-  const canc = await page.getByTestId('rent-canceladas').innerText();
-  assert.ok(canc.includes(`Canceladas en el periodo: ${fin.canceladas.ordenes} orden(es) · ${dinero(fin.canceladas.importe)}`), canc);
-  const fila = page.getByTestId(`rent-cancelada-${cancelada.folio}`);
-  assert.ok((await fila.innerText()).includes(dinero(cancelada.importe)), 'la cancelada con su importe');
-  assert.equal(await page.getByTestId(`rent-orden-${cancelada.folio}`).count(), 0, 'la cancelada no es una fila de rentabilidad');
+  const canc = await texto(page.getByTestId('rent-canceladas'));
+  assert.ok(canc.includes(`Canceladas antes de producción en el periodo: ${fin.canceladas.ordenes} orden(es) · ${dinero(fin.canceladas.importe)}`), canc);
+  assert.ok((await page.getByTestId(`rent-cancelada-${cancelada.folio}`).innerText()).includes(dinero(cancelada.importe)), 'la cancelada con su importe');
+  assert.equal(await page.getByTestId(`rent-orden-${cancelada.folio}`).count(), 0, 'la cancelada antes de producción no es una fila de rentabilidad');
+  // AUD-37: la cancelada en producción es una fila con su marca y además sale aparte, con su neto.
+  const prod = await texto(page.getByTestId('rent-canceladas-produccion'));
+  const p = fin.canceladas_en_produccion;
+  assert.ok(prod.includes(`Canceladas en producción en el periodo: ${p.ordenes} orden(es) · ${dinero(p.neto)} neto`), prod);
+  assert.ok(prod.includes('cuenta como venta por lo que Finanzas no acredite'), prod);
+  assert.ok((await page.getByTestId(`rent-cancelada-produccion-${enProduccion.folio}`).innerText()).includes(dinero(enProduccion.importe)));
+  await page.getByTestId(`rent-orden-${enProduccion.folio}`).waitFor({timeout: 15000});
+  assert.match(await page.getByTestId(`rent-orden-cancelada-${enProduccion.folio}`).innerText(), /cancelada en producción el \d{4}-\d{2}-\d{2}/);
+  // AUD-38: el costo de las canceladas que no son filas, aparte, con el material de la cancelada antes de producción.
+  const costo = await texto(page.getByTestId('rent-costo-canceladas'));
+  const c = fin.costo_canceladas;
+  assert.ok(costo.includes(`Costo de órdenes canceladas en el periodo: ${dinero(c.total)} · ${c.ordenes} orden(es)`), costo);
+  assert.ok(costo.includes(`material ${dinero(c.material)}`) && costo.includes(`destajo ${dinero(c.mano_obra)}`), costo);
+  assert.ok((await texto(page.getByTestId(`rent-costo-cancelada-${conCosto.folio}`))).includes(`material ${dinero(conCosto.material)}`));
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes('el mismo de Inteligencia y Dentistas'), 'sin búsqueda: el total del laboratorio');
   await captura(page, '1-finanzas-rentabilidad');
-  // Con una búsqueda (el cliente de la cancelada), las cifras son solo de lo buscado y el bloque ya no dice que sea el ingreso
+  await page.getByTestId('rent-costo-canceladas').scrollIntoViewIfNeeded();
+  await captura(page, '1c-finanzas-costo-canceladas');
+  // Con una búsqueda (el cliente de las canceladas), las cifras son solo de lo buscado y el bloque ya no dice que sea el ingreso
   // neto de Inteligencia y Dentistas; al borrarla, vuelve el total.
   const nombre = fin.canceladas.items.find(i => i.order_id === cancelada.orderId).customer_name;
   const finQ = await api(page, `/finanzas/rentabilidad/ordenes?desde=${desde}&hasta=${hasta}&q=${encodeURIComponent(nombre)}`);
@@ -100,14 +164,17 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const netoQ = await page.getByTestId('rent-ingreso-neto').innerText();
   assert.ok(netoQ.includes(dinero(finQ.ingreso_neto)) && !netoQ.includes('el mismo de Inteligencia'), netoQ);
   assert.ok((await page.getByTestId('rent-neto').innerText()).includes(`búsqueda «${nombre}»`));
-  assert.ok((await page.getByTestId('rent-canceladas').innerText())
-    .includes(`Canceladas en el periodo: ${finQ.canceladas.ordenes} orden(es) · ${dinero(finQ.canceladas.importe)}`), 'canceladas de lo buscado');
+  assert.ok((await texto(page.getByTestId('rent-canceladas')))
+    .includes(`Canceladas antes de producción en el periodo: ${finQ.canceladas.ordenes} orden(es) · ${dinero(finQ.canceladas.importe)}`), 'canceladas de lo buscado');
+  assert.ok((await texto(page.getByTestId('rent-canceladas-produccion')))
+    .includes(`Canceladas en producción en el periodo: ${finQ.canceladas_en_produccion.ordenes} orden(es) · ${dinero(finQ.canceladas_en_produccion.neto)} neto`));
+  assert.ok((await texto(page.getByTestId('rent-costo-canceladas'))).includes(`${finQ.costo_canceladas.ordenes} orden(es)`), 'costo de canceladas de lo buscado');
   await captura(page, '1b-finanzas-rentabilidad-busqueda');
   await page.getByLabel('Buscar órdenes').fill('');
   await page.getByTestId('rent-ingreso-neto').getByText('Ingreso neto (el mismo de Inteligencia y Dentistas)').waitFor({timeout: 20000});
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'sin búsqueda, otra vez el total');
 
-  // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte.
+  // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte, en sus dos partes.
   await page.getByRole('button', {name: 'Dentistas'}).first().click();
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Estadísticas/}).click();
   await page.getByRole('group', {name: 'Periodo'}).getByRole('button', {name: '30 días'}).click();
@@ -115,20 +182,61 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   await page.getByText(`Periodo: ${dent.desde} a ${dent.hasta}`).waitFor({timeout: 20000});
   const facturado = await page.getByText('Facturado (cargos − notas de crédito)').locator('xpath=preceding-sibling::p[1]').innerText();
   assert.equal(facturado.trim(), dinero(kpi), 'Dentistas muestra el mismo ingreso neto');
-  assert.ok((await page.getByTestId('dent-canceladas').innerText())
-    .includes(`Canceladas en el periodo: ${dent.economia.canceladas.ordenes} orden(es) · ${dinero(dent.economia.canceladas.importe)}`));
+  assert.ok((await texto(page.getByTestId('dent-canceladas')))
+    .includes(`Canceladas antes de producción en el periodo: ${dent.economia.canceladas.ordenes} orden(es) · ${dinero(dent.economia.canceladas.importe)}`));
+  const dp = dent.economia.canceladas_en_produccion;
+  assert.ok(dp.ordenes >= 1);
+  assert.ok((await texto(page.getByTestId('dent-canceladas-produccion'))).includes(`Canceladas en producción en el periodo: ${dp.ordenes} orden(es) · ${dinero(dp.neto)} neto`));
   await captura(page, '2-dentistas-estadisticas');
 
-  // Inteligencia › Rentabilidad (periodo configurado por omisión): el recuadro de canceladas es el del servidor.
+  // Inteligencia › Rentabilidad (periodo configurado por omisión): los recuadros de canceladas y el costo de canceladas son los
+  // del servidor.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const recuadro = page.locator('[data-seccion="canceladas"]');
   await recuadro.waitFor({timeout: 20000});
-  assert.ok((await recuadro.innerText()).includes(`Canceladas en el periodo: ${bi.canceladas.ordenes} orden(es) · ${dinero(bi.canceladas.importe)}`));
-  assert.ok(bi.canceladas.ordenes >= 1);
+  assert.ok((await texto(recuadro)).includes(`Canceladas antes de producción en el periodo: ${bi.canceladas.ordenes} orden(es) · ${dinero(bi.canceladas.importe)}`));
+  assert.ok(bi.canceladas.ordenes >= 1 && bi.canceladas_en_produccion.ordenes >= 1);
+  assert.ok((await texto(page.locator('[data-seccion="canceladas-produccion"]')))
+    .includes(`Canceladas en producción en el periodo: ${bi.canceladas_en_produccion.ordenes} orden(es) · ${dinero(bi.canceladas_en_produccion.neto)} neto`));
+  assert.equal(bi.costos.estado, 'ok', 'Finanzas con «Pagos y costos» ve el costo directo');
+  const bc = bi.costos.costo_canceladas;
+  assert.ok((await texto(page.locator('[data-seccion="costo-canceladas"]'))).includes(`Costo de órdenes canceladas en el periodo: ${dinero(bc.total)} · ${bc.ordenes} orden(es)`));
   await captura(page, '3-inteligencia-rentabilidad');
+  await page.locator('[data-seccion="costo-canceladas"]').scrollIntoViewIfNeeded();
+  await captura(page, '3b-inteligencia-costo-canceladas');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('Dentistas › portal de la clínica: «Tipos de trabajo» sin las órdenes canceladas (AUD-39)', async () => {
+  const {context, page, errores} = await login('finanzas');
+  const cli = await uno("SELECT cu.id,cu.display_name FROM customers cu JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cp.code=$1",
+    [CLIENTE]);
+  const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
+  assert.equal(portal.ve.tipos_trabajo, true, `${CLIENTE} tiene «Tipos de trabajo» en su portal`);
+  // Oráculo en la base: trabajos vigentes de las órdenes NO canceladas del cliente, por categoría (las tres de esta suite están canceladas).
+  const oraculo = (await owner.query(`SELECT ci.category AS categoria,count(*)::int AS trabajos,count(DISTINCT w.order_id)::int AS ordenes FROM works w
+    JOIN orders o ON (o.laboratory_id,o.id)=(w.laboratory_id,w.order_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
+    WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL AND oa.cancelled_at IS NULL GROUP BY 1 ORDER BY 1`, [lab, cli.id])).rows;
+  assert.deepEqual(portal.tipos.map(t => ({categoria: t.categoria, trabajos: t.trabajos, ordenes: t.ordenes})).sort((a, b) => a.categoria.localeCompare(b.categoria)), oraculo,
+    'el servidor no cuenta las canceladas');
+  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
+  await page.getByLabel('Buscar clínica').fill(CLIENTE);
+  const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`});
+  await tarjeta.waitFor({timeout: 20000});
+  await tarjeta.getByRole('button', {name: 'Abrir portal'}).click();
+  const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
+  await vista.getByRole('tab', {name: /Tipos de trabajo/}).click();
+  assert.match(await vista.getByTestId('portal-tipos-nota').innerText(), /Sin las órdenes canceladas\./);
+  for (const t of portal.tipos) {
+    await vista.getByText(`${t.trabajos} trabajos · ${t.ordenes} órdenes${t.monto !== undefined ? ` · ${dinero(t.monto)}` : ''}`).first().waitFor({timeout: 15000});
+  }
+  await captura(page, '4-portal-tipos-de-trabajo');
   assert.deepEqual(errores, []);
   await context.close();
 });
