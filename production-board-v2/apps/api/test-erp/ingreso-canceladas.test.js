@@ -103,6 +103,20 @@ async function cargoAlDia(orderId, dia) {
 // Totales comparables del costo de canceladas.
 const totalesCosto = c => ({ordenes: c.ordenes, material: c.material, movimientos: c.movimientos, custodia: c.ordenes_con_material_en_custodia, mano_obra: c.mano_obra,
   participaciones: c.participaciones, pendientes: c.participaciones_pendientes, total: c.total});
+// AUD-37: «así ventas, saldo y DSO cuadran». Ingreso cargado, saldo por cobrar y DSO que muestra Inteligencia (últimos 30 días).
+async function cuadre() {
+  const rent = ok(await http.get(S.finanzas, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
+  const fin = ok(await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d'));
+  const valor = (d, id) => d.kpis.find(k => k.id === id).valor;
+  return {ingreso: valor(rent, 'rentabilidad.ingreso_cargado'), saldo: valor(fin, 'finanzas.saldo_por_cobrar'), dso: valor(fin, 'finanzas.dso'), dias: fin.periodo.dias};
+}
+// DSO = saldo ÷ ingreso × días (oráculo en numeric, con las cifras que muestra Inteligencia).
+const dsoDe = async x => (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*$3::int,1)::text END AS v', [x.saldo, x.ingreso, x.dias])).v;
+// Saldo del cargo de la orden: importe − aplicaciones de pago − notas de crédito (la cuenta del cliente).
+const saldoCargo = async orderId => (await uno(`SELECT (ch.amount
+    -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+    -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0))::numeric(14,2)::text AS s
+  FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id=$2 AND ch.kind='orden'`, [lab, orderId])).s;
 
 test('AUD-38: el material perdido de una cancelada antes de producción sale en «costo de órdenes canceladas» del periodo de su cancelación; no es fila ni ingreso (AUD-37)', async () => {
   const per = await ventanas();
@@ -110,6 +124,7 @@ test('AUD-38: el material perdido de una cancelada antes de producción sale en 
   const base2 = await rentabilidad(S.finanzas, per.p2), base1 = await rentabilidad(S.finanzas, per.p1);
   assert.deepEqual([base2.visibilidad.material, base2.visibilidad.mano_obra, base2.costo_canceladas.visible], [true, true, true], 'Finanzas con «Pagos y costos» ve los dos costos');
   const metodo = base2.visibilidad.metodo;
+  const c0 = await cuadre();
 
   // Orden aprobada sin incorporar (nunca llega a producción), con su colorante entregado a la custodia; su cargo se lleva a P1.
   const o = await ordenNueva();
@@ -135,6 +150,11 @@ test('AUD-38: el material perdido de una cancelada antes de producción sale en 
   assert.deepEqual([x1.ingreso_neto, x2.ingreso_neto], [base1.ingreso_neto, base2.ingreso_neto], 'fuera del ingreso en todos los periodos (R-194)');
   assert.ok(x2.canceladas.items.some(i => i.order_id === o.orderId) && !x2.canceladas_en_produccion.items.some(i => i.order_id === o.orderId),
     'es una cancelada antes de producción, no en producción (AUD-37)');
+  // AUD-37, ventas, saldo y DSO cuadran: fuera de ventas y con su saldo en cero (D28), no mueve ni el ingreso, ni el saldo por
+  // cobrar, ni el DSO.
+  assert.equal(await saldoCargo(o.orderId), '0.00', 'D28: su cargo queda en cero');
+  const c1 = await cuadre();
+  assert.deepEqual([c1.ingreso, c1.saldo, c1.dso], [c0.ingreso, c0.saldo, c0.dso], 'ni la venta, ni el saldo, ni el DSO cambian');
 
   // Almacén resuelve lo entregado como perdido: ese material es costo de la orden y sale en la línea aparte con su valor.
   const motivo = (await uno("SELECT code FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='motivos_merma' AND active ORDER BY ordinal,code LIMIT 1", [lab])).code;
@@ -184,6 +204,7 @@ test('AUD-37 y AUD-38: la cancelada en producción con cargo es una fila con su 
   const per = await ventanas();
   const base = await rentabilidad(S.finanzas, per.p2);
   const metodo = base.visibilidad.metodo;
+  const c0 = await cuadre();
   const o = await ordenNueva({incorporar: true});
   assert.ok(o.unidad, 'entra a producción al aprobarla');
   const {importe} = await cargoDe(o.orderId);
@@ -205,6 +226,13 @@ test('AUD-37 y AUD-38: la cancelada en producción con cargo es una fila con su 
   const p = x.canceladas_en_produccion.items.find(i => i.order_id === o.orderId);
   assert.deepEqual(p && [p.importe, p.notas_credito, p.neto], [importe, '0.00', importe], 'aparte como cancelada en producción, con su neto');
   assert.deepEqual([x.canceladas.ordenes, x.canceladas_en_produccion.ordenes], [base.canceladas.ordenes, base.canceladas_en_produccion.ordenes + 1]);
+  // AUD-37, ventas, saldo y DSO cuadran en el mismo periodo: su cargo está a la vez en el ingreso y, con su saldo, en el saldo por
+  // cobrar, que el DSO divide entre ese mismo ingreso.
+  const saldo = await saldoCargo(o.orderId);
+  assert.ok(Number(saldo) > 0, 'el cargo sigue abierto: decide Finanzas');
+  const c1 = await cuadre();
+  assert.deepEqual([c1.ingreso, c1.saldo], [await mas(c0.ingreso, importe), await mas(c0.saldo, saldo)], 'la venta suma su cargo y el saldo, su saldo');
+  assert.equal(c1.dso, await dsoDe(c1), 'DSO = saldo ÷ ingreso × días, los dos con la cancelada en producción');
   // Su desglose responde como el de cualquier orden: el material suma lo de su fila.
   const det = ok(await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes/${o.orderId}`));
   assert.equal(await mas(...det.materiales.map(r => r.costo)), m.v);
