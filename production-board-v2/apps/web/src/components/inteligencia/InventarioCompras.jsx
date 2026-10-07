@@ -6,7 +6,8 @@ import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, EstadoSeccion, Tabla, m
 // Inventario / Compras. Existencias, lotes y caducidad (lecturas propias de BI desde la fase 1) y, desde la fase 2, lo
 // que calcula Inventarios con su API y sus permisos: valuación (solo con inventario.costos), estado de reorden,
 // órdenes de compra abiertas (permiso de compras o costos), proveedores y consumo del periodo. BI no recalcula nada de
-// eso: si el módulo dueño no lo entrega, la sección dice por qué.
+// eso: si el módulo dueño no lo entrega, la sección dice por qué. AUD-34 (David, 2026-10-07): el total de cada OC sigue
+// exigiendo el permiso de costos (`costos_visibles`); quien aprueba compras lo ve en Compras, no aquí.
 const ESTADO_INV = { disponible: 'Disponible', reservado: 'Reservado', cuarentena: 'Cuarentena', caducado: 'Caducado', danado: 'Dañado', bloqueado: 'Bloqueado' };
 const APTOS = ['disponible', 'reservado', 'cuarentena'];
 const ESTADO_OC = { borrador: 'Borrador', enviada: 'Enviada', parcial: 'Recibida en parte' };
@@ -83,7 +84,8 @@ const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Órdenes de compra abiertas" description="Borrador, enviadas o recibidas en parte · requieren permiso de compras o «Pagos y costos»"
+              <Section title="Órdenes de compra abiertas"
+                description={`Borrador, enviadas o recibidas en parte · requieren permiso de compras o «Pagos y costos»${data.costos_visibles ? '' : ' · el total solo con «Pagos y costos»'}`}
                 action={<IrA onNavigateModule={onNavigateModule} modulo="inventarios" clave="compras">Ver compras</IrA>}>
                 <EstadoSeccion seccion={data.compras}>
                   {(cp) => (
@@ -95,7 +97,7 @@ const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
                         { id: 'estado', etiqueta: 'Estado', render: (x) => ESTADO_OC[x.estado] || x.estado },
                         { id: 'fecha_esperada', etiqueta: 'Esperada', render: (x) => <span className={x.vencida ? 'font-medium text-red-700' : ''}>{fechaCorta(x.fecha_esperada)}{x.vencida ? ' · vencida' : ''}</span> },
                         { id: 'lineas', etiqueta: 'Líneas recibidas', num: true, render: (x) => `${x.lineas_recibidas}/${x.lineas}` },
-                        { id: 'total', etiqueta: 'Total', num: true, render: (x) => (x.total == null ? '—' : money(x.total)) },
+                        { id: 'total', etiqueta: 'Total', num: true, render: (x) => (!data.costos_visibles ? 'Restringido' : x.total == null ? '—' : money(x.total)) },
                       ]} />
                   )}
                 </EstadoSeccion>
