@@ -36,7 +36,8 @@ aprueba como antes.
 
 **Costo de referencia (AUD-35, AUD-36).** `fijarCostoReferencia` recibe `{expected_revision, reference_cost}` (la revisión del
 perfil del artículo, la misma de `guardarArticulo`; `reference_cost` hasta 10 enteros y 4 decimales, o `null` para quitarlo). Solo
-cambia ese dato; el acuse no lleva el monto y la bitácora (`costo_referencia_fijado`) lo guarda con claves de costo. Las opciones de
+cambia ese dato (un artículo sin perfil tiene la revisión 0 y el comando le crea el perfil solo con la referencia); el acuse no
+lleva el monto y la bitácora (`costo_referencia_fijado`) lo guarda con claves de costo. Las opciones de
 Compras (`GET …/compras/catalogos`) traen `reference_cost` y `profile_revision` de cada artículo solo con `inventario.costos`
 (`costs_visible`). Una referencia en cero cuenta como ninguna en la carga inicial y en la valuación: el costo congelado de cada
 movimiento y el costo de cada lote la toman como ausente, el lote sale «sin costo» (con aviso en su detalle, solo a quien ve
