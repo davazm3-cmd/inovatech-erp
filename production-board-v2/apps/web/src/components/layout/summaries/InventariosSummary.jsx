@@ -20,10 +20,18 @@ const InventariosSummary = ({ activeKey, onNav }) => {
   const r = query.data;
 
   if (permisos.listo && !permisos.leer) {
+    // AUD-21: con el permiso de costos (o de compras) y sin inventario.leer, el módulo muestra solo la pestaña Compras.
     return (
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         <SectionLabel>Resumen de inventario</SectionLabel>
-        <InfoCard icon={Lock} title="Sin acceso a Inventarios"><p>Tu perfil no tiene permiso para consultar el inventario.</p></InfoCard>
+        {permisos.verCompras ? (
+          <InfoCard icon={Lock} title="Solo Compras">
+            <p>Tu perfil entra a Inventarios › Compras: solicitudes, cotizaciones, órdenes de compra y captura de precios. Existencias, lotes y movimientos requieren consultar el inventario.</p>
+            <Button variant="outline" size="sm" className="mt-2 h-7 text-[11px]" onClick={() => click('compras')}>Abrir Compras</Button>
+          </InfoCard>
+        ) : (
+          <InfoCard icon={Lock} title="Sin acceso a Inventarios"><p>Tu perfil no tiene permiso para consultar el inventario.</p></InfoCard>
+        )}
       </div>
     );
   }

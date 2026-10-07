@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D15 (David, 2026-10-04; migración 046): los errores de captura se corrigen después de capturados, por alguien con privilegio
@@ -135,7 +135,12 @@ test('D15: una carga inicial se corrige; desde aquí el consumo y el conteo se r
   // Dos líneas a costos distintos: 8 g a 10 y 2 g a 20 → promedio 12. Deshacer la segunda devuelve exactamente el promedio 10.
   const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${code},ALMACEN-PRINCIPAL,${codigo('L')},${await fecha(200)},8,10,`
     + `\r\n${code},PRODUCCION,${codigo('L')},${await fecha(200)},2,20,`;
-  const carga = await http.post(S.almacen, '/api/v1/inventario/carga-inicial', {csv, reference: `D15 ${sufijo}`});
+  // AUD-22: el costo de cada lote lo captura quien tiene el permiso de costos. Almacén recibe «Pagos y costos» para esta carga
+  // (comando real asignarRol) y se le retira enseguida; sin él, una carga con costos es 403.
+  await pagosYCostos(http, S.admin, ['almacen']);
+  let carga;
+  try {carga = await http.post(S.almacen, '/api/v1/inventario/carga-inicial', {csv, reference: `D15 ${sufijo}`});}
+  finally {await pagosYCostos(http, S.admin, ['almacen'], false);}
   assert.equal(carga.status, 201, JSON.stringify(carga.body));
   const [l1, l2] = (await owner.query('SELECT movement_id,lot_id FROM inventory_initial_load_lines WHERE laboratory_id=$1 AND load_id=$2 ORDER BY line',
     [lab, carga.body.load_id])).rows;

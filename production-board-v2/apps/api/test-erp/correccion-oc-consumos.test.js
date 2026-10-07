@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
@@ -142,7 +142,11 @@ test('D15 · recepción contra OC: baja lo recibido de la línea, la OC vuelve a
   assert.deepEqual([r.status, r.body.status], [201, 'recibida'], JSON.stringify(r.body));
   // Costo por lote: el mismo lote con 10 de carga inicial a 50 en otro almacén. Promedia lo que quedó: (40 × 92 + 10 × 50) ÷ 50.
   const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\nSKU-TORNILLO,PRODUCCION,${lote},${await hoyMas(500)},10,50,`;
-  const carga = await http.post(S.almacen, '/api/v1/inventario/carga-inicial', {csv, reference: `D15 OC ${sufijo}`});
+  // AUD-22: el costo capturado en la carga exige el permiso de costos; Almacén lo recibe solo para esta carga (comando real).
+  await pagosYCostos(http, S.admin, ['almacen']);
+  let carga;
+  try {carga = await http.post(S.almacen, '/api/v1/inventario/carga-inicial', {csv, reference: `D15 OC ${sufijo}`});}
+  finally {await pagosYCostos(http, S.admin, ['almacen'], false);}
   assert.equal(carga.status, 201, JSON.stringify(carga.body));
   const lc = await uno("SELECT unit_cost::numeric(14,4)::text AS c,cost_source AS f FROM inventory_lot_costs($1,'identificado_por_lote') WHERE lot_id=$2", [lab, rec.lot_id]);
   assert.deepEqual([lc.c, lc.f], ['83.6000', 'compra'], 'sin la corrección serían (55 × 92 + 500) ÷ 65');
