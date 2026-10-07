@@ -358,14 +358,18 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   assert.equal(prv.status, 201, JSON.stringify(prv.body));
   const [{id: sku}] = await q("SELECT id FROM skus WHERE code='SKU-TORNILLO'");
   const [{id: almacen}] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
-  let r = await post(admin.page, '/inventario/compras/ordenes', {supplier_id: prv.body.supplier_id, warehouse_id: almacen, lines: [{sku_id: sku, quantity: '10', unit_cost: '92.5'}]});
+  let r = await post(admin.page, '/inventario/compras/ordenes', {supplier_id: prv.body.supplier_id, warehouse_id: almacen, lines: [{sku_id: sku, quantity: '10'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body;
+  // AUD-03: el precio lo captura quien tiene el permiso de costos (Finanzas, con «Pagos y costos» en esta suite).
+  const fin = await login('finanzas');
+  assert.equal((await post(fin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: '1', lines: [{line: 1, unit_cost: '92.5'}]})).status, 200);
+  await fin.context.close();
   // Aprobación obligatoria de la OC (043; la semilla no exige aprobador distinto).
-  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: '1', note: 'Compra conforme (e2e)'})).status, 200);
-  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: '2'})).status, 200);
+  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: '2', note: 'Compra conforme (e2e)'})).status, 200);
+  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: '3'})).status, 200);
   const [{d: caduca}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
-  r = await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/recepcion`, {expected_revision: '3', reference: `REM-E2E-${sufijo}`,
+  r = await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/recepcion`, {expected_revision: '4', reference: `REM-E2E-${sufijo}`,
     lines: [{line: 1, new_lot: {code: `LT-E2E-${sufijo}`, expires_at: caduca}, quantity: '10'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   await admin.context.close();

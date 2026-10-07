@@ -46,16 +46,18 @@ async function compra({proveedor = null, cantidad = '10', costo = '92.5', recibi
     prv = {id: r.body.supplier_id, code: r.body.supplier_code};
   }
   let r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: ALMACEN_PRINCIPAL,
-    lines: [{sku_id: await sku('SKU-TORNILLO'), quantity: cantidad, unit_cost: costo}]});
+    lines: [{sku_id: await sku('SKU-TORNILLO'), quantity: cantidad}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body.purchase_order_id;
+  // AUD-03: Almacén prepara la OC sin precio; lo captura quien tiene el permiso de costos (aquí Finanzas, con «Pagos y costos»).
+  assert.equal((await http.post(S.finanzas, `/api/v1/inventario/compras/ordenes/${oc}/precios`, {expected_revision: '1', lines: [{line: 1, unit_cost: costo}]})).status, 200);
   if (enviar) {
     // Aprobación obligatoria de la OC (043): la aprueba Administración, distinta de quien compra.
-    assert.equal((await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${oc}/aprobacion`, {expected_revision: '1', note: 'Compra conforme (prueba)'})).status, 200);
-    assert.equal((await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/envio`, {expected_revision: '2'})).status, 200);
+    assert.equal((await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${oc}/aprobacion`, {expected_revision: '2', note: 'Compra conforme (prueba)'})).status, 200);
+    assert.equal((await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/envio`, {expected_revision: '3'})).status, 200);
   }
   if (recibir) {
-    r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/recepcion`, {expected_revision: '3',
+    r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/recepcion`, {expected_revision: '4',
       lines: [{line: 1, new_lot: {code: codigo('LT'), expires_at: await masDias(await hoy(), 300)}, quantity: cantidad}]});
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }

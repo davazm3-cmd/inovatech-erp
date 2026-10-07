@@ -2,11 +2,15 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
 
 // Aprobación obligatoria de toda orden de compra y permisos separados de compras (decisión de David del 2026-10-04,
 // migración 043; corrige DEF-INV-07 de la auditoría de Inventarios), sobre PostgreSQL real con los comandos reales.
+// AUD-03 (061): el precio de una OC lo captura quien tiene el permiso de costos. Esta suite prueba la aprobación con OC que
+// ya llevan precio, así que Almacén y Administración reciben «Pagos y costos» como lo haría el administrador (y se les
+// retira al terminar); Almacén sin ese permiso lo prueba aprobacion-costos.test.js.
+const CON_PAGOS = ['almacen', 'admin'];
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -28,8 +32,13 @@ before(async () => {
   }
   await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, uid, rid]);
   S.aprobador = await sesion(uid);
+  await pagosYCostos(http, S.admin, CON_PAGOS);
 });
-after(async () => {await politica({requiere_aprobacion: true, aprobador_distinto: false}); await app.close(); await runtime.end(); await owner.end();});
+after(async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  await pagosYCostos(http, S.admin, CON_PAGOS, false);
+  await app.close(); await runtime.end(); await owner.end();
+});
 
 async function politica(cambios) {
   const cur = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body;
