@@ -40,6 +40,25 @@ function httpsUrl(name) {
   return url;
 }
 
+// Segundo factor (AUD-18, SEG-07): en producción siempre (la API lo impone y no se apaga); en desarrollo, apagado salvo
+// OIDC_SEGUNDO_FACTOR=exigir. OIDC_AMR_SEGUNDO_FACTOR y OIDC_ACR_SEGUNDO_FACTOR: listas, separadas por comas, de los amr o
+// acr del token que lo acreditan (sin ellas, los amr de security.js).
+const lista = name => env(name)?.split(',').map(v => v.trim()).filter(Boolean);
+function segundoFactor(entorno) {
+  const v = env('OIDC_SEGUNDO_FACTOR');
+  if (v !== undefined && !['exigir', 'no'].includes(v)) throw new Error('OIDC_SEGUNDO_FACTOR inválido: exigir o no');
+  if (entorno === 'produccion' && v === 'no') throw new Error('OIDC_SEGUNDO_FACTOR=no no se admite en producción (AUD-18).');
+  const amr = lista('OIDC_AMR_SEGUNDO_FACTOR'), acr = lista('OIDC_ACR_SEGUNDO_FACTOR');
+  return Object.freeze({exigir: entorno === 'produccion' || v === 'exigir', ...(amr ? {amr} : {}), ...(acr ? {acr} : {})});
+}
+// Tiempo de espera de cada petición al proveedor OIDC (H-17), de 1 a 60 s.
+function segundos(name, fallback) {
+  const raw = env(name);
+  if (raw === undefined) return fallback;
+  if (!/^[0-9]{1,2}$/.test(raw) || Number(raw) < 1 || Number(raw) > 60) throw new Error(`${name} inválido: de 1 a 60 segundos`);
+  return Number(raw);
+}
+
 function desarrollo() {
   const web = puerto('ERP_WEB_PORT', ERP_DEFAULTS.web), api = puerto('ERP_API_PORT', ERP_DEFAULTS.api);
   const dbPort = puerto('ERP_DB_PORT', ERP_DEFAULTS.db), oidcPort = puerto('ERP_OIDC_PORT', ERP_DEFAULTS.oidc);
@@ -53,6 +72,7 @@ function desarrollo() {
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
+    segundoFactor: segundoFactor('desarrollo'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: 10,
       connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
@@ -71,6 +91,7 @@ function produccion() {
     issuer: issuer.href.replace(/\/$/, ''),
     clientId: requerida('OIDC_CLIENT_ID'), clientSecret: requerida('OIDC_CLIENT_SECRET'),
     redirectUri: `${origin.origin}/auth/callback`,
+    segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 10),
       connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
