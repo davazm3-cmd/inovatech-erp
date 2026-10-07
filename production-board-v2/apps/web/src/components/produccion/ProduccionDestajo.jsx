@@ -263,6 +263,14 @@ const EstacionSinRegistro = ({ visita, canEdit, onRegistrar }) => (
   </div>
 );
 
+// ── Estación cuya visita nace de un adelanto o de una corrección de ubicación: no genera destajo (AUD-08, 062) ──
+const EstacionSinDestajo = ({ visita }) => (
+  <div className="flex flex-col gap-1 rounded-lg border border-dashed bg-muted/30 p-3" data-testid={`sin-destajo-${visita.seq}`}>
+    <p className="text-[11px] font-semibold text-muted-foreground">{visita.estacion.label} · {visita.nodo.label}</p>
+    <p className="text-[10px] text-muted-foreground">Salida del {fecha(visita.fecha)}. {visita.sin_destajo.texto}.</p>
+  </div>
+);
+
 const ESTADO_API = {
   entregada: { label: 'Entregada', tone: 'slate' },
   lista: { label: 'Lista para entrega', tone: 'emerald' },
@@ -341,7 +349,9 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {data.visitas.map((v) => (v.participacion
             ? <ParticipacionCard key={v.visita_id} visita={v} canEdit={registrables} onAccion={onAccion} />
-            : <EstacionSinRegistro key={v.visita_id} visita={v} canEdit={registrables} onRegistrar={(visita) => setDialogo({ tipo: 'registrar', visita })} />))}
+            : v.sin_destajo
+              ? <EstacionSinDestajo key={v.visita_id} visita={v} />
+              : <EstacionSinRegistro key={v.visita_id} visita={v} canEdit={registrables} onRegistrar={(visita) => setDialogo({ tipo: 'registrar', visita })} />))}
           {data.visitas.length === 0 && (
             <p className="col-span-full rounded-lg border border-dashed p-4 text-center text-[11px] text-muted-foreground">
               La unidad aún no ha completado ninguna estación; no hay trabajo que registrar.

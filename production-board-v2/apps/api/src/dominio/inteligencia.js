@@ -1055,6 +1055,7 @@ const BRECHAS = [
   {id: 'salidas_sin_participacion', modulo: 'Producción ↔ Destajo', detalle: 'Salidas de estación sin participación registrada en Destajo', afecta: 'Productividad por persona',
     sql: `SELECT pu.code||' · '||s.label AS ref FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
       JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id) WHERE e.laboratory_id=$1 AND e.type='salida'
+      AND public.origen_sin_destajo(e.data) IS NULL
       AND NOT EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id) ORDER BY e.at DESC`},
   {id: 'participaciones_sin_tiempo', modulo: 'Destajo', detalle: 'Participaciones sin tiempo de trabajo registrado', afecta: 'Tiempo trabajado por persona',
     sql: `SELECT p.code AS ref FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
