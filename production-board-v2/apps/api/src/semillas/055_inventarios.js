@@ -600,7 +600,9 @@ export async function sembrar(c, config) {
     await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,created_by,operation_id,created_at) VALUES($1,$2,$3,$4,92.0000,4,$5,$6,$7)`,
       [lab, q3, s3, PRV['PRV-C'], RECEPCION_ID, await op(RECEPCION_ID, 'registrarCotizacion', at(8.5)), iso(at(8.5))]);
     await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, s3]);
-    await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [lab, s3, q3]);
+    // AUD-33 (067): la solicitud guarda quién eligió la cotización (aquí, «Pagos y costos»).
+    await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,selected_by=$4,revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
+      [lab, s3, q3, RECEPCION_ID]);
   });
   plan(at(8), 'aprobación de tornillos', async () => {
     await op(ADMIN_ID, 'decidirSolicitudCompra', at(8));
@@ -641,7 +643,8 @@ export async function sembrar(c, config) {
     await c.query(`INSERT INTO inventory_purchase_quotes(laboratory_id,id,request_id,supplier_id,unit_cost,lead_time_days,created_by,operation_id,created_at) VALUES($1,$2,$3,$4,24.0000,4,$5,$6,$7)`,
       [lab, q2, s2, PRV['PRV-C'], RECEPCION_ID, await op(RECEPCION_ID, 'registrarCotizacion', at(1.9)), iso(at(1.9))]);
     await c.query('UPDATE inventory_purchase_requests SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, s2]);
-    await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [lab, s2, q2]);
+    await c.query("UPDATE inventory_purchase_requests SET status='en_aprobacion',selected_quote_id=$3,selected_by=$4,revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
+      [lab, s2, q2, RECEPCION_ID]);
   });
 
   // ── 6. Material de las órdenes ──────────────────────────────────────────────────────────────────────────────────────
