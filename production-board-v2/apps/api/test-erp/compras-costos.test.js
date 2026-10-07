@@ -9,6 +9,9 @@ import {ROLES} from '../src/roles-propuestos.js';
 // parte B, y su revisión del 2026-10-06), separado para que compras y la aprobación de órdenes se trabajen por separado:
 //  · H-74 (SEG-11, AUD-03): Almacén no ve costos de compra; el precio de una OC lo captura quien tiene el permiso de costos.
 //  · R16/R25, R17 y R14: cambio de proveedor, huella de la aprobación y aviso de precios por capturar.
+//  · AUD-21 (David, 2026-10-06; R13, R26): quien aprueba compras ve el precio y el total de lo que aprueba (excepción acotada
+//    de DEC-5); la cotización la elige quien ve precios, no Almacén; «Pagos y costos» (rol real, sin inventario.leer) entra
+//    solo a Compras.
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -162,8 +165,10 @@ test('H-74: las cotizaciones las registra quien tiene el permiso de costos; Alma
   const rec = await ver(S.recepcion);
   assert.equal(rec.visibles, true);
   assert.deepEqual(rec.quotes.map(q => [q.unit_cost, q.total]), [['9.0000', '45.00'], ['11.0000', '55.00']], 'ordenadas por precio');
-  // Almacén selecciona (no envía precios); la OC generada hereda el precio de la cotización.
+  // AUD-21: Almacén ya no elige la cotización (no ve precios); la elige quien tiene el permiso de costos o el de aprobar compras.
   r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${id}/seleccion`, {expected_revision: '3', quote_id: rec.quotes[0].id});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  r = await http.post(S.recepcion, `/api/v1/inventario/compras/solicitudes/${id}/seleccion`, {expected_revision: '3', quote_id: rec.quotes[0].id});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 });
 
@@ -344,4 +349,177 @@ test('R14: una OC que queda con precios pendientes avisa a quien tiene el permis
   r = await http.post(S.almacen, OC_URL(id), {expected_revision: r.body.revision, notes: 'Entregar en recepción (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await avisos(id)).length, 3);
+});
+
+// ── AUD-21 (David, 2026-10-06): Compras con AUD-03 ─────────────────────────────────────────────────────────────────────
+const SOL_URL = id => `/api/v1/inventario/compras/solicitudes/${id}`;
+const ops = async key => (await uno('SELECT count(*)::int AS n FROM operations WHERE laboratory_id=$1 AND operation_id=$2', [lab, key])).n;
+async function solicitudNueva(sku, quantity, reason) {
+  const r = await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: sku, warehouse_id: ALMACEN_PRINCIPAL, quantity, reason});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body;
+}
+const cotizar = (who, id, revision, supplier, unitCost) => http.post(who, `${SOL_URL(id)}/cotizaciones`, {expected_revision: revision, supplier_id: supplier, unit_cost: unitCost});
+const solicitudVista = async (who, folio, id) => {
+  const r = await http.get(who, `/api/v1/inventario/compras/solicitudes?q=${encodeURIComponent(folio)}`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return {visibles: r.body.prices_visible, s: r.body.items.find(x => x.id === id)};
+};
+// Persona sintética con SOLO el rol real «Pagos y costos» (sus permisos son los de ROLES.pagos_costos, sembrados), que le
+// asigna Administración con el comando real asignarRol; no tiene otro rol ni concesiones.
+async function soloPagosYCostos() {
+  const rol = await uno('SELECT id FROM roles WHERE laboratory_id=$1 AND label=$2', [lab, ROLES.pagos_costos.label]);
+  const permisos = (await owner.query('SELECT permission FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 ORDER BY permission', [lab, rol.id])).rows;
+  assert.deepEqual(permisos.map(p => p.permission), [...ROLES.pagos_costos.permisos].sort(), 'el rol sembrado es el de roles-propuestos');
+  assert.ok(!ROLES.pagos_costos.permisos.includes('inventario.leer'), 'AUD-21: «Pagos y costos» no recibe inventario.leer');
+  const uid = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, uid, `Pagos y costos ${sufijo} · SINTÉTICO`]);
+  const r = await http.post(S.admin, `/api/v1/configuracion/usuarios/${uid}/roles`, {role_id: rol.id, miembro: true});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const s = await sesion(uid);
+  assert.deepEqual([...(await http.get(s, '/api/v1/session')).body.lab_capabilities].sort(), [...ROLES.pagos_costos.permisos].sort());
+  return s;
+}
+
+test('AUD-21: una persona con solo «Pagos y costos» (rol real) entra a Compras: lee solicitudes, órdenes y sus opciones, registra cotizaciones, elige y captura precios por las rutas reales; existencias, lotes, movimientos, conteos y ajustes le responden 403', async () => {
+  const pyc = await soloPagosYCostos();
+  const sku = await skuDe('SKU-TORNILLO');
+  const proveedor = await prv(), barato = await proveedorNuevo('Proveedor AUD-21');
+  // Las opciones de los formularios de Compras (sin inventario.leer: /inventario/catalogos le responde 403).
+  const opciones = await http.get(pyc, '/api/v1/inventario/compras/catalogos');
+  assert.equal(opciones.status, 200, JSON.stringify(opciones.body));
+  assert.ok([proveedor, barato].every(p => opciones.body.proveedores.some(x => x.id === p && x.active)), 'los proveedores para cotizar');
+  assert.ok(opciones.body.articulos.some(a => a.id === sku) && opciones.body.almacenes.some(w => w.id === ALMACEN_PRINCIPAL));
+  // Almacén pide; «Pagos y costos» registra dos cotizaciones, las ve ordenadas por precio y elige la más barata.
+  const {request_id: id, folio} = await solicitudNueva(sku, '4', 'AUD-21 Pagos y costos (prueba)');
+  let r = await cotizar(pyc, id, '1', proveedor, '21.5');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await cotizar(pyc, id, r.body.revision, barato, '19.25');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const vista = await solicitudVista(pyc, folio, id);
+  assert.equal(vista.visibles, true);
+  assert.deepEqual(vista.s.quotes.map(q => [q.supplier_id, q.unit_cost, q.total]), [[barato, '19.2500', '77.00'], [proveedor, '21.5000', '86.00']]);
+  r = await http.post(pyc, `${SOL_URL(id)}/seleccion`, {expected_revision: vista.s.revision, quote_id: vista.s.quotes[0].id});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  // La OC que Almacén prepara sin precio le avisa (R14) y en Compras › Órdenes de compra captura el precio.
+  const c = await ocSinPrecio([sku], '6');
+  const avisos = await http.get(pyc, '/api/v1/avisos?tipo=inventarios&limit=100');
+  assert.equal(avisos.status, 200, JSON.stringify(avisos.body));
+  const aviso = avisos.body.items.find(n => n.entity_id === c.purchase_order_id);
+  assert.equal(aviso?.kind, 'inventario.compra_precios', JSON.stringify(avisos.body.items.filter(n => n.entity_id === c.purchase_order_id)));
+  assert.match(aviso.body, /Inventarios › Compras › Órdenes de compra/);
+  assert.equal((await http.get(pyc, '/api/v1/inventario/compras/ordenes')).status, 200);
+  let d = await oc(pyc, c.purchase_order_id);
+  assert.deepEqual([d.prices_visible, d.can_capture_prices, d.missing_prices], [true, true, 1]);
+  r = await capturar(pyc, c.purchase_order_id, d.revision, [{line: 1, unit_cost: '18'}]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  d = await oc(pyc, c.purchase_order_id);
+  assert.deepEqual([d.missing_prices, d.lines_list[0].unit_cost, d.total], [0, '18.0000', '108.00']);
+  // Nada más de Inventarios: sin inventario.leer no lee existencias, lotes, movimientos, conteos, mermas ni el resto del módulo.
+  const lote = (await uno('SELECT id FROM stock_lots WHERE laboratory_id=$1 ORDER BY code LIMIT 1', [lab])).id;
+  for (const url of ['/api/v1/inventario/existencias', '/api/v1/inventario/lotes', `/api/v1/inventario/lotes/${lote}`, '/api/v1/inventario/kardex',
+    `/api/v1/inventario/articulos/${sku}`, '/api/v1/inventario/articulos', '/api/v1/inventario/conteos', '/api/v1/inventario/mermas', '/api/v1/inventario/resumen',
+    '/api/v1/inventario/catalogos', '/api/v1/inventario/cargas-iniciales', '/api/v1/inventario/proveedores']) {
+    assert.equal((await http.get(pyc, url)).status, 403, url);
+  }
+  // Ni ajusta, cuenta, carga, ni compra (pedir y armar la OC siguen siendo de Almacén): 403 sin registrar la operación.
+  for (const url of ['/api/v1/inventario/mermas', '/api/v1/inventario/conteos', '/api/v1/inventario/carga-inicial', '/api/v1/inventario/transferencias',
+    '/api/v1/inventario/compras/solicitudes', '/api/v1/inventario/compras/ordenes']) {
+    r = await http.post(pyc, url, {});
+    assert.equal(r.status, 403, `${url} ${JSON.stringify(r.body)}`);
+    assert.equal(await ops(r.key), 0, url);
+  }
+});
+
+test('AUD-21: quien aprueba compras (Administración de fábrica, sin el permiso de costos) ve el precio y el total de lo que aprueba, en la solicitud y en la OC, en la lista y en el detalle; Almacén no los ve en ninguna respuesta; la excepción no abre valuación, lotes, recepciones ni bitácora', async () => {
+  const caps = new Set((await http.get(S.admin, '/api/v1/session')).body.lab_capabilities);
+  assert.ok(caps.has('inventario.aprobar_compras') && !caps.has('inventario.costos'), 'de fábrica Administración aprueba sin el permiso de costos');
+  const sku = await skuDe('SKU-YESO-IV');
+  const otro = await proveedorNuevo('Proveedor de la aprobación');
+  const {request_id: id, folio} = await solicitudNueva(sku, '3', 'AUD-21 aprobación (prueba)');
+  let r = await cotizar(S.recepcion, id, '1', await prv(), '30.01');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await cotizar(S.recepcion, id, r.body.revision, otro, '27.37');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  let adm = await solicitudVista(S.admin, folio, id);
+  assert.equal(adm.visibles, true);
+  assert.deepEqual(adm.s.quotes.map(q => [q.unit_cost, q.total, q.selected === true]), [['27.3700', '82.11', false], ['30.0100', '90.03', false]], 'ordenadas por precio');
+  r = await http.post(S.recepcion, `${SOL_URL(id)}/seleccion`, {expected_revision: adm.s.revision, quote_id: adm.s.quotes[0].id});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  // Lo que aprueba: la cotización seleccionada con su precio y su total.
+  adm = await solicitudVista(S.admin, folio, id);
+  assert.deepEqual(adm.s.quotes.filter(q => q.selected).map(q => [q.supplier_id, q.unit_cost, q.total]), [[otro, '27.3700', '82.11']]);
+  const alm = await solicitudVista(S.almacen, folio, id);
+  assert.equal(alm.visibles, false);
+  assert.ok(alm.s.quotes.length === 2 && alm.s.quotes.every(q => q.unit_cost === null && q.total === null), JSON.stringify(alm.s.quotes));
+  r = await http.post(S.admin, `${SOL_URL(id)}/decision`, {expected_revision: adm.s.revision, decision: 'aprobar', note: 'Precio y total conformes (prueba)'});
+  assert.deepEqual([r.status, r.body.status], [200, 'aprobada'], JSON.stringify(r.body));
+  // Almacén genera la OC (hereda el precio sin verlo); Administración ve el precio de la línea y el total en la lista y en el detalle.
+  r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {request_ids: [id]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const heredada = r.body.purchase_order_id;
+  const lista = (await http.get(S.admin, '/api/v1/inventario/compras/ordenes')).body;
+  assert.equal(lista.prices_visible, true);
+  assert.equal(lista.items.find(o => o.id === heredada).total, '82.11');
+  let d = await oc(S.admin, heredada);
+  assert.deepEqual([d.prices_visible, d.lines_list[0].unit_cost, d.lines_list[0].amount, d.total, d.can_capture_prices], [true, '27.3700', '82.11', '82.11', false]);
+  // OC manual: Recepción captura el precio y Administración la aprueba viendo línea y total; capturar precios sigue sin ser suyo.
+  const c = await ocSinPrecio([sku], '2');
+  r = await capturar(S.recepcion, c.purchase_order_id, c.revision, [{line: 1, unit_cost: '31.13'}]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  d = await oc(S.admin, c.purchase_order_id);
+  assert.deepEqual([d.lines_list[0].unit_cost, d.lines_list[0].amount, d.total], ['31.1300', '62.26', '62.26']);
+  r = await capturar(S.admin, c.purchase_order_id, d.revision, [{line: 1, unit_cost: '1'}]);
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  r = await aprobarOC(S.admin, c.purchase_order_id, d.revision, 'Total conforme (prueba)');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // Almacén: ninguna respuesta de Compras le da precios (listas, detalles y acuses).
+  const lAlm = (await http.get(S.almacen, '/api/v1/inventario/compras/ordenes')).body;
+  assert.equal(lAlm.prices_visible, false);
+  assert.ok(lAlm.items.every(o => o.total === null));
+  for (const x of [heredada, c.purchase_order_id]) {
+    const v = await oc(S.almacen, x);
+    assert.deepEqual([v.prices_visible, v.total], [false, null]);
+    assert.ok(v.lines_list.every(l => l.unit_cost === null && l.amount === null), JSON.stringify(v.lines_list));
+  }
+  r = await enviarOC(S.almacen, c.purchase_order_id, r.body.revision);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.ok(!('unit_cost' in r.body) && !('total' in r.body), JSON.stringify(r.body));
+  r = await http.post(S.almacen, `${OC_URL(c.purchase_order_id)}/recepcion`, {expected_revision: r.body.revision,
+    lines: [{line: 1, new_lot: {code: codigo('LA21'), expires_at: await hoyMas(300)}, quantity: '2'}]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const lot = r.body.lines[0].lot_id;
+  // Acotada: Administración no ve la valuación, ni el costo del lote recibido, de su recepción o de su kardex, ni el costo de
+  // referencia del artículo, y la bitácora le oculta los precios capturados.
+  for (const url of ['/api/v1/inventario/valor', '/api/v1/inventario/costos/procedencia']) assert.equal((await http.get(S.admin, url)).status, 403, url);
+  const lote = (await http.get(S.admin, `/api/v1/inventario/lotes/${lot}`)).body;
+  assert.equal(lote.costs.visible, false);
+  assert.ok(lote.origins.length > 0 && lote.origins.every(o => !('purchase_unit_cost' in o)), JSON.stringify(lote.origins));
+  assert.ok(lote.kardex.every(m => !('unit_cost' in m) && !('value' in m)) && lote.value === null);
+  assert.equal((await http.get(S.admin, `/api/v1/inventario/articulos/${sku}`)).body.sku.reference_cost, null);
+  const bitacora = (await http.get(S.admin, `/api/v1/configuracion/auditoria?entidad_id=${c.purchase_order_id}`)).body.items;
+  const captura = bitacora.find(e => e.action === 'orden_compra_precios_capturados');
+  assert.ok(captura && captura.data.lines.every(l => !('unit_cost' in l)) && /unit_cost/.test(captura.data.importes_ocultos ?? ''), JSON.stringify(captura?.data));
+});
+
+test('AUD-21: elegir la cotización exige el permiso de costos o el de aprobar compras: Almacén recibe 403 y nada queda registrado; «Pagos y costos» y quien aprueba la eligen', async () => {
+  const {request_id: id} = await solicitudNueva(await skuDe('SKU-TORNILLO'), '2', 'AUD-21 selección (prueba)');
+  let r = await cotizar(S.recepcion, id, '1', await prv(), '15');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const quote = r.body.quote_id;
+  r = await http.post(S.almacen, `${SOL_URL(id)}/seleccion`, {expected_revision: '2', quote_id: quote});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.equal(await ops(r.key), 0, 'el rechazo no reserva la operación');
+  assert.deepEqual(await uno('SELECT status,selected_quote_id FROM inventory_purchase_requests WHERE laboratory_id=$1 AND id=$2', [lab, id]),
+    {status: 'abierta', selected_quote_id: null});
+  // «Pagos y costos» (de fábrica, Recepción) la elige.
+  r = await http.post(S.recepcion, `${SOL_URL(id)}/seleccion`, {expected_revision: '2', quote_id: quote});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  // Quien aprueba (sin el permiso de costos) la devuelve a cotización y la elige él.
+  r = await http.post(S.admin, `${SOL_URL(id)}/decision`, {expected_revision: r.body.revision, decision: 'devolver', note: 'Revisar la elección (prueba)'});
+  assert.deepEqual([r.status, r.body.status], [200, 'abierta'], JSON.stringify(r.body));
+  r = await http.post(S.admin, `${SOL_URL(id)}/seleccion`, {expected_revision: r.body.revision, quote_id: quote});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  const bitacora = await uno("SELECT actor_id FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='cotizacion_seleccionada' ORDER BY occurred_at DESC LIMIT 1", [lab, id]);
+  assert.equal(bitacora.actor_id, S.admin.user);
 });

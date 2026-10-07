@@ -34,7 +34,9 @@ import LimiteError from './LimiteError';
 import { useInvQuery, usePermisos } from './useInventario';
 
 // Pestañas del módulo. `ver` decide la visibilidad con los permisos de la sesión (presentación); el servidor vuelve a
-// autorizar cada consulta y cada comando.
+// autorizar cada consulta y cada comando. AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de
+// costos) el módulo muestra solo Compras: ni existencias, lotes, movimientos, conteos ni ajustes, y tampoco el resumen.
+const SIN_LECTURA = ['compras'];
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: 'LayoutDashboard' },
   { id: 'consumo-pu', label: 'Consumo por Unidad de Producción', icon: 'Flow' },
@@ -89,13 +91,14 @@ const ICONS = {
 const InventariosPage = ({ onBack, quickNav }) => {
   const permisos = usePermisos();
   const { session } = useSession();
-  const visibles = useMemo(() => TABS.filter((t) => !t.ver || t.ver(permisos)), [permisos]);
-  const [tab, setTab] = useState('resumen');
+  const visibles = useMemo(() => TABS.filter((t) => (permisos.leer || SIN_LECTURA.includes(t.id)) && (!t.ver || t.ver(permisos))), [permisos]);
+  const [tab, setTab] = useState(permisos.listo && !permisos.leer ? 'compras' : 'resumen');
   const [selectedLot, setSelectedLot] = useState(null); // id de lote
   const [selectedSku, setSelectedSku] = useState(null); // id de artículo
   // Señal para abrir «Registrar movimiento» desde Existencias → Movimientos.
   const [registerSignal, setRegisterSignal] = useState(0);
-  const resumen = useInvQuery('/inventario/resumen');
+  // El resumen exige inventario.leer: sin él no se pide (AUD-21).
+  const resumen = useInvQuery(!permisos.listo || permisos.leer ? '/inventario/resumen' : null);
 
   // Navegación rápida desde el panel lateral contextual global.
   useEffect(() => {
@@ -103,8 +106,11 @@ const InventariosPage = ({ onBack, quickNav }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
   useEffect(() => {
-    if (permisos.listo && !visibles.some((t) => t.id === tab)) setTab('resumen');
+    if (permisos.listo && visibles.length && !visibles.some((t) => t.id === tab)) setTab(visibles[0].id);
   }, [permisos.listo, visibles, tab]);
+  // La pestaña que se monta siempre es una visible: una navegación rápida hacia otra (p. ej. «Pagos y costos» hacia
+  // Existencias) no monta su vista ni pide sus datos mientras el efecto de arriba corrige el estado (AUD-21).
+  const actual = !permisos.listo || visibles.some((t) => t.id === tab) ? tab : (visibles[0]?.id ?? tab);
 
   const r = resumen.data;
   const counts = useMemo(() => (r ? {
@@ -160,14 +166,14 @@ const InventariosPage = ({ onBack, quickNav }) => {
         )}
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground" data-testid="inv-perfil">
           {puedeMover ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />}
-          <span>{permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>
+          <span>{permisos.listo && !permisos.leer ? 'Solo Compras: cotizaciones y precios' : permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>
         </div>
       </div>
 
       {/* Sub-navegación */}
       <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Inventarios">
         {visibles.map((t) => {
-          const active = t.id === tab;
+          const active = t.id === actual;
           const count = counts[t.id];
           const Icon = ICONS[t.icon];
           return (
@@ -198,34 +204,34 @@ const InventariosPage = ({ onBack, quickNav }) => {
 
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col">
-        {tab === 'consumo-pu' && <ConsumoPU contexto={quickNav?.module === 'inventarios' && quickNav.key === 'consumo-pu' ? quickNav : null} />}
-        {tab === 'resumen' && <Resumen query={resumen} onNavigate={setTab} onSelectLot={setSelectedLot} />}
-        {tab === 'valor' && <ValorInventario onSelectSku={setSelectedSku} />}
-        {tab === 'existencias' && <Existencias canMove={puedeMover} onSelectLot={setSelectedLot} onSelectSku={setSelectedSku} onRegisterMovimiento={openRegisterFromExistencias} />}
-        {tab === 'caducar' && <PorCaducar onSelectLot={setSelectedLot} />}
-        {tab === 'catalogo' && <Catalogo onSelectSku={setSelectedSku} />}
-        {tab === 'movimientos' && <Movimientos onSelectLot={setSelectedLot} registerSignal={registerSignal} onNavigate={setTab} />}
-        {tab === 'recepcion' && <RecepcionPanel />}
-        {tab === 'carga-inicial' && <CargaInicial />}
-        {tab === 'surtido' && <SurtidoConsumo onSelectLot={setSelectedLot} onNavigate={setTab} />}
-        {tab === 'material' && <MaterialEntregado onSelectLot={setSelectedLot} />}
-        {tab === 'diferencias' && <DiferenciasConsumo />}
-        {tab === 'merma' && <Merma onSelectLot={setSelectedLot} onNavigate={setTab} />}
-        {tab === 'reservas' && <ReservasView onSelectSku={setSelectedSku} />}
-        {tab === 'recall' && <RecallLote onSelectLot={setSelectedLot} />}
-        {tab === 'unidades' && <UnidadesRendimiento onSelectLot={setSelectedLot} />}
-        {tab === 'conteos' && <Conteos onSelectLot={setSelectedLot} />}
-        {tab === 'reorden' && <Reorden onSelectSku={setSelectedSku} onNavigate={setTab} />}
-        {tab === 'compras' && <Compras onSelectSku={setSelectedSku} />}
-        {tab === 'proveedores' && <Proveedores />}
+        {actual === 'consumo-pu' && <ConsumoPU contexto={quickNav?.module === 'inventarios' && quickNav.key === 'consumo-pu' ? quickNav : null} />}
+        {actual === 'resumen' && <Resumen query={resumen} onNavigate={setTab} onSelectLot={setSelectedLot} />}
+        {actual === 'valor' && <ValorInventario onSelectSku={setSelectedSku} />}
+        {actual === 'existencias' && <Existencias canMove={puedeMover} onSelectLot={setSelectedLot} onSelectSku={setSelectedSku} onRegisterMovimiento={openRegisterFromExistencias} />}
+        {actual === 'caducar' && <PorCaducar onSelectLot={setSelectedLot} />}
+        {actual === 'catalogo' && <Catalogo onSelectSku={setSelectedSku} />}
+        {actual === 'movimientos' && <Movimientos onSelectLot={setSelectedLot} registerSignal={registerSignal} onNavigate={setTab} />}
+        {actual === 'recepcion' && <RecepcionPanel />}
+        {actual === 'carga-inicial' && <CargaInicial />}
+        {actual === 'surtido' && <SurtidoConsumo onSelectLot={setSelectedLot} onNavigate={setTab} />}
+        {actual === 'material' && <MaterialEntregado onSelectLot={setSelectedLot} />}
+        {actual === 'diferencias' && <DiferenciasConsumo />}
+        {actual === 'merma' && <Merma onSelectLot={setSelectedLot} onNavigate={setTab} />}
+        {actual === 'reservas' && <ReservasView onSelectSku={setSelectedSku} />}
+        {actual === 'recall' && <RecallLote onSelectLot={setSelectedLot} />}
+        {actual === 'unidades' && <UnidadesRendimiento onSelectLot={setSelectedLot} />}
+        {actual === 'conteos' && <Conteos onSelectLot={setSelectedLot} />}
+        {actual === 'reorden' && <Reorden onSelectSku={setSelectedSku} onNavigate={setTab} />}
+        {actual === 'compras' && <Compras onSelectSku={setSelectedSku} />}
+        {actual === 'proveedores' && <Proveedores />}
         {/* Vista del módulo Equipos (obtiene sus datos de /api/v1/equipos…); se monta sin props y aislada. */}
-        {tab === 'equipos' && (
+        {actual === 'equipos' && (
           <LimiteError titulo="Equipos y mantenimiento no disponible" descripcion="Esta vista pertenece al módulo Equipos y se conecta a su API (/api/v1/equipos). En esta copia de trabajo aún no está integrada.">
             <EquiposMantenimiento />
           </LimiteError>
         )}
-        {tab === 'movil' && <MovilAlmacen onSelectLot={setSelectedLot} />}
-        {tab === 'reportes' && <Reportes />}
+        {actual === 'movil' && <MovilAlmacen onSelectLot={setSelectedLot} />}
+        {actual === 'reportes' && <Reportes />}
       </div>
 
       <LoteDetalle

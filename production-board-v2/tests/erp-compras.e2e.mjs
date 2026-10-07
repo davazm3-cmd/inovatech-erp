@@ -2,10 +2,10 @@
 // 2026-10-06; 061): recorrido de interfaz con inicio de sesión real en Keycloak. Almacén (comprar, sin el permiso de costos)
 // crea y edita la OC manual SIN precio y sin verlo; no la aprueba ni la envía sin precios ni aprobación. Quien tiene el
 // permiso de costos captura el precio desde la interfaz: aquí Administración, a quien la prueba da «Pagos y costos» como lo
-// haría el administrador del laboratorio (de fábrica solo lo tiene Recepción, que no entra a Inventarios). Administración la
-// aprueba; editar las líneas vence la aprobación y conserva el precio; con la aprobación vigente, Almacén la envía. Cambiar el
-// proveedor deja pendientes los precios del anterior (R16/R25, revisión de la etapa 3). Casos denegados por la API con la
-// sesión del navegador y comprobación en la base.
+// haría el administrador del laboratorio (de fábrica lo tiene Recepción, que desde AUD-21 entra solo a Inventarios › Compras:
+// lo recorre tests/erp-compras-costos.e2e.mjs). Administración la aprueba; editar las líneas vence la aprobación y conserva el
+// precio; con la aprobación vigente, Almacén la envía. Cambiar el proveedor deja pendientes los precios del anterior (R16/R25,
+// revisión de la etapa 3). Casos denegados por la API con la sesión del navegador y comprobación en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso compras --web 3027 --api 3127 -- node --test --test-concurrency=1 tests/erp-compras.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -69,6 +69,17 @@ const oc = async id => (await q(`SELECT status,approval_status,revision::text AS
   send_policy FROM inventory_purchase_orders WHERE id=$1`, [id]))[0];
 
 const precio = async id => (await q('SELECT unit_cost::text AS c FROM inventory_purchase_order_lines WHERE purchase_order_id=$1 AND line=1', [id]))[0].c;
+// El formulario de edición precarga la OC en un efecto, después de abrirse: se espera el valor en lugar de leer el primer
+// instante (leerlo antes daba '' de vez en cuando).
+async function esperarValor(locator, esperado, ms = 5000) {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await locator.inputValue();
+    if (v === esperado) return;
+    if (Date.now() - t0 > ms) assert.equal(v, esperado);
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
 
 test('compra manual: Almacén la prepara sin precio y sin verlo; quien tiene el permiso de costos lo captura; solo quien aprueba aprueba; editar vence la aprobación y conserva el precio; después se envía', async () => {
   const alm = await login('almacen');
@@ -179,12 +190,12 @@ test('cambiar el proveedor desde la interfaz deja pendientes los precios del ant
   await abrirOC(adm.page, folio);
   await adm.page.getByTestId('inv-oc-editar').click();
   const hojaAdm = adm.page.getByRole('dialog').filter({hasText: `Editar ${folio}`});
-  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '120');
+  await esperarValor(hojaAdm.getByTestId('inv-oc-linea-costo-0'), '120');
   await elegir(adm.page, otro);
   await hojaAdm.getByTestId('inv-oc-cambio-proveedor').filter({hasText: 'los precios del anterior no pasan al nuevo'}).waitFor();
-  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '');
+  await esperarValor(hojaAdm.getByTestId('inv-oc-linea-costo-0'), '');
   await elegir(adm.page, prov);
-  assert.equal(await hojaAdm.getByTestId('inv-oc-linea-costo-0').inputValue(), '120');
+  await esperarValor(hojaAdm.getByTestId('inv-oc-linea-costo-0'), '120');
   assert.equal(await hojaAdm.getByTestId('inv-oc-cambio-proveedor').count(), 0);
   await adm.page.keyboard.press('Escape');
   await hojaAdm.waitFor({state: 'hidden'});
@@ -213,14 +224,19 @@ test('cambiar el proveedor desde la interfaz deja pendientes los precios del ant
   await adm.context.close();
 });
 
-test('solicitudes de compra: Almacén ve las cotizaciones sin precios y no las registra', async () => {
+test('solicitudes de compra: Almacén ve las cotizaciones sin precios, no las registra y no elige (AUD-21)', async () => {
   const alm = await login('almacen');
   await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
   await alm.page.getByTestId('inv-tab-compras').click();
-  await alm.page.getByTestId('inv-sol-item').first().click();
+  // La solicitud de resina de la semilla está en comparación: dos cotizaciones abiertas, ninguna elegida.
+  const [resina] = await q(`SELECT 'SOL-'||lpad(r.number::text,5,'0') AS folio FROM inventory_purchase_requests r JOIN skus s ON s.id=r.sku_id
+    WHERE s.code='SKU-RESINA' AND r.status='abierta' ORDER BY r.number LIMIT 1`);
+  await alm.page.getByTestId('inv-sol-item').filter({hasText: resina.folio}).first().click();
   await alm.page.getByTestId('inv-cot-precios-nota').filter({hasText: 'solo los ve quien tiene el permiso de costos'}).waitFor();
+  assert.equal(await alm.page.getByTestId('inv-cot-fila').count(), 2);
   assert.equal(await alm.page.getByRole('columnheader', {name: 'Costo unit.'}).count(), 0);
   assert.equal(await alm.page.getByTestId('inv-cot-nueva').count(), 0);
+  assert.equal(await alm.page.getByTestId('inv-cot-seleccionar').count(), 0, 'la cotización la elige quien ve precios');
   const lista = await alm.page.evaluate(() => fetch('/api/v1/inventario/compras/solicitudes').then(r => r.json()));
   assert.equal(lista.prices_visible, false);
   assert.ok(lista.items.flatMap(s => s.quotes).every(x => x.unit_cost === null && x.total === null));
