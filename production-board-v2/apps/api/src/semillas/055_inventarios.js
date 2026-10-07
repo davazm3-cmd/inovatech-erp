@@ -809,7 +809,7 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'inventario.conteos', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false}, motivo);
   await ajuste(c, config, 'inventario.compras', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_recepcion_pct: 0}, motivo);
   await ajuste(c, config, 'inventario.reservas', {dias_sin_avance: 15}, motivo);
-  for (const [kind, audience] of [['inventario.recall', 'inventario.leer'], ['inventario.conteo', 'inventario.ajustar'], ['inventario.compra', 'inventario.aprobar_compras']]) {
+  for (const [kind, audience] of [['inventario.recall', 'inventario.leer'], ['inventario.conteo', 'inventario.ajustar'], ['inventario.compra', 'inventario.aprobar_compras'], ['inventario.compra_precios', 'inventario.costos']]) {
     await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,false,$3) ON CONFLICT DO NOTHING', [lab, kind, audience]);
   }
 
