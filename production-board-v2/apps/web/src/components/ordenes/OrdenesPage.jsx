@@ -247,10 +247,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const handleNewOrder = () => { window.location.href = '/ordenes'; };
 
   // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía; la columna Paciente solo con
-  // `ordenes.exportar_pacientes`, TRV-05 y CLI-05) e impresión/PDF del listado.
+  // `ordenes.exportar_pacientes`, TRV-05 y CLI-05) e impresión/PDF del listado, con la misma regla para la columna Paciente
+  // (AUD-24, David, 2026-10-06). La hoja de una orden («Imprimir» en su detalle) no cambia.
   const exportaPacientes = can('ordenes.exportar_pacientes');
   const handleExport = async (kind) => {
-    if (kind === 'PDF') { imprimirListado(filtered, { economia, titulo: activeTabLabel }); return; }
+    if (kind === 'PDF') {
+      imprimirListado(filtered, { economia, pacientes: exportaPacientes, titulo: activeTabLabel });
+      if (!exportaPacientes) toast.message('Listado sin la columna Paciente', { description: 'Imprimir el listado con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
+      return;
+    }
     try {
       await download('/tablero/ordenes.csv', 'ordenes.csv');
       if (!exportaPacientes) toast.message('CSV sin la columna Paciente', { description: 'Exportar con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
@@ -560,8 +565,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => handleExport('PDF')}>
-                  <Printer className="mr-2 h-4 w-4" /> Imprimir / PDF (filtro actual)
+                <DropdownMenuItem onClick={() => handleExport('PDF')} data-testid="ordenes-imprimir-listado">
+                  <Printer className="mr-2 h-4 w-4" /> {exportaPacientes ? 'Imprimir / PDF (filtro actual)' : 'Imprimir / PDF (filtro actual, sin paciente)'}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleExport('Excel')} data-testid="ordenes-exportar-csv">
                   <FileText className="mr-2 h-4 w-4" /> {exportaPacientes ? 'Exportar CSV (Excel)' : 'Exportar CSV (Excel, sin paciente)'}

@@ -7,7 +7,8 @@ import {exigirCatalogoDentalPermitido} from '../src/dental-contract.js';
 
 // Etapa 3 (parte B) de la auditoría técnica del 2026-10-06, sobre PostgreSQL real con los comandos reales:
 //  · H-06 (REQ-02; TRV-05 y CLI-05): el CSV de órdenes lleva la columna Paciente solo con `ordenes.exportar_pacientes`.
-//  · H-24 (REQ-07, FIN-16 d) y DAT-03: el importe manual solo cuando falta un precio, con 2 decimales y mayor que cero.
+//  · H-24 (REQ-07, FIN-16 d), DAT-03 y AUD-27: el importe manual solo cuando falta un precio, con motivo y hasta 2 decimales;
+//    puede ser 0 (la orden se aprueba sin cargo) y los negativos se rechazan. En producción: precio-importe-manual.test.js (AUD-28).
 // Los costos de compra (H-74, R14, R16/R25, R17) están en compras-costos.test.js.
 //  · H-75 (SEG-12): nadie se pone el nombre visible de otro usuario activo.
 //  · H-23 (FUN-12): fuera de desarrollo no se guarda el catálogo dental de prueba.
@@ -83,6 +84,9 @@ test('H-24: con todos los precios de lista el importe manual se rechaza (409) y 
   assert.deepEqual([q.pricing.missing_prices, q.manual_amount_allowed, q.pending_settings], [[], false, []]);
   let r = await aprobar({manual_amount: '100.00', manual_reason: 'Intento con todos los precios (prueba)'});
   assert.deepEqual([r.status, r.body.code], [409, 'IMPORTE_MANUAL_NO_PERMITIDO'], JSON.stringify(r.body));
+  // AUD-27: el importe manual de 0 (sin cargo) también exige que falte un precio.
+  r = await aprobar({manual_amount: '0', manual_reason: 'Sin cargo con todos los precios (prueba)'});
+  assert.deepEqual([r.status, r.body.code], [409, 'IMPORTE_MANUAL_NO_PERMITIDO'], JSON.stringify(r.body));
   r = await aprobar({});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.amount, q.pricing.total);
@@ -115,16 +119,23 @@ async function sinPrecio(fn) {
   }
 }
 
-test('H-24 y DAT-03: si falta un precio, el importe manual se acepta solo con 2 decimales y mayor que cero; acuse, bitácora, orden y cargo coinciden', () => sinPrecio(async o => {
+test('H-24, DAT-03 y AUD-27: si falta un precio, el importe manual se acepta con motivo y hasta 2 decimales; negativos y más decimales, 422; acuse, bitácora, orden y cargo coinciden', () => sinPrecio(async o => {
   const {q, aprobar} = await paraAprobar(o.orderId);
   assert.equal(q.manual_amount_allowed, true);
   assert.ok(q.pricing.missing_prices.length > 0, JSON.stringify(q.pricing));
-  for (const monto of ['1234.565', '0.004', '0', '0.00']) {
-    const r = await aprobar({manual_amount: monto, manual_reason: 'Formato inválido (prueba)'});
+  // AUD-27: más de dos decimales (también 0.004, que no es cero) y los negativos se rechazan con 422, sin aprobar.
+  for (const monto of ['1234.565', '0.004', '1.12345', '-1', '-0.01', '-1234.56', '-0']) {
+    const r = await aprobar({manual_amount: monto, manual_reason: 'Importe inválido (prueba)'});
     assert.deepEqual([r.status, r.body.code], [422, 'DATOS_INVALIDOS'], `${monto}: ${JSON.stringify(r.body)}`);
   }
-  // Coordinación revisa pero no ve la economía: no fija importes.
+  // Fuera del formato (signo +, exponente, ceros a la izquierda, más de 12 enteros) sigue siendo 400.
+  for (const monto of ['+1', '1e3', '01', '1234567890123']) {
+    assert.equal((await aprobar({manual_amount: monto, manual_reason: 'Formato inválido (prueba)'})).status, 400, monto);
+  }
+  // Sin motivo no se acepta (400), y Coordinación, que revisa pero no ve la economía, no fija importes (403).
+  assert.equal((await aprobar({manual_amount: '1234.56'})).status, 400);
   assert.equal((await aprobar({manual_amount: '1234.56', manual_reason: 'Sin economía (prueba)'}, S.coordinador)).status, 403);
+  assert.equal((await uno('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId])).review_status, 'en_revision');
   const r = await aprobar({manual_amount: '1234.56', manual_reason: 'Falta el precio de la variante (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.amount, '1234.56');
@@ -133,7 +144,30 @@ test('H-24 y DAT-03: si falta un precio, el importe manual se acepta solo con 2 
   const cargo = await uno("SELECT amount::text FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'", [lab, o.orderId]);
   assert.equal(cargo.amount, '1234.56');
   const bitacora = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2 AND action='orden_aprobada'", [lab, r.key]);
-  assert.equal(bitacora.data.amount, '1234.56');
+  assert.deepEqual([bitacora.data.amount, bitacora.data.amount_source, bitacora.data.manual_reason], ['1234.56', 'manual', 'Falta el precio de la variante (prueba)']);
+  assert.equal(bitacora.data.sin_precio, 'Corona de zirconio · EJEMPLO (trabajo 1)');
+}));
+
+test('AUD-27: si falta un precio, un importe manual de 0 (o 0.00) con motivo aprueba la orden sin cargo; acuse, orden y bitácora con importe y motivo', () => sinPrecio(async o => {
+  const otra = await capturarOrden(http, S.recepcion, {variant: 'Corona de zirconio · EJEMPLO', patient: `Paciente sin precio ${sufijo}-${++seq} · SINTÉTICO`});
+  for (const [orderId, monto] of [[o.orderId, '0'], [otra.orderId, '0.00']]) {
+    const {q, aprobar} = await paraAprobar(orderId);
+    assert.equal(q.manual_amount_allowed, true);
+    const motivo = `Trabajo sin cargo mientras falta el precio (prueba ${monto})`;
+    const r = await aprobar({manual_amount: monto, manual_reason: motivo});
+    assert.equal(r.status, 200, `${monto}: ${JSON.stringify(r.body)}`);
+    assert.deepEqual([r.body.amount, r.body.charge_folio, r.body.due_date, r.body.anticipos_aplicados], [monto, null, null, '0'], 'acuse sin cargo');
+    const oa = await uno('SELECT review_status,amount::text,amount_source FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId]);
+    assert.deepEqual(oa, {review_status: 'revisada_conforme', amount: '0.00', amount_source: 'manual'});
+    assert.equal((await uno('SELECT count(*)::int AS n FROM charges WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).n, 0, 'sin cargo');
+    const lineas = await uno('SELECT count(*)::int AS n,count(*) FILTER (WHERE unit_price IS NULL AND line_amount IS NULL)::int AS sin_precio FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2',
+      [lab, orderId]);
+    assert.deepEqual(lineas, {n: 1, sin_precio: 1}, 'el importe manual no se reparte entre las líneas');
+    const bitacora = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2 AND action='orden_aprobada'", [lab, r.key]);
+    assert.deepEqual([bitacora.data.amount, bitacora.data.amount_source, bitacora.data.manual_reason, bitacora.data.charge], [monto, 'manual', motivo, null]);
+    // El motivo también queda en la revisión de la orden.
+    assert.equal((await uno("SELECT observations FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'", [lab, orderId])).observations, motivo);
+  }
 }));
 
 // ── H-75 · Nombre visible propio ───────────────────────────────────────────────────────────────────────────────────

@@ -47,7 +47,8 @@ test('segmento con descuento y sin lista propia: el precio sale de la lista por 
     assert.equal(sinLista.price_list_id, general.id, 'la lista es la predeterminada');
     assert.equal(sinLista.discount_pct, '7.2500', 'el descuento es el del segmento');
     assert.equal(sinLista.total, '2226.00', 'el importe no cambia');
-    assert.deepEqual(sinLista.lines.map(l => [l.unit_price, l.line_amount]), [['2400.00', '2226.00']]);
+    // Precio de la lista, precio unitario con el descuento del segmento (AUD-26: al centavo) e importe de la línea.
+    assert.deepEqual(sinLista.lines.map(l => [l.unit_price, l.discounted_unit_price, l.line_amount]), [['2400.00', '2226.00', '2226.00']]);
     assert.equal(sinLista.price_source, 'segmento', 'el descuento sale del segmento: el origen no es «predeterminada»');
     assert.equal(sinLista.segment_name, conLista.segment_name);
 

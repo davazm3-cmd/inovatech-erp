@@ -4,7 +4,7 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
-  isoDate, money, labToday, currentSettings, isoText} from '../comun.js';
+  isoDate, labToday, currentSettings, isoText} from '../comun.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden} from '../dominio/flujo.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
@@ -21,13 +21,20 @@ const verEconomia = auth => ECONOMIA.some(p => labScope(auth, p));
 // TRV-05 y CLI-05 (David, 2026-10-05; H-06, REQ-02): exportar listados con el nombre del paciente exige un permiso explícito
 // (061). En pantalla el nombre lo ve quien lee órdenes (fabrica o entrega); el CSV sin el permiso sale sin la columna.
 const EXPORTAR_PACIENTES = 'ordenes.exportar_pacientes';
-// Importe manual en pesos (DAT-03): hasta 12 enteros y 2 decimales (MONEY2, como Finanzas) y mayor que cero. Las columnas
-// order_admin.amount y charges.amount son numeric(14,2): un tercer decimal nunca se redondea en silencio. El formato general
-// (`money`) lo filtra el esquema (400); la escala y el signo se rechazan con 422 después de autorizar, como la cantidad (AUD-01).
+// Importe manual en pesos (DAT-03): hasta 12 enteros y 2 decimales (MONEY2, como Finanzas). Las columnas order_admin.amount
+// y charges.amount son numeric(14,2): un tercer decimal nunca se redondea en silencio. AUD-27 (David, 2026-10-06; R5 de la
+// revisión de la etapa 3): puede ser 0 (la orden se aprueba sin cargo: charges.amount > 0); los negativos y más de dos
+// decimales se rechazan. El esquema solo exige un número decimal, con signo o sin él, sin exponente ni ceros a la izquierda
+// y hasta 12 enteros (si no, 400); el signo y la escala se rechazan con 422 después de autorizar, como la cantidad (AUD-01).
+const importeManual = z.string().max(40).regex(/^-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]+)?$/);
 function validarImporteManual(v) {
+  if (v.startsWith('-')) fail(422, 'DATOS_INVALIDOS', 'el importe manual no puede ser negativo');
   if (!MONEY2.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual admite como máximo 2 decimales');
-  if (!/[1-9]/.test(v)) fail(422, 'DATOS_INVALIDOS', 'el importe manual debe ser mayor que cero');
 }
+// AUD-28: los conceptos sin precio, nombrados por su variante y su trabajo (o trabajo agregado al corregir), como texto para
+// el rechazo y para la bitácora, igual que en la revisión de la web (acotado: la entrada de auditoría tiene un tamaño máximo).
+const conceptosSinPrecio = faltan => faltan.map(m => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`).join(', ')
+  .slice(0, 2000);
 // REQ-12 (H-26): sin estos ámbitos la aprobación aplicaba valores implícitos (segmento y sin redondeo; ningún estado del
 // cliente bloquea). ERP-GUIA §1: sin configuración vigente, 409 CONFIGURACION_PENDIENTE.
 const AJUSTES_APROBACION = ['comercial.precios', 'clientes.estados'];
@@ -197,7 +204,8 @@ export async function registrar({app, pool, config}) {
       WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, id])).rows;
     const economia = verEconomia(auth);
     // pending_settings: ámbitos sin configurar que impiden aprobar (H-26). manual_amount_allowed: el importe manual solo se
-    // acepta si falta algún precio (FIN-16 d; H-24).
+    // acepta si falta algún precio (FIN-16 d; H-24; AUD-28). missing_prices dice qué concepto no tiene precio (su trabajo,
+    // o trabajo agregado al corregir, y su variante), también a quien no ve importes (AUD-28).
     return {order_id: id, review_status: order.review_status, revision: order.revision_text, priority, suggested_committed_due_date: sugerida,
       routes: rutas, customer: cliente ? {status: cliente.status, overdue_charges: cliente.overdue_charges,
         ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit} : {}), credit_days: cliente.credit_days} : null,
@@ -265,7 +273,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/aprobacion', {
     name: 'aprobarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, priority: prioridad, committed_due_date: isoDate, site_id: uuid.nullable().optional().default(null),
-      manual_amount: money.optional(), manual_reason: shortText(500).optional(), incorporar: z.boolean().optional().default(false),
+      manual_amount: importeManual.optional(), manual_reason: shortText(500).optional(), incorporar: z.boolean().optional().default(false),
       rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: shortText(500).optional()})).max(50).optional()})
       .refine(v => (v.manual_amount === undefined) === (v.manual_reason === undefined), 'importe manual exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), amount: z.string().nullable(), charge_folio: z.string().nullable(),
@@ -301,13 +309,15 @@ export async function registrar({app, pool, config}) {
       const quote = await cotizar(c, config, params.id);
       let amount = quote.total, source = 'lista';
       if (body.manual_amount !== undefined) {
-        // FIN-16 (d), confirmada para pruebas (David, 2026-10-05): el importe manual, con motivo, solo cuando falta un precio
-        // (H-24, REQ-07). Con todos los precios manda la lista y se conserva su desglose.
+        // FIN-16 (d) (David, 2026-10-05) y AUD-28 (David, 2026-10-06; R7): el importe manual se conserva también en producción,
+        // sin rama por entorno, con sus límites: solo cuando falta un precio (H-24, REQ-07), con motivo (el esquema lo exige),
+        // con permiso de economía (authorize) y en la bitácora (importe, motivo y conceptos sin precio). Con todos los precios
+        // manda la lista y se conserva su desglose. AUD-27: un importe manual de 0 aprueba la orden sin cargo.
         if (!quote.missing_prices.length) {
           fail(409, 'IMPORTE_MANUAL_NO_PERMITIDO', 'todos los trabajos tienen precio de lista: el importe manual solo se acepta cuando falta un precio');
         }
         amount = body.manual_amount; source = 'manual';
-      } else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${quote.missing_prices.map(m => m.display_name).join(', ')}`);
+      } else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${conceptosSinPrecio(quote.missing_prices)}`);
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
         VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);
       for (const line of quote.lines) {
@@ -324,8 +334,11 @@ export async function registrar({app, pool, config}) {
       await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_aprobada', title: 'Orden aprobada (revisión conforme)',
         detail: `Compromiso ${body.committed_due_date} · prioridad ${body.priority}`, data: {amount_source: source, ...(cargo ? {charge: cargo.folio} : {}),
           reservas: {reservadas: reservas.reservadas, faltantes: reservas.faltantes, en_curso: reservas.en_curso}}});
+      // AUD-28: con importe manual, la bitácora guarda también su motivo y qué conceptos no tenían precio (el importe, `amount`,
+      // solo lo ve quien tiene la economía de las órdenes; el motivo ya se lee en las revisiones de la orden).
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_aprobada',
         data: {amount, amount_source: source, charge: cargo?.folio ?? null, priority: body.priority, committed_due_date: body.committed_due_date,
+          ...(source === 'manual' ? {manual_reason: body.manual_reason, sin_precio: conceptosSinPrecio(quote.missing_prices)} : {}),
           reservas: {reservadas: String(reservas.reservadas), faltantes: String(reservas.faltantes), en_curso: String(reservas.en_curso)}}});
       await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${body.committed_due_date}`,
         entity: 'orden', entityId: params.id, audience: 'produccion.leer'});

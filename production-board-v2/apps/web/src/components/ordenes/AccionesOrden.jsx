@@ -32,8 +32,12 @@ import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from '.
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
-// Importe manual en pesos: hasta 2 decimales y mayor que cero (el servidor aplica la misma regla).
-const importeValido = (v) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(v) && /[1-9]/.test(v);
+// Importe manual en pesos: hasta 12 enteros y 2 decimales, sin signo (el servidor aplica la misma regla). AUD-27 (David,
+// 2026-10-06): puede ser 0, y entonces la orden se aprueba sin cargo.
+const importeValido = (v) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(v);
+// AUD-28: cada concepto sin precio, por su variante y su trabajo (o trabajo agregado al corregir la orden), como lo nombra
+// el servidor en el rechazo PRECIOS_PENDIENTES y en la bitácora.
+const conceptoSinPrecio = (m) => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`;
 
 const mensajeRechazo = (e) => {
   const extra = {
@@ -85,8 +89,10 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   useEffect(() => { if (cot.data?.suggested_committed_due_date && !fecha) setFecha(cot.data.suggested_committed_due_date); }, [cot.data, fecha]);
   const c = cot.data;
   const economia = c?.pricing?.visible !== false;
-  // FIN-16 (d): el importe manual solo se ofrece cuando falta algún precio de lista (el servidor responde 409 si no).
+  // FIN-16 (d) y AUD-28: el importe manual solo se ofrece cuando falta algún precio de lista (el servidor responde 409 si no),
+  // junto a la lista de los conceptos que no lo tienen.
   const manualPermitido = Boolean(c?.manual_amount_allowed);
+  const sinPrecio = c?.pricing?.missing_prices || [];
   const pendientes = c?.pending_settings || [];
   useEffect(() => { if (!manualPermitido) setManual(false); }, [manualPermitido]);
   const sinRuta = (c?.routes || []).filter((r) => !r.route_id || !r.published);
@@ -106,8 +112,11 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
           ...(manual ? { manual_amount: monto.trim(), manual_reason: motivo.trim() } : {}),
           ...(incorporar && rutasParaEnviar(rutasQ.data?.works, eleccion) ? { rutas: rutasParaEnviar(rutasQ.data?.works, eleccion) } : {}),
         });
+        // AUD-27: con importe manual de 0 la orden se aprueba sin cargo (un importe manual mayor que cero siempre lo crea).
+        // El importe del cargo solo a quien ve la economía de las órdenes, como en la cotización (SPEC §3.3.1; H-07, AUD-03):
+        // Coordinación revisa y aprueba sin ver importes, y el aviso le nombra el cargo sin su importe.
         toast.success(`${order.code} aprobada`, {
-          description: [r.charge_folio ? `Cargo ${r.charge_folio}${r.amount ? ` · ${formatCurrency(Number(r.amount))}` : ''}` : null,
+          description: [r.charge_folio ? `Cargo ${r.charge_folio}${economia && r.amount ? ` · ${formatCurrency(Number(r.amount))}` : ''}` : manual ? 'Sin cargo (importe manual 0)' : null,
             r.units?.length ? `${r.units.length} UP en producción` : 'Pendiente de incorporar'].filter(Boolean).join(' · '),
         });
       }
@@ -190,21 +199,27 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                       <p key={l.work_id} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}
                     <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
-                    {c.pricing?.missing_prices?.length > 0 && <p className="mt-1 text-[11px] text-amber-700">Sin precio: {c.pricing.missing_prices.map((m) => m.display_name).join(', ')}</p>}
-                    {can('ordenes.economia', 'finanzas.leer') && manualPermitido && (
-                      <label className="mt-2 flex items-center gap-2 text-[11px]" data-testid="aprobacion-importe-manual"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual porque falta un precio (con motivo)</label>
-                    )}
-                    {manual && (
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                        <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" className="h-8 text-xs" inputMode="decimal" />
-                        <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" className="h-8 text-xs" />
-                        {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-600 sm:col-span-2">Importe mayor que cero, con hasta 2 decimales.</span>}
+                    {/* AUD-28: qué concepto no tiene precio, junto al importe manual (que solo se acepta entonces). */}
+                    {sinPrecio.length > 0 && (
+                      <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" data-testid="aprobacion-sin-precio">
+                        <p className="font-medium">Sin precio: {sinPrecio.map(conceptoSinPrecio).join(', ')}</p>
+                        {can('ordenes.economia', 'finanzas.leer') && manualPermitido && (
+                          <label className="mt-2 flex items-center gap-2" data-testid="aprobacion-importe-manual"><Checkbox checked={manual} onCheckedChange={(v) => setManual(!!v)} /> Fijar importe manual porque falta un precio (con motivo)</label>
+                        )}
+                        {manual && (
+                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                            <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" aria-label="Importe manual" className="h-8 bg-background text-xs text-foreground" inputMode="decimal" />
+                            <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo del importe manual" className="h-8 bg-background text-xs text-foreground" />
+                            {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-600 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
+                            {importeValido(monto.trim()) && Number(monto.trim()) === 0 && <span className="text-[10px] sm:col-span-2" data-testid="aprobacion-sin-cargo">Con importe 0 la orden se aprueba sin cargo.</span>}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 ) : (
                   <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).
-                    {c.pricing?.missing_prices?.length > 0 && <span className="text-amber-700"> Hay trabajos sin precio en la lista: la aprobación será rechazada hasta capturarlos.</span>}</p>
+                    {sinPrecio.length > 0 && <span className="text-amber-700" data-testid="aprobacion-sin-precio"> Sin precio: {sinPrecio.map(conceptoSinPrecio).join(', ')}. La aprobación será rechazada hasta capturarlos.</span>}</p>
                 )}
                 {avisoCredito && (
                   <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aviso-tope-credito"

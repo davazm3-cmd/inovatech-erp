@@ -1,6 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {precioPorRegla, aCentavos, aPct, fmt} from '../../../tests/oraculo/calc-spec.mjs';
 
 // Precio de la orden (etapa 3 de la auditoría del 2026-10-06, H-05 / REQ-01 / PRU-03): el importe que se cotiza, se congela
 // en la orden y nace como cargo al aprobar. Casos de la semilla (H-62):
@@ -8,6 +9,11 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 //  · CL-08 (CLN-008): mismo segmento, con lista propia ESPECIAL-CL08 (precios de la general con 5 % menos);
 //  · CL-01 (CLN-001): segmento Premium, lista Premium sin descuento (2400 × 0.9 = 2160.00).
 // Cada importe se comprueba en la cotización, en el acuse de la aprobación, en el cargo y en order_price_lines.
+// AUD-26 (David, 2026-10-06; R4 de la revisión de la etapa 3): manda la SPEC (R-96, §7.0). El precio unitario con el descuento
+// del segmento se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; el total es la suma de las líneas.
+// El precio unitario esperado lo da el oráculo (tests/oraculo/calc-spec.mjs, precioPorRegla con paso «centavo»), no un cálculo
+// de la prueba. La SPEC pide cantidades enteras y el oráculo no modela decimales; con la cantidad con decimales del ERP (AUD-01)
+// la línea se redondea al centavo, mitad hacia arriba (DP1), en centavos enteros (importeLinea).
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -19,6 +25,14 @@ before(async () => {
 after(async () => {await app.close(); await owner.end();});
 
 const uno = async (sql, args) => (await owner.query(sql, args)).rows[0];
+// Precio unitario de segmento según el oráculo (R-96: lista × (100 − %) / 100, al centavo, mitad hacia arriba).
+const oraculo = (lista, pct) => fmt(precioPorRegla(aCentavos(lista), aPct(pct), 'centavo'));
+// Importe de la línea: precio unitario × cantidad (hasta 2 decimales, AUD-01), al centavo, mitad hacia arriba, sin flotantes.
+const importeLinea = (unitario, cantidad) => fmt((aCentavos(unitario) * aCentavos(cantidad) + 50n) / 100n);
+// Cada línea congelada cumple la regla con el descuento que quedó en la orden: round(round(lista × (1 − %), 2) × cantidad, 2).
+const lineasFueraDeRegla = async orderId => (await uno(`SELECT count(*)::int AS n FROM order_price_lines pl
+  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pl.laboratory_id,pl.order_id) WHERE pl.laboratory_id=$1 AND pl.order_id=$2
+  AND pl.line_amount IS DISTINCT FROM round(round(pl.unit_price*(1-oa.discount_pct/100),2)*pl.quantity,2)`, [lab, orderId])).n;
 
 // Captura, cotiza (con economía) y aprueba; devuelve lo que se ve en cada lugar donde vive el importe.
 async function cotizarYAprobar(customerCode, works, {incorporar = false} = {}) {
@@ -80,14 +94,36 @@ test('la semilla trae un segmento con descuento y un cliente con lista propia en
   assert.ok(otros.length === 4 && otros.every(s => s.d === '0.0000'), JSON.stringify(otros));
 });
 
-test('segmento con descuento y sin lista propia: lista del segmento menos su %, cada línea al centavo mitad hacia arriba, total = suma de líneas', async () => {
-  // Guarda 950 × 1 × (1 − 7.25 %) = 881.125 → 881.13; modelo 350 × 3 × (1 − 7.25 %) = 973.875 → 973.88. Total 1855.01.
-  // (Sin el descuento serían 950 + 1050 = 2000.00; redondeando solo el total, 1855.00; truncando cada línea, 1854.99.)
+test('AUD-26 · segmento con descuento y sin lista propia: el precio unitario con descuento al centavo (mitad hacia arriba) × la cantidad, como la SPEC y el oráculo; total = suma de líneas', async () => {
+  // Guarda 950 × (1 − 7.25 %) = 881.125 → 881.13 × 1 = 881.13; modelo 350 × (1 − 7.25 %) = 324.625 → 324.63 × 3 = 973.89.
+  // Total 1855.02. (Redondeando la línea completa, 350 × 3 × 0.9275 = 973.875 → 973.88 y el total 1855.01, como antes de
+  // AUD-26; sin el descuento serían 950 + 1050 = 2000.00.)
+  assert.deepEqual([oraculo('950.00', '7.2500'), oraculo('350.00', '7.2500')], ['881.13', '324.63'], 'el oráculo de la SPEC');
   const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}]);
   assert.equal(r.pricing.price_source, 'segmento');
   assert.equal(r.pricing.discount_pct, '7.2500');
   assert.equal(r.orden.discount_pct, '7.2500', 'el descuento aplicado queda en la orden');
-  afirmarImporte(r, '1855.01', [['Guarda oclusal · EJEMPLO', '1', '950.00', '881.13'], ['Modelo de trabajo · EJEMPLO', '3', '350.00', '973.88']]);
+  assert.deepEqual(r.pricing.lines.map(l => l.discounted_unit_price), [oraculo('950.00', '7.2500'), oraculo('350.00', '7.2500')], 'precio unitario del oráculo');
+  afirmarImporte(r, '1855.02', [['Guarda oclusal · EJEMPLO', '1', '950.00', importeLinea('881.13', '1')], ['Modelo de trabajo · EJEMPLO', '3', '350.00', importeLinea('324.63', '3')]]);
+  assert.deepEqual(r.lineas.map(l => l.line_amount), ['881.13', '973.89']);
+  // Negativo: el importe ya no es el de redondear la línea completa (973.88).
+  assert.notEqual(r.lineas[1].line_amount, '973.88');
+  assert.equal(await lineasFueraDeRegla(r.orderId), 0, 'cada línea congelada cumple la regla con el descuento de la orden');
+});
+
+test('AUD-26 · cantidad con decimales: la línea es el precio unitario con descuento × la cantidad, al centavo, mitad hacia arriba; sin descuento el precio unitario es el de la lista', async () => {
+  // CLN-007 (7.25 %): guarda 881.13 × 1.5 = 1321.695 → 1321.70; modelo 324.63 × 2.5 = 811.575 → 811.58. Total 2133.28.
+  // (Redondeando la línea completa: 950 × 1.5 × 0.9275 = 1321.6875 → 1321.69 y 350 × 2.5 × 0.9275 = 811.5625 → 811.56.)
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1.5'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '2.5'}]);
+  assert.deepEqual([importeLinea(oraculo('950.00', '7.2500'), '1.5'), importeLinea(oraculo('350.00', '7.2500'), '2.5')], ['1321.70', '811.58']);
+  afirmarImporte(r, '2133.28', [['Guarda oclusal · EJEMPLO', '1.5', '950.00', '1321.70'], ['Modelo de trabajo · EJEMPLO', '2.5', '350.00', '811.58']]);
+  assert.deepEqual(r.lineas.map(l => l.line_amount).filter(a => ['1321.69', '811.56'].includes(a)), [], 'negativo: no es el redondeo de la línea completa');
+  assert.equal(await lineasFueraDeRegla(r.orderId), 0);
+  // Negativo del descuento: con lista propia (CLN-008, R-98) no hay descuento de segmento y el precio unitario no cambia.
+  // Guarda en ESPECIAL-CL08: 902.50 × 1.25 = 1128.125 → 1128.13.
+  const propia = await cotizarYAprobar('CLN-008', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1.25'}]);
+  assert.deepEqual(propia.pricing.lines.map(l => [l.unit_price, l.discounted_unit_price]), [['902.50', '902.50']]);
+  afirmarImporte(propia, '1128.13', [['Guarda oclusal · EJEMPLO', '1.25', '902.50', importeLinea('902.50', '1.25')]]);
 });
 
 test('lista propia del cliente y segmento con descuento (7.25 % de la semilla y 10 %): el total es el precio de su lista, sin el % del segmento (R-98)', async () => {
@@ -148,11 +184,11 @@ test('redondeo (DP1, H-73): la configuración solo admite «ninguno»; peso y de
 test('Rentabilidad (H-71): el ingreso de las UP de una orden con descuento y medios centavos suma su cargo y el ingreso de la orden', async () => {
   const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}], {incorporar: true});
   assert.equal(r.acuse.units.length, 2, JSON.stringify(r.acuse.units));
-  assert.equal(r.cargo, '1855.01');
+  assert.equal(r.cargo, '1855.02');
   const ups = (await http.get(S.admin, '/api/v1/finanzas/rentabilidad/unidades')).body.items.filter(u => u.order_id === r.orderId);
-  assert.deepEqual(ups.map(u => u.ingreso).sort(), ['881.13', '973.88']);
+  assert.deepEqual(ups.map(u => u.ingreso).sort(), ['881.13', '973.89']);
   const suma = await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS s FROM unnest($1::text[]) x', [ups.map(u => u.ingreso)]);
   assert.equal(suma.s, r.cargo, 'la suma del ingreso por UP es el cargo de la orden');
   const orden = (await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${r.orderId}`)).body.orden;
-  assert.deepEqual([orden.cargo, orden.ingreso], ['1855.01', '1855.01']);
+  assert.deepEqual([orden.cargo, orden.ingreso], ['1855.02', '1855.02']);
 });
