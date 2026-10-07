@@ -65,24 +65,32 @@ export const AMBITOS = {
       })).max(50),
     }).refine(v => unico(v.reglas, r => r.codigo), 'código de regla repetido')},
   // Comportamiento del cálculo (Configuración → «Reglas por estación»): qué evidencia hace pagable una participación,
-  // si se paga el trabajo parcial (por las unidades registradas) y el redondeo de cada línea. El pago por minuto
-  // («tiempo como trabajo») es una decisión pendiente y no puede activarse.
+  // si se paga el trabajo parcial (por las unidades registradas: un parcial sin unidades no se paga, H-08) y el redondeo de
+  // cada línea. AUD-16 (David, 2026-10-06): el importe a pagar va siempre en centavos; «Sin redondeo» (exacto) ya no se
+  // ofrece. El pago por minuto («tiempo como trabajo») es una decisión pendiente y no puede activarse.
   'destajo.reglas_estacion': {modulo: 'destajo', titulo: 'Reglas de cálculo por estación', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       vigente_desde: fecha,
       evidencia: z.enum(['ninguna', 'declarada', 'archivo']),
       pagar_parcial: z.boolean(),
-      redondeo: z.enum(['exacto', 'centavo', 'entero', 'decena']),
+      redondeo: z.enum(['centavo', 'entero', 'decena']),
       tiempo_como_trabajo: z.literal(false),
     })},
   // Política de la nómina productiva: separación de funciones y métodos con que se registra un pago (sin banco).
   // DEC-5 (§11.23.1) y REQ-10 (H-25): de fábrica la edita Administración (configuracion.gestionar); Finanzas
   // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). Recepción la consulta.
+  // AUD-09 (David, 2026-10-06), cuatro ojos: nadie se ajusta a sí mismo, quien aprueba un periodo con ajustes no los registró,
+  // quien paga no aprobó y el reverso de un pago lo autoriza otra persona (AUD-08). Vienen encendidas: una clave ausente se
+  // guarda encendida. Si el laboratorio no tiene dos personas se apagan con el motivo del cambio (bitácora) y cada operación
+  // que se apoya en una regla apagada lo deja escrito en su auditoría (src/dominio/destajo.js).
   'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
     escribir: algunoDe('configuracion.gestionar', ['finanzas.configurar', 'nomina.leer']),
     esquema: z.strictObject({
       separar_calculo_y_aprobacion: z.boolean(),
       separar_aprobacion_y_pago: z.boolean(),
+      prohibir_autoajuste: z.boolean().default(true),
+      separar_ajuste_y_aprobacion: z.boolean().default(true),
+      separar_pago_y_reverso: z.boolean().default(true),
       metodos_pago: z.array(z.enum(['transferencia', 'efectivo'])).min(1).max(2).refine(v => new Set(v).size === v.length, 'método repetido'),
     })},
 };

@@ -62,6 +62,15 @@ async function completarRetrabajosAbiertos(c, config, unit, actor, operation) {
   return open.length;
 }
 
+// Origen de la visita que termina con esta salida (AUD-08, David 2026-10-06; migración 062): si la UP llegó a su nodo actual
+// por un regreso de tipo «corrección de ubicación», la visita nace de esa corrección y no genera destajo. Solo marca el evento:
+// el flujo de producción no cambia. (El adelanto marca su propia salida en adelantarUnidad.)
+async function origenDeLaVisita(c, config, unit) {
+  const ultimo = (await c.query(`SELECT type,return_type FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type IN ('salida','regreso')
+    ORDER BY seq DESC LIMIT 1`, [config.labId, unit.id])).rows[0];
+  return ultimo?.type === 'regreso' && ultimo.return_type === 'correccion-ubicacion' ? 'correccion_ubicacion' : null;
+}
+
 // Completa el nodo actual y entra al siguiente.
 export async function avanzarUnidad(c, config, {unit, auth, operation, technician = null, participacion = null, nota = null}) {
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
@@ -71,8 +80,10 @@ export async function avanzarUnidad(c, config, {unit, auth, operation, technicia
   let quality = unit.quality_status;
   if (current.station_kind === 'calidad' && quality !== 'aprobada') fail(409, 'CALIDAD_PENDIENTE', 'liberar la inspección antes de salir de Calidad');
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
+  // Una visita sin destajo no lleva participación: su salida queda marcada y el destajo la muestra como tal.
+  const origen = await origenDeLaVisita(c, config, unit);
   await eventoUnidad(c, config, unit, {type: 'salida', fromNode: current.ordinal, fromStation: current.station_id, toNode: next.ordinal, toStation: next.station_id,
-    technician, note: nota, actor: auth.user_id, operation, data: participacion ? {participacion} : {}});
+    technician, note: nota, actor: auth.user_id, operation, data: origen ? {origen} : participacion ? {participacion} : {}});
   if (next.station_kind === 'calidad') quality = 'pendiente';
   const status = await colocar(c, config, unit, next, {actor: auth.user_id, operation, quality});
   await eventoOrden(c, config, {orderId: unit.order_id, actor: auth.user_id, type: 'up_avanzo', title: `${unit.code} → ${next.station_label}`,
@@ -89,8 +100,9 @@ export async function adelantarUnidad(c, config, {unit, auth, operation, toNode,
   const skipped = nodes.filter(n => n.ordinal >= current.ordinal && n.ordinal < to.ordinal);
   if (skipped.some(n => n.station_kind === 'calidad') && unit.quality_status !== 'aprobada') fail(409, 'NO_SE_PUEDE_OMITIR_CALIDAD', 'no se omite la inspección');
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
+  // AUD-08: la visita que nace de un adelanto no genera destajo (origen marcado; 062 no admite su participación).
   await eventoUnidad(c, config, unit, {type: 'salida', fromNode: current.ordinal, fromStation: current.station_id, toNode: to.ordinal, toStation: to.station_id,
-    actor: auth.user_id, operation, data: {omitidos: skipped.slice(1).map(n => n.node_code)}});
+    actor: auth.user_id, operation, data: {origen: 'adelanto', omitidos: skipped.slice(1).map(n => n.node_code)}});
   await eventoUnidad(c, config, unit, {type: 'excepcion', fromNode: current.ordinal, fromStation: current.station_id, cause: motivo, actor: auth.user_id, operation});
   const quality = to.station_kind === 'calidad' ? 'pendiente' : unit.quality_status;
   const status = await colocar(c, config, unit, to, {actor: auth.user_id, operation, quality});
