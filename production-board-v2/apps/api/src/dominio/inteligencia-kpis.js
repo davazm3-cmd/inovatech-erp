@@ -97,7 +97,7 @@ export const KPIS = Object.freeze({
   'clientes.retencion': k('Retención', '%', 'clientes', 'up',
     'Clientes con órdenes en el periodo anterior que también ordenaron en este periodo ÷ clientes con órdenes en el periodo anterior × 100.', {meta: true}),
   'clientes.concentracion_top5': k('Concentración top 5', '%', 'finanzas', 'down',
-    'Ingreso cargado de los 5 clientes con mayor ingreso ÷ ingreso cargado total del periodo × 100. Ingreso cargado = cargos emitidos − notas de crédito del periodo.', {economico: 'ventas', meta: true}),
+    'Ingreso cargado de los 5 clientes con mayor ingreso ÷ ingreso cargado de los clientes con ingreso positivo en el periodo × 100. Ingreso cargado = cargos emitidos − notas de crédito del periodo; un cliente con neto negativo (notas sobre cargos de periodos anteriores) no entra.', {economico: 'ventas', meta: true}),
 
   // ── Finanzas ───────────────────────────────────────────────────────────────────────────────────
   'finanzas.saldo_por_cobrar': k('Saldo por cobrar', 'MXN', 'finanzas', 'down',

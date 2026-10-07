@@ -255,6 +255,12 @@ export const movimientosIngreso = (desde, hasta, ini, fin) => `SELECT ch.custome
     FROM charges ch WHERE ch.laboratory_id=$1 AND ch.issued_on BETWEEN ${desde}::date AND ${hasta}::date
   UNION ALL SELECT ch.customer_id,ch.order_id,ch.kind,-x.amount,0 FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
     WHERE x.laboratory_id=$1 AND x.created_at>=${ini}::timestamptz AND x.created_at<${fin}::timestamptz`;
+// Ingreso cargado neto de cada cliente en el periodo (movimientosIngreso): base de la concentración top 5, del indicador y de
+// su tabla de hechos. La concentración solo toma a los clientes con neto POSITIVO (R2 de la revisión de la etapa 3): un neto
+// negativo sale de notas de crédito del periodo sobre cargos de periodos anteriores, y en el denominador llevaba la
+// concentración por encima de 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
+export const netoPorCliente = (desde, hasta, ini, fin) => `SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso(desde, hasta, ini, fin)}) m
+  GROUP BY customer_id`;
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
   FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id`;
 const enRango = (dias, rg) => dias >= rg.min && (rg.max === null || dias <= rg.max);
@@ -747,13 +753,15 @@ export async function kpisClientes(c, ctx, w) {
   out.push(r('clientes.retencion', ret.v, ret.p, {cobertura: `${ret.r0} de ${ret.n1} clientes del periodo anterior`,
     sin_datos: 'Sin clientes con órdenes en el periodo anterior.', nota: 'Más significativa con periodos de 30 días o más.'}));
   if (ctx.economia) {
-    // Sobre el ingreso cargado neto de cada cliente (cargos menos notas de crédito, H-15).
-    const conc = async (d, h, i, f) => (await fila(c, `WITH t AS (SELECT customer_id,sum(importe) AS s FROM (${movimientosIngreso('$2', '$3', '$4', '$5')}) m
-        GROUP BY customer_id HAVING sum(importe)<>0),
-      k AS (SELECT s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn FROM t)
-      SELECT CASE WHEN sum(s)>0 THEN round(100*coalesce(sum(s) FILTER (WHERE rn<=5),0)/sum(s),1)::text END AS v,count(*)::int AS n FROM k`, [ctx.lab, d, h, i, f]));
+    // Sobre el ingreso cargado neto de cada cliente (cargos menos notas de crédito, H-15), solo de los clientes con neto
+    // positivo: ni el top ni el denominador cuentan a los de neto ≤ 0, y los negativos se nombran en la cobertura (R2).
+    const conc = async (d, h, i, f) => (await fila(c, `WITH t AS (${netoPorCliente('$2', '$3', '$4', '$5')}),
+      k AS (SELECT s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn FROM t WHERE s>0)
+      SELECT CASE WHEN sum(s)>0 THEN round(100*coalesce(sum(s) FILTER (WHERE rn<=5),0)/sum(s),1)::text END AS v,count(*)::int AS n,
+        (SELECT count(*) FROM t WHERE s<0)::int AS negativos FROM k`, [ctx.lab, d, h, i, f]));
     const cv = await conc(w.desde, w.hasta, w.ini, w.fin), cp = await conc(w.pdesde, w.phasta, w.pini, w.pfin);
-    out.push(r('clientes.concentracion_top5', cv.v, cp.v, {cobertura: `${cv.n} cliente(s) con ingreso cargado en el periodo (cargos menos notas de crédito)`,
+    const fuera = cv.negativos ? ` · fuera del cálculo: ${cv.negativos} cliente(s) con neto negativo (notas de crédito sobre cargos de periodos anteriores)` : '';
+    out.push(r('clientes.concentracion_top5', cv.v, cp.v, {cobertura: `${cv.n} cliente(s) con ingreso cargado neto positivo en el periodo (cargos menos notas de crédito)${fuera}`,
       sin_datos: 'Sin ingreso cargado en el periodo.'}));
   } else out.push(r('clientes.concentracion_top5', null, undefined));
   return out;

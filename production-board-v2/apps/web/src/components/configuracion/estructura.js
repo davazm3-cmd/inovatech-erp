@@ -796,7 +796,7 @@ export const CATEGORIAS = [
       },
       {
         id: 'depreciacion', kind: 'ambito', scope: 'finanzas.depreciacion', title: 'Depreciación de activos',
-        description: 'Cómo calcula Finanzas el valor en libros de los equipos. Decisión pendiente del laboratorio: los valores de la semilla son de ejemplo.',
+        description: 'Cómo calcula Finanzas el valor en libros de los equipos. Método, valor residual y fecha base son decisión pendiente del laboratorio.',
         fields: [
           { id: 'metodo', type: 'select', label: 'Método', options: opciones([['linea_recta', 'Línea recta'], ['saldos_decrecientes', 'Saldos decrecientes']]), afecta: 'finanzas', aplica: 'Lo usa Finanzas · Activos y reposición.' },
           { id: 'valor_residual_pct', type: 'decimal', label: 'Valor residual', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Porcentaje del costo que conserva el equipo al terminar su vida útil.' },
