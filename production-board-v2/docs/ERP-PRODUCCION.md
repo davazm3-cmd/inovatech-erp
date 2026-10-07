@@ -8,7 +8,7 @@ dominio y el proveedor de identidad aún no están elegidos (D9 y D10 en `docs/s
 
 | Pieza | Qué es | Notas |
 |---|---|---|
-| PostgreSQL 18 | Una base para el laboratorio | Dos roles con nombre fijo: `innovatech_owner` (dueño: migra e instala) e `innovatech_api` (la API). TLS hacia la base por omisión (`DB_SSL=require`). |
+| PostgreSQL 18 | Una base para el laboratorio | Dos roles con nombre fijo: `innovatech_owner` (dueño: migra e instala) e `innovatech_api` (la API). TLS hacia la base por omisión (`DB_SSL=require`). La base va en UTF8 y PostgreSQL debe ser 17 o posterior: la migración 064 usa `normalize()` y la colación `pg_c_utf8`. Las migraciones las corre un solo migrador a la vez. |
 | Proveedor OIDC | Cuentas de las personas (Keycloak u otro compatible) | Un cliente confidencial con redirección a `https://<origen>/auth/callback`. Lo opera David hasta elegir la nube (AUD-18). Segundo factor y bloqueo por intentos: §4.4. |
 | API (Node 22) | `node apps/api/src/server.js` | Atiende `/api` y `/auth`; incluye el despachador de eventos. Escucha en `API_HOST:API_PORT` (por omisión `127.0.0.1:3120`), detrás de un proxy https. |
 | Web | `npm run build` → `dist/apps/web` | Archivos estáticos. El mismo origen https sirve la web y reenvía `/api` y `/auth` a la API. Cabeceras y límites del proxy: §5. |

@@ -6,7 +6,7 @@ import {readRoute, commandRoute, receiptFrom, revision, fail, audit, guarded, is
 // actor sale siempre de la sesión y nunca del cuerpo, así nadie puede leer ni cambiar la cuenta de otra persona.
 //  - Nombre visible: vive en `users` (identidad protegida) y solo cambia con la función controlada self_set_display_name
 //    (020), que exige la operación reservada por guardarPerfilPropio y audita el antes/después. Desde la 061 (SEG-12) rechaza
-//    el nombre de otro usuario activo (409 NOMBRE_EN_USO); desde la 064 compara la clave normalizada display_name_key, así
+//    el nombre de otro usuario activo (409 NOMBRE_EN_USO); desde la 064 compara las claves normalizadas (display_name_keys: chocan si comparten una), así
 //    que tampoco pasa escrito de otra forma que se ve igual (espacio duro, forma descompuesta, caracteres invisibles, letras
 //    cirílicas o griegas que se dibujan como latinas, mayúsculas o espacios repetidos). Un nombre que queda vacío al quitar
 //    espacios e invisibles, o con caracteres que cambian la dirección del texto, se rechaza con 422 DATOS_INVALIDOS. El

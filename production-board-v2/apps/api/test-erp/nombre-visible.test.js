@@ -62,11 +62,32 @@ test('064: la clave de comparación iguala lo que se ve igual y separa lo que se
     'carácter de etiqueta Unicode': `Ana López${U(0xe0041)}`,
   };
   for (const [caso, nombre] of Object.entries(iguales)) assert.equal(await clave(nombre), 'ana lópez', caso);
-  // Lo que se ve distinto no se iguala: sin acento, otra letra, la minúscula cirílica que no se dibuja como latina.
+  // Lo que se ve distinto no se iguala: sin acento u otra letra.
   assert.equal(await clave('Ana Lopez'), 'ana lopez');
   assert.notEqual(await clave('Ana Lópes'), await clave(base));
   assert.equal(await clave(`${U(0x41d)}ugo`), 'hugo', 'la H cirílica mayúscula se dibuja como H');
-  assert.notEqual(await clave(`${U(0x43d)}ugo`), 'hugo', 'su minúscula no se dibuja como h');
+  // La clave no distingue mayúsculas: la minúscula de una letra cuenta igual que su mayúscula, en cualquier alfabeto (la 061
+  // comparaba así y la 064 no lo rebaja).
+  assert.equal(await clave(`${U(0x43d)}ugo`), 'hugo', 'su minúscula cuenta igual que la mayúscula');
+  const ruso = [U(0x422, 0x438, 0x43c, 0x443, 0x440), U(0x422, 0x418, 0x41c, 0x423, 0x420)];   // «Тимур» y «ТИМУР»
+  assert.equal(await clave(ruso[0]), await clave(ruso[1]), 'cirílico: mayúsculas y minúsculas dan la misma clave');
+  const natalia = [U(0x41d, 0x430, 0x442, 0x430, 0x43b, 0x44c, 0x44f, 0x20, 0x418, 0x432, 0x430, 0x43d, 0x43e, 0x432, 0x430),
+    U(0x41d, 0x410, 0x422, 0x410, 0x41b, 0x42c, 0x42f, 0x20, 0x418, 0x412, 0x410, 0x41d, 0x41e, 0x412, 0x410)];  // «Наталья Иванова» y en mayúsculas
+  assert.equal(await clave(natalia[0]), await clave(natalia[1]), 'cirílico con varias palabras');
+  const griego = [U(0x395, 0x3bb, 0x3ad, 0x3bd, 0x3b7), U(0x395, 0x39b, 0x388, 0x39d, 0x397)];   // «Ελένη» y «ΕΛΈΝΗ»
+  assert.equal(await clave(griego[0]), await clave(griego[1]), 'griego con acento: mayúsculas y minúsculas dan la misma clave');
+  assert.notEqual(await clave(ruso[0]), await clave(U(0x422, 0x438, 0x43c, 0x43e, 0x440)), 'otra letra cirílica sigue siendo otro nombre');
+  // Tres letras se parecen a una latina en mayúscula y a otra en minúscula (griegas N/ν, Y/υ; cirílica Ӏ/ӏ): cada nombre lleva
+  // las dos lecturas (display_name_keys) y choca con quien comparta cualquiera de ellas.
+  const comparten = async (x, y) => (await uno('SELECT public.display_name_keys($1) && public.display_name_keys($2) AS c', [x, y])).c;
+  assert.ok(await comparten(`${U(0x39d)}uria`, 'Nuria'), 'N griega mayúscula y N latina');
+  assert.ok(await comparten(`I${U(0x3bd)}an`, 'Ivan'), 'nu griega minúscula y v latina');
+  assert.ok(await comparten(`${U(0x3a5)}olanda`, 'Yolanda'), 'ípsilon griega mayúscula e Y latina');
+  assert.ok(await comparten(`Ra${U(0x3c5)}l`, 'Raul'), 'ípsilon griega minúscula y u latina');
+  assert.ok(await comparten(`${U(0x4c0)}rene`, 'Irene'), 'palochka mayúscula e I latina');
+  assert.ok(await comparten(`Ange${U(0x4cf)}a`, 'Angela'), 'palochka minúscula y l latina');
+  assert.ok(!(await comparten('Nuria', 'Vuria')), 'N y V latinas siguen siendo nombres distintos');
+  assert.deepEqual((await uno('SELECT public.display_name_keys($1) AS k', ['Ana López'])).k, ['ana lópez'], 'sin letras ambiguas, una sola clave');
   // Solo espacios o invisibles: clave vacía.
   for (const nombre of [ZWSP, `${WJ}${ZWNJ}`, SHY, RELLENO_HANGUL, BRAILLE_BLANCO, `${NBSP}${ZWSP}${TAB}`]) {
     assert.equal(await clave(nombre), '', JSON.stringify(nombre));
