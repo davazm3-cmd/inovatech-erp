@@ -585,8 +585,10 @@ export async function registrar({app, pool, config}) {
       FROM payroll_payments pp JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by) JOIN users uv ON (uv.laboratory_id,uv.id)=(pp.laboratory_id,pp.reversed_by)
       WHERE pp.laboratory_id=$1 AND pp.period_id=$2 AND pp.staff_id=$3 AND pp.reversed_at IS NOT NULL ORDER BY pp.reversed_at`, [config.labId, id, staffId])).rows;
     const registradoPor = t.payment_id ? (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, t.payment_recorded_by])).rows[0]?.display_name ?? null : null;
-    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta).
+    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta). Quien la pidió solo la autoriza
+    // con la regla apagada, como en la lectura del periodo.
     const solicitud = p.status === 'abierto' ? await solicitudPendiente(c, config, p.id) : null;
+    const reglaCancelacion = !solicitud || reglaActiva((await politicaNomina(c, config))?.payload, 'separar_cancelacion_con_ajustes');
     return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on,
       cancelacion_pendiente: !!solicitud},
       empleado: {staff_id: staff.id, codigo: staff.employee_code, nombre: staff.display_name, puesto: staff.position, activo: staff.active},
@@ -594,7 +596,7 @@ export async function registrar({app, pool, config}) {
       pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method, registrado_por: registradoPor} : null,
       pagos_reversados: reversados,
       lineas, ajustes: ajustes.map(({corrige_codigo, corrige_etiqueta, ...a}) => ({...a, corrige: corrige_codigo ? {period_code: corrige_codigo, etiqueta: corrige_etiqueta} : null})),
-      acciones: {...acciones(auth, p, totales, {solicitud}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
+      acciones: {...acciones(auth, p, totales, {solicitud, reglaCancelacion}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
         reversar: labScope(auth, 'nomina.pagar') && ['aprobado', 'pagado'].includes(p.status) && !!t.payment_id}};
   });
 
@@ -733,7 +735,8 @@ export async function registrar({app, pool, config}) {
     let avisados = 0;
     for (const x of registraron.filter(r => r.user_id !== quienCancela)) {
       const id = await notify(c, config, {kind: 'nomina.ajustes_descartados', severity: 'advertencia', module: 'nomina', title: `Nómina ${p.code} cancelada`,
-        body: `Se ${x.n === 1 ? 'descartó 1 ajuste' : `descartaron ${x.n} ajustes`} que registraste en ${p.code}. Si siguen vigentes, regístralos en el periodo correcto.`,
+        body: x.n === 1 ? `Se descartó 1 ajuste que registraste en ${p.code}. Si sigue vigente, regístralo en el periodo correcto.`
+          : `Se descartaron ${x.n} ajustes que registraste en ${p.code}. Si siguen vigentes, regístralos en el periodo correcto.`,
         entity: 'periodo_nomina', entityId: p.id, audienceUserId: x.user_id});
       if (id) avisados += 1;
     }

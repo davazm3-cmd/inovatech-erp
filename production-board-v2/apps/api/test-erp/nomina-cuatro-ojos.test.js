@@ -12,7 +12,8 @@ import {operacion} from '../src/semillas/_util.js';
 // AUD-23 (David, 2026-10-06; revisión de la etapa 3, hallazgos R22 y R23; migración 065), sobre PostgreSQL real con los comandos
 // reales:
 //  · apagar una regla de cuatro ojos de la política de nómina exige el permiso propio «Política de nómina» (nomina.politica), que
-//    de fábrica no tiene ningún rol que ajuste, apruebe o pague; lo asigna Administración. Encenderla o editar otro campo no lo exige;
+//    de fábrica no tiene ningún rol que ajuste, apruebe o pague; lo asigna Administración. Encenderla o editar otro campo no lo exige.
+//    Una regla ausente de la versión vigente (política guardada antes de la 065) cuenta como encendida;
 //  · cancelar un periodo abierto con ajustes de otra persona (o en la ficha de quien cancela) lo pide una persona y lo autoriza otra
 //    (regla separar_cancelacion_con_ajustes, encendida de fábrica); quien la pidió la retira; mientras tanto el periodo está en
 //    pausa. Sin esos ajustes, o con la regla apagada (excepción en la auditoría), la cancelación es directa;
@@ -205,6 +206,55 @@ test('AUD-23: apagar una regla de cuatro ojos sin «Política de nómina» respo
   }
 });
 
+// Una versión de la política guardada antes de la 065, sin la regla nueva, como la de una instalación existente. La escribe el
+// dueño como lo haría runCommand (operación, versión y puntero que avanza uno): por la API, el esquema ya la completaría encendida.
+async function politicaSinReglaNueva(reason) {
+  const cur = await politica();
+  const payload = structuredClone(cur.payload);
+  delete payload.separar_cancelacion_con_ajustes;
+  const next = String(Number(cur.revision) + 1);
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    const op = await operacion(c, config, {actor: USERS.admin, command: 'guardarConfiguracion'});
+    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [lab, 'nomina.politica', next, payload, USERS.admin, op, reason]);
+    await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [lab, 'nomina.politica', next]);
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  return next;
+}
+test('AUD-23: en una política guardada antes de la 065 (sin la regla nueva) la regla cuenta como encendida: apagarla sin «Política de nómina», 403; cancelar con ajustes de otra persona deja la solicitud', async () => {
+  const original = (await politica()).payload;
+  try {
+    const rev = await politicaSinReglaNueva('Política anterior a la 065 (prueba AUD-23)');
+    const vista = await politica(S.finanzas);
+    assert.deepEqual([vista.revision, Object.hasOwn(vista.payload, 'separar_cancelacion_con_ajustes')], [rev, false], 'la versión vigente no trae la regla');
+    // Sin el permiso, pasarla a apagada es apagarla (ausente = encendida): 403 y nada se escribe.
+    let r = await http.post(S.finanzas, URL_POLITICA, {expected_revision: rev, payload: {...vista.payload, separar_cancelacion_con_ajustes: false},
+      reason: 'Apagar la regla nueva sin el permiso (prueba AUD-23)'});
+    assert.deepEqual([r.status, r.body.code], [403, 'APAGAR_REGLA_NO_AUTORIZADO'], JSON.stringify(r.body));
+    assert.equal((await politica()).revision, rev, 'nada se escribe');
+    // El periodo la aplica encendida: no la da por apagada y cancelar con ajustes de otra persona deja la solicitud.
+    const p = await periodoNuevo('Cuatro ojos I');
+    await ajuste(S.coordinador, p.id, P['EMP-05'], '9.00', 'Ajuste de otra persona');
+    const det = await leerPeriodo(p.id, S.finanzas);
+    assert.equal(det.cancelacion.requiere_autorizacion, true);
+    assert.ok(!det.cuatro_ojos.apagadas.some(x => x.regla === 'separar_cancelacion_con_ajustes'), 'no aparece como apagada');
+    r = await cancelar(S.finanzas, p.id, 'Con la política anterior a la 065 (prueba AUD-23)');
+    assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada'], JSON.stringify(r.body));
+    r = await retirar(S.finanzas, p.id);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    // Editar otro campo sin el permiso no la apaga (el esquema la guarda encendida) ni exige el permiso.
+    r = await http.post(S.finanzas, URL_POLITICA, {expected_revision: rev, payload: {...vista.payload, metodos_pago: ['efectivo']},
+      reason: 'Solo métodos con la política anterior (prueba AUD-23)'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([(await politica()).payload.separar_cancelacion_con_ajustes, (await politica()).payload.metodos_pago], [true, ['efectivo']]);
+  } finally {
+    await politicaOk(S.admin, () => structuredClone(original), 'Fin de la prueba AUD-23 (política original)');
+  }
+});
+
 // ── 2. Cancelación con ajustes de otra persona ───────────────────────────────────────────────────────────────────────
 test('AUD-23: con ajustes de otra persona, cancelar deja una solicitud y el periodo en pausa; quien la pidió no la autoriza (409); otra persona la autoriza y se avisa solo a quien registró los ajustes', async () => {
   const p = await periodoNuevo('Cuatro ojos A');
@@ -284,8 +334,10 @@ test('AUD-23: con ajustes de otra persona, cancelar deja una solicitud y el peri
     assert.deepEqual([a.severity, a.module, a.audience_permission, a.title], ['advertencia', 'nomina', null, `Nómina ${p.code} cancelada`]);
     assert.doesNotMatch(`${a.title} ${a.body}`, /\$|100\.00|30\.00|45\.50|12\.00/, 'sin montos');
   }
-  assert.match(avisos.find(a => a.audience_user_id === USERS.coordinador).body, new RegExp(`^Se descartaron 2 ajustes que registraste en ${p.code}\\.`));
-  assert.match(avisos.find(a => a.audience_user_id === USERS.finanzas).body, new RegExp(`^Se descartó 1 ajuste que registraste en ${p.code}\\.`));
+  assert.equal(avisos.find(a => a.audience_user_id === USERS.coordinador).body,
+    `Se descartaron 2 ajustes que registraste en ${p.code}. Si siguen vigentes, regístralos en el periodo correcto.`);
+  assert.equal(avisos.find(a => a.audience_user_id === USERS.finanzas).body,
+    `Se descartó 1 ajuste que registraste en ${p.code}. Si sigue vigente, regístralo en el periodo correcto.`);
   // En el panel: solo su destinatario lo ve (dirigido) y lo marca; otro no lo ve ni lo puede marcar.
   const panel = async who => (await http.get(who, '/api/v1/avisos?tipo=nomina&limit=100')).body.items.filter(n => n.entity_id === p.id && n.kind === 'nomina.ajustes_descartados');
   const delCoordinador = await panel(S.coordinador);
@@ -380,8 +432,11 @@ test('AUD-23: sin ajustes de otra persona ni en la ficha propia la cancelación 
     r = await cancelar(S.finanzas, p.id, 'Pendiente antes de apagar (prueba AUD-23)');
     assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada']);
     assert.deepEqual([(await autorizar(S.finanzas, p.id)).body.code], ['SEGREGACION_FUNCIONES']);
+    // La lectura del periodo y la del corte de un empleado dicen lo mismo: con la regla encendida, quien la pidió no la autoriza.
+    const corte = async () => (await http.get(S.finanzas, url(p.id, `/empleados/${P['EMP-01']}`))).body.acciones;
+    assert.deepEqual([(await leerPeriodo(p.id, S.finanzas)).acciones.autorizar_cancelacion, (await corte()).autorizar_cancelacion], [false, false]);
     const otra = await politicaOk(S.admin, x => ({...x, separar_cancelacion_con_ajustes: false}), `${M} (segunda vez)`);
-    assert.equal((await leerPeriodo(p.id, S.finanzas)).acciones.autorizar_cancelacion, true);
+    assert.deepEqual([(await leerPeriodo(p.id, S.finanzas)).acciones.autorizar_cancelacion, (await corte()).autorizar_cancelacion], [true, true]);
     r = await autorizar(S.finanzas, p.id);
     assert.deepEqual([r.status, r.body.status], [200, 'cancelado'], JSON.stringify(r.body));
     assert.match((await auditoria(r.key, 'periodo_cancelado')).excepciones_cuatro_ojos, new RegExp(`separar_cancelacion_con_ajustes \\(política rev\\. ${otra.revision}`));
