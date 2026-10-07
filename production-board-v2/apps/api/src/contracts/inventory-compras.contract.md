@@ -36,11 +36,13 @@ Inventarios aparece con la pestaña Compras como única pestaña. El aviso `inve
 - Sin `inventario.costos`, un archivo con alguna celda de `costo_unitario` no vacía recibe **403** `NO_AUTORIZADO` en la
   validación y en la carga, antes de reservar la operación (nada queda registrado).
 - Costo de cada lote, línea por línea (`cost_origin`):
-  - `capturado`: el `costo_unitario` de la línea (solo con `inventario.costos`);
+  - `capturado`: el `costo_unitario` de la línea (solo con `inventario.costos`): mayor que cero, con hasta 10 enteros y 4
+    decimales, lo que cabe en la línea; uno mayor es un error de esa línea y la carga responde 422;
   - `referencia`: sin costo en la línea, el costo de referencia del artículo, leído al registrar y guardado en
     `inventory_initial_load_lines.unit_cost` (congelado: no cambia si después cambia la referencia);
   - `sin_costo`: sin referencia (o con referencia cero, porque la carga nunca guarda cero) el lote queda sin costo (NULL), como
-    cualquier lote sin costo en la valuación, y la línea lleva un aviso.
+    cualquier lote sin costo en la valuación, y la línea lleva un aviso. El aviso es el mismo en los dos casos: quien no tiene el
+    permiso de costos no distingue una referencia en cero de ninguna.
 - Vista previa: `costs_visible`; `unit_cost` de cada línea solo con `inventario.costos` (a los demás, `null` y su `cost_origin`);
   `summary` con `without_cost`, `cost_captured` y `cost_from_reference`.
 - Bitácora (`carga_inicial`): `procedencia` (cuántas líneas `capturado`, `referencia` y `desconocido`) y `procedencia_lineas`

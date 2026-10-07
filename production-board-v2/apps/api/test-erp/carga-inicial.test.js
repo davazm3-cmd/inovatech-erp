@@ -64,7 +64,8 @@ async function auditoria() {
   try {return (await auditarInventario(c, config)).checks.filter(x => x.level === 'error' && x.failures).map(x => `${x.code}: ${JSON.stringify(x.examples)}`);}
   finally {c.release();}
 }
-const SIN_REFERENCIA = /^Sin costo: el artículo no tiene costo de referencia; el lote queda con costo «desconocido» \(nunca cero\)\.$/;
+// El mismo aviso sin referencia y con referencia cero: decirle a Almacén que la referencia es cero sería mostrarle un costo.
+const SIN_REFERENCIA = /^Sin costo: el artículo no tiene costo de referencia \(o lo tiene en cero\); el lote queda con costo «desconocido» \(nunca cero\)\.$/;
 
 test('D17: la validación señala cada error y aviso por línea sin escribir nada; con errores, la carga se rechaza entera', async () => {
   const antes = await ajuste('inventario.caducidad', {categorias_sin_caducidad: ['aleaciones']});
@@ -210,7 +211,10 @@ test('AUD-22: sin costo capturado, el lote toma el costo de referencia del artí
   assert.deepEqual(v.lines.map(l => [l.cost_origin, l.unit_cost]), [['referencia', null], ['sin_costo', null], ['sin_costo', null]]);
   assert.deepEqual(v.lines.map(l => l.warnings), [[], [v.lines[1].warnings[0]], [v.lines[2].warnings[0]]]);
   assert.match(v.lines[1].warnings[0], SIN_REFERENCIA);
-  assert.match(v.lines[2].warnings[0], /costo de referencia del artículo es cero; el lote queda con costo «desconocido» \(nunca cero\)/);
+  // Revisión de aud/compras: la línea con referencia cero lleva el mismo aviso que la que no tiene referencia (Almacén no
+  // distingue un costo de referencia en cero de ninguno).
+  assert.equal(v.lines[2].warnings[0], v.lines[1].warnings[0]);
+  assert.ok(!/es cero/.test(JSON.stringify(v)), 'la vista previa no le dice a Almacén que la referencia es cero');
   assert.deepEqual([v.costs_visible, v.summary.cost_from_reference, v.summary.without_cost, v.summary.cost_captured], [false, 1, 2, 0]);
   assert.ok(!JSON.stringify(v).includes('40.2581'), 'la vista previa no lleva el costo de referencia a Almacén');
   const key = randomUUID();
@@ -269,4 +273,25 @@ test('AUD-22: quien tiene el permiso de costos (Almacén con el rol real «Pagos
     assert.deepEqual((await bitacora(key)).data.procedencia_lineas, {capturado: ['1', '3'], referencia: ['2'], desconocido: []});
   });
   assert.deepEqual(await auditoria(), []);
+});
+
+// Revisión de aud/compras: el costo capturado cabe en la línea (numeric(14,4): hasta 10 enteros y 4 decimales). Antes la
+// validación admitía 12 enteros y la carga fallaba al insertar, con un error del servidor en vez de la línea señalada.
+test('AUD-22 (revisión): un costo capturado de más de 10 enteros es un error de su línea y la carga responde 422 sin escribir nada; uno de 10 enteros es válido', async () => {
+  await conPagosYCostos(async () => {
+    const a = await articulo('acrilicos');
+    const vence = await fecha(300);
+    // La segunda línea (10 enteros, el máximo de la columna) es válida: solo se valida, para no dejar en la base compartida
+    // de la suite un lote con un costo así.
+    const grande = `${CABECERA}\r\n${a},ALMACEN-PRINCIPAL,${codigo('L')},${vence},1,12345678901,\r\n${a},PRODUCCION,${codigo('L')},${vence},1,9999999999.9999,`;
+    const v = (await validar(grande)).body;
+    assert.deepEqual(v.lines.map(l => [l.errors.length > 0, l.cost_origin, l.unit_cost]), [[true, null, null], [false, 'capturado', '9999999999.9999']],
+      JSON.stringify(v.lines));
+    assert.match(v.lines[0].errors[0], /^Costo unitario inválido «12345678901»: un número mayor que cero y menor que diez mil millones, con punto decimal y hasta 4 decimales; déjelo vacío/);
+    const antes = await tablas();
+    const r = await cargar(grande);
+    assert.deepEqual([r.status, r.body.code], [422, 'CARGA_INVALIDA'], JSON.stringify(r.body));
+    assert.match(r.body.message, /línea 1: Costo unitario inválido/);
+    assert.deepEqual(await tablas(), antes, 'nada se escribe');
+  });
 });

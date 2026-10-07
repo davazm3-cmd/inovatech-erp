@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError, authFor, csrf} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
-import {readOnly, requireAny, receiptFrom, fail, audit, isoText, QUANTITY, MONEY} from '../../comun.js';
+import {readOnly, requireAny, receiptFrom, fail, audit, isoText, QUANTITY} from '../../comun.js';
 import {LEER, folio, fechaLaboratorio, bloquearClaves, insertarMovimiento, verCostos} from '../../dominio/inventarios.js';
 import {NO_CADUCA, skusSinCaducidad, vencidoEn} from '../../dominio/caducidad.js';
 import {leerCsv, columnaCsv} from '../../dominio/csv.js';
@@ -41,6 +41,9 @@ const cuerpo = z.strictObject({csv: z.string().min(1).max(250000), reference: z.
 const PROCEDENCIAS = {capturado: 'capturado', referencia: 'referencia', sin_costo: 'desconocido'};
 const SIN_PERMISO_COSTO = 'el costo de cada lote lo captura quien tiene el permiso de costos («Pagos y costos»); sin ese permiso, deje vacía la '
   + 'columna costo_unitario o quítela: cada lote toma el costo de referencia del artículo';
+// Aviso de la línea que queda sin costo. Es el mismo sin referencia y con referencia cero: la vista previa la ve quien no
+// tiene el permiso de costos, y decirle que la referencia es cero sería mostrarle un costo (AUD-03; revisión de aud/compras).
+const AVISO_SIN_COSTO = 'Sin costo: el artículo no tiene costo de referencia (o lo tiene en cero); el lote queda con costo «desconocido» (nunca cero).';
 
 // ¿Trae el archivo algún costo (una celda no vacía en una columna costo_unitario)? Un archivo ilegible no se juzga aquí: la
 // validación lo rechaza con su error.
@@ -110,9 +113,12 @@ export async function validarCarga(c, config, {csv}) {
       if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${l.caducidad}: quedará como caducado (no elegible) hasta su baja.`);
     }
     if (!QUANTITY.test(l.cantidad) || !/[1-9]/.test(l.cantidad)) l.errors.push(`Cantidad inválida «${l.cantidad}»: un número mayor que cero, con punto decimal y hasta 4 decimales.`);
-    const costoInvalido = l.costo_unitario && (!MONEY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario));
+    // El costo cabe en la línea (numeric(14,4): hasta 10 enteros y 4 decimales, como QUANTITY); uno mayor es un error de la
+    // línea, no un fallo al insertar (revisión de aud/compras).
+    const costoInvalido = l.costo_unitario && (!QUANTITY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario));
     if (costoInvalido) {
-      l.errors.push(`Costo unitario inválido «${l.costo_unitario}»: mayor que cero, con punto decimal; déjelo vacío para tomar el costo de referencia del artículo.`);
+      l.errors.push(`Costo unitario inválido «${l.costo_unitario}»: un número mayor que cero y menor que diez mil millones, con punto decimal y hasta 4 decimales; `
+        + 'déjelo vacío para tomar el costo de referencia del artículo.');
     }
     // AUD-22: costo capturado, o el de referencia del artículo; sin referencia (o en cero) el lote queda sin costo.
     if (!s || costoInvalido) l.cost_origin = null;
@@ -120,9 +126,7 @@ export async function validarCarga(c, config, {csv}) {
     else if (s.reference_cost !== null && /[1-9]/.test(s.reference_cost)) Object.assign(l, {cost_origin: 'referencia', unit_cost: s.reference_cost});
     else {
       l.cost_origin = 'sin_costo';
-      l.warnings.push(s.reference_cost === null
-        ? 'Sin costo: el artículo no tiene costo de referencia; el lote queda con costo «desconocido» (nunca cero).'
-        : 'Sin costo: el costo de referencia del artículo es cero; el lote queda con costo «desconocido» (nunca cero).');
+      l.warnings.push(AVISO_SIN_COSTO);
     }
     if (l.documento.length > 200) l.errors.push('El documento tiene más de 200 caracteres.');
   }
