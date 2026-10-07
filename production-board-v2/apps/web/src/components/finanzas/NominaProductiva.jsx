@@ -329,6 +329,8 @@ const NominaProductiva = ({ canEdit }) => {
   // Periodos que un ajuste puede corregir: aprobados o pagados, anteriores al seleccionado (AUD-08).
   const corregibles = p ? periodos.filter((x) => ['aprobado', 'pagado'].includes(x.estado) && x.hasta < p.desde) : [];
   const cuatroOjos = detalle?.cuatro_ojos;
+  // R21: cada regla apagada trae la versión de la política que la apagó; si se apagaron en versiones distintas, se dice de cada una.
+  const variasVersiones = new Set((cuatroOjos?.apagadas ?? []).map((x) => x.revision)).size > 1;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -435,10 +437,17 @@ const NominaProductiva = ({ canEdit }) => {
           {cuatroOjos?.apagadas?.length > 0 && (
             <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                Reglas de cuatro ojos apagadas: {cuatroOjos.apagadas.map((x) => x.etiqueta).join('; ')}. Las apagó {cuatroOjos.por} ({fechaHora(cuatroOjos.desde, zona)}, política
-                {' '}rev. {cuatroOjos.revision}) con el motivo «{cuatroOjos.motivo}». Cada operación que las usa queda en la bitácora.
-              </span>
+              {variasVersiones ? (
+                <span>
+                  Reglas de cuatro ojos apagadas: {cuatroOjos.apagadas.map((x) => `${x.etiqueta}: la apagó ${x.por} (${fechaHora(x.desde, zona)}, política rev. ${x.revision})`
+                    + ` con el motivo «${x.motivo}»`).join('; ')}. Cada operación que las usa queda en la bitácora.
+                </span>
+              ) : (
+                <span>
+                  Reglas de cuatro ojos apagadas: {cuatroOjos.apagadas.map((x) => x.etiqueta).join('; ')}. Las apagó {cuatroOjos.por} ({fechaHora(cuatroOjos.desde, zona)}, política
+                  {' '}rev. {cuatroOjos.revision}) con el motivo «{cuatroOjos.motivo}». Cada operación que las usa queda en la bitácora.
+                </span>
+              )}
             </p>
           )}
           {detalle.frescura && !detalle.frescura.vigente && !detalle.frescura.sin_calculo && (

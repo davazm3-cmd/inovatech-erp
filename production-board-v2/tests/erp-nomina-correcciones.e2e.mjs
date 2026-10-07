@@ -279,6 +279,16 @@ test('R21 en Nómina productiva: el aviso de cuatro ojos cita la versión que ap
     assert.match(texto, new RegExp(`El reverso de un pago lo autoriza otra persona\\. Las apagó .+ política\\s+rev\\. ${apagada}\\) con el motivo «${M1.replace(/[()]/g, '\\$&')}»`));
     assert.doesNotMatch(texto, /Ya no se paga en efectivo/, 'la edición posterior de otro campo no se atribuye el apagado');
     await captura(rec.page, '10-aviso-cuatro-ojos');
+    // Una segunda regla apagada en otra versión, por otro motivo: el aviso dice de cada una quién, cuándo y por qué (R28).
+    const M3 = 'Una sola persona en nómina (recorrido R21, segunda regla)';
+    const apagada2 = await guardar(p => ({...p, prohibir_autoajuste: false}), M3);
+    await rec.page.reload();
+    await abrirNomina(rec.page);
+    await aviso.waitFor({timeout: 15000});
+    const texto2 = await aviso.innerText();
+    const esc = m => m.replace(/[()]/g, '\\$&');
+    assert.match(texto2, new RegExp(`El reverso de un pago lo autoriza otra persona: la apagó .+ política rev\\. ${apagada}\\) con el motivo «${esc(M1)}»`));
+    assert.match(texto2, new RegExp(`Nadie registra un ajuste a su propia ficha: la apagó .+ política rev\\. ${apagada2}\\) con el motivo «${esc(M3)}»`));
     assert.deepEqual(rec.errores, [], 'sin errores de la página');
     await rec.context.close();
   } finally {
