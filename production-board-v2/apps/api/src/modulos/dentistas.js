@@ -349,13 +349,16 @@ export async function registrar({app, pool, config}) {
       ...(verCuenta ? {monto, saldo, vence} : {})}));
     let tipos = null;
     if (ve.tipos_trabajo) {
+      // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
       tipos = (await c.query(`SELECT ci.category AS categoria,count(*)::int AS trabajos,count(DISTINCT w.order_id)::int AS ordenes,
           ${dinero('sum(pl.line_amount)')} AS monto
         FROM works w JOIN orders o ON (o.laboratory_id,o.id)=(w.laboratory_id,w.order_id)
         JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
         JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
         LEFT JOIN order_price_lines pl ON (pl.laboratory_id,pl.order_id,pl.work_id)=(w.laboratory_id,w.order_id,w.id)
-        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
+        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL
+          AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=w.laboratory_id AND oa.order_id=w.order_id AND oa.cancelled_at IS NOT NULL)
+        GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
     }
     const cuenta = verCuenta ? {...(await cuentaDeCliente(c, id, today, {movimientos: 50})), limite_credito: cli.limite_credito, dias_credito: cli.dias_credito} : null;
     // Saldo por doctor solicitante (numeric en PostgreSQL), solo si la economía es visible.
