@@ -92,9 +92,10 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                       <Dato etiqueta="Saldo por pagar" valor={money(cxp.saldo)} detalle={`${cxp.facturas_abiertas} factura(s) abiertas`} />
                       <Dato etiqueta="Vencido" valor={money(cxp.vencido)} detalle={`${cxp.facturas_vencidas} factura(s) vencidas`} />
                       <Dato etiqueta="Anticipos a proveedores" valor={money(cxp.anticipos)} detalle="Pagos sin aplicar" />
-                      <Dato etiqueta="Comprometido en OC" valor={money(cxp.comprometido)} detalle={`${cxp.oc_abiertas} OC enviadas o parciales`} />
-                      <Dato etiqueta="Recibido sin factura" valor={money(cxp.recibido_sin_factura)} detalle={`${cxp.recepciones_sin_factura} recepción(es)`} />
-                      <Dato etiqueta="Por conciliar" valor={cxp.por_conciliar} detalle="Facturas sin recepción amparada o con importe distinto (informativo)" />
+                      {/* AUD-40: sin cuentas por pagar ni «Pagos y costos», lo que sale de los precios de compra llega nulo. */}
+                      <Dato etiqueta="Comprometido en OC" valor={cxp.comprometido === null ? 'Restringido' : money(cxp.comprometido)} detalle={`${cxp.oc_abiertas} OC enviadas o parciales`} />
+                      <Dato etiqueta="Recibido sin factura" valor={cxp.recibido_sin_factura === null ? 'Restringido' : money(cxp.recibido_sin_factura)} detalle={`${cxp.recepciones_sin_factura} recepción(es)`} />
+                      <Dato etiqueta="Por conciliar" valor={cxp.por_conciliar === null ? 'Restringido' : cxp.por_conciliar} detalle={cxp.por_conciliar === null ? 'Requiere cuentas por pagar o «Pagos y costos»' : 'Facturas sin recepción amparada o con importe distinto (informativo)'} />
                       <Dato etiqueta="Solicitudes sin OC" valor={cxp.solicitudes_sin_oc} />
                     </div>
                   )}

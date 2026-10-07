@@ -80,8 +80,9 @@ const DentistasSummary = ({ activeKey, onNav }) => {
             <>
               <InfoCard icon={TrendingUp} title="Facturación del año">
                 <p className="font-mono text-[11px]">{dinero(m.economia.facturado_anio)}</p>
-                {/* AUD-25: cargos y notas de crédito del año, cada uno en su fecha; las canceladas del año, aparte. */}
-                <p className="mt-0.5">Cargos menos notas de crédito, cada uno en su fecha · fuera: {m.economia.canceladas_anio.ordenes} cancelada(s), {dinero(m.economia.canceladas_anio.importe)} · {m.doctores.en_clinicas_activas} doctores en clínicas activas</p>
+                {/* AUD-25 y AUD-37: cargos y notas de crédito del año, cada uno en su fecha; las canceladas del año, aparte: las de antes de
+                    producción fuera del facturado y las de en producción dentro, por su neto. */}
+                <p className="mt-0.5">Cargos menos notas de crédito, cada uno en su fecha · fuera: {m.economia.canceladas_anio.ordenes} cancelada(s) antes de producción, {dinero(m.economia.canceladas_anio.importe)} · dentro: {m.economia.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, {dinero(m.economia.canceladas_en_produccion_anio.neto)} neto · {m.doctores.en_clinicas_activas} doctores en clínicas activas</p>
               </InfoCard>
               <InfoCard icon={Wallet} title="Saldo por cobrar">
                 <p className="font-mono text-[11px]">{dinero(m.economia.saldo)}</p>

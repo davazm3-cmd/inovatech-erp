@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readOnly, commandRoute, receiptFrom, requireAny, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
+import {readOnly, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
@@ -312,8 +312,12 @@ export async function registrar({app, pool, config}) {
     const q = parse(periodoQuery, req.query ?? {});
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
     const aging = await agingCartera(c, ctx);
+    // AUD-40 (David, 2026-10-07): lo que sale de los precios de compra (comprometido, recibido sin factura y por conciliar) solo con
+    // el permiso de cuentas por pagar o el de costos, como en Finanzas › Compras y CxP; quien solo lee Finanzas lo recibe nulo.
+    const cxp = ctx.cxp ? await resumenCxp(c, config, ctx.hoy) : null;
+    const preciosCompra = labScope(auth, 'finanzas.cxp') || labScope(auth, 'inventario.costos');
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisFinanzas(c, ctx, w), w), aging, aging_estado: aging ? 'ok' : 'configuracion_pendiente',
-      mensual: await cargadoCobradoMensual(c, ctx), cxp: ctx.cxp ? {estado: 'ok', ...(await resumenCxp(c, config, ctx.hoy))}
+      mensual: await cargadoCobradoMensual(c, ctx), cxp: cxp ? {estado: 'ok', ...cxp, ...(preciosCompra ? {} : {comprometido: null, recibido_sin_factura: null, por_conciliar: null})}
         : {estado: 'restringido', detalle: 'Las cuentas por pagar requieren finanzas.leer o finanzas.cxp.'},
       fuentes: await fuentes(c, ctx)};
   });

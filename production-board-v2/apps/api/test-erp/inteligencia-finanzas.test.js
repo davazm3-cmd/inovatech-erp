@@ -73,6 +73,12 @@ test('cuentas por pagar: el bloque de Inteligencia es el resumen de Finanzas · 
   const {estado, ...cxp} = bi.cxp;
   assert.equal(estado, 'ok');
   assert.deepEqual(cxp, resumen);
+  // AUD-40: quien solo lee Finanzas recibe el bloque sin lo que sale de los precios de compra, igual que en Finanzas › Compras y CxP.
+  const lector = await usuarioCon(['inteligencia.leer', 'finanzas.leer']);
+  const {estado: estadoLector, ...cxpLector} = ok(await http.get(lector, '/api/v1/inteligencia/finanzas?periodo=30d')).cxp;
+  const {hoy: hoyLector, ...resumenLector} = ok(await http.get(lector, '/api/v1/finanzas/cxp/resumen'));
+  assert.deepEqual([estadoLector, typeof hoyLector, cxpLector], ['ok', 'string', resumenLector]);
+  assert.deepEqual([cxpLector.comprometido, cxpLector.recibido_sin_factura, cxpLector.por_conciliar], [null, null, null]);
   const s = ok(await http.get(S.admin, '/api/v1/inteligencia/salud'));
   for (const f of ['cxp', 'finanzas_f2']) {
     assert.equal(s.fuentes[f].conectada, true, f);
