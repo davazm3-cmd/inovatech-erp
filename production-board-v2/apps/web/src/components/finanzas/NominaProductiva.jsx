@@ -16,6 +16,7 @@ import {
   Lock,
   Ban,
   Undo2,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -52,6 +53,9 @@ import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared'
 // aprobado se corrige con un ajuste en el siguiente. AUD-09: cuatro ojos (el servidor decide; aquí se muestra si alguna regla
 // está apagada y con qué motivo). AUD-23: si el periodo tiene ajustes de otra persona (o en la ficha de quien cancela), cancelar
 // deja una solicitud que autoriza otra persona y quien la pidió puede retirar; mientras tanto el periodo está en pausa.
+// AUD-29 a AUD-31 (David, 2026-10-07): otra persona que prepara la nómina también puede rechazarla con motivo (el periodo sale de la
+// pausa y el motivo queda en una franja); quien tiene ajustes en su propia ficha no la autoriza (el botón se ve deshabilitado, con
+// la explicación), y al pedirla se avisa en el panel a quienes pueden autorizarla.
 
 const EstadoBadge = ({ meta }) => {
   if (!meta) return null;
@@ -166,7 +170,8 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
           <div className="mt-2 divide-y rounded-lg border bg-card">
             {data.lineas.length === 0 && (
               <p className="px-3 py-4 text-center text-[11px] text-muted-foreground">
-                Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
+                {/* En pausa (solicitud de cancelación pendiente) no se calcula: no se pide. */}
+                Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' && !data.periodo.cancelacion_pendiente ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
               </p>
             )}
             {data.lineas.map((l) => (
@@ -209,7 +214,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
           </ul>
           {data.periodo.cancelacion_pendiente && (
             <p className="mt-2 text-[11px] text-amber-700" role="status">
-              El periodo está en pausa: hay una solicitud para cancelarlo. No se registran ajustes hasta que otra persona la autorice o quien la pidió la retire.
+              El periodo está en pausa: hay una solicitud para cancelarlo. No se registran ajustes hasta que otra persona la autorice o la rechace, o quien la pidió la retire.
             </p>
           )}
           {presentar && data.acciones.ajustar && (
@@ -346,6 +351,15 @@ const NominaProductiva = ({ canEdit }) => {
   const ajOtros = ajustesCancelacion?.de_otros ?? 0, ajFicha = ajustesCancelacion?.en_ficha_propia ?? 0;
   const motivoAutorizacion = [ajOtros ? `${ajOtros} ajuste(s) que registró otra persona` : null,
     ajFicha ? `${ajFicha}${ajOtros ? '' : ' ajuste(s)'} en tu ficha` : null].filter(Boolean).join(' y ');
+  // AUD-30: quien tiene ajustes en su propia ficha no autoriza (el servidor lo dice); AUD-29: la última solicitud rechazada.
+  const autorizacionBloqueada = cancelacion?.autorizacion_bloqueada;
+  const rechazada = cancelacion?.rechazada;
+  // Quién autoriza, en el diálogo de autorizar: quien la pidió, o quien tiene ajustes en su ficha, solo llega ahí con la regla
+  // apagada (el servidor lo audita como excepción).
+  const quienAutoriza = solicitud?.propia
+    ? 'La pediste tú: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
+    : ajFicha ? 'Tienes ajustes en tu ficha en este periodo: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
+      : 'La autoriza una persona distinta de quien la pidió y sin ajustes en su propia ficha en este periodo.';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -423,6 +437,19 @@ const NominaProductiva = ({ canEdit }) => {
                     <ShieldCheck className="h-3.5 w-3.5" /> Autorizar cancelación
                   </Button>
                 )}
+                {/* AUD-30: deshabilitado, con la explicación en la franja de la solicitud (aria-describedby; en Firefox un botón
+                    deshabilitado puede no mostrar su título al pasar el ratón). */}
+                {!acciones.autorizar_cancelacion && autorizacionBloqueada && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled aria-describedby="autorizacion-bloqueada"
+                    title="Tienes ajustes en tu ficha en este periodo: la cancelación la autoriza otra persona">
+                    <ShieldCheck className="h-3.5 w-3.5" /> Autorizar cancelación
+                  </Button>
+                )}
+                {acciones.rechazar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('rechazar-cancelacion')} disabled={busy}>
+                    <XCircle className="h-3.5 w-3.5" /> Rechazar solicitud
+                  </Button>
+                )}
                 {acciones.retirar_cancelacion && (
                   <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('retirar-cancelacion')} disabled={busy}>
                     <Undo2 className="h-3.5 w-3.5" /> Retirar solicitud
@@ -464,11 +491,28 @@ const NominaProductiva = ({ canEdit }) => {
               <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>
                 Cancelación solicitada por {solicitud.por} ({fechaHora(solicitud.en, zona)}) con el motivo «{solicitud.motivo}». El periodo tiene ajustes de otra persona o en la
-                {' '}ficha de quien la pidió: la autoriza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}.
+                {' '}ficha de quien la pidió: la autoriza o la rechaza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}.
                 {/* AUD-23: con la regla apagada, quien la pidió también la autoriza (el servidor lo permite y lo audita como excepción). */}
                 {solicitud.propia && acciones.autorizar_cancelacion ? ' Con la regla de cuatro ojos apagada, también puedes autorizarla tú (la auditoría lo deja escrito).' : ''}
+                {/* AUD-30: con ajustes en tu ficha no la autorizas (descartarlos te beneficiaría); sí puedes rechazarla. */}
+                {autorizacionBloqueada && (
+                  <span id="autorizacion-bloqueada" data-testid="autorizacion-bloqueada">
+                    {' '}Tienes {autorizacionBloqueada.ajustes_en_ficha_propia} ajuste(s) en tu ficha en este periodo y la cancelación los descartaría: no la autorizas tú, la
+                    {' '}autoriza otra persona; sí puedes rechazarla.
+                  </span>
+                )}
                 {' '}Mientras tanto el periodo está en pausa: no se calcula, no se ajusta ni se envía a revisión. Al autorizarse, sus {ajustesCancelacion?.total ?? 0} ajuste(s) no se
                 {' '}pagan y se avisa a quienes los registraron.
+              </span>
+            </p>
+          )}
+          {/* AUD-29: la última solicitud rechazada, con su motivo, mientras el periodo sigue en curso. */}
+          {!solicitud && rechazada && ['abierto', 'en_revision'].includes(p.estado) && (
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status" data-testid="cancelacion-rechazada">
+              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Solicitud de cancelación rechazada por {rechazada.por} ({fechaHora(rechazada.en, zona)}) con el motivo «{rechazada.motivo}». La había pedido
+                {' '}{rechazada.solicitada_por} con el motivo «{rechazada.motivo_solicitud}». Al rechazarse, el periodo salió de la pausa.
               </span>
             </p>
           )}
@@ -493,8 +537,8 @@ const NominaProductiva = ({ canEdit }) => {
               <AlertCircle className="h-3.5 w-3.5 shrink-0" />
               El cálculo está desactualizado: {detalle.frescura.nuevas} participación(es) nueva(s), {detalle.frescura.cambiadas} corregida(s)
               {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}.
-              {/* AUD-23: en pausa no se recalcula; no se pide algo que la pantalla no ofrece. */}
-              {' '}{solicitud ? 'Mientras la cancelación está pendiente no se recalcula; si se retira la solicitud, recalcula antes de aprobar.'
+              {/* AUD-23: en pausa no se recalcula; no se pide algo que la pantalla no ofrece (tampoco «Recalcula antes de aprobar»). */}
+              {' '}{solicitud ? 'Mientras la cancelación está pendiente no se recalcula. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.'
                 : `${p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.`}
             </p>
           )}
@@ -597,10 +641,13 @@ const NominaProductiva = ({ canEdit }) => {
               (x) => (x.cancelacion === 'solicitada' ? `Cancelación de ${p.period_code} solicitada: la autoriza otra persona` : `${p.period_code} cancelado`))} />
           <TransicionDialog open={dialogo === 'autorizar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
             titulo={`Autorizar la cancelación de ${p.period_code}`} accion="Autorizar cancelación"
-            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. ${solicitud?.propia
-              ? 'La pediste tú: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
-              : 'La autoriza una persona distinta de quien la pidió.'}`}
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. ${quienAutoriza}`}
             onConfirm={() => transicion('cancelacion/autorizacion', {}, `${p.period_code} cancelado`)} />
+          {/* AUD-29: otra persona que prepara la nómina rechaza la solicitud con motivo; el periodo sale de la pausa. */}
+          <TransicionDialog open={dialogo === 'rechazar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
+            titulo={`Rechazar la solicitud de cancelación de ${p.period_code}`} accion="Rechazar solicitud"
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al rechazarla, el periodo sale de la pausa y sigue abierto (se calcula, se ajusta y se envía a revisión), sus ajustes se conservan y se avisa a quien la pidió. Tu motivo queda en la bitácora y a la vista en el periodo.`}
+            onConfirm={(motivo) => transicion('cancelacion/rechazo', { motivo }, `Solicitud de cancelación de ${p.period_code} rechazada`)} />
           <TransicionDialog open={dialogo === 'retirar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
             titulo={`Retirar la solicitud de cancelación de ${p.period_code}`} accion="Retirar solicitud"
             descripcion="El periodo sale de la pausa y sigue abierto: se puede calcular, ajustar y enviar a revisión. El retiro queda en la bitácora."

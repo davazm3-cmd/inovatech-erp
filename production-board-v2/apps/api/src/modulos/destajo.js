@@ -8,7 +8,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ambito} from '../ajustes/index.js';
 import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
   abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, cancelarPeriodo, reversarPago,
-  autorizarCancelacion, retirarCancelacion, solicitudPendiente, ajustesDeCancelacion, reglaActiva,
+  autorizarCancelacion, rechazarCancelacion, retirarCancelacion, solicitudPendiente, ultimaRechazada, ajustesDeCancelacion, reglaActiva,
   politicaNomina, estadoCuatroOjos, ultimoHasta, MOTIVOS, NO_LIQUIDADA, ORIGEN_VISITA} from '../dominio/destajo.js';
 
 // Producción → Destajo (evidencia de participación por visita de la UP a una estación) y Finanzas → Nómina productiva
@@ -44,10 +44,10 @@ const CONTENIDO = {
   motivo: shortText(500),
 };
 // Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio. Los de la solicitud de
-// cancelación y la pausa del periodo son de la 065 (AUD-23).
+// cancelación y la pausa del periodo son de la 065 (AUD-23); el del rechazo, de la 066 (AUD-29).
 const ERRORES_BASE = {COLABORADOR_INVALIDO: 422, PARTICIPACION_LIQUIDADA: 409, PERIODO_NO_ABIERTO: 409, PERIODO_CERRADO: 409, PERIODO_NO_APROBADO: 409, PERIODO_TRASLAPADO: 409,
   UNIDADES_REQUERIDAS: 422, VISITA_SIN_DESTAJO: 422, PARTICIPACION_YA_LIQUIDADA: 409, CORRECCION_INVALIDA: 422, PERIODO_CON_PAGOS: 409, PAGO_INMUTABLE: 409,
-  CANCELACION_PENDIENTE: 409, SOLICITUD_NACE_PENDIENTE: 409, SOLICITUD_RESUELTA: 409, RETIRO_NO_PERMITIDO: 409, TRANSICION_INVALIDA: 409};
+  CANCELACION_PENDIENTE: 409, SOLICITUD_NACE_PENDIENTE: 409, SOLICITUD_RESUELTA: 409, RETIRO_NO_PERMITIDO: 409, RECHAZO_NO_PERMITIDO: 409, TRANSICION_INVALIDA: 409};
 async function conGuardas(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' && /^([A-Z_]+): ?(.*)$/.exec(e.message ?? '');
@@ -480,7 +480,9 @@ export async function registrar({app, pool, config}) {
     : aEscala(t.total) <= 0n ? 'sin-pago' : periodoEstado === 'aprobado' ? 'aprobado' : 'pagado');
   // AUD-23: con una solicitud de cancelación pendiente el periodo queda en pausa (sin cálculo, ajustes ni envío a revisión); la
   // autoriza otra persona (también quien la pidió si la regla está apagada) y la retira quien la pidió.
-  const acciones = (auth, p, totales = [], {solicitud = null, reglaCancelacion = true} = {}) => {
+  // AUD-30: con la regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha (`fichaPropia`, cuántos). AUD-29: la
+  // rechaza con motivo otra persona que prepara la nómina (con ajustes en su ficha o sin ellos); quien la pidió, no: la retira.
+  const acciones = (auth, p, totales = [], {solicitud = null, reglaCancelacion = true, fichaPropia = 0} = {}) => {
     const preparar = labScope(auth, 'nomina.aprobar'), pagar = labScope(auth, 'nomina.pagar');
     const pausa = !!solicitud, propia = solicitud?.requested_by === auth.user_id;
     return {calcular: preparar && p.status === 'abierto' && !pausa, enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null && !pausa,
@@ -488,7 +490,8 @@ export async function registrar({app, pool, config}) {
       ajustar: preparar && ['abierto', 'en_revision'].includes(p.status) && !pausa,
       // AUD-08: un periodo abierto (sin pagos) se cancela con motivo.
       cancelar: preparar && p.status === 'abierto' && !pausa,
-      autorizar_cancelacion: preparar && pausa && (!propia || !reglaCancelacion),
+      autorizar_cancelacion: preparar && pausa && (!reglaCancelacion || (!propia && !fichaPropia)),
+      rechazar_cancelacion: preparar && pausa && !propia,
       retirar_cancelacion: preparar && pausa && propia,
       pagar: pagar && p.status === 'aprobado' && totales.some(t => aEscala(t.total) > 0n && !t.payment_id),
       cerrar_pagado: pagar && p.status === 'aprobado'};
@@ -538,20 +541,29 @@ export async function registrar({app, pool, config}) {
     const abierto = p.status === 'abierto';
     const solicitud = abierto ? await solicitudPendiente(c, config, p.id) : null;
     const aj = abierto ? await ajustesDeCancelacion(c, config, p.id, auth.user_id) : null;
+    // AUD-29: sin solicitud pendiente, la última si quedó rechazada (con quién y por qué), en cualquier estado del periodo.
+    const rechazada = solicitud ? null : await ultimaRechazada(c, config, p.id);
+    const fichaPropia = aj?.en_ficha_propia ?? 0;
+    const acc = acciones(auth, p, totales, {solicitud, reglaCancelacion, fichaPropia});
     return {periodo: vistaPeriodo(row), frescura: f, incidencias, excluidas,
       // AUD-09: estado de las reglas de cuatro ojos (cuáles están apagadas, desde qué versión de la política y con qué motivo).
       cuatro_ojos: estadoCuatroOjos(pol),
       // AUD-23: si cancelarlo ahora lo autorizaría otra persona (visto por quien consulta: ajustes de otra persona o en su ficha) y
       // la solicitud pendiente, si la hay (mientras tanto el periodo está en pausa).
+      // AUD-30: si quien consulta la rechazaría pero no la autoriza por tener ajustes en su propia ficha (cuántos), para explicarlo;
+      // AUD-29: la última solicitud rechazada, con su motivo.
       cancelacion: {requiere_autorizacion: !solicitud && !!aj?.exigen && reglaCancelacion,
         ajustes: aj && {total: aj.total, de_otros: aj.de_otros, en_ficha_propia: aj.en_ficha_propia},
         solicitud: solicitud && {id: solicitud.id, por: solicitud.solicitada_por, en: solicitud.solicitada_en, motivo: solicitud.motivo,
-          propia: solicitud.requested_by === auth.user_id}},
+          propia: solicitud.requested_by === auth.user_id},
+        autorizacion_bloqueada: acc.rechazar_cancelacion && !acc.autorizar_cancelacion ? {ajustes_en_ficha_propia: fichaPropia} : null,
+        rechazada: rechazada && {id: rechazada.id, por: rechazada.rechazada_por, en: rechazada.rechazada_en, motivo: rechazada.motivo,
+          solicitada_por: rechazada.solicitada_por, solicitada_en: rechazada.solicitada_en, motivo_solicitud: rechazada.motivo_solicitud}},
       empleados: totales.map(t => ({staff_id: t.staff_id, codigo: t.employee_code, nombre: t.display_name, puesto: t.position, activo: t.active,
         trabajos: t.trabajos, ajustes_registrados: t.ajustes_registrados, estimado: t.lineas, ajustes: t.ajustes, total: t.total,
         estado: estadoCorte(p.status, t), pagos_reversados: t.pagos_reversados,
         pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null})),
-      acciones: acciones(auth, p, totales, {solicitud, reglaCancelacion})};
+      acciones: acc};
   });
 
   read('/api/v1/nomina/periodos/:id/empleados/:staffId', LEER_NOMINA, async (c, req, auth) => {
@@ -585,10 +597,11 @@ export async function registrar({app, pool, config}) {
       FROM payroll_payments pp JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by) JOIN users uv ON (uv.laboratory_id,uv.id)=(pp.laboratory_id,pp.reversed_by)
       WHERE pp.laboratory_id=$1 AND pp.period_id=$2 AND pp.staff_id=$3 AND pp.reversed_at IS NOT NULL ORDER BY pp.reversed_at`, [config.labId, id, staffId])).rows;
     const registradoPor = t.payment_id ? (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, t.payment_recorded_by])).rows[0]?.display_name ?? null : null;
-    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta). Quien la pidió solo la autoriza
-    // con la regla apagada, como en la lectura del periodo.
+    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta). Quien la pidió (y, AUD-30, quien
+    // tiene ajustes en su propia ficha) solo la autoriza con la regla apagada, como en la lectura del periodo.
     const solicitud = p.status === 'abierto' ? await solicitudPendiente(c, config, p.id) : null;
     const reglaCancelacion = !solicitud || reglaActiva((await politicaNomina(c, config))?.payload, 'separar_cancelacion_con_ajustes');
+    const fichaPropia = solicitud ? (await ajustesDeCancelacion(c, config, p.id, auth.user_id)).en_ficha_propia : 0;
     return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on,
       cancelacion_pendiente: !!solicitud},
       empleado: {staff_id: staff.id, codigo: staff.employee_code, nombre: staff.display_name, puesto: staff.position, activo: staff.active},
@@ -596,7 +609,7 @@ export async function registrar({app, pool, config}) {
       pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method, registrado_por: registradoPor} : null,
       pagos_reversados: reversados,
       lineas, ajustes: ajustes.map(({corrige_codigo, corrige_etiqueta, ...a}) => ({...a, corrige: corrige_codigo ? {period_code: corrige_codigo, etiqueta: corrige_etiqueta} : null})),
-      acciones: {...acciones(auth, p, totales, {solicitud, reglaCancelacion}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
+      acciones: {...acciones(auth, p, totales, {solicitud, reglaCancelacion, fichaPropia}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
         reversar: labScope(auth, 'nomina.pagar') && ['aprobado', 'pagado'].includes(p.status) && !!t.payment_id}};
   });
 
@@ -746,6 +759,8 @@ export async function registrar({app, pool, config}) {
   // AUD-08: cancelar un periodo abierto (sin pagos), con motivo. Sus participaciones quedan libres para el periodo correcto.
   // AUD-23: con ajustes de otra persona (o en la ficha de quien cancela) solo queda la solicitud, que autoriza otra persona, y el
   // periodo en pausa; sin ellos (o con la regla apagada, que la auditoría deja escrita) la cancelación es directa.
+  // AUD-31 (David, 2026-10-07): al quedar la solicitud, aviso en el panel a quienes pueden autorizarla (aprobar nómina; la regla
+  // del aviso se configura en Configuración › Avisos), menos a quien la pidió. Sin montos ni el motivo (texto libre).
   command('/api/v1/nomina/periodos/:id/cancelacion', {
     name: 'cancelarPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
@@ -757,6 +772,10 @@ export async function registrar({app, pool, config}) {
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_solicitada',
           data: {code: p.code, motivo: body.motivo, solicitud: r.solicitud, ajustes: String(r.ajustes.total), ajustes_de_otros: String(r.ajustes.de_otros),
             ajustes_en_ficha_propia: String(r.ajustes.en_ficha_propia)}});
+        await notify(c, config, {kind: 'nomina.cancelacion_solicitada', severity: 'advertencia', module: 'nomina', title: `Cancelación de la nómina ${p.code} solicitada`,
+          body: `${auth.display_name} pidió cancelar ${p.label} (${p.code}). El periodo queda en pausa hasta que otra persona con permiso de aprobar la nómina `
+            + 'autorice o rechace la solicitud, o quien la pidió la retire.',
+          entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.aprobar', exceptUserId: auth.user_id});
       } else {
         const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
@@ -770,7 +789,8 @@ export async function registrar({app, pool, config}) {
   });
 
   // AUD-23: autorizar la cancelación que pidió otra persona (la misma, solo con la regla apagada, y la auditoría deja la excepción).
-  // El periodo queda cancelado con el motivo de la solicitud y se avisa a quien registró los ajustes descartados.
+  // El periodo queda cancelado con el motivo de la solicitud y se avisa a quien registró los ajustes descartados. AUD-30: con la
+  // regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha en el periodo (dominio/destajo.js).
   command('/api/v1/nomina/periodos/:id/cancelacion/autorizacion', {
     name: 'autorizarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision}),
@@ -782,6 +802,27 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
         data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: r.solicitud.motivo, ajustes_descartados: String(r.ajustes_descartados),
           solicitud: r.solicitud.id, solicitada_por: r.solicitud.solicitada_por, ...(avisados ? {avisados: String(avisados)} : {}), ...auditoriaExcepciones(r.excepciones)}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  // AUD-29 (David, 2026-10-07): otra persona que prepara la nómina (nomina.aprobar) rechaza la solicitud con motivo: el periodo sale
+  // de la pausa y sigue abierto, y se avisa a quien la pidió (aviso dirigido, sin montos ni el motivo, que está en la franja del
+  // periodo y en la bitácora). Quien la pidió no la rechaza: la retira.
+  command('/api/v1/nomina/periodos/:id/cancelacion/rechazo', {
+    name: 'rechazarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => rechazarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key, motivo: body.motivo}));
+      const avisado = await notify(c, config, {kind: 'nomina.cancelacion_rechazada', module: 'nomina', title: `Cancelación de la nómina ${p.code} rechazada`,
+        body: `${auth.display_name} rechazó tu solicitud de cancelar ${p.code}: el periodo sigue abierto. El motivo está en Finanzas › Nómina productiva.`,
+        entity: 'periodo_nomina', entityId: p.id, audienceUserId: r.solicitud.requested_by});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_rechazada',
+        data: {code: p.code, solicitud: r.solicitud.id, motivo: body.motivo, motivo_solicitud: r.solicitud.motivo, solicitada_por: r.solicitud.solicitada_por,
+          ...(avisado ? {avisados: '1'} : {})}});
       const s = await estadoActual(c, p.id);
       return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
     },

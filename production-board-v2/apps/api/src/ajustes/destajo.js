@@ -34,6 +34,11 @@ export const CUATRO_OJOS = Object.freeze({
   separar_pago_y_reverso: 'El reverso de un pago lo autoriza otra persona',
   separar_cancelacion_con_ajustes: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona',
 });
+// AUD-32 (David, 2026-10-07): «Quien calcula no aprueba» es una regla de separación anterior a AUD-09; apagarla también exige
+// «Política de nómina», como las de cuatro ojos, y encenderla sigue como antes. No es de cuatro ojos en lo demás (sin valor de
+// fábrica: el esquema la exige y la aprobación la aplica solo si está en true), así que sin versión guardada cuenta como apagada
+// (`sinValorDeFabrica` en modulos/ajustes.js): la primera versión puede traerla apagada sin el permiso, como antes.
+export const PROTEGIDAS_AL_APAGAR = Object.freeze({...CUATRO_OJOS, separar_calculo_y_aprobacion: 'Quien calcula no aprueba'});
 
 export const AMBITOS = {
   // Tarifa por unidad de pago (pieza) por estación × línea, con excepción opcional por nodo de ruta. La complejidad
@@ -96,9 +101,11 @@ export const AMBITOS = {
   // otra persona (separar_cancelacion_con_ajustes, también encendida). Apagar cualquiera de estas reglas exige además el permiso
   // propio «Política de nómina» (nomina.politica), que de fábrica no tiene ningún rol que ajuste, apruebe o pague; lo asigna
   // Administración. Encenderlas y editar los demás campos sigue con el permiso de escritura (modulos/ajustes.js, apagarExige).
+  // AUD-32 (David, 2026-10-07): apagar «Quien calcula no aprueba» también lo exige (PROTEGIDAS_AL_APAGAR).
   'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
     escribir: algunoDe('configuracion.gestionar', ['finanzas.configurar', 'nomina.leer']),
-    apagarExige: {permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: CUATRO_OJOS},
+    apagarExige: {permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: PROTEGIDAS_AL_APAGAR,
+      sinValorDeFabrica: ['separar_calculo_y_aprobacion']},
     esquema: z.strictObject({
       separar_calculo_y_aprobacion: z.boolean(),
       separar_aprobacion_y_pago: z.boolean(),

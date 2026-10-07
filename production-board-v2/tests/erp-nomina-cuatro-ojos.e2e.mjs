@@ -6,6 +6,13 @@
 //    autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin montos) y Recepción, que canceló, no;
 //  · con un ajuste solo en la ficha propia, el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide
 //    recalcular (Recalcular no aparece) y, retirada la solicitud, vuelve a pedirlo.
+// Decisiones de David del 2026-10-07 (migración 066):
+//  · AUD-32: «Quien calcula no aprueba» la enciende Finanzas sin «Política de nómina»; ya encendida queda fija, con la explicación;
+//  · AUD-31: la regla del aviso nuevo está en Configuración › Avisos; al pedir una cancelación, Recepción (aprobar nómina) recibe el
+//    aviso y quien la pidió no;
+//  · AUD-30: con un ajuste en su propia ficha, Finanzas ve «Autorizar cancelación» deshabilitado, con la explicación;
+//  · AUD-29: Finanzas la rechaza con motivo (obligatorio); el periodo sale de la pausa, la franja muestra el motivo y quien la
+//    pidió recibe el aviso dirigido.
 // Cada paso se comprueba en la base. Deja capturas en $ERP_CAPTURAS si se indica.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso b23_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-nomina-cuatro-ojos.e2e.mjs
@@ -135,7 +142,9 @@ test('AUD-23 en Configuración: sin «Política de nómina» una regla de cuatro
     for (const r of ['Quien aprueba no paga', 'Nadie registra un ajuste a su propia ficha', 'Quien registró ajustes del periodo no lo aprueba', 'Quien registró un pago no lo reversa']) {
       assert.equal(await pol.getByRole('switch', {name: r}).isDisabled(), true, `${r}: fija`);
     }
-    assert.equal(await pol.getByRole('switch', {name: 'Quien calcula no aprueba'}).isDisabled(), false, 'la que no es de cuatro ojos se edita');
+    // AUD-32: «Quien calcula no aprueba» viene apagada en la semilla: Finanzas la puede encender (más abajo).
+    assert.deepEqual([await pol.getByRole('switch', {name: 'Quien calcula no aprueba'}).getAttribute('aria-checked'),
+      await pol.getByRole('switch', {name: 'Quien calcula no aprueba'}).isDisabled()], ['false', false], 'apagada, se puede encender');
     await nota.scrollIntoViewIfNeeded();
     await captura(fin.page, '01-regla-fija-sin-permiso');
     // El servidor también lo rechaza (403) si alguien lo intenta sin la pantalla.
@@ -166,6 +175,32 @@ test('AUD-23 en Configuración: sin «Política de nómina» una regla de cuatro
     assert.equal((await politicaBD()).separar_cancelacion_con_ajustes, true);
     const version = (await q(`SELECT v.actor_id,v.reason FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='nomina.politica'`))[0];
     assert.deepEqual(version, {actor_id: USUARIO.finanzas, reason: 'Volvemos a dos personas (recorrido AUD-23)'});
+
+    // AUD-32: Finanzas, sin el permiso, enciende «Quien calcula no aprueba» (encender no lo exige); ya encendida, queda fija con la
+    // explicación y el servidor rechaza apagarla (403). Administración la deja como estaba.
+    const calcula = pol.getByRole('switch', {name: 'Quien calcula no aprueba'});
+    assert.deepEqual([await calcula.getAttribute('aria-checked'), await calcula.isDisabled()], ['false', false]);
+    assert.equal(await pol.locator('[data-bloqueo="separar_calculo_y_aprobacion"]').count(), 0);
+    await calcula.scrollIntoViewIfNeeded();
+    await calcula.click();
+    await guardar(fin.page, 'Quien calcula no aprueba (recorrido AUD-32)');
+    assert.equal((await politicaBD()).separar_calculo_y_aprobacion, true);
+    const notaCalcula = pol.locator('[data-bloqueo="separar_calculo_y_aprobacion"]');
+    await notaCalcula.waitFor({timeout: 15000});
+    assert.match(await notaCalcula.innerText(), /Apagarla exige el permiso «Política de nómina», que asigna Administración\. Encenderla no lo exige\./);
+    assert.deepEqual([await calcula.getAttribute('aria-checked'), await calcula.isDisabled()], ['true', true], 'encendida y fija');
+    await notaCalcula.scrollIntoViewIfNeeded();
+    await captura(fin.page, '02b-quien-calcula-fija');
+    let cur2 = (await lectura(fin.page, '/configuracion/ajustes/nomina.politica')).body;
+    const r2 = await comando(fin.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur2.revision,
+      payload: {...cur2.payload, separar_calculo_y_aprobacion: false}, reason: 'Intento sin el permiso (recorrido AUD-32)'});
+    assert.deepEqual([r2.status, r2.body.code], [403, 'APAGAR_REGLA_NO_AUTORIZADO']);
+    assert.equal((await politicaBD()).separar_calculo_y_aprobacion, true, 'nada se escribe');
+    cur2 = (await lectura(adm.page, '/configuracion/ajustes/nomina.politica')).body;
+    const r3 = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur2.revision,
+      payload: {...cur2.payload, separar_calculo_y_aprobacion: false}, reason: 'Como estaba (recorrido AUD-32)'});
+    assert.equal(r3.status, 200, JSON.stringify(r3.body));
+    assert.equal((await politicaBD()).separar_calculo_y_aprobacion, false);
     assert.deepEqual(fin.errores, [], 'sin errores de la página');
     assert.deepEqual(adm.errores, [], 'sin errores de la página');
   } finally {
@@ -328,10 +363,11 @@ test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el di�
     await fin.page.getByTestId('cancelacion-pendiente').waitFor({timeout: 15000});
     assert.deepEqual(await q('SELECT status,requested_by FROM payroll_cancellation_requests WHERE period_id=$1', [id]), [{status: 'pendiente', requested_by: USUARIO.finanzas}]);
 
-    // 2. En pausa no se recalcula: el aviso no lo pide y Recalcular no aparece.
-    await hasta(async () => /Mientras la cancelación está pendiente no se recalcula; si se retira la solicitud, recalcula antes de aprobar\./
+    // 2. En pausa no se recalcula: el aviso no lo pide (ni «Recalcula antes de aprobar», con ninguna capitalización) y Recalcular no
+    //    aparece. AUD-29: la solicitud también puede rechazarse.
+    await hasta(async () => /Mientras la cancelación está pendiente no se recalcula\. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar\./
       .test(await desactualizado.innerText()), 'en pausa, el aviso explica que no se recalcula');
-    assert.doesNotMatch(await desactualizado.innerText(), /Recalcula antes de aprobar/);
+    assert.doesNotMatch(await desactualizado.innerText(), /recalcula antes de aprobar/i);
     assert.equal(await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).count(), 0);
     await captura(fin.page, '09-desactualizado-en-pausa');
 
@@ -345,5 +381,111 @@ test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el di�
   } finally {
     await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [emp06.user_id, emp06.id]);
     await fin.context.close();
+  }
+});
+
+test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste en su ficha, «Autorizar» deshabilitado con la explicación; rechazo con motivo, franja y aviso dirigido a quien la pidió', async () => {
+  const coord = await login('coordinador');
+  const fin = await login('finanzas');
+  const rec = await login('recepcion');
+  const emp06 = (await q("SELECT id,user_id FROM staff_members WHERE employee_code='EMP-06'"))[0];
+  const SOLICITUD = 'Fechas equivocadas (recorrido AUD-29)', RECHAZO = 'Las fechas son correctas (recorrido AUD-29)';
+  try {
+    // 1. AUD-31 en Configuración › Avisos: la regla del aviso nuevo, con su etiqueta, para quienes aprueban la nómina.
+    await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Notificaciones', exact: true}).click();
+    const eventos = adm.page.getByRole('region', {name: 'Eventos que generan aviso'});
+    const destinatario = eventos.getByLabel('Destinatario de Cancelación de nómina por autorizar');
+    await destinatario.waitFor({timeout: 15000});
+    assert.equal(await destinatario.inputValue(), 'nomina.aprobar');
+    await eventos.getByText('nomina.cancelacion_solicitada', {exact: true}).waitFor();
+    assert.equal(await eventos.getByRole('switch', {name: 'Panel: Cancelación de nómina por autorizar'}).getAttribute('aria-checked'), 'true');
+    await destinatario.scrollIntoViewIfNeeded();
+    await captura(adm.page, '10-regla-aviso-cancelacion');
+
+    // El periodo abierto de la prueba anterior tiene un ajuste que registró Finanzas en EMP-06; esa ficha queda vinculada a Finanzas
+    // (un ajuste en su propia ficha). Para Coordinación es un ajuste de otra persona: su cancelación la autoriza otra persona.
+    const curso = (await lectura(rec.page, '/nomina/periodos')).body.items.find(x => x.estado === 'abierto');
+    assert.ok(curso, 'queda el periodo abierto de la prueba anterior');
+    await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [USUARIO.finanzas, emp06.id]);
+    await abrirNomina(coord.page);
+    await elegirPeriodo(coord.page, curso.period_code);
+    await coord.page.getByRole('button', {name: 'Solicitar cancelación'}).click();
+    await confirmar(coord.page, 'Solicitar cancelación', SOLICITUD);
+    await coord.page.getByTestId('cancelacion-pendiente').waitFor({timeout: 15000});
+
+    // 2. AUD-31: Recepción (aprobar nómina) recibe el aviso en el panel, sin montos; Coordinación, que la pidió, no. (La prueba anterior
+    //    dejó otro aviso del mismo periodo, de la solicitud de Finanzas: se distingue por quién la pidió.)
+    const nombreCoord = (await q('SELECT display_name FROM users WHERE id=$1', [USUARIO.coordinador]))[0].display_name;
+    const delAviso = page => page.getByRole('dialog').getByRole('button').filter({hasText: `Cancelación de la nómina ${curso.period_code} solicitada`})
+      .filter({hasText: `${nombreCoord} pidió cancelar`});
+    await rec.page.getByRole('button', {name: 'Notificaciones'}).click();
+    const aviso = delAviso(rec.page);
+    await aviso.waitFor({timeout: 15000});
+    const textoAviso = await aviso.innerText();
+    assert.match(textoAviso, /pidió cancelar .+ El periodo queda en pausa hasta que otra persona con permiso de aprobar la nómina autorice o rechace la solicitud/);
+    assert.doesNotMatch(textoAviso, /\$|Para ti|Fechas equivocadas/, 'sin montos ni el motivo; no es dirigido');
+    await captura(rec.page, '11-aviso-cancelacion-solicitada');
+    await rec.page.keyboard.press('Escape');
+    await coord.page.getByRole('button', {name: 'Notificaciones'}).click();
+    // Se espera a que el panel pinte su lista (o que no hay avisos) antes de contar.
+    await coord.page.getByRole('dialog').locator('li').first().or(coord.page.getByRole('dialog').getByText('No hay notificaciones')).waitFor({timeout: 15000});
+    assert.equal(await delAviso(coord.page).count(), 0, 'quien la pidió no lo recibe');
+    await coord.page.keyboard.press('Escape');
+
+    // 3. AUD-30: Finanzas, con un ajuste en su ficha, ve «Autorizar cancelación» deshabilitado con la explicación; «Rechazar solicitud», sí.
+    await abrirNomina(fin.page);
+    await elegirPeriodo(fin.page, curso.period_code);
+    const pendiente = fin.page.getByTestId('cancelacion-pendiente');
+    await pendiente.waitFor({timeout: 15000});
+    const autorizarBtn = fin.page.getByRole('button', {name: 'Autorizar cancelación'});
+    await autorizarBtn.waitFor();
+    assert.deepEqual([await autorizarBtn.isDisabled(), await autorizarBtn.getAttribute('aria-describedby')], [true, 'autorizacion-bloqueada']);
+    assert.match(await fin.page.getByTestId('autorizacion-bloqueada').innerText(),
+      /Tienes 1 ajuste\(s\) en tu ficha en este periodo y la cancelación los descartaría: no la autorizas tú, la autoriza otra persona; sí puedes rechazarla\./);
+    assert.match(await pendiente.innerText(), /la autoriza o la rechaza otra persona que pueda aprobar la nómina/);
+    await captura(fin.page, '12-autorizar-deshabilitado');
+
+    // 4. AUD-29: la rechaza con motivo (obligatorio). El periodo sale de la pausa y la franja muestra el rechazo y su motivo.
+    await fin.page.getByRole('button', {name: 'Rechazar solicitud'}).click();
+    const dialogo = fin.page.getByRole('dialog');
+    await dialogo.getByText(/Al rechazarla, el periodo sale de la pausa y sigue abierto/).waitFor();
+    await dialogo.getByRole('button', {name: 'Rechazar solicitud'}).click();
+    await dialogo.getByText('El motivo es obligatorio.').waitFor();
+    await captura(fin.page, '13-rechazar-sin-motivo');
+    await confirmar(fin.page, 'Rechazar solicitud', RECHAZO);
+    await pendiente.waitFor({state: 'detached', timeout: 15000});
+    const franja = fin.page.getByTestId('cancelacion-rechazada');
+    await franja.waitFor({timeout: 15000});
+    assert.match(await franja.innerText(), new RegExp(`Solicitud de cancelación rechazada por .+ con el motivo «${RECHAZO.replace(/[()]/g, '\\$&')}»\\. `
+      + `La había pedido .+ con el motivo «${SOLICITUD.replace(/[()]/g, '\\$&')}»\\. Al rechazarse, el periodo salió de la pausa\\.`));
+    await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).waitFor();
+    assert.equal(await fin.page.getByRole('button', {name: 'Autorizar cancelación'}).count(), 0);
+    await captura(fin.page, '14-solicitud-rechazada');
+    assert.deepEqual(await q('SELECT status,requested_by,resolved_by,resolution_reason FROM payroll_cancellation_requests WHERE period_id=$1 ORDER BY requested_at DESC LIMIT 1',
+      [curso.id]), [{status: 'rechazada', requested_by: USUARIO.coordinador, resolved_by: USUARIO.finanzas, resolution_reason: RECHAZO}]);
+    assert.equal((await q('SELECT status FROM payroll_periods WHERE id=$1', [curso.id]))[0].status, 'abierto');
+
+    // 5. Coordinación, que la pidió, recibe el aviso dirigido (sin montos) y ve la franja con el motivo.
+    await coord.page.reload();
+    await coord.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+    await coord.page.getByRole('button', {name: 'Notificaciones'}).click();
+    const dirigido = coord.page.getByRole('dialog').getByRole('button').filter({hasText: `Cancelación de la nómina ${curso.period_code} rechazada`});
+    await dirigido.waitFor({timeout: 15000});
+    const textoDirigido = await dirigido.innerText();
+    assert.match(textoDirigido, /Para ti/);
+    assert.match(textoDirigido, new RegExp(`rechazó tu solicitud de cancelar ${curso.period_code}: el periodo sigue abierto`));
+    assert.doesNotMatch(textoDirigido, /\$|correctas/, 'sin montos ni el motivo');
+    await captura(coord.page, '15-aviso-rechazo');
+    await coord.page.keyboard.press('Escape');
+    await abrirNomina(coord.page);
+    await elegirPeriodo(coord.page, curso.period_code);
+    await coord.page.getByTestId('cancelacion-rechazada').waitFor({timeout: 15000});
+    for (const s of [coord, fin, rec]) assert.deepEqual(s.errores, [], 'sin errores de la página');
+  } finally {
+    await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [emp06.user_id, emp06.id]);
+    await coord.context.close();
+    await fin.context.close();
+    await rec.context.close();
   }
 });

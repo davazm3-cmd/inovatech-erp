@@ -13,12 +13,19 @@ const scopeParam = z.strictObject({scope: z.string().regex(/^[a-z][a-z0-9_]*(\.[
 // cuatro ojos de nomina.politica con «Política de nómina»). Pasar una de encendida en la versión vigente (o ausente: encendida) a
 // apagada exige ese permiso además del de escritura; encenderla, dejarla como está o editar otro campo, no. Se compara con la
 // versión vigente leída bajo el mismo bloqueo que la revisión esperada.
+// AUD-32 (David, 2026-10-07): una regla protegida sin valor de fábrica (`sinValorDeFabrica`, «Quien calcula no aprueba») solo
+// cuenta como encendida si la versión vigente la trae en true; sin versión guardada, la primera puede traerla apagada sin el permiso.
+// Pura (sin base): reglas de `apagarExige` que `nuevo` apaga respecto de `vigente` (payload vigente, null sin versión guardada).
+export function reglasQueApaga(apagarExige, vigente, nuevo) {
+  const encendida = k => (apagarExige.sinValorDeFabrica?.includes(k) ? vigente?.[k] === true : vigente?.[k] !== false);
+  return Object.keys(apagarExige.reglas).filter(k => encendida(k) && nuevo[k] === false);
+}
 async function exigirPermisoParaApagar(c, config, {auth, def, revisionVigente, nuevo}) {
   const regla = def.apagarExige;
   if (!regla || labScope(auth, regla.permiso)) return;
   const vigente = revisionVigente === '0' ? null : (await c.query('SELECT payload FROM settings_versions WHERE laboratory_id=$1 AND scope=$2 AND revision=$3',
     [config.labId, def.scope, revisionVigente])).rows[0]?.payload ?? null;
-  const apagadas = Object.keys(regla.reglas).filter(k => vigente?.[k] !== false && nuevo[k] === false);
+  const apagadas = reglasQueApaga(regla, vigente, nuevo);
   if (apagadas.length) {
     fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar ${apagadas.map(k => `«${regla.reglas[k]}»`).join(', ')} exige el permiso «${regla.etiqueta}» (${regla.permiso}), `
       + 'que asigna Administración en Configuración › Roles y permisos; encender una regla o editar los demás campos no lo exige');

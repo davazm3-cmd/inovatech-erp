@@ -196,7 +196,8 @@ export function payloadDe(fields, form, errores) {
 // AUD-23 (David, 2026-10-06): reglas que solo se apagan con un permiso propio («Política de nómina» en nomina.politica). El servidor
 // dice en `apagar_exige` cuáles son y si la sesión lo tiene; sin él, la que está encendida en la versión guardada (o ausente, que
 // cuenta como encendida: el valor `inicial`) no se puede apagar aquí. Devuelve {campo: nombre del permiso}. El servidor lo rechaza
-// con 403.
+// con 403. AUD-32: «Quien calcula no aprueba» también está en la lista, sin `inicial`: ausente cuenta como apagada, como en el
+// servidor (`sinValorDeFabrica`).
 export function bloqueosDeApagado(apagarExige, formGuardado) {
   if (!apagarExige || apagarExige.puede || !formGuardado) return {};
   return Object.fromEntries(apagarExige.reglas.filter((k) => formGuardado[k] === true).map((k) => [k, apagarExige.etiqueta]));
