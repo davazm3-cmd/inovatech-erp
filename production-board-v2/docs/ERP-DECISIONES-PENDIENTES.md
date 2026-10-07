@@ -2931,6 +2931,103 @@ todavía no está construido: va en la hoja de ruta de la auditoría, por etapas
   - los dos se calculan en el servidor, y los montos que suma el tablero también.
 - **Construir:** mantenimiento.
 
+
+**Revisión de la etapa 3 (2026-10-06, noche).** La revisión adversarial de la etapa 3 dejó ocho preguntas más. En las ocho
+David aceptó la sugerencia. Se construyen en cuatro ramas desde el 2026-10-07.
+
+**AUD-21 [M] · Compras con AUD-03: quién elige la cotización y quién ve el precio**
+- **Antes:**
+  - tras AUD-03, el precio de compra solo lo veía quien tiene el permiso de costos;
+  - Almacén elegía la cotización y Administración aprobaba la solicitud y la OC sin ver el precio; la OC heredaba esa
+    aprobación (R13);
+  - con los roles de fábrica, quien puede capturar precios («Pagos y costos») no entraba a Inventarios, y una OC sin
+    precio se detenía (R14, R26).
+- **Decidida por David (2026-10-06):**
+  - quien aprueba compras (de fábrica, Administración) ve el precio y el total de lo que aprueba;
+  - la cotización la elige quien ve precios (permiso de costos o de aprobar compras), no Almacén;
+  - «Pagos y costos» entra a Compras para capturar precios y registrar cotizaciones;
+  - Almacén sigue pidiendo, recibiendo y armando la OC sin ver precios;
+  - es una excepción acotada de DEC-5.
+- **Toca:** AUD-03, DEC-5 y P5.
+- **Construir:** en curso (2026-10-07), rama `aud/compras`. El aviso «precios por capturar» (R14) ya está en dev.
+
+**AUD-22 [M] · Costo del inventario inicial**
+- **Antes:** la carga inicial pedía solo `inventario.ajustar`, que Almacén tiene, y aceptaba el costo de cada lote, que
+  entra a la valuación (R15).
+- **Decidida por David (2026-10-06):**
+  - Almacén carga cantidades, lotes y caducidades;
+  - el costo de cada lote lo captura quien tiene el permiso de costos o sale del costo de referencia del artículo;
+  - si Almacén envía costos, se rechazan con 403.
+- **Toca:** AUD-03.
+- **Construir:** en curso (2026-10-07), rama `aud/compras`.
+
+**AUD-23 [M] · Cuatro ojos en nómina: quién apaga las reglas y la cancelación de un periodo**
+- **Antes:**
+  - las reglas de AUD-09 las podía apagar quien edita la política de nómina, incluso una persona sujeta a ellas (R22);
+  - cancelar un periodo abierto descartaba los ajustes de otras personas, también un descuento en la ficha propia, sin
+    otra persona y sin aviso (R23).
+- **Decidida por David (2026-10-06):**
+  - apagar una regla de cuatro ojos exige un permiso propio, «Política de nómina»;
+  - de fábrica no lo tiene ningún rol que ajuste, apruebe o pague; lo asigna Administración;
+  - cancelar un periodo abierto con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona, y se avisa a
+    quien registró los ajustes.
+- **Toca:** AUD-08, AUD-09 y DES-13.
+- **Construir:** en curso (2026-10-07), rama `aud/nomina`, migración 065.
+
+**AUD-24 [M] · Impresión del listado de órdenes**
+- **Antes:** el CSV ya salía sin la columna Paciente a quien no tiene el permiso (H-06), pero «Imprimir / PDF» del mismo
+  menú la sacaba a cualquier lector de órdenes (R6).
+- **Decidida por David (2026-10-06):**
+  - sin `ordenes.exportar_pacientes`, «Imprimir / PDF» del listado sale sin la columna Paciente, como el CSV;
+  - la hoja de producción de una orden no cambia.
+- **Toca:** TRV-05, CLI-05, y L22 y R-34 de la SPEC de captura.
+- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+
+**AUD-25 [M] · Ingreso neto entre módulos**
+- **Antes:**
+  - Inteligencia restaba cada nota de crédito en su propia fecha; Dentistas y Finanzas › Rentabilidad, en la fecha del
+    cargo; el mismo cliente en el mismo periodo daba cifras distintas (R1);
+  - una orden cancelada antes de producción que cruzaba de periodo seguía como venta en el periodo de su aprobación.
+- **Decidida por David (2026-10-06):**
+  - un solo cálculo, compartido por Inteligencia, Dentistas y Finanzas › Rentabilidad;
+  - la nota de crédito cuenta en su propia fecha, sin reexpresar periodos ya informados;
+  - excepción R-194: la orden cancelada sale de ventas, rentabilidad e indicadores en todos los periodos y se muestra
+    aparte como «canceladas»;
+  - lleva una prueba que aprueba en un periodo y cancela en el siguiente.
+- **Toca:** H-15, D28 y R-194 de la SPEC de captura.
+- **Construir:** en curso (2026-10-07), rama `aud/ingreso`.
+
+**AUD-26 [M] · Redondeo del precio con descuento de segmento**
+- **Antes:** la cotización redondeaba la línea completa (precio × cantidad × descuento). La SPEC y el oráculo redondean el
+  precio unitario y lo multiplican por la cantidad. Con cantidad mayor que 1 diferían centavos (R4).
+- **Decidida por David (2026-10-06):**
+  - manda la SPEC (R-96, §7.0): el precio unitario con descuento se redondea al centavo, mitad hacia arriba, y se
+    multiplica por la cantidad;
+  - el total es la suma de las líneas;
+  - cotización, cargo, prueba y oráculo coinciden.
+- **Toca:** DEC-CAP-04 y DEC-CAP-51.
+- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+
+**AUD-27 [M] · Importe manual en cero**
+- **Antes:** desde la etapa 3 el importe manual rechazaba 0, así que una orden con un precio faltante no se podía aprobar
+  sin cargo (R5).
+- **Decidida por David (2026-10-06):**
+  - si falta un precio, el importe manual puede ser 0 con motivo, y la orden se aprueba sin cargo;
+  - se rechazan los negativos y más de dos decimales.
+- **Toca:** FIN-16 (d).
+- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+
+**AUD-28 [M] · Importe manual en producción (FIN-16 d)**
+- **Antes:** FIN-16 (d) pedía decidir, antes del primer dato real, si el importe manual de toda la orden se retira o se
+  conserva. El código no distinguía entorno (R7).
+- **Decidida por David (2026-10-06):**
+  - se conserva en producción con sus límites: solo cuando falta un precio, con motivo, con permiso de economía y en la
+    bitácora;
+  - la cotización dice qué concepto no tiene precio.
+- **Toca:** FIN-16 (d). Vale para el tablero actual. La captura nueva de la SPEC no tiene importe manual de toda la orden
+  (DEC-CAP-86, R-106); cuando se construya, esta ficha se cruza con la SPEC.
+- **Construir:** en curso (2026-10-07), rama `aud/precio`.
+
 ---
 
 ## 5. Alcance excluido
