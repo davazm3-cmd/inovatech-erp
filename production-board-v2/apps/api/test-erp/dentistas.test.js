@@ -172,6 +172,32 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
   assert.deepEqual(cond, {segment_id: premium, credit_days: 20, credit_limit: '5000.50', status: 'activo'});
 });
 
+test('límite de crédito (H-22): hasta 2 decimales, como su columna numeric(14,2); un tercer decimal se rechaza sin redondear ni escribir', async () => {
+  const premium = (await owner.query("SELECT id FROM customer_segments WHERE laboratory_id=$1 AND code='premium'", [lab])).rows[0].id;
+  const condiciones = limite => ({segmento_id: premium, lista_precios_id: null, dias_credito: 20, limite_credito: limite});
+  const limiteDe = async id => (await owner.query('SELECT credit_limit::text AS l FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, id])).rows[0].l;
+  for (const limite of ['1234.565', '0.004', '100.0000']) {
+    const body = altaClinica({estado: 'activo', condiciones: condiciones(limite)});
+    const r = await http.post(S.admin, '/api/v1/dentistas/clientes', body);
+    assert.equal(r.status, 400, `alta con límite ${limite}: ${JSON.stringify(r.body)}`);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM customers WHERE laboratory_id=$1 AND display_name=$2', [lab, body.nombre])).rows[0].n, 0, 'no se escribe nada');
+  }
+  const a = await http.post(S.admin, '/api/v1/dentistas/clientes', altaClinica({estado: 'activo', condiciones: condiciones('1234.56')}));
+  assert.equal(a.status, 201, JSON.stringify(a.body));
+  const id = a.body.customer_id;
+  assert.equal(await limiteDe(id), '1234.56', 'se guarda lo capturado');
+  // Edición con condiciones: la misma regla.
+  const det = await detalleCliente(id, S.admin);
+  const base = {nombre: det.nombre, codigo: det.codigo, razon_social: null, direccion: det.direccion, telefono: det.telefono, email: det.email, horario: det.horario,
+    canales: ['email'], sede_id: null, zona: null, expected_revision: det.revision};
+  let r = await http.post(S.admin, `/api/v1/dentistas/clientes/${id}`, {...base, condiciones: condiciones('999.995')});
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.equal(await limiteDe(id), '1234.56', 'el rechazo no toca el límite');
+  r = await http.post(S.admin, `/api/v1/dentistas/clientes/${id}`, {...base, condiciones: condiciones('999.99')});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(await limiteDe(id), '999.99');
+});
+
 test('edición y estado: revisión optimista, transiciones configuradas y regla repetida en la base', async () => {
   const id = await crearClinica();
   let det = await detalleCliente(id);
