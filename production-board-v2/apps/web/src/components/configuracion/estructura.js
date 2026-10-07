@@ -963,6 +963,7 @@ export const AVISOS = {
   'inventario.recall': 'Retiro de lote (recall)',
   'inventario.conteo': 'Conteo con diferencias por aprobar',
   'inventario.compra': 'Solicitud u orden de compra por aprobar',
+  'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
   'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',

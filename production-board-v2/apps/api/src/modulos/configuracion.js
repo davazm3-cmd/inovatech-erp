@@ -72,7 +72,7 @@ const IMPORTES_BITACORA = Object.freeze([
   {aplica: e => e.module === 'nomina' || e.module === 'destajo', permisos: ['nomina.leer'], requiere: PAGOS_Y_COSTOS,
     clave: k => DINERO_GENERICO.has(k) || k === 'total'},
   // Costos y precios de compra (inventario y compras): con el permiso de costos. Equipos tiene su propia regla.
-  {aplica: e => e.module !== 'equipos', permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS, clave: k => CLAVE_COSTO.test(k)},
+  {aplica: e => e.module !== 'equipos', permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS, clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
   // Finanzas (cobranza, pagos, notas, CxP): con la lectura de Finanzas.
   {aplica: e => e.module === 'finanzas', permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas',
     clave: k => DINERO_GENERICO.has(k) || ['applied', 'unapplied', 'promise_amount', 'total'].includes(k)},

@@ -21,7 +21,8 @@ const LEER_COMPRAS = ['inventario.comprar', 'inventario.costos', 'inventario.apr
 // cotizaciones se proyectan solo con inventario.costos. Almacén prepara solicitudes y OC (sin precio) y recibe; quien tiene
 // el permiso registra las cotizaciones (cada una lleva su precio) y captura los precios que falten en el borrador. Una OC no
 // se aprueba ni se envía con precios pendientes (la base repite lo segundo, 061). El servidor rechaza un precio enviado por
-// quien no tiene el permiso.
+// quien no tiene el permiso. Cambiar el proveedor de un borrador deja pendientes todos sus precios (R16/R25) y una OC con
+// precios pendientes avisa a quien tiene el permiso (R14).
 const PRECIOS = [COSTOS];
 const SIN_PERMISO_PRECIO = 'el precio de compra lo captura quien tiene el permiso de costos («Pagos y costos»)';
 const exigirPermisoPrecio = (auth, lines) => {
@@ -36,6 +37,15 @@ async function preciosPendientes(c, config, id) {
 }
 const faltanPrecios = (folioOc, lineas, para) => fail(409, 'PRECIOS_INCOMPLETOS',
   `${folioOc} tiene ${lineas.length} línea(s) sin precio (${lineas.join(', ')}): quien tiene el permiso de costos los captura antes de ${para}`);
+// R14 (revisión de la etapa 3): una OC que queda con precios pendientes avisa a quien tiene el permiso de costos, que es quien
+// los captura. Mientras falten, el aviso «por aprobar» no sale (quien aprueba recibiría PRECIOS_INCOMPLETOS): lo manda la
+// captura que completa los precios. Tipo propio: una regla configurada para «inventario.compra» (la semilla de desarrollo
+// tiene una) fija la audiencia de todo ese tipo, y este aviso no es para quien aprueba.
+const AVISO_PRECIOS = 'inventario.compra_precios';
+const avisarPreciosPendientes = (c, config, {id, folioOc, lineas, motivo = null}) => notify(c, config, {kind: AVISO_PRECIOS, severity: 'advertencia',
+  module: MODULO, title: `${folioOc}: precios por capturar`,
+  body: `${motivo ? `${motivo} ` : ''}Orden de compra en borrador con ${lineas} línea(s) sin precio: quien tiene el permiso de costos los captura en Inventarios › Compras › Órdenes de compra («Capturar precios») antes de aprobarla y enviarla.`,
+  entity: 'orden_compra', entityId: id, audience: COSTOS});
 const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
 const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
 const MAX_ON_HAND = '9999999999.9999';
@@ -447,25 +457,32 @@ export function registrarAbastecimiento({read, command, config}) {
       // Aprobación: heredada de solicitudes aprobadas explícitamente (mismo contenido), o pendiente.
       const politica = await politicaCompras(c, config);
       const heredada = await aprobacionHeredada(c, config, solicitudes, auth, politica);
+      const pendientes = lineas.filter(l => l.unit_cost === null).length;
       let rev = o.revision, aprobacion = 'pendiente';
       if (heredada) {
         rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='solicitudes',approved_at=$3::timestamptz,
             approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
         [config.labId, id, heredada])).rows[0].r;
         aprobacion = 'aprobada';
-      } else if (politica.requiere_aprobacion) {
+      }
+      // R14: con precios pendientes avisa a quien los captura; con todos, a quien aprueba (si la política lo exige).
+      if (pendientes) await avisarPreciosPendientes(c, config, {id, folioOc: o.folio, lineas: pendientes});
+      else if (!heredada && politica.requiere_aprobacion) {
         await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar`,
           body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.', entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras'});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: id, action: 'orden_compra_creada',
         data: {folio: o.folio, supplier_id: supplierId, lines: String(lineas.length), requests: solicitudes.map(r => r.folio), approval: aprobacion,
-          missing_prices: String(lineas.filter(l => l.unit_cost === null).length)}});
+          missing_prices: String(pendientes)}});
       return {status: 201, result: {operation_id: key, purchase_order_id: id, folio: o.folio, status: 'borrador', revision: rev, approval_status: aprobacion}};
     },
   });
 
   // Editar el borrador (Compras). Cambiar proveedor, almacén o líneas invalida la aprobación: vuelve a «pendiente» y queda
   // registrado quién hizo el cambio (con aprobador distinto, esa persona ya no puede aprobarla). Fecha y notas no la invalidan.
+  // Un cambio de cantidad conserva el precio unitario capturado (la aprobación vence por la huella). Cambiar el proveedor deja
+  // pendientes los precios de todas las líneas (R16/R25): se capturaron para el proveedor anterior, y AUD-03 los deja a quien
+  // tiene el permiso de costos; solo vale un precio enviado en este mismo cambio (que exige ese permiso).
   command('/api/v1/inventario/compras/ordenes/:id', {
     name: 'editarOrdenCompra', params: idParam, permissions: COMPRAR,
     schema: z.strictObject({expected_revision: revision, supplier_id: uuid.optional(), warehouse_id: uuid.optional(),
@@ -479,6 +496,8 @@ export function registrarAbastecimiento({read, command, config}) {
       if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `solo se edita una OC en borrador (está ${o.status})`);
       if (body.supplier_id) await existeActivo(c, config, 'suppliers', body.supplier_id, 'proveedor');
       if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
+      // La interfaz manda siempre el proveedor: cambia solo si es otro.
+      const cambiaProveedor = body.supplier_id !== undefined && body.supplier_id !== o.supplier_id;
       if (body.lines) {
         if (new Set(body.lines.map(l => l.sku_id)).size !== body.lines.length) fail(422, 'DATOS_INVALIDOS', 'artículo repetido en la OC');
         const skus = new Map((await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, body.lines.map(l => l.sku_id)])).rows
@@ -488,15 +507,21 @@ export function registrarAbastecimiento({read, command, config}) {
           if (!x) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
           if (!x.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${x.code} está inactivo`);
         }
-        // Una línea sin precio conserva el que ya tenía su artículo (quien no ve precios edita cantidades sin borrarlos).
-        const previos = new Map((await c.query('SELECT sku_id,unit_cost::text AS unit_cost FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2',
-          [config.labId, o.id])).rows.map(x => [x.sku_id, x.unit_cost]));
+        // Una línea sin precio conserva el que ya tenía su artículo (quien no ve precios edita cantidades sin borrarlos), salvo
+        // si cambia el proveedor: entonces queda pendiente (R16/R25).
+        const previos = cambiaProveedor ? new Map()
+          : new Map((await c.query('SELECT sku_id,unit_cost::text AS unit_cost FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2',
+            [config.labId, o.id])).rows.map(x => [x.sku_id, x.unit_cost]));
         await c.query('DELETE FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2', [config.labId, o.id]);
         let n = 0;
         for (const l of body.lines) {
           await c.query(`INSERT INTO inventory_purchase_order_lines(laboratory_id,purchase_order_id,line,sku_id,unit,quantity,unit_cost) VALUES($1,$2,$3,$4,$5,$6::numeric,$7::numeric)`,
             [config.labId, o.id, n += 1, l.sku_id, skus.get(l.sku_id).unit, l.quantity, l.unit_cost ?? previos.get(l.sku_id) ?? null]);
         }
+      } else if (cambiaProveedor) {
+        // Sin líneas en el cuerpo, las líneas siguen, pero ninguna conserva el precio del proveedor anterior (R16/R25).
+        await c.query('UPDATE inventory_purchase_order_lines SET unit_cost=NULL WHERE laboratory_id=$1 AND purchase_order_id=$2 AND unit_cost IS NOT NULL',
+          [config.labId, o.id]);
       }
       // Misma huella que inventory_purchase_order_fingerprint (061: un precio pendiente cuenta como «pendiente»).
       const huella = (await c.query(`SELECT md5($3::text||'|'||$4::text||'|'||coalesce((SELECT string_agg(l.sku_id::text||':'||l.quantity::text||':'||coalesce(l.unit_cost::text,'pendiente'),';' ORDER BY l.sku_id::text)
@@ -513,13 +538,19 @@ export function registrarAbastecimiento({read, command, config}) {
       [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id, body.expected_date !== undefined, body.expected_date ?? null,
         body.notes !== undefined, body.notes ?? null, relevante, auth.user_id])).rows[0];
       const invalidada = relevante && o.approval_status === 'aprobada';
-      if (relevante) {
+      const pendientes = await preciosPendientes(c, config, o.id);
+      // R14: si quedan precios pendientes avisa a quien los captura; si no, a quien aprueba.
+      if (relevante && pendientes.length) {
+        await avisarPreciosPendientes(c, config, {id: o.id, folioOc: o.folio, lineas: pendientes.length,
+          motivo: cambiaProveedor ? 'Cambió el proveedor: los precios capturados para el anterior dejaron de valer.' : null});
+      } else if (relevante) {
         await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambió proveedor, almacén o líneas: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador modificada.',
           entity: 'orden_compra', entityId: o.id, audience: 'inventario.aprobar_compras'});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_editada',
-        data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null}});
+        data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null,
+          supplier_changed: cambiaProveedor, missing_prices: String(pendientes.length)}});
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: r.r, approval_status: r.approval_status}};
     },
   });
@@ -589,8 +620,11 @@ export function registrarAbastecimiento({read, command, config}) {
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='orden',approved_by=$3,approved_at=clock_timestamp(),
           approval_note=$4,approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.note])).rows[0].r;
+      // R17 (revisión de la etapa 3): la bitácora no guarda la huella. Es un md5 sin secreto de proveedor, almacén, artículos,
+      // cantidades y costos: con lo demás a la vista, el costo se recuperaba por fuerza bruta. Lo aprobado lo ampara la huella
+      // guardada en la OC (approval_fingerprint), que ninguna lectura proyecta.
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_aprobada',
-        data: {folio: o.folio, note: body.note, fingerprint: o.fingerprint}});
+        data: {folio: o.folio, note: body.note}});
       await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
         entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: rev, approval_status: 'aprobada'}};

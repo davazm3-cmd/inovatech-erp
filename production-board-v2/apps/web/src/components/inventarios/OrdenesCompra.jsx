@@ -28,8 +28,11 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 // OC directa (sin solicitud) o edición de un borrador: proveedor, almacén y líneas. Editar proveedor, almacén o líneas de una
 // OC aprobada anula su aprobación (el servidor lo aplica); fecha y notas no. AUD-03: el costo unitario solo lo captura quien
 // tiene el permiso de costos (es opcional: lo que falte se captura antes de aprobar y enviar); sin el permiso no se muestra ni
-// se envía, y al editar se conservan los precios ya capturados de cada artículo.
+// se envía, y al editar se conservan los precios ya capturados de cada artículo, salvo si cambia el proveedor (R16/R25): el
+// servidor deja entonces pendientes todos los precios y solo vale el que se escriba en ese mismo cambio. Por eso, al elegir
+// otro proveedor, el formulario vacía los precios precargados (eran del anterior) y los repone si se vuelve al original.
 const precioValido = (v) => v.trim() === '' || isQty(v, { positive: false });
+const sinCeros = (v) => (v ?? '').replace(/\.?0+$/, '');
 function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
   const permisos = usePermisos();
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
@@ -44,22 +47,32 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
     if (!open) return;
     if (orden) {
       setSupplier(orden.supplier_id); setWarehouse(orden.warehouse_id); setFecha(orden.expected_date ?? ''); setNotas(orden.notes ?? '');
-      setLineas(orden.lines_list.map((l) => ({ key: `l${l.line}`, sku_id: l.sku_id, quantity: l.quantity.replace(/\.?0+$/, ''), unit_cost: (l.unit_cost ?? '').replace(/\.?0+$/, '') })));
+      setLineas(orden.lines_list.map((l) => ({ key: `l${l.line}`, sku_id: l.sku_id, quantity: sinCeros(l.quantity), unit_cost: sinCeros(l.unit_cost) })));
     } else { setSupplier(''); setFecha(''); setNotas(''); setLineas([lineaVacia()]); }
   }, [open, orden]);
   useEffect(() => { if (cat && !warehouse && !orden) setWarehouse(cat.default_warehouse_id ?? ''); }, [cat, warehouse, orden]);
   const setLinea = (key, patch) => setLineas((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  // R16/R25: otro proveedor no hereda los precios del borrador (eran del anterior); el original recupera los suyos.
+  const cambiaProveedor = Boolean(orden && supplier && supplier !== orden.supplier_id);
+  const elegirProveedor = (v) => {
+    if (orden && v !== supplier) {
+      const originales = new Map(orden.lines_list.map((l) => [l.sku_id, sinCeros(l.unit_cost)]));
+      setLineas((ls) => ls.map((l) => ({ ...l, unit_cost: v === orden.supplier_id ? (originales.get(l.sku_id) ?? '') : '' })));
+    }
+    setSupplier(v);
+  };
   const validas = lineas.every((l) => l.sku_id && isQty(l.quantity) && (!permisos.costos || precioValido(l.unit_cost)));
   const repetidas = new Set(lineas.map((l) => l.sku_id)).size !== lineas.length;
+  const conPrecio = (l) => permisos.costos && l.unit_cost.trim() !== '';
   const enviar = async () => {
     const campos = {
       supplier_id: supplier, warehouse_id: warehouse, expected_date: fecha || null, notes: notas.trim() || null,
-      lines: lineas.map((l) => ({ sku_id: l.sku_id, quantity: l.quantity.trim(),
-        ...(permisos.costos && l.unit_cost.trim() !== '' ? { unit_cost: l.unit_cost.trim() } : {}) })),
+      lines: lineas.map((l) => ({ sku_id: l.sku_id, quantity: l.quantity.trim(), ...(conPrecio(l) ? { unit_cost: l.unit_cost.trim() } : {}) })),
     };
+    const quedanPendientes = cambiaProveedor && lineas.some((l) => !conPrecio(l));
     const r = orden
       ? await run(`/inventario/compras/ordenes/${orden.id}`, { expected_revision: orden.revision, ...campos },
-        { success: (x) => `${x.folio} guardada${x.approval_status === 'pendiente' && orden.approval_status === 'aprobada' ? ': la aprobación anterior dejó de valer' : ''}` })
+        { success: (x) => `${x.folio} guardada${x.approval_status === 'pendiente' && orden.approval_status === 'aprobada' ? ': la aprobación anterior dejó de valer' : ''}${quedanPendientes ? ' · cambió el proveedor: precios pendientes' : ''}` })
       : await run('/inventario/compras/ordenes', campos, { success: (x) => `${x.folio} creada en borrador${x.approval_status === 'pendiente' ? ' · pendiente de aprobación' : ''}` });
     if (r) { onOpenChange(false); onCreada?.(r.purchase_order_id); }
   };
@@ -72,12 +85,19 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
             {orden ? 'Cambiar proveedor, almacén o líneas anula la aprobación vigente y exige aprobarla de nuevo; la fecha esperada y las notas no.'
               : 'Sin solicitud previa. Queda en borrador; si la política de compras exige aprobación, no se envía hasta que alguien con permiso la apruebe. El envío es un registro interno (este entorno no manda correos).'}
             {permisos.costos ? ' El costo unitario puede quedar pendiente: sin todos los precios la OC no se aprueba ni se envía.'
-              : ' El precio de cada línea lo captura quien tiene el permiso de costos («Pagos y costos»); al editar se conservan los precios ya capturados.'}
+              : ' El precio de cada línea lo captura quien tiene el permiso de costos («Pagos y costos»); al editar se conservan los precios ya capturados, salvo si cambia el proveedor.'}
           </SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
-          <CampoSelect label="Proveedor" value={supplier} onChange={setSupplier} testId="inv-oc-proveedor"
+          <CampoSelect label="Proveedor" value={supplier} onChange={elegirProveedor} testId="inv-oc-proveedor"
             options={(cat?.proveedores ?? []).filter((p) => p.active).map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />
+          {cambiaProveedor && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800" data-testid="inv-oc-cambio-proveedor">
+              {permisos.costos
+                ? 'Cambiaste el proveedor: los precios del anterior no pasan al nuevo. Escribe los del nuevo proveedor o déjalos pendientes; sin todos los precios la OC no se aprueba ni se envía.'
+                : 'Cambiar el proveedor deja todas las líneas con precio pendiente: quien tiene el permiso de costos («Pagos y costos») vuelve a capturarlos antes de que la OC se apruebe y se envíe.'}
+            </p>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <CampoSelect label="Almacén destino" value={warehouse} onChange={setWarehouse} options={(cat?.almacenes ?? []).filter((w) => w.active).map((w) => ({ value: w.id, label: w.name }))} />
             <CampoTexto label="Fecha esperada" type="date" value={fecha} onChange={setFecha} />
