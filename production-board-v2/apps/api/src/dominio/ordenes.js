@@ -28,16 +28,17 @@ export function estadoCobro(row, today) {
   return String(row.due_date) < today ? 'vencido' : 'pendiente';
 }
 
-// Lista de precios aplicable:
-//  · la lista propia del cliente, si la tiene: su precio especial gana sobre el segmento y en sus líneas no se aplican ni la
-//    lista ni el descuento del segmento (R-98, DEC-CAP-51 b: no se acumulan dos rebajas que nadie pactó);
-//  · si no, la lista y el descuento de su segmento, salvo que `comercial.precios.precio_por_segmento` esté apagado o el
-//    segmento inactivo;
-//  · si no, la lista por defecto activa, sin descuento.
+// Lista de precios aplicable y origen del precio (`price_source`, de dónde salen la lista y el descuento; R-99):
+//  · 'cliente': la lista propia del cliente, si la tiene. Su precio especial gana sobre el segmento y en sus líneas no se
+//    aplican ni la lista ni el descuento del segmento (R-98, DEC-CAP-51 b: no se acumulan dos rebajas que nadie pactó);
+//  · 'segmento': si no, la lista y el descuento de su segmento, salvo que `comercial.precios.precio_por_segmento` esté
+//    apagado o el segmento inactivo. Un segmento sin lista propia aplica su descuento sobre la lista por defecto (R-96: el
+//    segmento es un % sobre la lista); también es 'segmento', porque de él sale el descuento;
+//  · 'predeterminada': si no, la lista por defecto activa, sin descuento (también con un segmento sin lista ni descuento).
 // Un precio retirado de la lista (037) no cotiza: cuenta como faltante.
 export async function cotizar(c, config, orderId) {
   const ctx = (await c.query(`SELECT o.customer_id,cp.price_list_id AS customer_list,cs.price_list_id AS segment_list,
-    coalesce(cs.discount_pct,0)::text AS discount_pct,cs.name AS segment_name,cs.active AS segment_active,
+    coalesce(cs.discount_pct,0)::text AS discount_pct,coalesce(cs.discount_pct,0)>0 AS segment_discount,cs.name AS segment_name,cs.active AS segment_active,
     (SELECT pl.id FROM price_lists pl WHERE pl.laboratory_id=o.laboratory_id AND pl.is_default AND pl.active) AS default_list
     FROM orders o LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(o.laboratory_id,o.customer_id)
     LEFT JOIN customer_segments cs ON (cs.laboratory_id,cs.id)=(cp.laboratory_id,cp.segment_id)
@@ -48,7 +49,10 @@ export async function cotizar(c, config, orderId) {
   const usarSegmento = ctx.customer_list === null && reglas?.precio_por_segmento !== false && ctx.segment_active !== false;
   const listId = ctx.customer_list ?? (usarSegmento ? ctx.segment_list : null) ?? ctx.default_list;
   const discount = usarSegmento ? ctx.discount_pct : '0';
-  const priceSource = ctx.customer_list !== null ? 'cliente' : usarSegmento && ctx.segment_list !== null ? 'segmento' : listId ? 'predeterminada' : null;
+  // El origen nombra a quien fija el precio, sin cambiar importes (R3 de la revisión de la etapa 3): un segmento sin lista pero
+  // con descuento rebaja la lista por defecto y es 'segmento', no 'predeterminada'.
+  const priceSource = !listId ? null : ctx.customer_list !== null ? 'cliente'
+    : usarSegmento && (ctx.segment_list !== null || ctx.segment_discount) ? 'segmento' : 'predeterminada';
   // Toda la aritmética en numeric de PostgreSQL. Redondeo (DP1, DEC-CAP-04): cada línea al centavo, mitad hacia arriba
   // (round de numeric redondea las mitades alejándose de cero); el total es la suma exacta de las líneas y no se redondea
   // (FIN-16 b sustituida; H-73). Así el ingreso de cada UP (su línea congelada) suma el cargo de la orden (H-71).
