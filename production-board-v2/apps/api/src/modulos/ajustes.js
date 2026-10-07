@@ -9,6 +9,22 @@ import {parse} from '../contracts.js';
 const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
 const scopeParam = z.strictObject({scope: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/).max(80)});
 
+// AUD-23 (David, 2026-10-06): un ámbito puede declarar reglas que solo se apagan con un permiso propio (`apagarExige`, p. ej. las de
+// cuatro ojos de nomina.politica con «Política de nómina»). Pasar una de encendida en la versión vigente (o ausente: encendida) a
+// apagada exige ese permiso además del de escritura; encenderla, dejarla como está o editar otro campo, no. Se compara con la
+// versión vigente leída bajo el mismo bloqueo que la revisión esperada.
+async function exigirPermisoParaApagar(c, config, {auth, def, revisionVigente, nuevo}) {
+  const regla = def.apagarExige;
+  if (!regla || labScope(auth, regla.permiso)) return;
+  const vigente = revisionVigente === '0' ? null : (await c.query('SELECT payload FROM settings_versions WHERE laboratory_id=$1 AND scope=$2 AND revision=$3',
+    [config.labId, def.scope, revisionVigente])).rows[0]?.payload ?? null;
+  const apagadas = Object.keys(regla.reglas).filter(k => vigente?.[k] !== false && nuevo[k] === false);
+  if (apagadas.length) {
+    fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar ${apagadas.map(k => `«${regla.reglas[k]}»`).join(', ')} exige el permiso «${regla.etiqueta}» (${regla.permiso}), `
+      + 'que asigna Administración en Configuración › Roles y permisos; encender una regla o editar los demás campos no lo exige');
+  }
+}
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
 
@@ -35,6 +51,9 @@ export async function registrar({app, pool, config}) {
     const actual = vigente ? versiones.find(v => v.revision === vigente.revision) : null;
     return {scope, titulo: def.titulo, modulo: def.modulo, configurado: !!vigente, revision: vigente?.revision ?? '0',
       payload: actual?.payload ?? null, puede_editar: puede(auth, def.escribir),
+      // AUD-23: reglas que solo se apagan con un permiso propio y si la sesión lo tiene (la interfaz impide apagarlas sin él).
+      apagar_exige: def.apagarExige ? {permiso: def.apagarExige.permiso, etiqueta: def.apagarExige.etiqueta, reglas: Object.keys(def.apagarExige.reglas),
+        puede: labScope(auth, def.apagarExige.permiso)} : null,
       versiones: versiones.map(({payload, ...v}) => v)};
   });
 
@@ -53,6 +72,7 @@ export async function registrar({app, pool, config}) {
       const cur = (await c.query('SELECT revision FROM settings_current WHERE laboratory_id=$1 AND scope=$2 FOR UPDATE', [config.labId, params.scope])).rows[0];
       const actual = cur ? String(cur.revision) : '0';
       if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la configuración cambió (revisión vigente ${actual})`);
+      await exigirPermisoParaApagar(c, config, {auth, def, revisionVigente: actual, nuevo: valid.data});
       const next = String(Number(actual) + 1);
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [config.labId, params.scope, next, valid.data, auth.user_id, key, body.reason]);

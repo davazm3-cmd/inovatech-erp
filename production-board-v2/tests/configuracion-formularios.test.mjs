@@ -77,7 +77,7 @@ const EJEMPLOS = {
   ] },
   'destajo.reglas_estacion': { vigente_desde: '2026-07-01', evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false },
   'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true, separar_ajuste_y_aprobacion: true,
-    separar_pago_y_reverso: true, metodos_pago: ['transferencia', 'efectivo'] },
+    separar_pago_y_reverso: true, separar_cancelacion_con_ajustes: true, metodos_pago: ['transferencia', 'efectivo'] },
   'equipos.mantenimiento': { recordatorio_activo: true, dias_recordatorio: 7, umbral_uso_aviso_pct: 85, exigir_evidencia_cierre: true, bloquear_en_falla_critica: true },
   'equipos.vida_util': { vida_util_default_anios: 5, umbral_evaluar_pct: 75, evaluar_con_desgaste_alto: true, estimacion_reposicion: true },
   'logistica.empaque': { exigir_numero_sello: false, receta: [
@@ -125,11 +125,11 @@ const EJEMPLOS = {
 };
 
 const registrados = new Map(ambitos().map((a) => [a.scope, a]));
-let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, formularioDe, payloadDe, filtrarCategorias;
+let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso, formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado, filtrarCategorias;
 before(async () => {
   vite = await createServer({ root: 'apps/web', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
-  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
-  ({ formularioDe, payloadDe } = await vite.ssrLoadModule('/src/components/configuracion/Ambitos.jsx'));
+  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
+  ({ formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado } = await vite.ssrLoadModule('/src/components/configuracion/Ambitos.jsx'));
   ({ filtrarCategorias } = await vite.ssrLoadModule('/src/components/configuracion/visibilidad.js'));
 });
 after(async () => { await vite?.close(); });
@@ -317,5 +317,48 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
     .filter((f) => !['info', 'const'].includes(f.type) && !f.pendiente && !/no lo valida ni lo usa/.test(f.microcopy ?? '') && !usada(f.id))
     .map((f) => `${f.scope}.${f.id}`);
   assert.deepEqual(sinMarca, []);
+});
+
+// AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos de la política de nómina exige el permiso propio «Política de nómina»
+// (nomina.politica). El servidor declara qué reglas (apagarExige) y la sección impide apagarlas sin el permiso (Ambitos.jsx).
+test('AUD-23: cada regla de cuatro ojos que el servidor protege es un interruptor encendido de fábrica; sin el permiso no se apaga en el formulario', () => {
+  const def = registrados.get('nomina.politica');
+  const reglas = Object.keys(def.apagarExige.reglas);
+  assert.equal(def.apagarExige.permiso, 'nomina.politica');
+  assert.deepEqual(reglas, ['prohibir_autoajuste', 'separar_ajuste_y_aprobacion', 'separar_aprobacion_y_pago', 'separar_pago_y_reverso', 'separar_cancelacion_con_ajustes']);
+  const s = seccion('nomina.politica');
+  for (const k of reglas) {
+    const f = s.fields.find((x) => x.id === k);
+    assert.ok(f && f.type === 'toggle' && f.inicial === true, `${k}: interruptor encendido de fábrica`);
+  }
+  assert.match(s.fields.find((x) => x.id === 'separar_cancelacion_con_ajustes').label, /lo autoriza otra persona/);
+  assert.ok(!reglas.includes('separar_calculo_y_aprobacion'), '«Quien calcula no aprueba» no es de cuatro ojos: sigue con el permiso de escritura');
+  // Una clave ausente cuenta como encendida en el servidor (default true) y en el formulario (inicial).
+  assert.equal(def.esquema.parse({ separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['efectivo'] }).separar_cancelacion_con_ajustes, true);
+  const sinClave = { ...EJEMPLOS['nomina.politica'] };
+  delete sinClave.separar_cancelacion_con_ajustes;
+  assert.equal(formularioDe(s.fields, sinClave).separar_cancelacion_con_ajustes, true);
+
+  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas, puede: false };
+  // Sin el permiso: las reglas encendidas en la versión guardada quedan fijas; la que ya estaba apagada (el reverso) se enciende.
+  const conUnaApagada = formularioDe(s.fields, { ...EJEMPLOS['nomina.politica'], separar_pago_y_reverso: false });
+  const bloqueos = bloqueosDeApagado(apagarExige, conUnaApagada);
+  assert.deepEqual(Object.keys(bloqueos).sort(), reglas.filter((k) => k !== 'separar_pago_y_reverso').sort());
+  assert.ok(Object.values(bloqueos).every((x) => x === 'Política de nómina'));
+  // Un formulario que apaga una regla bloqueada (p. ej., al restaurar una versión anterior) no se guarda; encender la otra, sí.
+  const errores = {};
+  erroresDeApagado(bloqueos, { ...conUnaApagada, separar_cancelacion_con_ajustes: false, separar_pago_y_reverso: true }, errores);
+  assert.deepEqual(Object.keys(errores), ['separar_cancelacion_con_ajustes']);
+  assert.match(errores.separar_cancelacion_con_ajustes, /exige el permiso «Política de nómina» \(lo asigna Administración\)/);
+  const sinErrores = {};
+  erroresDeApagado(bloqueos, { ...conUnaApagada, separar_pago_y_reverso: true }, sinErrores);
+  assert.deepEqual(sinErrores, {});
+  // Con el permiso, o en un ámbito sin reglas protegidas, nada se bloquea.
+  assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, conUnaApagada), {});
+  assert.deepEqual(bloqueosDeApagado(null, conUnaApagada), {});
+  // El permiso tiene su etiqueta en Roles y permisos; el aviso nuevo, la suya en Avisos.
+  assert.equal(etiquetaPermiso('nomina.politica'), 'Nómina · Política de nómina (apagar reglas de cuatro ojos)');
+  assert.equal(etiquetaPermiso('nomina.aprobar'), 'Nómina · Aprobar');
+  assert.equal(AVISOS['nomina.ajustes_descartados'], 'Nómina cancelada con ajustes que registraste (aviso dirigido)');
 });
 

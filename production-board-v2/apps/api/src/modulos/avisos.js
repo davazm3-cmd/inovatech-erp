@@ -6,6 +6,8 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // Panel de avisos. Un aviso es visible para quien tiene su permiso de audiencia con alcance laboratorio; la marca de
 // lectura es por usuario (puede retirarse para volver a «no leído»). Los avisos los generan los comandos de cada
 // módulo con notify() en su misma transacción; no hay correo ni push en este entorno.
+// AUD-23 (David, 2026-10-06; 065): un aviso también puede ir dirigido a una persona (audience_user_id). Solo ella lo ve y lo
+// marca, con cualquier permiso (no lleva montos); la lista dice cuáles son dirigidos.
 const query = z.strictObject({
   // Los módulos con los que notify() emite avisos (y el disparador de destajo de la migración 025).
   tipo: z.enum(['orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema']).optional(),
@@ -22,9 +24,9 @@ export async function registrar({app, pool, config}) {
     const codec = cursorFor({route: 'avisos', tipo: q.tipo, solo: q.solo_no_leidos});
     const after = codec.decode(q.cursor, [AT, ID]);
     const rows = (await c.query(`SELECT n.id,n.kind,n.severity,n.module,n.title,n.body,n.entity,n.entity_id,${isoText('n.created_at')} AS created_at,
-      (r.user_id IS NOT NULL) AS read,${atText('n.created_at')} AS k_at
+      (r.user_id IS NOT NULL) AS read,(n.audience_user_id IS NOT NULL) AS dirigido,${atText('n.created_at')} AS k_at
       FROM notifications n LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
-      WHERE n.laboratory_id=$1 AND n.audience_permission=ANY($3::text[]) AND ($4::text IS NULL OR n.module=$4)
+      WHERE n.laboratory_id=$1 AND (n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND ($4::text IS NULL OR n.module=$4)
         AND (NOT $5::boolean OR r.user_id IS NULL)
         AND ($6::timestamptz IS NULL OR (n.created_at,n.id)<($6::timestamptz,$7::uuid))
       ORDER BY n.created_at DESC,n.id DESC LIMIT $8`,
@@ -32,7 +34,7 @@ export async function registrar({app, pool, config}) {
     const counts = (await c.query(`SELECT count(*)::text AS total,count(*) FILTER (WHERE r.user_id IS NULL)::text AS no_leidos,
       count(*) FILTER (WHERE r.user_id IS NULL AND n.severity='critica')::text AS criticos
       FROM notifications n LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
-      WHERE n.laboratory_id=$1 AND n.audience_permission=ANY($3::text[])`, [config.labId, auth.user_id, audiencia])).rows[0];
+      WHERE n.laboratory_id=$1 AND (n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2)`, [config.labId, auth.user_id, audiencia])).rows[0];
     return {...page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']), counts};
   });
 
@@ -44,9 +46,9 @@ export async function registrar({app, pool, config}) {
     authorize: async ({auth}) => {if (!labPermissions(auth).length) throw new ApiError(403, 'NO_AUTORIZADO');},
     execute: async ({client: c, auth, key, body}) => {
       const audiencia = labPermissions(auth);
-      // Solo avisos visibles para el actor; ids ajenos se ignoran sin revelar su existencia.
-      const visibles = (await c.query(`SELECT id FROM notifications WHERE laboratory_id=$1 AND audience_permission=ANY($2::text[])
-        AND ($3::boolean OR id=ANY($4::uuid[]))`, [config.labId, audiencia, body.todos === true, body.ids ?? []])).rows.map(r => r.id);
+      // Solo avisos visibles para el actor (por permiso o dirigidos a él); ids ajenos se ignoran sin revelar su existencia.
+      const visibles = (await c.query(`SELECT id FROM notifications WHERE laboratory_id=$1 AND (audience_permission=ANY($2::text[]) OR audience_user_id=$5)
+        AND ($3::boolean OR id=ANY($4::uuid[]))`, [config.labId, audiencia, body.todos === true, body.ids ?? [], auth.user_id])).rows.map(r => r.id);
       let changed = 0;
       if (body.leido) {
         if (visibles.length) changed = (await c.query(`INSERT INTO notification_reads(laboratory_id,notification_id,user_id)

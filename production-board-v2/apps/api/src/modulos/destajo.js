@@ -8,6 +8,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ambito} from '../ajustes/index.js';
 import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
   abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, cancelarPeriodo, reversarPago,
+  autorizarCancelacion, retirarCancelacion, solicitudPendiente, ajustesDeCancelacion, reglaActiva,
   politicaNomina, estadoCuatroOjos, ultimoHasta, MOTIVOS, NO_LIQUIDADA, ORIGEN_VISITA} from '../dominio/destajo.js';
 
 // Producción → Destajo (evidencia de participación por visita de la UP a una estación) y Finanzas → Nómina productiva
@@ -42,9 +43,11 @@ const CONTENIDO = {
   marcas: z.array(z.enum(['bono_calidad', 'penalizacion_retrabajo', 'penalizacion_nc'])).max(3).optional().default([]),
   motivo: shortText(500),
 };
-// Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio.
+// Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio. Los de la solicitud de
+// cancelación y la pausa del periodo son de la 065 (AUD-23).
 const ERRORES_BASE = {COLABORADOR_INVALIDO: 422, PARTICIPACION_LIQUIDADA: 409, PERIODO_NO_ABIERTO: 409, PERIODO_CERRADO: 409, PERIODO_NO_APROBADO: 409, PERIODO_TRASLAPADO: 409,
-  UNIDADES_REQUERIDAS: 422, VISITA_SIN_DESTAJO: 422, PARTICIPACION_YA_LIQUIDADA: 409, CORRECCION_INVALIDA: 422, PERIODO_CON_PAGOS: 409, PAGO_INMUTABLE: 409};
+  UNIDADES_REQUERIDAS: 422, VISITA_SIN_DESTAJO: 422, PARTICIPACION_YA_LIQUIDADA: 409, CORRECCION_INVALIDA: 422, PERIODO_CON_PAGOS: 409, PAGO_INMUTABLE: 409,
+  CANCELACION_PENDIENTE: 409, SOLICITUD_NACE_PENDIENTE: 409, SOLICITUD_RESUELTA: 409, RETIRO_NO_PERMITIDO: 409, TRANSICION_INVALIDA: 409};
 async function conGuardas(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' && /^([A-Z_]+): ?(.*)$/.exec(e.message ?? '');
@@ -449,15 +452,23 @@ export async function registrar({app, pool, config}) {
     (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id AND pp.reversed_at IS NULL)::int AS pagos,
     (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id AND pp.reversed_at IS NOT NULL)::int AS pagos_reversados,
     (SELECT count(*) FROM (SELECT l.staff_id FROM payroll_lines l WHERE l.laboratory_id=p.laboratory_id AND l.period_id=p.id AND l.run=p.current_run
-      UNION SELECT a.staff_id FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id) x)::int AS empleados
+      UNION SELECT a.staff_id FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id) x)::int AS empleados,
+    us.display_name AS solicitud_por,${isoText('cs.requested_at')} AS solicitud_en,cs.reason AS solicitud_motivo,
+    (SELECT u.display_name FROM payroll_cancellation_requests ca JOIN users u ON (u.laboratory_id,u.id)=(ca.laboratory_id,ca.requested_by)
+      WHERE ca.laboratory_id=p.laboratory_id AND ca.period_id=p.id AND ca.status='autorizada' LIMIT 1) AS cancelacion_solicitada_por
     FROM payroll_periods p LEFT JOIN payroll_runs r ON (r.laboratory_id,r.period_id,r.run)=(p.laboratory_id,p.id,p.current_run)
     JOIN users uo ON (uo.laboratory_id,uo.id)=(p.laboratory_id,p.opened_by) LEFT JOIN users ur ON (ur.laboratory_id,ur.id)=(p.laboratory_id,p.review_by)
     LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(p.laboratory_id,p.approved_by) LEFT JOIN users uc ON (uc.laboratory_id,uc.id)=(r.laboratory_id,r.calculated_by)
-    LEFT JOIN users uk ON (uk.laboratory_id,uk.id)=(p.laboratory_id,p.cancelled_by)`;
+    LEFT JOIN users uk ON (uk.laboratory_id,uk.id)=(p.laboratory_id,p.cancelled_by)
+    LEFT JOIN payroll_cancellation_requests cs ON (cs.laboratory_id,cs.period_id)=(p.laboratory_id,p.id) AND cs.status='pendiente'
+    LEFT JOIN users us ON (us.laboratory_id,us.id)=(cs.laboratory_id,cs.requested_by)`;
+  // AUD-23: una solicitud de cancelación pendiente (el periodo queda en pausa) y, en un periodo cancelado por autorización, quién la pidió.
   const vistaPeriodo = p => ({id: p.id, period_code: p.code, etiqueta: p.label, desde: p.desde, hasta: p.hasta, estado: p.status, revision: p.revision,
     corrida: p.current_run === null ? null : String(p.current_run), abierto_en: p.abierto_en, abierto_por: p.abierto_por, revision_en: p.revision_en,
     revision_por: p.revision_por, aprobado_en: p.aprobado_en, aprobado_por: p.aprobado_por, pagado_en: p.pagado_en,
     cancelado_en: p.cancelado_en, cancelado_por: p.cancelado_por, motivo_cancelacion: p.motivo_cancelacion,
+    cancelacion_solicitada: p.solicitud_por ? {por: p.solicitud_por, en: p.solicitud_en, motivo: p.solicitud_motivo} : null,
+    cancelado_a_solicitud_de: p.cancelacion_solicitada_por,
     calculo: p.current_run === null ? null : {calculado_en: p.calculado_en, calculado_por: p.calculado_por, participaciones: p.participations, pagables: p.payable,
       excluidas: p.excluded, incidencias: p.incidents, lineas: p.lines},
     estimado: p.estimado, ajustes: p.ajustes, total: p.total, empleados: p.empleados, pagos: p.pagos, pagos_reversados: p.pagos_reversados});
@@ -467,13 +478,18 @@ export async function registrar({app, pool, config}) {
   const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'cancelado' ? 'cancelado' : periodoEstado === 'abierto' ? 'pendiente'
     : periodoEstado === 'en_revision' ? 'en-revision'
     : aEscala(t.total) <= 0n ? 'sin-pago' : periodoEstado === 'aprobado' ? 'aprobado' : 'pagado');
-  const acciones = (auth, p, totales = []) => {
+  // AUD-23: con una solicitud de cancelación pendiente el periodo queda en pausa (sin cálculo, ajustes ni envío a revisión); la
+  // autoriza otra persona (también quien la pidió si la regla está apagada) y la retira quien la pidió.
+  const acciones = (auth, p, totales = [], {solicitud = null, reglaCancelacion = true} = {}) => {
     const preparar = labScope(auth, 'nomina.aprobar'), pagar = labScope(auth, 'nomina.pagar');
-    return {calcular: preparar && p.status === 'abierto', enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null,
+    const pausa = !!solicitud, propia = solicitud?.requested_by === auth.user_id;
+    return {calcular: preparar && p.status === 'abierto' && !pausa, enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null && !pausa,
       reabrir: preparar && p.status === 'en_revision', aprobar: preparar && p.status === 'en_revision',
-      ajustar: preparar && ['abierto', 'en_revision'].includes(p.status),
+      ajustar: preparar && ['abierto', 'en_revision'].includes(p.status) && !pausa,
       // AUD-08: un periodo abierto (sin pagos) se cancela con motivo.
-      cancelar: preparar && p.status === 'abierto',
+      cancelar: preparar && p.status === 'abierto' && !pausa,
+      autorizar_cancelacion: preparar && pausa && (!propia || !reglaCancelacion),
+      retirar_cancelacion: preparar && pausa && propia,
       pagar: pagar && p.status === 'aprobado' && totales.some(t => aEscala(t.total) > 0n && !t.payment_id),
       cerrar_pagado: pagar && p.status === 'aprobado'};
   };
@@ -517,14 +533,25 @@ export async function registrar({app, pool, config}) {
       WHERE laboratory_id=$1 AND period_id=$2 AND run=$3 AND outcome='excluida' GROUP BY reason ORDER BY reason`, [config.labId, id, p.current_run])).rows
       .map(r => ({...r, detalle: MOTIVOS[r.motivo] ?? r.motivo}));
     const f = ['abierto', 'en_revision'].includes(p.status) ? await frescura(c, config, p) : null;
+    const pol = await politicaNomina(c, config);
+    const reglaCancelacion = reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes');
+    const abierto = p.status === 'abierto';
+    const solicitud = abierto ? await solicitudPendiente(c, config, p.id) : null;
+    const aj = abierto ? await ajustesDeCancelacion(c, config, p.id, auth.user_id) : null;
     return {periodo: vistaPeriodo(row), frescura: f, incidencias, excluidas,
       // AUD-09: estado de las reglas de cuatro ojos (cuáles están apagadas, desde qué versión de la política y con qué motivo).
-      cuatro_ojos: estadoCuatroOjos(await politicaNomina(c, config)),
+      cuatro_ojos: estadoCuatroOjos(pol),
+      // AUD-23: si cancelarlo ahora lo autorizaría otra persona (visto por quien consulta: ajustes de otra persona o en su ficha) y
+      // la solicitud pendiente, si la hay (mientras tanto el periodo está en pausa).
+      cancelacion: {requiere_autorizacion: !solicitud && !!aj?.exigen && reglaCancelacion,
+        ajustes: aj && {total: aj.total, de_otros: aj.de_otros, en_ficha_propia: aj.en_ficha_propia},
+        solicitud: solicitud && {id: solicitud.id, por: solicitud.solicitada_por, en: solicitud.solicitada_en, motivo: solicitud.motivo,
+          propia: solicitud.requested_by === auth.user_id}},
       empleados: totales.map(t => ({staff_id: t.staff_id, codigo: t.employee_code, nombre: t.display_name, puesto: t.position, activo: t.active,
         trabajos: t.trabajos, ajustes_registrados: t.ajustes_registrados, estimado: t.lineas, ajustes: t.ajustes, total: t.total,
         estado: estadoCorte(p.status, t), pagos_reversados: t.pagos_reversados,
         pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null})),
-      acciones: acciones(auth, p, totales)};
+      acciones: acciones(auth, p, totales, {solicitud, reglaCancelacion})};
   });
 
   read('/api/v1/nomina/periodos/:id/empleados/:staffId', LEER_NOMINA, async (c, req, auth) => {
@@ -558,13 +585,18 @@ export async function registrar({app, pool, config}) {
       FROM payroll_payments pp JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by) JOIN users uv ON (uv.laboratory_id,uv.id)=(pp.laboratory_id,pp.reversed_by)
       WHERE pp.laboratory_id=$1 AND pp.period_id=$2 AND pp.staff_id=$3 AND pp.reversed_at IS NOT NULL ORDER BY pp.reversed_at`, [config.labId, id, staffId])).rows;
     const registradoPor = t.payment_id ? (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, t.payment_recorded_by])).rows[0]?.display_name ?? null : null;
-    return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on},
+    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta). Quien la pidió solo la autoriza
+    // con la regla apagada, como en la lectura del periodo.
+    const solicitud = p.status === 'abierto' ? await solicitudPendiente(c, config, p.id) : null;
+    const reglaCancelacion = !solicitud || reglaActiva((await politicaNomina(c, config))?.payload, 'separar_cancelacion_con_ajustes');
+    return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on,
+      cancelacion_pendiente: !!solicitud},
       empleado: {staff_id: staff.id, codigo: staff.employee_code, nombre: staff.display_name, puesto: staff.position, activo: staff.active},
       estado: estadoCorte(p.status, t), estimado: t.lineas, ajustes_total: t.ajustes, total: t.total, trabajos: t.trabajos,
       pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method, registrado_por: registradoPor} : null,
       pagos_reversados: reversados,
       lineas, ajustes: ajustes.map(({corrige_codigo, corrige_etiqueta, ...a}) => ({...a, corrige: corrige_codigo ? {period_code: corrige_codigo, etiqueta: corrige_etiqueta} : null})),
-      acciones: {...acciones(auth, p, totales), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
+      acciones: {...acciones(auth, p, totales, {solicitud, reglaCancelacion}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
         reversar: labScope(auth, 'nomina.pagar') && ['aprobado', 'pagado'].includes(p.status) && !!t.payment_id}};
   });
 
@@ -697,16 +729,74 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // AUD-23: al surtir efecto una cancelación, aviso dirigido a cada persona que registró ajustes descartados (menos a quien cancela)
+  // con el código del periodo y cuántos ajustes suyos se descartaron, sin montos. Devuelve a cuántas personas se avisó.
+  async function avisarDescartados(c, p, registraron, quienCancela) {
+    let avisados = 0;
+    for (const x of registraron.filter(r => r.user_id !== quienCancela)) {
+      const id = await notify(c, config, {kind: 'nomina.ajustes_descartados', severity: 'advertencia', module: 'nomina', title: `Nómina ${p.code} cancelada`,
+        body: x.n === 1 ? `Se descartó 1 ajuste que registraste en ${p.code}. Si sigue vigente, regístralo en el periodo correcto.`
+          : `Se descartaron ${x.n} ajustes que registraste en ${p.code}. Si siguen vigentes, regístralos en el periodo correcto.`,
+        entity: 'periodo_nomina', entityId: p.id, audienceUserId: x.user_id});
+      if (id) avisados += 1;
+    }
+    return avisados;
+  }
+
   // AUD-08: cancelar un periodo abierto (sin pagos), con motivo. Sus participaciones quedan libres para el periodo correcto.
+  // AUD-23: con ajustes de otra persona (o en la ficha de quien cancela) solo queda la solicitud, que autoriza otra persona, y el
+  // periodo en pausa; sin ellos (o con la regla apagada, que la auditoría deja escrita) la cancelación es directa.
   command('/api/v1/nomina/periodos/:id/cancelacion', {
     name: 'cancelarPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
-    receipt: periodoReceipt,
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), period_code: z.string(), status: z.string(), revision: z.string(), cancelacion: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
       const r = await conGuardas(() => cancelarPeriodo(c, config, {periodo: p, actor: auth.user_id, operation: key, motivo: body.motivo}));
+      if (r.solicitud) {
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_solicitada',
+          data: {code: p.code, motivo: body.motivo, solicitud: r.solicitud, ajustes: String(r.ajustes.total), ajustes_de_otros: String(r.ajustes.de_otros),
+            ajustes_en_ficha_propia: String(r.ajustes.en_ficha_propia)}});
+      } else {
+        const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
+          data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: body.motivo, ajustes_descartados: String(r.ajustes_descartados),
+            ...(avisados ? {avisados: String(avisados)} : {}), ...auditoriaExcepciones(r.excepciones)}});
+      }
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision,
+        cancelacion: r.solicitud ? 'solicitada' : 'efectuada'}};
+    },
+  });
+
+  // AUD-23: autorizar la cancelación que pidió otra persona (la misma, solo con la regla apagada, y la auditoría deja la excepción).
+  // El periodo queda cancelado con el motivo de la solicitud y se avisa a quien registró los ajustes descartados.
+  command('/api/v1/nomina/periodos/:id/cancelacion/autorizacion', {
+    name: 'autorizarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => autorizarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
-        data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: body.motivo, ajustes_descartados: String(r.ajustes_descartados)}});
+        data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: r.solicitud.motivo, ajustes_descartados: String(r.ajustes_descartados),
+          solicitud: r.solicitud.id, solicitada_por: r.solicitud.solicitada_por, ...(avisados ? {avisados: String(avisados)} : {}), ...auditoriaExcepciones(r.excepciones)}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  // AUD-23: quien pidió la cancelación la retira; el periodo sale de la pausa.
+  command('/api/v1/nomina/periodos/:id/cancelacion/retiro', {
+    name: 'retirarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => retirarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_retirada',
+        data: {code: p.code, solicitud: r.solicitud.id, motivo: r.solicitud.motivo}});
       const s = await estadoActual(c, p.id);
       return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
     },

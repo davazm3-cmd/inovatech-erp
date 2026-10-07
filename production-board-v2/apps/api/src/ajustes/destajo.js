@@ -25,6 +25,15 @@ const algunoDe = (...opciones) => Object.freeze({length: opciones.length, opcion
   some: tiene => opciones.some(o => (Array.isArray(o) ? o.every(tiene) : tiene(o)))});
 
 export const CONDICIONES_AJUSTE = ['prioridad_urgente', 'prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
+// Reglas de cuatro ojos de la política de nómina (AUD-09; la quinta es de AUD-23), con el texto que las nombra en pantalla, en los
+// rechazos y en la bitácora. Vienen encendidas: una clave ausente cuenta como encendida (src/dominio/destajo.js, reglaActiva).
+export const CUATRO_OJOS = Object.freeze({
+  prohibir_autoajuste: 'Nadie registra un ajuste a su propia ficha',
+  separar_ajuste_y_aprobacion: 'Quien aprueba un periodo con ajustes no es quien los registró',
+  separar_aprobacion_y_pago: 'Quien paga no es quien aprobó',
+  separar_pago_y_reverso: 'El reverso de un pago lo autoriza otra persona',
+  separar_cancelacion_con_ajustes: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona',
+});
 
 export const AMBITOS = {
   // Tarifa por unidad de pago (pieza) por estación × línea, con excepción opcional por nodo de ruta. La complejidad
@@ -83,14 +92,20 @@ export const AMBITOS = {
   // quien paga no aprobó y el reverso de un pago lo autoriza otra persona (AUD-08). Vienen encendidas: una clave ausente se
   // guarda encendida. Si el laboratorio no tiene dos personas se apagan con el motivo del cambio (bitácora) y cada operación
   // que se apoya en una regla apagada lo deja escrito en su auditoría (src/dominio/destajo.js).
+  // AUD-23 (David, 2026-10-06): cancelar un periodo abierto con ajustes de otra persona, o en la ficha de quien cancela, lo autoriza
+  // otra persona (separar_cancelacion_con_ajustes, también encendida). Apagar cualquiera de estas reglas exige además el permiso
+  // propio «Política de nómina» (nomina.politica), que de fábrica no tiene ningún rol que ajuste, apruebe o pague; lo asigna
+  // Administración. Encenderlas y editar los demás campos sigue con el permiso de escritura (modulos/ajustes.js, apagarExige).
   'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
     escribir: algunoDe('configuracion.gestionar', ['finanzas.configurar', 'nomina.leer']),
+    apagarExige: {permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: CUATRO_OJOS},
     esquema: z.strictObject({
       separar_calculo_y_aprobacion: z.boolean(),
       separar_aprobacion_y_pago: z.boolean(),
       prohibir_autoajuste: z.boolean().default(true),
       separar_ajuste_y_aprobacion: z.boolean().default(true),
       separar_pago_y_reverso: z.boolean().default(true),
+      separar_cancelacion_con_ajustes: z.boolean().default(true),
       metodos_pago: z.array(z.enum(['transferencia', 'efectivo'])).min(1).max(2).refine(v => new Set(v).size === v.length, 'método repetido'),
     })},
 };
