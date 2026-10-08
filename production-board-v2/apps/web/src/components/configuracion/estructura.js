@@ -607,10 +607,13 @@ export const CATEGORIAS = [
       {
         id: 'conteos', kind: 'ambito', scope: 'inventario.conteos', title: 'Conteos cíclicos',
         description: 'Aprobación de diferencias, separación de funciones, tolerancia y conteo ciego.',
-        nota: 'La frecuencia no es un ajuste: cada conteo se crea en Inventarios cuando se necesita.',
+        // AUD-09 (David, 2026-10-06; H-42): la política la edita solo quien tiene «Política de conteos» (inventario.politica_conteos,
+        // migración 074), fuera de Almacén; quien no lo tiene la ve en solo lectura (puede_editar del servidor). «Aprueba otra
+        // persona» viene encendida; apagarla pide el motivo del cambio y queda en la bitácora.
+        nota: 'La frecuencia no es un ajuste: cada conteo se crea en Inventarios cuando se necesita. La política la edita solo quien tiene el permiso «Política de conteos», que de fábrica no tiene Almacén (lo asigna Administración). «Quien aprueba no puede haber contado» viene encendida: apágala solo si el laboratorio no tiene otra persona que apruebe; el motivo del cambio queda en la bitácora y cada aprobación de un conteo propio queda escrita como excepción.',
         fields: [
           { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar diferencias fuera de tolerancia', afecta: 'inventarios', microcopy: 'Si se activa, un conteo con diferencias fuera de tolerancia queda en revisión hasta aprobarse; si no, se ajusta al enviarlo.', aplica: 'Lo aplica Inventarios al enviar el conteo.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', microcopy: 'Separación de funciones en la aprobación del conteo.', aplica: 'Lo aplica Inventarios al decidir el conteo.' },
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', inicial: true, microcopy: 'Separación de funciones en la aprobación del conteo: quien contó o envió el conteo no aprueba su ajuste. Viene encendida.', aplica: 'Lo aplica Inventarios al decidir el conteo.' },
           { id: 'tolerancia_pct', type: 'decimal', label: 'Tolerancia (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Las diferencias dentro de esta tolerancia se ajustan sin revisión.' },
           { id: 'conteo_ciego', type: 'toggle', label: 'Conteo ciego', microcopy: 'Quien cuenta no ve la existencia esperada. Se fija al crear cada conteo.' },
         ],
@@ -959,6 +962,8 @@ const ACCIONES_PERMISO = {
   notas: 'Notas', usuarios: 'Administrar accesos', liberar_material: 'Liberar material retenido',
   aceptar_diferencias: 'Aceptar diferencias de material', revisar_diferencias: 'Revisión técnica de diferencias de material',
   aprobar_compras: 'Aprobar compras', politica_compras: 'Administrar la política de compras', recetas: 'Mantener recetas', cancelar: 'Cancelar',
+  // AUD-09 (H-42, migración 074): la política de conteos, como la de compras, con su propio permiso.
+  politica_conteos: 'Administrar la política de conteos',
 };
 // Permisos cuya acción sola no los describe (por código completo). AUD-23: «Política de nómina» solo hace falta para apagar una
 // regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.
