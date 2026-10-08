@@ -1,6 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { mostrarEnlaceInventarios } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, EstadoSeccion, Tabla, money, num, fechaCorta, instante, periodoTexto } from './shared.jsx';
 
 // Inventario / Compras. Existencias, lotes y caducidad (lecturas propias de BI desde la fase 1) y, desde la fase 2, lo
@@ -13,12 +15,17 @@ const APTOS = ['disponible', 'reservado', 'cuarentena'];
 const ESTADO_OC = { borrador: 'Borrador', enviada: 'Enviada', parcial: 'Recibida en parte' };
 const ESTADO_REORDEN = { critico: 'Crítico', reorden: 'En reorden' };
 
-const IrA = ({ onNavigateModule, modulo, clave, children }) => (onNavigateModule ? (
-  <button type="button" onClick={() => onNavigateModule(modulo, clave)}
-    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
-    {children} <ArrowRight className="h-3 w-3" />
-  </button>
-) : null);
+// AUD-54: hacia una pestaña de Inventarios distinta de Compras (valor, reorden, proveedores), solo con inventario.leer.
+const IrA = ({ onNavigateModule, modulo, clave, children }) => {
+  const { can } = useSession();
+  if (!onNavigateModule || (modulo === 'inventarios' && !mostrarEnlaceInventarios(can, clave))) return null;
+  return (
+    <button type="button" onClick={() => onNavigateModule(modulo, clave)}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+      {children} <ArrowRight className="h-3 w-3" />
+    </button>
+  );
+};
 
 const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
   const consulta = useApiQuery(`/inteligencia/inventario?periodo=${periodo}`);

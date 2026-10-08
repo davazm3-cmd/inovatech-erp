@@ -256,3 +256,9 @@ export function pantallaInicio(can) {
   if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
   return { module: primero?.id ?? 'cuenta', tab: null };
 }
+
+// AUD-54 (David, 2026-10-07): un botón de otro módulo que lleva a una pestaña de Inventarios distinta de Compras (consumo por
+// UP, existencias, lotes, valor, reorden, reservas, proveedores…) solo se muestra con «consultar inventario» (inventario.leer).
+// Sin él, Inventarios muestra solo Compras (AUD-21) y el botón dejaba a la persona ahí sin explicación. Los botones hacia
+// Compras siguen con sus propias condiciones.
+export const mostrarEnlaceInventarios = (can, pestana) => pestana === 'compras' || can('inventario.leer');

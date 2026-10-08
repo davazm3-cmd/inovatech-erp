@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES, pantallaInicio } from '@/lib/orderConfig';
+import { MODULES, pantallaInicio, mostrarEnlaceInventarios } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
@@ -137,6 +137,11 @@ const DashboardPage = () => {
     setMobileNavOpen(false);
     if (key) setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) });
   };
+  // Órdenes y Producción → Inventarios › Consumo por UP (materiales del detalle de una orden y detalle de partida). AUD-54: sin
+  // inventario.leer no se pasa y esos botones no se muestran.
+  const abrirConsumoPU = mostrarEnlaceInventarios(can, 'consumo-pu')
+    ? (contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)
+    : undefined;
 
   const handleSummaryFilter = (key) => {
     setSummaryFilter(key);
@@ -219,7 +224,7 @@ const DashboardPage = () => {
             summaryFilter={summaryFilter}
             onClearSummaryFilter={() => setSummaryFilter('all')}
             onOpenProduccion={() => setActiveModule('produccion')}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             flowModel={flowModel}
@@ -242,7 +247,7 @@ const DashboardPage = () => {
             onReload={reload}
             headerCompact={headerCompact}
             onHeaderCompact={setHeaderCompact}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}
