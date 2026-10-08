@@ -1037,12 +1037,13 @@ export const AVISOS = {
 export const AVISOS_DESTINATARIO_FIJO = {
   'nomina.ajustes_descartados': 'Cada persona que registró los ajustes descartados (aviso dirigido)',
   'nomina.cancelacion_rechazada': 'Quien pidió la cancelación (aviso dirigido)',
-  'destajo.cuarentena': 'Destajo · Registrar (lo emite la base de datos al registrar la salida)',
+  'destajo.cuarentena': 'Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)',
 };
 // AUD-47: tipos cuyos avisos van, de fábrica, a permisos distintos («Predeterminado del módulo»); elegir un destinatario los manda
-// todos a ese permiso. La prueba de formularios exige una nota por cada tipo así del catálogo.
+// todos a ese permiso, y la nota lo dice antes de que alguien lo elija. La prueba de formularios exige una nota por cada tipo así
+// del catálogo.
 export const AVISOS_NOTA = {
-  'inventario.compra': 'De fábrica, «… por aprobar» llega a quien aprueba compras y «orden aprobada», a quien compra.',
+  'inventario.compra': 'De fábrica, «… por aprobar» llega a quien aprueba compras y «orden de compra aprobada», a quien compra. Si eliges un destinatario, los dos avisos van a ese permiso.',
 };
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.

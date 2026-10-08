@@ -131,7 +131,10 @@ test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de
       assert.equal(await fila.locator('select').inputValue(), t.audiencia ?? '', `${kind}: audiencia de fábrica`);
     }
   }
-  assert.match(await eventos.locator('[data-nota-aviso="inventario.compra"]').innerText(), /quien aprueba compras.+a quien compra/);
+  // La nota del tipo de dos audiencias dice a quién va cada aviso y qué pasa al elegir un destinatario (revisión de aud3/avisos).
+  assert.match(await eventos.locator('[data-nota-aviso="inventario.compra"]').innerText(),
+    /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
+  assert.match(await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').innerText(), /Destajo · Registrar \(lo genera el sistema al registrar una salida/);
   await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').scrollIntoViewIfNeeded();
   if (process.env.ERP_CAPTURAS) await page.screenshot({path: `${process.env.ERP_CAPTURAS}/instalacion-avisos.png`});
 

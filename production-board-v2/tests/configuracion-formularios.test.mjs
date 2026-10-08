@@ -322,11 +322,13 @@ test('AUD-47: una etiqueta por cada tipo del catálogo de avisos; destinatario f
   assert.deepEqual(dentro, []);
   const fijos = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.dirigido || t.base).map(([k]) => k).sort();
   assert.deepEqual(Object.keys(AVISOS_DESTINATARIO_FIJO).sort(), fijos);
-  assert.match(AVISOS_DESTINATARIO_FIJO['destajo.cuarentena'], /Destajo · Registrar/);
+  assert.match(AVISOS_DESTINATARIO_FIJO['destajo.cuarentena'], /^Destajo · Registrar \(lo genera el sistema al registrar una salida en el tablero\)$/);
   for (const k of fijos.filter((x) => CATALOGO_AVISOS[x].dirigido)) assert.match(AVISOS_DESTINATARIO_FIJO[k], /aviso dirigido/, k);
   const varias = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.audiencias).map(([k]) => k).sort();
   assert.deepEqual(Object.keys(AVISOS_NOTA).sort(), varias);
-  assert.match(AVISOS_NOTA['inventario.compra'], /quien aprueba compras.+a quien compra/);
+  // Revisión de aud3/avisos: la nota dice a quién va cada aviso de fábrica y qué pasa al elegir un destinatario (los dos van a ese
+  // permiso), y nombra la orden de compra para no confundirla con «Orden aprobada» (orden.aprobada), que está en la misma tabla.
+  assert.match(AVISOS_NOTA['inventario.compra'], /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
   // Los avisos nuevos de AUD-48 y AUD-50.
   assert.equal(AVISOS['nomina.cancelacion_resuelta'], 'Cancelación de nómina autorizada, rechazada o retirada');
   assert.equal(AVISOS['inventario.solicitud_por_cotizar'], 'Solicitud de compra que espera cotizaciones');
