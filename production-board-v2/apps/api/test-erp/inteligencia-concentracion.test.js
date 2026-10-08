@@ -35,7 +35,9 @@ const cobertura = k => {
 // Neto del periodo por cliente, calculado aquí sin el código de Inteligencia: cargos emitidos desde `desde` (fecha del
 // laboratorio) menos notas de crédito registradas desde el inicio de ese día, atribuidas al cliente de su cargo, sin los
 // cargos de órdenes canceladas antes de producción (sin unidades) ni sus notas; más lo decidido «se cobra» desde ese día menos
-// sus reversiones desde ese día (AUD-71, AUD-81).
+// sus reversiones desde ese día (AUD-71, AUD-81); y, con la «se cobra» vigente en el instante del movimiento (después de decidirla
+// y antes de revertirla), menos cada nota de crédito del cargo registrada desde ese día y más cada reverso de pago desde ese día
+// por lo que ese pago había aplicado al cargo hasta la decisión (AUD-83, la definición de dominio/ingreso-neto.js).
 const SIN_CANCELADA = `NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=ch.laboratory_id AND oa.order_id=ch.order_id AND oa.cancelled_at IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id))`;
 const NETOS = `SELECT customer_id,sum(importe) AS s FROM (
@@ -45,7 +47,18 @@ const NETOS = `SELECT customer_id,sum(importe) AS s FROM (
     UNION ALL SELECT ch.customer_id,d.amount FROM collection_decisions d JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
       WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND d.decided_at>=($2::date::timestamp AT TIME ZONE $3)
     UNION ALL SELECT ch.customer_id,-d.amount FROM collection_decision_reversals r JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id)
-      JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id) WHERE r.laboratory_id=$1 AND r.reversed_at>=($2::date::timestamp AT TIME ZONE $3)) m
+      JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id) WHERE r.laboratory_id=$1 AND r.reversed_at>=($2::date::timestamp AT TIME ZONE $3)
+    UNION ALL SELECT ch.customer_id,-x.amount FROM charge_credits x JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(x.laboratory_id,x.charge_id)
+      JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
+      WHERE x.laboratory_id=$1 AND d.decision='se_cobra' AND x.created_at>d.decided_at AND x.created_at>=($2::date::timestamp AT TIME ZONE $3)
+        AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=x.created_at)
+    UNION ALL SELECT ch.customer_id,least(-a.amount,pre.s) FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id)
+      JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(a.laboratory_id,a.charge_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
+      CROSS JOIN LATERAL (SELECT coalesce(sum(a0.amount),0) AS s FROM payment_applications a0 WHERE a0.laboratory_id=a.laboratory_id AND a0.payment_id=a.payment_id
+        AND a0.charge_id=a.charge_id AND a0.created_at<=d.decided_at) pre
+      WHERE a.laboratory_id=$1 AND a.amount<0 AND p.reversed_at IS NOT NULL AND p.reversed_at>=($2::date::timestamp AT TIME ZONE $3) AND pre.s>0
+        AND d.decision='se_cobra' AND a.created_at>d.decided_at
+        AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=a.created_at)) m
   GROUP BY customer_id`;
 
 test('una nota del periodo sobre un cargo anterior: el cliente queda con neto negativo y la concentración no lo cuenta ni pasa de 100 %', async () => {

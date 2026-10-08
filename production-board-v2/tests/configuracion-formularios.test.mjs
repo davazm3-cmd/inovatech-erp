@@ -463,3 +463,11 @@ test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…»
   assert.match(f.microcopy, /Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes/);
 });
 
+
+// AUD-93 (David, 2026-10-08): la explicación de «Quien aprueba no puede haber solicitado» dice que también vale para la orden de
+// compra (AUD-62), sin cambiar el comportamiento.
+test('AUD-93: la explicación de «aprobador distinto» de Compras incluye la orden de compra y el aviso «por aprobar»', () => {
+  const f = seccion('inventario.compras').fields.find((x) => x.id === 'aprobador_distinto');
+  assert.equal(f.label, 'Quien aprueba no puede haber solicitado');
+  assert.equal(f.microcopy, 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».');
+});

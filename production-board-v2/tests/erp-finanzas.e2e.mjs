@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -288,8 +289,12 @@ test('dirección: lee Finanzas sin facultades de escritura; el servidor responde
   await irAFinanzas(page);
   assert.match(await page.getByTestId('fin-facultades').innerText(), /Solo lectura/);
   // Panel lateral con datos del servidor; cada métrica abre su pestaña (navegación rápida).
-  const vencidas = (await q(`SELECT count(DISTINCT ch.customer_id)::int AS n FROM charges ch WHERE ch.due_date<(clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date
-    AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)`))[0].n;
+  // AUD-68: como el servidor (contadores de Finanzas), lo por decidir no cuenta como vencido; se usa la misma definición única
+  // (dominio/ingreso-neto.js porDecidir). Otras suites pueden dejar canceladas por decidir en la misma base.
+  const vencidas = (await q(`SELECT count(DISTINCT ch.customer_id)::int AS n FROM charges ch WHERE ch.laboratory_id=$1
+    AND ch.due_date<(clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date
+    AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)
+    AND NOT ${porDecidir('$1', 'ch.order_id', 'ch.id')}`, [LAB]))[0].n;
   const tile = page.getByTestId('fin-summary').getByRole('button', {name: /Cuentas vencidas/});
   await page.getByTestId('fin-summary').getByText(String(vencidas), {exact: true}).first().waitFor();
   await tile.click();

@@ -229,7 +229,8 @@ export async function costoDirectoPeriodo(c, {lab, tz, desde, hasta, vis}) {
 //    precede a su cargo), que restan aquí y no reexpresan el periodo de la orden;
 //  · notas de cargo (cargos sin orden) emitidas en el periodo y las notas de crédito del periodo sobre notas de cargo;
 //  · AUD-71 y AUD-81: «cancelada · se cobra (decisión de cobranza)»: lo que cobranza decidió cobrar en el periodo de órdenes
-//    canceladas antes de producción, menos lo que se revirtió en el periodo (`se_cobra`: importe, decisiones y reversiones).
+//    canceladas antes de producción, menos lo que se revirtió en el periodo (`se_cobra`: importe, decisiones y reversiones). AUD-83: con la
+//    decisión vigente, también las notas de crédito y los reversos de pago posteriores; cada uno se cuenta por su subtipo, no por signo.
 // Órdenes del periodo + esos ajustes = ingreso neto del periodo: el mismo «ingreso cargado» de Inteligencia y el «facturado»
 // de Dentistas para la misma ventana. $1 lab, $2 desde, $3 hasta, $4 búsqueda, $5 zona.
 export async function ajustesIngreso(c, {lab, tz, desde, hasta, busqueda = null}) {
@@ -242,11 +243,13 @@ export async function ajustesIngreso(c, {lab, tz, desde, hasta, busqueda = null}
       coalesce(sum(importe) FILTER (WHERE kind='nota_cargo'),0)::numeric(14,2)::text AS notas_cargo,
       count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=1)::int AS notas_cargo_cargos,count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=0)::int AS notas_cargo_notas,
       coalesce(sum(importe) FILTER (WHERE kind='${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS se_cobra,
-      count(*) FILTER (WHERE kind='${KIND_SE_COBRA}' AND importe>0)::int AS se_cobra_decisiones,count(*) FILTER (WHERE kind='${KIND_SE_COBRA}' AND importe<0)::int AS se_cobra_reversiones,
+      count(*) FILTER (WHERE subtipo='decision')::int AS se_cobra_decisiones,count(*) FILTER (WHERE subtipo='reversion')::int AS se_cobra_reversiones,
+      count(*) FILTER (WHERE subtipo='nota_credito')::int AS se_cobra_notas,count(*) FILTER (WHERE subtipo='reverso_pago')::int AS se_cobra_reversos,
       coalesce(sum(importe),0)::numeric(14,2)::text AS ingreso_neto FROM f`, [lab, desde, hasta, busqueda, tz])).rows[0];
   return {notas_ordenes_anteriores: {importe: r.anteriores, notas: r.anteriores_notas},
     notas_cargo: {importe: r.notas_cargo, cargos: r.notas_cargo_cargos, notas: r.notas_cargo_notas},
-    se_cobra: {etiqueta: ETIQUETA_SE_COBRA, importe: r.se_cobra, decisiones: r.se_cobra_decisiones, reversiones: r.se_cobra_reversiones}, ingreso_neto: r.ingreso_neto};
+    se_cobra: {etiqueta: ETIQUETA_SE_COBRA, importe: r.se_cobra, decisiones: r.se_cobra_decisiones, reversiones: r.se_cobra_reversiones,
+      notas_credito: r.se_cobra_notas, reversos_pago: r.se_cobra_reversos}, ingreso_neto: r.ingreso_neto};
 }
 
 // Órdenes canceladas en el periodo (fecha de su cancelación) con la misma búsqueda, en dos grupos que se muestran aparte:

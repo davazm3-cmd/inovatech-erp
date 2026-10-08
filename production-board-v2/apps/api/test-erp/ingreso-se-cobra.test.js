@@ -186,7 +186,8 @@ test('AUD-71: decisión «se cobra» en P2 de una orden con cargo en P1: P1 no c
   assert.equal(x.mensual, await mas(base.mensual, o.saldo), 'Inteligencia: cargado del mes en curso');
   // Aparte, sin mezclarlo con las ventas normales: su propio renglón y su propio bloque; la orden no es una fila de la rentabilidad.
   assert.deepEqual(x.rentP2.ajustes.se_cobra, {etiqueta: 'Cancelada · se cobra (decisión de cobranza)', importe: await mas(base.rentP2.ajustes.se_cobra.importe, o.saldo),
-    decisiones: base.rentP2.ajustes.se_cobra.decisiones + 1, reversiones: base.rentP2.ajustes.se_cobra.reversiones});
+    decisiones: base.rentP2.ajustes.se_cobra.decisiones + 1, reversiones: base.rentP2.ajustes.se_cobra.reversiones,
+    notas_credito: base.rentP2.ajustes.se_cobra.notas_credito, reversos_pago: base.rentP2.ajustes.se_cobra.reversos_pago});
   await cuadraRent(x.rentP2);
   assert.equal(x.rentP2.totales.ingreso, base.rentP2.totales.ingreso, 'las órdenes del periodo no cambian');
   assert.ok(!x.rentP2.items.some(i => i.order_id === o.orderId) && !x.rentP1.items.some(i => i.order_id === o.orderId), 'la cancelada no es una fila');
