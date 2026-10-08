@@ -1106,6 +1106,16 @@ test('AUD-46: si aprueba otra persona no hay excepción; con la regla encendida 
     let r = await http.post(S.recepcion, url(p.id, '/aprobacion'), {expected_revision: rev});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(await auditoria(r.key, 'periodo_aprobado'), {code: p.code}, 'aprobó otra persona: la auditoría no deja excepción');
+    // Revisión de aud3/avisos: apagada, aprueba quien solo envió a revisión (calculó otra persona). Encendida, la regla también lo
+    // impide, así que la auditoría deja la excepción, con la versión que la apagó (la misma que lista el periodo).
+    p = await periodoNuevo('Cuatro ojos X2');
+    rev = await calcularYEnviar(p, S.finanzas, S.recepcion);
+    const listada = (await leerPeriodo(p.id)).cuatro_ojos.apagadas.find(x => x.regla === REGLA_CALCULO);
+    assert.ok(listada, 'apagada: el periodo la lista');
+    r = await http.post(S.recepcion, url(p.id, '/aprobacion'), {expected_revision: rev});
+    assert.deepEqual([r.status, r.body.status], [200, 'aprobado'], JSON.stringify(r.body));
+    assert.deepEqual(await auditoria(r.key, 'periodo_aprobado'), {code: p.code,
+      excepciones_cuatro_ojos: `${REGLA_CALCULO} (política rev. ${listada.revision}, apagada por ${listada.por} el ${listada.desde}: ${listada.motivo})`});
     // Encendida: no se lista; ni quien calculó (Finanzas) ni quien solo envió a revisión (Recepción) aprueban; Coordinación sí, sin excepción.
     await politicaOk(S.finanzas, x => ({...x, [REGLA_CALCULO]: true}), 'Encendida (prueba AUD-46)');
     p = await periodoNuevo('Cuatro ojos Y');
