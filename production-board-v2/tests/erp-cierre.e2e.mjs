@@ -126,7 +126,9 @@ test('avisos (campana): el aviso de una revisión llega a su audiencia, se marca
   const yo = await usuarioId(page);
   const noLeidos = async () => Number((await q(`SELECT count(*) FROM notifications n WHERE n.audience_permission IN
       (SELECT permission FROM role_permissions rp JOIN user_roles ur ON (ur.laboratory_id,ur.role_id)=(rp.laboratory_id,rp.role_id) WHERE ur.user_id=$1 AND rp.scope='laboratorio')
-    AND NOT EXISTS(SELECT 1 FROM notification_reads x WHERE x.notification_id=n.id AND x.user_id=$1)`, [yo]))[0].count);
+    AND NOT EXISTS(SELECT 1 FROM notification_reads x WHERE x.notification_id=n.id AND x.user_id=$1)
+    AND NOT EXISTS(SELECT 1 FROM notification_resolutions s WHERE s.notification_id=n.id
+      AND NOT EXISTS(SELECT 1 FROM notification_unread_marks u WHERE u.notification_id=n.id AND u.user_id=$1))`, [yo]))[0].count);
   const campana = page.getByRole('button', {name: 'Notificaciones'});
   const antes = await noLeidos();
   assert.ok(antes >= 1);
