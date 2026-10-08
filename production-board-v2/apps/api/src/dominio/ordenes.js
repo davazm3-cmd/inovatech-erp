@@ -18,6 +18,30 @@ export const UNIDADES_LATERAL = `LEFT JOIN LATERAL (SELECT count(*)::int AS tota
  FROM production_units pu JOIN stations st ON (st.laboratory_id,st.id)=(pu.laboratory_id,pu.station_id)
  WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id) u ON true`;
 
+// AUD-04 (David, 2026-10-06; migración 072): la orden llegó alguna vez a «Terminada» (marca order_terminations, que pone la base
+// cuando su última unidad queda lista). Ya no se cancela aunque una unidad haya vuelto a producción.
+export async function llegoATerminada(c, config, orderId) {
+  return (await c.query('SELECT 1 FROM order_terminations WHERE laboratory_id=$1 AND order_id=$2', [config.labId, orderId])).rowCount === 1;
+}
+// H-105 (auditoría del 2026-10-06): tope del motivo de una cancelación. Con su prefijo («Orden <folio> cancelada: », y el código de la
+// unidad en la custodia del bulto, o el trabajo en la acción de la reserva: menos de 100 caracteres con el folio más largo posible)
+// cabe entero en cada registro de 500 caracteres donde se copia; antes se aceptaban 1000 y se recortaban en silencio.
+export const MOTIVO_CANCELACION_MAX = 400;
+
+// V-050 y V-051 (SPEC R-122 y R-123; H-92): la fecha deseada no puede ser anterior a hoy y la de recepción no puede ser posterior a
+// hoy, las dos en la zona del laboratorio. Se comprueban al capturar (orders.js) y al cambiarlas (registrarCambioCabecera).
+export async function validarFechasCabecera(c, config, {requestedDueDate, receivedAt}) {
+  if (requestedDueDate == null && receivedAt == null) return;
+  const hoy = await labToday(c, config);
+  if (requestedDueDate != null && requestedDueDate < hoy) {
+    fail(422, 'FECHA_DESEADA_PASADA', `La fecha deseada (${requestedDueDate}) ya pasó. Elija hoy o una fecha posterior.`);
+  }
+  if (receivedAt != null) {
+    const dia = (await c.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS d', [receivedAt, config.laboratoryTimezone])).rows[0].d;
+    if (dia > hoy) fail(422, 'FECHA_FUTURA', `La fecha de recepción no puede ser posterior a hoy (${hoy}).`);
+  }
+}
+
 // Saldo y estado de cobro por orden (sin cargo = la orden aún no se aprueba). Fecha de corte = hoy del laboratorio.
 export const COBRO_LATERAL = `LEFT JOIN LATERAL (SELECT ch.id AS charge_id,ch.folio AS charge_folio,ch.amount,ch.due_date,
   ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)

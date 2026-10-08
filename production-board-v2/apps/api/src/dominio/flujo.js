@@ -120,8 +120,64 @@ export async function adelantarUnidad(c, config, {unit, auth, operation, toNode,
   return {from: current, to, status};
 }
 
+// ── Unidades en Logística (AUD-05 y H-43) ──────────────────────────────────────────────────────────────────────────────
+// Orden de bloqueo de Logística (modulos/logistica/base.js): envíos → bultos → order_admin → unidades. Sellar un bulto, cargar o
+// entregar un envío y retirar una partida bloquean primero el envío; crear un envío o agregarle unidades toma las unidades FOR SHARE.
+// Quien decide sobre una unidad según su partida (regresarla o cancelarla) bloquea antes los envíos donde está, después la unidad, y
+// vuelve a leer partidas, envíos y bultos ya con los bloqueos (patrón de entregarOrden): lo que leyó antes de esperar puede haber
+// cambiado mientras esperaba.
+const PARTIDAS_SQL = `SELECT su.id,su.shipment_id,su.package_id,pu.id AS unit_id,pu.code,s.code AS shipment_code,s.status AS shipment_status,
+    p.code AS package_code,p.status AS package_status
+  FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+  JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
+  LEFT JOIN logistics_packages p ON (p.laboratory_id,p.id)=(su.laboratory_id,su.package_id)
+  WHERE su.laboratory_id=$1 AND su.removed_at IS NULL AND pu.status IN ('en_flujo','lista')`;
+async function bloquearEnvios(c, config, ids) {
+  if (ids.length) await c.query('SELECT 1 FROM logistics_shipments WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [config.labId, ids]);
+}
+// Antes de bloquear las unidades: los envíos vigentes de sus partidas (de una orden o de unas unidades), bloqueados. Devuelve el
+// conjunto bloqueado para partidasConBloqueo.
+export async function bloquearEnviosDe(c, config, {orderId = null, unitIds = null}) {
+  const ids = (await c.query(`SELECT DISTINCT su.shipment_id FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+    WHERE su.laboratory_id=$1 AND su.removed_at IS NULL AND ($2::uuid IS NULL OR pu.order_id=$2) AND ($3::uuid[] IS NULL OR pu.id=ANY($3::uuid[]))`,
+  [config.labId, orderId, unitIds])).rows.map(r => r.shipment_id);
+  await bloquearEnvios(c, config, ids);
+  return new Set(ids);
+}
+// Con las unidades ya bloqueadas: sus partidas vigentes con el estado de su envío y de su bulto, leídas después de los bloqueos. Una
+// partida nueva en un envío que no se bloqueó antes (se confirmó mientras se esperaba la unidad) bloquea también ese envío y se vuelve
+// a leer, para que nadie lo selle ni lo cargue mientras se decide.
+export async function partidasConBloqueo(c, config, {orderId = null, unitIds = null, bloqueados = new Set()}) {
+  for (;;) {
+    const partidas = (await c.query(`${PARTIDAS_SQL} AND ($2::uuid IS NULL OR pu.order_id=$2) AND ($3::uuid[] IS NULL OR pu.id=ANY($3::uuid[]))
+      ORDER BY s.id,pu.unit_number`, [config.labId, orderId, unitIds])).rows;
+    const nuevos = [...new Set(partidas.map(p => p.shipment_id))].filter(id => !bloqueados.has(id)).sort();
+    if (!nuevos.length) return partidas;
+    await bloquearEnvios(c, config, nuevos);
+    nuevos.forEach(id => bloqueados.add(id));
+  }
+}
+// Una unidad en un envío en ruta o en un bulto sellado la maneja Logística: nadie más decide sobre ella (D27 para cancelar; AUD-05,
+// David 2026-10-06, para regresarla). `enRuta` y `sellado`: qué hace Logística antes, para el mensaje de cada rechazo.
+export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
+  const ruta = partidas.filter(p => p.shipment_status !== 'abierta');
+  if (ruta.length) fail(409, 'UNIDAD_EN_RUTA', `${ruta.map(p => `${p.code} va en ${p.shipment_code}`).join(', ')}: ${enRuta}`);
+  const selladas = partidas.filter(p => p.package_id && p.package_status !== 'abierto');
+  if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}`).join(', ')}: ${sellado}`);
+}
+
 // Regreso a un nodo anterior con tipo y causa. El tipo «retrabajo» abre un retrabajo en la estación destino.
-export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null}) {
+// AUD-04 (David, 2026-10-06): regresar una unidad lista exige supervisión de producción (`produccion.supervisar`) y motivo (la
+// causa, obligatoria en los dos comandos que regresan: el tablero y el retrabajo de Calidad). Su orden, si llegó a Terminada, ya no
+// se cancela aunque vuelva a producción (marca de la 072).
+// AUD-05 (David, 2026-10-06): mientras la unidad esté en un bulto sellado o en un envío en ruta, manda Logística: el regreso se
+// rechaza, como la cancelación. Quien llama bloquea antes los envíos de la unidad (bloquearEnviosDe) y después la unidad.
+export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set()}) {
+  if (unit.status === 'lista' && !labScope(auth, 'produccion.supervisar')) {
+    fail(403, 'NO_AUTORIZADO', `${unit.code} está lista (liberada en Entrega): regresarla exige supervisión de producción (produccion.supervisar)`);
+  }
+  rechazarSiLogistica(await partidasConBloqueo(c, config, {unitIds: [unit.id], bloqueados: enviosBloqueados}), {
+    enRuta: 'Logística la entrega o recibe la devolución antes de regresarla', sellado: 'Logística abre el bulto o retira la unidad antes de regresarla'});
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const current = nodes.find(n => n.ordinal === unit.node_ordinal), to = nodes.find(n => n.ordinal === toNode);
   if (!to || to.ordinal >= current.ordinal) fail(422, 'DATOS_INVALIDOS', 'el nodo destino debe ser anterior al actual');
@@ -233,19 +289,14 @@ export async function entregarUnidades(c, config, {orderId, auth, operation, uni
 // los pasos hechos no cambia (se paga normal). Antes de cancelar:
 //  · una unidad en un envío en ruta o en un bulto sellado no se cancela: Logística la retira primero (o la entrega);
 //  · de un envío abierto la partida sale con su motivo (y su evento de custodia si estaba en un bulto abierto).
-// Después se cancelan sus retrabajos abiertos. Orden de bloqueo de Logística: envíos → unidades.
+// Después se cancelan sus retrabajos abiertos. Orden de bloqueo de Logística: envíos → order_admin → unidades. H-43 (auditoría del
+// 2026-10-06): quien llama bloquea los envíos de la orden (bloquearEnviosDe) antes que la orden, y las partidas, los envíos y los
+// bultos se leen aquí después de bloquear las unidades; antes se leían sin bloqueo y se decidía con lo de un instante antes (una
+// partida recién creada o un bulto recién sellado).
 // R-192 (DEC-CAP-37, David, 2026-10-04): una orden «Terminada» (incorporada y sin unidades en flujo: todas listas o
-// entregadas) ya no se cancela; D27 aplica mientras la orden está en producción.
-export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason, auth, key, incorporada}) {
-  const partidas = (await c.query(`SELECT su.id,su.shipment_id,su.package_id,pu.id AS unit_id,pu.code,s.code AS shipment_code,s.status AS shipment_status,
-      p.code AS package_code,p.status AS package_status
-    FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
-    JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
-    LEFT JOIN logistics_packages p ON (p.laboratory_id,p.id)=(su.laboratory_id,su.package_id)
-    WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND pu.status IN ('en_flujo','lista') AND su.removed_at IS NULL ORDER BY s.id,pu.unit_number`,
-  [config.labId, orderId])).rows;
-  const envios = [...new Set(partidas.map(p => p.shipment_id))];
-  if (envios.length) await c.query('SELECT 1 FROM logistics_shipments WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE', [config.labId, envios]);
+// entregadas) ya no se cancela; D27 aplica mientras la orden está en producción. AUD-04: tampoco si llegó alguna vez a Terminada
+// (lo rechaza quien llama, con la marca de la 072, y lo repite la base).
+export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason, auth, key, incorporada, enviosBloqueados = new Set()}) {
   const unidades = (await c.query(`SELECT pu.id,pu.code,pu.status,pu.node_ordinal,pu.station_id,s.code AS station_code,s.label AS station_label,s.kind AS station_kind
     FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
     WHERE pu.laboratory_id=$1 AND pu.order_id=$2 AND pu.status IN ('en_flujo','lista') ORDER BY pu.unit_number FOR UPDATE OF pu`, [config.labId, orderId])).rows;
@@ -253,15 +304,14 @@ export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason
   if (incorporada && unidades.length && !unidades.some(u => u.status === 'en_flujo')) {
     fail(409, 'ORDEN_TERMINADA', `la orden ${folio} está terminada (sus unidades están listas o entregadas): ya no se cancela`);
   }
-  const enRuta = partidas.filter(p => p.shipment_status !== 'abierta');
-  if (enRuta.length) {
-    fail(409, 'UNIDAD_EN_RUTA', `${enRuta.map(p => `${p.code} va en ${p.shipment_code}`).join(', ')}: Logística la entrega o la regresa antes de cancelar la orden`);
-  }
-  const selladas = partidas.filter(p => p.package_id && p.package_status !== 'abierto');
-  if (selladas.length) {
-    fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}`).join(', ')}: Logística lo reabre o retira la unidad antes de cancelar`);
-  }
-  const motivo = `Orden ${folio} cancelada: ${reason}`.slice(0, 500);
+  const partidas = await partidasConBloqueo(c, config, {orderId, bloqueados: enviosBloqueados});
+  const envios = [...new Set(partidas.map(p => p.shipment_id))];
+  rechazarSiLogistica(partidas, {enRuta: 'Logística la entrega o la regresa antes de cancelar la orden',
+    sellado: 'Logística lo reabre o retira la unidad antes de cancelar'});
+  // H-105 (auditoría del 2026-10-06): el motivo de la cancelación llega acotado (MOTIVO_CANCELACION_MAX, dominio/ordenes.js) para que
+  // con su prefijo quepa entero en cada registro de 500 caracteres (causa del evento de la unidad, retiro de la partida, custodia del
+  // bulto y acción de la reserva): nada se recorta en silencio.
+  const motivo = `Orden ${folio} cancelada: ${reason}`;
   const retiradas = [];
   for (const p of partidas) {
     await c.query('UPDATE logistics_shipment_units SET removed_at=clock_timestamp(),removed_by=$3,remove_reason=$4 WHERE laboratory_id=$1 AND id=$2',
@@ -269,7 +319,7 @@ export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason
     if (p.package_id) {
       const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2', [config.labId, p.package_id])).rows[0].s;
       await c.query(`INSERT INTO logistics_custody_events(laboratory_id,id,package_id,seq,type,custodian_kind,detail,actor_id,operation_id,data)
-        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, `${p.code} · ${motivo}`.slice(0, 500),
+        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, `${p.code} · ${motivo}`,
         auth.user_id, key, {unit_id: p.unit_id}]);
     }
     retiradas.push({unit: p.code, shipment: p.shipment_code});

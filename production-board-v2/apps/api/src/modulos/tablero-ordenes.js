@@ -5,8 +5,9 @@ import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText} from '../comun.js';
-import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
-import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden} from '../dominio/flujo.js';
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
+  llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
+import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
@@ -55,6 +56,7 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
   si.id AS site_id,si.code AS site_code,si.display_name AS site_name,${ESTADO_GENERAL_SQL} AS estado_general,
   coalesce(u.total,0) AS units_total,coalesce(u.entregadas,0) AS units_delivered,coalesce(u.listas,0) AS units_ready,coalesce(u.en_flujo,0) AS units_in_flow,coalesce(u.canceladas,0) AS units_cancelled,
   coalesce(u.estaciones,'{}') AS stations,${isoText('oa.delivered_at')} AS delivered_at,
+  (SELECT ${isoText('ot.terminated_at')} FROM order_terminations ot WHERE ot.laboratory_id=o.laboratory_id AND ot.order_id=o.id) AS terminated_at,
   (SELECT coalesce(json_agg(json_build_object('work_id',w.id,'position',w.position,'name',cv.display_name,'category',ci.category,'catalog_item_id',v.catalog_item_id,
      'quantity',v.quantity::text,'unit',v.unit,'line_code',(SELECT pl.code FROM catalog_item_routing r JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
        WHERE r.laboratory_id=v.laboratory_id AND r.catalog_item_id=v.catalog_item_id)) ORDER BY w.position),'[]') FROM works w
@@ -101,14 +103,35 @@ function revisionEsperada(row, expected) {
   if (row.revision_text !== expected) fail(409, 'REVISION_CAMBIO', `la orden cambió (revisión vigente ${row.revision_text})`);
 }
 
+// R-185 (SPEC; DP26, David 2026-10-04: «en una orden cerrada no se puede hacer nada, ni chatear»; H-55): una orden entregada o
+// cancelada no recibe notas internas, ni cambios de una nota, ni archivos que se suban o se retiren (409 ORDEN_CERRADA). La orden
+// se lee FOR SHARE: una entrega o una cancelación en curso (FOR UPDATE de la orden) se espera y su resultado cuenta.
+async function ordenAbierta(c, config, orderId) {
+  const row = (await c.query('SELECT folio,cancelled_at,delivered_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 FOR SHARE',
+    [config.labId, orderId])).rows[0];
+  if (!row) fail(404, 'NO_ENCONTRADO');
+  if (row.cancelled_at || row.delivered_at) {
+    fail(409, 'ORDEN_CERRADA', `la orden ${row.folio} está ${row.cancelled_at ? 'cancelada' : 'entregada'}: una orden cerrada no recibe notas ni archivos`);
+  }
+  return row;
+}
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
 
+  // H-55 (R-185): en una orden cerrada no se sube ni se retira ningún archivo. La subida lo comprueba al buscar la orden (`existe`);
+  // el retiro, al registrar su evento en la orden (`alCambiar`), dentro de la misma transacción: el 409 la deshace.
   registrarEntidadArchivo('orden', {modulo: 'ordenes', leer: ['ordenes.leer', 'produccion.leer', 'calidad.leer'],
     subir: ['ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar'], retirar: ['ordenes.gestionar'],
-    existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
-    alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => eventoOrden(c, cfg, {orderId: entityId, actor, type: `archivo_${accion}`,
-      title: `Archivo ${accion}: ${fileName}`}),
+    existe: async (c, cfg, id) => {
+      if (!(await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount) return false;
+      await ordenAbierta(c, cfg, id);
+      return true;
+    },
+    alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => {
+      await ordenAbierta(c, cfg, entityId);
+      await eventoOrden(c, cfg, {orderId: entityId, actor, type: `archivo_${accion}`, title: `Archivo ${accion}: ${fileName}`});
+    },
   });
 
   // Conjunto operativo: todo lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias_historial` días.
@@ -172,7 +195,10 @@ export async function registrar({app, pool, config}) {
       cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
       clinical_details: {status: 'pending_read_policy'}, puede: {
         revisar: labScope(auth, 'ordenes.revisar'), gestionar: labScope(auth, 'ordenes.gestionar'), entregar: labScope(auth, 'ordenes.gestionar') || labScope(auth, 'logistica.operar'),
-        cancelar: labScope(auth, 'ordenes.cancelar') && !row.cancelled_at && !row.delivered_at && row.estado_general !== 'terminada'}};
+        // AUD-04: tampoco una orden que llegó alguna vez a Terminada (terminated_at), aunque haya vuelto a producción.
+        cancelar: labScope(auth, 'ordenes.cancelar') && !row.cancelled_at && !row.delivered_at && row.estado_general !== 'terminada' && !row.terminated_at,
+        // AUD-06 (T19): regresar a revisión una orden devuelta por error.
+        regresar_revision: labScope(auth, 'ordenes.administrar') && !row.cancelled_at && row.review_status === 'requiere_correccion'}};
     if (verEconomia(auth)) {
       detail.economy.price_lines = (await c.query(`SELECT pl.work_id,cv.display_name,pl.quantity::text AS quantity,pl.unit_price::text AS unit_price,pl.line_amount::text AS line_amount
         FROM order_price_lines pl JOIN works w ON (w.laboratory_id,w.id)=(pl.laboratory_id,pl.work_id)
@@ -284,6 +310,8 @@ export async function registrar({app, pool, config}) {
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
       if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
+      // AUD-06 (David, 2026-10-06; R-187): se devuelve solo desde «En revisión»; una orden ya devuelta no se devuelve otra vez.
+      if (order.review_status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `la orden ${order.folio} ya está devuelta: espera la corrección`);
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,actor_id,operation_id) VALUES($1,$2,$3,'requiere_correccion',$4,$5,$6)`,
         [config.labId, randomUUID(), params.id, body.observations, auth.user_id, key]);
       await c.query(`UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`, [config.labId, params.id]);
@@ -312,6 +340,11 @@ export async function registrar({app, pool, config}) {
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
       if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
+      // AUD-06 (David, 2026-10-06; R-187): se aprueba solo desde «En revisión»: una orden devuelta espera su corrección (o que
+      // Administración la regrese a revisión, T19).
+      if (order.review_status !== 'en_revision') {
+        fail(409, 'TRANSICION_INVALIDA', `la orden ${order.folio} está devuelta: se aprueba cuando se corrige o cuando Administración la regresa a revisión`);
+      }
       if (!order.customer_id) fail(409, 'CLIENTE_REQUERIDO', 'la orden no tiene cliente responsable (contrato v1)');
       const today = await labToday(c, config);
       if (body.committed_due_date < today) fail(422, 'DATOS_INVALIDOS', 'la fecha compromiso no puede ser anterior a hoy');
@@ -386,6 +419,28 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // AUD-06 (David, 2026-10-06; T19 de la SPEC): si el laboratorio devolvió una orden por error, Administración la regresa a revisión
+  // (`ordenes.administrar`, 072) con motivo; queda en la actividad (evento estado_corregido) y en la bitácora. Solo desde «Devuelta».
+  command('/api/v1/tablero/ordenes/:id/regreso-revision', {
+    name: 'regresarRevisionOrden', params: idParam, permissions: ['ordenes.administrar'],
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const order = await cargarOrden(c, config, params.id, {lock: true});
+      revisionEsperada(order, body.expected_revision);
+      if (order.review_status !== 'requiere_correccion') {
+        fail(409, 'TRANSICION_INVALIDA', `solo una orden devuelta regresa a revisión (la orden ${order.folio} está ${order.review_status === 'en_revision' ? 'en revisión' : 'aprobada'})`);
+      }
+      const rev = (await c.query(`UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`,
+        [config.labId, params.id])).rows[0].r;
+      await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'estado_corregido', title: 'Devolución anulada: regresa a revisión',
+        detail: body.reason, data: {from: 'requiere_correccion', to: 'en_revision'}});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_regresada_a_revision',
+        data: {folio: order.folio, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, order_id: params.id, review_status: 'en_revision', revision: rev}};
+    },
+  });
+
   // D2 (a) (David, 2026-10-04): Coordinación cancela una orden abandonada (ordenes.cancelar), con motivo. Libera sus reservas con
   // acción registrada, deja por resolver el material entregado (causa «cancelacion») y avisa a Almacén en el momento; si la
   // orden ya tiene cargo, avisa a Finanzas, que decide la nota de crédito (el cargo no cambia aquí). Nada se libera solo.
@@ -395,7 +450,8 @@ export async function registrar({app, pool, config}) {
   // entregada no se cancela, ni una «Terminada» (R-192, DEC-CAP-37: todas sus unidades listas o entregadas).
   command('/api/v1/tablero/ordenes/:id/cancelacion', {
     name: 'cancelarOrden', params: idParam, permissions: ['ordenes.cancelar'],
-    schema: z.strictObject({expected_revision: revision, reason: shortText(1000)}),
+    // H-105: motivo de hasta MOTIVO_CANCELACION_MAX caracteres, que cabe entero con su prefijo donde se copia (antes 1000, recortado).
+    schema: z.strictObject({expected_revision: revision, reason: shortText(MOTIVO_CANCELACION_MAX)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
       reservations_cancelled: z.array(z.object({sku_code: z.string(), quantity: z.string(), unit: z.string(), status: z.string(), position: z.number()})),
       material_to_resolve: z.array(z.object({position: z.number(), sku_code: z.string(), quantity: z.string(), unit: z.string()})),
@@ -403,12 +459,19 @@ export async function registrar({app, pool, config}) {
       units_cancelled: z.array(z.object({code: z.string(), status: z.string(), station: z.string(), station_kind: z.string()})),
       reworks_cancelled: z.array(z.string()), shipments: z.array(z.object({unit: z.string(), shipment: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
+      // H-43: los envíos de sus partidas antes que la orden y sus unidades (orden de bloqueo de Logística).
+      const enviosBloqueados = await bloquearEnviosDe(c, config, {orderId: params.id});
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'una orden entregada no se cancela');
+      // AUD-04 (David, 2026-10-06): una orden que llegó alguna vez a Terminada no se cancela, aunque una unidad lista haya vuelto a
+      // producción (la base lo repite: guard_order_terminated_cancel, 072).
+      if (await llegoATerminada(c, config, params.id)) {
+        fail(409, 'ORDEN_TERMINADA', `la orden ${order.folio} llegó a terminada: ya no se cancela, aunque haya vuelto a producción`);
+      }
       // D27: primero sus unidades en producción (y su salida de envíos abiertos y sus retrabajos), después el inventario y la orden.
       const up = await cancelarUnidadesDeOrden(c, config, {orderId: params.id, folio: order.folio, reason: body.reason, auth, key,
-        incorporada: order.incorporation_status === 'incorporada'});
+        incorporada: order.incorporation_status === 'incorporada', enviosBloqueados});
       const inv = await cancelarOrdenInventario(c, config, {orderId: params.id, folio: order.folio, reason: body.reason, auth, key});
       const rev = (await c.query(`UPDATE order_admin SET cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1
         WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`, [config.labId, params.id, auth.user_id, body.reason, key])).rows[0].r;
@@ -654,6 +717,9 @@ export async function registrar({app, pool, config}) {
       }
       if (body.requested_due_date !== undefined && body.requested_due_date !== h.requested_due_date) cambios.requested_due_date = [h.requested_due_date, body.requested_due_date];
       if (!Object.keys(cambios).length) fail(422, 'SIN_CAMBIOS', 'las fechas no cambian');
+      // H-92 (V-050 y V-051): la fecha que cambia se valida contra hoy del laboratorio; retirarla (nulo) siempre se admite.
+      await validarFechasCabecera(c, config, {requestedDueDate: cambios.requested_due_date ? body.requested_due_date : null,
+        receivedAt: cambios.received_at ? body.received_at : null});
       const trabajos = (await c.query('SELECT id,position,work_revision::text AS work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 AND retired_at IS NULL ORDER BY position',
         [config.labId, params.id])).rows;
       const cobertura = new Map(body.coverage.map(x => [x.work_id, x]));
@@ -712,7 +778,7 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // Notas internas (privadas del laboratorio).
+  // Notas internas (privadas del laboratorio). H-55 (R-185): en una orden cerrada no se crean, no se editan ni cambian de estado.
   const nota = z.strictObject({
     body: shortText(4000), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
     type: z.enum(['aviso', 'tarea', 'recordatorio', 'incidencia']), priority: z.enum(['baja', 'normal', 'alta', 'critica']),
@@ -739,7 +805,7 @@ export async function registrar({app, pool, config}) {
     name: 'guardarNotaOrden', params: idParam, permissions: NOTAS_ESCRIBIR, schema: nota,
     receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
-      await cargarOrden(c, config, params.id);
+      await ordenAbierta(c, config, params.id);
       await validarUsuarios(c, [...(body.responsible_user_id ? [body.responsible_user_id] : []), ...body.mentions]);
       const id = randomUUID();
       await c.query(`INSERT INTO order_notes(laboratory_id,id,order_id,body,category,type,priority,responsible_user_id,due_date,links,mentions,created_by,updated_by)
@@ -754,6 +820,7 @@ export async function registrar({app, pool, config}) {
     name: 'guardarNotaOrden', params: notaParams, permissions: NOTAS_ESCRIBIR, schema: nota.extend({expected_revision: revision}),
     receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      await ordenAbierta(c, config, params.id);
       const cur = (await c.query('SELECT revision::text AS revision,status FROM order_notes WHERE laboratory_id=$1 AND id=$2 AND order_id=$3 FOR UPDATE', [config.labId, params.noteId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la nota cambió (revisión vigente ${cur.revision})`);
@@ -770,6 +837,7 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, status: z.enum(['resuelta', 'cancelada', 'archivada'])}),
     receipt: receiptFrom({operation_id: z.string(), note_id: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      await ordenAbierta(c, config, params.id);
       const cur = (await c.query('SELECT revision::text AS revision,status FROM order_notes WHERE laboratory_id=$1 AND id=$2 AND order_id=$3 FOR UPDATE', [config.labId, params.noteId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la nota cambió (revisión vigente ${cur.revision})`);

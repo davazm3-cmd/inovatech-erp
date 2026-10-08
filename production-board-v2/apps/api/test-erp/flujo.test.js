@@ -209,8 +209,38 @@ test('revisión con observaciones y cambios controlados con motivo', async () =>
   assert.equal(d.review_status, 'requiere_correccion');
   assert.equal(d.estado_general, 'en-revision');
   const q = await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`);
-  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal', committed_due_date: q.body.suggested_committed_due_date});
-  assert.equal(r.status, 200);
+  // AUD-06 (David, 2026-10-06): aprobar y devolver solo desde «En revisión». Una orden devuelta no se aprueba sin corregir ni se
+  // devuelve otra vez (409 TRANSICION_INVALIDA), y nada cambia.
+  const aprobar = rev => http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: rev, priority: 'normal',
+    committed_due_date: q.body.suggested_committed_due_date});
+  r = await aprobar(d.revision);
+  assert.deepEqual([r.status, r.body.code], [409, 'TRANSICION_INVALIDA'], JSON.stringify(r.body));
+  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/revision`, {expected_revision: d.revision, observations: 'Otra vez (prueba)'});
+  assert.deepEqual([r.status, r.body.code], [409, 'TRANSICION_INVALIDA'], JSON.stringify(r.body));
+  assert.equal((await detalle(orderId)).revision, d.revision, 'los rechazos no cambian la orden');
+  assert.equal((await owner.query("SELECT count(*)::int AS n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2", [config.labId, orderId])).rows[0].n, 1,
+    'una sola devolución');
+  // T19: la regresa a revisión Administración (ordenes.administrar, 072) con motivo; Coordinación no puede.
+  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/regreso-revision`, {expected_revision: d.revision, reason: 'Se devolvió por error (prueba)'});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/regreso-revision`, {expected_revision: d.revision, reason: '  '});
+  assert.equal(r.status, 400, 'sin motivo');
+  assert.equal((await detalle(orderId, S.admin)).puede.regresar_revision, true);
+  r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/regreso-revision`, {expected_revision: d.revision, reason: 'Se devolvió por error (prueba)'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.review_status, 'en_revision');
+  d = await detalle(orderId, S.admin);
+  assert.deepEqual([d.review_status, d.estado_general, d.puede.regresar_revision], ['en_revision', 'en-revision', false]);
+  const ev = (await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}/actividad`)).body.items.find(e => e.type === 'estado_corregido');
+  assert.equal(ev?.detail, 'Se devolvió por error (prueba)');
+  const bit = (await owner.query("SELECT data->>'reason' AS reason FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='orden_regresada_a_revision'",
+    [config.labId, orderId])).rows;
+  assert.deepEqual(bit, [{reason: 'Se devolvió por error (prueba)'}]);
+  // Ya en revisión, no se regresa otra vez.
+  r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/regreso-revision`, {expected_revision: d.revision, reason: 'Otra vez (prueba)'});
+  assert.deepEqual([r.status, r.body.code], [409, 'TRANSICION_INVALIDA'], JSON.stringify(r.body));
+  r = await aprobar(d.revision);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.units.length, 0, 'aprobada sin incorporar');
   d = await detalle(orderId);
   assert.equal(d.estado_general, 'aprobada');
