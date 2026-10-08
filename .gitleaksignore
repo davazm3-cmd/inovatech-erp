@@ -2,3 +2,9 @@
 # piloto-r3.test.js: lista de textos que NO deben aparecer en los errores de la API.
 production-board-v2/apps/api/test/piloto-r3.test.js:generic-api-key:25
 production-board-v2/apps/api/test-erp/nucleo-piloto-r3.test.js:generic-api-key:35
+# ERP-MATRIZ-COBERTURA.md: abreviaturas de prueba «API:ordenes-…» (nombres de archivos de prueba, no claves), commit 14152b5.
+14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:443
+14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:492
+14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:498
+14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:529
+14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:557
