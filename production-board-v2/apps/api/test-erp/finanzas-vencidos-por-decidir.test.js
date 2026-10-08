@@ -6,7 +6,8 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 // AUD-68 (decisión de David del 2026-10-07): lo «por decidir» (orden cancelada antes de producción con saldo, AUD-59) sale de todos
 // los vencidos —contadores, Resumen, Cuentas por cobrar, insignia de Aging, KPI «Saldo vencido» y alerta «Cartera vencida» con su
 // hoja; también cobranza, estados de cuenta y el aviso «Saldo vencido»— y se muestra aparte, como en la antigüedad. Las cifras
-// cuadran: vencido + vencido por decidir = todo lo vencido. AUD-69: con «se cobra», el saldo vuelve a los vencidos.
+// cuadran: vencido + vencido por decidir = todo lo vencido. AUD-69: con «se cobra», el saldo vuelve a los vencidos; AUD-81: si la
+// decisión se revierte, sale otra vez de ellos (y el saldo se acredita al terminar: sin saldo ni venta de la decisión, AUD-71).
 // Sobre PostgreSQL real con los comandos reales (aprobación, pago de Finanzas, cancelación y decisión de cobranza); el cargo se
 // lleva 100 días atrás (vence hace 70: mora de 61 a 90 días) con SQL de dueño en la base del arnés, solo en esa transacción y con
 // los disparadores suspendidos (como ingreso-neto-periodos.test.js). Cliente de ejemplo sin otros cargos vencidos; paciente
@@ -32,12 +33,13 @@ const kpi = (d, id) => d.kpis.find(k => k.id === id);
 const cuentaDe = async id => ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${id}`));
 
 // Oráculo independiente de lo vencido a hoy: cargos con saldo y vencimiento anterior a hoy, separados en por decidir (orden
-// cancelada sin unidades de producción y sin decisión «se cobra») y lo demás.
+// cancelada sin unidades de producción y sin decisión «se cobra» vigente: sin revertir, AUD-81) y lo demás.
 async function oraculo() {
   return uno(`WITH s AS (SELECT ch.id,ch.customer_id,ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
       -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS saldo,
       (oa.cancelled_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id)
-        AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.laboratory_id=ch.laboratory_id AND d.charge_id=ch.id AND d.decision='se_cobra')) AS pd
+        AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.laboratory_id=ch.laboratory_id AND d.charge_id=ch.id AND d.decision='se_cobra'
+          AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id))) AS pd
     FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
     WHERE ch.laboratory_id=$1 AND ch.due_date<(clock_timestamp() AT TIME ZONE $2)::date)
     SELECT coalesce(sum(saldo) FILTER (WHERE NOT pd),0)::numeric(14,2)::text AS vencido,count(*) FILTER (WHERE NOT pd)::int AS cargos,
@@ -187,6 +189,22 @@ test('AUD-68: la cancelada antes de producción por decidir sale de todos los ve
   assert.deepEqual([y.cargo.estado, y.cargoAging.tramo, y.cuentas.vencido, y.cuentas.por_decidir, y.vencidoBi.valor], ['vencido', 3, saldo, '0.00', v.vencidoBi.valor]);
   assert.ok(y.hoja.items.some(i => i.folio === cargo.folio) && !y.hoja.por_decidir.items.some(i => i.folio === cargo.folio), 'otra vez en la hoja de mora');
   assert.ok(await igual(y.alerta.monto, v.alerta.monto), 'la alerta lo vuelve a contar');
+
+  // AUD-81: la decisión fue equivocada y se revierte: el saldo vuelve a por decidir y sale otra vez de todos los vencidos, como antes
+  // de decidir.
+  const dec = await uno("SELECT id FROM collection_decisions WHERE laboratory_id=$1 AND charge_id=$2 AND decision='se_cobra'", [lab, cargo.id]);
+  ok(await http.post(S.finanzas, `/api/v1/finanzas/decisiones-cobranza/${dec.id}/reversion`, {reason: 'Prueba AUD-81: se revierte la decisión · SINTÉTICO',
+    expected_account_revision: (await cuentaDe(cli.id)).revision}), 201);
+  const w = await leer(cli, cargo.folio);
+  await cuadra(w, 'revertida');
+  assert.deepEqual([w.contadores.vencido_total, w.contadores.cuentas_vencidas, w.contadores.cargos_vencidos, w.contadores.vencido_por_decidir.monto],
+    [x.contadores.vencido_total, x.contadores.cuentas_vencidas, x.contadores.cargos_vencidos, x.contadores.vencido_por_decidir.monto], 'como cuando estaba por decidir');
+  assert.deepEqual([w.cargo.estado, w.cargoAging.tramo, w.cuentas.vencido, w.cuentas.por_decidir, w.vencidoBi.valor], ['por_decidir', null, '0', saldo, x.vencidoBi.valor]);
+  assert.ok(!w.hoja.items.some(i => i.folio === cargo.folio) && w.hoja.por_decidir.items.some(i => i.folio === cargo.folio), 'otra vez aparte en la hoja de mora');
+  assert.ok(await igual(w.alerta.monto, x.alerta.monto), 'la alerta ya no lo cuenta');
+  // Cierre: cobranza acredita el saldo (sin saldo por decidir para las pruebas siguientes).
+  ok(await http.post(S.finanzas, `/api/v1/finanzas/cargos/${cargo.id}/decision`, {decision: 'se_acredita', reason: 'Cierre de la prueba AUD-68 · SINTÉTICO',
+    expected_account_revision: (await cuentaDe(cli.id)).revision}), 201);
 });
 
 test('AUD-68: lo por decidir y sus cifras aparte son información económica: sin permiso, el servidor no responde', async () => {

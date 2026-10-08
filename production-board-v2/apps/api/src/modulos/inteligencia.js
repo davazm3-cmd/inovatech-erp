@@ -295,14 +295,16 @@ export async function registrar({app, pool, config}) {
   // `canceladas` (AUD-25, R-194): órdenes canceladas antes de producción en el periodo (fecha de su cancelación) y el importe de
   // su cargo, que no cuentan en el ingreso de ningún periodo. `canceladas_en_produccion` (AUD-37): las canceladas en producción
   // en el periodo y su neto, que sí cuentan en el ingreso (cargo y notas, cada uno en su fecha). Las dos se muestran aparte.
+  // `canceladas_se_cobra` (AUD-71, AUD-81): las decisiones «se cobra» y sus reversiones registradas en el periodo y lo que suman al
+  // ingreso (ya dentro de él, aparte de las ventas normales).
   read('/api/v1/inteligencia/rentabilidad', LEER, async (c, req, auth) => {
     requireAny(auth, ...ECONOMIA);
     const q = parse(periodoQuery, req.query ?? {});
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
     const k = await canceladasEn(c, ctx, w.desde, w.hasta);
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisRentabilidad(c, ctx, w), w), por_sede: await ingresoPorSede(c, ctx, w),
-      por_linea: await ingresoPorLinea(c, ctx, w), canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion, costos: await costosDelPeriodo(c, ctx, w),
-      fuentes: await fuentes(c, ctx)};
+      por_linea: await ingresoPorLinea(c, ctx, w), canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion, canceladas_se_cobra: k.se_cobra,
+      costos: await costosDelPeriodo(c, ctx, w), fuentes: await fuentes(c, ctx)};
   });
 
   read('/api/v1/inteligencia/clientes', LEER, async (c, req, auth) => {

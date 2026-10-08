@@ -62,12 +62,13 @@ test('lecturas: finanzas y dirección leen; coordinación y técnico reciben 403
   const sinSesion = await app.inject({url: '/api/v1/finanzas/resumen'});
   assert.equal(sinSesion.statusCode, 401);
   const fin = (await http.get(S.finanzas, '/api/v1/finanzas/contadores')).body;
-  assert.deepEqual(fin.puede, {aplicar: true, reversar: true, notas: true, cobranza: true, configurar: true, comprobantes: true,
+  // AUD-74: `acreditar` («se acredita» de la decisión de cobranza) pide cobranza y facturar.
+  assert.deepEqual(fin.puede, {aplicar: true, reversar: true, notas: true, cobranza: true, acreditar: true, configurar: true, comprobantes: true,
     cxp: true, reversar_cxp: true, activos: true, costos_inventario: true, nomina: true, equipos: true});
   assert.ok(fin.contextos_pago.length >= 1 && fin.contextos_pago.every(x => ['lab_admin', 'lab_staff', 'technician'].includes(x.kind)));
   const dir = (await http.get(S.direccion, '/api/v1/finanzas/contadores')).body;
   // Dirección (solo lectura): sin facultades de escritura; lee costos de inventario, nómina y equipos.
-  assert.deepEqual(dir.puede, {aplicar: false, reversar: false, notas: false, cobranza: false, configurar: false, comprobantes: false,
+  assert.deepEqual(dir.puede, {aplicar: false, reversar: false, notas: false, cobranza: false, acreditar: false, configurar: false, comprobantes: false,
     cxp: false, reversar_cxp: false, activos: false, costos_inventario: true, nomina: true, equipos: true});
   assert.equal(dir.contextos_pago.length, 0, 'dirección no tiene la concesión de pago manual');
   // Parámetros inválidos: 400; recurso inexistente: 404.

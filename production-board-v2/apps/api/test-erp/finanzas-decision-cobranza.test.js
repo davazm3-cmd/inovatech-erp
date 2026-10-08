@@ -12,7 +12,10 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 // Comando POST /api/v1/finanzas/cargos/:id/decision (registrarDecisionCobranza): finanzas.cobranza, idempotente, con
 // expected_account_revision. Sobre PostgreSQL real con los comandos reales (aprobación, pago de Finanzas, cancelación, reverso,
 // decisión); órdenes nuevas de la clínica de ejemplo CLN-008 con paciente «· SINTÉTICO». Lo que mueve vencidos y DSO está en
-// finanzas-vencidos-por-decidir.test.js e ingreso-dso-cortes.test.js.
+// finanzas-vencidos-por-decidir.test.js e ingreso-dso-cortes.test.js. AUD-71 (2026-10-08): lo decidido «se cobra» es venta desde ese
+// día (ingreso-se-cobra.test.js); por eso cada «se cobra» de estas pruebas se revierte al terminar (AUD-81,
+// finanzas-decision-reversion.test.js) y el saldo se acredita: su venta queda en cero para las pruebas que siguen. AUD-74:
+// finanzas-decision-acreditar.test.js.
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -35,6 +38,19 @@ const saldoDe = async chargeId => (await uno(`SELECT (ch.amount-coalesce((SELECT
   -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0))::numeric(14,2)::text AS s
   FROM charges ch WHERE ch.laboratory_id=$1 AND ch.id=$2`, [lab, chargeId])).s;
 const decidir = (who, chargeId, body, opciones) => http.post(who, `/api/v1/finanzas/cargos/${chargeId}/decision`, body, opciones);
+// Cierre (AUD-81): la «se cobra» vigente del cargo se revierte y el saldo que quede por decidir se acredita.
+async function cerrar(o) {
+  const vigente = await uno(`SELECT d.id FROM collection_decisions d WHERE d.laboratory_id=$1 AND d.charge_id=$2 AND d.decision='se_cobra'
+    AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id)`, [lab, o.cargo.id]);
+  if (vigente) {
+    ok(await http.post(S.finanzas, `/api/v1/finanzas/decisiones-cobranza/${vigente.id}/reversion`, {reason: 'Cierre de la prueba AUD-69 · SINTÉTICO',
+      expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
+  }
+  if (Number(await saldoDe(o.cargo.id)) > 0) {
+    ok(await decidir(S.finanzas, o.cargo.id, {decision: 'se_acredita', reason: 'Cierre de la prueba AUD-69 · SINTÉTICO',
+      expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
+  }
+}
 const enAging = async folio => {
   const a = ok(await http.get(S.finanzas, '/api/v1/finanzas/aging'));
   return {porDecidir: a.por_decidir.items.find(i => i.folio === folio) ?? null, cargo: a.clientes.flatMap(c => c.cargos).find(c => c.folio === folio) ?? null,
@@ -135,6 +151,7 @@ test('AUD-69: «se cobra» saca el cargo de «por decidir» y lo devuelve a su t
   const bit = await uno("SELECT actor_id,module,entity,entity_id,data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2 AND action='por_decidir_se_cobra'", [lab, key]);
   assert.deepEqual({actor: bit.actor_id, modulo: bit.module, entidad: bit.entity, id: bit.entity_id, motivo: bit.data.reason, monto: bit.data.amount, cuando: bit.data.decided_at,
     orden: bit.data.order}, {actor: S.finanzas.user, modulo: 'finanzas', entidad: 'cargo', id: o.cargo.id, motivo, monto: o.saldo, cuando: r.decided_at, orden: o.cargo.orden});
+  await cerrar(o);
 });
 
 test('AUD-69: «se acredita» emite la nota de crédito por todo el saldo; la devolución del pago no se hace (FIN-04) y un reverso deja el saldo otra vez por decidir', async () => {
@@ -170,6 +187,7 @@ test('AUD-69: «se acredita» emite la nota de crédito por todo el saldo; la de
   assert.deepEqual([r2.decision, r2.amount, r2.credit_folio], ['se_cobra', '100.00', null]);
   assert.deepEqual((await owner.query('SELECT decision FROM collection_decisions WHERE laboratory_id=$1 AND charge_id=$2 ORDER BY decided_at', [lab, o.cargo.id])).rows
     .map(x => x.decision), ['se_acredita', 'se_cobra'], 'las dos decisiones quedan en la historia');
+  await cerrar(o);
 });
 
 test('AUD-69: la base repite las reglas: solo el comando, solo sobre una cancelada antes de producción, por todo el saldo, y nada se edita ni se borra', async () => {
@@ -186,7 +204,7 @@ test('AUD-69: la base repite las reglas: solo el comando, solo sobre una cancela
   const otra = await ordenConPago();
   await assert.rejects(insertar(otra.cargo.id, '1.00', opDecision), /DECISION_INVALIDA/, '«se cobra» por menos que el saldo');
   await assert.rejects(insertar(otra.cargo.id, otra.saldo, opDecision, 'se_acredita'), /DECISION_INVALIDA/, '«se acredita» sin su nota de crédito');
-  await assert.rejects(insertar(o.cargo.id, o.saldo, opDecision), /collection_decisions_se_cobra|NO_POR_DECIDIR|DECISION_INVALIDA|duplicate key/, 'un segundo «se cobra»');
+  await assert.rejects(insertar(o.cargo.id, o.saldo, opDecision), /collection_decisions_se_cobra_ronda|NO_POR_DECIDIR|DECISION_INVALIDA|duplicate key/, 'un segundo «se cobra»');
   // «Se acredita» solo sobre un cargo que sigue por decidir y con la nota de crédito de la MISMA operación. La nota normal (comando de
   // notas, finanzas.facturar) es de otra operación: con ella por todo el saldo, la base no admite «se acredita» ni en la orden ya
   // decidida «se cobra» ni en una que seguía por decidir (sin las dos reglas, ambas inserciones pasaban).
@@ -203,7 +221,10 @@ test('AUD-69: la base repite las reglas: solo el comando, solo sobre una cancela
   await assert.rejects(runtime.query("UPDATE collection_decisions SET reason='cambio' WHERE laboratory_id=$1 AND id=$2", [lab, r.decision_id]), /permission denied|42501/);
   await assert.rejects(runtime.query('DELETE FROM collection_decisions WHERE laboratory_id=$1 AND id=$2', [lab, r.decision_id]), /permission denied|42501/);
   await assert.rejects(owner.query("UPDATE collection_decisions SET reason='cambio' WHERE laboratory_id=$1 AND id=$2", [lab, r.decision_id]), /immutable|inmutable/i);
-  // Cierre: la otra queda acreditada (sin saldo por decidir para las pruebas siguientes).
+  // Cierre: la otra queda acreditada (sin saldo por decidir para las pruebas siguientes); la decidida «se cobra» (ya sin saldo por la
+  // nota normal) se revierte, para que su venta (AUD-71) quede en cero, y la tercera, que sigue por decidir, se acredita.
   ok(await decidir(S.finanzas, otra.cargo.id, {decision: 'se_acredita', reason: 'Cierre de la prueba AUD-69 · SINTÉTICO',
     expected_account_revision: (await cuentaDe(otra.cliente.id)).revision}), 201);
+  await cerrar(o);
+  await cerrar(tercera);
 });

@@ -71,7 +71,9 @@ export async function registrar({app, pool, config}) {
   // venta (son filas) y también se informan aparte (AUD-37). `costo_canceladas` (AUD-38): el costo de las canceladas que no son
   // filas; cada costo en la fecha en que se conoce, y lo conocido hasta la cancelación, en la de la cancelación (AUD-57, AUD-70).
   // `costo_posterior_canceladas_en_produccion` (AUD-70): lo que se registra o se conoce de una cancelada en producción (fila, con el
-  // costo que se conocía al cancelarse) después de su cancelación, en el periodo en que se conoce.
+  // costo que se conocía al cancelarse) después de su cancelación, en el periodo en que se conoce. AUD-71 y AUD-81: lo que cobranza
+  // decidió cobrar en el periodo de canceladas antes de producción (menos lo revertido en él) es venta: va en `ajustes.se_cobra`
+  // (órdenes + ajustes = ingreso neto) y, con sus decisiones y reversiones, aparte en `canceladas_se_cobra`.
   read('/api/v1/finanzas/rentabilidad/ordenes', LEER, async (c, req, auth) => {
     const q = parse(rango, req.query ?? {});
     const p = await periodo(c, config, q);
@@ -85,13 +87,15 @@ export async function registrar({app, pool, config}) {
     return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
       criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
     busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion,
+    canceladas_se_cobra: k.se_cobra,
     costo_canceladas: await costoCanceladas(c, {...ventana, vis}), costo_posterior_canceladas_en_produccion: await costoPosteriorCanceladas(c, {...ventana, vis})};
   });
 
   // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de
   // crédito registradas fuera de él se informan aparte (cuentan en su propio periodo); sin ellos, la orden completa a la fecha.
   // Una orden cancelada antes de producción no tiene rentabilidad: no cuenta en ningún periodo (R-194, AUD-25); la cancelada en
-  // producción sí, como cualquier orden (AUD-37).
+  // producción sí, como cualquier orden (AUD-37). Lo que cobranza decide cobrar de ella (AUD-71) es un ajuste aparte del periodo de
+  // la decisión, no una fila: el desglose la sigue rechazando.
   read('/api/v1/finanzas/rentabilidad/ordenes/:orderId', LEER, async (c, req, auth) => {
     const {orderId} = parse(z.strictObject({orderId: uuid}), req.params);
     const q = parse(z.strictObject({desde: isoDate.optional(), hasta: isoDate.optional()}), req.query ?? {});
