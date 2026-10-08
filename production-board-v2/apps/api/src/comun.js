@@ -196,9 +196,18 @@ export async function notify(c,config,{kind,severity='info',module,title,body=nu
 // AUD-48 (David, 2026-10-07): los avisos de un tipo sobre una entidad que ya no piden nada (p. ej., la solicitud de cancelación que
 // anunciaban se resolvió) quedan como leídos para todos sus destinatarios: quien hoy los ve (usuario activo con su permiso de
 // audiencia con alcance laboratorio, directo o por rol, como en authFor, o la persona a la que van dirigidos), menos quien dejan
-// fuera. La marca es la de cada persona (notification_reads, 019), así que cada quien puede volver a dejarlo «no leído». Quien
-// reciba el permiso después lo verá como cualquier aviso anterior a su permiso. Devuelve cuántas marcas nuevas quedaron.
+// fuera. La marca es la de cada persona (notification_reads, 019), así que cada quien puede volver a dejarlo «no leído».
+// AUD-96 (David, 2026-10-08; 071): además los marca como resueltos (notification_resolutions), y el panel muestra leído un aviso
+// resuelto a cualquiera que lo vea, también a quien recibió el permiso de su audiencia después (src/modulos/avisos.js). Una
+// resolución nueva retira los «no leído» que cada quien había dejado en esos avisos (notification_unread_marks): quedan leídos otra
+// vez para todos, como con las marcas por persona. Devuelve cuántas marcas de lectura nuevas quedaron.
 export async function marcarLeidoParaTodos(c,config,{kind,entity,entityId}) {
+ const avisos=(await c.query(`SELECT id FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity=$3 AND entity_id=$4`,
+  [config.labId,kind,entity,entityId])).rows.map(r=>r.id);
+ if(!avisos.length) return 0;
+ await c.query(`INSERT INTO notification_resolutions(laboratory_id,notification_id) SELECT $1,x FROM unnest($2::uuid[]) x ON CONFLICT DO NOTHING`,
+  [config.labId,avisos]);
+ await c.query('DELETE FROM notification_unread_marks WHERE laboratory_id=$1 AND notification_id=ANY($2::uuid[])',[config.labId,avisos]);
  return (await c.query(`INSERT INTO notification_reads(laboratory_id,notification_id,user_id)
   SELECT n.laboratory_id,n.id,u.id FROM notifications n JOIN users u ON u.laboratory_id=n.laboratory_id AND u.active
   WHERE n.laboratory_id=$1 AND n.kind=$2 AND n.entity=$3 AND n.entity_id=$4
