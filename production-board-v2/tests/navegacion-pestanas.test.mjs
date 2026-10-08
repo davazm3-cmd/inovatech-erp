@@ -2,10 +2,11 @@
 // los roles de fábrica de src/roles-propuestos.js (Administración: todos los permisos que crean las migraciones menos los que
 // excluye permisosAdministracion). Comprueba:
 //  · AUD-65: puedeAbrir(módulo, pestaña, can) exige el módulo y la pestaña con las reglas reales (casos positivos y negativos por
-//    rol); cada página con reglas arma su barra de pestañas con esa misma regla (render en servidor con la sesión de cada perfil), y
-//    los destinos de los botones que navegan existen (módulo y pestaña);
+//    rol); cada página con reglas arma su barra de pestañas con esa misma regla (render en servidor con la sesión de cada perfil),
+//    los destinos de los botones que navegan existen (módulo y pestaña) y el «Ir a …» de las alertas de Hoy lleva a todo el que lo
+//    ve a la misma pantalla;
 //  · AUD-66: botonVolver dice «Órdenes» a quien ve Órdenes, «Inicio» a quien no (con su pantalla de inicio, la de AUD-53) y no
-//    aparece en esa pantalla.
+//    aparece en esa pantalla; cada módulo dibuja ese botón con su pestaña actual.
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
@@ -55,6 +56,8 @@ async function perfiles() {
     recepcion_fabrica: [...ROLES.recepcion.permisos, ...PAGOS_Y_COSTOS],
     direccion_pagos: [...ROLES.direccion.permisos, ...PAGOS_Y_COSTOS],
     pagos_equipos: [...PAGOS_Y_COSTOS, 'equipos.leer'],
+    // Ve la cartera vencida de Inteligencia › Hoy (economía de órdenes) y entra a Finanzas solo por «Pagos y costos».
+    economia_pagos_bi: [...PAGOS_Y_COSTOS, 'ordenes.economia', 'inteligencia.leer'],
     solo_costos: ['inventario.costos'],
     solo_inteligencia: ['inteligencia.leer'],
     sin_modulos: [],
@@ -113,6 +116,9 @@ const CASOS = [
   ['direccion_pagos', 'finanzas', 'nomina', true, 'con «Pagos y costos»'],
   ['recepcion_fabrica', 'finanzas', 'estados', false, 'sin finanzas.leer: no abre el estado de cuenta'],
   ['recepcion_fabrica', 'finanzas', 'nomina', true, 'tiene «Pagos y costos»'],
+  ['economia_pagos_bi', 'finanzas', null, true, 've Finanzas por «Pagos y costos» (Nómina productiva y valuación)'],
+  ['economia_pagos_bi', 'finanzas', 'resumen', false, 'la economía de órdenes no abre el Resumen de Finanzas: exige finanzas.leer'],
+  ['direccion', 'finanzas', 'resumen', true, 'finanzas.leer'],
   ['coordinacion', 'finanzas', null, false, 'Coordinación no ve Finanzas'],
   ['administracion', 'finanzas', 'activos', true, 'finanzas.leer y Equipos'],
   ['administracion', 'finanzas', 'nomina', false, 'DEC-5'],
@@ -261,6 +267,33 @@ test('AUD-65 · los botones hacia otro módulo o pestaña llevan a un módulo y 
   }
 });
 
+// «Ir a …» de las hojas de alerta de Inteligencia › Hoy: se muestra con puedeAbrir(módulo, pestaña) y abre esa pestaña o, si la
+// hoja no la indica, la primera que la persona ve en el módulo (así arma su barra cada página). Todo el que ve el botón debe caer en
+// la misma pantalla que quien lo ve todo: sin pestaña, quien entra a Finanzas solo por «Pagos y costos» caería en Nómina productiva
+// en lugar de la cobranza (AUD-65: nadie cae en una pantalla distinta de la que pidió).
+test('AUD-65 · el «Ir a …» de las alertas de Hoy lleva a todo el que lo ve a la misma pantalla', async () => {
+  const P = await perfiles();
+  const fuente = await readFile('apps/web/src/components/inteligencia/Hoy.jsx', 'utf8');
+  const hojas = [...fuente.matchAll(/modulo: '([a-z-]+)', (?:moduloKey: '([a-z-]+)', )?moduloLabel/g)].map(([, m, t]) => [m, t ?? null]);
+  assert.ok(hojas.length >= 8, `se leyeron las hojas de alerta (${hojas.length})`);
+  const barras = {
+    finanzas: await pestanasDe('components/finanzas/FinanzasPage.jsx'),
+    inventarios: await pestanasDe('components/inventarios/InventariosPage.jsx'),
+    equipos: await pestanasDe('components/equipos/EquiposPage.jsx'),
+    dentistas: await pestanasDe('components/dentistas/DentistasPage.jsx'),
+  };
+  const llega = (modulo, pestana, can) => pestana ?? barras[modulo].find((t) => nav.pestanaVisible(modulo, t, can));
+  for (const [modulo, pestana] of hojas) {
+    if (!barras[modulo]) continue; // Órdenes no tiene barra de pestañas.
+    const esperada = llega(modulo, pestana, canDe(P.todo));
+    for (const [perfil, permisos] of Object.entries(P)) {
+      const can = canDe(permisos);
+      if (!nav.puedeAbrir(modulo, pestana, can)) continue;
+      assert.equal(llega(modulo, pestana, can), esperada, `${perfil} · «Ir a ${modulo}${pestana ? ` › ${pestana}` : ''}» lo llevaría a otra pestaña`);
+    }
+  }
+});
+
 test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); «Inicio» para quien no, y nada en su pantalla de inicio', async () => {
   const P = await perfiles();
   const volver = (perfil, modulo, pestana) => nav.botonVolver(modulo, pestana, canDe(P[perfil]));
@@ -288,4 +321,48 @@ test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); 
   // Sin ningún módulo, el inicio es Mi cuenta.
   assert.deepEqual(nav.pantallaInicio(canDe(P.sin_modulos)), { module: 'cuenta', tab: null });
   assert.equal(volver('sin_modulos', 'cuenta', null), null);
+});
+
+// Cada módulo dibuja el botón de volver que le da `volver(pestaña)` con su pestaña actual (como DashboardPage: botonVolver con la
+// sesión): «Órdenes» a quien ve Órdenes, «Inicio» a quien no y nada en su pantalla de inicio (AUD-66, en cada módulo).
+const MODULOS_VOLVER = {
+  produccion: ['components/produccion/ProduccionPage.jsx', { flowModel: null, orders: [] }],
+  equipos: ['components/equipos/EquiposPage.jsx', {}],
+  logistica: ['components/logistica/LogisticaPage.jsx', {}],
+  inventarios: ['components/inventarios/InventariosPage.jsx', {}],
+  finanzas: ['components/finanzas/FinanzasPage.jsx', {}],
+  'inteligencia-negocios': ['components/inteligencia/InteligenciaPage.jsx', { flowModel: null }],
+  dentistas: ['components/dentistas/DentistasPage.jsx', { orders: [] }],
+  configuracion: ['components/configuracion/ConfiguracionPage.jsx', {}],
+};
+async function botonDe(modulo, permisos) {
+  const { SessionProvider } = await vite.ssrLoadModule('/src/lib/session.jsx');
+  const [ruta, props] = MODULOS_VOLVER[modulo];
+  const { default: Pagina } = await vite.ssrLoadModule(`/src/${ruta}`);
+  const can = canDe(permisos);
+  const volver = (pestana) => {
+    const b = nav.botonVolver(modulo, pestana, can);
+    return b && { etiqueta: b.etiqueta, ir: () => {} };
+  };
+  const html = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/' }, React.createElement(SessionProvider, { initial: sesion(permisos) },
+    React.createElement(Pagina, { volver, quickNav: null, onNavigateModule: () => {}, ...props }))));
+  const m = html.match(/data-testid="modulo-volver"[^>]*>([\s\S]*?)<\/button>/);
+  return m ? m[1].replace(/<[^>]+>/g, '').trim() : null;
+}
+
+test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún botón según la sesión y su pestaña actual', async () => {
+  const P = await perfiles();
+  const sinOrdenes = P.todo.filter((p) => !nav.MODULES.find((m) => m.id === 'ordenes').read.includes(p));
+  assert.deepEqual(nav.pantallaInicio(canDe(sinOrdenes)), { module: 'produccion', tab: null }, 'sin Órdenes, su inicio es Producción');
+  for (const modulo of Object.keys(MODULOS_VOLVER)) {
+    // Quien ve Órdenes no nota cambios: «Órdenes» en cada módulo.
+    assert.equal(await botonDe(modulo, P.todo), 'Órdenes', `con Órdenes · ${modulo}`);
+    // Quien no la ve: «Inicio», salvo en su pantalla de inicio (Producción), donde no hay botón.
+    assert.equal(await botonDe(modulo, sinOrdenes), modulo === 'produccion' ? null : 'Inicio', `sin Órdenes · ${modulo}`);
+  }
+  // Solo «Pagos y costos»: Finanzas abre en Nómina productiva, su pantalla de inicio (AUD-53), sin botón; Inventarios, «Inicio».
+  assert.equal(await botonDe('finanzas', P.pagos_costos), null, 'Finanzas › Nómina productiva sin botón');
+  assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
+  // Recepción de fábrica ve Órdenes: «Órdenes» también en Nómina productiva.
+  assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
 });

@@ -5,7 +5,9 @@
 //    sin permiso de compras ni «Pagos y costos») no ve «Ver compras» ni «Ver en Inventarios» (Valor) en Inteligencia › Inventario/
 //    Compras, ni «Compras en Inventarios» en Finanzas › Compras y CxP; sí «Ver reorden» y «Ver proveedores». Con «Pagos y costos»
 //    los ve y cada uno abre su pestaña (Valor, Compras). Atención a clientes (lee Órdenes, no Producción) no ve «Ver tablero de
-//    producción» ni «Ver en producción», y los indicadores de la barra ejecutiva no son enlaces; Coordinación sí.
+//    producción» ni «Ver en producción», y los indicadores de la barra ejecutiva no son enlaces; Coordinación sí. En Inteligencia ›
+//    Hoy › Cartera vencida, «Ir a Finanzas» abre el Resumen de Finanzas a Dirección; a quien ve la cartera con la economía de
+//    órdenes y entra a Finanzas solo por «Pagos y costos» (caería en Nómina productiva) no se le ofrece.
 //  · AUD-66: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva sin botón de volver; en otra pestaña o en otro
 //    módulo el botón dice «Inicio» y la regresa a Nómina productiva; «Mi cuenta › Volver», también. Con un módulo antes de
 //    Inventarios (Equipos), su inicio es Equipos. Quien ve Órdenes sigue viendo «Órdenes».
@@ -216,6 +218,45 @@ test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver e
   await coord.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 20000});
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
+});
+
+test('AUD-65 · Hoy › Cartera vencida: «Ir a Finanzas» abre el Resumen de Finanzas a quien lo consulta; con la economía de órdenes y «Pagos y costos», sin finanzas.leer, no se ofrece', async () => {
+  // Inteligencia › Hoy › «Cartera vencida» › una fila: el recuadro «Gestión en Finanzas» y, si procede, «Ir a Finanzas».
+  const carteraVencida = async (page) => {
+    await irModulo(page, 'Inteligencia de Negocios');
+    await page.getByRole('tab', {name: 'Hoy', exact: true}).click();
+    await page.locator('[data-alerta-id="cartera_vencida"]').click();
+    const hoja = page.getByRole('dialog').filter({hasText: 'Cartera vencida'});
+    await hoja.locator('table[data-alerta="cartera_vencida"] tbody tr').first().click();
+    await hoja.getByText('Gestión en Finanzas').waitFor();
+    return hoja;
+  };
+  // 1. Dirección (consulta Finanzas): el botón sigue y abre Finanzas en su Resumen.
+  const dir = await login('direccion');
+  const hojaDir = await carteraVencida(dir.page);
+  await hojaDir.getByRole('button', {name: /Ir a Finanzas/}).click();
+  await titulo(dir.page, 'Finanzas').waitFor({timeout: 15000});
+  await dir.page.waitForFunction(() => document.querySelector('[role="tab"][data-tab="resumen"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+  assert.deepEqual(dir.errores, []);
+  await dir.context.close();
+
+  // 2. Economía de órdenes e Inteligencia (rol propio) con «Pagos y costos», sin finanzas.leer: ve la cartera vencida, pero en Finanzas
+  //    solo abre Nómina productiva y la valuación; el botón la habría dejado en Nómina productiva y no se ofrece.
+  const adm = await login('admin-lab');
+  try {
+    await rolPropio(adm, 'Economía e Inteligencia · SINTÉTICO', ['ordenes.economia', 'inteligencia.leer']);
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Economía e Inteligencia · SINTÉTICO']);
+    const eco = await login('recepcion');
+    const caps = ok(await lectura(eco.page, '/session')).lab_capabilities;
+    assert.ok(caps.includes('ordenes.economia') && caps.includes('nomina.leer') && !caps.includes('finanzas.leer'));
+    const hojaEco = await carteraVencida(eco.page);
+    assert.equal(await hojaEco.getByRole('button', {name: /Ir a Finanzas/}).count(), 0, 'sin finanzas.leer no se ofrece «Ir a Finanzas»');
+    assert.deepEqual(eco.errores, []);
+    await eco.context.close();
+  } finally {
+    await fijarRoles(adm, RECEPCION, [ATENCION, PAGOS_Y_COSTOS]);
+    await adm.context.close();
+  }
 });
 
 test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «← Inicio» la regresa desde otra pestaña, otro módulo y Mi cuenta; quien ve Órdenes sigue con «← Órdenes»', async () => {

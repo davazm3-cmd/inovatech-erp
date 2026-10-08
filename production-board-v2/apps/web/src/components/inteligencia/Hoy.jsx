@@ -25,7 +25,9 @@ const HOJAS = {
   cartera_vencida: {
     titulo: 'Cartera vencida',
     descripcion: 'Cargos con saldo vencido según días desde el vencimiento. BI solo observa: la cobranza se gestiona en Finanzas.',
-    modulo: 'finanzas', moduloLabel: 'Finanzas', rangos: 'Antigüedad de mora',
+    // AUD-65: «Ir a Finanzas» abre el Resumen (la entrada de Finanzas para quien la consulta) y solo a quien puede abrirlo: con la
+    // economía de órdenes y «Pagos y costos», sin finanzas.leer, caería en Nómina productiva y no en la cobranza.
+    modulo: 'finanzas', moduloKey: 'resumen', moduloLabel: 'Finanzas', rangos: 'Antigüedad de mora',
     columnas: [
       { id: 'cliente', etiqueta: 'Cliente', render: (r) => <><p className="font-medium">{r.cliente}</p><p className="text-[10px] text-muted-foreground">{TIPO_CLIENTE[r.tipo_cliente]}</p></> },
       { id: 'folio', etiqueta: 'Cargo', render: (r) => <span className="font-mono text-[10px]">{r.folio}</span> },
