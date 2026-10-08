@@ -413,7 +413,7 @@ test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Co
     // Con carga, el Escape puede llegar antes de que el panel tome el foco: si no cierra, se cierra con su botón.
     await alm.page.keyboard.press('Escape');
     if (!(await form.waitFor({state: 'hidden', timeout: 5000}).then(() => true, () => false))) {
-      await form.getByRole('button', {name: 'Close'}).click();
+      await form.getByRole('button', {name: 'Cerrar', exact: true}).click();
     }
     await form.waitFor({state: 'hidden'});
   });

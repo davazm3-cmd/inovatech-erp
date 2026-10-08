@@ -124,7 +124,7 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   // navegación no se encuentra por su rol: se espera a que se cierre (bajo carga, el Escape puede llegar antes de que el
   // diálogo esté listo; entonces se cierra con su botón).
   if (!(await page.getByRole('dialog').waitFor({state: 'detached', timeout: 5000}).then(() => true, () => false))) {
-    await page.getByRole('dialog').getByRole('button', {name: /Cancelar|Cerrar|Close/}).first().click();
+    await page.getByRole('dialog').getByRole('button', {name: /Cancelar|Cerrar/}).first().click();
     await page.getByRole('dialog').waitFor({state: 'detached'});
   }
   // La impresión: ventana nueva con su script en línea (amparado por la huella).
