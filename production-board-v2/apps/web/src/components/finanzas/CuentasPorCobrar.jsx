@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2, Gavel, Undo2 } from 'lucide-react';
+import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2, Gavel } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,7 +8,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, EstadoCargoBadge, EmptyState, Badge, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos } from './dinero';
 import { NotaCreditoDialog } from './Notas';
-import { DecisionPorDecidirDialog, RevertirDecisionDialog, ETIQUETA_SE_COBRA } from './Aging';
+import { DecisionPorDecidirDialog, RevertirDecisionDialog, BotonRevertirDecision, ETIQUETA_SE_COBRA } from './Aging';
 import { useComando } from './useComando';
 
 // AUD-68: el cargo «por decidir» (orden cancelada antes de producción con saldo, AUD-59) no es vencido ni corriente: tiene su filtro.
@@ -22,7 +22,8 @@ const suma = (lista, campo) => deCentavos(lista.reduce((a, x) => a + (aCentavos(
 // cargo (ACC-01: nunca es deudor ni nivel contable). Saldos y estado derivados en el servidor a la fecha del laboratorio.
 // AUD-68: el vencido de cada cuenta y de cada dentista no cuenta lo por decidir, que se muestra aparte; AUD-69: quien gestiona la
 // cobranza registra la decisión desde el cargo por decidir («se acredita», solo si además puede facturar: AUD-74). AUD-81: el cargo
-// decidido «se cobra» lo dice y, para quien gestiona la cobranza, lleva «Revertir decisión» en su línea (con saldo o sin él).
+// decidido «se cobra» lo dice y, para quien gestiona la cobranza, lleva «Revertir decisión» en su línea (con saldo o sin él); AUD-84:
+// deshabilitado, con el motivo a la vista, si después de la decisión hubo pagos o notas sobre el cargo.
 const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -184,12 +185,11 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                 </Button>
                               )}
                               {/* AUD-81: sobre el cargo decidido «se cobra», revertir la decisión (con motivo). */}
+                              {/* AUD-84: deshabilitado, y lo dice, si después de la decisión hubo pagos o notas (`revertible` del servidor). */}
                               {puede?.cobranza && o.decision_id && (
-                                <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" aria-label={`Revertir la decisión de ${o.order_folio}`}
-                                  onClick={() => setRevertir({ id: o.id, folio: o.folio, order_folio: o.order_folio, customer_id: o.customer_id, name: o.customer_name, balance: o.balance,
-                                    decision_id: o.decision_id, cobro_decidido_el: o.cobro_decidido_el, decision_amount: o.decision_amount })}>
-                                  <Undo2 className="h-3.5 w-3.5" /> Revertir decisión
-                                </Button>
+                                <BotonRevertirDecision onRevertir={setRevertir}
+                                  cargo={{ id: o.id, folio: o.folio, order_folio: o.order_folio, customer_id: o.customer_id, name: o.customer_name, balance: o.balance,
+                                    decision_id: o.decision_id, cobro_decidido_el: o.cobro_decidido_el, decision_amount: o.decision_amount, revertible: o.revertible }} />
                               )}
                               {puede?.notas && Number(o.balance) > 0 && (
                                 <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setNota(o)}>

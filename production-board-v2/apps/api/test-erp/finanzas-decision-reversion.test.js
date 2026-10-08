@@ -151,18 +151,52 @@ test('AUD-81: revertir «se cobra» devuelve el saldo a «por decidir» (fuera d
   assert.equal((await uno('SELECT count(*)::int AS n FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2', [lab, acr.decision_id])).n, 0);
 });
 
-test('AUD-81: sin saldo (una nota de crédito normal después de «se cobra») también se revierte: nada queda por decidir a la vista', async () => {
+// AUD-84 (David, 2026-10-08) reemplaza lo que esta prueba esperaba con AUD-81 (que una «se cobra» sin saldo por una nota normal
+// posterior también se revertía): con una nota de crédito después de la decisión, «Revertir decisión» ya no procede (409
+// MOVIMIENTOS_POSTERIORES) y la nota resta de la venta en su fecha (AUD-83). El detalle (pagos, reversos, la vista de Aging y de
+// Cuentas por cobrar) está en finanzas-decision-movimientos.test.js. Al final el cargo se archiva (como allá): su venta neta es cero y
+// queda fuera de las ventanas de las pruebas que siguen.
+test('AUD-84: sin saldo por una nota de crédito normal después de «se cobra», la decisión ya no se revierte; su línea lo dice', async () => {
   const o = await ordenDecidida();
-  ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: o.cargo.id, amount: o.saldo, reason: 'Prueba AUD-81: nota normal por todo el saldo · SINTÉTICO',
+  ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: o.cargo.id, amount: o.saldo, reason: 'Prueba AUD-84: nota normal por todo el saldo · SINTÉTICO',
     expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
-  // Sin saldo no está en Cuentas por cobrar abiertas ni en la antigüedad, pero su línea (filtro «todos») dice la decisión vigente.
+  // Sin saldo no está en Cuentas por cobrar abiertas ni en la antigüedad, pero su línea (filtro «todos») dice la decisión vigente y
+  // que ya no se puede revertir.
   const linea = ok(await http.get(S.finanzas, `/api/v1/finanzas/cargos?estado=todos&customer_id=${o.cliente.id}`)).items.find(x => x.folio === o.cargo.folio);
-  assert.deepEqual([linea?.balance, linea?.decision_id], ['0.00', o.decision.decision_id]);
-  const r = ok(await revertir(S.finanzas, o.decision.decision_id, {reason: 'Prueba AUD-81: la venta no debía contar · SINTÉTICO',
-    expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
-  assert.deepEqual([r.charge_balance, r.por_decidir], ['0.00', false], 'sin saldo no queda nada por decidir');
-  assert.equal((await enAging(o.cargo.folio)).porDecidir, null);
+  assert.deepEqual([linea?.balance, linea?.decision_id, linea?.revertible], ['0.00', o.decision.decision_id, false]);
+  const rev = (await cuentaDe(o.cliente.id)).revision;
+  const r = await revertir(S.finanzas, o.decision.decision_id, {reason: 'Prueba AUD-84: la venta no debía contar · SINTÉTICO', expected_account_revision: rev});
+  assert.deepEqual([r.status, r.body.code], [409, 'MOVIMIENTOS_POSTERIORES']);
+  assert.equal((await uno('SELECT count(*)::int AS n FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2', [lab, o.decision.decision_id])).n, 0);
+  assert.equal((await cuentaDe(o.cliente.id)).revision, rev, 'nada se escribió');
+  await archivar(o.cargo.id);
 });
+
+// Cierre de un cargo cuya «se cobra» ya no se revierte (AUD-84): todo lo suyo (cargo, pagos, aplicaciones, notas, cancelación y
+// decisión) se corre 400 días atrás con SQL de dueño y los disparadores suspendidos, solo en esa transacción, sin cambiar su orden
+// ni sus intervalos. Su venta neta (lo decidido − la nota) es cero y así no queda en las ventanas de otras pruebas.
+async function archivar(chargeId) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SET LOCAL session_replication_role = replica');
+    const k = "interval '400 days'";
+    await c.query(`UPDATE payments p SET received_on=p.received_on-400,created_at=p.created_at-${k},reversed_at=p.reversed_at-${k} WHERE p.laboratory_id=$1
+      AND p.id IN (SELECT a.payment_id FROM payment_applications a WHERE a.laboratory_id=$1 AND a.charge_id=$2)`, [lab, chargeId]);
+    await c.query(`UPDATE payment_applications SET created_at=created_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, chargeId]);
+    await c.query(`UPDATE charge_credits SET created_at=created_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, chargeId]);
+    await c.query(`UPDATE collection_decision_reversals r SET reversed_at=r.reversed_at-${k} FROM collection_decisions d
+      WHERE (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id) AND d.laboratory_id=$1 AND d.charge_id=$2`, [lab, chargeId]);
+    await c.query(`UPDATE collection_decisions SET decided_at=decided_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, chargeId]);
+    await c.query(`UPDATE order_admin oa SET cancelled_at=oa.cancelled_at-${k} FROM charges ch WHERE (ch.laboratory_id,ch.order_id)=(oa.laboratory_id,oa.order_id)
+      AND ch.laboratory_id=$1 AND ch.id=$2`, [lab, chargeId]);
+    await c.query(`UPDATE charges SET issued_on=issued_on-400,due_date=due_date-400,created_at=created_at-${k} WHERE laboratory_id=$1 AND id=$2`, [lab, chargeId]);
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {c.release();}
+}
 
 test('AUD-81: la base repite las reglas: solo el comando, solo una «se cobra», una reversión por decisión y nada se edita ni se borra', async () => {
   const o = await ordenDecidida();
