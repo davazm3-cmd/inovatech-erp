@@ -32,18 +32,13 @@ export async function sembrar(c, config) {
     horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1});
   await ajuste(c, config, 'logistica.transito', {minutos_por_zona: {norte: 95, centro: 40, sur: 120}, minutos_por_defecto: 60});
 
-  // 3. Catálogo técnico de tipos de incidencia (del prototipo) y reglas de aviso (correo: solo preferencia).
+  // 3. Catálogo técnico de tipos de incidencia (del prototipo). Las reglas de aviso de Logística las crea 010_base_erp.js desde el
+  //    catálogo de avisos (AUD-47).
   let ord = 0;
   for (const [code, label] of [['ausencia', 'Ausencia del receptor'], ['direccion', 'Dirección no localizada'], ['rechazo', 'Rechazo de bulto'],
     ['danado', 'Bulto dañado'], ['cobro', 'Cobro no realizado'], ['otro', 'Otra']]) {
     await c.query('INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,ordinal) VALUES($1,$2,$3,$4,$5,$6)',
       [lab, sid(`catalogo:incidencias_logistica:${code}`), 'incidencias_logistica', code, label, ord += 10]);
-  }
-  for (const [kind, audience] of [['logistica.incidencia', 'logistica.leer'], ['logistica.devolucion', 'logistica.leer'], ['logistica.entrega_atrasada', 'logistica.leer'],
-    ['logistica.bulto_sin_custodio', 'logistica.leer'], ['logistica.bulto_sin_acuse', 'logistica.leer'], ['logistica.recoleccion_sin_vincular', 'logistica.leer'],
-    ['logistica.efectivo_sin_entregar', 'logistica.caja'], ['logistica.caja_diferencia', 'logistica.caja'], ['logistica.efectivo_por_recibir', 'finanzas.cobranza'],
-    ['logistica.ruta_publicada', 'logistica.operar']]) {
-    await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,false,$3) ON CONFLICT DO NOTHING', [lab, kind, audience]);
   }
 
   // 4. Celdas del almacén de salida (2 pasillos × 8, una por bulto). A-06 y B-04 bloqueadas de ejemplo.

@@ -67,10 +67,8 @@ export async function sembrar(c, config) {
   // otra persona, o en la ficha propia, lo autoriza otra persona); apagar cualquiera exige «Política de nómina».
   await ajuste(c, config, 'nomina.politica', {separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true,
     separar_ajuste_y_aprobacion: true, separar_pago_y_reverso: true, separar_cancelacion_con_ajustes: true, metodos_pago: ['transferencia', 'efectivo']});
-  // AUD-31 (David, 2026-10-07): regla del aviso al pedir una cancelación de nómina, en el panel de quienes pueden autorizarla
-  // (aprobar nómina); se cambia en Configuración › Avisos como las demás (sin regla, el código usa esa misma audiencia).
-  await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,false,$3) ON CONFLICT DO NOTHING',
-    [lab, 'nomina.cancelacion_solicitada', 'nomina.aprobar']);
+  // AUD-31 y AUD-47 (David, 2026-10-07): las reglas de los avisos de nómina (p. ej., el de la cancelación solicitada, para aprobar
+  // nómina) las crea 010_base_erp.js desde el catálogo de avisos; se cambian en Configuración › Avisos como las demás.
 
   // 3. Correcciones de EJEMPLO sobre las participaciones más recientes (colaborador, evidencia pendiente, anulación,
   //    marca de bono): como las haría corregirParticipacion, con motivo y operación.

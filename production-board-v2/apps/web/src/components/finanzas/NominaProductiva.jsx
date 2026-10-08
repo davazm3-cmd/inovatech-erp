@@ -56,6 +56,8 @@ import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared'
 // AUD-29 a AUD-31 (David, 2026-10-07): otra persona que prepara la nómina también puede rechazarla con motivo (el periodo sale de la
 // pausa y el motivo queda en una franja); quien tiene ajustes en su propia ficha no la autoriza (el botón se ve deshabilitado, con
 // la explicación), y al pedirla se avisa en el panel a quienes pueden autorizarla.
+// AUD-46 (David, 2026-10-07): «Quien calcula no aprueba» apagada aparece en la franja de reglas de cuatro ojos apagadas, con quién,
+// cuándo, por qué y en qué versión (el servidor la incluye en `cuatro_ojos`). En pausa, ninguna franja pide recalcular.
 
 const EstadoBadge = ({ meta }) => {
   if (!meta) return null;
@@ -543,9 +545,12 @@ const NominaProductiva = ({ canEdit }) => {
             </p>
           )}
           {detalle.incidencias.length > 0 && (
-            <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert">
+            <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert" data-testid="incidencias-periodo">
+              {/* En pausa (solicitud de cancelación pendiente) no se recalcula: no se pide, como en el aviso de cálculo desactualizado. */}
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
-                <AlertCircle className="h-3.5 w-3.5" /> {detalle.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas (configura la tarifa faltante y recalcula, o anula la participación).
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {detalle.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas
+                {solicitud ? ' (configura la tarifa faltante o anula la participación). Mientras la cancelación está pendiente no se recalcula. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.'
+                  : ' (configura la tarifa faltante y recalcula, o anula la participación).'}
               </p>
               <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
                 {detalle.incidencias.map((i) => (

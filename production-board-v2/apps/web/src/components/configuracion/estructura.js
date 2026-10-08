@@ -478,10 +478,13 @@ export const CATEGORIAS = [
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
         // AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos exige el permiso propio «Política de nómina»; el servidor dice en
         // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx). AUD-32 (2026-10-07):
-        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige).
-        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora y cada operación que se apoye en una regla de cuatro ojos apagada lo deja escrito. Encenderlas no exige ese permiso.',
+        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige). AUD-46 (2026-10-07):
+        // apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría y Nómina productiva la lista con las demás.
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora, Nómina productiva muestra las apagadas (quién, cuándo y por qué) y cada operación que se apoye en una de ellas apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
-          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
+          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas',
+            microcopy: 'Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción.',
+            aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
           { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
@@ -965,24 +968,40 @@ export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? co
 export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
 export const etiquetaPermiso = (code) => `${moduloPermiso(code)} · ${accionPermiso(code)}`;
 
-// Tipos de aviso conocidos (los define el código de cada módulo).
+// Tipos de aviso que emite el código, con su etiqueta. AUD-47 (David, 2026-10-07): uno por cada tipo del catálogo de la API
+// (apps/api/src/avisos-catalogo.js), que también crea sus reglas de fábrica; la prueba de formularios exige que coincidan.
 export const AVISOS = {
   'orden.aprobada': 'Orden aprobada',
   'orden.requiere_correccion': 'Orden requiere corrección',
+  'orden.corregida': 'Orden corregida, lista para revisión',
   'orden.entregada': 'Orden entregada',
   'calidad.rechazo': 'Rechazo en Calidad',
   'calidad.retrabajo': 'Retrabajo abierto',
+  'calidad.orden_cancelada': 'Orden cancelada con trabajo en Calidad',
+  'produccion.ruta_publicada': 'Ruta de producción publicada (versión nueva)',
   'inventario.reorden': 'Material bajo reorden',
   'inventario.recall': 'Retiro de lote (recall)',
   'inventario.conteo': 'Conteo con diferencias por aprobar',
+  // AUD-50: al crear una solicitud de compra, aviso a quien tiene el permiso de costos, que registra sus cotizaciones.
+  'inventario.solicitud_por_cotizar': 'Solicitud de compra que espera cotizaciones',
   'inventario.compra': 'Solicitud u orden de compra por aprobar',
   'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
   'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',
   'inventario.orden_cancelada': 'Orden cancelada con material reservado o entregado',
-  'orden.sin_avance': 'Orden aprobada con material reservado y sin avance',
+  'inventario.custodia_sobrante': 'Material en custodia de un trabajo entregado',
+  'inventario.material_por_resolver': 'Material entregado por resolver tras una corrección',
+  'inventario.consumo_corregido': 'Consumo corregido en un trabajo ya entregado',
+  'inventario.devolucion_por_recibir': 'Devolución de material por recibir',
+  'inventario.en_evaluacion': 'Material devuelto en evaluación de Calidad',
+  'inventario.no_apto': 'Material no apto por dar de baja',
+  'orden.sin_avance': 'Orden sin avance con material reservado',
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
+  'finanzas.pago_reversado': 'Pago de cliente reversado',
+  'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
+  'dentistas.alerta': 'Alerta de CRM de un cliente',
+  'cliente.estado': 'Cambio de estado de un cliente',
   'equipos.falla': 'Equipo en falla',
   'equipos.mantenimiento_vencido': 'Mantenimiento vencido',
   'equipos.mantenimiento_proximo': 'Mantenimiento próximo',
@@ -999,12 +1018,32 @@ export const AVISOS = {
   'logistica.caja_diferencia': 'Diferencia de caja',
   'logistica.efectivo_por_recibir': 'Efectivo por recibir',
   'logistica.ruta_publicada': 'Ruta publicada',
+  'logistica.orden_cancelada': 'Orden cancelada con partidas en envíos',
+  'destajo.cuarentena': 'Participación de destajo en cuarentena',
+  'nomina.revision': 'Nómina lista para revisión',
+  'nomina.aprobado': 'Nómina aprobada, lista para pagar',
+  'nomina.reverso': 'Pago de nómina reversado',
   // AUD-23: aviso dirigido a cada persona que registró ajustes de un periodo de nómina cancelado (sin montos).
   'nomina.ajustes_descartados': 'Nómina cancelada con ajustes que registraste (aviso dirigido)',
   // AUD-31: al pedir una cancelación de nómina, aviso a quienes pueden autorizarla (de fábrica, aprobar nómina), menos a quien la pidió.
   'nomina.cancelacion_solicitada': 'Cancelación de nómina por autorizar',
   // AUD-29: aviso dirigido a quien pidió una cancelación de nómina que otra persona rechazó (sin montos).
   'nomina.cancelacion_rechazada': 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)',
+  // AUD-48: la solicitud se autorizó, se rechazó o se retiró; a la misma audiencia que la solicitud, sin quien la resolvió.
+  'nomina.cancelacion_resuelta': 'Cancelación de nómina autorizada, rechazada o retirada',
+};
+// AUD-47: destinatario que la regla no cambia; Configuración › Avisos lo muestra en lugar del selector (la regla sí enciende o apaga
+// el aviso). Los avisos dirigidos a una persona y el que emite la base de datos; la prueba de formularios los compara con el catálogo.
+export const AVISOS_DESTINATARIO_FIJO = {
+  'nomina.ajustes_descartados': 'Cada persona que registró los ajustes descartados (aviso dirigido)',
+  'nomina.cancelacion_rechazada': 'Quien pidió la cancelación (aviso dirigido)',
+  'destajo.cuarentena': 'Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)',
+};
+// AUD-47: tipos cuyos avisos van, de fábrica, a permisos distintos («Predeterminado del módulo»); elegir un destinatario los manda
+// todos a ese permiso, y la nota lo dice antes de que alguien lo elija. La prueba de formularios exige una nota por cada tipo así
+// del catálogo.
+export const AVISOS_NOTA = {
+  'inventario.compra': 'De fábrica, «… por aprobar» llega a quien aprueba compras y «orden de compra aprobada», a quien compra. Si eliges un destinatario, los dos avisos van a ese permiso.',
 };
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.

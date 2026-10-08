@@ -9,6 +9,7 @@ import { KPIS, KPI_META, PERIODO_IDS, esEconomico } from '../apps/api/src/domini
 import { CATALOGOS } from '../apps/api/src/modulos/configuracion.js';
 import { reglasQueApaga } from '../apps/api/src/modulos/ajustes.js';
 import { CUATRO_OJOS } from '../apps/api/src/ajustes/destajo.js';
+import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 
 // Configuración: cada ámbito versionado REGISTRADO en el servidor (todos los archivos de apps/api/src/ajustes/) tiene su
 // formulario en la interfaz y el formulario reconstruye EXACTAMENTE el payload que el esquema del servidor acepta (ida y
@@ -127,10 +128,11 @@ const EJEMPLOS = {
 };
 
 const registrados = new Map(ambitos().map((a) => [a.scope, a]));
-let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso, formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado, filtrarCategorias;
+let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiquetaPermiso, formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado,
+  filtrarCategorias;
 before(async () => {
   vite = await createServer({ root: 'apps/web', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
-  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
+  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiquetaPermiso } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
   ({ formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado } = await vite.ssrLoadModule('/src/components/configuracion/Ambitos.jsx'));
   ({ filtrarCategorias } = await vite.ssrLoadModule('/src/components/configuracion/visibilidad.js'));
 });
@@ -294,14 +296,42 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
 });
 
 test('avisos: las reglas configurables que ningún código de la API emite son exactamente las que la pantalla advierte', async () => {
-  // Fuente: el código de la API, sin semillas, esquemas de ajustes, privilegios ni el catálogo de indicadores (donde algunos
-  // identificadores coinciden con tipos de aviso, p. ej. «finanzas.vencido» es también un KPI).
+  // Fuente: el código de la API, sin semillas, esquemas de ajustes, privilegios, el catálogo de indicadores (donde algunos
+  // identificadores coinciden con tipos de aviso, p. ej. «finanzas.vencido» es también un KPI) ni el catálogo de avisos (AUD-47: los
+  // nombra todos sin emitirlos), más las migraciones, por el aviso que escribe la base (destajo.cuarentena, 025).
   const raiz = 'apps/api/src';
   const archivos = (await readdir(raiz, { recursive: true }))
-    .filter((f) => f.endsWith('.js') && !/^(semillas|ajustes|privilegios)\//.test(f) && !/^dominio\/inteligencia/.test(f));
-  const fuente = (await Promise.all(archivos.map((f) => readFile(join(raiz, f), 'utf8')))).join('\n');
+    .filter((f) => f.endsWith('.js') && !/^(semillas|ajustes|privilegios)\//.test(f) && !/^dominio\/inteligencia/.test(f) && f !== 'avisos-catalogo.js');
+  const migraciones = (await readdir('apps/api/migrations')).filter((f) => f.endsWith('.sql'));
+  const fuente = [...await Promise.all(archivos.map((f) => readFile(join(raiz, f), 'utf8'))),
+    ...await Promise.all(migraciones.map((f) => readFile(join('apps/api/migrations', f), 'utf8')))].join('\n');
   const sinEmisor = Object.keys(AVISOS).filter((k) => !fuente.includes(`'${k}'`)).sort();
   assert.deepEqual(sinEmisor, Object.keys(AVISOS_SIN_EMISOR).sort());
+});
+
+// AUD-47 (David, 2026-10-07): la instalación y las semillas crean una regla por cada tipo del catálogo de avisos de la API; cada una
+// tiene su etiqueta en Configuración › Avisos. Un aviso dirigido o el que emite la base muestra su destinatario fijo (la regla no lo
+// redirige) y un tipo con varias audiencias de fábrica explica a quién llega cada aviso.
+test('AUD-47: una etiqueta por cada tipo del catálogo de avisos; destinatario fijo de los dirigidos y del de la base; nota de los de varias audiencias', () => {
+  assert.deepEqual(Object.keys(AVISOS).sort(), Object.keys(CATALOGO_AVISOS).sort(), 'AVISOS (estructura.js) = catálogo de la API');
+  for (const [k, etiqueta] of Object.entries(AVISOS)) assert.ok(etiqueta.trim() && etiqueta !== k, `${k}: etiqueta legible`);
+  assert.equal(new Set(Object.values(AVISOS)).size, Object.keys(AVISOS).length, 'sin etiquetas repetidas');
+  // Ninguna etiqueta contiene a otra: los interruptores y selectores se nombran «Panel: …», «Correo: …» y «Destinatario de …», y con
+  // todas las reglas a la vista (instalación y semillas) una etiqueta dentro de otra haría ambiguo el nombre (p. ej. «Orden aprobada»).
+  const dentro = Object.values(AVISOS).flatMap((a) => Object.values(AVISOS).filter((b) => a !== b && b.toLowerCase().includes(a.toLowerCase())).map((b) => `«${a}» ⊂ «${b}»`));
+  assert.deepEqual(dentro, []);
+  const fijos = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.dirigido || t.base).map(([k]) => k).sort();
+  assert.deepEqual(Object.keys(AVISOS_DESTINATARIO_FIJO).sort(), fijos);
+  assert.match(AVISOS_DESTINATARIO_FIJO['destajo.cuarentena'], /^Destajo · Registrar \(lo genera el sistema al registrar una salida en el tablero\)$/);
+  for (const k of fijos.filter((x) => CATALOGO_AVISOS[x].dirigido)) assert.match(AVISOS_DESTINATARIO_FIJO[k], /aviso dirigido/, k);
+  const varias = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.audiencias).map(([k]) => k).sort();
+  assert.deepEqual(Object.keys(AVISOS_NOTA).sort(), varias);
+  // Revisión de aud3/avisos: la nota dice a quién va cada aviso de fábrica y qué pasa al elegir un destinatario (los dos van a ese
+  // permiso), y nombra la orden de compra para no confundirla con «Orden aprobada» (orden.aprobada), que está en la misma tabla.
+  assert.match(AVISOS_NOTA['inventario.compra'], /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
+  // Los avisos nuevos de AUD-48 y AUD-50.
+  assert.equal(AVISOS['nomina.cancelacion_resuelta'], 'Cancelación de nómina autorizada, rechazada o retirada');
+  assert.equal(AVISOS['inventario.solicitud_por_cotizar'], 'Solicitud de compra que espera cotizaciones');
 });
 
 test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún código lleva su marca «pendiente» (o dice que es informativo)', async () => {
@@ -404,6 +434,15 @@ test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de c
   assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, encendida), {}, 'con el permiso se apaga');
   // La nota de la sección lo dice.
   assert.match(s.nota, /Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina»/);
+});
+
+// AUD-46 (David, 2026-10-07): con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría
+// y Nómina productiva la muestra con las reglas de cuatro ojos apagadas; Configuración lo explica.
+test('AUD-46: la explicación de «Quien calcula no aprueba» y la nota de la política dicen que, apagada, la aprobación queda como excepción y se muestra', () => {
+  const s = seccion('nomina.politica');
+  const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
+  assert.match(f.microcopy, /Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción/);
+  assert.match(s.nota, /Nómina productiva muestra las apagadas \(quién, cuándo y por qué\) y cada operación que se apoye en una de ellas apagada lo deja escrito/);
 });
 
 // AUD-29 y AUD-31 (David, 2026-10-07): los avisos nuevos tienen su etiqueta en Configuración › Avisos.

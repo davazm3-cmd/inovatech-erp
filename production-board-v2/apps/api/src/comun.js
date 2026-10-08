@@ -176,17 +176,38 @@ export async function audit(c,config,{actor,operation=null,module,entity,entityI
 // redirige (sí lo apaga una regla sin panel). Un aviso dirigido no lleva montos.
 // AUD-31 (066): un aviso por permiso puede dejar fuera a una persona (`exceptUserId`, p. ej., quien pidió la cancelación que
 // anuncia): no lo ve ni lo cuenta, con la audiencia de la regla o la declarada. No aplica a un aviso dirigido.
-export async function notify(c,config,{kind,severity='info',module,title,body=null,entity=null,entityId=null,audience=null,audienceUserId=null,exceptUserId=null}) {
+// AUD-48 y AUD-51 (068): hasta dos personas fuera (`exceptUserIds`, junto con `exceptUserId` si se da; las repetidas cuentan una
+// vez), p. ej., quien pidió una solicitud de compra y quien eligió su cotización. Más de dos es un error del código que llama.
+// El tipo de aviso (`kind`) y su audiencia de fábrica están en avisos-catalogo.js (AUD-47); la prueba del catálogo lo exige.
+export async function notify(c,config,{kind,severity='info',module,title,body=null,entity=null,entityId=null,audience=null,audienceUserId=null,exceptUserId=null,exceptUserIds=[]}) {
+ const fuera=audienceUserId?[]:[...new Set([exceptUserId,...exceptUserIds].filter(Boolean))];
+ if(fuera.length>2) throw new Error(`aviso ${kind}: deja fuera a dos personas como máximo (068)`);
  // Canal «panel» desactivado en la configuración del laboratorio: no se registran avisos.
  const canales=(await currentSettings(c,config,'notificaciones.canales'))?.payload;
  if(canales&&canales.panel===false) return null;
  const rule=(await c.query('SELECT panel,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind=$2',[config.labId,kind])).rows[0];
  if(rule&&!rule.panel) return null;
  const id=randomUUID();
- await c.query(`INSERT INTO notifications(laboratory_id,id,kind,severity,module,title,body,entity,entity_id,audience_permission,audience_user_id,audience_except_user_id)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[config.labId,id,kind,severity,module,title,body,entity,entityId,
-  audienceUserId?null:rule?.audience_permission??audience,audienceUserId,audienceUserId?null:exceptUserId]);
+ await c.query(`INSERT INTO notifications(laboratory_id,id,kind,severity,module,title,body,entity,entity_id,audience_permission,audience_user_id,audience_except_user_id,
+  audience_except_user_id_2) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,[config.labId,id,kind,severity,module,title,body,entity,entityId,
+  audienceUserId?null:rule?.audience_permission??audience,audienceUserId,fuera[0]??null,fuera[1]??null]);
  return id;
+}
+// AUD-48 (David, 2026-10-07): los avisos de un tipo sobre una entidad que ya no piden nada (p. ej., la solicitud de cancelación que
+// anunciaban se resolvió) quedan como leídos para todos sus destinatarios: quien hoy los ve (usuario activo con su permiso de
+// audiencia con alcance laboratorio, directo o por rol, como en authFor, o la persona a la que van dirigidos), menos quien dejan
+// fuera. La marca es la de cada persona (notification_reads, 019), así que cada quien puede volver a dejarlo «no leído». Quien
+// reciba el permiso después lo verá como cualquier aviso anterior a su permiso. Devuelve cuántas marcas nuevas quedaron.
+export async function marcarLeidoParaTodos(c,config,{kind,entity,entityId}) {
+ return (await c.query(`INSERT INTO notification_reads(laboratory_id,notification_id,user_id)
+  SELECT n.laboratory_id,n.id,u.id FROM notifications n JOIN users u ON u.laboratory_id=n.laboratory_id AND u.active
+  WHERE n.laboratory_id=$1 AND n.kind=$2 AND n.entity=$3 AND n.entity_id=$4
+   AND (u.id=n.audience_user_id OR EXISTS(SELECT 1 FROM user_grants g WHERE g.laboratory_id=u.laboratory_id AND g.user_id=u.id
+     AND g.permission=n.audience_permission AND g.scope='laboratorio')
+    OR EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON (rp.laboratory_id,rp.role_id)=(ur.laboratory_id,ur.role_id)
+     WHERE ur.laboratory_id=u.laboratory_id AND ur.user_id=u.id AND rp.permission=n.audience_permission AND rp.scope='laboratorio'))
+   AND u.id IS DISTINCT FROM n.audience_except_user_id AND u.id IS DISTINCT FROM n.audience_except_user_id_2
+  ON CONFLICT DO NOTHING`,[config.labId,kind,entity,entityId])).rowCount;
 }
 
 // Fecha del laboratorio de un instante (zona IANA configurada, nunca la del navegador ni la de sesión).

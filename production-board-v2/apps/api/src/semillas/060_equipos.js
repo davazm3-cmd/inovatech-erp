@@ -79,10 +79,7 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'equipos.mantenimiento', {recordatorio_activo: true, dias_recordatorio: 7, umbral_uso_aviso_pct: 85,
     exigir_evidencia_cierre: true, bloquear_en_falla_critica: true});
   await ajuste(c, config, 'equipos.vida_util', {vida_util_default_anios: 5, umbral_evaluar_pct: 75, evaluar_con_desgaste_alto: true, estimacion_reposicion: true});
-  // Reglas de aviso del módulo (panel; el correo es solo preferencia en este entorno).
-  for (const kind of ['equipos.mantenimiento_vencido', 'equipos.mantenimiento_proximo', 'equipos.uso_umbral', 'equipos.bloqueo']) {
-    await c.query("INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,false,'equipos.leer') ON CONFLICT DO NOTHING", [lab, kind]);
-  }
+  // Las reglas de aviso del módulo las crea 010_base_erp.js desde el catálogo de avisos (AUD-47).
 
   async function evento(e, ms, actor, op, type, title, extra = {}) {
     await c.query(`INSERT INTO equipment_events(laboratory_id,id,equipment_id,type,title,description,work_order_id,block_id,reported_by_staff_id,actor_id,operation_id,at,data)

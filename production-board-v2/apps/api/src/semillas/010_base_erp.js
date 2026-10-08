@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
 import {ROLES, permisosAdministracion} from '../roles-propuestos.js';
+import {crearReglasDeFabrica} from '../avisos-catalogo.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
 // salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
@@ -92,12 +93,10 @@ export async function sembrar(c, config) {
     }
   }
 
-  // Reglas de avisos (canal correo: solo preferencia, este entorno no envía).
-  for (const [kind, audience, email] of [['orden.aprobada', 'produccion.leer', false], ['orden.requiere_correccion', 'ordenes.leer', true],
-    ['orden.entregada', 'ordenes.leer', true], ['calidad.rechazo', 'calidad.leer', true], ['calidad.retrabajo', 'produccion.leer', false],
-    ['inventario.reorden', 'inventario.leer', false], ['equipos.falla', 'equipos.leer', true], ['finanzas.vencido', 'finanzas.leer', true]]) {
-    await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,$3,$4)', [lab, kind, email, audience]);
-  }
+  // Reglas de avisos: una por tipo que emite el código, con su audiencia de fábrica (AUD-47: el mismo catálogo que usa la
+  // instalación real, src/avisos-catalogo.js; las demás semillas ya no crean reglas). De EJEMPLO, la preferencia de correo
+  // encendida en cinco tipos (canal correo: solo preferencia, este entorno no envía).
+  await crearReglasDeFabrica(c, lab, {correo: ['orden.requiere_correccion', 'orden.entregada', 'calidad.rechazo', 'equipos.falla', 'finanzas.vencido']});
 
   // Configuración de EJEMPLO SINTÉTICA (valores del prototipo); el laboratorio los confirma o cambia en Configuración.
   await ajuste(c, config, 'laboratorio.general', {nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null});

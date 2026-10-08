@@ -814,9 +814,7 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'inventario.conteos', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false}, motivo);
   await ajuste(c, config, 'inventario.compras', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_recepcion_pct: 0}, motivo);
   await ajuste(c, config, 'inventario.reservas', {dias_sin_avance: 15}, motivo);
-  for (const [kind, audience] of [['inventario.recall', 'inventario.leer'], ['inventario.conteo', 'inventario.ajustar'], ['inventario.compra', 'inventario.aprobar_compras'], ['inventario.compra_precios', 'inventario.costos']]) {
-    await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,false,$3) ON CONFLICT DO NOTHING', [lab, kind, audience]);
-  }
+  // Las reglas de aviso de Inventarios las crea 010_base_erp.js desde el catálogo de avisos (AUD-47).
 
   // 8. La historia debe cuadrar en cantidades y costos (los costos se congelan al confirmar; aquí se verifica lo demás).
   const auditoria = await auditarInventario(c, config, {costos: false});

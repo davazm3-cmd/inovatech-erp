@@ -2,12 +2,15 @@
 // como lo verá el laboratorio real el primer día. El primer administrador entra con su cuenta del proveedor OIDC, ve los 9
 // roles propuestos y recorre todos los módulos y sus pestañas sin errores de página ni de la API. La única respuesta de
 // error admitida es 409 CONFIGURACION_PENDIENTE, que la pantalla informa (falta un ajuste que solo da el laboratorio).
+// AUD-47 (David, 2026-10-07): en Configuración › Notificaciones ve una regla por cada tipo de aviso que emite el código, con su
+// nombre, y las ajusta (canal, correo y destinatario); los avisos dirigidos y el que emite la base muestran su destinatario fijo.
 // Solo con el arnés en modo instalación:
 //   node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {CATALOGO_AVISOS} from '../apps/api/src/avisos-catalogo.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -86,5 +89,70 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   await nav.getByRole('button', {name: 'Producción', exact: true}).click();
   await page.locator('[data-tab="capacidad"], [role="tab"]').filter({hasText: 'Capacidad'}).first().click();
   await page.getByTestId('capacidad-sin-estaciones').waitFor();
+  await context.close();
+});
+
+test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de aviso que emite el código y deja ajustarlas', {timeout: 300000}, async () => {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const problemas = [];
+  page.on('pageerror', e => problemas.push(e.message));
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', 'admin-lab');
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
+  const regla = async kind => (await q('SELECT panel,email,audience_permission FROM notification_rules WHERE kind=$1', [kind]))[0];
+
+  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Notificaciones', exact: true}).click();
+  const eventos = page.getByRole('region', {name: 'Eventos que generan aviso'});
+  const filas = eventos.locator('tbody tr');
+  await filas.first().waitFor({timeout: 15000});
+  const tipos = Object.keys(CATALOGO_AVISOS);
+  assert.equal(await filas.count(), tipos.length, 'una fila por tipo de aviso del catálogo');
+  // Cada fila: el código del tipo y un nombre legible; panel encendido y correo apagado (lo de hoy).
+  for (const kind of tipos) {
+    const fila = eventos.locator('tbody tr', {has: page.getByText(kind, {exact: true})});
+    assert.equal(await fila.count(), 1, kind);
+    const nombre = (await fila.locator('td').first().innerText()).replace(kind, '').trim();
+    assert.ok(nombre.length > 3, `${kind}: con nombre («${nombre}»)`);
+    const [panel, correo] = await fila.getByRole('switch').all();
+    assert.deepEqual([await panel.getAttribute('aria-checked'), await correo.getAttribute('aria-checked')], ['true', 'false'], kind);
+    // Destinatario: fijo para los dirigidos y el de la base; selector con la audiencia de fábrica para los demás.
+    const t = CATALOGO_AVISOS[kind];
+    if (t.dirigido || t.base) {
+      assert.equal(await fila.locator(`[data-destinatario-fijo="${kind}"]`).count(), 1, `${kind}: destinatario fijo`);
+      assert.equal(await fila.locator('select').count(), 0, `${kind}: sin selector`);
+    } else {
+      assert.equal(await fila.locator('select').inputValue(), t.audiencia ?? '', `${kind}: audiencia de fábrica`);
+    }
+  }
+  // La nota del tipo de dos audiencias dice a quién va cada aviso y qué pasa al elegir un destinatario (revisión de aud3/avisos).
+  assert.match(await eventos.locator('[data-nota-aviso="inventario.compra"]').innerText(),
+    /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
+  assert.match(await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').innerText(), /Destajo · Registrar \(lo genera el sistema al registrar una salida/);
+  await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').scrollIntoViewIfNeeded();
+  if (process.env.ERP_CAPTURAS) await page.screenshot({path: `${process.env.ERP_CAPTURAS}/instalacion-avisos.png`});
+
+  // Se ajustan como cualquier regla: correo de «Orden aprobada» y destinatario de «Saldo vencido», con revisión, y se dejan como estaban.
+  await eventos.getByRole('switch', {name: 'Correo: Orden aprobada', exact: true}).click();
+  await page.locator('[data-sonner-toast]').getByText('Regla de aviso actualizada').first().waitFor();
+  assert.deepEqual(await regla('orden.aprobada'), {panel: true, email: true, audience_permission: 'produccion.leer'});
+  await eventos.getByLabel('Destinatario de Saldo vencido', {exact: true}).selectOption('finanzas.cobranza');
+  await page.waitForFunction(() => document.querySelectorAll('[data-sonner-toast]').length > 0);
+  for (let i = 0; i < 50 && (await regla('finanzas.vencido')).audience_permission !== 'finanzas.cobranza'; i++) await page.waitForTimeout(200);
+  assert.equal((await regla('finanzas.vencido')).audience_permission, 'finanzas.cobranza');
+  await eventos.getByRole('switch', {name: 'Correo: Orden aprobada', exact: true}).click();
+  for (let i = 0; i < 50 && (await regla('orden.aprobada')).email; i++) await page.waitForTimeout(200);
+  await eventos.getByLabel('Destinatario de Saldo vencido', {exact: true}).selectOption('finanzas.leer');
+  for (let i = 0; i < 50 && (await regla('finanzas.vencido')).audience_permission !== 'finanzas.leer'; i++) await page.waitForTimeout(200);
+  assert.deepEqual([await regla('orden.aprobada'), await regla('finanzas.vencido')],
+    [{panel: true, email: false, audience_permission: 'produccion.leer'}, {panel: true, email: false, audience_permission: 'finanzas.leer'}]);
+  assert.deepEqual((await q("SELECT count(*)::int AS n FROM audit_entries WHERE action='regla_aviso_actualizada'"))[0].n, 4, 'cada cambio en la bitácora');
+  assert.deepEqual(problemas, []);
   await context.close();
 });

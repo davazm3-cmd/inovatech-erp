@@ -2,8 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, atText,
-  isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, currentSettings, isoText,
+  atText, isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ambito} from '../ajustes/index.js';
 import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
@@ -756,6 +756,22 @@ export async function registrar({app, pool, config}) {
     return avisados;
   }
 
+  // AUD-48 (David, 2026-10-07): al autorizar, rechazar o retirar la solicitud de cancelación, su aviso «… solicitada» (AUD-31) queda
+  // como leído para todos sus destinatarios (también el de una solicitud anterior del mismo periodo, que ya se resolvió) y sale otro a
+  // la misma audiencia (de fábrica, aprobar nómina, sin quien la pidió, como el de la solicitud) y sin quien la resolvió, que ya lo
+  // sabe: «La cancelación de NOM-… se autorizó / se rechazó / se retiró». Sin montos ni motivos (están en la franja del periodo y en
+  // la bitácora). Su tipo tiene su regla en Configuración › Avisos (avisos-catalogo.js). Devuelve el id del aviso o null.
+  async function avisarResolucion(c, p, solicitud, estado, auth) {
+    await marcarLeidoParaTodos(c, config, {kind: 'nomina.cancelacion_solicitada', entity: 'periodo_nomina', entityId: p.id});
+    const {verbo, cuerpo} = {
+      autorizada: {verbo: 'se autorizó', cuerpo: `${auth.display_name} autorizó la cancelación de ${p.label} (${p.code}) que pidió ${solicitud.solicitada_por}: el periodo quedó cancelado.`},
+      rechazada: {verbo: 'se rechazó', cuerpo: `${auth.display_name} rechazó la solicitud de ${solicitud.solicitada_por} para cancelar ${p.label} (${p.code}): el periodo sigue abierto.`},
+      retirada: {verbo: 'se retiró', cuerpo: `${solicitud.solicitada_por} retiró su solicitud de cancelar ${p.label} (${p.code}): el periodo sigue abierto.`},
+    }[estado];
+    return notify(c, config, {kind: 'nomina.cancelacion_resuelta', module: 'nomina', title: `La cancelación de ${p.code} ${verbo}`, body: cuerpo,
+      entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.aprobar', exceptUserIds: [solicitud.requested_by, auth.user_id]});
+  }
+
   // AUD-08: cancelar un periodo abierto (sin pagos), con motivo. Sus participaciones quedan libres para el periodo correcto.
   // AUD-23: con ajustes de otra persona (o en la ficha de quien cancela) solo queda la solicitud, que autoriza otra persona, y el
   // periodo en pausa; sin ellos (o con la regla apagada, que la auditoría deja escrita) la cancelación es directa.
@@ -790,7 +806,8 @@ export async function registrar({app, pool, config}) {
 
   // AUD-23: autorizar la cancelación que pidió otra persona (la misma, solo con la regla apagada, y la auditoría deja la excepción).
   // El periodo queda cancelado con el motivo de la solicitud y se avisa a quien registró los ajustes descartados. AUD-30: con la
-  // regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha en el periodo (dominio/destajo.js).
+  // regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha en el periodo (dominio/destajo.js). AUD-48: el aviso
+  // de la solicitud queda leído y se avisa que se autorizó.
   command('/api/v1/nomina/periodos/:id/cancelacion/autorizacion', {
     name: 'autorizarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision}),
@@ -798,6 +815,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
       const r = await conGuardas(() => autorizarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await avisarResolucion(c, p, r.solicitud, 'autorizada', auth);
       const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
         data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: r.solicitud.motivo, ajustes_descartados: String(r.ajustes_descartados),
@@ -809,7 +827,8 @@ export async function registrar({app, pool, config}) {
 
   // AUD-29 (David, 2026-10-07): otra persona que prepara la nómina (nomina.aprobar) rechaza la solicitud con motivo: el periodo sale
   // de la pausa y sigue abierto, y se avisa a quien la pidió (aviso dirigido, sin montos ni el motivo, que está en la franja del
-  // periodo y en la bitácora). Quien la pidió no la rechaza: la retira.
+  // periodo y en la bitácora). Quien la pidió no la rechaza: la retira. AUD-48: el aviso de la solicitud queda leído y se avisa a la
+  // misma audiencia que se rechazó.
   command('/api/v1/nomina/periodos/:id/cancelacion/rechazo', {
     name: 'rechazarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
@@ -817,6 +836,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
       const r = await conGuardas(() => rechazarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key, motivo: body.motivo}));
+      await avisarResolucion(c, p, r.solicitud, 'rechazada', auth);
       const avisado = await notify(c, config, {kind: 'nomina.cancelacion_rechazada', module: 'nomina', title: `Cancelación de la nómina ${p.code} rechazada`,
         body: `${auth.display_name} rechazó tu solicitud de cancelar ${p.code}: el periodo sigue abierto. El motivo está en Finanzas › Nómina productiva.`,
         entity: 'periodo_nomina', entityId: p.id, audienceUserId: r.solicitud.requested_by});
@@ -828,7 +848,8 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // AUD-23: quien pidió la cancelación la retira; el periodo sale de la pausa.
+  // AUD-23: quien pidió la cancelación la retira; el periodo sale de la pausa. AUD-48: el aviso de la solicitud queda leído y se avisa
+  // a la misma audiencia que se retiró.
   command('/api/v1/nomina/periodos/:id/cancelacion/retiro', {
     name: 'retirarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
     schema: z.strictObject({expected_revision: revision}),
@@ -836,6 +857,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
       const r = await conGuardas(() => retirarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await avisarResolucion(c, p, r.solicitud, 'retirada', auth);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_retirada',
         data: {code: p.code, solicitud: r.solicitud.id, motivo: r.solicitud.motivo}});
       const s = await estadoActual(c, p.id);

@@ -114,8 +114,11 @@ async function aprobacionHeredada(c, config, solicitudes, auth, politica) {
 }
 const revisa = (actual, esperada, que) => {if (actual !== esperada) fail(409, 'REVISION_CAMBIO', `${que} cambió (revisión vigente ${actual})`);};
 
+// AUD-50 (David, 2026-10-07): una solicitud nueva (manual o sugerida por reorden) avisa en el panel a quien tiene el permiso de
+// costos, que es quien registra sus cotizaciones (AUD-03): «SOL-… espera cotizaciones». Tipo propio, configurable en
+// Configuración › Avisos como los demás (avisos-catalogo.js); sin precios ni cantidades.
 async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, reason, auth, key}) {
-  const s = (await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
+  const s = (await c.query('SELECT id,code,display_name,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
   if (!s) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
   if (!s.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${s.code} está inactivo`);
   await almacenActivo(c, config, warehouseId);
@@ -124,6 +127,9 @@ async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, 
     VALUES($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10) RETURNING ${folio('SOL', 'number')} AS folio`, [config.labId, id, s.id, s.unit, warehouseId, cantidad, origin, reason, auth.user_id, key])).rows[0];
   await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: id, action: 'solicitud_creada',
     data: {folio: r.folio, sku: s.code, quantity: cantidad, origin}});
+  await notify(c, config, {kind: 'inventario.solicitud_por_cotizar', severity: 'info', module: MODULO, title: `${r.folio} espera cotizaciones`,
+    body: `Solicitud de compra de ${s.code} · ${s.display_name}: quien tiene el permiso de costos registra las cotizaciones en Inventarios › Compras › Solicitudes y cotizaciones.`,
+    entity: 'solicitud_compra', entityId: id, audience: COSTOS});
   return {id, folio: r.folio};
 }
 
@@ -338,8 +344,12 @@ export function registrarAbastecimiento({read, command, config}) {
         approval_kind=CASE WHEN $3='aprobada' THEN 'no_requerida' END,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
       [config.labId, r.id, status, q.id, auth.user_id])).rows[0].r;
       if (status === 'en_aprobacion') {
+        // AUD-51 (David, 2026-10-07): con «aprobador distinto», el aviso deja fuera a quien pidió la solicitud y a quien eligió la
+        // cotización (quien elige ahora), que no pueden aprobarla (AUD-33), como el de la cancelación de nómina (AUD-31; 068 admite a
+        // dos personas fuera). Con la política apagada llega a todos los que aprueban compras, como antes.
         await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
-          body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras'});
+          body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras',
+          exceptUserIds: ajustes.aprobador_distinto ? [r.requested_by, auth.user_id] : []});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: 'cotizacion_seleccionada',
         data: {folio: r.folio, quote_id: q.id, status}});
