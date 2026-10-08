@@ -84,6 +84,14 @@ test('encendido con frecuencia: dos ejecuciones a la vez corren una sola vez y n
   const r = await guardar({encendido: true, frecuencia_minutos: 60});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.estado, 'encendido');
+  // Revisión de aud10/plandatos: una alerta NUEVA garantizada (otro archivo de la suite pudo haber avisado ya todo lo de la
+  // semilla), para que «no duplica» no pase en vacío: un equipo con un plan preventivo vencido hace dos días.
+  const code = `PLN-${Date.now().toString(36).toUpperCase()}`;
+  const eq = await http.post(S.admin, '/api/v1/equipos', {code, name: `Equipo del planificador ${code} · SINTÉTICO`, type_code: 'fresadora', station_id: null});
+  assert.equal(eq.status, 201, JSON.stringify(eq.body));
+  const hace2 = (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE $1)::date-2)::text AS d", [config.laboratoryTimezone])).rows[0].d;
+  const plan = await http.post(S.admin, `/api/v1/equipos/${eq.body.equipment_id}/planes`, {name: 'Vencido · SINTÉTICO', frequency_unit: 'dias', frequency_value: 30, checklist: [], next_due_on: hace2});
+  assert.equal(plan.status, 201, JSON.stringify(plan.body));
   const t0 = (await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
 
   // Dos instancias a la vez sobre la misma ventana: una ejecuta; la otra encuentra el bloqueo consultivo (o la ventana ya registrada).
@@ -97,12 +105,9 @@ test('encendido con frecuencia: dos ejecuciones a la vez corren una sola vez y n
 
   // Avisos: exactamente los que la ejecución dice haber emitido, sin repetir tipo, entidad y día.
   const nuevos = await avisosDesde(t0);
-  // Revisión de aud10/plandatos: sin avisos emitidos la prueba de «no duplica» pasaría en vacío; la semilla tiene saldos vencidos
-  // y alertas de Equipos y Logística, y cada tarea debe avisar algo en su primera ejecución.
-  for (const t of run.tareas) {
-    const n = Number(t.resultado.notificados ?? t.resultado.nuevas ?? t.resultado.notificadas);
-    assert.ok(n > 0, `${t.tarea}: la primera ejecución emite avisos (${JSON.stringify(t.resultado)})`);
-  }
+  assert.ok(Number(run.tareas[0].resultado.nuevas) >= 1, `la alerta nueva de Equipos se avisa: ${JSON.stringify(run.tareas[0].resultado)}`);
+  assert.deepEqual(nuevos.filter(a => a.entity_id === eq.body.equipment_id).map(a => a.kind), ['equipos.mantenimiento_vencido'],
+    'un solo aviso del plan vencido aunque corrieron dos a la vez');
   assert.equal(nuevos.length, sumaAvisos(run));
   assert.equal(new Set(nuevos.map(a => `${a.kind}|${a.entity_id}|${a.dia}`)).size, nuevos.length, 'sin avisos duplicados');
 
