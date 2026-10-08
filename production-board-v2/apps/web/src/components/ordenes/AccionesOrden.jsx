@@ -429,8 +429,12 @@ export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      mensajeRechazo(e);
-      if (['REVISION_CAMBIO', 'TRANSICION_INVALIDA'].includes(e.code)) onDone?.();
+      // Aquí TRANSICION_INVALIDA significa que la orden ya no está devuelta (otra persona la regresó, o la clínica la corrigió):
+      // no se usa el texto general, que habla de una orden que dejó de estar en revisión.
+      if (e.code === 'TRANSICION_INVALIDA') toast.error(describeError(e), { description: 'La orden ya no está devuelta: se recargó con su estado actual.' });
+      else mensajeRechazo(e);
+      if (e.code === 'TRANSICION_INVALIDA') { onOpenChange(false); onDone?.(); }
+      else if (e.code === 'REVISION_CAMBIO') onDone?.();
     } finally {
       setBusy(false);
     }

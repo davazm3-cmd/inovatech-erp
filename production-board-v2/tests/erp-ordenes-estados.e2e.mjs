@@ -36,7 +36,7 @@ const folio = async orderId => (await uno('SELECT folio FROM order_admin WHERE l
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['recepcion', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['recepcion', 'coordinador', 'admin']) S[u] = await sesion(u);
   // Dos órdenes devueltas (una para Administración, otra para ver lo que Coordinación ve) y una en revisión para cancelar.
   for (const k of ['devuelta', 'devuelta2', 'cancelar']) {
     const o = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001', patient: `Paciente estados ${k} ${sufijo} · SINTÉTICO`});
@@ -126,6 +126,27 @@ test('AUD-06: una orden devuelta no ofrece «Revisar»; Administración la regre
   await f.getByRole('button', {name: 'Revisar', exact: true}).first().waitFor({timeout: 15000});
   assert.equal(await f.getByTestId('regresar-revision').count(), 0);
   await captura(a.page, 'aud06-de-nuevo-en-revision');
+  // Revisión de aud8/ordenes5: si mientras el diálogo está abierto otra persona ya la regresó a revisión, el rechazo
+  // (409 TRANSICION_INVALIDA) dice que la orden ya no está devuelta, cierra el diálogo y recarga; no habla de «ya no está en revisión».
+  await a.page.keyboard.press('Escape');
+  f = await ficha(a.page, O.devuelta2.folio);
+  await f.getByTestId('regresar-revision').click();
+  const dialogo2 = a.page.getByTestId('regresar-revision-dialogo');
+  await dialogo2.waitFor();
+  await dialogo2.getByLabel('Motivo').fill('Se devolvió por error (recorrido AUD-06, carrera)');
+  const d2 = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${O.devuelta2.id}`));
+  ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${O.devuelta2.id}/regreso-revision`, {expected_revision: d2.revision, reason: 'Otra sesión la regresó (prueba)'}));
+  // Primero la revisión vigente cambió (409 REVISION_CAMBIO): la orden se recarga y el diálogo sigue abierto con el motivo. Al
+  // confirmar otra vez, con la revisión ya recargada, la orden está en revisión: 409 TRANSICION_INVALIDA.
+  await dialogo2.getByTestId('regresar-revision-confirmar').click();
+  await a.page.locator('[data-sonner-toast]').getByText('La orden cambió mientras la revisabas; se recargó.').first().waitFor({timeout: 15000});
+  await a.page.waitForTimeout(1500);
+  await dialogo2.getByTestId('regresar-revision-confirmar').click();
+  await a.page.locator('[data-sonner-toast]').getByText('La orden ya no está devuelta: se recargó con su estado actual.').first().waitFor({timeout: 15000});
+  assert.equal(await a.page.locator('[data-sonner-toast]').getByText(/ya no está en revisión/).count(), 0);
+  await dialogo2.waitFor({state: 'detached', timeout: 15000});
+  assert.equal((await uno("SELECT count(*)::int AS n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='estado_corregido'", [config.labId, O.devuelta2.id])).n, 1,
+    'solo el regreso de la otra sesión');
   assert.deepEqual(a.errores, []);
   await a.context.close();
 });
