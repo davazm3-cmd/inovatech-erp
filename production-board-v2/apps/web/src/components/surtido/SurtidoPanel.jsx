@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
+import { urlInicioSesion } from '@/lib/session';
 import { exceeds, isQuantity, sumText } from '@/lib/decimal4';
 import { forgetIntent, recalledIntent, rememberIntent } from '@/lib/operations';
 
@@ -314,7 +315,8 @@ export default function SurtidoPanel({ orderId, session }) {
       <p>{notice.text}{notice.code ? ` (${notice.code})` : ''}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
       {notice.changed && <p className="text-sm">Los datos se actualizaron con el estado actual. Lo capturado se conserva sin cambios para que lo revise.</p>}
-      {notice.kind === 'sesion' && <a className="underline" href="/auth/login">Iniciar sesión</a>}
+      {/* H-112: el reingreso se abre en otra pestaña y regresa a esta ruta; lo capturado aquí no se pierde. */}
+      {notice.kind === 'sesion' && <a className="underline" href={urlInicioSesion()} target="_blank" rel="noopener noreferrer">Iniciar sesión (se abre en otra pestaña)</a>}
     </div>}
 
     {stage === 'uncertain' && reference && <section aria-label="Surtido pendiente de confirmar" className="rounded-md border border-amber-400 p-3 space-y-2">
