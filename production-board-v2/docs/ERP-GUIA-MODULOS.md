@@ -52,7 +52,19 @@ Detalles:
 - Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso), o a una
   sola persona con `audienceUserId` (065, AUD-23), sin montos. Un aviso va a un permiso o a una persona, nunca a los dos.
   Un aviso por permiso puede dejar fuera a una persona con `exceptUserId` (066, AUD-31; p. ej., quien originó el hecho):
-  no lo ve, no lo cuenta ni lo marca, aunque la regla del aviso cambie el destinatario.
+  no lo ve, no lo cuenta ni lo marca, aunque la regla del aviso cambie el destinatario. Desde la 068 (AUD-48 y AUD-51)
+  puede dejar fuera a dos con `exceptUserIds` (p. ej., quien pidió una solicitud de compra y quien eligió su cotización;
+  `exceptUserId` sigue valiendo). Una persona repetida cuenta una vez, y una tercera es un error del código que llama.
+  Cuando los avisos de un tipo sobre una entidad ya no piden nada, `marcarLeidoParaTodos` (`comun.js`, AUD-48) los deja
+  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona.
+- **Todo tipo de aviso nuevo se declara en el catálogo** `apps/api/src/avisos-catalogo.js` (AUD-47), con su audiencia de
+  fábrica igual a la que pasa `notify()`, o con su forma especial: `dirigido` (a una persona), `audiencias` (el código usa
+  varios permisos) o `base` (lo escribe la base, no `notify()`). Del catálogo salen las reglas de fábrica que crean
+  `npm run instalar` y la semilla `010_base_erp.js`; ninguna otra semilla crea reglas. El tipo lleva además su etiqueta en
+  `AVISOS` (`apps/web/src/components/configuracion/estructura.js`), y `AVISOS_DESTINATARIO_FIJO` si es dirigido o de la
+  base, o `AVISOS_NOTA` si va a varios permisos. `tests/avisos-catalogo.test.mjs` (en `npm test`) falla si una llamada a
+  `notify()` usa un tipo fuera del catálogo o con otra audiencia, y `tests/configuracion-formularios.test.mjs`, si falta la
+  etiqueta, el destinatario fijo o la nota.
 - Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
@@ -112,6 +124,10 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   Compras, AUD-33; `cancelacion.autorizacion_bloqueada` en Nómina, AUD-30) y la interfaz no repite la regla. El control
   queda deshabilitado con la explicación a la vista, junto a él, no solo en `title`: en Firefox, un botón deshabilitado
   puede no mostrar su título. Si se puede, se liga con `aria-describedby`.
+- La pantalla de inicio la decide `pantallaInicio(can)` (`@/lib/orderConfig`, AUD-53): el primer módulo visible, salvo
+  quien entra a Inventarios solo por el permiso de costos y ve Nómina productiva, que abre en Finanzas › Nómina
+  productiva. Un botón de otro módulo hacia una pestaña de Inventarios distinta de Compras solo se muestra si
+  `mostrarEnlaceInventarios(can, pestaña)` lo permite (AUD-54: exige `inventario.leer`).
 - Props que `DashboardPage` entrega a cada módulo (no cambian): `onBack`, `quickNav`, `onNavigateModule`,
   `flowModel`, `orders` (según el módulo). En el modelo real:
   - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;

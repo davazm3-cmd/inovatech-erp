@@ -3543,7 +3543,8 @@ facturación del año con las canceladas aparte.
 
 #### 13.5.5 Preguntas para David
 
-**Decididas por David el 2026-10-07** (`ERP-DECISIONES-PENDIENTES.md` §4.13):
+**Decididas por David el 2026-10-07** (`ERP-DECISIONES-PENDIENTES.md` §4.13). Las que piden código se construyeron el
+mismo día (§13.7); AUD-49 y AUD-60 no cambian nada:
 - lecturas de valuación: AUD-49;
 - aviso de solicitud por cotizar: AUD-50;
 - página de inicio de «Pagos y costos»: AUD-53;
@@ -3582,14 +3583,14 @@ Preguntas nuevas, todavía sin decisión:
 - **Ingreso y cartera:**
   - **«Cargos del mes» en la vista previa del portal.** En «Estado de cuenta (resumen)», «Cargos del mes» es ahora el
     ingreso neto del mes: sin canceladas, con las notas en su mes, y puede salir negativo. ¿La clínica debe ver eso, o su
-    cuenta: los cargos del mes con sus notas? *(Sigue abierta. Desde AUD-37, «sin canceladas» quiere decir sin las
-    canceladas antes de producción: la cancelada en producción cuenta, §13.6.3.)*
+    cuenta: los cargos del mes con sus notas? *(Decidida en AUD-56 y construida el 2026-10-07, §13.7.2: la clínica ve su
+    cuenta.)*
   - **Cancelada antes de producción con un pago aplicado por una persona.** D28 deja su cargo sin cambio hasta que
     Finanzas decide (el anticipo que aplicó el sistema vuelve a ser saldo a favor con AUD-07, en la etapa 5). Hoy la orden
     sale del ingreso (AUD-25), pero su cargo sigue en la cuenta por cobrar, en la antigüedad de saldos y en el numerador
     del DSO. AUD-37 habla de la cancelada antes de producción «cuyo cargo queda en cero», que no es este caso. ¿Esta orden
-    queda fuera del ingreso? ¿La antigüedad de saldos la excluye? *(Sigue abierta. Al construir AUD-37 quedó fuera de
-    ventas, como antes; su saldo sigue en la cuenta y en el DSO mientras cobranza no resuelva, FIN-04. Ver §13.6.4.)*
+    queda fuera del ingreso? ¿La antigüedad de saldos la excluye? *(Decidida en AUD-59 y construida el 2026-10-07,
+    §13.7.2: sigue fuera de ventas, va aparte en la antigüedad y no entra al DSO.)*
 - **Interpretaciones por confirmar:**
   - las lecturas de Compras no se abrieron a `inventario.leer`: abrirlas daría Compras a Técnico, Calidad, Coordinación,
     Finanzas y Dirección;
@@ -3635,7 +3636,8 @@ Cada rama tuvo su revisión adversarial, que corrigió lo que encontró. Las tre
 exige el migrador. Migraciones nuevas: 066 y 067. Después, 5c175de completó AUD-40 en Inteligencia › Finanzas y puso las
 canceladas en producción en el panel lateral de Dentistas.
 
-AUD-41 a AUD-43 solo cambian documentos, y AUD-44 va en la etapa 6.
+AUD-41 a AUD-43 solo cambian documentos, y AUD-44 va en la etapa 6. Las preguntas que dejaron esta tanda y la anterior
+las decidió David el mismo día (AUD-45 a AUD-60); lo que pedía código se construyó en otra tanda (§13.7).
 
 #### 13.6.1 Nómina (AUD-29 a AUD-32, migración 066)
 
@@ -3879,7 +3881,8 @@ Rama `aud2/ingreso2`, sin migración: 1496309 (AUD-37 y AUD-38), b9348b6 (AUD-39
 
 #### 13.6.4 Preguntas para David
 
-**Decididas por David el 2026-10-07** (`ERP-DECISIONES-PENDIENTES.md` §4.13):
+**Decididas por David el 2026-10-07** (`ERP-DECISIONES-PENDIENTES.md` §4.13). Las que piden código se construyeron el
+mismo día (§13.7); AUD-45, AUD-52 y AUD-58 no cambian nada:
 - valor de fábrica de «Quien calcula no aprueba»: AUD-45;
 - su excepción en la auditoría: AUD-46;
 - reglas de aviso en una instalación real: AUD-47;
@@ -3890,7 +3893,7 @@ Rama `aud2/ingreso2`, sin migración: 1496309 (AUD-37 y AUD-38), b9348b6 (AUD-39
 - costo registrado después de la cancelación: AUD-57;
 - cancelada con pago aplicado: AUD-59.
 
-El texto de incidencias en pausa es solo de redacción y se corrige con esa tanda.
+El texto de incidencias en pausa es solo de redacción y se corrigió con esa tanda (§13.7.1).
 
 Preguntas nuevas, todavía sin decisión:
 
@@ -3927,8 +3930,8 @@ Preguntas nuevas, todavía sin decisión:
   - **Costo registrado después de la cancelación.** Una pérdida de lo entregado que se registra al mes siguiente se suma
     al periodo de la cancelación, como dice AUD-38, y cambia una cifra ya informada. ¿Se queda ahí o cuenta en su propia
     fecha, como las notas de crédito?
-  - Sigue abierta la cancelada antes de producción con un pago aplicado por una persona (§13.5.5): AUD-37 la dejó fuera de
-    ventas, como antes, y su saldo sigue en la cuenta y en el DSO mientras cobranza no resuelva (FIN-04).
+  - La cancelada antes de producción con un pago aplicado por una persona (§13.5.5) la decidió AUD-59, construida el
+    2026-10-07 (§13.7.2).
 
 #### 13.6.5 Verificación conjunta
 
@@ -3952,3 +3955,343 @@ Sobre `dev` 5c175de, con las tres ramas fusionadas y la parte de AUD-40 que falt
 
 La base de trabajo de David se recreó otra vez el 2026-10-07 por la tarde, con migraciones hasta la 067 y la semilla al día,
 para que traiga las reglas de los avisos nuevos. No tenía datos propios. Su API se reinició.
+
+### 13.7 AUD-45 a AUD-60 (2026-10-07, tarde)
+
+David decidió AUD-45 a AUD-60 el 2026-10-07, sobre las preguntas de §13.5.5 y §13.6.4 (`ERP-DECISIONES-PENDIENTES.md`
+§4.13). AUD-45, AUD-49, AUD-52, AUD-58 y AUD-60 no cambian nada: confirman lo que hay. Las otras once se construyeron el
+mismo día en tres ramas con archivos separados. Cada rama tuvo su revisión adversarial, que corrigió lo que encontró. Las
+tres están fusionadas en `dev`, en este orden: `aud3/avisos` (2f35177), `aud3/cartera` (0e19853) y `aud3/pantallas`
+(10c00eb). Migración nueva: 068.
+
+Las ramas dejaron listos cambios para archivos fuera de su lista. Entraron en `dev` después de la fusión de cada una:
+- 14630c9, tras `aud3/avisos`: el ajuste de `destajo-correcciones.test.js`, el paso nuevo del CI y el comentario de
+  `ajustes/destajo.js`;
+- 29c5fac, tras `aud3/cartera`: los textos del costo de canceladas en Rentabilidad de Finanzas e Inteligencia, y la
+  fórmula y los hechos del DSO.
+
+#### 13.7.1 Avisos y nómina (AUD-46 a AUD-48, AUD-50 y AUD-51, migración 068)
+
+Rama `aud3/avisos`: a05f81e (AUD-47, AUD-48, AUD-50 y AUD-51, con la 068) y d82c38b (AUD-46 y el texto en pausa); su
+revisión, en a8b3299 y a1d5abf. Fusionada en 2f35177; lo de otros archivos, en 14630c9.
+
+- **Catálogo de avisos y reglas de fábrica (AUD-47):**
+  - `apps/api/src/avisos-catalogo.js` declara los 55 tipos que emite el código, cada uno con su audiencia de fábrica: la
+    misma que pasa `notify()`. Hay tres casos especiales: los dirigidos a una persona (`nomina.ajustes_descartados` y
+    `nomina.cancelacion_rechazada`); `inventario.compra`, que el código manda a dos permisos; y `destajo.cuarentena`, que
+    escribe el disparador de la 025;
+  - `crearReglasDeFabrica` crea una regla por tipo: panel encendido, correo apagado y la audiencia de fábrica. Los
+    dirigidos e `inventario.compra` quedan sin audiencia: cada aviso sigue yendo a la suya. La regla de
+    `destajo.cuarentena` guarda `destajo.registrar`, pero ese destinatario lo fija la base: la regla solo lo enciende o lo
+    apaga. Una regla que ya existe no se toca;
+  - `npm run instalar` crea las reglas. Su salida y la entrada «laboratorio_instalado» de la bitácora dicen cuántas;
+  - las semillas usan el mismo catálogo. `010_base_erp.js` crea todas las reglas y conserva 5 correos de EJEMPLO; `050`,
+    `055`, `060` y `065` ya no crean reglas. Antes las semillas creaban 27 y fijaban `inventario.compra` en quien aprueba
+    compras, así que «OC aprobada» también le llegaba a quien aprueba. Ahora desarrollo se comporta como la instalación
+    real;
+  - Configuración › Notificaciones («Eventos que generan aviso») da nombre a los 55 tipos: 20 etiquetas nuevas, dos de
+    ellas de los tipos nuevos de AUD-48 y AUD-50. «Orden aprobada con material reservado y sin avance» pasó a «Orden sin
+    avance con material reservado», para que ningún nombre contenga a otro. Los dirigidos y `destajo.cuarentena` muestran su destinatario fijo en lugar del selector, e
+    `inventario.compra` lleva una nota con sus dos audiencias.
+- **Rastro de «Quien calcula no aprueba» apagada (AUD-46):**
+  - `dominio/destajo.js` lista y audita las reglas de `PROTEGIDAS_AL_APAGAR`: las cinco de cuatro ojos y «Quien calcula
+    no aprueba». Esta sigue sin valor de fábrica (AUD-45): solo cuenta como encendida si está en `true`;
+  - con la regla apagada, aprobar lo que uno calculó o envió a revisión deja `excepciones_cuatro_ojos` en la auditoría de
+    «periodo_aprobado»: la regla y la versión de la política que la apagó, con quién, cuándo y motivo. Encendida, sigue el
+    409 `SEGREGACION_FUNCIONES`;
+  - Nómina productiva la nombra en «Reglas de cuatro ojos apagadas», con quién, cuándo, por qué y en qué versión
+    (`cuatro_ojos.apagadas`). Sin política guardada no se lista;
+  - Configuración › Nómina por destajo lo explica en la nota de la política y en la regla.
+- **Solicitud de cancelación resuelta (AUD-48):**
+  - al autorizar, rechazar o retirar la solicitud, los avisos «… solicitada» del periodo quedan leídos para quienes hoy
+    los reciben (`marcarLeidoParaTodos`, `comun.js`). Son marcas de lectura por persona, sin tabla nueva: cada quien puede
+    volver a dejarlo «no leído»;
+  - sale `nomina.cancelacion_resuelta`: «La cancelación de NOM-… se autorizó / se rechazó / se retiró». Va a
+    `nomina.aprobar`, sin quien pidió la solicitud ni quien la resolvió, y sin montos ni motivos. El cuerpo dice quién y en
+    qué quedó el periodo. Tiene su regla y su nombre en Configuración;
+  - el aviso dirigido del rechazo (AUD-29) sigue saliendo.
+- **Avisos de compras (AUD-50 y AUD-51):**
+  - crear una solicitud de compra, a mano o con «Sugerir compra» desde el reorden, avisa a `inventario.costos`: «SOL-…
+    espera cotizaciones» (`inventario.solicitud_por_cotizar`). Nombra el artículo y dónde se cotiza, sin precios ni
+    cantidades;
+  - con «aprobador distinto», «Solicitud … por aprobar» deja fuera a quien la pidió y a quien eligió la cotización; si es
+    la misma persona, queda fuera una. Con la política apagada llega a todos los que aprueban compras. Los avisos «por
+    aprobar» de las órdenes de compra no cambian.
+- **Dos personas fuera de un aviso (068):** `notifications.audience_except_user_id_2`, con su llave foránea; va junto con
+  la primera y es distinta de ella. `notify()` acepta `exceptUserIds` (hasta dos; una tercera es un error del código) y
+  conserva `exceptUserId`. El panel deja fuera a las dos (`modulos/avisos.js`). No concede privilegios nuevos.
+- **Texto en pausa:** con la cancelación pendiente, la franja de incidencias de Nómina productiva ya no pide recalcular.
+  Dice: «(configura la tarifa faltante o anula la participación). Mientras la cancelación está pendiente no se recalcula.
+  Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.» Fuera de la pausa no cambia.
+- **CI (14630c9):** el job de la suite de API corre también `tests/instalacion-avisos.e2e.mjs` sobre una instalación real
+  (`--instalar`), con su propia base.
+- **Pruebas:**
+  - nuevas: `tests/avisos-catalogo.test.mjs` (3, sin base, en `npm test`), `avisos-reglas.test.js` (2),
+    `avisos-compras.test.js` (5) y `tests/instalacion-avisos.e2e.mjs` (2, instalación real);
+  - `nomina-cuatro-ojos.test.js`, 20 (5 nuevas: tres de AUD-48 y dos de AUD-46);
+  - `tests/configuracion-formularios.test.mjs`, 14 (2 nuevas: AUD-47 y AUD-46);
+  - navegador: `tests/erp-nomina-cuatro-ojos.e2e.mjs`, 5 (la nueva de AUD-46; el paso 4 bis de AUD-48 y la franja en
+    pausa, en las que ya había) y `tests/instalacion.e2e.mjs`, 2 (la nueva de AUD-47);
+  - ajustadas: `compras-aprobacion.test.js`, `destajo-correcciones.test.js` (14630c9) y
+    `tests/erp-nomina-correcciones.e2e.mjs`.
+- **Corregido por la revisión:**
+  - a8b3299: la nota de `inventario.compra` en Configuración no avisaba que, al elegir un destinatario, los dos avisos van
+    a ese permiso. Además llamaba «orden aprobada» a la orden de compra, como el aviso de producción de la misma tabla.
+    Ahora dice: «De fábrica, «… por aprobar» llega a quien aprueba compras y «orden de compra aprobada», a quien compra. Si
+    eliges un destinatario, los dos avisos van a ese permiso.»;
+  - a8b3299: el destinatario fijo de la cuarentena decía «lo emite la base de datos al registrar la salida». Ahora dice
+    «Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)»;
+  - a1d5abf: ninguna prueba fijaba que, con la regla apagada, aprobar lo que uno solo envió a revisión (calculó otra
+    persona) también deja la excepción. `nomina-cuatro-ojos.test.js` lo prueba ahora; con la mutación (excepción solo para
+    quien calculó), falla.
+- **Verificación de la rama:**
+  - lint sin avisos; build; `npm test` 112/112;
+  - `tests/avisos-catalogo.test.mjs` falla, en una copia aparte del código, con un tipo nuevo sin catálogo y con una
+    audiencia distinta;
+  - `nomina-cuatro-ojos` 20/20; API completa 678/678 con el ajuste de `destajo-correcciones.test.js`. Sin él fallan 3:
+    «H-41 / AUD-09 y AUD-08…», «R21 / R28 (AUD-09)…» y «AUD-08: un periodo abierto se cancela…»;
+  - instalación real: `instalacion-avisos` e `instalacion-aprobacion`, 3/3;
+  - navegador: `instalacion` con `--instalar` 2/2, `erp-nomina-cuatro-ojos` 5/5, `erp-nomina-correcciones` 3/3,
+    `erp-compras-costos` 7/7, `erp-compras` 3/3 y Configuración 18/18;
+  - no se corrió el clúster desechable: su proyecto de compose es compartido. La 068 solo agrega una columna, sin
+    privilegios nuevos, y la frontera de privilegios pasó en cada migración, semilla e instalación del arnés.
+- **Queda abierto:**
+  - la API de reglas acepta guardar una audiencia en los dirigidos y en `destajo.cuarentena`, aunque no tenga efecto. La
+    pantalla no ofrece el selector para esos tipos (`modulos/configuracion.js`, de otro grupo);
+  - con una sola regla apagada, la franja de Nómina productiva dice «Las apagó … Cada operación que las usa…», en plural.
+    El texto viene de R21, pero con AUD-46 se ve en cada periodo de la base de desarrollo, porque la semilla trae apagada
+    «Quien calcula no aprueba»;
+  - los contratos `apps/api/src/contracts/payroll.contract.md` e `inventory-compras.contract.md` todavía no recogen
+    AUD-46, AUD-48, AUD-50 ni AUD-51 (el de nómina ya estaba desactualizado, §13.6.1);
+  - las preguntas de avisos de §13.7.4.
+
+#### 13.7.2 Cartera e ingreso (AUD-56, AUD-57 y AUD-59)
+
+Rama `aud3/cartera`, sin migración: e1b6dca (AUD-56), 62b0ef2 y 8c5474c (AUD-57), 25503e4 (AUD-59) y 59ac38a
+(navegador); su revisión, en c964b36. Fusionada en 0e19853; los textos de otros archivos, en 29c5fac.
+
+- **«Cargos del mes» del portal (AUD-56):**
+  - `cuentaDeCliente` (`modulos/dentistas.js`) da `cargos_mes`, los cargos emitidos al cliente del 1 del mes a hoy (fecha
+    de emisión; órdenes y notas de cargo, con los de órdenes canceladas y sin restar notas), y `notas_credito_mes`, las
+    notas de crédito registradas en ese rango (fecha del laboratorio). Ya no usa el ingreso neto para el mes: nunca hay un
+    neto negativo;
+  - la vista previa del portal, en «Estado de cuenta (resumen)», muestra cuatro recuadros: Cargos del mes, Notas de
+    crédito del mes (aparte, en verde), Saldo pendiente con el laboratorio y Límite de crédito;
+  - el detalle del estado de cuenta de Dentistas usa la misma cuenta: «Cargos del mes» con el significado nuevo y «Notas
+    de crédito del mes», con las mismas cifras que el portal;
+  - siguen con el ingreso neto (AUD-25) la facturación del año y la histórica, las canceladas del año, la facturación por
+    doctor, el Resumen, los directorios y Estadísticas de Dentistas.
+- **Costo registrado después de la cancelación (AUD-57):**
+  - `costoCanceladas` (`dominio/rentabilidad.js`) cuenta cada costo en la fecha en que se registra: el material, en la de
+    su consumo, corrección, pérdida o baja (`inventory_material_charges.at`); el destajo, en la del registro de la
+    participación, con la regla de Mano de obra (AUD-58);
+  - lo registrado antes de la cancelación cuenta en la fecha de la cancelación: la fecha efectiva es la mayor de las dos.
+    Así un periodo ya informado no cambia, y lo posterior sale en el periodo de su registro. Una corrección registrada
+    después resta en su periodo, como una nota de crédito;
+  - datos nuevos: `cancelada_antes_del_periodo` en cada fila y `canceladas_antes_del_periodo` (órdenes, material, mano de
+    obra y total) en el resumen, cada parte con su permiso (DEC-5);
+  - el aviso de material en custodia se queda en el periodo de la cancelación y refleja el estado vigente;
+  - el rechazo del desglose de una cancelada antes de producción dice dónde está su costo;
+  - lo muestran Finanzas › Rentabilidad e Inteligencia › Rentabilidad, que lo explican desde 29c5fac.
+- **Cancelada antes de producción con un pago aplicado (AUD-59):**
+  - `canceladaAntesDeProduccion` (`dominio/ingreso-neto.js`) marca el cargo de una orden cancelada antes de producción, con
+    el mismo dato de D28 y AUD-37. Con saldo mayor que cero está «por decidir». Sigue fuera de ventas;
+  - `GET /api/v1/finanzas/aging` saca esos saldos de los tramos y los lista en `por_decidir`: etiqueta, monto, cargos,
+    clientes y la lista con orden, cliente, saldo, vencimiento y fecha de cancelación. Cada cliente trae su
+    `por_decidir`, su total = tramos + por decidir y su vencido, que es el de sus tramos. `/finanzas/contadores` y
+    `/finanzas/resumen` traen `aging_por_decidir`;
+  - en Finanzas: recuadro ámbar «Orden cancelada · por decidir», columna «Por decidir» por cliente y un total que cuadra
+    en Aging por vencimiento; línea aparte en el Resumen y en el panel lateral;
+  - en Inteligencia › Finanzas, `aging` pasa a `{tramos, por_decidir}`, con los porcentajes sobre el saldo al corte, y la
+    pantalla muestra «Orden cancelada · por decidir» bajo los rangos;
+  - el DSO deja fuera del numerador lo por decidir, evaluado a cada corte: la orden ya cancelada y el saldo de ese
+    instante. El denominador ya lo excluía. Su fórmula y sus hechos lo dicen (29c5fac);
+  - sale de «por decidir» cuando su saldo llega a cero, por nota de crédito o pago, y vuelve si un reverso de pago le
+    devuelve saldo. El saldo por cobrar y el vencido la siguen contando.
+- **Pruebas:**
+  - nuevas, sobre PostgreSQL real y con caso positivo y negativo: `dentistas-portal-cuenta.test.js` (2),
+    `ingreso-costo-registro.test.js` (2) e `ingreso-por-decidir.test.js` (2);
+  - al día: `ingreso-neto-periodos`, `ingreso-canceladas`, `finanzas` e `inteligencia`;
+  - navegador: `tests/erp-ingreso-cartera.e2e.mjs` (3, nueva), también en Firefox con `NAVEGADOR=firefox`.
+- **Corregido en la rama:** 8c5474c: la prueba de AUD-57 llevaba al pasado también la cancelación de las unidades y
+  rompía el historial de Producción (H-12) en la suite completa.
+- **Corregido por la revisión (c964b36):** el oráculo del DSO de `ingreso-canceladas.test.js` restaba lo por decidir que
+  da el propio servidor. Si el servidor contaba por error la cancelada en producción como «por decidir», la prueba seguía
+  en verde. Ahora exige que lo por decidir de Inteligencia no cambie y que, en `/finanzas/aging`, ese cargo siga en su
+  tramo y fuera de la lista aparte. Con la mutación (sin «NOT llegoAProduccion»), falla.
+- **Verificación de la rama** (c964b36):
+  - lint sin avisos; `npm test` 107/107; build; archivos del área 98/98 (en 8c5474c; la prueba reforzada, 3/3);
+    API completa 672/672;
+  - las tres suites nuevas contra `dev` 845c549: fallan 5 de sus 6 pruebas; pasa la de permisos;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion` 1/1;
+  - navegador: `erp-ingreso-cartera` 3/3 en Chromium y en Firefox, `erp-ingreso-neto` 2/2, `erp-finanzas` 9/9,
+    `inteligencia-browser` (24 pasos) y `dentistas-recorrido` A–F;
+  - volumen, con 2 036 órdenes, 67 canceladas y 1 955 cargos; todo dentro de presupuesto (entre paréntesis, §13.6.5):
+    Finanzas › aging 21 ms y resumen 31 ms; Finanzas › Rentabilidad por orden 241 ms (202 ms); Inteligencia › Rentabilidad
+    121 ms (65 ms); Inteligencia › Finanzas 32 ms (28 ms); la vista previa del portal 33 ms (31 ms); la ronda del tablero
+    1,5 s;
+  - los textos de 29c5fac se probaron antes en un worktree temporal: lint, build, `npm test` 107/107, 8 archivos de API
+    38/38 y, en el navegador, `erp-ingreso-cartera` y `erp-ingreso-neto` 5/5;
+  - no se corrió el clúster desechable: no hay migraciones ni privilegios nuevos.
+- **Queda abierto:**
+  - dos lecturas subieron frente a §13.6.5: Inteligencia › Rentabilidad y Finanzas › Rentabilidad. La causa probable es la
+    subconsulta de `costoCanceladas`, que ahora recorre todas las canceladas hasta el fin de la ventana. Es una sola
+    medición, muy por debajo del presupuesto (1 500 ms); conviene repetir el volumen antes de pasar a `main`;
+  - una cancelada que en el periodo de su cancelación solo tenía material en custodia, resuelto en un periodo posterior,
+    deja de listarse en el periodo de la cancelación: su «N orden(es)» baja y el aviso de custodia desaparece, aunque
+    ningún importe cambia. Fijarlo exigiría reconstruir la custodia al cierre de cada periodo;
+  - las preguntas de cartera de §13.7.4.
+
+#### 13.7.3 Pantallas y órdenes (AUD-53 a AUD-55)
+
+Rama `aud3/pantallas`, sin migración: 47d4bf1 (AUD-53), bd8f99d (AUD-54), a0f2e68 (AUD-55) y 2fbdfa0 (navegador); su
+revisión, en 7ea0bd6. Fusionada en 10c00eb.
+
+- **Pantalla de inicio de «Pagos y costos» (AUD-53):**
+  - `pantallaInicio` (`apps/web/src/lib/orderConfig.js`) decide la entrada con los permisos de la sesión, no con el
+    nombre del rol. Si el primer módulo visible es Inventarios solo por `inventario.costos` (sin `inventario.leer`,
+    Inventarios muestra solo Compras, AUD-21) y la sesión tiene `nomina.leer`, abre Finanzas › Nómina productiva. Si no,
+    abre el primer módulo visible, como antes. La barra no cambia de orden;
+  - «Pagos y costos» junto con módulos que van después de Finanzas (Inteligencia, Dentistas o Configuración) también abre
+    en Nómina. Con un módulo antes de Inventarios, con `inventario.leer` o sin `nomina.leer`, la entrada no cambia;
+  - es también adonde se vuelve si el módulo pedido no es visible: «Mi cuenta › Volver» y los botones «← Órdenes».
+- **Botones hacia pestañas de Inventarios (AUD-54):** sin `inventario.leer` no se muestran (`mostrarEnlaceInventarios`):
+  - «Inventarios» en los materiales del detalle de una orden (Órdenes › Detalle completo y Producción › Detalle de orden)
+    y «Ver kardex y lotes en Inventarios» en el detalle de partida (Producción › Rutas de producción). Los tres llevan a
+    Consumo por UP, y `DashboardPage` ya no les pasa `onOpenInventarios`;
+  - en Inteligencia › Inventario/Compras: «Ver en Inventarios» (Valor), «Ver reorden» y «Ver proveedores»;
+  - en Inteligencia › Hoy: «Ir a Inventarios» de las alertas de materiales faltantes (Reservas) y de SKU bajo reorden.
+
+  No cambian los botones hacia Compras («Compras en Inventarios» de Finanzas y «Ver compras» de Inteligencia), la barra, el
+  panel lateral de Inventarios ni la etiqueta «Inventarios» de los ajustes de Configuración, que abre el módulo en su
+  pestaña de inicio. Finanzas › Inventario · valuación ya exigía `inventario.leer` (AUD-21). La campana de avisos y
+  «Solicitar repuesto» de Equipos no navegan. La revisión buscó en todo `apps/web/src` cada navegación hacia Inventarios y
+  confirmó que la lista está completa.
+- **«Aprobar orden» con un precio faltante, sin la economía (AUD-55):**
+  - «sin la economía» es sin `ordenes.economia` ni `finanzas.leer`: el mismo criterio que ya oculta los importes
+    (`verEconomia` en el servidor y `pricing.visible` de la cotización en la web);
+  - en la revisión, el botón se deshabilita y, justo encima, a la vista y en `aria-describedby`, dice «Falta el precio de
+    <concepto> (trabajo N): lo aprueba quien ve la economía (importe manual) o se agrega a la lista». Si faltan varios, se
+    nombran todos con su trabajo, como en AUD-28. Reemplaza «Sin precio: … La aprobación será rechazada hasta
+    capturarlos.», y «Requiere corrección» sigue disponible;
+  - el rechazo `PRECIOS_PENDIENTES` dice lo mismo a quien no ve la economía; quien la ve conserva «sin precio de lista
+    para: …». Sin la economía, el aviso del rechazo ya no sugiere el importe manual. Con la economía, nada cambia.
+- **Pruebas:**
+  - `orden-aprobar-sin-economia.test.js` (2, nueva): sin la economía (Coordinación y un rol que solo revisa) y con ella
+    (Administración y roles con `ordenes.economia` o con `finanzas.leer`); varios conceptos; la misma clave repite el
+    rechazo; nada se aprueba;
+  - `tests/erp-pantallas-aud53-55.e2e.mjs` (4, nueva): los roles se asignan con `asignarRol` y `definirRol`, y vuelven a
+    los de fábrica al terminar;
+  - en `tests/erp-precio-aprobacion.e2e.mjs` cambió el texto que se espera de Coordinación, y la prueba comprueba el botón
+    deshabilitado.
+- **Corregido por la revisión (7ea0bd6):** si el precio se retiraba mientras Coordinación tenía abierta la revisión, el
+  servidor rechazaba con el texto de AUD-55, pero el diálogo seguía con la cotización vieja: «Aprobar orden» habilitado y
+  sin la explicación hasta cerrarlo y abrirlo. Ahora, sin la economía, el rechazo `PRECIOS_PENDIENTES` vuelve a leer la
+  cotización, y el botón queda deshabilitado con la explicación en el mismo diálogo. Lo fija `erp-pantallas-aud53-55`
+  (prueba de AUD-55, paso 2): sin el arreglo, 0/1.
+- **Verificación de la rama:**
+  - lint sin avisos; `npm test` 107/107; build; oráculo 70/70 · 44/44 · 10/10;
+  - `orden-aprobar-sin-economia` 2/2; API completa 668/668; instalación real 1/1;
+  - `erp-pantallas-aud53-55` 4/4 y `erp-precio-aprobacion` 3/3, en Chromium y en Firefox 155;
+  - regresión en Chromium: `erp-browser` 13/13, `erp-cierre` 10/10, `erp-bloque-a` 3/3, `erp-bloques` 11/11,
+    `erp-rutas-alternas` 1/1, `erp-pagos-costos-dec5` 1/1, `erp-compras-costos` 7/7, `erp-finanzas` 9/9,
+    `erp-inventarios-navegacion` 2/2 e `inteligencia-browser` (24 pasos);
+  - sin fugas: el texto nuevo solo nombra conceptos que la cotización ya da a quien no ve importes;
+  - no se corrió el clúster desechable: no hay migraciones ni privilegios nuevos.
+- **Queda abierto:**
+  - el botón «← Órdenes» de cada módulo se ve también sin acceso a Órdenes y lleva a la pantalla de inicio. Para quien
+    solo tiene «Pagos y costos», en Finanzas no hace nada y en Inventarios lleva a Finanzas. Ya era engañoso antes de la
+    rama; ocultarlo o renombrarlo toca las páginas de todos los módulos;
+  - al construir AUD-44 (etapa 6), un aviso que abra una pestaña de Inventarios distinta de Compras debe seguir AUD-54;
+  - en el detalle de partida sigue a la vista «Lotes, consumo y devoluciones se consultan en Inventarios», también para
+    quien no los consulta. Es texto, no botón;
+  - la pregunta de los enlaces de §13.7.4.
+
+#### 13.7.4 Preguntas para David
+
+**Decididas por David el 2026-10-07** (`ERP-DECISIONES-PENDIENTES.md` §4.13):
+- «OC-… por aprobar»: AUD-62;
+- dos avisos en una regla: AUD-61;
+- destinatario de cuarentena: AUD-63;
+- reglas de una instalación anterior: AUD-64 (cada actualización crea las que falten);
+- DSO de cortes pasados: AUD-67;
+- vencidos: AUD-68;
+- «decidido, se cobra»: AUD-69;
+- destajo calculado después y cancelada en producción con cargo: AUD-70;
+- enlaces hacia pestañas: AUD-65;
+- botón «← Órdenes»: AUD-66.
+
+Quedan abiertas, como menores, la audiencia del aviso de resolución y el estado «leído» para destinatarios futuros. La
+devolución de dinero sigue en FIN-04.
+
+Preguntas nuevas, todavía sin decisión:
+
+- **Avisos y nómina:**
+  - **«OC-… por aprobar» con «aprobador distinto».** AUD-51 solo cubre la solicitud. Los avisos «por aprobar» de una
+    orden de compra siguen llegando a quien la creó o la editó, aunque con esa política no puede aprobarla. ¿Se le deja
+    fuera también?
+  - **Dos avisos en una regla.** `inventario.compra` controla «… por aprobar», que va a quien aprueba compras, y «OC
+    aprobada», que va a quien compra. Si se elige un destinatario, los dos avisos van a ese permiso; la pantalla ya lo
+    advierte. ¿Se separan en dos tipos, para configurarlos por separado?
+  - **Destinatario del aviso de cuarentena del destajo.** `destajo.cuarentena` lo escribe la base (025) para
+    `destajo.registrar`. Su regla lo enciende o lo apaga, pero no cambia su destinatario, y la pantalla lo muestra fijo.
+    ¿Debe poder cambiarse? Haría falta una migración que reemplace `destajo_materializar`.
+  - **Reglas de una instalación anterior a AUD-47.** `instalar` corre una sola vez, así que una instalación hecha antes no
+    recibe las reglas de fábrica: sus avisos salen igual, pero Configuración no los lista ni los deja ajustar. Hoy no hay
+    ninguna instalación real. ¿Se agrega un comando del dueño que cree las reglas que falten, sin tocar las existentes?
+  - **La resolución y el destinatario de la solicitud.** `nomina.cancelacion_resuelta` tiene su propia regla, que de
+    fábrica va al mismo permiso que la de la solicitud. Si el laboratorio cambia el destinatario de una y no el de la
+    otra, la resolución llega a otra audiencia. ¿Debe seguir siempre al destinatario de la solicitud, o basta con su
+    propia regla?
+  - **«Leído» para quien reciba el permiso después.** La solicitud resuelta queda leída para quienes hoy reciben su aviso.
+    Quien reciba después el permiso de aprobar nómina la verá sin leer. ¿Hace falta un estado «resuelto» que valga
+    también para los destinatarios futuros? Pediría una migración y otra forma de calcular «leído».
+- **Cartera e ingreso:**
+  - **DSO de cortes pasados (AUD-59 con R-194).** En el comparador («vs. corte del …») y en un periodo pasado, el
+    numerador cuenta el saldo de las órdenes que se cancelaron antes de producción después de ese corte. Mientras tanto,
+    su venta ya salió del denominador de ese periodo (R-194). En un sondeo con una sola orden, el comparador pasó de 96.9 a
+    107.9 días. Ya pasaba antes, también con las canceladas con nota automática (D28), y ninguna prueba lo cubre. ¿El
+    numerador de un corte pasado debe dejar fuera las órdenes hoy canceladas antes de producción, como el denominador, o
+    solo las que siguen por decidir? Cada lectura cambia de forma distinta cifras ya informadas.
+  - **Vencidos y alerta «Cartera vencida» con lo por decidir.** El KPI «Saldo vencido», los vencidos de Finanzas
+    (contadores, Resumen, Cuentas por cobrar y la insignia de Aging por vencimiento) y la alerta «Cartera vencida» de
+    Inteligencia, con su hoja «Antigüedad de mora», lo siguen contando. Por eso una misma orden sale aparte en
+    Inteligencia › Finanzas y dentro de un rango de mora en la hoja de la alerta. ¿Lo dejan fuera, como la antigüedad?
+  - **«Decidido, se cobra».** Si cobranza decide cobrar parte o todo el cargo de una cancelada antes de producción (por
+    ejemplo, una cuota de cancelación), no hay forma de registrarlo: el saldo sigue «por decidir» y fuera del DSO hasta que
+    se paga. ¿Se agrega una resolución explícita, con quién, cuándo y por qué, o lo cobrable se emite como nota de cargo
+    aparte y el cargo de la orden se acredita?
+  - **Pago aplicado y devolución.** Si cobranza acredita el resto, el pago que aplicó la persona queda aplicado a una orden
+    cancelada. Devolver el dinero sigue sin definirse (FIN-04).
+  - **Destajo calculado después (AUD-57 con AUD-58).** Un destajo ya registrado cuyo monto se conoce al calcular la
+    nómina, después de informado el periodo de la cancelación, cambia ese periodo de «sin cálculo» a un monto. ¿Basta el
+    aviso actual (las participaciones sin cálculo de nómina no suman), o debe contar en la fecha del cálculo?
+  - **Cancelada en producción con cargo (AUD-57).** AUD-57 cubre el «costo de órdenes canceladas». La cancelada en
+    producción con cargo es una fila (AUD-37): lo que se le registra después de cancelarla, por ejemplo lo entregado que se
+    pierde al mes siguiente, suma a su fila en el periodo de su cargo, aunque ya esté informado. Lo mismo pasa con
+    cualquier orden. ¿La fila de una cancelada también debe contar cada costo en su fecha?
+- **Pantallas:**
+  - **Enlaces hacia una pestaña que la sesión no ve.** AUD-54 trata solo a quien no tiene `inventario.leer`. Hoy «Compras
+    en Inventarios» (Finanzas › Compras y CxP) y «Ver compras» (Inteligencia) se ofrecen a quien lee el inventario sin ver
+    Compras, y «Ver en Inventarios» (Valor) a quien no tiene el permiso de costos. En los tres casos Inventarios abre en
+    Resumen, sin explicación. A quien lee Inteligencia sin ningún acceso a Inventarios, «Ver compras» lo deja en su
+    pantalla de inicio. ¿Un enlace hacia una pestaña de Inventarios debe seguir también los permisos de esa pestaña? El
+    verificador sugiere mostrarlo solo si la sesión ve la pestaña de destino.
+
+#### 13.7.5 Verificación conjunta
+
+Sobre `dev` 10c00eb, con las tres ramas fusionadas y los ajustes que pidieron sus verificadores:
+- lint; `npm test`, 112/112; build;
+- suite de API con el arnés: 686/686;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 2/2;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30;
+- navegador, en tres carriles: 41 corridas, 199 de 200 pruebas aprobadas. La que falló fue la 6 de `erp-browser`:
+  esperaba un aviso emergente, «UP-4 regresada», que con la máquina cargada se fue antes de tiempo. Sola dio 13/13;
+- volumen: 2 000 órdenes generadas (2 036 con la semilla) y 1 955 cargos, repartidos en un año. Todas las lecturas quedaron
+  dentro de su presupuesto:
+  - Finanzas › Rentabilidad por orden 241 ms, Inteligencia › Rentabilidad 111 ms, Inteligencia › Finanzas 41 ms, Inteligencia
+    › Hoy 209 ms, Antigüedad de Finanzas 20 ms y la vista previa del portal 31 ms;
+  - la ronda del tablero con 20 usuarios, 1,6 s.
+
+La base de trabajo de David se recreó otra vez el 2026-10-07 por la noche, con migraciones hasta la 068 y la semilla al día,
+que crea las 55 reglas de aviso del catálogo. No tenía datos propios. Su API se reinició.

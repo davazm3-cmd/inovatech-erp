@@ -56,6 +56,13 @@ docker exec labden-erp-local-postgres-1 psql -U innovatech_owner -d postgres -c 
 npm run erp:migrate && npm run erp:seed
 ```
 
+**Base de trabajo sembrada antes de la 068 (AUD-47).** `erp:migrate` le aplica la 068, pero la semilla no vuelve a correr
+sobre una base ya sembrada. La base conserva sus reglas de aviso viejas (27 con la semilla anterior), con
+`inventario.compra` fijo en quien aprueba compras: también «OC aprobada» le llega a quien aprueba. Los tipos sin regla,
+como los avisos nuevos de AUD-48 y AUD-50, salen igual, con la audiencia del código, pero Configuración › Notificaciones
+no los lista. Para tener una regla por cada tipo del catálogo (`apps/api/src/avisos-catalogo.js`), con su audiencia de
+fábrica, se recrea la base como arriba.
+
 Después, en dos terminales:
 
 ```sh
@@ -164,6 +171,10 @@ prueba --caso api --sin-servidores -- npm run erp:test
 # H-26 sobre una instalación real (sin datos de ejemplo): aprobar sin la configuración comercial responde 409. El CI la
 # corre en el job de la suite de API (revisión de la etapa 3, R9 y R27).
 prueba --caso instalacion_aprobacion --sin-servidores --instalar -- node --test tests/instalacion-aprobacion.e2e.mjs
+# AUD-47 sobre una instalación real: una regla de aviso por cada tipo del catálogo y su ajuste (panel, correo y
+# destinatario, con revisión y bitácora). Exige un laboratorio recién instalado, sin ajustes: base propia, como en el CI,
+# que también la corre en el job de la suite de API.
+prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test tests/instalacion-avisos.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do
@@ -176,7 +187,8 @@ done
 # quien aprueba, y la carga inicial sin costos para Almacén); el bucle de arriba ya la recoge:
 prueba --caso compras_costos --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-compras-costos.e2e.mjs
 prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs     # 18 recorridos
-# El portal sobre un laboratorio recién instalado (sin datos de ejemplo): todos los módulos y pestañas sin errores.
+# El portal sobre un laboratorio recién instalado (sin datos de ejemplo): todos los módulos y pestañas sin errores, y
+# Configuración › Notificaciones con una regla por cada tipo de aviso (AUD-47).
 prueba --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
 # Recorridos de módulo: cada uno con su propia base (algunos registran datos que otro espera crear, p. ej. el pronóstico
 # de la próxima semana en Inteligencia y en Estimaciones; compartir la base los haría depender del orden). La única
@@ -200,6 +212,12 @@ Firefox, el navegador de David, sin modificarla:
 - instale el navegador una vez con `npx playwright install firefox`;
 - córrala con un registro de módulos de Node que resuelva `playwright` a un módulo que exporte `firefox` con el nombre
   `chromium`: `node --import <registro.mjs> --test …`, dentro del arnés como cualquier otra suite.
+
+`tests/erp-ingreso-cartera.e2e.mjs` corre en Firefox sin registro de módulos, con `NAVEGADOR=firefox`:
+
+```sh
+NAVEGADOR=firefox prueba --caso ingreso_cartera_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-ingreso-cartera.e2e.mjs
+```
 
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en
 `docs/ERP-ESTIMACIONES.md`; sus pruebas de unidad (`tests/estimaciones-*.test.mjs`) entran en `npm test` y su recorrido
