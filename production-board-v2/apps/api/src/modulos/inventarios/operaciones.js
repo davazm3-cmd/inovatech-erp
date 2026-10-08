@@ -384,7 +384,7 @@ export function registrarOperaciones({read, command, config}) {
     receipt: receiptFrom({operation_id: z.string(), quantity: z.string(), unit: z.string(), motivo: z.string(),
       returns: z.array(z.object({folio: z.string(), delivery_movement_id: z.string(), movement_id: z.string(), quantity: z.string()})),
       additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable(),
-      difference: z.object({difference_id: z.string(), folio: z.string(), quantity: z.string()}).nullable()}),
+      difference: z.object({difference_id: z.string(), folio: z.string(), quantity: z.string(), status: z.enum(['aceptada', 'en_revision'])}).nullable()}),
     execute: async ({client: c, auth, key, body}) => {
       const up = await unidadProduccion(c, config, body.unit_id);
       const w = await almacenActivo(c, config, body.warehouse_id);
@@ -425,6 +425,7 @@ export function registrarOperaciones({read, command, config}) {
       }
       const cantidad = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
       // AUD-14 (a) (H-95): lo devuelto como excedente no fue necesario: diferencia aceptada «no fue necesario» en el mismo paso.
+      // AUD-109: sin consumo y con requisito técnico o material no medible, en revisión técnica (D20) en vez de aceptada.
       const diferencia = body.motivo === 'excedente' && primera
         ? await diferenciaPorExcedente(c, config, {work, skuId: lot.sku_id, unit: lot.unit, cantidad, entryId: primera, folioDevolucion: devueltas[0].folio, auth, key})
         : null;
