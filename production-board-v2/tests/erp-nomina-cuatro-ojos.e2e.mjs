@@ -6,6 +6,8 @@
 //    autoriza; Coordinación, que registró un ajuste, recibe el aviso dirigido (sin montos) y Recepción, que canceló, no;
 //  · con un ajuste solo en la ficha propia, el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide
 //    recalcular (Recalcular no aparece) y, retirada la solicitud, vuelve a pedirlo.
+// Decisiones de David del 2026-10-07 por la tarde:
+//  · AUD-48: rechazada la solicitud, su aviso queda leído y Recepción recibe «La cancelación de … se rechazó»;
 // Decisiones de David del 2026-10-07 (migración 066):
 //  · AUD-32: «Quien calcula no aprueba» la enciende Finanzas sin «Política de nómina»; ya encendida queda fija, con la explicación;
 //  · AUD-31: la regla del aviso nuevo está en Configuración › Avisos; al pedir una cancelación, Recepción (aprobar nómina) recibe el
@@ -474,6 +476,24 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
     assert.deepEqual(await q('SELECT status,requested_by,resolved_by,resolution_reason FROM payroll_cancellation_requests WHERE period_id=$1 ORDER BY requested_at DESC LIMIT 1',
       [curso.id]), [{status: 'rechazada', requested_by: USUARIO.coordinador, resolved_by: USUARIO.finanzas, resolution_reason: RECHAZO}]);
     assert.equal((await q('SELECT status FROM payroll_periods WHERE id=$1', [curso.id]))[0].status, 'abierto');
+
+    // 4 bis. AUD-48: el aviso de la solicitud quedó leído para quienes lo recibieron, y Recepción (aprueba la nómina; no la pidió ni la
+    //    rechazó) recibe «La cancelación de … se rechazó», sin montos ni motivos. Quien la pidió y quien la rechazó quedan fuera.
+    assert.deepEqual(await q(`SELECT audience_permission,audience_except_user_id,audience_except_user_id_2 FROM notifications
+      WHERE entity_id=$1 AND kind='nomina.cancelacion_resuelta' ORDER BY created_at DESC LIMIT 1`, [curso.id]),
+    [{audience_permission: 'nomina.aprobar', audience_except_user_id: USUARIO.coordinador, audience_except_user_id_2: USUARIO.finanzas}]);
+    await rec.page.reload();
+    await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+    await rec.page.getByRole('button', {name: 'Notificaciones'}).click();
+    const resuelta = rec.page.getByRole('dialog').getByRole('button').filter({hasText: `La cancelación de ${curso.period_code} se rechazó`});
+    await resuelta.waitFor({timeout: 15000});
+    const textoResuelta = await resuelta.innerText();
+    assert.match(textoResuelta, new RegExp(`rechazó la solicitud de ${nombreCoord} para cancelar .+ el periodo sigue abierto`));
+    assert.doesNotMatch(textoResuelta, /\$|Para ti|correctas|Fechas equivocadas/, 'sin montos ni motivos; no es dirigido');
+    assert.equal(await resuelta.getAttribute('title'), 'Marcar como leído', 'llega sin leer');
+    assert.equal(await delAviso(rec.page).getAttribute('title'), 'Marcar como no leído', 'el aviso de la solicitud quedó leído');
+    await captura(rec.page, '14b-aviso-solicitud-resuelta');
+    await rec.page.keyboard.press('Escape');
 
     // 5. Coordinación, que la pidió, recibe el aviso dirigido (sin montos) y ve la franja con el motivo.
     await coord.page.reload();

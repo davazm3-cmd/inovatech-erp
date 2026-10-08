@@ -18,8 +18,11 @@ const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const codigo = p => `${p}-${sufijo}-${++seq}`;
+// Inicio de esta suite: el aviso «por aprobar» se revisa en los que emitieron sus propias pruebas (otras suites cambian la regla).
+let inicio;
 
 before(async () => {
+  inicio = (await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
@@ -305,10 +308,14 @@ test('AUD-21: el permiso de aprobar compras, sin el de costos ni el de comprar, 
   }
 });
 
-test('el aviso «Solicitud u orden de compra por aprobar» se dirige a quien aprueba, no a quien compra', async () => {
-  const regla = (await owner.query("SELECT audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows[0];
-  assert.equal(regla.audience_permission, 'inventario.aprobar_compras');
-  const avisos = (await owner.query("SELECT DISTINCT audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows
-    .map(x => x.audience_permission);
-  assert.ok(avisos.length > 0 && avisos.every(a => a === 'inventario.aprobar_compras'), JSON.stringify(avisos));
+// AUD-47 (David, 2026-10-07): la regla de fábrica de «inventario.compra» sale del catálogo de avisos y no fija audiencia
+// («Predeterminado del módulo»), porque el código usa dos: «… por aprobar» va a quien aprueba y «OC aprobada», a quien compra.
+test('el aviso «Solicitud u orden de compra por aprobar» se dirige a quien aprueba, no a quien compra; «OC aprobada», a quien compra', async () => {
+  const regla = (await owner.query("SELECT panel,email,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows[0];
+  assert.deepEqual(regla, {panel: true, email: false, audience_permission: null});
+  const avisos = (await owner.query(`SELECT DISTINCT (title ~ 'por aprobar') AS por_aprobar,audience_permission FROM notifications
+    WHERE laboratory_id=$1 AND kind='inventario.compra' AND created_at>=$2`, [lab, inicio])).rows;
+  const deTipo = porAprobar => avisos.filter(a => a.por_aprobar === porAprobar).map(a => a.audience_permission);
+  assert.deepEqual(deTipo(true), ['inventario.aprobar_compras'], JSON.stringify(avisos));
+  assert.deepEqual(deTipo(false), ['inventario.comprar'], JSON.stringify(avisos));
 });

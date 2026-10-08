@@ -9,8 +9,12 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // AUD-23 (David, 2026-10-06; 065): un aviso también puede ir dirigido a una persona (audience_user_id). Solo ella lo ve y lo
 // marca, con cualquier permiso (no lleva montos); la lista dice cuáles son dirigidos.
 // AUD-31 (David, 2026-10-07; 066): un aviso por permiso puede dejar fuera a una persona (audience_except_user_id, p. ej., quien
-// pidió la cancelación de nómina que anuncia): no lo ve, no lo cuenta ni lo marca.
-const VISIBLE = '(n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND n.audience_except_user_id IS DISTINCT FROM $2';
+// pidió la cancelación de nómina que anuncia): no lo ve, no lo cuenta ni lo marca. AUD-48 y AUD-51 (068): también a una segunda
+// (audience_except_user_id_2, p. ej., quien eligió la cotización de una solicitud de compra, además de quien la pidió).
+// AUD-48: un aviso que ya no pide nada puede quedar como leído para todos sus destinatarios (marcarLeidoParaTodos, comun.js): son
+// las mismas marcas por usuario de aquí, y cada quien puede volver a dejarlo «no leído».
+const VISIBLE = `(n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND n.audience_except_user_id IS DISTINCT FROM $2
+  AND n.audience_except_user_id_2 IS DISTINCT FROM $2`;
 const query = z.strictObject({
   // Los módulos con los que notify() emite avisos (y el disparador de destajo de la migración 025).
   tipo: z.enum(['orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema']).optional(),

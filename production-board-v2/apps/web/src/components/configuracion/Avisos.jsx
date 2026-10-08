@@ -4,10 +4,13 @@ import { BellRing } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, CompactTable, Consulta, NativeSelect, mensajeError } from './shared';
-import { AVISOS, AVISOS_SIN_EMISOR, etiquetaPermiso } from './estructura';
+import { AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiquetaPermiso } from './estructura';
 
 // Reglas de aviso (notification_rules). El tipo de aviso lo define el código de cada módulo; aquí se ajustan el canal y
 // la audiencia (un permiso). Cada cambio se guarda al momento con su revisión esperada y queda en auditoría.
+// AUD-47 (David, 2026-10-07): la instalación crea una regla por cada tipo de aviso que emite el código, con el comportamiento de
+// hoy. Un aviso dirigido a una persona, o el que emite la base de datos, no cambia de destinatario: se muestra quién lo recibe en
+// lugar del selector (la regla sí lo enciende o lo apaga).
 export function EventosNotifView() {
   const { enviarComando } = useCommand();
   const query = useApiQuery('/configuracion/avisos/reglas');
@@ -46,15 +49,20 @@ export function EventosNotifView() {
                   {AVISOS_SIN_EMISOR[r.kind] && (
                     <span className="mt-0.5 block text-[10px] text-amber-700" data-sin-emisor={r.kind}>{AVISOS_SIN_EMISOR[r.kind]}</span>
                   )}
+                  {AVISOS_NOTA[r.kind] && (
+                    <span className="mt-0.5 block text-[10px] text-muted-foreground" data-nota-aviso={r.kind}>{AVISOS_NOTA[r.kind]}</span>
+                  )}
                 </span>
               ) },
-              { key: 'destinatario', label: 'Destinatario', render: (r) => (
+              { key: 'destinatario', label: 'Destinatario', render: (r) => (AVISOS_DESTINATARIO_FIJO[r.kind] ? (
+                <span className="block w-56 text-[11px] text-muted-foreground" data-destinatario-fijo={r.kind}>{AVISOS_DESTINATARIO_FIJO[r.kind]}</span>
+              ) : (
                 <NativeSelect value={r.audience_permission ?? ''} disabled={!data.puede_gestionar || ocupado === r.kind} aria-label={`Destinatario de ${AVISOS[r.kind] ?? r.kind}`}
                   onChange={(e) => guardar(r, { audience_permission: e.target.value || null })} className="w-56">
                   <option value="">Predeterminado del módulo</option>
                   {data.audiencias.map((p) => <option key={p} value={p}>{etiquetaPermiso(p)}</option>)}
                 </NativeSelect>
-              ) },
+              )) },
               { key: 'panel', label: 'Panel', className: 'w-20 text-center', render: (r) => (
                 <div className="flex justify-center">
                   <Switch checked={r.panel} disabled={!data.puede_gestionar || ocupado === r.kind} onCheckedChange={(v) => guardar(r, { panel: v })} aria-label={`Panel: ${AVISOS[r.kind] ?? r.kind}`} />

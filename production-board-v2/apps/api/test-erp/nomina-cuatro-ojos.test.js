@@ -26,6 +26,9 @@ import {operacion} from '../src/semillas/_util.js';
 //    Con la regla apagada la autoriza y la auditoría deja la excepción;
 //  · AUD-31: al pedirla, aviso en el panel a quienes tienen aprobar nómina (no a quien la pidió), configurable en Avisos;
 //  · AUD-32: apagar «Quien calcula no aprueba» exige «Política de nómina»; encenderla, no.
+// Decisiones de David del 2026-10-07 por la tarde:
+//  · AUD-48: al autorizar, rechazar o retirar la solicitud, su aviso queda leído para todos sus destinatarios y sale otro a la misma
+//    audiencia, sin quien la resolvió, que dice cómo se resolvió (068: dos personas fuera, quien la pidió y quien la resolvió).
 // Datos sintéticos. Cada prueba trabaja en un periodo nuevo (cancela el que esté en curso) y deja la política como estaba.
 let app, http;
 const S = {};
@@ -78,9 +81,9 @@ const auditoria = async (operationId, action) => (await owner.query('SELECT data
   [lab, operationId, action])).rows[0]?.data;
 const solicitudes = async periodId => (await owner.query(`SELECT status,reason,requested_by,resolved_by FROM payroll_cancellation_requests
   WHERE laboratory_id=$1 AND period_id=$2 ORDER BY requested_at`, [lab, periodId])).rows;
-const avisosDe = async (periodId, kind = 'nomina.ajustes_descartados') => (await owner.query(`SELECT kind,severity,module,title,body,audience_permission,
-  audience_user_id,audience_except_user_id FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3 ORDER BY audience_user_id,created_at`,
-[lab, periodId, kind])).rows;
+const avisosDe = async (periodId, kind = 'nomina.ajustes_descartados') => (await owner.query(`SELECT id,kind,severity,module,title,body,audience_permission,
+  audience_user_id,audience_except_user_id,audience_except_user_id_2 FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3
+  ORDER BY audience_user_id,created_at`, [lab, periodId, kind])).rows;
 // Avisos de un periodo que ve una sesión en su panel (de un tipo).
 const panelDe = async (who, periodId, kind) => (await http.get(who, '/api/v1/avisos?tipo=nomina&limit=100')).body.items
   .filter(n => n.entity_id === periodId && n.kind === kind);
@@ -408,7 +411,8 @@ test('AUD-23: quien pidió la cancelación la retira (otra persona no) y el peri
   r = await http.post(S.recepcion, url(p.id, '/calculo'), {expected_revision: det.periodo.revision});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   await ajuste(S.recepcion, p.id, P['EMP-01'], '5.00', 'Tras el retiro');
-  assert.deepEqual(await avisosDe(p.id), [], 'retirar no avisa a nadie');
+  // Retirar no descarta ajustes: nadie recibe ese aviso (el de cómo se resolvió la solicitud, AUD-48, tiene su propia prueba).
+  assert.deepEqual(await avisosDe(p.id), [], 'retirar no avisa de ajustes descartados');
   // Se puede volver a pedir (una sola pendiente por periodo).
   r = await cancelar(S.finanzas, p.id, 'Segunda solicitud (prueba AUD-23)');
   assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada']);
@@ -924,4 +928,127 @@ test('AUD-29 y AUD-31 (066): la base repite el rechazo (otra persona, una sola v
     assert.deepEqual(await runtimePrivilegeDrift(c, role), {extra: [], missing: [], triggers: []});
   });
   assert.deepEqual(await solicitudes(p.id), [], 'nada quedó en la base');
+});
+
+// ── 11. AUD-48 · Aviso de una solicitud ya resuelta ────────────────────────────────────────────────────────────────────
+const SOLICITADA = 'nomina.cancelacion_solicitada', RESUELTA = 'nomina.cancelacion_resuelta';
+// Marcas de lectura de un aviso (de quién) y lo que ve una sesión de los avisos de un tipo del periodo (leído o no).
+const lecturasDe = async notificationId => (await owner.query('SELECT user_id FROM notification_reads WHERE laboratory_id=$1 AND notification_id=$2 ORDER BY user_id',
+  [lab, notificationId])).rows.map(r => r.user_id);
+const leidos = async (who, periodId, kind) => (await panelDe(who, periodId, kind)).map(n => n.read);
+const sinLeerDe = async who => Number((await http.get(who, '/api/v1/avisos?limit=1')).body.counts.no_leidos);
+// Usuarios activos que hoy pueden aprobar la nómina (alcance laboratorio, directo o por rol): los destinatarios del aviso.
+const conAprobarNomina = async () => (await owner.query(`SELECT u.id FROM users u WHERE u.laboratory_id=$1 AND u.active AND (
+    EXISTS(SELECT 1 FROM user_grants g WHERE g.laboratory_id=u.laboratory_id AND g.user_id=u.id AND g.permission='nomina.aprobar' AND g.scope='laboratorio')
+    OR EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON (rp.laboratory_id,rp.role_id)=(ur.laboratory_id,ur.role_id)
+      WHERE ur.laboratory_id=u.laboratory_id AND ur.user_id=u.id AND rp.permission='nomina.aprobar' AND rp.scope='laboratorio')) ORDER BY u.id`, [lab])).rows.map(r => r.id);
+
+test('AUD-48: al rechazar la solicitud, su aviso queda leído para todos sus destinatarios y sale otro a la misma audiencia que dice cómo se resolvió, sin quien la pidió ni quien la rechazó', async () => {
+  const p = await periodoNuevo('Cuatro ojos Z');
+  await ajuste(S.coordinador, p.id, P['EMP-05'], '18.00', 'Bono de otra persona');
+  let r = await cancelar(S.finanzas, p.id, 'Fechas equivocadas (prueba AUD-48)');
+  assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada'], JSON.stringify(r.body));
+  const [solicitada] = await avisosDe(p.id, SOLICITADA);
+  for (const who of ['recepcion', 'coordinador']) assert.deepEqual(await leidos(S[who], p.id, SOLICITADA), [false], who);
+  assert.deepEqual(await lecturasDe(solicitada.id), []);
+  const antes = {recepcion: await sinLeerDe(S.recepcion), coordinador: await sinLeerDe(S.coordinador), finanzas: await sinLeerDe(S.finanzas)};
+
+  const key = randomUUID(), cuerpo = {expected_revision: await revisionDe(p.id), motivo: 'Las fechas son correctas (prueba AUD-48)'};
+  r = await http.post(S.recepcion, url(p.id, '/cancelacion/rechazo'), cuerpo, {key});
+  assert.deepEqual([r.status, r.body.status], [200, 'abierto'], JSON.stringify(r.body));
+  // 1. El aviso de la solicitud queda leído para todos sus destinatarios: quien hoy puede aprobar la nómina, menos quien la pidió.
+  assert.deepEqual(await lecturasDe(solicitada.id), (await conAprobarNomina()).filter(u => u !== USERS.finanzas));
+  for (const who of ['recepcion', 'coordinador']) assert.deepEqual(await leidos(S[who], p.id, SOLICITADA), [true], who);
+  // 2. Sale el aviso de cómo se resolvió, a la misma audiencia (aprobar nómina, sin quien la pidió) y sin quien la rechazó.
+  const res = await avisosDe(p.id, RESUELTA);
+  assert.deepEqual(res.map(a => [a.severity, a.module, a.audience_permission, a.audience_user_id, a.audience_except_user_id, a.audience_except_user_id_2, a.title]),
+    [['info', 'nomina', 'nomina.aprobar', null, USERS.finanzas, USERS.recepcion, `La cancelación de ${p.code} se rechazó`]]);
+  assert.match(res[0].body, new RegExp(`^${N.recepcion} rechazó la solicitud de ${N.finanzas} para cancelar .+ \\(${p.code}\\): el periodo sigue abierto\\.$`));
+  assert.doesNotMatch(`${res[0].title} ${res[0].body}`, /\$|18\.00|Fechas equivocadas|correctas/, 'sin montos ni motivos');
+  // En el panel: Coordinación lo ve sin leer; quien la pidió, quien la rechazó y quien no aprueba la nómina, no.
+  assert.deepEqual(await leidos(S.coordinador, p.id, RESUELTA), [false]);
+  for (const who of ['finanzas', 'recepcion', 'direccion', 'admin']) assert.deepEqual(await panelDe(S[who], p.id, RESUELTA), [], who);
+  // Contadores: Recepción tiene uno menos sin leer (la solicitud); Coordinación, igual (la solicitud leída, la resolución nueva);
+  // Finanzas, uno más (el aviso dirigido de AUD-29, que sigue saliendo).
+  assert.deepEqual([await sinLeerDe(S.recepcion), await sinLeerDe(S.coordinador), await sinLeerDe(S.finanzas)],
+    [antes.recepcion - 1, antes.coordinador, antes.finanzas + 1]);
+  assert.equal((await avisosDe(p.id, 'nomina.cancelacion_rechazada')).length, 1);
+  // La misma operación reproduce su resultado sin otro aviso.
+  const replay = await http.post(S.recepcion, url(p.id, '/cancelacion/rechazo'), cuerpo, {key});
+  assert.deepEqual([replay.status, replay.body], [200, r.body]);
+  assert.equal((await avisosDe(p.id, RESUELTA)).length, 1);
+  // 3. La marca es de cada persona: Coordinación lo deja «no leído» y para los demás sigue leído.
+  const m = await http.post(S.coordinador, '/api/v1/avisos/lectura', {ids: [solicitada.id], leido: false});
+  assert.deepEqual([m.status, m.body.changed], [200, '1']);
+  assert.deepEqual([await leidos(S.coordinador, p.id, SOLICITADA), await leidos(S.recepcion, p.id, SOLICITADA)], [[false], [true]]);
+});
+
+test('AUD-48: al retirarla, «se retiró» va a quienes aprueban la nómina menos quien la pidió (que la retiró); al autorizar otra, «se autorizó», sin quien la pidió ni quien la autorizó, y los dos avisos de solicitud quedan leídos', async () => {
+  const p = await periodoNuevo('Cuatro ojos AA');
+  await ajuste(S.coordinador, p.id, P['EMP-05'], '21.00', 'Bono de otra persona');
+  let r = await cancelar(S.finanzas, p.id, 'Primera solicitud (prueba AUD-48)');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  r = await retirar(S.finanzas, p.id);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  let res = await avisosDe(p.id, RESUELTA);
+  assert.deepEqual(res.map(a => [a.title, a.audience_permission, a.audience_except_user_id, a.audience_except_user_id_2]),
+    [[`La cancelación de ${p.code} se retiró`, 'nomina.aprobar', USERS.finanzas, null]], 'quien la retiró es quien la pidió: una sola persona fuera');
+  assert.match(res[0].body, new RegExp(`^${N.finanzas} retiró su solicitud de cancelar .+ \\(${p.code}\\): el periodo sigue abierto\\.$`));
+  for (const who of ['recepcion', 'coordinador']) {
+    assert.deepEqual([await leidos(S[who], p.id, SOLICITADA), await leidos(S[who], p.id, RESUELTA)], [[true], [false]], who);
+  }
+  assert.deepEqual(await panelDe(S.finanzas, p.id, RESUELTA), []);
+
+  // Otra solicitud: su aviso nace sin leer; Recepción la autoriza y quedan leídos los dos avisos de solicitud del periodo.
+  r = await cancelar(S.finanzas, p.id, 'Segunda solicitud (prueba AUD-48)');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  for (const who of ['recepcion', 'coordinador']) assert.deepEqual((await leidos(S[who], p.id, SOLICITADA)).sort(), [false, true], who);
+  r = await autorizar(S.recepcion, p.id);
+  assert.deepEqual([r.status, r.body.status], [200, 'cancelado'], JSON.stringify(r.body));
+  for (const who of ['recepcion', 'coordinador']) assert.deepEqual(await leidos(S[who], p.id, SOLICITADA), [true, true], who);
+  res = await avisosDe(p.id, RESUELTA);
+  const autorizada = res.find(a => a.title.endsWith('se autorizó'));
+  assert.deepEqual([res.length, autorizada.title, autorizada.audience_permission, autorizada.audience_except_user_id, autorizada.audience_except_user_id_2],
+    [2, `La cancelación de ${p.code} se autorizó`, 'nomina.aprobar', USERS.finanzas, USERS.recepcion]);
+  assert.match(autorizada.body, new RegExp(`^${N.recepcion} autorizó la cancelación de .+ \\(${p.code}\\) que pidió ${N.finanzas}: el periodo quedó cancelado\\.$`));
+  assert.doesNotMatch(`${autorizada.title} ${autorizada.body}`, /\$|21\.00|Segunda solicitud/, 'sin montos ni motivos');
+  assert.deepEqual((await panelDe(S.coordinador, p.id, RESUELTA)).map(n => n.title).sort(),
+    [`La cancelación de ${p.code} se autorizó`, `La cancelación de ${p.code} se retiró`]);
+  assert.deepEqual((await panelDe(S.recepcion, p.id, RESUELTA)).map(n => n.title), [`La cancelación de ${p.code} se retiró`], 'quien autorizó no recibe «se autorizó»');
+  assert.deepEqual(await panelDe(S.finanzas, p.id, RESUELTA), []);
+});
+
+test('AUD-48: el aviso de la resolución se configura en Configuración › Avisos: con el panel apagado no sale (el de la solicitud igual queda leído); con otra audiencia llega a ese permiso, sin las dos personas', async () => {
+  const regla = async () => (await http.get(S.admin, '/api/v1/configuracion/avisos/reglas')).body.items.find(x => x.kind === RESUELTA);
+  const inicial = await regla();
+  assert.deepEqual([inicial.panel, inicial.email, inicial.audience_permission], [true, false, 'nomina.aprobar'], 'regla de fábrica del catálogo de avisos');
+  const guardarRegla = async cambio => {
+    const cur = await regla();
+    const w = await http.post(S.admin, `/api/v1/configuracion/avisos/reglas/${RESUELTA}`, {expected_revision: cur.revision, panel: cur.panel, email: cur.email,
+      audience_permission: cur.audience_permission, ...cambio});
+    assert.equal(w.status, 200, JSON.stringify(w.body));
+  };
+  const p = await periodoNuevo('Cuatro ojos AB');
+  await ajuste(S.coordinador, p.id, P['EMP-05'], '9.00', 'Bono de otra persona');
+  try {
+    await guardarRegla({panel: false});
+    let r = await cancelar(S.finanzas, p.id, 'Con el aviso de resolución apagado (prueba AUD-48)');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await rechazar(S.recepcion, p.id, 'Sigue abierto (prueba AUD-48)');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(await avisosDe(p.id, RESUELTA), [], 'con el panel apagado no hay aviso de resolución');
+    for (const who of ['recepcion', 'coordinador']) assert.deepEqual(await leidos(S[who], p.id, SOLICITADA), [true], who);
+    // Otra audiencia que también tiene quien la pide (Finanzas y Dirección leen Finanzas): la ve Dirección, no quien la pidió y la retiró.
+    await guardarRegla({panel: true, audience_permission: 'finanzas.leer'});
+    r = await cancelar(S.finanzas, p.id, 'Con otra audiencia (prueba AUD-48)');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    r = await retirar(S.finanzas, p.id);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [res] = await avisosDe(p.id, RESUELTA);
+    assert.deepEqual([res.audience_permission, res.audience_except_user_id, res.audience_except_user_id_2], ['finanzas.leer', USERS.finanzas, null]);
+    assert.equal((await panelDe(S.direccion, p.id, RESUELTA)).length, 1, 'Dirección (finanzas.leer) lo ve');
+    assert.deepEqual(await panelDe(S.finanzas, p.id, RESUELTA), [], 'quien la pidió y la retiró, no');
+  } finally {
+    await guardarRegla({panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});
+  }
 });
