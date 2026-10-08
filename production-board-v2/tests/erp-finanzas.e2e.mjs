@@ -298,7 +298,7 @@ test('dirección: lee Finanzas sin facultades de escritura; el servidor responde
   const tile = page.getByTestId('fin-summary').getByRole('button', {name: /Cuentas vencidas/});
   await page.getByTestId('fin-summary').getByText(String(vencidas), {exact: true}).first().waitFor();
   await tile.click();
-  await page.getByRole('tab', {name: /Aging por vencimiento/, selected: true}).waitFor();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/, selected: true}).waitFor();
   await pestana(page, 'Pagos y aplicaciones');
   await page.waitForSelector('table');
   assert.equal(await page.getByRole('button', {name: 'Registrar pago'}).isDisabled(), true);

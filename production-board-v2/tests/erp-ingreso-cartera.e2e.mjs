@@ -188,7 +188,7 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const cuadra = await uno('SELECT sum(x::numeric)=$2::numeric AS ok FROM unnest($1::text[]) x', [[...aging.tramos.map(t => t.monto), pd.monto], aging.total]);
   assert.ok(cuadra.ok, 'tramos + por decidir = saldo total');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   const bloque = page.getByTestId('fin-aging-por-decidir');
   await bloque.waitFor({timeout: 20000});
   const t = await texto(bloque);
