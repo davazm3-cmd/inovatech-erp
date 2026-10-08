@@ -192,21 +192,31 @@ test('menor consumo: el sobrante se resuelve antes; la aceptación cierra el pen
   // El sobrante sigue asignado al trabajo: primero se resuelve (aceptar no lo libera ni lo vuelve disponible).
   r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.5'});
   assert.deepEqual([r.status, r.body.code], [409, 'CUSTODIA_POR_RESOLVER']);
+  // AUD-14 (a) (migración 074): devolver el sobrante como excedente registra en el mismo paso la diferencia aceptada «no fue
+  // necesario» por lo devuelto; la línea queda cerrada y ya no hay diferencia que aceptar.
   await devolver(o, lot, '0.5');
-  const antes = await huella(o);
-  r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.4'});
-  assert.deepEqual([r.status, r.body.code], [409, 'PENDIENTE_CAMBIO'], 'lo que vio quien acepta ya no es el pendiente');
-  r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.5'});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.deepEqual([r.body.status, r.body.quantity, r.body.review_reasons, r.body.reservation_released], ['aceptada', '0.5000', [], null]);
-  assert.match(r.body.folio, /^DIF-\d{5}$/);
-  assert.deepEqual(await huella(o), antes, 'sin consumo, merma, movimientos, custodia ni cargos ficticios');
   l = await linea(o, PORC);
+  assert.deepEqual([l.line.real, l.line.accepted, l.line.pending, l.line.status, l.differences[0].cause], ['1.5000', '0.5000', '0.0000', 'aceptada', 'no_necesario']);
+  assert.equal((await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.5'})).body.code, 'SIN_DIFERENCIA');
+  assert.equal(await estadoMateriales(o), 'consumido', 'la línea queda cerrada para la planificación');
+  // Menor consumo sin sobrante entregado: se entregó y consumió 1.5 de 2; la aceptación cierra el pendiente y libera la reserva.
+  const o2 = await enProduccion(CARILLA);
+  await surtir(o2, PORC, lot, '1.5');
+  r = await consumir(S.tecnico, o2, lot, '1.5');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const antes = await huella(o2);
+  r = await aceptar(S.coordinador, o2, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.4'});
+  assert.deepEqual([r.status, r.body.code], [409, 'PENDIENTE_CAMBIO'], 'lo que vio quien acepta ya no es el pendiente');
+  r = await aceptar(S.coordinador, o2, PORC, {cause: 'menor_consumo', reason: 'Capa más delgada (prueba)', expected_pending: '0.5'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.deepEqual([r.body.status, r.body.quantity, r.body.review_reasons, r.body.reservation_released?.quantity], ['aceptada', '0.5000', [], '0.5000']);
+  assert.match(r.body.folio, /^DIF-\d{5}$/);
+  assert.deepEqual(await huella(o2), antes, 'sin consumo, merma, movimientos, custodia ni cargos ficticios');
+  l = await linea(o2, PORC);
   assert.deepEqual([l.line.estimated, l.line.real, l.line.accepted, l.line.pending, l.line.status], ['2.0000', '1.5000', '0.5000', '0.0000', 'aceptada'],
     'estimado, real y aceptado se conservan separados');
   assert.equal(l.differences[0].requested_by_id, USERS.coordinador);
-  assert.equal(await estadoMateriales(o), 'consumido', 'la línea queda cerrada para la planificación');
-  assert.deepEqual((await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'otra', expected_pending: '0.5'})).body.code, 'SIN_DIFERENCIA');
+  assert.deepEqual((await aceptar(S.coordinador, o2, PORC, {cause: 'menor_consumo', reason: 'otra', expected_pending: '0.5'})).body.code, 'SIN_DIFERENCIA');
 });
 
 test('consumo exacto: no hay diferencia que aceptar', async () => {
@@ -257,11 +267,10 @@ test('consumo superior: exige un motivo del catálogo y los permisos de consumo;
 
 test('consumo cero: «no fue necesario» pasa por revisión técnica; «pendiente de registrar» no cierra; las causas son tres', async () => {
   const repAntes = await reporteDiferencias();
-  // No fue necesario: lo entregado vuelve y la diferencia espera la revisión técnica.
+  // No fue necesario, sin consumo: la diferencia espera la revisión técnica. (Lo entregado que vuelve como excedente ya registra su
+  // diferencia aceptada en el mismo paso, AUD-14 a; aquí no se entregó nada.)
   const o = await enProduccion(CARILLA);
   const lot = await recibir(PORC, '10');
-  await surtir(o, PORC, lot, '2');
-  await devolver(o, lot, '2');
   let r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'x', expected_pending: '2'});
   assert.deepEqual([r.status, r.body.code], [422, 'CAUSA_NO_APLICA'], 'sin consumo no hay menor consumo');
   r = await aceptar(S.coordinador, o, PORC, {cause: 'pendiente_registro', reason: 'x', expected_pending: '2'});
@@ -383,10 +392,9 @@ test('sustitución: autorización técnica explícita, consumo real del material
 test('permisos: acepta quien tiene el permiso, también su propia diferencia; la revisión técnica es otra autoridad; Administración no los recibe por omisión', async () => {
   const o = await enProduccion(CARILLA);
   const lot = await recibir(PORC, '10');
-  await surtir(o, PORC, lot, '2');
+  await surtir(o, PORC, lot, '1.6');
   // Coordinación registra el consumo (produccion.operar) y acepta su propia diferencia.
   assert.equal((await consumir(S.coordinador, o, lot, '1.6')).status, 201);
-  await devolver(o, lot, '0.4');
   const body = {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '0.4'};
   for (const who of [S.tecnico, S.calidad, S.admin, S.revisor]) {
     const r = await aceptar(who, o, PORC, body);
@@ -399,9 +407,8 @@ test('permisos: acepta quien tiene el permiso, también su propia diferencia; la
   assert.deepEqual(fila, {requested_by: USERS.coordinador, consumio: USERS.coordinador}, 'consta quién consumió y quién aceptó');
   // Un rol con el permiso, asignado por roles, también acepta.
   const o2 = await enProduccion(CARILLA);
-  await surtir(o2, PORC, lot, '2');
+  await surtir(o2, PORC, lot, '1.5');
   assert.equal((await consumir(S.lider, o2, lot, '1.5')).status, 201);
-  await devolver(o2, lot, '0.5');
   assert.equal((await aceptar(S.lider, o2, PORC, {...body, expected_pending: '0.5'})).status, 201);
   // Administración: sin ninguno de los dos permisos por omisión.
   const adm = (await owner.query(`SELECT array_agg(rp.permission ORDER BY rp.permission) AS p FROM role_permissions rp JOIN roles ro ON (ro.laboratory_id,ro.id)=(rp.laboratory_id,rp.role_id)
@@ -423,16 +430,14 @@ test('requisitos técnicos: un mínimo registrado no se omite al aceptar; toda l
     const lot = await recibir(PORC, '10');
     // Por debajo del mínimo: no se acepta.
     const o = await enProduccion(CARILLA);
-    await surtir(o, PORC, lot, '2');
+    await surtir(o, PORC, lot, '1.5');
     assert.equal((await consumir(S.tecnico, o, lot, '1.5')).status, 201);
-    await devolver(o, lot, '0.5');
     let r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '0.5'});
     assert.deepEqual([r.status, r.body.code], [409, 'REQUISITO_TECNICO']);
     // Sobre el mínimo: revisión técnica que confirma el requisito.
     const o2 = await enProduccion(CARILLA);
-    await surtir(o2, PORC, lot, '2');
+    await surtir(o2, PORC, lot, '1.9');
     assert.equal((await consumir(S.tecnico, o2, lot, '1.9')).status, 201);
-    await devolver(o2, lot, '0.1');
     r = await aceptar(S.coordinador, o2, PORC, {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '0.1'});
     assert.deepEqual([r.status, r.body.status, r.body.review_reasons], [201, 'en_revision', ['requisito_tecnico']]);
     const l2 = await linea(o2, PORC);
@@ -443,9 +448,8 @@ test('requisitos técnicos: un mínimo registrado no se omite al aceptar; toda l
     // Condición registrada: información insuficiente la deja pendiente.
     const o3 = await enProduccion(INLAY);
     const lotR = await recibir(RESINA, '5');
-    await surtir(o3, RESINA, lotR, '2');
+    await surtir(o3, RESINA, lotR, '1.5');
     assert.equal((await consumir(S.tecnico, o3, lotR, '1.5')).status, 201);
-    await devolver(o3, lotR, '0.5');
     r = await aceptar(S.coordinador, o3, RESINA, {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '0.5'});
     assert.deepEqual(r.body.review_reasons, ['requisito_tecnico']);
     r = await revisar(S.calidad, r.body.difference_id, {result: 'no_confirmada', reason_code: 'informacion_insuficiente', note: 'Falta el certificado del lote (prueba)'});
@@ -454,9 +458,8 @@ test('requisitos técnicos: un mínimo registrado no se omite al aceptar; toda l
     // Material que no puede medirse (criterio «no soportado»): revisión.
     const o4 = await enProduccion('Esquelético · EJEMPLO');
     const lotC = await recibir('SKU-COCR', '20');
-    await surtir(o4, 'SKU-COCR', lotC, '8');
+    await surtir(o4, 'SKU-COCR', lotC, '7');
     assert.equal((await consumir(S.tecnico, o4, lotC, '7')).status, 201);
-    await devolver(o4, lotC, '1');
     r = await aceptar(S.coordinador, o4, 'SKU-COCR', {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '1'});
     assert.deepEqual([r.body.status, r.body.review_reasons], ['en_revision', ['no_medible']]);
   } finally {
@@ -468,9 +471,8 @@ test('requisitos técnicos: un mínimo registrado no se omite al aceptar; toda l
 test('reintentos y concurrencia: misma clave, mismo acuse; aceptaciones simultáneas, una sola; aceptación y consumo, en cualquier orden, sin contradicción', async () => {
   const lot = await recibir(PORC, '20');
   const o = await enProduccion(CARILLA);
-  await surtir(o, PORC, lot, '2');
+  await surtir(o, PORC, lot, '1.5');
   assert.equal((await consumir(S.tecnico, o, lot, '1.5')).status, 201);
-  await devolver(o, lot, '0.5');
   const body = {cause: 'menor_consumo', reason: 'Menor consumo (prueba)', expected_pending: '0.5'};
   const key = randomUUID();
   const a = await aceptar(S.coordinador, o, PORC, body, {key});
@@ -481,9 +483,8 @@ test('reintentos y concurrencia: misma clave, mismo acuse; aceptaciones simultá
   assert.equal(await n(o.workId), 1);
   // Dos aceptaciones distintas a la vez: una sola cierra.
   const o2 = await enProduccion(CARILLA);
-  await surtir(o2, PORC, lot, '2');
+  await surtir(o2, PORC, lot, '1.5');
   await consumir(S.tecnico, o2, lot, '1.5');
-  await devolver(o2, lot, '0.5');
   const par = await Promise.all([aceptar(S.coordinador, o2, PORC, body), aceptar(S.lider, o2, PORC, body)]);
   assert.deepEqual(par.map(x => x.status).sort(), [201, 409], JSON.stringify(par.map(x => x.body)));
   assert.equal(await n(o2.workId), 1);
@@ -491,9 +492,8 @@ test('reintentos y concurrencia: misma clave, mismo acuse; aceptaciones simultá
   // dos en contradicción silenciosa (regla 8).
   const preparar = async () => {
     const o = await enProduccion(CARILLA);
-    await surtir(o, PORC, lot, '2');
+    await surtir(o, PORC, lot, '1.5');
     assert.equal((await consumir(S.tecnico, o, lot, '1.5')).status, 201);
-    await devolver(o, lot, '0.5');
     return o;
   };
   // Primero la aceptación: cierra el pendiente; el consumo que llega después cubre lo aceptado y no se registra sin la constancia
@@ -625,9 +625,8 @@ const cargos = async o => (await owner.query(`SELECT coalesce(sum(quantity),0)::
 test('consumo posterior a una aceptación (estimado 10, consumido 8, aceptado 2, después 1): aceptado vigente y cobertura duplicada visibles en la línea, reservas, costos, reportes y auditoría', async () => {
   const o = await enProduccion(PUENTE);
   const lot = await recibir(PORC, '30');
-  await surtir(o, PORC, lot, '10');
+  await surtir(o, PORC, lot, '8');
   assert.equal((await consumir(S.tecnico, o, lot, '8')).status, 201);
-  await devolver(o, lot, '2');
   let r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capas más delgadas que lo estimado (prueba)', expected_pending: '2'});
   assert.deepEqual([r.status, r.body.status], [201, 'aceptada'], JSON.stringify(r.body));
   const folioDif = r.body.folio;
@@ -675,12 +674,11 @@ test('consumo posterior a una aceptación (estimado 10, consumido 8, aceptado 2,
 test('custodia por línea: la de otra línea del trabajo no impide aceptar; la del material sustituto sí; el control del trabajo no cambia', async () => {
   const COCR = 'SKU-COCR';
   const porc = await recibir(PORC, '20'), cocr = await recibir(COCR, '20');
-  // La porcelana se resolvió (5 consumidos, 1 devuelto); el CoCr de la misma corona sigue entregado sin consumir.
+  // La porcelana se resolvió (5 entregados y consumidos); el CoCr de la misma corona sigue entregado sin consumir.
   const o = await enProduccion(CORONA_MC);
-  await surtir(o, PORC, porc, '6');
+  await surtir(o, PORC, porc, '5');
   await surtir(o, COCR, cocr, '3');
   assert.equal((await consumir(S.tecnico, o, porc, '5')).status, 201);
-  await devolver(o, porc, '1');
   let r = await aceptar(S.coordinador, o, PORC, {cause: 'menor_consumo', reason: 'Capa de opaco más delgada (prueba)', expected_pending: '1'});
   assert.deepEqual([r.status, r.body.status], [201, 'aceptada'], `el CoCr asignado es de otra línea: ${JSON.stringify(r.body)}`);
   const lc = await linea(o, COCR);
@@ -829,9 +827,8 @@ test('D26 (opción 1, decidida por David el 2026-10-04): corregir solo la descri
   assert.deepEqual([r.status, r.body.status], [200, 'aceptada'], JSON.stringify(r.body));
   const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
-  let d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}`)).body;
-  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}/revision`, {expected_revision: d.revision, observations: 'Corregir la descripción (prueba D26)'});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // AUD-06 (David, 2026-10-06): devueltaParaCorregir ya la devolvió; una orden devuelta no se devuelve otra vez (409 TRANSICION_INVALIDA).
+  let d;
   const it = (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
     JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
   [lab, CARILLA])).rows[0];

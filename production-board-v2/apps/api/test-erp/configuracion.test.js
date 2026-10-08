@@ -567,7 +567,9 @@ test('Fase 3 · lo que lista el servidor por perfil decide la visibilidad: Coord
   const adm = await lista(S.admin);
   for (const scope of ['destajo.tarifas', 'nomina.politica']) assert.equal(adm.get(scope), true, `Administración edita ${scope}`);
   const alm = await lista(S.almacen);
-  for (const scope of ['inventario.caducidad', 'inventario.conteos', 'inventario.reorden']) assert.equal(alm.get(scope), true, `Almacén edita ${scope}`);
+  for (const scope of ['inventario.caducidad', 'inventario.reorden']) assert.equal(alm.get(scope), true, `Almacén edita ${scope}`);
+  // AUD-09 (David, 2026-10-06; H-42, 074): la política de conteos lleva su propio permiso, fuera de Almacén: la consulta, no la edita.
+  assert.equal(alm.get('inventario.conteos'), false, 'Almacén no edita la política de conteos');
   // Comprar ni configurar el inventario dan acceso a la política de aprobación de compras (043): Almacén la consulta, no la edita.
   assert.equal(alm.get('inventario.compras'), false, 'Almacén no edita la política de compras');
   // Un perfil sin ningún ámbito legible recibe 403 (la interfaz lo trata como «ninguno»).

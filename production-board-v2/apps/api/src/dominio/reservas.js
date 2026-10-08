@@ -100,10 +100,12 @@ export async function cancelarOrdenInventario(c, config, {orderId, folio, reason
   const reservas = (await c.query(`SELECT r.id,r.status,r.sku_id,s.code AS sku_code,(r.quantity-r.fulfilled)::text AS pending,r.unit,w.position
     FROM stock_reservations r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN works w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.work_id)
     WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status IN ('reservada','faltante') ORDER BY r.id FOR UPDATE OF r`, [config.labId, orderId])).rows;
+  // H-105: el motivo llega acotado a MOTIVO_CANCELACION_MAX (dominio/ordenes.js) y con su prefijo cabe entero en los 500 caracteres
+  // de la acción de la reserva: no se recorta en silencio.
   for (const r of reservas) {
     await c.query("UPDATE stock_reservations SET status='cancelada' WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id]);
     await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,reason,actor_id,operation_id)
-      VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, `Orden ${folio} cancelada (trabajo ${r.position}): ${reason}`.slice(0, 500),
+      VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, `Orden ${folio} cancelada (trabajo ${r.position}): ${reason}`,
       auth.user_id, key]);
   }
   const codigos = new Map((await c.query('SELECT id,code FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, material.map(m => m.sku_id)])).rows

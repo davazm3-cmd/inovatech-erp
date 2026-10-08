@@ -403,7 +403,24 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   const [f] = await q(`SELECT i.id,i.folio,i.amount::text,i.credit_days,i.due_date::text,i.invoice_date::text,(SELECT count(*)::int FROM supplier_invoice_receipts s WHERE s.invoice_id=i.id) AS rec,
     (SELECT count(*)::int FROM attachments t WHERE t.entity='factura_proveedor' AND t.entity_id=i.id) AS docs FROM supplier_invoices i WHERE i.purchase_order_id=$1`, [oc.purchase_order_id]);
   assert.deepEqual([f.amount, f.credit_days, f.due_date, f.invoice_date, f.rec, f.docs], ['1073.00', 30, vence, hoy, 1, 1]);
+  assert.match(await page.getByTestId('cxp-factura-excedente').innerText(), /\$148\.00/);
   await page.getByRole('button', {name: 'Listo'}).click();
+
+  // AUD-14 (b) (David, 2026-10-06; 074): lo que excede lo recibido ($148.00) no se paga sin la autorización de otra persona. Quien
+  // registró la factura no la autoriza (botón deshabilitado); Administración, con cuentas por pagar, la autoriza con motivo.
+  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
+  await page.getByTestId(`cxp-excedente-${f.folio}`).waitFor({timeout: 15000});
+  assert.equal(await page.getByTestId(`cxp-autorizar-${f.folio}`).isDisabled(), true);
+  const adm = await login('admin-lab');
+  const [{revision: revProv}] = await q('SELECT revision::text AS revision FROM supplier_account_state WHERE supplier_id=$1', [prv.body.supplier_id]);
+  const aut = await post(adm.page, `/finanzas/cxp/facturas/${f.id}/autorizacion-excedente`, {reason: 'Fletes pactados con el proveedor (e2e)', expected_supplier_revision: revProv});
+  assert.equal(aut.status, 200, JSON.stringify(aut.body));
+  await adm.context.close();
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
+  await irAFinanzas(page);
+  await pestana(page, 'Compras y CxP');
 
   // 2. Pago desde la factura (transferencia con referencia): monto mayor al saldo → anticipo por la diferencia.
   await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();

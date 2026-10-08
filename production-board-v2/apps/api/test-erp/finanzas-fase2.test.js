@@ -194,6 +194,12 @@ test('CxP · pagos a proveedor: aplicaciones, anticipo, reverso con motivo, anul
   const fa = await factura(c, {supplier_folio: 'A-1'});
   const sinRecibir = await compra({proveedor: c.prv, recibir: false, cantidad: '5', costo: '100'});
   const fb = await factura(sinRecibir, {receipt_ids: [], supplier_folio: 'B-1', amount: '500.00'});
+  // AUD-14 (b) (David, 2026-10-06; 074): sin recepción, todo el importe de B excede lo recibido y no se paga sin la autorización de
+  // otra persona; Administración (con cuentas por pagar) la autoriza con motivo para seguir con el recorrido de pagos.
+  assert.deepEqual([fb.excess, fb.requires_authorization], ['500.00', true]);
+  const aut = await http.post(S.admin, `/api/v1/finanzas/cxp/facturas/${fb.invoice_id}/autorizacion-excedente`, {reason: 'Anticipo pactado antes de la entrega (prueba)',
+    expected_supplier_revision: await revision(c.prv.id)});
+  assert.equal(aut.status, 200, JSON.stringify(aut.body));
   const pagoBase = {supplier_id: c.prv.id, method: 'transferencia', reference: 'SPEI-PRUEBA-1', paid_on: await hoy()};
   // Transferencia sin referencia → 400; aplicaciones por encima del saldo o del pago → 422; factura de otro proveedor → 422.
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/cxp/pagos', {...pagoBase, reference: null, amount: '10', expected_supplier_revision: await revision(c.prv.id)})).status, 400);

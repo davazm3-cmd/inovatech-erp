@@ -29,11 +29,11 @@ const tamano = (b) => (Number(b) >= 1048576 ? `${(Number(b) / 1048576).toFixed(1
 
 // Archivos de la orden (escaneos, fotos, documentos). Se guardan en la base con su huella; los tipos y tamaños
 // permitidos los fija la política de archivos del laboratorio. Retirar exige motivo y conserva el registro.
-const Archivos = ({ ordenId, economia, onChanged }) => {
+const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
   const { enviarComando, subirArchivo } = useCommand();
   const { can } = useSession();
-  const puedeSubir = can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
-  const puedeRetirar = can('ordenes.gestionar');
+  const puedeSubir = !cerrada && can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
+  const puedeRetirar = !cerrada && can('ordenes.gestionar');
   const archivos = useApiQuery(`/archivos?entidad=orden&id=${ordenId}&incluir_retirados=1`);
   const input = useRef(null);
   const [visibilidad, setVisibilidad] = useState('operacional');

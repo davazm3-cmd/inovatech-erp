@@ -55,6 +55,7 @@ export function ordenDesdeApi(o, hoy) {
     requestedDueDate: o.requested_due_date,
     receivedAt: o.received_at,
     deliveredAt: o.delivered_at,
+    terminatedAt: o.terminated_at ?? null,
     cancelledAt: o.cancelled_at ?? null,
     cancelReason: o.cancel_reason ?? null,
     revision: o.revision,

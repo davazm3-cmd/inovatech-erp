@@ -28,8 +28,11 @@ async function variante(c, config, id) {
   if (!v) throw new ApiError(404, 'NO_ENCONTRADO');
   return v;
 }
+// AUD-16 (David, 2026-10-06; H-91): en el rendimiento manda la receta (D7); el de la ficha del artículo es el valor sugerido al crear
+// la línea. Cada línea trae el de la ficha para que la pantalla lo sugiera y avise, sin bloquear, si difieren.
 const lineasSql = `SELECT l.line,l.sku_id,s.code AS sku_code,s.display_name AS sku_name,l.unit,l.quantity::text AS quantity,l.yield_pieces::text AS yield_pieces,
-    l.route_node,l.note,sp.category_code
+    l.route_node,l.note,sp.category_code,sp.yield_per_unit::text AS yield_per_unit_ficha,
+    (l.yield_pieces IS NOT NULL AND sp.yield_per_unit IS NOT NULL AND l.yield_pieces<>sp.yield_per_unit) AS rendimiento_difiere
   FROM recipe_lines l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id)
   LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(l.laboratory_id,l.sku_id)
   WHERE l.laboratory_id=$1 AND l.catalog_item_id=$2 AND l.catalog_item_version=$3 AND l.recipe_version=$4 ORDER BY l.line`;
@@ -76,7 +79,8 @@ export async function registrar({app, pool, config}) {
     name: 'publicarReceta', permissions: EDITAR, params: itemParam,
     schema: z.strictObject({expected_version: revision, reason: shortText(500), notes: optionalText(2000), lines: z.array(linea).max(60)})
       .refine(b => new Set(b.lines.map(l => l.sku_id)).size === b.lines.length, 'un artículo aparece dos veces en la receta'),
-    receipt: receiptFrom({operation_id: z.string(), catalog_item_id: z.string(), recipe_version: z.string(), lines: z.number()}),
+    receipt: receiptFrom({operation_id: z.string(), catalog_item_id: z.string(), recipe_version: z.string(), lines: z.number(),
+      yield_warnings: z.array(z.object({sku_code: z.string(), yield_pieces: z.string(), yield_per_unit: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const v = await variante(c, config, params.id);
       if (CRITICAL_CATEGORIES.has(v.category) && !body.lines.length) fail(422, 'RECETA_VACIA', `una variante de ${v.category} necesita al menos un material en su receta`);
@@ -93,7 +97,12 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'receta', entityId: v.id, action: 'receta_publicada',
         data: {variante: v.name, catalog_item_version: v.catalog_item_version, recipe_version: nueva, previous: v.recipe_version ?? '0', lines: body.lines.length,
           reason: body.reason}});
-      return {status: 201, result: {operation_id: key, catalog_item_id: v.id, recipe_version: nueva, lines: body.lines.length}};
+      // AUD-16: aviso sin bloqueo de las líneas cuyo rendimiento difiere del de la ficha del artículo.
+      const avisos = (await c.query(`SELECT s.code AS sku_code,l.yield_pieces::text AS yield_pieces,sp.yield_per_unit::text AS yield_per_unit FROM recipe_lines l
+        JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(l.laboratory_id,l.sku_id)
+        WHERE l.laboratory_id=$1 AND l.catalog_item_id=$2 AND l.catalog_item_version=$3 AND l.recipe_version=$4::bigint AND l.yield_pieces<>sp.yield_per_unit ORDER BY l.line`,
+      [config.labId, v.id, v.catalog_item_version, nueva])).rows;
+      return {status: 201, result: {operation_id: key, catalog_item_id: v.id, recipe_version: nueva, lines: body.lines.length, yield_warnings: avisos}};
     },
   });
 }

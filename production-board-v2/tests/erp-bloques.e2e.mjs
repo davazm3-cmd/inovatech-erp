@@ -594,7 +594,9 @@ test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Dupl
   await coord.page.reload();
   await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(coord.page, orden.folio);
-  await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
+  // AUD-06 (David, 2026-10-06): una orden devuelta ya no ofrece «Revisar» (aprobar o devolver solo desde «En revisión»).
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByRole('button', {name: /Cambiar fechas/}).first().waitFor();
+  assert.equal(await coord.page.getByRole('button', {name: 'Revisar', exact: true}).count(), 0, 'sin «Revisar» en una orden devuelta');
   assert.equal(await coord.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
   const hoja = coord.page.getByRole('dialog').filter({hasText: orden.folio});
   assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');

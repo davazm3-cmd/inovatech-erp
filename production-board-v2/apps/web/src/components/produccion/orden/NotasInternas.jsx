@@ -86,10 +86,10 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
   );
 };
 
-const NotasInternas = ({ ordenId, onChanged }) => {
+const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
   const { enviarComando } = useCommand();
   const { can } = useSession();
-  const puedeEscribir = can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
+  const puedeEscribir = !cerrada && can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
   const notas = useApiQuery(`/tablero/ordenes/${ordenId}/notas`);
   const usuarios = useApiQuery(puedeEscribir ? '/usuarios-activos' : null);
   const [filtro, setFiltro] = useState('abierta');

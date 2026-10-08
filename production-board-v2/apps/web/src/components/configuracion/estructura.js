@@ -800,8 +800,12 @@ export const CATEGORIAS = [
       },
       {
         id: 'cxp', kind: 'ambito', scope: 'finanzas.cxp', fuentes: ['proveedores'], title: 'Cuentas por pagar a proveedores',
-        description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra).',
+        description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra) y tolerancia de la factura contra lo recibido y la orden de compra.',
+        // AUD-14 (b) (David, 2026-10-06): la tolerancia viene vacía; mientras no se fije, toda diferencia pide autorización de otra persona.
+        datosLaboratorio: { texto: 'La tolerancia con la que una factura de proveedor puede diferir de lo recibido y de la orden de compra la fija el laboratorio.', mientras: 'toda diferencia pide la autorización de otra persona con cuentas por pagar antes de pagarse.' },
         fields: [
+          { id: 'tolerancia_factura_pct', type: 'decimal', label: 'Tolerancia de la factura (%)', min: 0, max: 100, step: 0.5, sufijo: '%', nullable: true, nullLabel: 'Sin tolerancia', afecta: 'finanzas',
+            microcopy: 'Lo que la factura exceda de lo recibido o de la orden de compra, más este porcentaje, no se paga sin la autorización de otra persona.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Para los proveedores sin días propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento de cada factura de proveedor.' },
           {
             id: 'dias_por_proveedor', type: 'registro', label: 'Días de crédito por proveedor', keyLabel: 'Proveedor', keyPattern: PROVEEDOR, keyOptions: opcionesProveedores,

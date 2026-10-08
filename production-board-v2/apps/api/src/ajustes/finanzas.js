@@ -26,8 +26,11 @@ export const AMBITOS = {
     })},
   // Cuentas por pagar: días de crédito de los proveedores para el vencimiento de sus facturas. El dato no existe en el
   // catálogo de proveedores de Inventarios: aquí se fija por código de proveedor y, si no, el valor por defecto.
+  // AUD-14 (b) (David, 2026-10-06): tolerancia (%) con la que la factura del proveedor se compara con lo recibido y con la OC. Viene
+  // vacía: mientras el laboratorio no la fije, toda diferencia pide la autorización de otra persona (modulos/finanzas-cxp.js).
   'finanzas.cxp': {modulo: 'finanzas', titulo: 'Cuentas por pagar a proveedores', leer: [...LEER, 'finanzas.cxp'], escribir: ESCRIBIR,
-    esquema: z.strictObject({dias_credito_default: dias, dias_por_proveedor: z.record(codigoProveedor, dias)})},
+    esquema: z.strictObject({dias_credito_default: dias, dias_por_proveedor: z.record(codigoProveedor, dias),
+      tolerancia_factura_pct: z.number().min(0).max(100).nullable().optional().default(null)})},
   // Depreciación contable de los equipos (decisión PENDIENTE del negocio: el método, el valor residual y la fecha base son
   // valores de EJEMPLO). Línea recta: (costo − residual) ÷ meses de vida. Saldos decrecientes: valor en libros =
   // costo × (1 − factor ÷ vida)^(años transcurridos), sin bajar del residual; al terminar la vida queda en el residual.
