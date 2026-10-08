@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import {
   X, ExternalLink, Lock, Wallet, StickyNote, Stethoscope, AlertTriangle, SlidersHorizontal, Truck, MessageSquare, History, BarChart3, Building2, Plus, Unlink,
-  UserPlus, Pencil, CheckCircle2,
+  UserPlus, Pencil, CheckCircle2, ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { ESPECIALIDADES, DOCTOR_SEGMENTO, CANALES } from './catalogos';
@@ -41,6 +42,12 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
             const p = d.preferencias ?? {};
             const est = d.estadisticas;
             const clinicaUnica = clinicas.length === 1 ? clinicas[0].cliente_id : undefined;
+            // AUD-75 (David, 2026-10-08): «Estado de cuenta» abre Finanzas › Estados de cuenta ya filtrado por la cuenta del doctor: sus
+            // vínculos activos (clínicas y cuenta propia), cada uno un cliente con su estado de cuenta. Con varios, primero la lista para
+            // elegir uno; sin ninguno no hay qué abrir y el botón no aparece. Solo se muestra si la sesión abre esa pestaña
+            // (perms.finanzas = puedeAbrir('finanzas', 'estados'), AUD-65).
+            const cuentas = activos;
+            const verEstadoCuenta = (clienteId) => onNavigateModule?.('finanzas', 'estados', { customerId: clienteId });
             return (
               <>
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3">
@@ -260,7 +267,26 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <div className="flex flex-wrap items-center gap-2">
                     {perms.gestionar && <Button size="sm" className="gap-1.5" onClick={() => setEditar(true)}><Stethoscope className="h-3.5 w-3.5" /> Editar ficha</Button>}
                     {perms.notas && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setNota(true)}><StickyNote className="h-3.5 w-3.5" /> Agregar nota</Button>}
-                    {perms.finanzas && <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => onNavigateModule?.('finanzas')}><Wallet className="h-3.5 w-3.5" /> Estado de cuenta</Button>}
+                    {perms.finanzas && cuentas.length === 1 && (
+                      <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => verEstadoCuenta(cuentas[0].cliente_id)}><Wallet className="h-3.5 w-3.5" /> Estado de cuenta</Button>
+                    )}
+                    {perms.finanzas && cuentas.length > 1 && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" size="sm" className="ml-auto gap-1.5"><Wallet className="h-3.5 w-3.5" /> Estado de cuenta <ChevronDown className="h-3.5 w-3.5" /></Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-72">
+                          <DropdownMenuLabel className="text-xs">{cuentas.some((v) => v.tipo !== 'clinic') ? 'Elige la clínica o la cuenta propia' : 'Elige la clínica'}</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {cuentas.map((v) => (
+                            <DropdownMenuItem key={v.cliente_id} onSelect={() => verEstadoCuenta(v.cliente_id)} className="text-xs">
+                              <span className="min-w-0 flex-1 truncate">{v.nombre}</span>
+                              <span className="shrink-0 text-[10px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                     {!perms.gestionar && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
                   </div>
                 </div>

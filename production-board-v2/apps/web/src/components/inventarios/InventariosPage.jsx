@@ -38,6 +38,7 @@ import { useInvQuery, usePermisos } from './useInventario';
 // AUD-65), las mismas que consultan los botones de otros módulos que llevan a una pestaña de Inventarios; es presentación: el
 // servidor vuelve a autorizar cada consulta y cada comando. AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el
 // permiso de costos) el módulo muestra solo Compras: ni existencias, lotes, movimientos, conteos ni ajustes, y tampoco el resumen.
+// AUD-76 (David, 2026-10-08): lo mismo para quien entra solo por comprar o por aprobar compras.
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: 'LayoutDashboard' },
   { id: 'consumo-pu', label: 'Consumo por Unidad de Producción', icon: 'Flow' },
@@ -138,6 +139,9 @@ const InventariosPage = ({ volver, quickNav }) => {
     setRegisterSignal((n) => n + 1);
   };
   const roles = session?.roles?.length ? session.roles.join(', ') : null;
+  // Sin inventario.leer: «cotizaciones y precios» solo a quien ve los precios de compra (costos o aprobar compras, AUD-03 y AUD-21);
+  // quien entra solo por comprar (AUD-76) no los ve.
+  const soloCompras = permisos.costos || permisos.aprobarCompras ? 'Solo Compras: cotizaciones y precios' : 'Solo Compras';
   // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
   const regreso = volver?.(actual);
 
@@ -176,7 +180,7 @@ const InventariosPage = ({ volver, quickNav }) => {
         )}
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground" data-testid="inv-perfil">
           {puedeMover ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />}
-          <span>{permisos.listo && !permisos.leer ? 'Solo Compras: cotizaciones y precios' : permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>
+          <span>{permisos.listo && !permisos.leer ? soloCompras : permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>
         </div>
       </div>
 

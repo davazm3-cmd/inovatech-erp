@@ -232,8 +232,9 @@ export const MODULES = [
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer'] },
   // AUD-21 (David, 2026-10-06): quien tiene el permiso de costos sin inventario.leer («Pagos y costos») entra solo a la pestaña
-  // Compras (InventariosPage la deja como única pestaña).
-  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos'] },
+  // Compras (InventariosPage la deja como única pestaña). AUD-76 (David, 2026-10-08), coherente con AUD-65: igual quien abre Compras
+  // por comprar o por aprobar compras (los permisos de esa pestaña en PERMISO_PESTANA). Hoy no afecta a ningún rol de fábrica.
+  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
   { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
@@ -257,8 +258,11 @@ export function canSeeModule(modulo, can) {
 // Dentistas) abre todas sus pestañas a quien lo ve.
 //  - BASE_PESTANAS: lectura que exige toda pestaña del módulo, salvo las de `salvo`.
 //  - PERMISO_PESTANA: permisos (basta uno) que la pestaña exige además de la base.
+// AUD-76 (David, 2026-10-08): quien puede abrir una pestaña de `salvo` ve el módulo con solo esas pestañas, así que los permisos de
+// esas pestañas están también en MODULES.read (tests/navegacion-aud76.test.mjs lo comprueba).
 const BASE_PESTANAS = {
   // AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de costos) Inventarios muestra solo Compras.
+  // AUD-76: también a quien solo compra o solo aprueba compras.
   inventarios: { permisos: ['inventario.leer'], salvo: ['compras'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la valuación.
   finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina', 'inventario'] },
@@ -299,9 +303,9 @@ export function puedeAbrir(modulo, pestana, can) {
 // Pantalla de inicio de la sesión: `module` y, si hace falta, la pestaña (`tab`). La barra conserva el orden de MODULES para
 // todos y se abre el primer módulo visible. AUD-53 (David, 2026-10-07): quien solo tiene «Pagos y costos» abre en Finanzas ›
 // Nómina productiva. Se decide con los permisos de la sesión, no con el nombre del rol: el primer módulo visible es Inventarios
-// solo por el permiso de costos (sin inventario.leer, Inventarios le muestra solo Compras, AUD-21) y la sesión ve Nómina
-// productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción, Equipos, Logística), con inventario.leer
-// o sin nomina.leer, la entrada no cambia.
+// solo por un permiso de Compras (costos, comprar o aprobar compras; sin inventario.leer, Inventarios le muestra solo Compras,
+// AUD-21 y AUD-76) y la sesión ve Nómina productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción,
+// Equipos, Logística), con inventario.leer o sin nomina.leer, la entrada no cambia.
 export function pantallaInicio(can) {
   const primero = MODULES.find((m) => canSeeModule(m.id, can));
   if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
