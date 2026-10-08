@@ -35,9 +35,10 @@ export const CUATRO_OJOS = Object.freeze({
   separar_cancelacion_con_ajustes: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona',
 });
 // AUD-32 (David, 2026-10-07): «Quien calcula no aprueba» es una regla de separación anterior a AUD-09; apagarla también exige
-// «Política de nómina», como las de cuatro ojos, y encenderla sigue como antes. No es de cuatro ojos en lo demás (sin valor de
-// fábrica: el esquema la exige y la aprobación la aplica solo si está en true), así que sin versión guardada cuenta como apagada
-// (`sinValorDeFabrica` en modulos/ajustes.js): la primera versión puede traerla apagada sin el permiso, como antes.
+// «Política de nómina», como las de cuatro ojos, y encenderla sigue como antes. No tiene valor de fábrica (el esquema la exige y
+// la aprobación la aplica solo si está en true), así que sin versión guardada cuenta como apagada (`sinValorDeFabrica` en
+// modulos/ajustes.js): la primera versión puede traerla apagada sin el permiso, como antes. AUD-46 (2026-10-07): apagada, se lista y
+// se audita como las de cuatro ojos (src/dominio/destajo.js recorre PROTEGIDAS_AL_APAGAR).
 export const PROTEGIDAS_AL_APAGAR = Object.freeze({...CUATRO_OJOS, separar_calculo_y_aprobacion: 'Quien calcula no aprueba'});
 
 export const AMBITOS = {

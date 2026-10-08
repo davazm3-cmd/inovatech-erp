@@ -422,7 +422,8 @@ test('H-41 / AUD-09 y AUD-08: cuatro ojos en ajuste, aprobación, pago y reverso
   assert.deepEqual([politica.prohibir_autoajuste, politica.separar_ajuste_y_aprobacion, politica.separar_aprobacion_y_pago, politica.separar_pago_y_reverso], [true, true, true, true]);
   const porOmision = AMBITOS['nomina.politica'].esquema.parse({separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['efectivo']});
   assert.deepEqual([porOmision.prohibir_autoajuste, porOmision.separar_ajuste_y_aprobacion, porOmision.separar_pago_y_reverso], [true, true, true]);
-  assert.deepEqual((await leerPeriodo(p2.id)).cuatro_ojos.apagadas, []);
+  // AUD-46: la lista también nombra «Quien calcula no aprueba», que no tiene valor de fábrica y la semilla trae apagada.
+  assert.deepEqual((await leerPeriodo(p2.id)).cuatro_ojos.apagadas.map(x => x.regla), ['separar_calculo_y_aprobacion']);
 
   // La ficha de EMP-06 queda vinculada a la cuenta de Finanzas.
   await owner.query('UPDATE staff_members SET user_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, P['EMP-06'], USERS.finanzas]);
@@ -526,7 +527,7 @@ test('H-41 / AUD-09 y AUD-08: cuatro ojos en ajuste, aprobación, pago y reverso
     assert.deepEqual([cfgAudit.scope, cfgAudit.reason], ['nomina.politica', motivo]);
     try {
       const estado = (await leerPeriodo(p2.id)).cuatro_ojos;
-      assert.deepEqual([estado.apagadas.map(x => x.regla), estado.motivo, estado.revision], [['separar_pago_y_reverso'], motivo, apagada.revision]);
+      assert.deepEqual([estado.apagadas.map(x => x.regla), estado.motivo, estado.revision], [['separar_pago_y_reverso', 'separar_calculo_y_aprobacion'], motivo, apagada.revision]);
       r = await http.post(S.finanzas, `${url}/pagos`, {expected_revision: await revisionDe(p2.id), staff_ids: [P['EMP-05']], metodo: 'transferencia'});
       assert.deepEqual([r.status, r.body.status], [200, 'pagado'], JSON.stringify(r.body));
       pago5 = (await http.get(S.finanzas, `${url}/empleados/${P['EMP-05']}`)).body.pago;
@@ -556,6 +557,10 @@ test('R21 / R28 (AUD-09): el aviso y la auditoría de una regla de cuatro ojos a
   const M1 = 'Prueba R21: una sola persona reversa los pagos';
   const M2 = 'Prueba R21: ya no se paga en efectivo';
   const M3 = 'Prueba R21: una sola persona aprueba y paga';
+  // AUD-46: «Quien calcula no aprueba» (la semilla la trae apagada) también se lista, con la versión que la apagó; las ediciones de
+  // abajo no la tocan, así que conserva su versión, su autor y su motivo.
+  const calculo = (await leerPeriodo(p2.id)).cuatro_ojos.apagadas.find(x => x.regla === 'separar_calculo_y_aprobacion');
+  assert.deepEqual([calculo?.etiqueta, original.separar_calculo_y_aprobacion], ['Quien calcula no aprueba', false]);
   try {
     // Administración apaga «el reverso lo autoriza otra persona»; después Finanzas («Pagos y costos» y finanzas.configurar)
     // cambia solo los métodos de pago: la regla sigue apagada y la apagó Administración, con su motivo, en su versión.
@@ -569,7 +574,7 @@ test('R21 / R28 (AUD-09): el aviso y la auditoría de una regla de cuatro ojos a
       desde: await fechaDe(apagada.revision), por: admin, motivo: M1};
     let estado = (await leerPeriodo(p2.id)).cuatro_ojos;
     assert.deepEqual([estado.revision, estado.desde, estado.por, estado.motivo], [reverso.revision, reverso.desde, admin, M1], 'el aviso cita la versión que la apagó');
-    assert.deepEqual(estado.apagadas, [reverso]);
+    assert.deepEqual(estado.apagadas, [reverso, calculo]);
     // Una operación que se apoya en la regla apagada (Finanzas reversa el pago que ella misma registró) cita esa versión.
     const pago = (await http.get(S.finanzas, `${url}/empleados/${P['EMP-05']}`)).body.pago;
     r = await http.post(S.finanzas, `${url}/pagos/${pago.id}/reverso`, {expected_revision: await revisionDe(p2.id), motivo: 'Referencia equivocada (prueba R21)'});
@@ -585,22 +590,28 @@ test('R21 / R28 (AUD-09): el aviso y la auditoría de una regla de cuatro ojos a
     estado = (await leerPeriodo(p2.id)).cuatro_ojos;
     const pagoYAprobacion = {regla: 'separar_aprobacion_y_pago', etiqueta: 'Quien paga no es quien aprobó', revision: apagada2.revision,
       desde: await fechaDe(apagada2.revision), por: admin, motivo: M3};
-    assert.deepEqual(estado.apagadas, [pagoYAprobacion, reverso]);
+    assert.deepEqual(estado.apagadas, [pagoYAprobacion, reverso, calculo]);
     assert.deepEqual([estado.revision, estado.motivo], [apagada2.revision, M3]);
   } finally {
     await guardarAjuste('nomina.politica', () => structuredClone(original), 'Fin de la prueba R21');
   }
-  assert.deepEqual((await leerPeriodo(p2.id)).cuatro_ojos.apagadas, []);
+  assert.deepEqual((await leerPeriodo(p2.id)).cuatro_ojos.apagadas.map(x => x.regla), ['separar_calculo_y_aprobacion']);
 
   // El tramo, con la función pura: la regla se atribuye a la versión en que pasó a false por última vez y sigue así hasta la
-  // vigente; una clave ausente cuenta como encendida (AUD-09: las reglas vienen encendidas).
+  // vigente; una clave ausente cuenta como encendida (AUD-09: las reglas vienen encendidas), salvo «Quien calcula no aprueba», que no
+  // tiene valor de fábrica (AUD-32) y solo cuenta como encendida en true (AUD-46: aquí está apagada desde la primera versión).
   const v = (revision, payload) => ({revision, payload, en: `t${revision}`, actor: `autor ${revision}`, reason: `motivo ${revision}`});
   const desde = revision => ({revision, en: `t${revision}`, actor: `autor ${revision}`, reason: `motivo ${revision}`});
   const versiones = [v('1', {separar_pago_y_reverso: true}), v('2', {separar_pago_y_reverso: false}), v('3', {separar_pago_y_reverso: false, metodos_pago: ['efectivo']}),
     v('4', {}), v('5', {separar_pago_y_reverso: false}), v('6', {separar_pago_y_reverso: false, prohibir_autoajuste: false})];
-  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 3)), {separar_pago_y_reverso: desde('2')});
-  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 4)), {});
-  assert.deepEqual(nomina.apagadasDesde(versiones), {separar_pago_y_reverso: desde('5'), prohibir_autoajuste: desde('6')});
+  const calculoDesde1 = {separar_calculo_y_aprobacion: desde('1')};
+  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 3)), {separar_pago_y_reverso: desde('2'), ...calculoDesde1});
+  assert.deepEqual(nomina.apagadasDesde(versiones.slice(0, 4)), calculoDesde1);
+  assert.deepEqual(nomina.apagadasDesde(versiones), {separar_pago_y_reverso: desde('5'), prohibir_autoajuste: desde('6'), ...calculoDesde1});
+  // Encendida en una versión y apagada en otra: el tramo empieza donde vuelve a false.
+  assert.deepEqual(nomina.apagadasDesde([v('1', {separar_calculo_y_aprobacion: true}), v('2', {separar_calculo_y_aprobacion: false})]),
+    {separar_calculo_y_aprobacion: desde('2')});
+  assert.deepEqual(nomina.apagadasDesde([v('1', {separar_calculo_y_aprobacion: false}), v('2', {separar_calculo_y_aprobacion: true})]), {});
 });
 
 test('AUD-08: un periodo abierto se cancela con motivo (no cuenta para el traslape, libera sus participaciones); uno en revisión o aprobado no', async () => {

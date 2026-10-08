@@ -72,6 +72,10 @@ jobs:
       # ejemplo), aprobar sin la configuración comercial responde 409 CONFIGURACION_PENDIENTE. Base de prueba propia.
       - name: Instalación real sin datos de ejemplo, aprobar sin configuración comercial responde 409 (H-26)
         run: node dev/erp/entorno-prueba.mjs --caso ci_instalacion --sin-servidores --instalar -- node --test tests/instalacion-aprobacion.e2e.mjs
+      # AUD-47 (2026-10-07): la instalación crea una regla por cada tipo de aviso del catálogo (src/avisos-catalogo.js) y
+      # Configuración › Avisos las lista y deja ajustar. Base de prueba propia: la suite exige un laboratorio sin ajustes.
+      - name: Instalación real, reglas de aviso de fábrica y su ajuste (AUD-47)
+        run: node dev/erp/entorno-prueba.mjs --caso ci_instalacion_avisos --sin-servidores --instalar -- node --test tests/instalacion-avisos.e2e.mjs
       - if: always()
         run: node dev/erp/compose.mjs down
 
