@@ -1,0 +1,356 @@
+// Etapa 6 de la auditoría técnica del 2026-10-06 · navegación, inicio y barra ejecutiva, en el navegador (perfil erp) con inicio de
+// sesión real en Keycloak:
+//  · H-45: el módulo y la pestaña viven en la dirección; «Recargar» conserva el lugar, «Atrás» regresa al módulo anterior (no a la
+//    pantalla de inicio de sesión), un enlace abre la pantalla también tras iniciar sesión, y lo que la sesión no puede abrir cae en
+//    su pantalla de inicio;
+//  · H-47: un dentista que entra por la raíz llega a su captura (/ordenes) sin el 403 de los avisos; una cuenta sin permisos ni
+//    contexto se queda en «Mi cuenta», sin avisos ni rótulo «Usuario del laboratorio»;
+//  · H-49: el aviso de configuración pendiente nombra los ajustes como Configuración y lleva a su categoría a quien puede guardarlos;
+//    a quien no, la línea corta;
+//  · H-108: «Saltar al contenido» es lo primero con Tab y lleva el foco a <main id="contenido">; el módulo activo lleva
+//    aria-current="page"; Órdenes tiene su h1;
+//  · H-113: Órdenes sin órdenes muestra el recuadro de «datos que da el laboratorio», no «Ninguna orden coincide con los filtros»;
+//  · H-44: a 1366×768 las barras de pestañas avisan lo que queda fuera de vista, la rueda las desplaza y la pestaña activa se ve;
+//  · AUD-101: a 1366×768, barra completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia recordada;
+//    flechas cuando hay indicadores fuera de vista.
+// Solo lectura (no cambia datos: los casos de H-49 y H-113 simulan la respuesta del servidor). Con el arnés aislado:
+//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//     --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-navegacion-etapa6.e2e.mjs
+// Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium, firefox} from 'playwright';
+
+if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
+}
+const BASE = `http://127.0.0.1:${process.env.ERP_WEB_PORT}`;
+const OIDC_PORT = String(process.env.ERP_OIDC_PORT || 58091);
+const MOTOR = process.env.NAVEGADOR === 'firefox' ? firefox : chromium;
+const LAPTOP = {width: 1366, height: 768};
+let browser;
+before(async () => {browser = await MOTOR.launch();});
+after(async () => {await browser?.close();});
+
+async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/', esperar = true} = {}) {
+  const context = await browser.newContext({viewport, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [], prohibidas = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  page.on('response', r => {if (r.status() === 403 && new URL(r.url()).pathname.startsWith('/api/v1/')) prohibidas.push(new URL(r.url()).pathname);});
+  await page.goto(`${BASE}${ruta}`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  if (esperar) await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  return {context, page, errores, prohibidas};
+}
+const modulos = page => page.locator('nav[aria-label="Módulos principales"]');
+const irModulo = (page, nombre) => modulos(page).getByRole('button', {name: nombre, exact: true}).click();
+const consulta = page => Object.fromEntries(new URL(page.url()).searchParams);
+const ordenesListas = page => page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 30000});
+const pestanaActiva = page => page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
+
+// ── H-45 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test('H-45 · positivo: el módulo y la pestaña quedan en la dirección; Recargar los conserva y Atrás regresa al módulo anterior', async () => {
+  const s = await login('coordinador');
+  await ordenesListas(s.page);
+  assert.deepEqual(consulta(s.page), {}, 'la pantalla de inicio no necesita consulta');
+  await irModulo(s.page, 'Inventarios');
+  await s.page.getByTestId('inv-tab-existencias').waitFor();
+  assert.equal(consulta(s.page).modulo, 'inventarios', 'cambiar de módulo escribe la dirección');
+  const largo = await s.page.evaluate(() => history.length);
+  await s.page.getByTestId('inv-tab-existencias').click();
+  await s.page.waitForFunction(() => new URL(location.href).searchParams.get('pestana') === 'existencias');
+  assert.equal(await s.page.evaluate(() => history.length), largo, 'cambiar de pestaña reemplaza la entrada (no agrega)');
+
+  await s.page.reload();
+  await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-existencias"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
+  assert.equal(await pestanaActiva(s.page), 'inv-tab-existencias', 'Recargar vuelve a Inventarios › Existencias');
+  assert.equal(await modulos(s.page).locator('[aria-current="page"]').innerText().then(t => t.trim()), 'Inventarios');
+
+  await s.page.goBack();
+  await ordenesListas(s.page);
+  assert.equal(new URL(s.page.url()).origin, BASE, 'Atrás no sale del sistema');
+  assert.equal(await s.page.getByRole('button', {name: 'Iniciar sesión'}).count(), 0, 'ni lleva a la pantalla de inicio de sesión');
+  assert.equal(consulta(s.page).modulo, undefined);
+  await s.page.goForward();
+  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-existencias"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-45 · positivo: un enlace a una pantalla la abre después de iniciar sesión (vuelta de OIDC)', async () => {
+  const s = await login('almacen', {ruta: '/?modulo=inventarios&pestana=caducar'});
+  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-caducar"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 30000});
+  assert.deepEqual(consulta(s.page), {modulo: 'inventarios', pestana: 'caducar'});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-45 · negativo: un módulo o una pestaña que la sesión no puede abrir cae en su pantalla de inicio o en la primera pestaña', async () => {
+  const s = await login('coordinador', {ruta: '/?modulo=finanzas&pestana=cxc'});
+  await ordenesListas(s.page);
+  await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('modulo') || new URL(location.href).searchParams.get('modulo') === 'ordenes');
+  assert.equal(await modulos(s.page).getByRole('button', {name: 'Finanzas', exact: true}).count(), 0, 'Coordinación no ve Finanzas');
+  assert.deepEqual(s.prohibidas.filter(p => p.startsWith('/api/v1/finanzas')), [], 'no se pidió nada de Finanzas');
+  await s.context.close();
+  // AUD-03: Almacén no abre Inventarios › Valor aunque la dirección lo pida.
+  const a = await login('almacen', {ruta: '/?modulo=inventarios&pestana=valor'});
+  await a.page.getByRole('tablist', {name: 'Inventarios'}).waitFor({timeout: 30000});
+  await a.page.waitForTimeout(800);
+  assert.equal(await a.page.getByTestId('inv-tab-valor').count(), 0);
+  assert.notEqual(consulta(a.page).pestana, 'valor');
+  assert.deepEqual(a.prohibidas, []);
+  await a.context.close();
+});
+
+// ── H-47 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test('H-47 · positivo: un dentista que entra por la raíz llega a su captura de órdenes, sin el 403 de los avisos', async () => {
+  const s = await login('dentista-a', {esperar: false});
+  await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
+  await s.page.getByRole('heading', {name: /Órdenes/}).first().waitFor({timeout: 30000});
+  await s.page.waitForTimeout(800);
+  assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), [], 'no pide los avisos del laboratorio');
+  assert.equal(await s.page.getByText('Usuario del laboratorio').count(), 0);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-47 · negativo: una cuenta sin permisos ni contexto de captura se queda en «Mi cuenta», sin avisos ni rótulo del laboratorio', async () => {
+  const s = await login('sin-vinculo', {esperar: false});
+  const avisos = [];
+  s.page.on('request', r => {if (new URL(r.url()).pathname === '/api/v1/avisos') avisos.push(r.url());});
+  await s.page.getByRole('heading', {name: 'Mi cuenta'}).waitFor({timeout: 30000});
+  await s.page.waitForTimeout(800);
+  assert.equal(new URL(s.page.url()).pathname, '/', 'no se desvía a /ordenes sin contexto de captura');
+  assert.equal(await s.page.getByText('Sin permisos del laboratorio').first().isVisible(), true);
+  assert.equal(await s.page.getByText('Usuario del laboratorio').count(), 0);
+  assert.equal(await s.page.getByRole('button', {name: 'Notificaciones'}).count(), 0);
+  assert.deepEqual([...avisos, ...s.prohibidas.filter(p => p === '/api/v1/avisos')], []);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+// ── H-49 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Un laboratorio sin capacidad, plazos ni inicio de semana, simulado sobre la respuesta real de la estructura (la base no cambia).
+async function sinAjustes(page) {
+  await page.route('**/api/v1/produccion/estructura', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    body.settings['produccion.capacidad'] = null;
+    body.settings['produccion.plazos'] = null;
+    body.settings['laboratorio.operacion'] = {moneda: 'MXN'};
+    await route.fulfill({response: r, json: body});
+  });
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-configuracion"]', {timeout: 30000});
+}
+
+test('H-49 · positivo: quien configura Producción ve los nombres de Configuración y el enlace a su categoría', async () => {
+  const s = await login('coordinador');
+  await sinAjustes(s.page);
+  const aviso = s.page.getByTestId('aviso-configuracion');
+  const texto = await aviso.innerText();
+  assert.match(texto, /Capacidad y estándares por estación, Plazos sugeridos de compromiso/);
+  assert.doesNotMatch(texto, /produccion\.|laboratorio\.operacion/, 'sin claves técnicas');
+  assert.match(texto, /Otros ajustes los configura la administración/, 'el inicio de semana lo guarda Administración');
+  await s.page.getByTestId('aviso-configuracion-ir-estaciones').click();
+  await s.page.getByRole('heading', {name: 'Estaciones y rutas'}).waitFor({timeout: 20000});
+  assert.equal(consulta(s.page).modulo, 'configuracion');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-49 · negativo: quien no puede configurar ve la línea corta, sin nombres técnicos ni enlace', async () => {
+  const s = await login('tecnico');
+  await sinAjustes(s.page);
+  const texto = await s.page.getByTestId('aviso-configuracion').innerText();
+  assert.match(texto, /Faltan ajustes del laboratorio; pídalos a la administración/);
+  assert.doesNotMatch(texto, /produccion\.|Capacidad y estándares/);
+  assert.equal(await s.page.locator('[data-testid^="aviso-configuracion-ir-"]').count(), 0);
+  await s.context.close();
+});
+
+// ── H-108 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test('H-108 · «Saltar al contenido» es lo primero con Tab y lleva el foco a la región principal; el módulo activo se anuncia', async () => {
+  const s = await login('coordinador');
+  await ordenesListas(s.page);
+  assert.equal(await s.page.locator('main').count(), 1, 'una sola región principal');
+  assert.equal(await s.page.locator('main#contenido h1').innerText(), 'Órdenes de trabajo');
+  assert.equal(await modulos(s.page).locator('[aria-current="page"]').count(), 1);
+  await s.page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+  await s.page.keyboard.press('Tab');
+  const enfocado = await s.page.evaluate(() => ({texto: document.activeElement?.textContent?.trim(), visible: document.activeElement?.getBoundingClientRect().width > 1}));
+  assert.deepEqual(enfocado, {texto: 'Saltar al contenido', visible: true}, 'visible al recibir el foco');
+  await s.page.keyboard.press('Enter');
+  assert.equal(await s.page.evaluate(() => document.activeElement?.id), 'contenido');
+  assert.equal(new URL(s.page.url()).hash, '', 'sin ancla en la dirección');
+  await irModulo(s.page, 'Inventarios');
+  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor();
+  assert.equal(await modulos(s.page).locator('[aria-current="page"]').innerText().then(t => t.trim()), 'Inventarios');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+// ── H-113 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con filtros sin resultado, «Limpiar filtros»', async () => {
+  const s = await login('coordinador');
+  await ordenesListas(s.page);
+  // Filtros sin coincidencias (con órdenes de la semilla).
+  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('zzz-sin-coincidencias · SINTÉTICO');
+  await s.page.getByTestId('ordenes-vacio-filtros').waitFor();
+  assert.equal(await s.page.getByTestId('aviso-datos-ordenes').count(), 0);
+  // Laboratorio sin órdenes (respuesta simulada).
+  await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    await route.fulfill({response: r, json: {...body, items: []}});
+  });
+  await s.page.reload();
+  await s.page.getByTestId('ordenes-vacio-sin-ordenes').waitFor({timeout: 30000});
+  const texto = await s.page.getByTestId('ordenes-vacio-sin-ordenes').innerText();
+  assert.match(texto, /Todavía no hay órdenes/);
+  assert.match(texto, /No vienen precargados/);
+  assert.doesNotMatch(texto, /Ninguna orden coincide|Limpiar filtros/);
+  assert.equal(await s.page.getByTestId('ordenes-vacio-configuracion').count(), 1, 'Coordinación ve Configuración: se ofrece ir');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+// ── H-44 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const medirBarra = (page, selector) => page.evaluate((sel) => {
+  const el = document.querySelector(sel);
+  return {desborda: el.scrollWidth > el.clientWidth + 1, x: Math.round(el.scrollLeft)};
+}, selector);
+
+test('H-44 · 1366×768: Inventarios avisa las pestañas fuera de vista, la rueda las desplaza y la pestaña activa se ve', async () => {
+  const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=reportes'});
+  const barra = '[role="tablist"][aria-label="Inventarios"]';
+  await s.page.locator(barra).waitFor({timeout: 30000});
+  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reportes"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
+  // Los contadores llegan después y ensanchan las pestañas: la activa debe seguir a la vista.
+  await s.page.locator('[data-testid="inv-tab-caducar"] span.rounded-full').first().waitFor({timeout: 20000}).catch(() => {});
+  await s.page.waitForTimeout(800);
+  // La pestaña activa (la última) está a la vista y hay flecha hacia la izquierda con las ocultas.
+  const vista = await s.page.evaluate((sel) => {
+    const b = document.querySelector(sel).getBoundingClientRect(), t = document.querySelector('[data-testid="inv-tab-reportes"]').getBoundingClientRect();
+    return t.left >= b.left - 1 && t.right <= b.right + 1;
+  }, barra);
+  assert.equal(vista, true, 'la pestaña activa queda a la vista');
+  const izquierda = s.page.locator('[data-testid="barra-pestanas-inventarios"] [data-barra-flecha="izquierda"]');
+  assert.match(await izquierda.innerText(), /\+\d+/, 'la flecha dice cuántas quedan fuera');
+  // La rueda vertical desplaza en horizontal: hacia arriba vuelve al principio (flecha solo a la derecha) y hacia abajo avanza.
+  const caja = await s.page.locator(barra).boundingBox();
+  await s.page.mouse.move(caja.x + caja.width / 3, caja.y + caja.height / 2);
+  for (let i = 0; i < 6 && (await medirBarra(s.page, barra)).x > 0; i++) {
+    await s.page.mouse.wheel(0, -2000);
+    await s.page.waitForTimeout(250);
+  }
+  assert.equal((await medirBarra(s.page, barra)).x, 0, 'la rueda hacia arriba regresa al principio');
+  const derecha = s.page.locator('[data-testid="barra-pestanas-inventarios"] [data-barra-flecha="derecha"]');
+  await derecha.waitFor();
+  await izquierda.waitFor({state: 'detached'});
+  await s.page.mouse.wheel(0, 400);
+  await s.page.waitForTimeout(400);
+  assert.ok((await medirBarra(s.page, barra)).x > 0, 'la rueda mueve la barra');
+  await izquierda.waitFor();
+  // El clic en la flecha también avanza.
+  const antes = (await medirBarra(s.page, barra)).x;
+  if (await derecha.count()) {
+    await derecha.locator('button').click();
+    await s.page.waitForTimeout(600);
+    assert.ok((await medirBarra(s.page, barra)).x > antes, 'la flecha avanza');
+  }
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-44 · 1366×768: Finanzas, Inteligencia y Dentistas muestran la flecha siempre que una barra no cabe', async () => {
+  const s = await login('admin-lab', {viewport: LAPTOP});
+  for (const [modulo, testId] of [['Finanzas', 'barra-pestanas-finanzas'], ['Inteligencia de Negocios', 'barra-pestanas-inteligencia'], ['Dentistas', 'barra-pestanas-dentistas']]) {
+    await irModulo(s.page, modulo);
+    const envoltura = s.page.getByTestId(testId);
+    await envoltura.waitFor({timeout: 30000});
+    await s.page.waitForTimeout(700);
+    const {desborda} = await envoltura.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
+    const flechas = await envoltura.locator('[data-barra-flecha]').count();
+    assert.equal(flechas > 0, desborda, `${modulo}: flecha solo si no cabe (desborda=${desborda})`);
+  }
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+// ── AUD-101 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const barraEj = page => page.getByTestId('barra-ejecutiva');
+const altoBarra = async page => Math.round((await barraEj(page).boundingBox()).height);
+
+test('AUD-101 · 1366×768: completa en Órdenes y Producción; compacta y plegable en los demás, con la preferencia recordada', async () => {
+  const s = await login('coordinador', {viewport: LAPTOP});
+  await ordenesListas(s.page);
+  await barraEj(s.page).waitFor({timeout: 30000});
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
+  assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, 'en Órdenes no se pliega');
+  const completa = await altoBarra(s.page);
+  // Indicadores fuera de vista: flecha si y solo si no caben.
+  const desp = s.page.getByTestId('barra-ejecutiva-desplazable');
+  const {desborda} = await desp.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
+  assert.equal((await desp.locator('[data-barra-flecha]').count()) > 0, desborda, `flecha solo si no caben (desborda=${desborda})`);
+
+  await irModulo(s.page, 'Producción');
+  await s.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 30000});
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
+
+  await irModulo(s.page, 'Inventarios');
+  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor();
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'en los demás módulos, compacta de fábrica');
+  const alternar = s.page.getByTestId('barra-ejecutiva-alternar');
+  assert.equal(await alternar.getAttribute('aria-expanded'), 'false');
+  assert.ok(await altoBarra(s.page) < completa, `una sola línea, más baja (${await altoBarra(s.page)} < ${completa})`);
+  await alternar.click();
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
+  assert.equal(await alternar.getAttribute('aria-expanded'), 'true');
+
+  // La preferencia se recuerda al recargar y vale para los demás módulos.
+  await s.page.reload();
+  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor({timeout: 30000});
+  await barraEj(s.page).waitFor();
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa', 'desplegada tras recargar');
+  await irModulo(s.page, 'Equipos');
+  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor();
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
+  await s.page.getByTestId('barra-ejecutiva-alternar').click();
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta');
+  await s.page.reload();
+  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor({timeout: 30000});
+  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'compacta tras recargar');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('AUD-101 · pantalla angosta: con indicadores fuera de vista hay flecha y degradado, y la flecha los trae', async () => {
+  const s = await login('coordinador', {viewport: {width: 1024, height: 768}});
+  await ordenesListas(s.page);
+  const desp = s.page.getByTestId('barra-ejecutiva-desplazable');
+  await desp.waitFor({timeout: 30000});
+  await s.page.waitForTimeout(600);
+  const derecha = desp.locator('[data-barra-flecha="derecha"]');
+  await derecha.waitFor({timeout: 10000});
+  assert.match(await derecha.getAttribute('class'), /bg-gradient-to-l/, 'degradado en el borde');
+  await derecha.locator('button').click();
+  await desp.locator('[data-barra-flecha="izquierda"]').waitFor({timeout: 5000});
+  assert.ok(await desp.evaluate((el) => el.firstElementChild.scrollLeft) > 0);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});

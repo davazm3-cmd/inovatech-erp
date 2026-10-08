@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
-import ExecutiveBar from '@/components/layout/ExecutiveBar';
+import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
+import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import OrdenesPage from '@/components/ordenes/OrdenesPage';
 import ModulePlaceholder from '@/components/ModulePlaceholder';
 import ProduccionPage from '@/components/produccion/ProduccionPage';
@@ -32,6 +34,8 @@ import { useOperacion } from '@/lib/operacion';
 import { describeError } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
+import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
+import { useContextosCaptura } from '@/lib/contextosCaptura';
 
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
 // calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
@@ -51,15 +55,29 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
 
 const DashboardPage = () => {
   const { enviarComando } = useCommand();
-  const { can } = useSession();
+  const { can, session } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const tipoNavegacion = useNavigationType();
   // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta), con la misma regla que
   // consultan los botones hacia otro módulo (canSeeModule, AUD-65).
   const modules = useMemo(() => MODULES.filter((m) => canSeeModule(m.id, can)), [can]);
   // Pantalla de inicio (AUD-53: Finanzas › Nómina productiva para quien solo tiene «Pagos y costos»; para los demás, el primer
   // módulo visible). También es adonde se vuelve si el módulo pedido no es visible.
   const inicio = useMemo(() => pantallaInicio(can), [can]);
-  const [activeModule, setActiveModuleRaw] = useState(() => inicio.module);
-  const setActiveModule = (id) => setActiveModuleRaw(modules.some((m) => m.id === id) ? id : inicio.module);
+  // H-45: el módulo sale de la dirección (`?modulo=…&pestana=…`, lib/navegacion.js), validada con los permisos de la sesión; sin
+  // una válida, la pantalla de inicio. Cambiar de módulo agrega una entrada al historial («Atrás» regresa a él en lugar de salir del
+  // sistema); cambiar de pestaña dentro del módulo reemplaza la entrada actual.
+  const pedida = useMemo(() => leerDireccion(location.search, can), [location.search, can]);
+  const activeModule = pedida?.module ?? inicio.module;
+  const irA = (module, tab = null) => {
+    const destino = module === 'cuenta' || modules.some((m) => m.id === module) ? module : inicio.module;
+    const mismo = destino === activeModule;
+    // Mismo módulo sin pestaña que anotar: nada que cambiar (la página aplica la navegación rápida por su cuenta).
+    if (mismo && !pestanaRestaurable(destino, tab, can)) return;
+    navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+  };
+  const setActiveModule = (id) => irA(id);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Encabezado operacional: expandido al entrar, compacto al hacer scroll.
   const [headerCompact, setHeaderCompact] = useState(false);
@@ -71,9 +89,45 @@ const DashboardPage = () => {
   // Filtro rápido del sidebar contextual para Órdenes (estado general).
   const [summaryFilter, setSummaryFilter] = useState('all');
   // Navegación rápida desde el sidebar contextual hacia las vistas internas. Arranca con la pestaña de inicio, si la hay.
-  const [quickNav, setQuickNav] = useState(() => (inicio.tab ? { module: inicio.module, key: inicio.tab, nonce: Date.now() } : null)); // { module, key, nonce }
+  // H-45: si la dirección pide una pestaña, se arranca en ella.
+  const [quickNav, setQuickNav] = useState(() => {
+    const p = pantallaPedida(location.search, can);
+    return p.tab ? { module: p.module, key: p.tab, nonce: Date.now() } : null;
+  }); // { module, key, nonce }
   // Filtro cruzado Dentistas → Órdenes / Producción (doctor o clínica matriz, por UUID).
   const [orderFilter, setOrderFilter] = useState(null); // { doctorId?, clinicaId?, nonce }
+
+  // H-45: «Atrás» y «Adelante» (POP) llevan a otra entrada del historial: se abre la pestaña que esa entrada anotó. La primera carga
+  // ya arrancó con ella (estado inicial de quickNav).
+  const primeraCarga = useRef(true);
+  useEffect(() => {
+    if (primeraCarga.current) { primeraCarga.current = false; return; }
+    if (tipoNavegacion !== 'POP') return;
+    const p = pantallaPedida(location.search, can);
+    setQuickNav(p.tab ? { module: p.module, key: p.tab, nonce: Date.now() } : null);
+    setMobileNavOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+  // Una dirección que pide un módulo que la sesión no puede abrir se corrige a la pantalla de inicio (sin entrada nueva).
+  useEffect(() => {
+    if (!pedida && new URLSearchParams(location.search).has('modulo')) {
+      navigate({ pathname: location.pathname, search: direccionDe(inicio.module, inicio.tab, can) }, { replace: true });
+    }
+  }, [pedida, location.search, location.pathname, navigate, inicio, can]);
+
+  // H-47: quien no ve ningún módulo del laboratorio y tiene un contexto de captura (dentista o cuenta de cliente) va a su captura
+  // de órdenes, no a un tablero interno vacío; sin contexto, su inicio es «Mi cuenta».
+  const captura = useContextosCaptura();
+  const sinModulos = modules.length === 0 ? destinoSinModulos(captura) : null;
+
+  // AUD-101: barra ejecutiva completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia de cada persona.
+  const usuario = session?.user_id;
+  const [barraDesplegada, setBarraDesplegada] = useState(() => leerPreferenciaBarra(usuario));
+  const alternarBarra = () => {
+    const siguiente = !barraDesplegada;
+    setBarraDesplegada(siguiente);
+    guardarPreferenciaBarra(usuario, siguiente);
+  };
 
   // Completar estación = avanzar al siguiente nodo de su ruta (el servidor aplica la compuerta de Calidad).
   const completeUnit = (unit, extra = {}) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
@@ -153,13 +207,16 @@ const DashboardPage = () => {
 
   // Abre una pantalla `{ module, tab }`: el módulo y, si se indica, su pestaña (quickNav, que la página aplica aunque ya esté abierta).
   const abrir = ({ module, tab }) => {
-    setActiveModule(module);
+    irA(module, tab);
     setMobileNavOpen(false);
     if (tab) setQuickNav({ module, key: tab, nonce: Date.now() });
   };
   // AUD-66: botón de volver de cada módulo. Cada página lo pide con su pestaña actual: `volver(pestaña)` da `{ etiqueta, ir }`
   // («Órdenes» para quien ve Órdenes; «Inicio» para quien no) o null en su pantalla de inicio (botonVolver en lib/orderConfig.js).
+  // H-45: como cada página lo pide al dibujarse con su pestaña actual, aquí también se anota esa pestaña en la dirección (después
+  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página.
   const volverDesde = (modulo) => (pestana) => {
+    queueMicrotask(() => anotarPestana(modulo, pestana, can, inicio.module));
     const b = botonVolver(modulo, pestana, can);
     return b && { etiqueta: b.etiqueta, ir: () => abrir(b.destino) };
   };
@@ -172,10 +229,25 @@ const DashboardPage = () => {
 
   const activeModuleData = MODULES.find((m) => m.id === activeModule);
   const verFlujo = op.permisos.verProduccion;
+  const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact });
+  // H-108: Órdenes y Producción no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
+  // lectores de pantalla. Los demás módulos ya tienen su h1.
+  const tituloOculto = ['ordenes', 'produccion'].includes(activeModule) ? activeModuleData?.label : null;
+  // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
+  // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
+  const saltarAlContenido = () => document.getElementById('contenido')?.focus();
+  // Mi cuenta ya es su propia región principal (MiCuenta dibuja <main>); para los módulos, la región la pone el tablero.
+  const Region = activeModule === 'cuenta' ? 'div' : 'main';
+
+  if (sinModulos === '/ordenes') return <Navigate to="/ordenes" replace />;
 
   return (
     <InventariosProvider>
-    <div className="flex h-[100dvh] overflow-hidden bg-background text-foreground">
+    <div className="relative flex h-[100dvh] overflow-hidden bg-background text-foreground">
+      <button type="button" onClick={saltarAlContenido} data-testid="saltar-contenido"
+        className="sr-only rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50">
+        Saltar al contenido
+      </button>
       <Helmet>
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
@@ -219,12 +291,12 @@ const DashboardPage = () => {
           activeModule={activeModule}
           onModuleChange={setActiveModule}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onOpenCuenta={() => setActiveModuleRaw('cuenta')}
+          onOpenCuenta={() => irA('cuenta')}
         />
         {verFlujo && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
           <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
-            compact={activeModule === 'produccion' && headerCompact} />
+            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
         )}
         {op.status === 'error' && (
           <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
@@ -232,12 +304,10 @@ const DashboardPage = () => {
             <Button size="sm" variant="outline" className="ms-auto h-7 gap-1" onClick={reload}><RefreshCw className="h-3.5 w-3.5" /> Reintentar</Button>
           </div>
         )}
-        {op.configPendiente?.length > 0 && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11px] text-amber-900">
-            Configuración pendiente: {op.configPendiente.join(', ')}. Las métricas que dependen de ella no se calculan hasta configurarla.
-          </div>
-        )}
-        {op.status === 'loading' ? (
+        <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
+        <Region id="contenido" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
+        {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
         ) : activeModule === 'cuenta' ? (
           // «Volver» lleva a la pantalla de inicio; si la sesión no ve ningún módulo, Mi cuenta es su inicio y no se ofrece (AUD-66).
@@ -256,6 +326,7 @@ const DashboardPage = () => {
             loadedAt={op.loadedAt}
             refreshing={op.status === 'refreshing'}
             onDeliverUnits={deliverUnits}
+            onOpenConfiguracion={puedeAbrir('configuracion', null, can) ? () => abrir({ module: 'configuracion', tab: null }) : undefined}
           />
         ) : activeModule === 'produccion' ? (
           <ProduccionPage
@@ -311,6 +382,7 @@ const DashboardPage = () => {
         ) : (
           <ModulePlaceholder module={activeModuleData} volver={volverDesde(activeModule)} />
         )}
+        </Region>
       </div>
     </div>
     </InventariosProvider>

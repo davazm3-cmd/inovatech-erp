@@ -1,0 +1,79 @@
+import { canSeeModule, pantallaInicio, puedeAbrir } from './orderConfig';
+import { CATEGORIAS } from '@/components/configuracion/estructura';
+
+// Dirección del tablero (H-45, etapa 6 de la auditoría del 2026-10-06). El módulo y la pestaña viven en la dirección
+// (`/?modulo=finanzas&pestana=cxc`): «Recargar» vuelve a la misma pantalla, «Atrás» regresa al módulo anterior en lugar de salir
+// del sistema y un enlace lleva a otra persona a esa pantalla (con sus propios permisos). Al cambiar de módulo se agrega una
+// entrada al historial; al cambiar de pestaña se reemplaza la actual. El inicio de sesión ya regresa a la ruta con su consulta
+// (urlInicioSesion en lib/session.jsx), así que la vuelta de OIDC llega a la pantalla pedida.
+//
+// La dirección es solo una petición del navegador: se valida con los permisos de la sesión (canSeeModule y puedeAbrir, las reglas
+// de AUD-65) y con la lista de pestañas de cada módulo; lo que no pasa cae en la pantalla de inicio (pantallaInicio) o en la
+// primera pestaña del módulo. El servidor sigue autorizando cada lectura.
+
+// Pestañas de cada módulo (los `id` de TABS de cada página; tests/navegacion-direccion.test.mjs comprueba que coinciden).
+// Configuración usa sus categorías (estructura.js); su página resuelve una categoría que el perfil no ve como «Mi cuenta».
+// Órdenes no tiene pestañas en la dirección.
+export const PESTANAS = {
+  // Producción: solo las pestañas que su navegación rápida abre tal cual. Inspección, No conformidades, Historial y Detalle de
+  // orden no se restauran desde la dirección: su navegación rápida aplica un filtro o necesita una orden elegida (la página
+  // traduce esas claves; ver diffs_fuera del informe de H-45).
+  produccion: ['tablero', 'capacidad', 'restricciones', 'riesgo-sla', 'analitica', 'trazabilidad', 'rutas', 'destajo'],
+  equipos: ['catalogo', 'ficha', 'mantenimiento', 'uso', 'alertas', 'historial', 'bloqueos', 'vidautil', 'financiero'],
+  logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
+  inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'caducar', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
+    'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
+  finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
+    'activos', 'configuracion'],
+  'inteligencia-negocios': ['operacional', 'hoy', 'produccion', 'productividad', 'calidad', 'rentabilidad', 'clientes', 'finanzas', 'inventario',
+    'logistica', 'estrategias', 'salud'],
+  dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
+  configuracion: CATEGORIAS.map((c) => c.id),
+};
+
+// ¿La pestaña se puede pedir por la dirección? Existe en el módulo y la sesión puede abrirla (en Configuración decide la página).
+export function pestanaRestaurable(modulo, pestana, can) {
+  if (!pestana || !PESTANAS[modulo]?.includes(pestana)) return false;
+  return modulo === 'configuracion' || puedeAbrir(modulo, pestana, can);
+}
+
+// Pantalla que pide la dirección, ya validada: `{ module, tab }` o null si no pide nada válido. «Mi cuenta» (`cuenta`) la abre
+// cualquier sesión. Un módulo visible con una pestaña que no se puede abrir conserva el módulo, sin pestaña.
+export function leerDireccion(search, can) {
+  const p = new URLSearchParams(search || '');
+  const modulo = p.get('modulo');
+  if (modulo === 'cuenta') return { module: 'cuenta', tab: null };
+  if (!modulo || !canSeeModule(modulo, can)) return null;
+  const pestana = p.get('pestana');
+  return { module: modulo, tab: pestanaRestaurable(modulo, pestana, can) ? pestana : null };
+}
+
+// Pantalla con la que arranca el tablero: la que pide la dirección o, si no pide una válida, la de inicio (AUD-53).
+export const pantallaPedida = (search, can) => leerDireccion(search, can) ?? pantallaInicio(can);
+
+// Consulta de la dirección para una pantalla (`?modulo=…&pestana=…`). La pestaña solo se escribe si se puede restaurar.
+export function direccionDe(modulo, pestana, can) {
+  const p = new URLSearchParams({ modulo });
+  if (pestanaRestaurable(modulo, pestana, can)) p.set('pestana', pestana);
+  return `?${p.toString()}`;
+}
+
+// Anota la pestaña visible en la entrada actual del historial, sin crear otra (las pestañas reemplazan; H-45). Solo si la
+// dirección sigue en ese módulo (o no pide ninguno y ese módulo es el de inicio): una anotación tardía no pisa otra pantalla.
+// Conserva el estado del historial que guarda el enrutador (su índice), para que «Atrás» y «Adelante» sigan funcionando.
+export function anotarPestana(modulo, pestana, can, inicio) {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  const actual = url.searchParams.get('modulo');
+  if (actual ? actual !== modulo : modulo !== inicio) return;
+  const consulta = direccionDe(modulo, pestana, can);
+  if (url.search === consulta) return;
+  window.history.replaceState(window.history.state, '', `${url.pathname}${consulta}${url.hash}`);
+}
+
+// H-47: adónde va una sesión que no ve ningún módulo del laboratorio. Con un contexto de captura (un dentista o una cuenta de
+// cliente; useContextosCaptura) va a su captura de órdenes (/ordenes); sin él, a «Mi cuenta». Mientras no se sabe, null.
+export function destinoSinModulos(captura) {
+  if (!captura?.cargado) return null;
+  return captura.puedeCapturar ? '/ordenes' : 'cuenta';
+}

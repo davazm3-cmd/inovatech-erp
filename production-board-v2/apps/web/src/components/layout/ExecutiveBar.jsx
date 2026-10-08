@@ -1,5 +1,6 @@
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { FLOW_HISTORY } from '@/data/flow';
 import { scoreTone } from '@/lib/flow';
 import { Sparkline, CHART, TONE } from '@/components/flow/shared';
@@ -13,7 +14,33 @@ import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 // hacer scroll (una sola línea). Cada indicador navega a la Torre de Control.
 // AUD-65: sin `onNavigate` (la sesión no puede abrir Producción) los indicadores
 // se muestran igual, pero sin enlace ni «Ver análisis».
+//
+// AUD-101 (David, 2026-10-08; H-115): completa en Producción y Órdenes; en los
+// demás módulos, compacta (una línea) con un botón para desplegarla, y cada
+// persona encuentra la barra como la dejó (preferencia en su navegador, por
+// usuario). Siempre, flechas y degradado cuando hay indicadores fuera de vista
+// (BarraDesplazable). En Producción se conserva el modo compacto al hacer scroll.
 const IDS = ['throughput', 'otd', 'leadTime', 'wip', 'slaRisk'];
+
+// Módulos con la barra completa (AUD-101).
+export const MODULOS_BARRA_COMPLETA = ['produccion', 'ordenes'];
+
+// Modo de la barra: `{ compacta, plegable }`. `desplegada`: preferencia de la persona para los demás módulos; `scrollCompacto`: el
+// encabezado de Producción se compactó al hacer scroll (comportamiento previo, que no cambia).
+export function modoBarra(modulo, { desplegada = false, scrollCompacto = false } = {}) {
+  if (MODULOS_BARRA_COMPLETA.includes(modulo)) return { compacta: modulo === 'produccion' && scrollCompacto, plegable: false };
+  return { compacta: !desplegada, plegable: true };
+}
+
+// Preferencia «desplegada» en el navegador, por usuario. Sin almacenamiento disponible (ventana privada, bloqueo) se usa la de
+// fábrica: compacta.
+const clavePreferencia = (usuario) => `labden.barra-ejecutiva.${usuario || 'anonimo'}`;
+export function leerPreferenciaBarra(usuario) {
+  try { return window.localStorage.getItem(clavePreferencia(usuario)) === 'desplegada'; } catch { return false; }
+}
+export function guardarPreferenciaBarra(usuario, desplegada) {
+  try { window.localStorage.setItem(clavePreferencia(usuario), desplegada ? 'desplegada' : 'compacta'); } catch { /* sin almacenamiento */ }
+}
 
 // Serie diaria real (sin días sin dato). Termina en el valor vivo cuando el indicador es del día.
 const serie = (id, kpi) => {
@@ -77,13 +104,16 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   );
 };
 
-const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false }) => {
+// `plegable`: muestra el botón para desplegar o compactar (`onAlternar`); `compact` es el modo actual.
+const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, plegable = false, onAlternar }) => {
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
   const Indicador = onNavigate ? 'button' : 'div';
 
   return (
-    <div className="shrink-0 border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200" role="region" aria-label="Barra ejecutiva de flujo">
-      <div className={cn('no-scrollbar flex items-stretch overflow-x-auto px-3 sm:px-5', compact ? 'gap-0 py-0.5' : 'gap-1 py-1')}>
+    <div className="flex shrink-0 items-stretch border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200" role="region" aria-label="Barra ejecutiva de flujo"
+      data-testid="barra-ejecutiva" data-modo={compact ? 'compacta' : 'completa'}>
+      <BarraDesplazable envoltura="min-w-0 flex-1" nombre="indicadores" testId="barra-ejecutiva-desplazable"
+        className={cn('flex items-stretch px-3 sm:px-5', compact ? 'gap-0 py-0.5' : 'gap-1 py-1')}>
         {visible.map((k) => {
           const danger = k.tone === 'danger';
           const data = serie(k.id, k);
@@ -112,7 +142,16 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false }) =>
         })}
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
-      </div>
+      </BarraDesplazable>
+      {plegable && (
+        <button type="button" onClick={onAlternar} aria-expanded={!compact} data-testid="barra-ejecutiva-alternar"
+          aria-label={compact ? 'Desplegar la barra de indicadores' : 'Compactar la barra de indicadores'}
+          className="flex shrink-0 items-center gap-1 border-l border-border/60 px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+          title={compact ? 'Mostrar los indicadores completos, con su tendencia' : 'Mostrar los indicadores en una sola línea'}>
+          {compact ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+          <span className="hidden sm:inline">{compact ? 'Desplegar' : 'Compactar'}</span>
+        </button>
+      )}
     </div>
   );
 };
