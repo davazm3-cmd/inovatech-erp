@@ -226,10 +226,12 @@ test('AUD-110: «El excedente lo autoriza otra persona» se apaga en Configuraci
     assert.equal(exc.data.reason, 'Flete pactado; una sola persona en CxP (e2e)');
     assert.deepEqual([...fin.errores, ...adm.errores], []);
   } finally {
-    // Se deja como estaba (comando real de Configuración, desde la sesión de Administración).
-    const cur = await leer(adm.page, '/configuracion/ajustes/finanzas.cxp');
-    if (cur.payload?.excedente_autoriza_otra_persona === false) {
-      ok(await comando(adm.page, '/configuracion/ajustes/finanzas.cxp', {expected_revision: cur.revision, payload: original, reason: `Fin de la prueba e2e AUD-110 ${sufijo}`}));
+    // Se deja como estaba: versión nueva con el payload original exacto (el de la semilla, sin las claves que el esquema completa).
+    if (JSON.stringify(await politica()) !== JSON.stringify(original)) {
+      const [v] = await q("SELECT s.laboratory_id,s.revision,v.operation_id,v.actor_id FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='finanzas.cxp'");
+      await q('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [v.laboratory_id, 'finanzas.cxp', Number(v.revision) + 1, original, v.actor_id, v.operation_id, `Fin de la prueba e2e AUD-110 ${sufijo}`]);
+      await q("UPDATE settings_current SET revision=$2 WHERE laboratory_id=$1 AND scope='finanzas.cxp'", [v.laboratory_id, Number(v.revision) + 1]);
     }
     await fin.context.close(); await adm.context.close();
   }

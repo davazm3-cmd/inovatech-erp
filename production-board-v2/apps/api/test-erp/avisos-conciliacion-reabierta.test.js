@@ -34,7 +34,11 @@ before(async () => {
   // Otra persona que concilia efectivo en Caja (cobranza) y lee Finanzas, sin ver importes de órdenes ni costos.
   S.cobranza = await usuarioCon('Cobranza en Caja', ['finanzas.leer', 'finanzas.cobranza', 'logistica.leer']);
 });
-after(async () => {await app.close(); await owner.end();});
+// Sin remanentes: la persona de cobranza de esta prueba deja de tener su rol (otras pruebas listan quién tiene cobranza).
+after(async () => {
+  await owner.query('DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id=$2', [lab, S.cobranza.user]);
+  await app.close(); await owner.end();
+});
 
 let CLIENTE, MENSAJERO, CTX;
 async function datos() {

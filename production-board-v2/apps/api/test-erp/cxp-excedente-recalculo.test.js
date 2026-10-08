@@ -7,15 +7,16 @@ import {AMBITOS} from '../src/ajustes/finanzas.js';
 // AUD-110 (decisión de David del 2026-10-08; AUD-14 b, FIN-12, FIN-22, H-96; migración 075) sobre PostgreSQL real con los comandos
 // reales: «porcentaje, vacío de fábrica, como hoy; si llegan recepciones después, el excedente se recalcula y puede dejar de pedir
 // autorización; "lo autoriza otra persona" se puede apagar en Configuración con motivo y bitácora, como AUD-09». Compras y precios
-// de EJEMPLO; cada prueba deja finanzas.cxp como la encontró.
+// de EJEMPLO, distintos de los de cxp-precios y cxp-tres-vias (que buscan los suyos en las respuestas); al terminar, finanzas.cxp
+// vuelve a la versión de la semilla tal cual (sin las claves que el esquema completa al guardar desde Configuración).
 let app, http;
 const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
-// Precios de EJEMPLO: 10 × 308.6425 = 3086.43 por OC; 4 recibidas = 1234.57; 2 recibidas = 617.29.
-const PRECIO = '308.6425', TOTAL_OC = '3086.43';
+// Precios de EJEMPLO: 10 × 211.37 = 2113.70 por OC; 4 recibidas = 845.48; 2 recibidas = 422.74.
+const PRECIO = '211.37', TOTAL_OC = '2113.70';
 const URL_CXP = '/api/v1/configuracion/ajustes/finanzas.cxp';
 const C = {};
 let sku;
@@ -82,7 +83,16 @@ before(async () => {
 after(async () => {
   const cur = await vigenteCxp();
   if (JSON.stringify(cur.payload) !== JSON.stringify(original)) {
-    await http.post(S.admin, URL_CXP, {expected_revision: cur.revision, payload: original, reason: `Fin de la prueba AUD-110 ${sufijo}`});
+    // Versión nueva con el payload original exacto (como la de la semilla), con la operación de la versión vigente.
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      const v = (await c.query("SELECT s.revision,v.operation_id,v.actor_id FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.laboratory_id=$1 AND s.scope='finanzas.cxp' FOR UPDATE OF s", [lab])).rows[0];
+      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lab, 'finanzas.cxp', Number(v.revision) + 1, original, v.actor_id, v.operation_id, `Fin de la prueba AUD-110 ${sufijo}`]);
+      await c.query("UPDATE settings_current SET revision=$2 WHERE laboratory_id=$1 AND scope='finanzas.cxp'", [lab, Number(v.revision) + 1]);
+      await c.query('COMMIT');
+    } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   }
   await app.close(); await owner.end();
 });
@@ -101,7 +111,7 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
   const oc = await comprar();
   await recibir(oc, '4');
   const f = await facturar(oc, TOTAL_OC);
-  assert.deepEqual([f.received_value, f.excess, f.requires_authorization], ['1234.57', '1851.86', true], 'excede lo recibido hasta ese momento');
+  assert.deepEqual([f.received_value, f.excess, f.requires_authorization], ['845.48', '1268.22', true], 'excede lo recibido hasta ese momento');
   let r = await pagar(f.invoice_id, TOTAL_OC);
   assert.deepEqual([r.status, r.body.code], [409, 'EXCEDENTE_SIN_AUTORIZACION']);
   // Llegan las otras 6: la lista lo dice y Finanzas las ampara en la factura.
@@ -110,7 +120,7 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
   const nuevas = await libres(oc.id);
   assert.equal(nuevas.length, 1);
   const a = ok(await amparar(S.finanzas, f.invoice_id, nuevas));
-  assert.deepEqual([a.receipts, a.received_value, a.excess_before, a.excess, a.requires_authorization], ['2', TOTAL_OC, '1851.86', '0.00', false]);
+  assert.deepEqual([a.receipts, a.received_value, a.excess_before, a.excess, a.requires_authorization], ['2', TOTAL_OC, '1268.22', '0.00', false]);
   assert.deepEqual(await fila(f.invoice_id), {received_value: TOTAL_OC, excess: '0.00'});
   const v = await factura(f.invoice_id);
   assert.deepEqual([v.requiere_autorizacion, v.excess, v.pagable, v.conciliacion, v.recepciones_sin_factura], [false, '0.00', TOTAL_OC, 'cuadra', 0]);
@@ -129,22 +139,22 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
 test('AUD-110: el recálculo puede bajar el excedente sin quitarlo (sigue pidiendo autorización); nunca lo sube', async () => {
   const oc = await comprar();
   await recibir(oc, '2');
-  const f = await facturar(oc, '3100.00');
-  assert.deepEqual([f.received_value, f.excess], ['617.29', '2482.71'], '3100.00 − 617.29');
+  const f = await facturar(oc, '2200.00');
+  assert.deepEqual([f.received_value, f.excess], ['422.74', '1777.26'], '2200.00 − 422.74');
   await recibir(oc, '8');
   const a = ok(await amparar(S.finanzas, f.invoice_id, await libres(oc.id)));
-  assert.deepEqual([a.excess_before, a.excess, a.requires_authorization], ['2482.71', '13.57', true], 'queda lo que excede la OC: 3100.00 − 3086.43');
+  assert.deepEqual([a.excess_before, a.excess, a.requires_authorization], ['1777.26', '86.30', true], 'queda lo que excede la OC: 2200.00 − 2113.70');
   const v = await factura(f.invoice_id);
-  assert.deepEqual([v.requiere_autorizacion, v.excess, v.pagable], [true, '13.57', TOTAL_OC]);
+  assert.deepEqual([v.requiere_autorizacion, v.excess, v.pagable], [true, '86.30', TOTAL_OC]);
   // La base: el excedente no se fija a mano, no sube y lo recibido es el de sus recepciones amparadas.
   const intento = (sql, args) => assert.rejects(owner.query(sql, args), /EXCEDENTE_RECALCULO/);
   await intento('UPDATE supplier_invoices SET excess=0 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   await intento('UPDATE supplier_invoices SET excess=100 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
-  await intento('UPDATE supplier_invoices SET received_value=3100,excess=0 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
+  await intento('UPDATE supplier_invoices SET received_value=2200,excess=0 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   // Anular no cambia la comparación.
   await assert.rejects(owner.query(`UPDATE supplier_invoices SET cancelled_at=clock_timestamp(),cancelled_by=created_by,cancel_reason='x',cancel_operation_id=operation_id,excess=0
     WHERE laboratory_id=$1 AND id=$2`, [lab, f.invoice_id]), /immutable/);
-  assert.deepEqual(await fila(f.invoice_id), {received_value: TOTAL_OC, excess: '13.57'});
+  assert.deepEqual(await fila(f.invoice_id), {received_value: TOTAL_OC, excess: '86.30'});
   // Lo demás de la factura sigue inmutable.
   await assert.rejects(owner.query('UPDATE supplier_invoices SET amount=1 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]), /immutable/);
   ok(await http.post(S.finanzas, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/anulacion`, {reason: `Cierre de la prueba AUD-110 ${sufijo}`, expected_supplier_revision: await revProveedor()}));
