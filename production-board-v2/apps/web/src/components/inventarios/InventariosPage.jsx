@@ -240,7 +240,7 @@ const InventariosPage = ({ volver, quickNav }) => {
         {actual === 'proveedores' && <Proveedores />}
         {/* Vista del módulo Equipos (obtiene sus datos de /api/v1/equipos…); se monta sin props y aislada. */}
         {actual === 'equipos' && (
-          <LimiteError titulo="Equipos y mantenimiento no disponible" descripcion="Esta vista pertenece al módulo Equipos y se conecta a su API (/api/v1/equipos). En esta copia de trabajo aún no está integrada.">
+          <LimiteError titulo="Equipos y mantenimiento no disponible" descripcion="No se pudo mostrar esta vista, que usa los mismos datos del módulo Equipos. Vuelve a abrir la pestaña o consulta el equipo desde el módulo Equipos.">
             <EquiposMantenimiento />
           </LimiteError>
         )}

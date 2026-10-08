@@ -192,7 +192,7 @@ test('AUD-84: con un pago después de la decisión, «Revertir decisión» se ve
   assert.equal(a.se_cobra.items.find(x => x.id === conPago.id)?.revertible, false, 'el servidor: no revertible');
   assert.equal(a.se_cobra.items.find(x => x.id === conNota.id)?.revertible, false);
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   const linea = page.getByTestId(`fin-se-cobra-${conPago.orden}`);
   await linea.waitFor({timeout: 20000});
   const boton = linea.getByRole('button', {name: `Revertir la decisión de ${conPago.orden}`});

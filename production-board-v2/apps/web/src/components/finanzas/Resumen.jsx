@@ -93,7 +93,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Hourglass className="h-4 w-4 text-primary" />
-                    <h2 className="text-sm font-semibold">Aging por vencimiento</h2>
+                    <h2 className="text-sm font-semibold">Antigüedad de saldos</h2>
                   </div>
                   <button onClick={() => onNavigate('aging')} className="text-[11px] font-medium text-primary hover:underline">Ver detalle</button>
                 </div>

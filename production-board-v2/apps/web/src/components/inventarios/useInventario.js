@@ -40,7 +40,8 @@ export function useInvCommand() {
       key,
       onError: (error) => {
         if (onError) onError(error);
-        else toast.error(mensajeError(error), { description: error.code && error.code !== 'DATOS_INVALIDOS' ? error.code : undefined });
+        // H-110: el aviso no muestra el código interno del rechazo; el mensaje ya lo explica.
+        else toast.error(mensajeError(error));
       },
     });
     if (r) invalidate();

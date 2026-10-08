@@ -383,7 +383,7 @@ const Aging = ({ onConfigurar }) => {
                 </div>
               )}
             </div>
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">Aging por vencimiento · tramos de la configuración del laboratorio · datos del servidor</p>
+            <p className="mt-4 text-center text-[11px] text-muted-foreground">Antigüedad de saldos · tramos de la configuración del laboratorio · datos del servidor</p>
             <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} puedeAcreditar={Boolean(a.puede_acreditar)} />
             <RevertirDecisionDialog cargo={revertir} onClose={() => setRevertir(null)} />
           </div>

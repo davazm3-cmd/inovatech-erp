@@ -38,7 +38,7 @@ const TABS = [
   { id: 'pagos', label: 'Pagos y aplicaciones', icon: 'Wallet', count: (c) => c.pagos_con_remanente },
   { id: 'notas', label: 'Notas de crédito y cargo', icon: 'FileText' },
   { id: 'cobranza', label: 'Cobranza', icon: 'PhoneCall', count: (c) => c.casos_activos },
-  { id: 'aging', label: 'Aging por vencimiento', icon: 'Hourglass', count: (c) => c.cuentas_vencidas },
+  { id: 'aging', label: 'Antigüedad de saldos', icon: 'Hourglass', count: (c) => c.cuentas_vencidas },
   { id: 'nomina', label: 'Nómina productiva', icon: 'Coins' },
   { id: 'rentabilidad', label: 'Rentabilidad por orden', icon: 'TrendingUp' },
   { id: 'inventario', label: 'Inventario · valuación', icon: 'Boxes' },
@@ -201,7 +201,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
         {tab === 'aging' && <Aging onConfigurar={() => setTab('configuracion')} />}
         {tab === 'nomina' && can('nomina.leer') && (
           // Nómina productiva pertenece al módulo de Destajo; Finanzas solo la monta.
-          <NominaProductiva sim="normal" onRetry={() => {}} canEdit={can('nomina.aprobar', 'nomina.pagar')} onNavigateModule={onNavigateModule} />
+          <NominaProductiva canEdit={can('nomina.aprobar', 'nomina.pagar')} onNavigateModule={onNavigateModule} />
         )}
         {tab === 'rentabilidad' && <Rentabilidad hoy={c?.hoy} />}
         {tab === 'inventario' && can('inventario.costos') && <InventarioValuacion {...nav} />}

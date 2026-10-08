@@ -49,7 +49,7 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               </Section>
 
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <Section title="Aging por vencimiento" description="Distribución del saldo al corte · rangos configurados en Inteligencia">
+                <Section title="Antigüedad de saldos" description="Distribución del saldo al corte · rangos configurados en Inteligencia">
                   {data.aging_estado !== 'ok' ? (
                     <AvisoSinDatos>Configura los rangos de antigüedad (inteligencia.alertas) para agrupar la cartera.</AvisoSinDatos>
                   ) : (
@@ -71,9 +71,9 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                             <span className="font-medium text-amber-800">{porDecidir.etiqueta}</span>
                             <span className="tabular-nums text-muted-foreground">{money(porDecidir.monto)} · {pct(porDecidir.pct)} · {porDecidir.cargos} cargo(s)</span>
                           </div>
-                          {/* AUD-68: también fuera del saldo vencido; AUD-69: cobranza decide en Finanzas › Aging por vencimiento; AUD-71 y AUD-81: venta desde la decisión «se cobra», hasta su reversión. */}
+                          {/* AUD-68: también fuera del saldo vencido; AUD-69: cobranza decide en Finanzas › Antigüedad de saldos (antes «Aging por vencimiento», H-110); AUD-71 y AUD-81: venta desde la decisión «se cobra», hasta su reversión. */}
                           <p className="mt-0.5 text-[10px] text-muted-foreground">
-                            Canceladas antes de producción con saldo: cobranza aún decide (en Finanzas › Aging por vencimiento). Aparte de los rangos, fuera de ventas, del saldo
+                            Canceladas antes de producción con saldo: cobranza aún decide (en Finanzas › Antigüedad de saldos). Aparte de los rangos, fuera de ventas, del saldo
                             vencido y del DSO; con «se cobra», su saldo vuelve a los rangos y lo decidido cuenta como venta desde ese día, y si se revierte, vuelve aquí
                             {porDecidir.items.length ? ` · ${porDecidir.items.map((x) => `${x.orden} (${x.cliente})`).join(', ')}${porDecidir.truncado ? '…' : ''}` : ''}.
                           </p>

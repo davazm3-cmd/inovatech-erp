@@ -29,7 +29,7 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
       reload();
       onChanged?.();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
       if (input.current) input.current.value = '';

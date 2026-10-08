@@ -80,7 +80,7 @@ const Mensajero = () => {
       toast.success(`Evidencia adjunta a ${p.code}`, { description: file.name });
       await query.reload();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
     }
@@ -109,10 +109,10 @@ const Mensajero = () => {
                 <Smartphone className="h-4 w-4 text-primary" />
                 <span className="text-[12px] font-semibold">App mensajero</span>
                 <Select value={staffId || d.courier?.id || ''} onValueChange={setStaffId}>
-                  <SelectTrigger className="h-7 w-[220px] text-[11px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
+                  <SelectTrigger aria-label="Mensajero" className="h-7 w-[220px] text-[11px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
                   <SelectContent>{d.couriers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
                 </Select>
-                <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-[140px] text-[11px]" />
+                <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-7 w-[140px] text-[11px]" aria-label="Fecha del reparto" />
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-700"
                 title="El modo sin conexión (cola de sincronización) no existe en este entorno: cada acción requiere conexión con el servidor.">

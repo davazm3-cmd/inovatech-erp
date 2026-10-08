@@ -266,9 +266,8 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
 };
 
 // ── Vista principal ──
-// Props de FinanzasPage: `sim` y `onRetry` (simulador del prototipo, ya sin efecto: los estados son reales) y
-// `canEdit` (selector de rol del prototipo: solo presentación; si es false se ocultan las acciones). La autoridad
-// es del servidor (nomina.leer/aprobar/pagar).
+// Prop de FinanzasPage: `canEdit` (solo presentación; si es false se ocultan las acciones). La autoridad es del servidor
+// (nomina.leer/aprobar/pagar). H-104: ya no recibe `sim` ni `onRetry` del prototipo; los estados de carga son reales.
 const NominaProductiva = ({ canEdit }) => {
   const { session } = useSession();
   const lista = useApiQuery('/nomina/periodos');

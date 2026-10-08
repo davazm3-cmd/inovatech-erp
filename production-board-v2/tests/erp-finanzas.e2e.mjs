@@ -195,7 +195,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
 
   // 8. Antigüedad de saldos: el saldo del cliente está en «Corriente» (vence en 30 días).
-  await pestana(page, 'Aging por vencimiento');
+  await pestana(page, 'Antigüedad de saldos');
   await page.waitForSelector('[data-testid="fin-aging-clientes"]');
   assert.match(await page.getByTestId('fin-aging-clientes').innerText(), new RegExp(`${cliente.nombre.slice(0, 20)}[\\s\\S]*\\$1,400\\.10`));
   assert.deepEqual(errores, []);

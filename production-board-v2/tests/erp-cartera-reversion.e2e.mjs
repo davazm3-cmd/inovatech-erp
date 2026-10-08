@@ -122,7 +122,7 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
   const a = await api(page, '/finanzas/aging');
   assert.deepEqual([a.puede_decidir, a.puede_acreditar], [true, false], 'el servidor: decide, no acredita');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   const linea = page.getByTestId(`fin-por-decidir-${porDecidir.orden}`);
   await linea.waitFor({timeout: 20000});
   await linea.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).click();
@@ -150,7 +150,7 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
 test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Aging, con motivo obligatorio: vuelve a «por decidir»', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   const linea = page.getByTestId(`fin-se-cobra-${enAging.orden}`);
   await linea.waitFor({timeout: 20000});
   const t = await texto(linea);

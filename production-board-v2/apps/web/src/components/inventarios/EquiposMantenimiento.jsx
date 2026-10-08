@@ -15,6 +15,8 @@ import { EquiposProvider, useEquipos, useComandoEquipos, useConsultaEquipos } fr
 import { EQUIPO_STATUS, EQUIPO_STATUS_ORDER, ALERT_LEVEL, ORDEN_ESTADO } from '@/components/equipos/meta';
 import { FallaDialog, OrdenDialog, MotivoDialog } from '@/components/equipos/dialogos';
 import { toneBadge, Field, EmptyState, EstadoConsulta, SoloLectura } from '@/components/equipos/shared';
+import SolicitarRepuestoDialog from '@/components/equipos/SolicitarRepuestoDialog';
+import { useCan } from '@/lib/session';
 
 // Inventarios → Equipos y mantenimiento. Misma fuente que el módulo Equipos (API /api/v1/equipos…): estado derivado,
 // mantenimiento, alertas, fallas y refacciones registradas. Las props heredadas del prototipo (equipos, fallas, canEdit
@@ -127,6 +129,8 @@ const EquipoDetalle = ({ equipo }) => {
   const ordenes = useConsultaEquipos(`/equipos/ordenes?equipo_id=${equipo.id}&estado=todas`);
   const [programar, setProgramar] = useState(false);
   const [liberar, setLiberar] = useState(false);
+  const [repuesto, setRepuesto] = useState(null); // { detalle } de la refacción que se solicita (H-103)
+  const puedeComprar = useCan('inventario.comprar');
   const meta = EQUIPO_STATUS[equipo.status];
   const misAlertas = (alertas.data?.items ?? []).filter((a) => a.equipment_id === equipo.id);
   const fallas = (ordenes.data?.items ?? []).filter((w) => w.kind === 'correctivo');
@@ -194,7 +198,11 @@ const EquipoDetalle = ({ equipo }) => {
                     <div className="font-mono text-[11px] text-muted-foreground">{r.ot}</div>
                     <div className="text-[12px] font-medium text-foreground">{r.description}{r.quantity && <span className="text-muted-foreground"> × {Number(r.quantity)}</span>}</div>
                   </div>
-                  <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-primary" disabled title="Solicitudes de compra: módulo Inventarios/Compras (no integrado en este entorno)">
+                  {/* H-103: la misma solicitud de compra que «Solicitar repuesto» de la ficha técnica (mismo comando y permiso,
+                      inventario.comprar); el detalle lleva la orden y la refacción. Sin el permiso, el botón dice cuál falta. */}
+                  <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px] text-primary" disabled={!puedeComprar}
+                    title={puedeComprar ? undefined : 'Requiere el permiso de compras de Inventarios (inventario.comprar)'}
+                    onClick={() => setRepuesto({ detalle: `${r.ot} · ${r.description}${r.quantity ? ` × ${Number(r.quantity)}` : ''}` })} data-testid={`equipo-refaccion-solicitar-${r.id}`}>
                     <Send className="h-3 w-3" /> Solicitar
                   </Button>
                 </div>
@@ -244,6 +252,7 @@ const EquipoDetalle = ({ equipo }) => {
         </div>
       </div>
       <OrdenDialog open={programar} onOpenChange={setProgramar} equipoId={equipo.id} />
+      <SolicitarRepuestoDialog open={Boolean(repuesto)} onOpenChange={(o) => !o && setRepuesto(null)} equipo={equipo} detalleInicial={repuesto?.detalle} />
       <MotivoDialog open={liberar} onOpenChange={setLiberar} title={`Liberar bloqueo ${equipo.active_block?.code ?? ''}`} label="Resolución" confirmLabel="Liberar" busy={busy}
         onConfirm={(note) => ejecutar(`/equipos/bloqueos/${equipo.active_block.id}/liberacion`, { expected_revision: equipo.active_block.revision, note }, { success: 'Bloqueo liberado' })} />
     </div>
