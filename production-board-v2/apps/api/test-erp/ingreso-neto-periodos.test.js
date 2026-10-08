@@ -72,13 +72,13 @@ async function leer(per, cli) {
     ...(fin => ({mensual: fin.mensual, fin}))(ok(await http.get(S.admin, '/api/v1/inteligencia/finanzas?periodo=30d'))), dent12: await est('12m'),
   };
 }
-// Ventas, saldo y DSO cuadran (AUD-37): el DSO del periodo es el saldo por cobrar al corte ÷ el ingreso cargado del periodo × sus
-// días, con las cifras que muestra Inteligencia (oráculo en numeric).
+// Ventas, saldo y DSO cuadran (AUD-37): el DSO del periodo es el saldo por cobrar al corte, sin lo «por decidir» de la antigüedad
+// (AUD-59), ÷ el ingreso cargado del periodo × sus días, con las cifras que muestra Inteligencia (oráculo en numeric).
 async function dsoCuadra(x, per) {
-  const saldo = kpi(x.fin, 'finanzas.saldo_por_cobrar').valor, dso = kpi(x.fin, 'finanzas.dso').valor;
-  const esperado = (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*($4::date-$3::date+1),1)::text END AS v',
-    [saldo, x.kpi.valor, per.p2.desde, per.p2.hasta])).v;
-  assert.equal(dso, esperado, `DSO = saldo ${saldo} ÷ ingreso ${x.kpi.valor} × días del periodo`);
+  const saldo = kpi(x.fin, 'finanzas.saldo_por_cobrar').valor, dso = kpi(x.fin, 'finanzas.dso').valor, porDecidir = x.fin.aging.por_decidir.monto;
+  const esperado = (await uno('SELECT CASE WHEN $2::numeric>0 THEN round(($1::numeric-$5::numeric)/$2::numeric*($4::date-$3::date+1),1)::text END AS v',
+    [saldo, x.kpi.valor, per.p2.desde, per.p2.hasta, porDecidir])).v;
+  assert.equal(dso, esperado, `DSO = (saldo ${saldo} − por decidir ${porDecidir}) ÷ ingreso ${x.kpi.valor} × días del periodo`);
 }
 // Valor de un mes (AAAA-MM) en una serie mensual; un mes sin movimientos no aparece en la de Dentistas: vale 0.
 const delMes = (serie, mes, campo) => serie.find(m => m.mes === mes)?.[campo] ?? '0.00';

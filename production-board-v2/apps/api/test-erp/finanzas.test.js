@@ -261,8 +261,8 @@ test('estado de cuenta: movimientos con signo, saldo corrido e invariante; antig
   const fila = aging.clientes.find(x => x.customer_id === customerId);
   assert.equal(fila.por_tramo[0], '250.00');
   assert.equal(fila.vencido, '0');
-  const suma = (await owner.query('SELECT sum(x::numeric)::text AS s FROM unnest($1::text[]) x', [aging.tramos.map(t => t.monto)])).rows[0].s;
-  assert.equal(suma, aging.total, 'los tramos cuadran con el saldo total por cobrar');
+  const suma = (await owner.query('SELECT sum(x::numeric)::text AS s FROM unnest($1::text[]) x', [[...aging.tramos.map(t => t.monto), aging.por_decidir.monto]])).rows[0].s;
+  assert.equal(suma, aging.total, 'los tramos y lo «por decidir» (AUD-59) cuadran con el saldo total por cobrar');
 });
 
 test('cobranza: caso por cliente, gestiones con catálogo, compromiso derivado de los pagos', async () => {

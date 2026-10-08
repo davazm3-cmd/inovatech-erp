@@ -103,15 +103,18 @@ async function cargoAlDia(orderId, dia) {
 // Totales comparables del costo de canceladas.
 const totalesCosto = c => ({ordenes: c.ordenes, material: c.material, movimientos: c.movimientos, custodia: c.ordenes_con_material_en_custodia, mano_obra: c.mano_obra,
   participaciones: c.participaciones, pendientes: c.participaciones_pendientes, total: c.total});
-// AUD-37: «así ventas, saldo y DSO cuadran». Ingreso cargado, saldo por cobrar y DSO que muestra Inteligencia (últimos 30 días).
+// AUD-37: «así ventas, saldo y DSO cuadran». Ingreso cargado, saldo por cobrar y DSO que muestra Inteligencia (últimos 30 días),
+// y lo «por decidir» de su antigüedad (AUD-59), que el DSO no cuenta.
 async function cuadre() {
   const rent = ok(await http.get(S.finanzas, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
   const fin = ok(await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d'));
   const valor = (d, id) => d.kpis.find(k => k.id === id).valor;
-  return {ingreso: valor(rent, 'rentabilidad.ingreso_cargado'), saldo: valor(fin, 'finanzas.saldo_por_cobrar'), dso: valor(fin, 'finanzas.dso'), dias: fin.periodo.dias};
+  return {ingreso: valor(rent, 'rentabilidad.ingreso_cargado'), saldo: valor(fin, 'finanzas.saldo_por_cobrar'), dso: valor(fin, 'finanzas.dso'), dias: fin.periodo.dias,
+    porDecidir: fin.aging.por_decidir.monto};
 }
-// DSO = saldo ÷ ingreso × días (oráculo en numeric, con las cifras que muestra Inteligencia).
-const dsoDe = async x => (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*$3::int,1)::text END AS v', [x.saldo, x.ingreso, x.dias])).v;
+// DSO = (saldo − por decidir) ÷ ingreso × días (oráculo en numeric, con las cifras que muestra Inteligencia; AUD-59).
+const dsoDe = async x => (await uno('SELECT CASE WHEN $2::numeric>0 THEN round(($1::numeric-$4::numeric)/$2::numeric*$3::int,1)::text END AS v',
+  [x.saldo, x.ingreso, x.dias, x.porDecidir])).v;
 // Saldo del cargo de la orden: importe − aplicaciones de pago − notas de crédito (la cuenta del cliente).
 const saldoCargo = async orderId => (await uno(`SELECT (ch.amount
     -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
