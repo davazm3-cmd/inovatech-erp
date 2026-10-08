@@ -12,7 +12,7 @@ import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './hel
 //    Con la política apagada llega, como antes, a todos los que aprueban compras;
 //  · AUD-61: dos tipos de aviso, cada uno con su regla: «Compra por aprobar» (inventario.compra, la solicitud o la OC por aprobar) a
 //    quien aprueba compras y «OC aprobada» (inventario.oc_aprobada) a quien compra; se configuran por separado, y una regla de
-//    «inventario.compra» ajustada sigue valiendo para «Compra por aprobar»;
+//    «inventario.compra» ajustada sigue valiendo para «Compra por aprobar», también la de una base anterior, sin destinatario;
 //  · AUD-62: con «aprobador distinto», el aviso «OC-… por aprobar» deja fuera a quien creó la OC y a quien hizo su último cambio
 //    relevante (edición o captura de precios), los mismos que no pueden aprobarla; con la política apagada, a nadie.
 // Datos sintéticos; la política de compras y las reglas de aviso quedan como estaban.
@@ -280,6 +280,35 @@ test('AUD-61: cada tipo se configura por separado; una regla de «inventario.com
   }
   assert.deepEqual([await regla('inventario.compra'), await regla('inventario.oc_aprobada')].map(x => [x.panel, x.email, x.audience_permission]),
     [[true, false, 'inventario.aprobar_compras'], [true, false, 'inventario.comprar']]);
+});
+
+// Revisión de aud4/avisos2: una base anterior a AUD-61 conserva su regla de «inventario.compra» de AUD-47, sin destinatario
+// («Predeterminado del módulo»), y AUD-64 no la toca. Sin destinatario, «Compra por aprobar» sigue con la audiencia del código (quien
+// aprueba compras), así que no le llega a quien solo compra; «OC aprobada» sale con su propia regla, a quien compra.
+test('AUD-61 en una base anterior: con la regla de «inventario.compra» sin destinatario, «Compra por aprobar» (solicitud y OC) llega solo a quien aprueba compras y «OC aprobada», a quien compra', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const compra = await regla('inventario.compra');
+  try {
+    await guardarRegla('inventario.compra', {audience_permission: null});
+    assert.equal((await regla('inventario.compra')).audience_permission, null, 'como la dejó AUD-47');
+    const o = await ocNueva(S.compraCostos);
+    const id = o.purchase_order_id;
+    const s = await enAprobacion(S.almacen, S.admin);
+    assert.deepEqual((await avisos(id, 'inventario.compra')).map(a => [a.title, a.audience_permission]), [[`${o.folio} por aprobar`, 'inventario.aprobar_compras']]);
+    assert.deepEqual((await avisos(s.request_id, 'inventario.compra')).map(a => [a.title, a.audience_permission]),
+      [[`Solicitud ${s.folio} por aprobar`, 'inventario.aprobar_compras']]);
+    // Almacén compra y no aprueba: no ve «por aprobar» de la OC ni de la solicitud que pidió; quien aprueba, sí.
+    assert.deepEqual(await panel(S.almacen, id), []);
+    assert.deepEqual(await panel(S.almacen, s.request_id), []);
+    for (const entidad of [id, s.request_id]) assert.deepEqual(await panel(S.aprobador, entidad), ['inventario.compra']);
+    assert.equal((await aprobarOc(S.aprobador, id)).status, 200);
+    assert.deepEqual((await avisos(id, 'inventario.oc_aprobada')).map(a => a.audience_permission), ['inventario.comprar']);
+    assert.deepEqual(await panel(S.almacen, id), ['inventario.oc_aprobada']);
+    assert.deepEqual(await panel(S.aprobador, id), ['inventario.compra']);
+  } finally {
+    await guardarRegla('inventario.compra', {panel: compra.panel, email: compra.email, audience_permission: compra.audience_permission});
+  }
+  assert.deepEqual(await regla('inventario.compra').then(x => [x.panel, x.email, x.audience_permission]), [true, false, 'inventario.aprobar_compras']);
 });
 
 test('AUD-62: con «aprobador distinto», el aviso «OC-… por aprobar» deja fuera a quien creó la OC y a quien hizo su último cambio relevante; otra persona que aprueba lo ve y la aprueba', async () => {

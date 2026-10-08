@@ -8,7 +8,8 @@
 //    recalcular (Recalcular no aparece) y, retirada la solicitud, vuelve a pedirlo.
 // Decisiones de David del 2026-10-07 por la tarde:
 //  · AUD-46: con «Quien calcula no aprueba» apagada, la franja de reglas de cuatro ojos apagadas la nombra (quién, cuándo, por qué y
-//    en qué versión); encendida, no;
+//    en qué versión); encendida, no. Corrección de redacción (2026-10-07, noche): con una sola regla apagada, en singular; con dos de
+//    la misma versión, en plural;
 //  · AUD-48: rechazada la solicitud, su aviso queda leído y Recepción recibe «La cancelación de … se rechazó»;
 //  · en pausa, tampoco la franja de incidencias pide recalcular (corrección de redacción).
 // Decisiones de David del 2026-10-07 (migración 066):
@@ -545,13 +546,13 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
 test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la franja de reglas de cuatro ojos apagadas la nombra con quién, cuándo, por qué y en qué versión; encendida, no', async () => {
   const rec = await login('recepcion');
   const M = 'Una sola persona calcula y aprueba (recorrido AUD-46)';
-  const guardar = async (valor, reason) => {
+  const guardarCon = async (cambios, reason) => {
     const cur = (await lectura(adm.page, '/configuracion/ajustes/nomina.politica')).body;
-    const r = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur.revision, payload: {...cur.payload, separar_calculo_y_aprobacion: valor},
-      reason});
+    const r = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur.revision, payload: {...cur.payload, ...cambios}, reason});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     return r.body.revision;
   };
+  const guardar = (valor, reason) => guardarCon({separar_calculo_y_aprobacion: valor}, reason);
   try {
     // Administración la enciende y la vuelve a apagar con su motivo: el tramo apagado empieza en esa versión. Las demás reglas siguen
     // encendidas (las pruebas anteriores las dejaron así), así que la franja nombra solo esta, en una línea.
@@ -570,8 +571,21 @@ test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la
     assert.doesNotMatch(texto, /Reglas de cuatro ojos apagadas|Las apagó|que las usa/, 'sin plural con una sola regla');
     await franja.scrollIntoViewIfNeeded();
     await captura(rec.page, '16-quien-calcula-apagada');
-    // Encendida, la franja ya no aparece (ninguna regla apagada).
-    await guardar(true, 'Encendida otra vez (recorrido AUD-46)');
+    // Revisión de aud4/avisos2: con dos reglas apagadas en la misma versión, la franja sigue en plural («Las apagó…», «Cada operación
+    // que las usa…»). Con versiones distintas cada una dice la suya, siempre en plural (R21, erp-nomina-correcciones.e2e.mjs).
+    const M2 = 'Una sola persona calcula, aprueba y ajusta su ficha (recorrido AUD-46)';
+    await guardar(true, 'Encendida antes de apagar dos (recorrido AUD-46)');
+    const dos = await guardarCon({separar_calculo_y_aprobacion: false, prohibir_autoajuste: false}, M2);
+    await rec.page.reload();
+    await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+    await abrirNomina(rec.page);
+    const plural = rec.page.getByText(/Reglas de cuatro ojos apagadas:/);
+    await plural.waitFor({timeout: 15000});
+    assert.match(await plural.innerText(), new RegExp('Reglas de cuatro ojos apagadas: Nadie registra un ajuste a su propia ficha; Quien calcula no aprueba\\. '
+      + `Las apagó ${nombreAdm} \\(.+, política\\s+rev\\. ${dos}\\) con el motivo «${M2.replace(/[()]/g, '\\$&')}»\\. Cada operación que las usa queda en la bitácora\\.`));
+    assert.equal(await rec.page.getByText(/Regla de cuatro ojos apagada:/).count(), 0, 'sin singular con dos reglas');
+    // Encendidas, la franja ya no aparece (ninguna regla apagada).
+    await guardarCon({separar_calculo_y_aprobacion: true, prohibir_autoajuste: true}, 'Encendidas otra vez (recorrido AUD-46)');
     await rec.page.reload();
     await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirNomina(rec.page);
@@ -580,7 +594,7 @@ test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la
     assert.equal(await rec.page.getByText(/Reglas? de cuatro ojos apagadas?:/).count(), 0, 'encendida: no se lista');
     assert.deepEqual(rec.errores, [], 'sin errores de la página');
   } finally {
-    await guardar(false, 'Como estaba (recorrido AUD-46)');
+    await guardarCon({separar_calculo_y_aprobacion: false, prohibir_autoajuste: true}, 'Como estaba (recorrido AUD-46)');
     await rec.context.close();
   }
 });
