@@ -620,7 +620,8 @@ export const CATEGORIAS = [
         description: 'Aprobación de solicitudes y tolerancia de recepción contra la orden de compra.',
         fields: [
           { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar solicitudes de compra', afecta: 'inventarios', microcopy: 'Con la cotización elegida, la solicitud queda en aprobación; si no se exige, queda aprobada.', aplica: 'Lo aplica Inventarios al seleccionar la cotización.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', aplica: 'Lo aplica Inventarios al aprobar.' },
+          // AUD-93 (David, 2026-10-08): la explicación dice que la regla también vale para la orden de compra (AUD-62); sin cambio de comportamiento.
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', microcopy: 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».', aplica: 'Lo aplica Inventarios al aprobar.' },
           { id: 'tolerancia_recepcion_pct', type: 'decimal', label: 'Tolerancia de sobre-recepción (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Recibir más de lo pedido en la orden de compra, por encima de esta tolerancia, se rechaza.', aplica: 'Lo aplica Inventarios al recibir.' },
         ],
       },
