@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, KeyRound, Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,16 +12,22 @@ import {
   avisarCambio, fechaHora, mensajeError, relativo, usePaginado, useRecargaAlCambiar,
 } from './shared';
 import { etiquetaPermiso, moduloPermiso } from './estructura';
+import { origenDosLados, personasConDosLados, textoOrigen } from './conteosDosLados';
 
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 
+// AUD-111 (David, 2026-10-08; H-42): aviso, sin bloquear, de quien reúne «Política de conteos» y «Ajustar inventario».
+const DOS_LADOS = 'puede cambiar la política de los conteos y también contar, aprobar y ajustar el inventario. No se bloquea: el laboratorio decide si separa estos permisos.';
+
 // ── Roles de un usuario ─────────────────────────────────────────────────────────────────────────────────────────────
-function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
+function RolesUsuarioDialog({ usuario, roles, directos = [], onClose, onDone }) {
   const { enviarComando } = useCommand();
   const actuales = useMemo(() => new Set(usuario.roles.map((r) => r.id)), [usuario]);
   const [marcados, setMarcados] = useState(() => new Set(actuales));
   const [ocupado, setOcupado] = useState(false);
   const cambios = roles.filter((r) => marcados.has(r.id) !== actuales.has(r.id));
+  // AUD-111: con los roles marcados (y lo concedido directo), ¿reuniría los dos lados de los conteos? Solo avisa.
+  const dosLados = origenDosLados([...marcados], roles, directos.find((d) => d.user_id === usuario.id)?.permisos ?? []);
   const aplicar = async () => {
     setOcupado(true);
     const fallos = [];
@@ -58,6 +64,13 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
             );
           })}
         </ul>
+        {dosLados && (
+          <div data-testid="aviso-conteos-dos-lados-dialogo">
+            <Aviso tono="ambar" icon={AlertTriangle}>
+              Con estos roles, {usuario.display_name} reúne «Política de conteos» y «Ajustar inventario» ({textoOrigen(dosLados)}): {DOS_LADOS}
+            </Aviso>
+          </div>
+        )}
         <DialogFooter className="gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
           <Button size="sm" onClick={aplicar} disabled={ocupado || !cambios.length}>{ocupado ? 'Aplicando…' : `Aplicar ${cambios.length || ''} cambio${cambios.length === 1 ? '' : 's'}`}</Button>
@@ -298,6 +311,7 @@ export function UsuariosView() {
   const puede = Boolean(extra.puede_gestionar);
   const politica = invitaciones.data?.politica;
   const invitar = puede && politica?.invitar_usuarios === true && roles.data;
+  const dosLados = useMemo(() => new Map(roles.data ? personasConDosLados(roles.data.items, roles.data.directos).map((p) => [p.user_id, p.origen]) : []), [roles.data]);
 
   const cambiarEstado = async () => {
     setOcupado(true);
@@ -360,6 +374,11 @@ export function UsuariosView() {
               <span className="text-foreground/80">
                 {r.roles.length ? r.roles.map((x) => x.label).join(', ') : 'Sin rol'}
                 {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
+                {dosLados.has(r.id) && (
+                  <span className="mt-0.5 flex items-start gap-1 text-[10px] text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
+                    <AlertTriangle className="mt-px h-2.5 w-2.5 shrink-0" /> Reúne política de conteos y ajustar inventario
+                  </span>
+                )}
               </span>
             ) },
             { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'suspendido'} /> },
@@ -386,7 +405,7 @@ export function UsuariosView() {
       )}
       <Invitaciones puedeGestionar={puede} version={version} />
       {dlgRoles && roles.data && (
-        <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} onClose={() => setDlgRoles(null)}
+        <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} directos={roles.data.directos ?? []} onClose={() => setDlgRoles(null)}
           onDone={() => { setDlgRoles(null); lista.recargar(); roles.reload(); }} />
       )}
       {dlgInvitar && roles.data && (
@@ -550,6 +569,7 @@ export function RolesView() {
     <Consulta query={query} label="Cargando roles…">
       {(data) => {
         const rolMiembros = data.items.find((r) => r.id === miembros);
+        const dosLados = personasConDosLados(data.items, data.directos);
         return (
           <div className="pb-3">
             <div className="flex items-center justify-between px-1 pb-3 pt-2">
@@ -559,6 +579,18 @@ export function RolesView() {
                 <Plus className="h-3.5 w-3.5" /> Nuevo rol
               </Button>
             </div>
+            {dosLados.length > 0 && (
+              <div className="mb-2" data-testid="aviso-conteos-dos-lados">
+                <Aviso tono="ambar" icon={AlertTriangle}>
+                  <p className="font-medium">
+                    {dosLados.length === 1 ? 'Una persona reúne' : `${dosLados.length} personas reúnen`} «Política de conteos» y «Ajustar inventario»: {DOS_LADOS}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {dosLados.map((p) => <li key={p.user_id}><b>{p.display_name}</b>: {textoOrigen(p.origen)}.</li>)}
+                  </ul>
+                </Aviso>
+              </div>
+            )}
             <CompactTable
               rows={data.items}
               columns={[
