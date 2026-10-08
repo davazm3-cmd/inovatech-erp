@@ -6,7 +6,8 @@ import {cargarConfig} from './config.js';
 let app;
 try {
   const config = cargarConfig();
-  app = await createApp(config, {dispatcher: true, registro: true});
+  // AUD-100: el planificador arranca con el despachador; apagado de fábrica, no corre hasta encenderlo en Configuración.
+  app = await createApp(config, {dispatcher: true, planificador: true, registro: true});
   await app.listen({host: config.apiHost, port: config.apiPort});
   console.log(`Innovatech API (${config.environment}): http://${config.apiHost}:${config.apiPort}`);
 } catch (e) {

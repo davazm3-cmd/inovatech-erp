@@ -15,6 +15,7 @@ import {authFor,ApiError} from './security.js';
 import {parse,pageQuery,uuid} from './contracts.js';
 import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
+import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
@@ -64,8 +65,15 @@ export async function createApp(config,options={}) {
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
  // Proveedor OIDC con descubrimiento diferido (H-17); options.oidc es una costura de pruebas con el mismo contrato.
  const proveedor=options.oidc??proveedorOidc(config,{registrar});
- app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await pool.end();});
+ // AUD-100: planificador de tareas periódicas (planificador.js), también solo si el proceso lo pide (server.js). Apagado de
+ // fábrica: aunque arranque, no corre nada hasta que el laboratorio lo encienda con una frecuencia en Configuración.
+ // options.planificador: true lo arranca al estar lista la API; un objeto da sus opciones ({iniciar:false} solo lo expone a
+ // las pruebas, que llaman a app.planificador.tick()).
+ const opcPlan=options.planificador===true?{}:options.planificador||null;
+ const planificador=opcPlan?createPlanificador(pool,config,{...opcPlan,tareas:()=>tareasPlanificador(app)}):null;
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
+ if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
  const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,
   ruta:req.routeOptions?.url??null,...datos});
