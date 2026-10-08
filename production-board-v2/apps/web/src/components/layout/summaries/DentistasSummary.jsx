@@ -87,6 +87,12 @@ const DentistasSummary = ({ activeKey, onNav }) => {
               <InfoCard icon={Wallet} title="Saldo por cobrar">
                 <p className="font-mono text-[11px]">{dinero(m.economia.saldo)}</p>
                 <p className={cn('mt-0.5', Number(m.economia.vencido) > 0 && 'text-red-600')}>Vencido {dinero(m.economia.vencido)} · detalle en Finanzas</p>
+                {/* AUD-73: lo por decidir (orden cancelada antes de producción con saldo) no es vencido: su parte vencida va aparte, como en Finanzas. */}
+                {m.economia.vencido_por_decidir?.cargos > 0 && (
+                  <p className="mt-0.5 text-amber-800" data-testid="dentistas-summary-por-decidir">
+                    Aparte, {m.economia.vencido_por_decidir.etiqueta.toLowerCase()}: {dinero(m.economia.vencido_por_decidir.monto)} vencido
+                  </p>
+                )}
               </InfoCard>
             </>
           )}

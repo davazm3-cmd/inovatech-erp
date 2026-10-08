@@ -8,7 +8,7 @@ import { describeError } from '@/lib/api';
 import { CLINICA_ESTADO, CLINICA_ESTADO_ORDER } from './catalogos';
 import {
   EmptyState, ErrorState, LoadingState, RestrictedState, ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, useDebounced, useListaPaginada, CargarMas,
-  Restringido, EstadoCobroBadge,
+  Restringido, EstadoCobroBadge, Badge,
 } from './shared';
 
 const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenPortal }) => {
@@ -91,6 +91,8 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {c.canales.map((ch) => <CanalBadge key={ch} canal={ch} />)}
                   {c.economia.visible && <EstadoCobroBadge estado={c.economia.estado_cobro} />}
+                  {/* AUD-73: lo por decidir no cuenta en el estado de cobro: se dice aparte. */}
+                  {c.economia.visible && Number(c.economia.por_decidir) > 0 && <Badge tone="amber">Por decidir {money(c.economia.por_decidir)}</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-2 border-t pt-3">
                   <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-[11px]" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>
