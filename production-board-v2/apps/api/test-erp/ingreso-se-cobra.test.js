@@ -36,7 +36,8 @@ const porId = filas => Object.fromEntries(filas.map(f => [f.id, f.ingreso]));
 
 // Oráculo de ingreso neto de una ventana de fechas del laboratorio, otra formulación de la definición: cargos emitidos − notas de
 // crédito (fecha del laboratorio) que no son de una orden cancelada antes de producción, + decisiones «se cobra» (fecha de la
-// decisión) − sus reversiones (fecha de la reversión).
+// decisión) − sus reversiones (fecha de la reversión) − notas de crédito posteriores a la decisión vigente + reversos de pago
+// posteriores por lo que el pago había aplicado hasta la decisión (AUD-83; sus casos, en ingreso-se-cobra-posterior.test.js).
 const VENTA = `(oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=ch.laboratory_id AND pu.order_id=ch.order_id))`;
 const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
     SELECT ch.amount AS v FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
@@ -46,7 +47,18 @@ const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
       WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ${VENTA}
     UNION ALL SELECT d.amount FROM collection_decisions d WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND (d.decided_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
     UNION ALL SELECT -d.amount FROM collection_decision_reversals r JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id)
-      WHERE r.laboratory_id=$1 AND (r.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date) t`;
+      WHERE r.laboratory_id=$1 AND (r.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
+    UNION ALL SELECT -x.amount FROM charge_credits x JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(x.laboratory_id,x.charge_id)
+      WHERE x.laboratory_id=$1 AND d.decision='se_cobra' AND x.created_at>d.decided_at AND (x.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
+        AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=x.created_at)
+    UNION ALL SELECT least(-a.amount,(SELECT coalesce(sum(a0.amount),0) FROM payment_applications a0 WHERE a0.laboratory_id=a.laboratory_id AND a0.payment_id=a.payment_id
+        AND a0.charge_id=a.charge_id AND a0.created_at<=d.decided_at))
+      FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id)
+      JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(a.laboratory_id,a.charge_id)
+      WHERE a.laboratory_id=$1 AND a.amount<0 AND d.decision='se_cobra' AND a.created_at>d.decided_at AND (p.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
+        AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=a.created_at)
+        AND (SELECT coalesce(sum(a0.amount),0) FROM payment_applications a0 WHERE a0.laboratory_id=a.laboratory_id AND a0.payment_id=a.payment_id
+          AND a0.charge_id=a.charge_id AND a0.created_at<=d.decided_at)>0) t`;
 const oraculo = async p => (await uno(ORACULO, [lab, p.desde, p.hasta, tz])).neto;
 // Oráculo del DSO a un instante: saldo de los cargos creados hasta entonces (aplicaciones y notas hasta entonces) y la parte de
 // órdenes HOY canceladas antes de producción sin una «se cobra» vigente en ese instante (decidida antes y no revertida antes).

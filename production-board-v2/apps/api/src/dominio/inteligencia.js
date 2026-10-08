@@ -260,7 +260,8 @@ export const SALDOS_SQL = `SELECT ch.id,ch.folio,ch.customer_id,ch.order_id,ch.k
 // cancelada antes de producción no cuenta en ningún periodo, ni su cargo ni sus notas (R-194): se informa aparte
 // («canceladas»). La cancelada en producción cuenta como cualquier orden y también se informa aparte (AUD-37). AUD-71: lo que
 // cobranza decide cobrar de una cancelada antes de producción («se cobra») cuenta desde el día de la decisión y la reversión lo
-// resta en la suya (AUD-81); en sede y línea va en su propio renglón, «cancelada · se cobra (decisión de cobranza)», sin mezclarlo
+// resta en la suya (AUD-81); con la decisión vigente, una nota de crédito posterior resta en su fecha y un reverso de pago posterior
+// suma en la suya (AUD-83). En sede y línea va en su propio renglón, «cancelada · se cobra (decisión de cobranza)», sin mezclarlo
 // con las ventas normales. Todo desglose (sede, línea, clientes, DSO, mensual) suma lo mismo que el KPI. `desde`, `hasta` y `tz`
 // son marcadores de parámetro ($n) del código, nunca texto de la petición; $1 es el laboratorio.
 const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde, hasta});
@@ -270,18 +271,23 @@ const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde
 const netoClientesEn = (desde, hasta, tz) => netoPorCliente({lab: '$1', tz, desde, hasta});
 // Órdenes canceladas en la ventana (fecha de su cancelación): {canceladas} antes de producción, cuántas y el importe de su
 // cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que cuenta como venta en la fecha de cada documento (AUD-37);
-// {se_cobra} (AUD-71, AUD-81), las decisiones «se cobra» y reversiones registradas en la ventana y lo que suman al ingreso.
+// {se_cobra} (AUD-71, AUD-81, AUD-83), los movimientos de las decisiones «se cobra» registrados en la ventana (decisiones,
+// reversiones y, con la decisión vigente, notas de crédito y reversos de pago) y lo que suman al ingreso.
 export const canceladasEn = (c, ctx, desde, hasta) => resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde, hasta});
 // Nota de las canceladas del periodo para el ingreso cargado (KPI y sus hechos). La cancelada en producción se informa en el
 // periodo de su cancelación, pero su cargo cuenta en el de su emisión, que puede ser anterior (AUD-37): la nota no dice que su
 // neto esté en el ingreso de este periodo. Lo decidido «se cobra» (AUD-71) sí está en el ingreso de este periodo: es de la fecha de
-// cada decisión y de cada reversión.
+// cada decisión y de cada reversión; AUD-83: también las notas de crédito y los reversos de pago posteriores a la decisión, cada uno
+// en su fecha, dentro de «cancelada · se cobra».
 export function notaCanceladas(k) {
   const a = k.canceladas, p = k.en_produccion, s = k.se_cobra;
-  const revertidas = s?.reversiones ? ` y ${s.reversiones} reversión(es)` : '';
+  const partes = s ? [`${s.decisiones} decisión(es)`, s.reversiones ? `${s.reversiones} reversión(es)` : null,
+    s.notas_credito ? `${s.notas_credito} nota(s) de crédito posteriores a la decisión` : null,
+    s.reversos_pago ? `${s.reversos_pago} reverso(s) de pago posteriores a la decisión` : null].filter(Boolean) : [];
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0];
   return [a.ordenes ? `Fuera del ingreso: ${a.ordenes} orden(es) cancelada(s) antes de producción en el periodo ($${a.importe}).` : null,
     p.ordenes ? `Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null,
-    s && (s.decisiones || s.reversiones) ? `Suma a la venta de este periodo, aparte: ${ETIQUETA_SE_COBRA.toLowerCase()}, $${s.importe} de ${s.decisiones} decisión(es)${revertidas} registradas en el periodo.` : null]
+    s?.movimientos ? `Suma a la venta de este periodo, aparte: ${ETIQUETA_SE_COBRA.toLowerCase()}, $${s.importe} de ${lista} registrados en el periodo.` : null]
     .filter(Boolean).join(' ');
 }
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
@@ -706,7 +712,7 @@ export async function kpisRentabilidad(c, ctx, w) {
   const seCobra = x.sc ? ` · ${ETIQUETA_SE_COBRA.toLowerCase()}: $${x.sc_importe} (${x.sc} movimiento(s))` : '';
   return [
     r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo${seCobra}`,
-      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas antes de producción no cuentan en ningún periodo; las canceladas en producción cuentan por lo que no se acredite. Lo que cobranza decide cobrar de una cancelada antes de producción cuenta desde el día de la decisión, aparte («${ETIQUETA_SE_COBRA.toLowerCase()}»), y una reversión lo resta desde la suya.${k ? ` ${k}` : ''}`}),
+      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas antes de producción no cuentan en ningún periodo; las canceladas en producción cuentan por lo que no se acredite. Lo que cobranza decide cobrar de una cancelada antes de producción cuenta desde el día de la decisión, aparte («${ETIQUETA_SE_COBRA.toLowerCase()}»), y una reversión lo resta desde la suya; ahí mismo, una nota de crédito posterior a la decisión resta en su fecha y un pago revertido después suma en la suya.${k ? ` ${k}` : ''}`}),
     ...(await kpisCostoDirecto(c, ctx, w)),
   ];
 }

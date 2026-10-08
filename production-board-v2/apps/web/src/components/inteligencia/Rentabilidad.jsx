@@ -41,7 +41,8 @@ const Barras = ({ filas }) => {
 // Órdenes canceladas en el periodo (fecha de su cancelación), aparte: antes de producción, cuántas y el importe de su cargo,
 // fuera del ingreso (AUD-25, R-194); en producción, cuántas y su neto, dentro del ingreso (AUD-37). AUD-71 y AUD-81: lo que
 // cobranza decidió cobrar en el periodo de canceladas antes de producción, menos lo revertido en él, dentro del ingreso y aparte de
-// las ventas normales (fecha de cada decisión y de cada reversión).
+// las ventas normales (fecha de cada decisión y de cada reversión). AUD-83: con las notas de crédito y los reversos de pago
+// posteriores a la decisión, cada uno en su fecha.
 const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
   <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
     <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas">
@@ -62,14 +63,16 @@ const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
         </p>
       </div>
     )}
-    {seCobra && (seCobra.decisiones > 0 || seCobra.reversiones > 0) && (
+    {seCobra && (seCobra.movimientos ?? seCobra.decisiones + seCobra.reversiones) > 0 && (
       <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/50 px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas-se-cobra">
         <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
         <p>
           <span className="font-semibold text-foreground">{seCobra.etiqueta} en el periodo: {money(seCobra.importe)} · {seCobra.decisiones} decisión(es)
-            {seCobra.reversiones ? ` · ${seCobra.reversiones} reversión(es)` : ''}.</span>{' '}
+            {seCobra.reversiones ? ` · ${seCobra.reversiones} reversión(es)` : ''}{seCobra.notas_credito ? ` · ${seCobra.notas_credito} nota(s) de crédito posteriores` : ''}
+            {seCobra.reversos_pago ? ` · ${seCobra.reversos_pago} reverso(s) de pago posteriores` : ''}.</span>{' '}
           Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión y ya está en el ingreso cargado de ese periodo,
-          aparte de las ventas normales; una decisión revertida lo resta desde la fecha de la reversión. Los periodos anteriores no cambian.
+          aparte de las ventas normales; una decisión revertida lo resta desde la fecha de la reversión. Con la decisión vigente, una nota de crédito posterior resta en
+          su fecha y un pago revertido después suma en la suya. Los periodos anteriores no cambian.
         </p>
       </div>
     )}
