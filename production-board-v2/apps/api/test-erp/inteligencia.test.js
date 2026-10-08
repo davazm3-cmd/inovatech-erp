@@ -126,10 +126,12 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal(kpi(cal, 'calidad.retrabajos').valor, z.rt);
 
   const fin = (await http.get(S.direccion, '/api/v1/inteligencia/finanzas?periodo=30d')).body;
-  // AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada sin unidades de producción, sin decisión «se cobra»).
+  // AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada sin unidades de producción, sin decisión «se cobra» vigente:
+  // una revertida no cuenta, AUD-81).
   const f = await uno(`WITH s AS (SELECT ch.due_date,ch.amount-coalesce(a.s,0)-coalesce(x.s,0) AS saldo,
         (oa.cancelled_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.order_id=ch.order_id)
-          AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.charge_id=ch.id AND d.decision='se_cobra')) AS pd FROM charges ch
+          AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.charge_id=ch.id AND d.decision='se_cobra'
+            AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.decision_id=d.id))) AS pd FROM charges ch
       LEFT JOIN order_admin oa ON oa.order_id=ch.order_id
       LEFT JOIN (SELECT charge_id,sum(amount) s FROM payment_applications GROUP BY 1) a ON a.charge_id=ch.id
       LEFT JOIN (SELECT charge_id,sum(amount) s FROM charge_credits GROUP BY 1) x ON x.charge_id=ch.id WHERE ch.laboratory_id=$1)

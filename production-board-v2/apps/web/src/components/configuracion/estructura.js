@@ -767,7 +767,7 @@ export const CATEGORIAS = [
         fields: [
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Plazo del cargo cuando el cliente no tiene días de crédito propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento del cargo.' },
           { id: 'avisar_tope_credito', type: 'toggle', label: 'Avisar al exceder el tope de crédito', afecta: 'finanzas', microcopy: 'Avisa si una orden excede el tope de crédito del cliente.', aplica: 'Lo aplican la revisión de órdenes (aviso a quien ve importes; no bloquea) y Finanzas › Cuentas por cobrar.' },
-          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', microcopy: 'Medida estricta: no se aprueban órdenes de clientes con cargos vencidos.', aplica: 'Lo aplica el servidor al aprobar una orden.' },
+          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', microcopy: 'Medida estricta: no se aprueban órdenes de clientes con cargos vencidos. No cuenta el saldo de una orden cancelada que cobranza aún no decide.', aplica: 'Lo aplica el servidor al aprobar una orden.' },
         ],
       },
       {

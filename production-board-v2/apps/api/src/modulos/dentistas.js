@@ -512,15 +512,16 @@ export async function registrar({app, pool, config}) {
     let economia = {visible: false};
     if (eco) {
       // Saldo de sus órdenes: CxC. Facturación (año e histórica), órdenes con cargo y promedio: ingreso neto de sus órdenes con
-      // el cálculo único (AUD-25), sin las canceladas antes de producción (AUD-37); promedio = facturación histórica ÷ órdenes
-      // con cargo.
+      // el cálculo único (AUD-25), sin las canceladas antes de producción (AUD-37), con lo que cobranza decidió cobrar de ellas
+      // (AUD-71); promedio = facturación histórica de sus órdenes con cargo (sin lo decidido «se cobra», como en Estadísticas) ÷
+      // órdenes con cargo.
       const e = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.kind='orden'), ord AS (SELECT o.id FROM orders o
           JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
           WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2)
         SELECT ${dinero('sum(x.balance)')} AS saldo_ordenes FROM x WHERE x.order_id IN (SELECT id FROM ord)`, [lab, id])).rows[0];
       Object.assign(e, (await c.query(`WITH f AS (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) SELECT count(*) FILTER (WHERE f.es_cargo=1)::int AS ordenes_con_cargo,
           ${dinero(`sum(f.importe) FILTER (WHERE f.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(f.importe)')} AS facturado_total,
-          CASE WHEN count(*) FILTER (WHERE f.es_cargo=1)>0 THEN round(sum(f.importe)/count(*) FILTER (WHERE f.es_cargo=1),2)::text END AS promedio_orden
+          CASE WHEN count(*) FILTER (WHERE f.es_cargo=1)>0 THEN round(coalesce(sum(f.importe) FILTER (WHERE f.kind='orden'),0)/count(*) FILTER (WHERE f.es_cargo=1),2)::text END AS promedio_orden
         FROM f WHERE f.dentist_id=$2`, [lab, id, today, tz])).rows[0]);
       economia = {visible: true, ...e};
     }
@@ -621,11 +622,14 @@ export async function registrar({app, pool, config}) {
           coalesce((SELECT json_agg(json_build_object('mes',p.mes,'facturado',p.facturado) ORDER BY p.mes) FROM (SELECT to_char(fecha,'YYYY-MM') AS mes,
             ${dinero('sum(importe)')} AS facturado FROM mf GROUP BY 1) p),'[]') AS por_mes FROM mf`, paramsEco)).rows[0]);
       // Canceladas del periodo (fecha de su cancelación), con los mismos filtros: las de antes de producción no cuentan como
-      // facturado (R-194); las de en producción sí, por su neto, y se muestran aparte (AUD-37).
+      // facturado (R-194); las de en producción sí, por su neto, y se muestran aparte (AUD-37). AUD-71 y AUD-81: lo que cobranza
+      // decidió cobrar en el periodo de canceladas antes de producción, menos lo revertido, ya está en el facturado; aparte
+      // (`canceladas_se_cobra`, por la fecha de cada decisión y reversión).
       const k = await resumenCanceladas(c, {lab, tz, desde, hasta: today, args: [q.cliente ?? null, q.dentista ?? null],
         donde: `($5::uuid IS NULL OR k.customer_id=$5) AND ($6::uuid IS NULL OR EXISTS(SELECT 1 FROM orders o JOIN order_header_versions h
           ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=k.order_id AND h.requesting_dentist_id=$6))`});
-      economia = {visible: true, ...e, canceladas: {ordenes: k.canceladas.ordenes, importe: k.canceladas.importe}, canceladas_en_produccion: k.en_produccion};
+      economia = {visible: true, ...e, canceladas: {ordenes: k.canceladas.ordenes, importe: k.canceladas.importe}, canceladas_en_produccion: k.en_produccion,
+        canceladas_se_cobra: k.se_cobra};
     }
     return {today, periodo: q.periodo, desde, hasta: today, ordenes, categorias, meses, entrega, calidad, top_doctores: topDoctores, top_clientes: topClientes,
       economia, definiciones: {
@@ -635,7 +639,8 @@ export async function registrar({app, pool, config}) {
         retrabajo: 'Unidades de producción con al menos un retrabajo / unidades incorporadas.',
         facturado: 'Cargos emitidos en el periodo menos notas de crédito registradas en el periodo, cada uno en su fecha (una nota no cambia un periodo ya informado); '
           + 'las órdenes canceladas antes de producción no cuentan en ningún periodo y las canceladas en producción cuentan por lo que no se acredite; '
-          + 'las dos se muestran aparte, en el periodo de su cancelación. Solo con permiso de economía.',
+          + 'las dos se muestran aparte, en el periodo de su cancelación. Lo que cobranza decide cobrar de una cancelada antes de producción cuenta '
+          + 'desde el día de la decisión, aparte, y una reversión lo resta desde la suya. Solo con permiso de economía.',
       }};
   });
 

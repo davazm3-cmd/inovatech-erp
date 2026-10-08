@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban, Factory } from 'lucide-react';
+import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, TrendingUp, Timer, Info, Ban, Factory, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -123,6 +123,16 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                       Cuentan como facturado por lo que Finanzas no acredite: su cargo en su fecha y cada nota de crédito en la suya; aparecen aquí en el periodo de su cancelación.
                     </p>
                   </div>
+                  {/* AUD-71 y AUD-81: lo decidido «se cobra» de canceladas antes de producción, dentro del facturado y aparte. */}
+                  {(e.economia.canceladas_se_cobra?.decisiones > 0 || e.economia.canceladas_se_cobra?.reversiones > 0) && (
+                    <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 text-[11px] text-muted-foreground" data-testid="dent-canceladas-se-cobra">
+                      <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
+                      <p>
+                        <span className="font-semibold text-foreground">{e.economia.canceladas_se_cobra.etiqueta} en el periodo: {money(e.economia.canceladas_se_cobra.importe)}.</span>{' '}
+                        Lo que cobranza decidió cobrar de órdenes canceladas antes de producción cuenta como facturado desde el día de la decisión; una reversión lo resta desde la suya.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
