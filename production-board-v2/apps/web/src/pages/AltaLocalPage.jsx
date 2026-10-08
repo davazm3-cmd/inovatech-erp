@@ -10,11 +10,18 @@ import { forgetOperation, recalledOperation, recalledOperationContext, rememberO
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
+import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
 const categoryOrder = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
 const newWork = () => ({ key: crypto.randomUUID(), item: '', quantity: '1', description: '', instructions: '', dental: null });
+// H-34: el servidor manda el estado real de la orden con el nombre que ve la clínica (en_revision, en_produccion, terminada, entregada,
+// cancelada); en pantalla, su etiqueta, la misma de la vista previa del portal en Dentistas.
+const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
+// H-92 (V-050): la fecha deseada no puede ser anterior a hoy. El servidor decide con el día del laboratorio; aquí se sugiere el
+// mínimo con el día del navegador.
+const hoyLocal = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 export default function AltaLocalPage() {
   const { id } = useParams();
@@ -307,7 +314,7 @@ export default function AltaLocalPage() {
             <div><dt>Paciente</dt><dd>{shownDetail.header.patient_reference}</dd></div>
             <div><dt>Cliente responsable</dt><dd>{shownDetail.customer?.id || 'Sin atribución histórica'}</dd></div>
             <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
-            <div><dt>Estado</dt><dd>{shownDetail.aggregate_state}</dd></div>
+            <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
             <div><dt>Revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
             <div><dt>Fecha solicitada</dt><dd>{shownDetail.header.requested_due_date || 'Sin indicar'}</dd></div>
             <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
@@ -335,7 +342,7 @@ export default function AltaLocalPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
                 <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(event) => setDentist(event.target.value)}><option value="">Seleccione un solicitante autorizado</option>{solicitantes.map((item) => <option key={item.requesting_dentist_id} value={item.requesting_dentist_id}>{item.display_name} ({item.capture_contexts.join(', ')})</option>)}</select></label>
-                <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+                <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" min={hoyLocal()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /><span className="block text-xs text-muted-foreground">Hoy o una fecha posterior.</span></label>
               </div>
               <label className="space-y-1 block">Instrucciones comunes (opcional)<textarea className={control} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label>
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">
@@ -356,7 +363,7 @@ export default function AltaLocalPage() {
           <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2><label className="block">Buscar paciente<Input value={query} onChange={e=>setQuery(e.target.value)} /></label>{loadingData&&<p>Cargando órdenes…</p>}
             <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api('/orders', { headers: { 'X-Order-Context': contextId } }).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
             {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
-            <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · {order.aggregate_state}</p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
+            <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · <span data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</span></p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
           </section>
         </>}
         {/* Surtido de la orden: independiente de la lectura del detalle; el servidor comprueba inventario.surtir y el alcance. */}
