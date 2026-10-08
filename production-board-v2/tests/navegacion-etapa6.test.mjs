@@ -128,6 +128,10 @@ test('H-47 · sin módulos: con contexto de captura a /ordenes; sin contexto a �
   assert.equal(nav.destinoSinModulos({ cargado: true, puedeCapturar: false }), 'cuenta');
   assert.equal(nav.destinoSinModulos({ cargado: false, puedeCapturar: false }), null);
   assert.equal(nav.destinoSinModulos(null), null);
+  // «Mi cuenta» pedida por la dirección se respeta también con contexto de captura (perfil y sesiones del dentista); otro módulo no.
+  assert.equal(nav.destinoSinModulos({ cargado: true, puedeCapturar: true }, 'cuenta'), 'cuenta');
+  assert.equal(nav.destinoSinModulos({ cargado: true, puedeCapturar: true }, 'produccion'), '/ordenes');
+  assert.equal(nav.destinoSinModulos({ cargado: false, puedeCapturar: true }, 'cuenta'), null);
 });
 
 const sesionDe = (s) => ({ status: 'ready', error: null, entorno: 'desarrollo',

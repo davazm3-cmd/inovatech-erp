@@ -123,6 +123,27 @@ test('H-47 · positivo: un dentista que entra por la raíz llega a su captura de
   await s.context.close();
 });
 
+test('H-47 · positivo: un dentista con un enlace a un módulo del laboratorio también termina en su captura', async () => {
+  const s = await login('dentista-a', {ruta: '/?modulo=produccion&pestana=capacidad', esperar: false});
+  await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
+  assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), []);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-47 · negativo: un dentista que pide «Mi cuenta» por la dirección la ve (no se le desvía) y «Volver» lo lleva a su captura', async () => {
+  const s = await login('dentista-a', {ruta: '/?modulo=cuenta', esperar: false});
+  await s.page.getByRole('heading', {name: 'Mi cuenta'}).waitFor({timeout: 30000});
+  await s.page.waitForTimeout(800);
+  assert.equal(new URL(s.page.url()).pathname, '/', 'se queda en Mi cuenta: no se desvía a /ordenes');
+  assert.equal(await s.page.getByText('Dentista', {exact: true}).first().isVisible(), true, 'rotulado como dentista');
+  assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), []);
+  await s.page.getByRole('button', {name: 'Volver'}).click();
+  await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
 test('H-47 · negativo: una cuenta sin permisos ni contexto de captura se queda en «Mi cuenta», sin avisos ni rótulo del laboratorio', async () => {
   const s = await login('sin-vinculo', {esperar: false});
   const avisos = [];

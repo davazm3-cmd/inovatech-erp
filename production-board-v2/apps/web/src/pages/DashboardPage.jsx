@@ -108,17 +108,20 @@ const DashboardPage = () => {
     setMobileNavOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
-  // Una dirección que pide un módulo que la sesión no puede abrir se corrige a la pantalla de inicio (sin entrada nueva).
+  // Una dirección que pide un módulo que la sesión no puede abrir se corrige a la pantalla de inicio (sin entrada nueva). Sin
+  // módulos se quita la consulta en lugar de escribir «?modulo=cuenta»: así quien tiene contexto de captura sigue yendo a su
+  // captura (H-47) y no se queda en «Mi cuenta» como si la hubiera pedido.
   useEffect(() => {
     if (!pedida && new URLSearchParams(location.search).has('modulo')) {
-      navigate({ pathname: location.pathname, search: direccionDe(inicio.module, inicio.tab, can) }, { replace: true });
+      navigate({ pathname: location.pathname, search: modules.length ? direccionDe(inicio.module, inicio.tab, can) : '' }, { replace: true });
     }
-  }, [pedida, location.search, location.pathname, navigate, inicio, can]);
+  }, [pedida, location.search, location.pathname, navigate, inicio, can, modules.length]);
 
   // H-47: quien no ve ningún módulo del laboratorio y tiene un contexto de captura (dentista o cuenta de cliente) va a su captura
   // de órdenes, no a un tablero interno vacío; sin contexto, su inicio es «Mi cuenta».
   const captura = useContextosCaptura();
-  const sinModulos = modules.length === 0 ? destinoSinModulos(captura) : null;
+  // «Mi cuenta» pedida por la dirección se respeta (perfil y sesiones del dentista); desde ella, «Volver» lleva a su captura.
+  const sinModulos = modules.length === 0 ? destinoSinModulos(captura, pedida?.module) : null;
 
   // AUD-101: barra ejecutiva completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia de cada persona.
   const usuario = session?.user_id;
@@ -311,7 +314,8 @@ const DashboardPage = () => {
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
         ) : activeModule === 'cuenta' ? (
           // «Volver» lleva a la pantalla de inicio; si la sesión no ve ningún módulo, Mi cuenta es su inicio y no se ofrece (AUD-66).
-          <MiCuenta onBack={inicio.module === 'cuenta' ? undefined : () => abrir(inicio)} />
+          // Sin módulos pero con contexto de captura (H-47), «Volver» lleva a su captura de órdenes.
+          <MiCuenta onBack={inicio.module !== 'cuenta' ? () => abrir(inicio) : captura.puedeCapturar ? () => navigate('/ordenes') : undefined} />
         ) : activeModule === 'ordenes' ? (
           <OrdenesPage
             orders={orders}

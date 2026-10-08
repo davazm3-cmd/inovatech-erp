@@ -73,7 +73,10 @@ export function anotarPestana(modulo, pestana, can, inicio) {
 
 // H-47: adónde va una sesión que no ve ningún módulo del laboratorio. Con un contexto de captura (un dentista o una cuenta de
 // cliente; useContextosCaptura) va a su captura de órdenes (/ordenes); sin él, a «Mi cuenta». Mientras no se sabe, null.
-export function destinoSinModulos(captura) {
+// `pedido`: módulo que pide la dirección. Si pide «Mi cuenta» (`?modulo=cuenta`) se queda en ella también con contexto de captura:
+// es la única pantalla donde un dentista ve su perfil, sus preferencias y sus sesiones abiertas (revisión de aud10/uxnav).
+export function destinoSinModulos(captura, pedido = null) {
   if (!captura?.cargado) return null;
+  if (pedido === 'cuenta') return 'cuenta';
   return captura.puedeCapturar ? '/ordenes' : 'cuenta';
 }
