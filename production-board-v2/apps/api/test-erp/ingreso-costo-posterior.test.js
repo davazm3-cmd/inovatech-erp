@@ -54,7 +54,7 @@ async function periodos() {
   return {hoy: await hoyMas(0), p2: {desde: await hoyMas(-29), hasta: await hoyMas(0)}, p1: {desde: await hoyMas(-59), hasta: await hoyMas(-30)},
     p0: {desde: await hoyMas(-89), hasta: await hoyMas(-60)}};
 }
-const rentabilidad = async (who, p) => ok(await http.get(who, `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}`));
+const rentabilidad = async (who, p) => ok(await http.get(who, `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}${p.q ? `&q=${encodeURIComponent(p.q)}` : ''}`));
 const costoDe = (linea, orderId) => linea.items.find(i => i.order_id === orderId);
 // Totales comparables de una línea de costo (las cifras del periodo; la custodia es el estado vigente).
 const cifras = c => ({ordenes: c.ordenes, material: c.material, movimientos: c.movimientos, mano_obra: c.mano_obra, participaciones: c.participaciones,
@@ -68,6 +68,31 @@ const destajoDe = participationId => uno(`SELECT i.outcome,coalesce((SELECT sum(
     AND l.run=i.run AND l.participation_id=i.participation_id),0)::numeric(14,2)::text AS monto,i.period_id,i.run
   FROM payroll_run_items i JOIN payroll_periods p ON (p.laboratory_id,p.id,p.current_run)=(i.laboratory_id,i.period_id,i.run)
   WHERE i.laboratory_id=$1 AND i.participation_id=$2 AND p.status<>'cancelado' ORDER BY p.starts_on DESC LIMIT 1`, [lab, participationId]);
+// La nómina calcula TODAS las participaciones elegibles (dominio/destajo.js, elegibles), no solo las de la prueba: al llevar su
+// corrida a P1, la prueba reescribe también el historial del destajo de las demás órdenes canceladas de la base con participaciones
+// sin liquidar (de otras pruebas de la misma base, p. ej. ingreso-canceladas.test.js). Esas órdenes AJENAS se descuentan de las
+// comparaciones de periodo; cada una se lee con la búsqueda por su folio, porque la lista de la línea se trunca.
+const ajenasConDestajo = async propia => (await owner.query(`SELECT DISTINCT oa.order_id,oa.folio FROM piecework_participations p
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(p.laboratory_id,p.order_id)
+  WHERE p.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND oa.order_id<>$2
+    AND NOT EXISTS(SELECT 1 FROM payroll_settlements st WHERE st.laboratory_id=p.laboratory_id AND st.participation_id=p.id)`, [lab, propia])).rows;
+// La línea de costo del periodo `p`: la respuesta completa (`r`) y sus cifras sin las órdenes ajenas (`c`), con lo cancelado antes del
+// periodo. Las restas, en PostgreSQL (numeric).
+async function sinAjenas(p, ajenas, linea = 'costo_canceladas') {
+  const r = await rentabilidad(S.finanzas, p);
+  let c = {...cifras(r[linea]), antes_mano_obra: r[linea].canceladas_antes_del_periodo.mano_obra};
+  for (const a of ajenas) {
+    const k = costoDe((await rentabilidad(S.finanzas, {...p, q: a.folio}))[linea], a.order_id);
+    if (!k) continue;
+    const m = await uno(`SELECT ($1::numeric-coalesce($2::numeric,0))::numeric(14,2)::text AS material,($3::numeric-coalesce($4::numeric,0))::numeric(14,2)::text AS mano_obra,
+        ($5::numeric-coalesce($2::numeric,0)-coalesce($4::numeric,0))::numeric(14,2)::text AS total,
+        ($6::numeric-CASE WHEN $7::boolean THEN coalesce($4::numeric,0) ELSE 0 END)::numeric(14,2)::text AS antes_mano_obra`,
+    [c.material, k.material, c.mano_obra, k.mano_obra, c.total, c.antes_mano_obra, k.cancelada_antes_del_periodo]);
+    c = {...c, ...m, ordenes: c.ordenes - 1, movimientos: c.movimientos - k.movimientos, participaciones: c.participaciones - k.participaciones,
+      pendientes: c.pendientes - k.participaciones_pendientes};
+  }
+  return {r, c};
+}
 
 // Cambia instantes con SQL de dueño; solo en esta transacción se suspenden los disparadores (los hechos son inmutables para la
 // aplicación). `local` es 'AAAA-MM-DD HH:MI' en hora del laboratorio.
@@ -173,11 +198,13 @@ test('AUD-70: el destajo de una cancelada calculado después cuenta en el period
     ['UPDATE order_admin SET cancelled_at=$3::timestamp AT TIME ZONE $4 WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId, ...instante(`${p0Dia} 10:00`)]],
     ['UPDATE piecework_participations SET created_at=$3::timestamp AT TIME ZONE $4 WHERE laboratory_id=$1 AND id=$2', [lab, part.id, ...instante(`${p0Dia} 09:00`)]],
   ]);
-  const base = {p0: await rentabilidad(S.finanzas, per.p0), p1: await rentabilidad(S.finanzas, per.p1), p2: await rentabilidad(S.finanzas, per.p2)};
-  let k = costoDe(base.p0.costo_canceladas, o.orderId);
+  const ajenas = await ajenasConDestajo(o.orderId);
+  const foto = async () => ({p0: await sinAjenas(per.p0, ajenas), p1: await sinAjenas(per.p1, ajenas), p2: await sinAjenas(per.p2, ajenas)});
+  const base = await foto();
+  let k = costoDe(base.p0.r.costo_canceladas, o.orderId);
   assert.deepEqual(k && {participaciones: k.participaciones, pendientes: k.participaciones_pendientes, mano_obra: k.mano_obra},
     {participaciones: 1, pendientes: 1, mano_obra: null}, 'P0, el periodo de la cancelación: el destajo sin cálculo, pendiente');
-  assert.ok(!costoDe(base.p1.costo_canceladas, o.orderId) && !costoDe(base.p2.costo_canceladas, o.orderId));
+  assert.ok(!costoDe(base.p1.r.costo_canceladas, o.orderId) && !costoDe(base.p2.r.costo_canceladas, o.orderId));
 
   // La nómina se calcula después: la corrida se lleva a P1 (se restituye al terminar).
   const r1 = await calcularNomina();
@@ -187,19 +214,19 @@ test('AUD-70: el destajo de una cancelada calculado después cuenta en el period
   await alInstante([['UPDATE payroll_runs SET calculated_at=$4::timestamp AT TIME ZONE $5 WHERE laboratory_id=$1 AND period_id=$2 AND run=$3',
     [lab, r1.periodId, r1.run, ...instante(`${p1Dia} 12:00`)]]]);
   try {
-    const x = {p0: await rentabilidad(S.finanzas, per.p0), p1: await rentabilidad(S.finanzas, per.p1), p2: await rentabilidad(S.finanzas, per.p2)};
+    const x = await foto();
     // P0, ya informado, no cambia: la participación sigue pendiente y sin monto (antes de AUD-70 pasaba de «sin cálculo» a su monto).
-    assert.deepEqual(cifras(x.p0.costo_canceladas), cifras(base.p0.costo_canceladas), 'P0 no cambia');
-    k = costoDe(x.p0.costo_canceladas, o.orderId);
+    assert.deepEqual(x.p0.c, base.p0.c, 'P0 no cambia');
+    k = costoDe(x.p0.r.costo_canceladas, o.orderId);
     assert.deepEqual(k && [k.participaciones_pendientes, k.mano_obra], [1, null], 'P0 conserva la participación pendiente');
     // P1, el del cálculo: el monto, como costo de una orden cancelada en un periodo anterior.
-    k = costoDe(x.p1.costo_canceladas, o.orderId);
+    k = costoDe(x.p1.r.costo_canceladas, o.orderId);
     assert.deepEqual(k && {mano_obra: k.mano_obra, participaciones: k.participaciones, pendientes: k.participaciones_pendientes, antes: k.cancelada_antes_del_periodo, el: k.cancelada_el},
       {mano_obra: d1.monto, participaciones: 1, pendientes: 0, antes: true, el: p0Dia}, 'P1: el destajo cuenta en la fecha del cálculo');
-    assert.equal(x.p1.costo_canceladas.mano_obra, await mas(base.p1.costo_canceladas.mano_obra, d1.monto));
-    assert.equal(x.p1.costo_canceladas.canceladas_antes_del_periodo.mano_obra, await mas(base.p1.costo_canceladas.canceladas_antes_del_periodo.mano_obra, d1.monto));
-    assert.ok(!costoDe(x.p2.costo_canceladas, o.orderId), 'P2: nada todavía');
-    assert.deepEqual(cifras(x.p2.costo_canceladas), cifras(base.p2.costo_canceladas), 'P2 no cambia');
+    assert.equal(x.p1.c.mano_obra, await mas(base.p1.c.mano_obra, d1.monto));
+    assert.equal(x.p1.c.antes_mano_obra, await mas(base.p1.c.antes_mano_obra, d1.monto));
+    assert.ok(!costoDe(x.p2.r.costo_canceladas, o.orderId), 'P2: nada todavía');
+    assert.deepEqual(x.p2.c, base.p2.c, 'P2 no cambia');
 
     // Se corrige la participación (complejidad alta) y se recalcula hoy: la diferencia cuenta en P2; P0 y P1 no cambian.
     ok(await http.post(S.coordinador, `/api/v1/destajo/participaciones/${part.id}/correccion`, {expected_revision: String(part.revision),
@@ -208,19 +235,19 @@ test('AUD-70: el destajo de una cancelada calculado después cuenta en el period
     await calcularNomina();
     const d2 = await destajoDe(part.id);
     assert.ok(d2.outcome === 'pagable' && Number(d2.monto) > Number(d1.monto), `el recálculo cambia el monto: ${d1.monto} → ${d2.monto}`);
-    const y = {p0: await rentabilidad(S.finanzas, per.p0), p1: await rentabilidad(S.finanzas, per.p1), p2: await rentabilidad(S.finanzas, per.p2)};
-    assert.deepEqual(cifras(y.p0.costo_canceladas), cifras(x.p0.costo_canceladas), 'P0 no cambia');
-    assert.deepEqual(cifras(y.p1.costo_canceladas), cifras(x.p1.costo_canceladas), 'P1 no cambia: el recálculo es de hoy');
+    const y = await foto();
+    assert.deepEqual(y.p0.c, x.p0.c, 'P0 no cambia');
+    assert.deepEqual(y.p1.c, x.p1.c, 'P1 no cambia: el recálculo es de hoy');
     const dif = await menos(d2.monto, d1.monto);
-    k = costoDe(y.p2.costo_canceladas, o.orderId);
+    k = costoDe(y.p2.r.costo_canceladas, o.orderId);
     assert.deepEqual(k && {mano_obra: k.mano_obra, participaciones: k.participaciones, pendientes: k.participaciones_pendientes, antes: k.cancelada_antes_del_periodo},
       {mano_obra: dif, participaciones: 1, pendientes: 0, antes: true}, 'P2: la diferencia del recálculo');
-    assert.equal(y.p2.costo_canceladas.mano_obra, await mas(base.p2.costo_canceladas.mano_obra, dif));
+    assert.equal(y.p2.c.mano_obra, await mas(base.p2.c.mano_obra, dif));
     // Ningún costo desaparece ni se cuenta dos veces: P0 + P1 + P2 = el destajo vigente (la columna Mano de obra, AUD-58).
-    assert.equal(await mas(costoDe(y.p0.costo_canceladas, o.orderId).mano_obra ?? '0', costoDe(y.p1.costo_canceladas, o.orderId).mano_obra, k.mano_obra), d2.monto);
-    // Inteligencia › Rentabilidad (últimos 30 días = P2): el mismo costo de canceladas.
+    assert.equal(await mas(costoDe(y.p0.r.costo_canceladas, o.orderId).mano_obra ?? '0', costoDe(y.p1.r.costo_canceladas, o.orderId).mano_obra, k.mano_obra), d2.monto);
+    // Inteligencia › Rentabilidad (últimos 30 días = P2): el mismo costo de canceladas, con todas las órdenes.
     const bi = ok(await http.get(S.finanzas, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
-    assert.deepEqual(cifras(bi.costos.costo_canceladas), cifras(y.p2.costo_canceladas), 'Inteligencia: el mismo costo de canceladas');
+    assert.deepEqual(cifras(bi.costos.costo_canceladas), cifras(y.p2.r.costo_canceladas), 'Inteligencia: el mismo costo de canceladas');
     // DEC-5: con nómina y sin costos de inventario se ve el destajo; sin nómina ni costos, nada.
     const nom = await rentabilidad(S.lectorNomina, per.p2);
     assert.deepEqual(costoDe(nom.costo_canceladas, o.orderId)?.mano_obra, dif);
