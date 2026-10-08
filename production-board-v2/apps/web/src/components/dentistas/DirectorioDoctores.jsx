@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { describeError } from '@/lib/api';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { DOCTOR_SEGMENTO, SEGMENTO_ORDER, ESPECIALIDADES, ESPECIALIDAD_ORDER } from './catalogos';
 import {
   EmptyState, ErrorState, LoadingState, RestrictedState, SegmentoBadge, EspecialidadBadge, Avatar, Field, money, useDebounced, useListaPaginada, CargarMas,
@@ -79,9 +80,18 @@ const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor 
       ) : !lista.meta ? (
         <LoadingState label="Cargando doctores…" />
       ) : lista.items.length === 0 ? (
-        <EmptyState icon={Stethoscope} title={hasFilters ? 'Ningún doctor coincide con los filtros' : 'Sin doctores registrados'}
-          description={hasFilters ? 'Ajusta la búsqueda o limpia los filtros para ver el directorio completo de doctores.' : 'Registra el primero con «Nuevo doctor».'}
-          action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* H-48 (AUD-19): el directorio vacío de una instalación nueva dice que los doctores los da el laboratorio. */}
+          {!hasFilters && (
+            <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-6" testId="aviso-datos-doctores"
+              mientras="ninguna orden puede indicar el doctor solicitante.">
+              Los doctores que envían trabajo (nombre, especialidad, clínica a la que pertenecen y segmento) los da el laboratorio.
+            </AvisoDatosLaboratorio>
+          )}
+          <EmptyState icon={Stethoscope} title={hasFilters ? 'Ningún doctor coincide con los filtros' : 'Sin doctores registrados'}
+            description={hasFilters ? 'Ajusta la búsqueda o limpia los filtros para ver el directorio completo de doctores.' : 'Registra el primero con «Nuevo doctor».'}
+            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

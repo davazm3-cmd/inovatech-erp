@@ -1,0 +1,143 @@
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { CalendarClock, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { Aviso, Campo, CompactTable, Consulta, fechaHora, mensajeError } from './shared';
+
+// Planificador de tareas periódicas (AUD-100, David, 2026-10-08; migración 076). Corre DENTRO de la API, sin cron ni servicios
+// externos: saldos vencidos y alertas de Equipos y Logística (lo mismo que «Evaluar y avisar»). Apagado de fábrica y con una
+// frecuencia sin valor de fábrica: la pone el laboratorio. Cada guardado es una revisión con motivo (configuracion.gestionar);
+// cada ejecución queda registrada y aquí se ven las últimas. Quien lo encendió queda como actor de las ejecuciones.
+const ESTADOS_PLANIFICADOR = {
+  apagado: ['Apagado', 'border-slate-200 bg-slate-50 text-slate-600', 'No corre: los avisos salen solo con «Evaluar y avisar» en cada módulo.'],
+  sin_frecuencia: ['Encendido sin frecuencia', 'border-amber-200 bg-amber-50 text-amber-800', 'No corre hasta que se indique cada cuántos minutos.'],
+  actor_inactivo: ['Detenido', 'border-amber-200 bg-amber-50 text-amber-800', 'Quien lo encendió ya no está activo: vuelva a guardarlo con una persona activa para que corra.'],
+  encendido: ['Encendido', 'border-emerald-200 bg-emerald-50 text-emerald-700', 'Corre una vez por ventana de la frecuencia.'],
+};
+const RESULTADO = {
+  completa: ['Completa', 'text-emerald-700'], con_omisiones: ['Con omisiones', 'text-amber-700'], con_errores: ['Con errores', 'text-red-700'],
+};
+const ESTADO_TAREA = { ok: 'ok', omitida: 'omitida', error: 'error' };
+// Resumen de una tarea registrada: cuántos evaluó y cuántos avisos nuevos, o por qué se omitió (sin importes: son conteos).
+function resumenTarea(t, etiquetas) {
+  const nombre = etiquetas[t.tarea] ?? t.tarea;
+  if (t.estado !== 'ok') return `${nombre}: ${ESTADO_TAREA[t.estado] ?? t.estado}${t.codigo ? ` (${t.codigo})` : ''}`;
+  const r = t.resultado ?? {};
+  const evaluados = r.evaluados ?? r.evaluadas ?? '0';
+  const avisos = r.notificados ?? r.notificadas ?? r.nuevas ?? '0';
+  return `${nombre}: ${evaluados} evaluado(s), ${avisos} aviso(s) nuevo(s)`;
+}
+
+export function PlanificadorView() {
+  const { session } = useSession();
+  const query = useApiQuery('/configuracion/planificador');
+  const { enviarComando } = useCommand();
+  const [form, setForm] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const d = query.data;
+  useEffect(() => {
+    if (d) setForm({ encendido: d.encendido, frecuencia: d.frecuencia_minutos == null ? '' : String(d.frecuencia_minutos), motivo: '' });
+  }, [d]);
+
+  const frecuenciaValida = (f, min, max) => f === '' || (/^\d+$/.test(f) && Number(f) >= min && Number(f) <= max);
+  const guardar = async () => {
+    setOcupado(true);
+    try {
+      const r = await enviarComando('/configuracion/planificador', {
+        expected_revision: d.revision, encendido: form.encendido, frecuencia_minutos: form.frecuencia === '' ? null : Number(form.frecuencia), reason: form.motivo.trim(),
+      });
+      toast.success('Planificador guardado', { description: ESTADOS_PLANIFICADOR[r.estado]?.[0] ?? r.estado });
+    } catch (e) {
+      toast.error('No se guardó el planificador', { description: e.status === 409 ? `${mensajeError(e)}. Se recargó el ajuste vigente.` : mensajeError(e) });
+    } finally {
+      setOcupado(false);
+      query.reload();
+    }
+  };
+
+  return (
+    <Consulta query={query} label="Cargando el planificador…" restricted="Consultar el planificador requiere leer la configuración.">
+      {(data) => {
+        const f = form ?? { encendido: data.encendido, frecuencia: data.frecuencia_minutos == null ? '' : String(data.frecuencia_minutos), motivo: '' };
+        const [etiqueta, clase, explicacion] = ESTADOS_PLANIFICADOR[data.estado] ?? [data.estado, '', ''];
+        const etiquetas = Object.fromEntries(data.tareas.map((t) => [t.id, t.etiqueta]));
+        const valida = frecuenciaValida(f.frecuencia, data.frecuencia.min, data.frecuencia.max);
+        const cambio = f.encendido !== data.encendido || f.frecuencia !== (data.frecuencia_minutos == null ? '' : String(data.frecuencia_minutos));
+        const puedeGuardar = data.puede_gestionar && cambio && valida && f.motivo.trim().length > 0 && !ocupado;
+        return (
+          <div className="grid gap-3 pb-3 pt-2" data-testid="planificador">
+            <AvisoDatosLaboratorio testId="aviso-datos-planificador"
+              mientras="el planificador no corre: los avisos de saldos vencidos y de alertas de Equipos y Logística salen solo con «Evaluar y avisar».">
+              Cada cuántos minutos se revisan los saldos vencidos y las alertas de Equipos y Logística lo decide el laboratorio.
+            </AvisoDatosLaboratorio>
+            <div className="flex flex-wrap items-center gap-2 text-[12px]">
+              <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+              <span className="font-medium">Estado:</span>
+              <span data-testid="planificador-estado" data-estado={data.estado}
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${clase}`}>{etiqueta}</span>
+              <span className="text-muted-foreground">{explicacion}</span>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Corre dentro de la API (sin servicios externos): {data.tareas.map((t) => t.etiqueta).join(', ')}. Los avisos y su auditoría son los mismos de
+              «Evaluar y avisar»; un aviso del mismo día no se repite.
+              {data.actualizado_por && ` Última revisión (${data.revision}): ${data.actualizado_por}, ${fechaHora(data.actualizado_at, session?.laboratory_timezone)}.`}
+            </p>
+            <div className="grid gap-3 rounded-lg border bg-card p-3 sm:grid-cols-[auto_minmax(0,12rem)_minmax(0,1fr)] sm:items-end">
+              <label className="flex min-h-[2.25rem] items-center gap-2 text-[12px] font-medium">
+                <Switch checked={f.encendido} disabled={!data.puede_gestionar || ocupado} aria-label="Planificador encendido"
+                  data-testid="planificador-encendido" onCheckedChange={(v) => setForm({ ...f, encendido: v })} />
+                Encendido
+              </label>
+              <Campo label="Frecuencia (minutos)" htmlFor="planificador-frecuencia"
+                hint={`Sin valor de fábrica. De ${data.frecuencia.min} a ${data.frecuencia.max} (una semana).`}
+                error={valida ? null : `Un número entero de ${data.frecuencia.min} a ${data.frecuencia.max}.`}>
+                <Input id="planificador-frecuencia" inputMode="numeric" value={f.frecuencia} disabled={!data.puede_gestionar || ocupado}
+                  placeholder="Sin frecuencia" className="h-9 sm:h-8" data-testid="planificador-frecuencia"
+                  onChange={(e) => setForm({ ...f, frecuencia: e.target.value.trim() })} />
+              </Campo>
+              <Campo label="Motivo del cambio" htmlFor="planificador-motivo">
+                <Input id="planificador-motivo" value={f.motivo} maxLength={500} disabled={!data.puede_gestionar || ocupado}
+                  className="h-9 sm:h-8" data-testid="planificador-motivo" onChange={(e) => setForm({ ...f, motivo: e.target.value })} />
+              </Campo>
+              <div className="sm:col-span-3">
+                <Button size="sm" className="h-9 gap-1.5 sm:h-8" disabled={!puedeGuardar} onClick={guardar} data-testid="planificador-guardar">
+                  {ocupado && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Guardar
+                </Button>
+                {!data.puede_gestionar && <span className="ml-2 text-[10px] text-muted-foreground">Solo lectura: cambiarlo requiere gestionar la configuración.</span>}
+              </div>
+            </div>
+            {f.encendido && f.frecuencia === '' && data.puede_gestionar && (
+              <Aviso tono="ambar">Encendido sin frecuencia no corre: indique cada cuántos minutos.</Aviso>
+            )}
+            <div>
+              <p className="pb-1 text-[12px] font-medium">Últimas ejecuciones</p>
+              <CompactTable
+                rowKey={(r) => r.id}
+                rows={data.ejecuciones}
+                emptyText="Sin ejecuciones registradas."
+                columns={[
+                  { key: 'inicio', label: 'Inicio', render: (r) => <span className="whitespace-nowrap">{fechaHora(r.inicio, session?.laboratory_timezone)}</span> },
+                  { key: 'estado', label: 'Resultado', render: (r) => (
+                    <span data-testid="planificador-ejecucion" data-estado={r.estado} className={`font-medium ${RESULTADO[r.estado]?.[1] ?? ''}`}>
+                      {RESULTADO[r.estado]?.[0] ?? r.estado}
+                    </span>
+                  ) },
+                  { key: 'tareas', label: 'Tareas', render: (r) => (
+                    <ul className="space-y-0.5">{r.tareas.map((t) => <li key={t.tarea}>{resumenTarea(t, etiquetas)}</li>)}</ul>
+                  ) },
+                  { key: 'frecuencia', label: 'Frecuencia', render: (r) => `${r.frecuencia_minutos} min · rev. ${r.revision}` },
+                  { key: 'actor', label: 'A nombre de', render: (r) => r.actor },
+                ]}
+              />
+            </div>
+          </div>
+        );
+      }}
+    </Consulta>
+  );
+}

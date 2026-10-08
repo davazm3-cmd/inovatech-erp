@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { Aviso, ConfigSection, Consulta, Fichas, SettingRow, NativeSelect, avisarCambio, fechaHora, mensajeError, useRecargaAlCambiar } from './shared';
 
 // Borradores de la categoría visible: cada sección versionada se registra para que la barra de guardado de la página
@@ -864,10 +865,13 @@ export function AmbitoSection({ section, onNavigateModule }) {
                   : section.nota}
               </Aviso>
             )}
-            {!d.configurado && (
-              <Aviso tono="ambar" className="mt-3">
-                El laboratorio aún no ha configurado esta sección: los procesos que la necesitan responden «configuración pendiente». Completa los valores y guarda con un motivo.
-              </Aviso>
+            {/* H-48 (AUD-19, David, 2026-10-06): sin versión guardada, el recuadro de «datos que da el laboratorio» reemplaza al aviso genérico.
+                La sección que ya declara el suyo (datosLaboratorio) lo muestra siempre en ConfigSection: no se repite aquí. */}
+            {!d.configurado && !section.datosLaboratorio && (
+              <AvisoDatosLaboratorio className="mt-3" testId={`aviso-datos-${section.id}`}
+                mientras="los procesos que la necesitan responden «configuración pendiente». Complete los valores y guarde con un motivo.">
+                {`Los valores de «${section.title}» los decide el laboratorio.`}
+              </AvisoDatosLaboratorio>
             )}
             {conflicto && (
               <Aviso tono="rojo" className="mt-3">
