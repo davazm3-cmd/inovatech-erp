@@ -8,7 +8,9 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 // indicadores en todos los periodos y se muestra aparte como «canceladas» (en el periodo de su cancelación). AUD-37 (David,
 // 2026-10-07): la cancelada en producción (D27) cuenta como venta por lo que Finanzas no acredite y se muestra aparte como
 // «cancelada en producción»; ventas, saldo y DSO cuadran. AUD-56 (David, 2026-10-07): los «cargos del mes» del estado de cuenta
-// de Dentistas ya no usan este cálculo: son la cuenta del cliente, con las notas de crédito del mes aparte.
+// de Dentistas ya no usan este cálculo: son la cuenta del cliente, con las notas de crédito del mes aparte. AUD-71 (David,
+// 2026-10-08): lo que cobranza decide cobrar de una cancelada antes de producción es venta en la fecha de la decisión, y una
+// reversión (AUD-81) lo resta en la suya: los oráculos lo cuentan (ingreso-se-cobra.test.js lo prueba).
 // Periodos: P2 = «Últimos 30 días» de Inteligencia (el de Dentistas «30 días») y P1 = su comparador, los 30 días previos. Para
 // que una orden se apruebe en P1 se aprueba con el comando real y después se lleva la fecha de su cargo (el hecho que cuenta
 // para el ingreso) a P1 con SQL de dueño en la base del arnés; la cancelación y las notas se registran con los comandos
@@ -33,7 +35,8 @@ const kpi = (d, id) => d.kpis.find(k => k.id === id);
 
 // Oráculo independiente del código (otra formulación de la misma definición): Σ de cargos emitidos en [d, h] − Σ de notas de
 // crédito con fecha del laboratorio en [d, h], de cargos que no son de una orden cancelada antes de producción (sin unidades;
-// la cancelada en producción cuenta, AUD-37); opcionalmente de un cliente.
+// la cancelada en producción cuenta, AUD-37), + Σ de decisiones «se cobra» con fecha en [d, h] − Σ de sus reversiones con fecha en
+// [d, h] (AUD-71, AUD-81); opcionalmente de un cliente.
 const VENTA = `(oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=ch.laboratory_id AND pu.order_id=ch.order_id))`;
 const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
     SELECT ch.amount AS v FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
@@ -41,7 +44,12 @@ const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
     UNION ALL SELECT -x.amount FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
       WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ${VENTA}
-        AND ($5::uuid IS NULL OR ch.customer_id=$5)) t`;
+        AND ($5::uuid IS NULL OR ch.customer_id=$5)
+    UNION ALL SELECT d.amount FROM collection_decisions d JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
+      WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND (d.decided_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)
+    UNION ALL SELECT -d.amount FROM collection_decision_reversals r JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id)
+      JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
+      WHERE r.laboratory_id=$1 AND (r.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)) t`;
 const oraculo = async (p, customerId = null) => (await uno(ORACULO, [lab, p.desde, p.hasta, tz, customerId])).neto;
 
 // Periodos de Inteligencia (fechas del laboratorio): P2 actual y P1 su comparador.
@@ -268,14 +276,15 @@ test('una nota de un periodo posterior resta en su periodo sin reexpresar el del
     {inteligencia: esperado, dentistas: esperado, rentabilidad: esperado}, 'cliente en P2');
   // Rentabilidad: órdenes del periodo + ajustes = ingreso neto.
   const r2 = x.rentP2Cli;
-  assert.equal(await mas(r2.totales.ingreso, r2.ajustes.notas_ordenes_anteriores.importe, r2.ajustes.notas_cargo.importe), r2.ingreso_neto);
+  assert.equal(await mas(r2.totales.ingreso, r2.ajustes.notas_ordenes_anteriores.importe, r2.ajustes.notas_cargo.importe, r2.ajustes.se_cobra.importe), r2.ingreso_neto);
   // Mismo cliente en P1: Rentabilidad = oráculo (Inteligencia solo da el comparador del laboratorio).
   assert.equal(x.rentP1Cli.ingreso_neto, await oraculo(per.p1, cli.id), 'cliente en P1');
   // Todo el laboratorio, mismo periodo: el KPI, Rentabilidad y Dentistas coinciden con el oráculo en P2 y en P1.
   const labP2 = await oraculo(per.p2), labP1 = await oraculo(per.p1);
   assert.deepEqual({kpi: x.kpi.valor, rentabilidad: x.rentP2.ingreso_neto, dentistas: x.dent30Lab.facturado}, {kpi: labP2, rentabilidad: labP2, dentistas: labP2}, 'laboratorio en P2');
   assert.deepEqual({kpi: x.kpi.previo, rentabilidad: x.rentP1.ingreso_neto}, {kpi: labP1, rentabilidad: labP1}, 'laboratorio en P1');
-  assert.equal(await mas(x.rentP2.totales.ingreso, x.rentP2.ajustes.notas_ordenes_anteriores.importe, x.rentP2.ajustes.notas_cargo.importe), x.rentP2.ingreso_neto);
+  assert.equal(await mas(x.rentP2.totales.ingreso, x.rentP2.ajustes.notas_ordenes_anteriores.importe, x.rentP2.ajustes.notas_cargo.importe, x.rentP2.ajustes.se_cobra.importe),
+    x.rentP2.ingreso_neto);
   // Los hechos del indicador listan la nota en su fecha (P2) y suman el valor del indicador.
   assert.ok(x.hechos.filas.some(f => f.tipo === 'Nota de crédito' && f.orden === b.folio && f.importe === `-${NOTA}` && f.fecha === per.hoy));
   if (!x.hechos.truncado) assert.equal(await mas(...x.hechos.filas.map(f => f.importe)), x.kpi.valor);
@@ -425,23 +434,30 @@ test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la
     WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active ORDER BY cd.dentist_id LIMIT 1`, [lab, cli.id]);
   const hoy = (await uno('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [tz])).d;
   // Oráculo: cargos de las órdenes del doctor (opcionalmente de un cliente) y sus notas de crédito, sin las órdenes canceladas
-  // antes de producción (sin unidades; la cancelada en producción de la prueba anterior cuenta, AUD-37); año = fechas desde el
-  // 1 de enero.
-  const oraculoDoctor = async (customerId = null) => uno(`WITH ord AS (SELECT o.id FROM orders o
+  // antes de producción (sin unidades; la cancelada en producción de la prueba anterior cuenta, AUD-37), más lo decidido «se cobra»
+  // de sus canceladas menos lo revertido (AUD-71, AUD-81), que no es una orden con cargo; año = fechas desde el 1 de enero.
+  const oraculoDoctor = async (customerId = null) => uno(`WITH todas AS (SELECT o.id,(oa.cancelled_at IS NULL
+          OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id)) AS venta FROM orders o
         JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-        WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND ($5::uuid IS NULL OR o.customer_id=$5)
-          AND (oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id))),
-      mv AS (SELECT ch.issued_on AS f,ch.amount AS v,1 AS c FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
-        UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,-x.amount,0 FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
-          WHERE x.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord))
+        WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND ($5::uuid IS NULL OR o.customer_id=$5)),
+      ord AS (SELECT id FROM todas WHERE venta),
+      mv AS (SELECT ch.issued_on AS f,ch.amount AS v,1 AS c,true AS o FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
+        UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,-x.amount,0,true FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
+          WHERE x.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
+        UNION ALL SELECT (d.decided_at AT TIME ZONE $3)::date,d.amount,0,false FROM collection_decisions d JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
+          WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND ch.order_id IN (SELECT id FROM todas)
+        UNION ALL SELECT (r.reversed_at AT TIME ZONE $3)::date,-d.amount,0,false FROM collection_decision_reversals r
+          JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
+          WHERE r.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM todas))
     SELECT coalesce(sum(v),0)::numeric(14,2)::text AS total,coalesce(sum(v) FILTER (WHERE f>=date_trunc('year',$4::date)::date),0)::numeric(14,2)::text AS anio,
-      coalesce(sum(c),0)::int AS cargos FROM mv`, [lab, doc.id, tz, hoy, customerId]);
+      coalesce(sum(c),0)::int AS cargos,coalesce(sum(v) FILTER (WHERE o),0)::numeric(14,2)::text AS de_ordenes FROM mv`, [lab, doc.id, tz, hoy, customerId]);
   const o = await oraculoDoctor();
   assert.ok(o.cargos > 0, 'el doctor tiene órdenes con cargo vigentes');
   const ficha = ok(await http.get(S.admin, `/api/v1/dentistas/doctores/${doc.id}`)).economia;
   assert.deepEqual([ficha.facturado_total, ficha.facturado_anio, ficha.ordenes_con_cargo], [o.total, o.anio, o.cargos], 'ficha del doctor');
-  assert.equal(ficha.promedio_orden, (await uno('SELECT round($1::numeric/$2::int,2)::text AS p', [o.total, o.cargos])).p, 'promedio = histórica ÷ órdenes con cargo');
+  // Promedio por orden: lo facturado de sus órdenes con cargo (sin lo decidido «se cobra», AUD-71, como en Estadísticas) ÷ órdenes con cargo.
+  assert.equal(ficha.promedio_orden, (await uno('SELECT round($1::numeric/$2::int,2)::text AS p', [o.de_ordenes, o.cargos])).p, 'promedio = facturado de órdenes ÷ órdenes con cargo');
   const dir = ok(await http.get(S.admin, `/api/v1/dentistas/doctores?q=${encodeURIComponent(doc.nombre)}`)).items.find(d => d.id === doc.id);
   assert.deepEqual([dir.economia.facturado_total, dir.economia.facturado_anio], [o.total, o.anio], 'directorio de doctores');
   const ec = ok(await http.get(S.admin, '/api/v1/dentistas/estado-cuenta')).doctores.find(d => d.id === doc.id);

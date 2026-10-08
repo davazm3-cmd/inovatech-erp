@@ -1,5 +1,5 @@
 import {labScope} from '../comun.js';
-import {movimientosIngreso, ordenesCanceladas, resumenCanceladas, llegoAProduccion} from './ingreso-neto.js';
+import {movimientosIngreso, ordenesCanceladas, resumenCanceladas, llegoAProduccion, decisionesSeCobra, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 
 // Rentabilidad DIRECTA por orden y por unidad de producción (Finanzas fase 2). Reutilizable (Inteligencia la usa para
 // su margen de contribución): las funciones reciben el cliente de la transacción y banderas explícitas de visibilidad,
@@ -15,7 +15,10 @@ import {movimientosIngreso, ordenesCanceladas, resumenCanceladas, llegoAProducci
 //    el costo que se conocía al cancelarse (AUD-37, AUD-70): lo que se le registra o se conoce después va como «costo posterior
 //    de órdenes canceladas en producción» en el periodo en que se conoce; además se informa aparte como «cancelada en producción»;
 //    ingreso de una UP = importe congelado de su trabajo (order_price_lines.line_amount; NULL si el importe se capturó a
-//    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP.
+//    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP. AUD-71 y AUD-81: lo que cobranza
+//    decide cobrar de una cancelada antes de producción es venta en la fecha de la decisión (y la reversión la resta en la suya),
+//    pero no es una fila (la orden no tiene rentabilidad): es un ajuste aparte del periodo, «cancelada · se cobra (decisión de
+//    cobranza)», en el ingreso neto y entre las canceladas.
 //  · material = Σ cargos de material de la orden (o del trabajo de la UP) de inventory_material_charges (042), valorados con
 //    el método vigente de inventario.costeo: consumo directo, consumo desde la custodia de producción al costo de su
 //    entrega, pérdidas y bajas de esa custodia. El surtido es una entrega a custodia y la devolución vuelve al almacén al
@@ -183,7 +186,7 @@ const hastaCancelacion = (orden, instante) => `(SELECT b_c.cancelled_at FROM b b
       OR ${instante}<=(SELECT b_c.cancelled_at FROM b b_c WHERE b_c.k=${orden})`;
 function cteOrdenes({material, manoObra}) {
   return `WITH mv AS (${movimientosIngreso({lab: '$1', tz: '$7', desde: '$2', hasta: '$3'})}),
-  nc AS (SELECT charge_id,-sum(importe) AS notas FROM mv WHERE es_cargo=0 GROUP BY charge_id),
+  nc AS (SELECT charge_id,-sum(importe) AS notas FROM mv WHERE es_cargo=0 AND kind<>'${KIND_SE_COBRA}' GROUP BY charge_id),
   b AS (SELECT ch.order_id AS k,ch.id AS charge_id,ch.folio AS charge_folio,ch.issued_on,ch.amount AS cargo,ch.customer_id,coalesce(nc.notas,0.00) AS notas,
       oa.folio,cu.display_name AS customer_name,oa.delivered_at,oa.cancelled_at
     FROM mv JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,mv.charge_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
@@ -224,7 +227,9 @@ export async function costoDirectoPeriodo(c, {lab, tz, desde, hasta, vis}) {
 // El resto del ingreso neto del periodo, aparte de las órdenes del periodo (AUD-25), con la misma búsqueda que las filas:
 //  · notas de crédito registradas en el periodo sobre órdenes cuyo cargo es de otro periodo (siempre anterior: una nota no
 //    precede a su cargo), que restan aquí y no reexpresan el periodo de la orden;
-//  · notas de cargo (cargos sin orden) emitidas en el periodo y las notas de crédito del periodo sobre notas de cargo.
+//  · notas de cargo (cargos sin orden) emitidas en el periodo y las notas de crédito del periodo sobre notas de cargo;
+//  · AUD-71 y AUD-81: «cancelada · se cobra (decisión de cobranza)»: lo que cobranza decidió cobrar en el periodo de órdenes
+//    canceladas antes de producción, menos lo que se revirtió en el periodo (`se_cobra`: importe, decisiones y reversiones).
 // Órdenes del periodo + esos ajustes = ingreso neto del periodo: el mismo «ingreso cargado» de Inteligencia y el «facturado»
 // de Dentistas para la misma ventana. $1 lab, $2 desde, $3 hasta, $4 búsqueda, $5 zona.
 export async function ajustesIngreso(c, {lab, tz, desde, hasta, busqueda = null}) {
@@ -236,16 +241,22 @@ export async function ajustesIngreso(c, {lab, tz, desde, hasta, busqueda = null}
       count(*) FILTER (WHERE kind='orden' AND es_cargo=0 AND emitido NOT BETWEEN $2::date AND $3::date)::int AS anteriores_notas,
       coalesce(sum(importe) FILTER (WHERE kind='nota_cargo'),0)::numeric(14,2)::text AS notas_cargo,
       count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=1)::int AS notas_cargo_cargos,count(*) FILTER (WHERE kind='nota_cargo' AND es_cargo=0)::int AS notas_cargo_notas,
+      coalesce(sum(importe) FILTER (WHERE kind='${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS se_cobra,
+      count(*) FILTER (WHERE kind='${KIND_SE_COBRA}' AND importe>0)::int AS se_cobra_decisiones,count(*) FILTER (WHERE kind='${KIND_SE_COBRA}' AND importe<0)::int AS se_cobra_reversiones,
       coalesce(sum(importe),0)::numeric(14,2)::text AS ingreso_neto FROM f`, [lab, desde, hasta, busqueda, tz])).rows[0];
   return {notas_ordenes_anteriores: {importe: r.anteriores, notas: r.anteriores_notas},
-    notas_cargo: {importe: r.notas_cargo, cargos: r.notas_cargo_cargos, notas: r.notas_cargo_notas}, ingreso_neto: r.ingreso_neto};
+    notas_cargo: {importe: r.notas_cargo, cargos: r.notas_cargo_cargos, notas: r.notas_cargo_notas},
+    se_cobra: {etiqueta: ETIQUETA_SE_COBRA, importe: r.se_cobra, decisiones: r.se_cobra_decisiones, reversiones: r.se_cobra_reversiones}, ingreso_neto: r.ingreso_neto};
 }
 
 // Órdenes canceladas en el periodo (fecha de su cancelación) con la misma búsqueda, en dos grupos que se muestran aparte:
 //  · canceladas: las canceladas antes de producción, que no cuentan en ningún periodo (R-194);
 //  · en_produccion: las canceladas en producción, que cuentan como venta por lo que Finanzas no acredite: su cargo es una fila
 //    del periodo de su emisión y cada nota resta en el suyo (AUD-37). `neto` = cargo − notas de crédito a la fecha.
-// Cada grupo: {ordenes, importe, notas_credito[, neto], items (máx. `limite`), truncado}.
+// Cada grupo: {ordenes, importe, notas_credito[, neto], items (máx. `limite`), truncado}. Además, AUD-71 y AUD-81:
+//  · se_cobra: las decisiones «se cobra» y sus reversiones registradas en el periodo (fecha de cada registro, no la de la
+//    cancelación): {etiqueta, ordenes, decisiones, reversiones, importe (lo que suman a la venta del periodo), items (tipo
+//    'decision' | 'reversion', importe con signo, fecha y motivo), truncado}. Su importe ya está en el ingreso neto (ajuste aparte).
 export async function canceladasDelPeriodo(c, {lab, tz, desde, hasta, busqueda = null, limite = 50}) {
   const donde = "($5::text IS NULL OR concat_ws(' ',k.orden_folio,k.cargo_folio,k.cliente) ILIKE $5)";
   const r = await resumenCanceladas(c, {lab, tz, desde, hasta, donde, args: [busqueda]});
@@ -258,7 +269,12 @@ export async function canceladasDelPeriodo(c, {lab, tz, desde, hasta, busqueda =
     const items = filas.filter(f => f.en_produccion === enProduccion).map(({en_produccion, n, neto, ...f}) => (enProduccion ? {...f, neto} : f));
     return {items: items.slice(0, limite), truncado: items.length > limite};
   };
-  return {canceladas: {...r.canceladas, ...grupo(false)}, en_produccion: {...r.en_produccion, ...grupo(true)}};
+  const sc = (await c.query(`SELECT k.order_id,k.orden_folio AS folio,k.cliente AS customer_name,k.cargo_folio AS charge_folio,k.decision_id,k.tipo,
+      k.importe::numeric(14,2)::text AS importe,k.fecha::text AS fecha,k.motivo
+    FROM (${decisionesSeCobra({lab: '$1', tz: '$2', desde: '$3', hasta: '$4'})}) k WHERE ${donde} ORDER BY k.at DESC,k.orden_folio LIMIT ${Number(limite) + 1}`,
+  [lab, tz, desde, hasta, busqueda])).rows;
+  return {canceladas: {...r.canceladas, ...grupo(false)}, en_produccion: {...r.en_produccion, ...grupo(true)},
+    se_cobra: {...r.se_cobra, items: sc.slice(0, limite), truncado: sc.length > limite}};
 }
 
 // AUD-38 (David, 2026-10-07): «costo de órdenes canceladas», aparte y con la misma búsqueda que las filas. Son las órdenes

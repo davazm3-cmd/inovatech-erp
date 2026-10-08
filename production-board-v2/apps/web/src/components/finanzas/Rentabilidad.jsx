@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { TrendingUp, Search, Info, Package, Users, Coins, Percent, Eye, Ban, Factory, Receipt } from 'lucide-react';
+import { TrendingUp, Search, Info, Package, Users, Coins, Percent, Eye, Ban, Factory, Receipt, BadgeDollarSign } from 'lucide-react';
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +21,10 @@ import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } f
 // canceladas en producción cuentan como venta (son filas, con su marca) y también se muestran aparte (AUD-37). El costo de las
 // canceladas que no son filas se muestra aparte (AUD-38), cada costo en la fecha en que se conoce (AUD-57, AUD-70). AUD-70: la fila
 // de una cancelada en producción lleva el costo que se conocía al cancelarse; lo de después va en «costo posterior de órdenes
-// canceladas en producción», en el periodo en que se conoce. Todo se calcula en el servidor (dominio/rentabilidad.js).
+// canceladas en producción», en el periodo en que se conoce. AUD-71 y AUD-81: lo que cobranza decide cobrar de una cancelada antes de
+// producción es venta en la fecha de la decisión (y una reversión lo resta en la suya): un ajuste aparte del ingreso neto,
+// «cancelada · se cobra (decisión de cobranza)», con sus decisiones y reversiones del periodo. Todo se calcula en el servidor
+// (dominio/rentabilidad.js).
 // Tipos de cargo de material (inventory_material_charges).
 const TIPO_CARGO = {
   consumo: 'Consumo directo',
@@ -237,12 +240,13 @@ const LineaNeto = ({ label, valor, total = false, testid }) => (
 );
 
 // Ingreso neto del periodo (AUD-25): órdenes del periodo + notas de crédito del periodo sobre órdenes de periodos anteriores
-// + notas de cargo; y aparte, las órdenes canceladas en el periodo: antes de producción (fuera del ingreso, R-194) y en
-// producción (dentro del ingreso por su neto, AUD-37), y el costo de las canceladas que no son filas (AUD-38). Con una búsqueda
+// + notas de cargo + lo decidido «se cobra» menos lo revertido (AUD-71, AUD-81); y aparte, las órdenes canceladas en el periodo:
+// antes de producción (fuera del ingreso, R-194) y en producción (dentro del ingreso por su neto, AUD-37), las decisiones «se
+// cobra» y sus reversiones del periodo, y el costo de las canceladas que no son filas (AUD-38). Con una búsqueda
 // (la que el servidor dice haber aplicado), las cifras son solo de lo que coincide con ella: ya no es el total que muestran
 // Inteligencia y Dentistas, y el bloque lo dice.
 function IngresoNeto({ d }) {
-  const t = d.totales, a = d.ajustes, k = d.canceladas, p = d.canceladas_en_produccion, busqueda = d.busqueda;
+  const t = d.totales, a = d.ajustes, k = d.canceladas, p = d.canceladas_en_produccion, sc = d.canceladas_se_cobra, busqueda = d.busqueda;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-2 lg:items-start">
       <div className="rounded-xl border bg-card p-4" data-testid="rent-neto">
@@ -253,6 +257,10 @@ function IngresoNeto({ d }) {
             testid="rent-ajuste-anteriores" />
           <LineaNeto label={`Notas de cargo, sin orden (${a.notas_cargo.cargos} cargo(s) · ${a.notas_cargo.notas} nota(s) de crédito)`} valor={a.notas_cargo.importe}
             testid="rent-notas-cargo" />
+          {a.se_cobra && (a.se_cobra.decisiones > 0 || a.se_cobra.reversiones > 0) && (
+            <LineaNeto label={`${a.se_cobra.etiqueta} (${a.se_cobra.decisiones} decisión(es)${a.se_cobra.reversiones ? ` · ${a.se_cobra.reversiones} reversión(es)` : ''})`}
+              valor={a.se_cobra.importe} testid="rent-se-cobra" />
+          )}
           <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto (el mismo de Inteligencia y Dentistas)'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
         </dl>
         <p className="mt-2 text-[10px] text-muted-foreground">
@@ -297,6 +305,27 @@ function IngresoNeto({ d }) {
           )}
           {p.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {p.items.length}; el total incluye todas.</p>}
         </div>
+        {sc && (sc.decisiones > 0 || sc.reversiones > 0) && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4" data-testid="rent-canceladas-se-cobra">
+            <p className="flex items-center gap-1.5 text-[12px] font-semibold"><BadgeDollarSign className="h-3.5 w-3.5 shrink-0 text-sky-700" /> {sc.etiqueta} en el periodo: {money(sc.importe)}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión; una reversión lo resta desde el suyo, sin
+              cambiar el periodo de la decisión. Ya está en el ingreso neto, como ajuste aparte; la orden no es una fila.
+            </p>
+            {sc.items.length > 0 && (
+              <ul className="mt-2 divide-y rounded-md border text-[11px]">
+                {sc.items.map((i) => (
+                  <li key={`${i.decision_id}-${i.tipo}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-se-cobra-${i.folio}-${i.tipo}`}>
+                    <span className="min-w-0 truncate">{i.folio} · {i.customer_name}
+                      <span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} · {i.tipo === 'reversion' ? 'reversión' : 'decisión «se cobra»'} del {i.fecha}</span></span>
+                    <span className="shrink-0 font-mono tabular-nums">{money(i.importe)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {sc.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran los primeros {sc.items.length}; el total incluye todos.</p>}
+          </div>
+        )}
         <CostoCanceladas c={d.costo_canceladas} />
         {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} />}
       </div>

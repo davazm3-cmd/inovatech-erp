@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2, Gavel } from 'lucide-react';
+import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2, Gavel, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,7 +8,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, EstadoCargoBadge, EmptyState, Badge, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos } from './dinero';
 import { NotaCreditoDialog } from './Notas';
-import { DecisionPorDecidirDialog } from './Aging';
+import { DecisionPorDecidirDialog, RevertirDecisionDialog, ETIQUETA_SE_COBRA } from './Aging';
 import { useComando } from './useComando';
 
 // AUD-68: el cargo «por decidir» (orden cancelada antes de producción con saldo, AUD-59) no es vencido ni corriente: tiene su filtro.
@@ -21,7 +21,8 @@ const suma = (lista, campo) => deCentavos(lista.reduce((a, x) => a + (aCentavos(
 // Cuentas por cobrar: árbol Cliente responsable → Dentista solicitante → Cargo. El paciente es solo la referencia del
 // cargo (ACC-01: nunca es deudor ni nivel contable). Saldos y estado derivados en el servidor a la fecha del laboratorio.
 // AUD-68: el vencido de cada cuenta y de cada dentista no cuenta lo por decidir, que se muestra aparte; AUD-69: quien gestiona la
-// cobranza registra la decisión desde el cargo por decidir.
+// cobranza registra la decisión desde el cargo por decidir («se acredita», solo si además puede facturar: AUD-74). AUD-81: el cargo
+// decidido «se cobra» lo dice y, para quien gestiona la cobranza, lleva «Revertir decisión» en su línea (con saldo o sin él).
 const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -30,6 +31,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const [openDentista, setOpenDentista] = useState(null);
   const [nota, setNota] = useState(null);
   const [decidir, setDecidir] = useState(null);
+  const [revertir, setRevertir] = useState(null);
   const avisos = useComando();
   useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 300); return () => clearTimeout(t); }, [search]);
 
@@ -161,6 +163,8 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                     ? <Badge tone="amber">Orden cancelada · por decidir{o.cancelada_el ? ` (cancelada el ${o.cancelada_el})` : ''}</Badge>
                                     : <EstadoCargoBadge estado={o.estado} />}
                                   {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-red-600">{o.dias_vencido} días vencido</span>}
+                                  {o.decision_id && <Badge tone="sky">{ETIQUETA_SE_COBRA} · decidido el {o.cobro_decidido_el}</Badge>}
+                                  {o.revertida_el && <span className="text-[10px] text-amber-700">«se cobra» revertida el {o.revertida_el}</span>}
                                 </div>
                                 <p className="truncate text-[11px] text-muted-foreground">
                                   {o.concept}{o.patient_reference ? ` · paciente (referencia): ${o.patient_reference}` : ''} · importe {money(o.amount)}
@@ -177,6 +181,14 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                   onClick={() => setDecidir({ id: o.id, folio: o.folio, order_folio: o.order_folio, customer_id: o.customer_id, name: o.customer_name, balance: o.balance,
                                     due_date: o.due_date, cancelada_el: o.cancelada_el })}>
                                   <Gavel className="h-3.5 w-3.5" /> Decidir
+                                </Button>
+                              )}
+                              {/* AUD-81: sobre el cargo decidido «se cobra», revertir la decisión (con motivo). */}
+                              {puede?.cobranza && o.decision_id && (
+                                <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" aria-label={`Revertir la decisión de ${o.order_folio}`}
+                                  onClick={() => setRevertir({ id: o.id, folio: o.folio, order_folio: o.order_folio, customer_id: o.customer_id, name: o.customer_name, balance: o.balance,
+                                    decision_id: o.decision_id, cobro_decidido_el: o.cobro_decidido_el, decision_amount: o.decision_amount })}>
+                                  <Undo2 className="h-3.5 w-3.5" /> Revertir decisión
                                 </Button>
                               )}
                               {puede?.notas && Number(o.balance) > 0 && (
@@ -204,7 +216,8 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
       </div>
 
       <NotaCreditoDialog cargo={nota} onClose={() => setNota(null)} />
-      <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} />
+      <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} puedeAcreditar={Boolean(puede?.acreditar)} />
+      <RevertirDecisionDialog cargo={revertir} onClose={() => setRevertir(null)} />
     </div>
   );
 };

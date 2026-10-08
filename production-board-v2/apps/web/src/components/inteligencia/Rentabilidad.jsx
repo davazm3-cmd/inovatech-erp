@@ -1,4 +1,4 @@
-import { ExternalLink, Info, Ban, Factory, Receipt } from 'lucide-react';
+import { ExternalLink, Info, Ban, Factory, Receipt, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
@@ -10,7 +10,9 @@ import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, m
 // periodo menos notas de crédito del periodo, cada una en su fecha. Un renglón puede quedar negativo (nota de un cargo de
 // otro periodo): su barra no se dibuja. Las órdenes canceladas antes de producción no cuentan en ningún periodo (R-194); las
 // canceladas en producción cuentan por lo que no se acredite (AUD-37). Las dos se muestran aparte, y el costo de las
-// canceladas que salen de ventas, junto al costo directo (AUD-38).
+// canceladas que salen de ventas, junto al costo directo (AUD-38). AUD-71: lo que cobranza decide cobrar de una cancelada antes de
+// producción cuenta desde el día de la decisión (y la reversión lo resta en la suya, AUD-81): en sede y línea es su propio renglón
+// (sin cargos ni notas: `decisiones`) y aparte, junto a las canceladas.
 const Barras = ({ filas }) => {
   const max = Math.max(...filas.map((f) => Number(f.ingreso)), 1);
   return (
@@ -25,8 +27,10 @@ const Barras = ({ filas }) => {
             <div className="h-full bg-primary/70" style={{ width: `${(Math.max(0, Number(f.ingreso)) / max) * 100}%` }} />
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
-            <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>
-            <span>Neto de notas de crédito</span>
+            {f.id === 'cancelada_se_cobra'
+              ? <span>Lo decidido por cobranza en el periodo{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}, menos lo revertido</span>
+              : <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>}
+            <span>{f.id === 'cancelada_se_cobra' ? 'Aparte de las ventas normales' : 'Neto de notas de crédito'}</span>
           </div>
         </div>
       ))}
@@ -35,8 +39,10 @@ const Barras = ({ filas }) => {
 };
 
 // Órdenes canceladas en el periodo (fecha de su cancelación), aparte: antes de producción, cuántas y el importe de su cargo,
-// fuera del ingreso (AUD-25, R-194); en producción, cuántas y su neto, dentro del ingreso (AUD-37).
-const Canceladas = ({ canceladas, enProduccion }) => (
+// fuera del ingreso (AUD-25, R-194); en producción, cuántas y su neto, dentro del ingreso (AUD-37). AUD-71 y AUD-81: lo que
+// cobranza decidió cobrar en el periodo de canceladas antes de producción, menos lo revertido en él, dentro del ingreso y aparte de
+// las ventas normales (fecha de cada decisión y de cada reversión).
+const Canceladas = ({ canceladas, enProduccion, seCobra }) => (
   <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
     <div className="flex items-start gap-2 rounded-xl border bg-card px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas">
       <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -53,6 +59,17 @@ const Canceladas = ({ canceladas, enProduccion }) => (
           <span className="font-semibold text-foreground">Canceladas en producción en el periodo: {enProduccion.ordenes} orden(es) · {money(enProduccion.neto)} neto.</span>{' '}
           Cuentan como venta por lo que Finanzas no acredite: su cargo ({money(enProduccion.importe)}) en el periodo de su emisión y cada nota de crédito
           ({money(enProduccion.notas_credito)} a la fecha) en el suyo; aparecen aquí en el periodo de su cancelación.
+        </p>
+      </div>
+    )}
+    {seCobra && (seCobra.decisiones > 0 || seCobra.reversiones > 0) && (
+      <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50/50 px-3 py-2.5 text-[11px] text-muted-foreground" data-seccion="canceladas-se-cobra">
+        <BadgeDollarSign className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-700" />
+        <p>
+          <span className="font-semibold text-foreground">{seCobra.etiqueta} en el periodo: {money(seCobra.importe)} · {seCobra.decisiones} decisión(es)
+            {seCobra.reversiones ? ` · ${seCobra.reversiones} reversión(es)` : ''}.</span>{' '}
+          Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión y ya está en el ingreso cargado de ese periodo,
+          aparte de las ventas normales; una decisión revertida lo resta desde la fecha de la reversión. Los periodos anteriores no cambian.
         </p>
       </div>
     )}
@@ -125,7 +142,7 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
           <div className="flex flex-col gap-6">
             <Section title="Rentabilidad" description={`Margen de contribución · ${periodoTexto(data.periodo)} · ${data.periodo.comparador.etiqueta}`}>
               <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
-              {data.canceladas && <Canceladas canceladas={data.canceladas} enProduccion={data.canceladas_en_produccion} />}
+              {data.canceladas && <Canceladas canceladas={data.canceladas} enProduccion={data.canceladas_en_produccion} seCobra={data.canceladas_se_cobra} />}
             </Section>
             <Section title="Costo directo y margen por orden" description="Cálculo de Finanzas · Rentabilidad sobre las órdenes del periodo con costos completos (material valorado y destajo)"
               action={irRentabilidad && (
@@ -151,10 +168,10 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               </EstadoSeccion>
             </Section>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos del periodo menos notas de crédito del periodo, cada una en su fecha y sin canceladas antes de producción, como el ingreso cargado">
+              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos del periodo menos notas de crédito del periodo, cada una en su fecha y sin canceladas antes de producción, como el ingreso cargado; lo decidido «se cobra» de una cancelada, en su propio renglón">
                 {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
-              <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista congelado al aprobar">
+              <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista congelado al aprobar; lo decidido «se cobra» de una cancelada, en su propio renglón">
                 {data.por_linea.length ? <Barras filas={data.por_linea} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>
             </div>

@@ -4,7 +4,8 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 
 // AUD-67 (decisión de David del 2026-10-07): «consistente con AUD-25 ("en todos los periodos"): en cualquier corte, la orden
 // cancelada antes de producción queda fuera del numerador (saldo) y del denominador (venta) del DSO. Así el comparador no se
-// infla». AUD-69: si cobranza decide «se cobra», su saldo vuelve al DSO desde ese día (nunca a un corte anterior).
+// infla». AUD-69: si cobranza decide «se cobra», su saldo vuelve al DSO desde ese día (nunca a un corte anterior); AUD-71: y lo
+// decidido entra al denominador el mismo día, como venta (saldo y venta juntos); AUD-81: al revertir la decisión, los dos salen.
 // El caso del verificador: orden con cargo y pago en el periodo anterior, cancelada hoy: el comparador («vs. corte del …») no sube.
 // También la cancelada con nota automática (D28), cuyo saldo en aquel corte era todo el cargo. Sobre PostgreSQL real con los
 // comandos reales (aprobación, pago de Finanzas, cancelación y decisión de cobranza); el cargo y el pago se llevan 40 días atrás
@@ -40,14 +41,15 @@ async function leer() {
     ingresoHoy: ingreso.valor, ingresoAnterior: ingreso.comparador.valor_anterior, dias: fin.periodo.dias, porDecidir: fin.aging.por_decidir.monto};
 }
 // Oráculo (otra formulación): saldo a un instante de los cargos de órdenes HOY canceladas antes de producción (sin unidades),
-// salvo los que cobranza decidió cobrar hasta ese instante; y el saldo por cobrar a ese instante. `instante`: 'corte' (el del
-// comparador: hoy a esta hora menos 30 días, en hora del laboratorio) o 'ahora'.
+// salvo los que cobranza decidió cobrar hasta ese instante sin revertirlo hasta entonces (AUD-81); y el saldo por cobrar a ese
+// instante. `instante`: 'corte' (el del comparador: hoy a esta hora menos 30 días, en hora del laboratorio) o 'ahora'.
 async function fueraDelDso(instante) {
   const t = instante === 'corte' ? `((clock_timestamp() AT TIME ZONE $2)-interval '30 days') AT TIME ZONE $2` : 'clock_timestamp()';
   return uno(`WITH s AS (SELECT ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id AND a.created_at<=${t}),0)
       -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id AND x.created_at<=${t}),0) AS saldo,
       (oa.cancelled_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id)
-        AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.laboratory_id=ch.laboratory_id AND d.charge_id=ch.id AND d.decision='se_cobra' AND d.decided_at<=${t})) AS fuera
+        AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.laboratory_id=ch.laboratory_id AND d.charge_id=ch.id AND d.decision='se_cobra' AND d.decided_at<=${t}
+          AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=${t}))) AS fuera
     FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.created_at<=${t})
     SELECT coalesce(sum(saldo),0)::numeric(14,2)::text AS saldo,coalesce(sum(saldo) FILTER (WHERE fuera),0)::numeric(14,2)::text AS fuera FROM s WHERE saldo>0`,
   instante === 'corte' ? [lab, tz] : [lab]);
@@ -102,7 +104,7 @@ async function cuadra(x, que) {
   return {corte, ahora};
 }
 
-test('AUD-67: orden con cargo y pago en el periodo anterior, cancelada hoy: el comparador del DSO no sube (fuera del saldo y de la venta en ese corte); con «se cobra», vuelve al DSO desde hoy (AUD-69)', async () => {
+test('AUD-67: orden con cargo y pago en el periodo anterior, cancelada hoy: el comparador del DSO no sube (fuera del saldo y de la venta en ese corte); con «se cobra», vuelve al DSO desde hoy con su venta (AUD-69, AUD-71) y, revertida, sale (AUD-81)', async () => {
   const base = await leer();
   await cuadra(base, 'al empezar');
   const o = await ordenDelPeriodoAnterior('100.00');
@@ -127,17 +129,32 @@ test('AUD-67: orden con cargo y pago en el periodo anterior, cancelada hoy: el c
     [corte.saldo, corte.fuera, o.saldoCorte, x.ingresoAnterior, x.dias]);
   if (inflado.visible) assert.ok(Number(inflado.v) > Number(x.previo), `antes de AUD-67 el comparador habría sido ${inflado.v} (no ${x.previo})`);
 
-  // AUD-69: cobranza decide «se cobra»: el saldo vuelve al DSO desde hoy; el corte anterior (antes de la decisión) no cambia.
-  ok(await http.post(S.finanzas, `/api/v1/finanzas/cargos/${o.cargo.id}/decision`, {decision: 'se_cobra', reason: 'Prueba AUD-67: se cobra · SINTÉTICO',
+  // AUD-69: cobranza decide «se cobra»: el saldo vuelve al DSO desde hoy; el corte anterior (antes de la decisión) no cambia. AUD-71:
+  // lo decidido (su saldo) es venta de hoy: entra al denominador junto con el saldo al numerador; la venta del periodo anterior no
+  // cambia.
+  const dec = ok(await http.post(S.finanzas, `/api/v1/finanzas/cargos/${o.cargo.id}/decision`, {decision: 'se_cobra', reason: 'Prueba AUD-67: se cobra · SINTÉTICO',
     expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
   const y = await leer();
   await cuadra(y, 'se cobra');
   assert.equal(y.previo, base.previo, 'el corte anterior no cambia: la decisión es de hoy');
   assert.equal(y.porDecidir, base.porDecidir, 'ya no está por decidir');
+  assert.deepEqual([y.ingresoHoy, y.ingresoAnterior], [await mas(x.ingresoHoy, o.saldoCorte), x.ingresoAnterior], 'lo decidido es venta de hoy; el periodo anterior no cambia');
   const conSaldo = await uno('SELECT round(($1::numeric+$2::numeric)/$3::numeric*$4::int,1)::text AS v', [await menos(y.saldoHoy, y.porDecidir), '0', y.ingresoHoy, y.dias]);
-  assert.equal(y.dso, conSaldo.v, 'el DSO de hoy cuenta su saldo');
-  const visible = (await uno('SELECT $1::numeric/$2::numeric*$3::int>=0.1 AS v', [o.saldoCorte, y.ingresoHoy, y.dias])).v;
-  if (visible) assert.ok(Number(y.dso) > Number(base.dso), `el DSO de hoy sube con su saldo (${base.dso} → ${y.dso})`);
+  assert.equal(y.dso, conSaldo.v, 'el DSO de hoy cuenta su saldo y su venta');
+  const juntos = await uno('SELECT round(($1::numeric-$2::numeric+$3::numeric)/($4::numeric+$3::numeric)*$5::int,1)::text AS v',
+    [x.saldoHoy, x.porDecidir, o.saldoCorte, x.ingresoHoy, x.dias]);
+  assert.equal(y.dso, juntos.v, 'saldo y venta entran juntos: (saldo − por decidir + su saldo) ÷ (ingreso + lo decidido)');
+
+  // AUD-81: la decisión se revierte hoy: su saldo sale otra vez del numerador y la reversión resta lo decidido del ingreso de hoy.
+  ok(await http.post(S.finanzas, `/api/v1/finanzas/decisiones-cobranza/${dec.decision_id}/reversion`, {reason: 'Prueba AUD-81: se revierte · SINTÉTICO',
+    expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
+  const z = await leer();
+  await cuadra(z, 'revertida');
+  assert.deepEqual([z.dso, z.previo, z.ingresoHoy, z.ingresoAnterior, z.porDecidir], [x.dso, x.previo, x.ingresoHoy, x.ingresoAnterior, x.porDecidir],
+    'como cuando estaba por decidir');
+  // Cierre: cobranza acredita el saldo (sin saldo por decidir para las pruebas siguientes).
+  ok(await http.post(S.finanzas, `/api/v1/finanzas/cargos/${o.cargo.id}/decision`, {decision: 'se_acredita', reason: 'Cierre de la prueba AUD-67 · SINTÉTICO',
+    expected_account_revision: (await cuentaDe(o.cliente.id)).revision}), 201);
 });
 
 test('AUD-67: la cancelada antes de producción con nota automática (D28) tampoco infla el comparador: en aquel corte su saldo era todo el cargo', async () => {

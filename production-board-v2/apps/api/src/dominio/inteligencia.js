@@ -1,6 +1,6 @@
 import {fail, labScope, currentSettings, isoText} from '../comun.js';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas, porDecidir, fueraDelDso, ETIQUETA_POR_DECIDIR} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, porDecidir, fueraDelDso, ETIQUETA_POR_DECIDIR, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
@@ -93,6 +93,7 @@ async function dosVentanas(c, ctx, w, {desde, col, agg = 'count(*) %F', donde = 
 const r = (id, valor, previo, extra = {}) => ({id, valor: valor ?? null, previo, ...extra});
 
 // Último hecho registrado por fuente (frescura). BI lee en línea: no hay sincronización, solo antigüedad del dato.
+// Finanzas cuenta también las decisiones de cobranza y sus reversiones: mueven el ingreso, la cartera y el DSO (AUD-71, AUD-81).
 export async function fuentes(c, ctx) {
   const x = await fila(c, `SELECT
     (SELECT ${isoText('max(at)')} FROM order_events WHERE laboratory_id=$1) AS ordenes,
@@ -103,7 +104,8 @@ export async function fuentes(c, ctx) {
       (SELECT max(created_at) FROM crm_notes WHERE laboratory_id=$1))`)} AS clientes,
     ${isoText(`greatest((SELECT max(created_at) FROM stock_movements WHERE laboratory_id=$1),(SELECT max(updated_at) FROM stock_reservations WHERE laboratory_id=$1))`)} AS inventario,
     CASE WHEN $2::boolean THEN ${isoText(`greatest((SELECT max(created_at) FROM charges WHERE laboratory_id=$1),(SELECT max(created_at) FROM payments WHERE laboratory_id=$1),
-      (SELECT max(created_at) FROM payment_applications WHERE laboratory_id=$1),(SELECT max(created_at) FROM charge_credits WHERE laboratory_id=$1))`)} END AS finanzas,
+      (SELECT max(created_at) FROM payment_applications WHERE laboratory_id=$1),(SELECT max(created_at) FROM charge_credits WHERE laboratory_id=$1),
+      (SELECT max(decided_at) FROM collection_decisions WHERE laboratory_id=$1),(SELECT max(reversed_at) FROM collection_decision_reversals WHERE laboratory_id=$1))`)} END AS finanzas,
     (SELECT ${isoText('max(created_at)')} FROM piecework_participation_versions WHERE laboratory_id=$1) AS destajo,
     ${isoText(`greatest((SELECT max(created_at) FROM inventory_purchase_orders WHERE laboratory_id=$1),(SELECT max(created_at) FROM inventory_purchase_receipts WHERE laboratory_id=$1),
       (SELECT max(updated_at) FROM inventory_reorder_points WHERE laboratory_id=$1),(SELECT max(created_at) FROM inventory_consumptions WHERE laboratory_id=$1))`)} AS inventario_ext,
@@ -244,8 +246,9 @@ export async function agendaHoy(c, ctx) {
 // ── Alertas ejecutivas (reglas configuradas en `inteligencia.alertas`) ─────────────────────────────
 const SEVERIDAD_ORDEN = {critica: 0, advertencia: 1, info: 2};
 // Saldo vigente de cada cargo y su marca `por_decidir` (AUD-59, AUD-69: orden cancelada antes de producción sin decisión «se
-// cobra»; quien la usa exige saldo > 0). AUD-68 (David, 2026-10-07): lo por decidir no cuenta en ningún vencido (KPI «Saldo
-// vencido», alerta «Cartera vencida» y su hoja, saldo vencido del top de clientes): se muestra aparte, como en la antigüedad.
+// cobra» vigente; AUD-81: si se revirtió, otra vez por decidir; quien la usa exige saldo > 0). AUD-68 (David, 2026-10-07): lo por
+// decidir no cuenta en ningún vencido (KPI «Saldo vencido», alerta «Cartera vencida» y su hoja, saldo vencido del top de clientes):
+// se muestra aparte, como en la antigüedad.
 export const SALDOS_SQL = `SELECT ch.id,ch.folio,ch.customer_id,ch.order_id,ch.kind,ch.amount,ch.issued_on,ch.due_date,ch.created_at,
   ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
    -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS saldo,
@@ -255,24 +258,30 @@ export const SALDOS_SQL = `SELECT ch.id,ch.folio,ch.customer_id,ch.order_id,ch.k
 // Rentabilidad. Cada cargo cuenta en su fecha de emisión y cada nota de crédito en su propia fecha (zona del laboratorio),
 // atribuida al cliente, la orden y la sede de su cargo; una nota no reexpresa el periodo ya informado de su cargo. La orden
 // cancelada antes de producción no cuenta en ningún periodo, ni su cargo ni sus notas (R-194): se informa aparte
-// («canceladas»). La cancelada en producción cuenta como cualquier orden y también se informa aparte (AUD-37). Todo desglose
-// (sede, línea, clientes, DSO, mensual) suma lo mismo que el KPI. `desde`, `hasta` y `tz` son marcadores de parámetro ($n) del
-// código, nunca texto de la petición; $1 es el laboratorio.
+// («canceladas»). La cancelada en producción cuenta como cualquier orden y también se informa aparte (AUD-37). AUD-71: lo que
+// cobranza decide cobrar de una cancelada antes de producción («se cobra») cuenta desde el día de la decisión y la reversión lo
+// resta en la suya (AUD-81); en sede y línea va en su propio renglón, «cancelada · se cobra (decisión de cobranza)», sin mezclarlo
+// con las ventas normales. Todo desglose (sede, línea, clientes, DSO, mensual) suma lo mismo que el KPI. `desde`, `hasta` y `tz`
+// son marcadores de parámetro ($n) del código, nunca texto de la petición; $1 es el laboratorio.
 const ingresoEn = (desde, hasta, tz) => movimientosIngreso({lab: '$1', tz, desde, hasta});
 // La concentración top 5 solo toma a los clientes con neto POSITIVO (R2 de la revisión de la etapa 3): un neto negativo sale de
 // notas de crédito del periodo sobre cargos de periodos anteriores, y en el denominador llevaba la concentración por encima de
 // 100 % y daba participaciones negativas. Esos clientes se informan aparte, en la cobertura.
 const netoClientesEn = (desde, hasta, tz) => netoPorCliente({lab: '$1', tz, desde, hasta});
 // Órdenes canceladas en la ventana (fecha de su cancelación): {canceladas} antes de producción, cuántas y el importe de su
-// cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que cuenta como venta en la fecha de cada documento (AUD-37).
+// cargo, que salió del ingreso; {en_produccion}, cuántas y su neto, que cuenta como venta en la fecha de cada documento (AUD-37);
+// {se_cobra} (AUD-71, AUD-81), las decisiones «se cobra» y reversiones registradas en la ventana y lo que suman al ingreso.
 export const canceladasEn = (c, ctx, desde, hasta) => resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde, hasta});
 // Nota de las canceladas del periodo para el ingreso cargado (KPI y sus hechos). La cancelada en producción se informa en el
 // periodo de su cancelación, pero su cargo cuenta en el de su emisión, que puede ser anterior (AUD-37): la nota no dice que su
-// neto esté en el ingreso de este periodo.
+// neto esté en el ingreso de este periodo. Lo decidido «se cobra» (AUD-71) sí está en el ingreso de este periodo: es de la fecha de
+// cada decisión y de cada reversión.
 export function notaCanceladas(k) {
-  const a = k.canceladas, p = k.en_produccion;
+  const a = k.canceladas, p = k.en_produccion, s = k.se_cobra;
+  const revertidas = s?.reversiones ? ` y ${s.reversiones} reversión(es)` : '';
   return [a.ordenes ? `Fuera del ingreso: ${a.ordenes} orden(es) cancelada(s) antes de producción en el periodo ($${a.importe}).` : null,
-    p.ordenes ? `Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null]
+    p.ordenes ? `Cuentan como venta, con su cargo en su fecha y cada nota de crédito en la suya: ${p.ordenes} orden(es) cancelada(s) en producción en el periodo ($${p.neto} neto de notas de crédito).` : null,
+    s && (s.decisiones || s.reversiones) ? `Suma a la venta de este periodo, aparte: ${ETIQUETA_SE_COBRA.toLowerCase()}, $${s.importe} de ${s.decisiones} decisión(es)${revertidas} registradas en el periodo.` : null]
     .filter(Boolean).join(' ');
 }
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
@@ -686,15 +695,18 @@ export function advertenciasProductividad(ctx, estaciones, regresos, ncDeteccion
 // ── Rentabilidad (económico) ──────────────────────────────────────────────────────────────────────
 export async function kpisRentabilidad(c, ctx, w) {
   if (!ctx.economia) return ['rentabilidad.ingreso_cargado', 'rentabilidad.costo_directo', 'rentabilidad.margen_contribucion', 'rentabilidad.margen_pct'].map(id => r(id, null, undefined));
-  // Ventana actual ($2..$3) y anterior ($4..$5), ambas en fechas del laboratorio ($6 = zona) para cargos y notas (AUD-25).
+  // Ventana actual ($2..$3) y anterior ($4..$5), ambas en fechas del laboratorio ($6 = zona) para cargos y notas (AUD-25). AUD-71:
+  // los movimientos de las decisiones «se cobra» (y de sus reversiones) no son cargos ni notas: se cuentan aparte en la cobertura.
   const x = await fila(c, `WITH m AS (${ingresoEn('$2', '$3', '$6')}), p AS (${ingresoEn('$4', '$5', '$6')}) SELECT
     coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS v,coalesce((SELECT sum(importe) FROM p),0)::numeric(14,2)::text AS p,
-    (SELECT count(*) FROM m WHERE es_cargo=1)::int AS n,(SELECT count(*) FROM m WHERE es_cargo=0)::int AS nc`,
+    (SELECT count(*) FROM m WHERE es_cargo=1)::int AS n,(SELECT count(*) FROM m WHERE es_cargo=0 AND kind<>'${KIND_SE_COBRA}')::int AS nc,
+    (SELECT count(*) FROM m WHERE kind='${KIND_SE_COBRA}')::int AS sc,coalesce((SELECT sum(importe) FROM m WHERE kind='${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS sc_importe`,
   [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ctx.tz]);
   const k = notaCanceladas(await canceladasEn(c, ctx, w.desde, w.hasta));
+  const seCobra = x.sc ? ` · ${ETIQUETA_SE_COBRA.toLowerCase()}: $${x.sc_importe} (${x.sc} movimiento(s))` : '';
   return [
-    r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo`,
-      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas antes de producción no cuentan en ningún periodo; las canceladas en producción cuentan por lo que no se acredite.${k ? ` ${k}` : ''}`}),
+    r('rentabilidad.ingreso_cargado', x.v, x.p, {cobertura: `${x.n} cargo(s) y ${x.nc} nota(s) de crédito en el periodo${seCobra}`,
+      nota: `Cargos por su fecha de emisión y notas de crédito en su propia fecha. Las órdenes canceladas antes de producción no cuentan en ningún periodo; las canceladas en producción cuentan por lo que no se acredite. Lo que cobranza decide cobrar de una cancelada antes de producción cuenta desde el día de la decisión, aparte («${ETIQUETA_SE_COBRA.toLowerCase()}»), y una reversión lo resta desde la suya.${k ? ` ${k}` : ''}`}),
     ...(await kpisCostoDirecto(c, ctx, w)),
   ];
 }
@@ -726,18 +738,23 @@ async function kpisCostoDirecto(c, ctx, w) {
   ];
 }
 // Ingreso por sede: ingreso cargado neto (movimientos de ingreso, AUD-25) por la sede asignada a la orden al aprobarla; suma lo
-// mismo que el KPI «ingreso cargado».
+// mismo que el KPI «ingreso cargado». AUD-71: lo decidido «se cobra» (y sus reversiones) va en su propio renglón, no en la sede de la
+// orden cancelada; ahí `cargos` y `notas_credito` son null y `decisiones` cuenta sus movimientos.
 export async function ingresoPorSede(c, ctx, w) {
   return filas(c, `WITH m AS (${ingresoEn('$2', '$3', '$4')})
-    SELECT coalesce(si.code,CASE WHEN m.kind='nota_cargo' THEN 'notas_cargo' ELSE 'sin_sede' END) AS id,
-      coalesce(si.display_name,CASE WHEN m.kind='nota_cargo' THEN 'Notas de cargo (sin orden)' ELSE 'Sin sede asignada' END) AS etiqueta,
-      sum(m.importe)::numeric(14,2)::text AS ingreso,sum(m.es_cargo)::int AS cargos,(count(*)-sum(m.es_cargo))::int AS notas_credito
+    SELECT CASE WHEN m.kind='${KIND_SE_COBRA}' THEN 'cancelada_se_cobra' ELSE coalesce(si.code,CASE WHEN m.kind='nota_cargo' THEN 'notas_cargo' ELSE 'sin_sede' END) END AS id,
+      CASE WHEN m.kind='${KIND_SE_COBRA}' THEN $5::text ELSE coalesce(si.display_name,CASE WHEN m.kind='nota_cargo' THEN 'Notas de cargo (sin orden)' ELSE 'Sin sede asignada' END) END AS etiqueta,
+      sum(m.importe)::numeric(14,2)::text AS ingreso,
+      CASE WHEN bool_and(m.kind='${KIND_SE_COBRA}') THEN NULL ELSE sum(m.es_cargo)::int END AS cargos,
+      CASE WHEN bool_and(m.kind='${KIND_SE_COBRA}') THEN NULL ELSE count(*) FILTER (WHERE m.es_cargo=0)::int END AS notas_credito,
+      CASE WHEN bool_and(m.kind='${KIND_SE_COBRA}') THEN count(*)::int END AS decisiones
     FROM m LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
-    GROUP BY 1,2 ORDER BY sum(m.importe) DESC,1`, [ctx.lab, w.desde, w.hasta, ctx.tz]);
+    GROUP BY 1,2 ORDER BY sum(m.importe) DESC,1`, [ctx.lab, w.desde, w.hasta, ctx.tz, ETIQUETA_SE_COBRA]);
 }
 // Ingreso por línea: cada cargo de orden y cada nota de crédito sobre él (movimientos de ingreso, AUD-25) se reparten entre sus
 // trabajos en proporción al importe de lista congelado al aprobar; los importes capturados manualmente (sin desglose) y las
-// notas de cargo se informan aparte. Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
+// notas de cargo se informan aparte. AUD-71: lo decidido «se cobra» (y sus reversiones), también aparte, en su propio renglón; no se
+// reparte entre los trabajos de la orden cancelada. Suma lo mismo que el KPI «ingreso cargado» (salvo centavos del reparto).
 export async function ingresoPorLinea(c, ctx, w) {
   return filas(c, `SELECT * FROM (WITH m AS (${ingresoEn('$2', '$3', '$4')}),
     l AS (SELECT opl.order_id,opl.line_amount,coalesce(pl.code,'sin_linea') AS code,coalesce(pl.label,'Sin línea asignada') AS label,
@@ -752,8 +769,9 @@ export async function ingresoPorLinea(c, ctx, w) {
     UNION ALL SELECT 'sin_desglose','Sin desglose (importe capturado manualmente)',sum(m.importe)::numeric(14,2)::text FROM m
       WHERE m.kind='orden' AND NOT EXISTS(SELECT 1 FROM order_price_lines opl WHERE opl.laboratory_id=$1 AND opl.order_id=m.order_id AND opl.line_amount>0)
       HAVING count(*)>0
-    UNION ALL SELECT 'notas_cargo','Notas de cargo (sin orden)',sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='nota_cargo' HAVING count(*)>0) q
-    ORDER BY q.ingreso::numeric DESC,q.id`, [ctx.lab, w.desde, w.hasta, ctx.tz]);
+    UNION ALL SELECT 'notas_cargo','Notas de cargo (sin orden)',sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='nota_cargo' HAVING count(*)>0
+    UNION ALL SELECT 'cancelada_se_cobra',$5::text,sum(m.importe)::numeric(14,2)::text FROM m WHERE m.kind='${KIND_SE_COBRA}' HAVING count(*)>0) q
+    ORDER BY q.ingreso::numeric DESC,q.id`, [ctx.lab, w.desde, w.hasta, ctx.tz, ETIQUETA_SE_COBRA]);
 }
 
 // ── Clientes ──────────────────────────────────────────────────────────────────────────────────────
@@ -820,9 +838,9 @@ export async function topClientes(c, ctx, w) {
 //  · `vencido` sin lo por decidir y `vencido_por_decidir`, su parte vencida, aparte (AUD-68): cada corte, con lo por decidir de
 //    ese corte;
 //  · `fuera_dso` (AUD-67): saldo de los cargos de órdenes HOY canceladas antes de producción, aunque se cancelaran después de ese
-//    instante, salvo que cobranza decidiera «se cobra» hasta entonces (AUD-69). Su venta salió del denominador de todos los
-//    periodos (R-194, AUD-25); así el numerador de un corte pasado tampoco la cuenta y el comparador no se infla. En el corte de
-//    hoy es lo mismo que lo por decidir.
+//    instante, salvo que cobranza decidiera «se cobra» hasta entonces (AUD-69) y no la revirtiera hasta entonces (AUD-81). Su
+//    venta salió del denominador de todos los periodos (R-194, AUD-25); así el numerador de un corte pasado tampoco la cuenta y el
+//    comparador no se infla. En el corte de hoy es lo mismo que lo por decidir.
 async function saldoAl(c, ctx, instante, fecha) {
   return fila(c, `SELECT coalesce(sum(s.saldo),0)::numeric(14,2)::text AS saldo,
     coalesce(sum(s.saldo) FILTER (WHERE s.due_date<$3::date AND NOT s.por_decidir),0)::numeric(14,2)::text AS vencido,
@@ -848,12 +866,15 @@ export async function kpisFinanzas(c, ctx, w) {
   // todas las notas y no usa ese cálculo. AUD-59 (David, 2026-10-07): el numerador deja fuera lo «por decidir», que tampoco está en
   // el denominador (fuera de ventas). AUD-67: en cualquier corte, también el del comparador, la orden cancelada antes de producción
   // queda fuera del numerador y del denominador, aunque se cancelara después de ese corte (`fuera_dso`); vuelve al numerador desde
-  // que cobranza decide «se cobra» (AUD-69). Así ventas, saldo y DSO cuadran y el comparador no se infla.
-  const dso = await fila(c, `WITH g AS (SELECT coalesce((SELECT sum(importe) FROM (${ingresoEn('$2', '$3', '$9')}) m),0) AS v,
-      coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p)
+  // que cobranza decide «se cobra» (AUD-69) y, simétrico, lo decidido entra al denominador desde el mismo día (AUD-71: es venta en
+  // la fecha de la decisión). Desde una reversión (AUD-81), el saldo vuelve a quedar fuera del numerador y la reversión resta lo
+  // decidido del denominador del periodo en que ocurre. Así ventas, saldo y DSO cuadran y el comparador no se infla.
+  const dso = await fila(c, `WITH g AS (SELECT coalesce(v.s,0) AS v,coalesce(v.sc,0) AS sc,
+      coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p
+      FROM (SELECT sum(importe) AS s,sum(importe) FILTER (WHERE m.kind='${KIND_SE_COBRA}') AS sc FROM (${ingresoEn('$2', '$3', '$9')}) m) v)
     SELECT CASE WHEN g.v>0 THEN round(($6::numeric-$10::numeric)/g.v*$8::numeric,1)::text END AS v,
       CASE WHEN g.p>0 THEN round(($7::numeric-$11::numeric)/g.p*$8::numeric,1)::text END AS p,
-      g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo FROM g`,
+      g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo,g.sc::numeric(14,2)::text AS se_cobra,g.sc<>0 AS con_se_cobra FROM g`,
   [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz, ahora.fuera_dso, antes.fuera_dso]);
   const cmpCorte = `vs. corte del ${w.phasta}`;
   const porDecidir = ahora.cargos_por_decidir ? `$${ahora.por_decidir} de ${ahora.cargos_por_decidir} orden(es) cancelada(s) · por decidir` : null;
@@ -868,13 +889,14 @@ export async function kpisFinanzas(c, ctx, w) {
       cobertura: `Vencimiento = fecha del cargo + días de crédito${vencidoAparte}`}),
     r('finanzas.cobrado', cob.v, cob.p, {cobertura: `${cob.n} pago(s) recibidos en el periodo`, nota: 'Por fecha de recepción; incluye anticipos sin aplicar.'}),
     r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ($${dso.saldo}${fueraDso ? `, sin ${fueraDso}` : ''}) ÷ ingreso cargado del periodo ($${dso.cargos}, `
-      + `cargos menos notas de crédito, sin canceladas antes de producción) × ${w.dias} día(s)`, sin_datos: 'Sin ingreso cargado en el periodo.'}),
+      + `cargos menos notas de crédito, sin canceladas antes de producción${dso.con_se_cobra ? `; incluye $${dso.se_cobra} de ${ETIQUETA_SE_COBRA.toLowerCase()}` : ''}) `
+      + `× ${w.dias} día(s)`, sin_datos: 'Sin ingreso cargado en el periodo.'}),
   ];
 }
 // Antigüedad de la cartera al corte, por los rangos de inteligencia.alertas. AUD-59 (David, 2026-10-07): el saldo de los cargos
 // de órdenes canceladas antes de producción (cobranza aún no decide; FIN-04) va aparte, como «orden cancelada · por decidir», y no
 // en los rangos. Saldo al corte = Σ rangos + por decidir; cada porcentaje es sobre ese saldo. {tramos, por_decidir}. AUD-69: con
-// «se cobra» vuelve a su rango.
+// «se cobra» vuelve a su rango; AUD-81: si se revierte, otra vez aparte.
 export async function agingCartera(c, ctx) {
   const cfg = ctx.alertasCfg;
   if (!cfg) return null;
@@ -901,7 +923,8 @@ export async function agingCartera(c, ctx) {
     truncado: x.truncado}};
 }
 // Cargado del mes = cargos emitidos en el mes menos notas de crédito registradas en el mes (fecha del laboratorio), sin órdenes
-// canceladas antes de producción: el cálculo único del KPI «ingreso cargado» (AUD-25, AUD-37).
+// canceladas antes de producción: el cálculo único del KPI «ingreso cargado» (AUD-25, AUD-37). AUD-71 y AUD-81: con lo decidido
+// «se cobra» en el mes y menos lo revertido en él.
 export async function cargadoCobradoMensual(c, ctx, meses = 6) {
   return filas(c, `WITH m AS (SELECT (date_trunc('month',$2::date::timestamp)-make_interval(months=>g))::date AS mes FROM generate_series(0,$3::int-1) g),
     mv AS (${ingresoEn("(date_trunc('month',$2::date::timestamp)-make_interval(months=>$3::int-1))::date", '$2', '$4')})
