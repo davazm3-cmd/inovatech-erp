@@ -6,6 +6,7 @@ import {commandRunner} from '../commands.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fail, audit, guarded, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
+import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -812,6 +813,37 @@ export async function registrar({app, pool, config}) {
             despues: x.price, motivo: body.reason}});
       }
       return {status: 200, result: {operation_id: key, aplicados: String(aplicados)}};
+    },
+  });
+
+  // AUD-09 (David, 2026-10-06), facultades: regla «nadie se concede ni se retira a sí mismo la facultad de pago manual»
+  // (manual-payment-grants.js). Viene encendida (sin versión guardada cuenta como encendida); si el laboratorio no tiene dos
+  // personas, Administración (configuracion.gestionar) la apaga, y la vuelve a encender, con motivo obligatorio: cada cambio es
+  // una versión inmutable de «facultades.pago_manual» (settings_versions, con su motivo) y una entrada de la bitácora.
+  read('/api/v1/configuracion/facultades/pago-manual', [...LEER, ...GESTIONAR], async (c, req, auth) => {
+    const regla = await reglaAutoconcesion(c, config);
+    const versiones = (await c.query(`SELECT v.revision::text AS revision,(v.payload->>$3)<>'false' AS activa,v.reason,${isoText('v.created_at')} AS created_at,
+      u.display_name AS actor FROM settings_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id)
+      WHERE v.laboratory_id=$1 AND v.scope=$2 ORDER BY v.revision DESC LIMIT 20`, [lab, REGLA_AUTOCONCESION.scope, REGLA_AUTOCONCESION.clave])).rows;
+    return {regla: REGLA_AUTOCONCESION.texto, activa: regla.activa, revision: regla.revision, versiones, puede_editar: puede(auth, GESTIONAR)};
+  });
+  command('/api/v1/configuracion/facultades/pago-manual', {
+    name: 'guardarReglaAutoconcesionPago', permissions: GESTIONAR,
+    schema: z.strictObject({expected_revision: revision, activa: z.boolean(), reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), activa: z.boolean(), revision: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const cur = (await c.query('SELECT revision::text AS revision FROM settings_current WHERE laboratory_id=$1 AND scope=$2 FOR UPDATE',
+        [lab, REGLA_AUTOCONCESION.scope])).rows[0];
+      const actual = cur?.revision ?? '0';
+      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recargue`);
+      const next = String(Number(actual) + 1);
+      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]);
+      if (cur) await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [lab, REGLA_AUTOCONCESION.scope, next]);
+      else await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [lab, REGLA_AUTOCONCESION.scope, next]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'configuracion', action: 'configuracion_guardada',
+        data: {scope: REGLA_AUTOCONCESION.scope, revision: next, regla: REGLA_AUTOCONCESION.texto, activa: body.activa, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, activa: body.activa, revision: next}};
     },
   });
 
