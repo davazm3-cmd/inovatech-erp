@@ -11,6 +11,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
+import {porDecidir} from '../dominio/ingreso-neto.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
 // contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
@@ -187,13 +188,17 @@ export async function registrar({app, pool, config}) {
     const sugerida = await sugerirCompromiso(c, config, id, priority);
     const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload ?? null;
     const today = await labToday(c, config);
+    // overdue_charges: cargos del cliente con saldo y vencidos. AUD-72 (David, 2026-10-08): sin lo por decidir (orden cancelada
+    // antes de producción con saldo y sin decisión «se cobra»; porDecidir, AUD-59 y AUD-69), que no es deuda vencida mientras
+    // cobranza no decida, como en AUD-68; con «se cobra» vuelve a contar desde ese instante. Al aprobar rige lo mismo.
     const cliente = order.customer_id ? (await c.query(`SELECT cp.status,cp.credit_limit::text AS credit_limit,cp.credit_days,
       (SELECT coalesce(sum(ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
         -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)),0)
        FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id)::text AS balance,
       (SELECT count(*) FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id AND ch.due_date<$3::date
         AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
-          +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0))::int AS overdue_charges
+          +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)
+        AND NOT ${porDecidir('ch.laboratory_id', 'ch.order_id', 'ch.id')})::int AS overdue_charges
       FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2`, [config.labId, order.customer_id, today])).rows[0] ?? null : null;
     const rutas = (await c.query(`SELECT w.id AS work_id,w.position,r.route_id,pr.code AS route_code,pr.name AS route_name,pl.code AS line_code,
       EXISTS(SELECT 1 FROM route_versions rv WHERE rv.laboratory_id=pr.laboratory_id AND rv.route_id=pr.id AND rv.status='publicada') AS published
@@ -298,10 +303,14 @@ export async function registrar({app, pool, config}) {
       if (perfil && estados?.[perfil.status]?.bloquea_aprobacion) fail(409, 'CLIENTE_BLOQUEADO', `cliente en estado ${perfil.status}`);
       const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload;
       if (!credito) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado finanzas.credito');
+      // «Bloquear con vencido». AUD-72 (David, 2026-10-08): lo por decidir (orden cancelada antes de producción con saldo y sin
+      // decisión «se cobra», AUD-59 y AUD-69) no es deuda vencida mientras cobranza no decida: no bloquea la aprobación, como en
+      // AUD-68. Cualquier otro cargo vencido sigue bloqueando, y el de «se cobra» vuelve a bloquear desde la decisión.
       if (credito.bloquear_con_vencido) {
         const vencido = (await c.query(`SELECT 1 FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2 AND ch.due_date<$3::date
           AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
-            +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) LIMIT 1`,
+            +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)
+          AND NOT ${porDecidir('$1', 'ch.order_id', 'ch.id')} LIMIT 1`,
           [config.labId, order.customer_id, today])).rowCount;
         if (vencido) fail(409, 'CLIENTE_CON_VENCIDO', 'el cliente tiene cargos vencidos y la política bloquea nuevas aprobaciones');
       }

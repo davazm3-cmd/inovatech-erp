@@ -7,7 +7,7 @@ import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, sh
 import {MONEY2} from './finanzas.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
-import {movimientosIngreso, resumenCanceladas, fechaNota} from '../dominio/ingreso-neto.js';
+import {movimientosIngreso, resumenCanceladas, fechaNota, porDecidir, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
   ESTADO_EXTERNO, sql, transicionPermitida} from '../dominio/crm.js';
@@ -47,8 +47,10 @@ export async function registrar({app, pool, config}) {
   // informados) y sin las órdenes canceladas antes de producción, que se informan aparte («canceladas», R-194). La cancelada en
   // producción cuenta por lo que no se acredite y también se informa aparte («canceladas en producción», AUD-37). Saldos,
   // vencido y estado de cuenta siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas; también los «cargos del
-  // mes» y las «notas de crédito del mes» de la cuenta del cliente (AUD-56, cuentaDeCliente). `tzp` es el marcador ($n) de la
-  // zona del laboratorio.
+  // mes» y las «notas de crédito del mes» de la cuenta del cliente (AUD-56, cuentaDeCliente). AUD-73 (David, 2026-10-08;
+  // Dentistas igual que Finanzas, AUD-68): lo por decidir (CARGOS_SQL.por_decidir) sigue en el saldo, pero sale de los vencidos,
+  // de la alerta «Saldo vencido con el laboratorio» y del estado de cobro, y se informa aparte; en el portal, la clínica lo ve
+  // dentro de su saldo como «en revisión». `tzp` es el marcador ($n) de la zona del laboratorio.
   const tz = config.laboratoryTimezone;
   const ingreso = (tzp, desde = 'NULL', hasta = 'NULL') => movimientosIngreso({lab: '$1', tz: tzp, desde, hasta});
   // Movimientos de ingreso de órdenes atribuidos al doctor solicitante de la orden (una nota de cargo no tiene doctor).
@@ -127,10 +129,16 @@ export async function registrar({app, pool, config}) {
   // laboratorio: los cargos que se le emitieron en el mes (fecha de emisión; sin restar notas ni excluir canceladas) y, aparte,
   // las notas de crédito registradas en el mes sobre sus cargos (fecha del laboratorio, fechaNota), cada uno con su importe. Nunca
   // un neto que pueda salir negativo. Los usan la vista previa del portal y el estado de cuenta de Dentistas.
+  // AUD-73 (David, 2026-10-08; Dentistas igual que Finanzas, AUD-68): el vencido y los cargos vencidos no cuentan lo por decidir
+  // (CARGOS_SQL.por_decidir), y con ellos tampoco el estado de cobro. Sigue en el saldo y se informa aparte: `por_decidir` (todo su
+  // saldo, vencido o no) y `cargos_por_decidir`. Así saldo = sin vencer + vencido + por decidir, como en Finanzas › Cuentas por
+  // cobrar.
   async function cuentaDeCliente(c, customerId, today, {movimientos = 100} = {}) {
     const r = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2)
-      SELECT count(*)::int AS cargos,${dinero('sum(balance)')} AS saldo,${dinero('sum(balance) FILTER (WHERE due_date<$3::date AND balance>0)')} AS vencido,
-        count(*) FILTER (WHERE due_date<$3::date AND balance>0)::int AS cargos_vencidos FROM x`, [lab, customerId, today])).rows[0];
+      SELECT count(*)::int AS cargos,${dinero('sum(balance)')} AS saldo,${dinero('sum(balance) FILTER (WHERE due_date<$3::date AND balance>0 AND NOT por_decidir)')} AS vencido,
+        count(*) FILTER (WHERE due_date<$3::date AND balance>0 AND NOT por_decidir)::int AS cargos_vencidos,
+        ${dinero('sum(balance) FILTER (WHERE por_decidir)')} AS por_decidir,count(*) FILTER (WHERE por_decidir)::int AS cargos_por_decidir FROM x`,
+    [lab, customerId, today])).rows[0];
     Object.assign(r, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(m.importe)')} AS facturado_total
       FROM (${ingreso('$4', 'NULL', '$3')}) m WHERE m.customer_id=$2`, [lab, customerId, today, tz])).rows[0]);
     Object.assign(r, (await c.query(`SELECT ${dinero(`(SELECT sum(ch.amount) FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2
@@ -154,11 +162,16 @@ export async function registrar({app, pool, config}) {
     return {...r, estado_cobro: estadoCobro(r), ultimo_pago: pago, movimientos: movs};
   }
   // Economía de todo el laboratorio (Resumen y Estado de cuenta): saldos de CxC; facturado del año e histórico con el cálculo
-  // único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37).
+  // único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37). AUD-73: el vencido y los clientes
+  // con vencido no cuentan lo por decidir; su parte vencida va aparte en `vencido_por_decidir`, como en el Resumen de Finanzas:
+  // vencido + vencido por decidir = todo lo vencido (lo que se mostraba antes).
   async function economiaGeneral(c, today) {
-    const e = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
-        ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0)')} AS vencido,
-        count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0)::int AS clientes_con_vencido FROM x`, [lab, today])).rows[0];
+    const {vpd_monto: monto, vpd_cargos: cargos, vpd_clientes: clientes, ...e} = (await c.query(`WITH x AS (${CARGOS_SQL}) SELECT ${dinero('sum(balance)')} AS saldo,
+        ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND balance>0 AND NOT por_decidir)')} AS vencido,
+        count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND balance>0 AND NOT por_decidir)::int AS clientes_con_vencido,
+        ${dinero('sum(balance) FILTER (WHERE due_date<$2::date AND por_decidir)')} AS vpd_monto,count(*) FILTER (WHERE due_date<$2::date AND por_decidir)::int AS vpd_cargos,
+        count(DISTINCT customer_id) FILTER (WHERE due_date<$2::date AND por_decidir)::int AS vpd_clientes FROM x`, [lab, today])).rows[0];
+    e.vencido_por_decidir = {etiqueta: ETIQUETA_POR_DECIDIR, monto, cargos, clientes};
     Object.assign(e, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$2')})`)} AS facturado_anio,
         ${dinero('sum(m.importe)')} AS facturado_total FROM (${ingreso('$3', 'NULL', '$2')}) m`, [lab, today, tz])).rows[0]);
     return {...e, ...(await canceladasAnio(c, today))};
@@ -266,11 +279,12 @@ export async function registrar({app, pool, config}) {
       agg AS (SELECT customer_id,count(*) FILTER (WHERE estado_general NOT IN ('entregada','cancelada'))::int AS activas,count(*)::int AS total,max(submitted_at) AS ultima FROM ord GROUP BY customer_id),
       lnk AS (SELECT customer_id,count(*) FILTER (WHERE active)::int AS doctores FROM customer_dentists WHERE laboratory_id=$1 GROUP BY customer_id),
       alr AS (SELECT entity_id,count(*)::int AS n FROM crm_notes WHERE laboratory_id=$1 AND entity='cliente' AND kind='alerta' AND resolved_at IS NULL GROUP BY entity_id),
-      eco AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$5::date AND balance>0) AS vencido FROM (${CARGOS_SQL}) x GROUP BY customer_id)
+      eco AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$5::date AND balance>0 AND NOT por_decidir) AS vencido,
+        sum(balance) FILTER (WHERE por_decidir) AS por_decidir FROM (${CARGOS_SQL}) x GROUP BY customer_id)
       SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,
         cp.phone AS telefono,cp.email,cp.schedule AS horario,coalesce(cp.preferred_channels,'{}') AS canales,coalesce(l.doctores,0) AS doctores,
         coalesce(a.activas,0) AS ordenes_activas,coalesce(a.total,0) AS ordenes_total,${fecha('a.ultima')}::text AS ultima_orden,coalesce(al.n,0) AS alertas,
-        coalesce(e.cargos,0) AS cargos,${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,lower(cu.display_name) AS sort_key
+        coalesce(e.cargos,0) AS cargos,${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,${dinero('e.por_decidir')} AS por_decidir,lower(cu.display_name) AS sort_key
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       LEFT JOIN agg a ON a.customer_id=cu.id LEFT JOIN lnk l ON l.customer_id=cu.id LEFT JOIN alr al ON al.entity_id=cu.id LEFT JOIN eco e ON e.customer_id=cu.id
       WHERE cu.laboratory_id=$1 AND cu.kind=ANY($2::text[]) AND ${filtro} AND ($6::text IS NULL OR (lower(cu.display_name),cu.id)>($6::text,$7::uuid))
@@ -279,7 +293,9 @@ export async function registrar({app, pool, config}) {
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.kind=ANY($2::text[])`,
       [lab, kinds, q.estado ?? null, term])).rows[0];
     const res = page(rows, q.limit, codec, r => [r.sort_key, r.id], ['sort_key']);
-    res.items = res.items.map(({cargos, saldo, vencido, ...r}) => ({...r, economia: eco ? {visible: true, saldo, vencido, estado_cobro: estadoCobro({cargos, saldo, vencido})} : {visible: false}}));
+    // AUD-73: el vencido y el estado de cobro sin lo por decidir, que va aparte (`por_decidir`, todo su saldo).
+    res.items = res.items.map(({cargos, saldo, vencido, por_decidir, ...r}) => ({...r,
+      economia: eco ? {visible: true, saldo, vencido, por_decidir, estado_cobro: estadoCobro({cargos, saldo, vencido})} : {visible: false}}));
     return {...res, ...totals, economia_visible: eco, today};
   });
 
@@ -350,17 +366,20 @@ export async function registrar({app, pool, config}) {
       JOIN dentists d ON (d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
       WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 ORDER BY cd.active DESC,lower(d.display_name)`, [lab, id])).rows;
     // «Órdenes» = trabajos en curso; «Historial» = trabajos entregados. Lo no habilitado no sale del servidor.
+    // AUD-73: `saldo_en_revision` marca la orden cuyo saldo está por decidir (cancelada antes de producción, sin «se cobra»).
     const filas = (ve.ordenes || ve.historial) ? (await c.query(`SELECT o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
         ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,${fecha('o.submitted_at')}::text AS ingreso,${fecha('oa.delivered_at')}::text AS entrega,
-        ${CATEGORIAS_SQL} AS categorias,${TRABAJO_SQL} AS trabajo,${AVANCE_SQL} AS avance,oa.amount::text AS monto,cx.balance::text AS saldo,cx.due_date::text AS vence
+        ${CATEGORIAS_SQL} AS categorias,${TRABAJO_SQL} AS trabajo,${AVANCE_SQL} AS avance,oa.amount::text AS monto,cx.balance::text AS saldo,cx.due_date::text AS vence,
+        coalesce(cx.balance>0 AND ${porDecidir('o.laboratory_id', 'o.id', 'cx.charge_id')},false) AS saldo_en_revision
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
       ${UNIDADES_LATERAL} ${COBRO_LATERAL}
       WHERE o.laboratory_id=$1 AND o.customer_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
-    const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes)).map(({patient_reference, monto, saldo, vence, review_status, ...r}) => ({
-      ...r, paciente: pacientes ? patient_reference : null, estado_externo: ESTADO_EXTERNO[r.estado_general], requiere_correccion: review_status === 'requiere_correccion',
-      ...(verCuenta ? {monto, saldo, vence} : {})}));
+    const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes))
+      .map(({patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
+        ...r, paciente: pacientes ? patient_reference : null, estado_externo: ESTADO_EXTERNO[r.estado_general], requiere_correccion: review_status === 'requiere_correccion',
+        ...(verCuenta ? {monto, saldo, vence, saldo_en_revision: enRevision} : {})}));
     let tipos = null;
     if (ve.tipos_trabajo) {
       // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
@@ -374,7 +393,13 @@ export async function registrar({app, pool, config}) {
           AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=w.laboratory_id AND oa.order_id=w.order_id AND oa.cancelled_at IS NOT NULL)
         GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
     }
-    const cuenta = verCuenta ? {...(await cuentaDeCliente(c, id, today, {movimientos: 50})), limite_credito: cli.limite_credito, dias_credito: cli.dias_credito} : null;
+    // AUD-73 (David, 2026-10-08): la clínica ve lo por decidir dentro de su saldo como «en revisión» (`saldo_en_revision` y
+    // `cargos_en_revision`), nunca como vencido: el vencido, sus cargos y la alerta «Saldo vencido con el laboratorio» no lo cuentan.
+    let cuenta = null;
+    if (verCuenta) {
+      const {por_decidir: enRevision, cargos_por_decidir: cargosEnRevision, ...resto} = await cuentaDeCliente(c, id, today, {movimientos: 50});
+      cuenta = {...resto, saldo_en_revision: enRevision, cargos_en_revision: cargosEnRevision, limite_credito: cli.limite_credito, dias_credito: cli.dias_credito};
+    }
     // Saldo por doctor solicitante (numeric en PostgreSQL), solo si la economía es visible.
     const saldosDoctor = verCuenta ? Object.fromEntries((await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2 AND ch.kind='orden')
       SELECT h.requesting_dentist_id AS dentist_id,${dinero('sum(x.balance)')} AS saldo FROM x JOIN orders o ON o.laboratory_id=$1 AND o.id=x.order_id
@@ -392,7 +417,10 @@ export async function registrar({app, pool, config}) {
       const enRevision = ordenes.filter(o => o.estado_externo === 'en_revision' && !o.requiere_correccion).length;
       if (enRevision) alertas.push({nivel: 'info', tipo: 'revision', titulo: `${enRevision} ${enRevision === 1 ? 'orden' : 'órdenes'} en revisión del laboratorio`, detalle: 'Pendientes de aprobación por el laboratorio'});
       if (cuenta && Number(cuenta.vencido) > 0) alertas.unshift({nivel: 'critica', tipo: 'vencido', titulo: 'Saldo vencido con el laboratorio', detalle: `${cuenta.cargos_vencidos} cargo(s) vencido(s)`, importe: cuenta.vencido});
-      else if (cuenta && Number(cuenta.saldo) > 0) alertas.unshift({nivel: 'info', tipo: 'saldo', titulo: 'Saldo pendiente con el laboratorio', detalle: 'Cargos autorizados por pagar', importe: cuenta.saldo});
+      else if (cuenta && Number(cuenta.saldo) > 0) {
+        alertas.unshift({nivel: 'info', tipo: 'saldo', titulo: 'Saldo pendiente con el laboratorio', detalle: 'Cargos autorizados por pagar', importe: cuenta.saldo,
+          ...(Number(cuenta.saldo_en_revision) > 0 ? {saldo_en_revision: cuenta.saldo_en_revision} : {})});
+      }
     }
     return {today, cliente: {id: cli.id, codigo: cli.codigo, nombre: cli.nombre, estado: cli.estado}, configurado: !!cfg,
       configuracion: cfg ? {...cfg, responsable} : null, ve, economia_interna: eco, pacientes_visibles: pacientes, cuenta_visible: verCuenta,
@@ -616,15 +644,17 @@ export async function registrar({app, pool, config}) {
     requireAny(auth, ...ECONOMIA);
     const today = await labToday(c, config);
     const kpis = await economiaGeneral(c, today);
-    // Por cliente: saldos de CxC; facturación del año e histórica con el cálculo único de ingreso (AUD-25).
+    // Por cliente: saldos de CxC; facturación del año e histórica con el cálculo único de ingreso (AUD-25). AUD-73: el vencido y el
+    // estado de cobro sin lo por decidir, que va aparte (`por_decidir`, todo su saldo).
     const clientes = (await c.query(`WITH x AS (${CARGOS_SQL}),
-      e AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND balance>0) AS vencido FROM x GROUP BY customer_id),
+      e AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND balance>0 AND NOT por_decidir) AS vencido,
+        sum(balance) FILTER (WHERE por_decidir) AS por_decidir FROM x GROUP BY customer_id),
       f AS (SELECT customer_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total FROM (${ingreso('$3', 'NULL', '$2')}) m GROUP BY customer_id),
       l AS (SELECT customer_id,count(*) FILTER (WHERE active)::int AS doctores FROM customer_dentists WHERE laboratory_id=$1 GROUP BY customer_id),
       p AS (SELECT customer_id,max(received_on) AS ultimo FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL GROUP BY customer_id)
       SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,cp.credit_days AS dias_credito,
         coalesce(l.doctores,0) AS doctores,coalesce(e.cargos,0) AS cargos,${dinero('f.anio')} AS facturado_anio,${dinero('f.total')} AS facturado_total,
-        ${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,p.ultimo::text AS ultimo_pago
+        ${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,${dinero('e.por_decidir')} AS por_decidir,p.ultimo::text AS ultimo_pago
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       LEFT JOIN e ON e.customer_id=cu.id LEFT JOIN f ON f.customer_id=cu.id LEFT JOIN l ON l.customer_id=cu.id LEFT JOIN p ON p.customer_id=cu.id
       WHERE cu.laboratory_id=$1 ORDER BY coalesce(e.saldo,0) DESC,lower(cu.display_name),cu.id`, [lab, today, tz])).rows
@@ -654,9 +684,10 @@ export async function registrar({app, pool, config}) {
       WHERE cu.laboratory_id=$1 AND cu.id=$2`, [lab, id])).rows[0];
     if (!cli) throw new ApiError(404, 'NO_ENCONTRADO');
     const cuenta = await cuentaDeCliente(c, id, today, {movimientos: 200});
+    // AUD-73: el cargo por decidir tiene su propio estado («por_decidir»), no «vencido» ni «pendiente», como en Finanzas.
     const cargos = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2) SELECT x.id,x.folio,x.concept AS concepto,x.issued_on::text AS emitido,
         x.due_date::text AS vence,x.amount::text AS monto,x.credited::numeric(14,2)::text AS notas_credito,x.balance::numeric(14,2)::text AS saldo,oa.folio AS orden_folio,
-        CASE WHEN x.balance<=0 THEN 'pagado' WHEN x.due_date<$3::date THEN 'vencido' ELSE 'pendiente' END AS estado
+        CASE WHEN x.balance<=0 THEN 'pagado' WHEN x.por_decidir THEN 'por_decidir' WHEN x.due_date<$3::date THEN 'vencido' ELSE 'pendiente' END AS estado
       FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 200`, [lab, id, today])).rows;
     // Doctores que ordenaron para este cliente, con la facturación de esas órdenes (cálculo único de ingreso, AUD-25).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o

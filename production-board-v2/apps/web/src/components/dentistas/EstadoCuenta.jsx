@@ -3,15 +3,15 @@ import { Wallet, Building2, Stethoscope, ExternalLink, Info, X, ArrowRight, Tren
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
-import { NOTA_GOBIERNO, TIPO_CLIENTE } from './catalogos';
+import { NOTA_GOBIERNO, TIPO_CLIENTE, POR_DECIDIR } from './catalogos';
 import { QueryState, RestrictedState, ClinicaEstadoBadge, Avatar, ClinicaIcon, money, EstadoCobroBadge, Badge } from './shared';
 
 const TONE_TILE = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600', blue: 'border-blue-200 bg-blue-50 text-blue-600', red: 'border-red-200 bg-red-50 text-red-600',
   emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600', amber: 'border-amber-200 bg-amber-50 text-amber-600',
 };
-const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate' }) => (
-  <div className="flex flex-col rounded-xl border bg-card p-4">
+const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', testId }) => (
+  <div className="flex flex-col rounded-xl border bg-card p-4" data-testid={testId}>
     <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', TONE_TILE[tone] || TONE_TILE.slate)}><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
     <p className="mt-3 text-xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
@@ -54,7 +54,10 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
             </div>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard icon={Wallet} label="Saldo por cobrar" value={money(e.kpis.saldo)} tone="amber" sub="Todos los clientes" />
-              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(e.kpis.vencido)} tone="red" sub={`${e.kpis.clientes_con_vencido} cliente(s) con vencido`} />
+              {/* AUD-73: el vencido no cuenta lo por decidir (orden cancelada antes de producción con saldo); su parte vencida va aparte. */}
+              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(e.kpis.vencido)} tone="red" testId="dentistas-cuenta-vencido"
+                sub={`${e.kpis.clientes_con_vencido} cliente(s) con vencido${e.kpis.vencido_por_decidir?.cargos > 0
+                  ? ` · aparte, ${e.kpis.vencido_por_decidir.etiqueta.toLowerCase()}: ${money(e.kpis.vencido_por_decidir.monto)} vencido` : ''}`} />
               {/* AUD-25: facturación = cargos − notas de crédito, cada uno en su fecha, sin las órdenes canceladas antes de producción
                   (aparte); AUD-37: las canceladas en producción cuentan por su neto y también se dicen aparte. */}
               <StatCard icon={TrendingUp} label="Facturación del año" value={money(e.kpis.facturado_anio)} tone="emerald"
@@ -77,14 +80,16 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
                     </thead>
                     <tbody className="divide-y">
                       {e.clientes.map((c) => (
-                        <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => setDetalle(c.id)}>
+                        <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => setDetalle(c.id)} data-testid={`dentistas-cuenta-${c.id}`}>
                           <td className="px-3 py-2.5">
                             <p className="truncate font-medium text-foreground">{c.nombre}</p>
                             <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]} · {c.doctores} doctor(es)</p>
                           </td>
                           <td className="px-3 py-2.5"><ClinicaEstadoBadge estado={c.estado} /></td>
                           <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground sm:table-cell">{money(c.facturado_anio)}</td>
-                          <td className={cn('px-3 py-2.5 text-right font-mono font-medium tabular-nums', Number(c.vencido) > 0 && 'text-red-600')}>{money(c.saldo)}</td>
+                          <td className={cn('px-3 py-2.5 text-right font-mono font-medium tabular-nums', Number(c.vencido) > 0 && 'text-red-600')}>{money(c.saldo)}
+                            {/* AUD-73: lo por decidir sigue en el saldo y se dice aparte del vencido. */}
+                            {Number(c.por_decidir) > 0 && <span className="block text-[10px] font-normal text-amber-700">por decidir {money(c.por_decidir)}</span>}</td>
                           <td className="hidden px-3 py-2.5 md:table-cell"><EstadoCobroBadge estado={c.estado_cobro} /></td>
                           <td className="px-3 py-2.5 text-right"><ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/50" /></td>
                         </tr>
@@ -167,7 +172,10 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                     <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Saldo por cobrar</span>
                     <span className={cn('font-mono text-[15px] font-bold tabular-nums', Number(d.resumen.vencido) > 0 && 'text-red-600')}>{money(d.resumen.saldo)}</span>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-muted-foreground">Vencido {money(d.resumen.vencido)} · {d.resumen.cargos} cargo(s){d.resumen.ultimo_pago ? ` · último pago ${d.resumen.ultimo_pago.fecha} (${money(d.resumen.ultimo_pago.monto)})` : ' · sin pagos'}</p>
+                  {/* AUD-73: el vencido sin lo por decidir, que sigue en el saldo y va aparte, como en Finanzas. */}
+                  <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="dentistas-cuenta-detalle-vencido">Vencido {money(d.resumen.vencido)}
+                    {Number(d.resumen.por_decidir) > 0 ? ` · ${POR_DECIDIR.toLowerCase()} ${money(d.resumen.por_decidir)} (aparte)` : ''} · {d.resumen.cargos} cargo(s)
+                    {d.resumen.ultimo_pago ? ` · último pago ${d.resumen.ultimo_pago.fecha} (${money(d.resumen.ultimo_pago.monto)})` : ' · sin pagos'}</p>
                 </div>
                 {/* AUD-56: «Cargos del mes» y «Notas de crédito del mes» son la cuenta del cliente (cargos emitidos y notas aparte), como en el
                     portal; la facturación sigue siendo el ingreso (cargos − notas, sin canceladas antes de producción). */}
@@ -185,10 +193,14 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                   <div className="divide-y">
                     {d.cargos.length === 0 && <p className="px-4 py-3 text-[11px] text-muted-foreground">Sin cargos.</p>}
                     {d.cargos.map((c) => (
-                      <div key={c.id} className="flex items-center justify-between gap-3 px-4 py-2">
-                        <div className="min-w-0"><p className="truncate text-[12px] font-medium">{c.folio} · {c.concepto}</p><p className="text-[10px] text-muted-foreground">Emitido {c.emitido} · vence {c.vence}</p></div>
+                      <div key={c.id} className="flex items-center justify-between gap-3 px-4 py-2" data-testid={`dentistas-cargo-${c.folio}`}>
+                        <div className="min-w-0"><p className="truncate text-[12px] font-medium">{c.folio} · {c.concepto}</p>
+                          <p className="text-[10px] text-muted-foreground">Emitido {c.emitido} · vence {c.vence}
+                            {/* AUD-73: el cargo por decidir no es vencido ni pendiente: tiene su propio estado. */}
+                            {c.estado === 'por_decidir' && <span className="text-amber-700"> · {POR_DECIDIR.toLowerCase()}, aparte del vencido</span>}</p></div>
                         <div className="shrink-0 text-right"><p className="font-mono text-[12px] tabular-nums">{money(c.monto)}</p>
-                          <Badge tone={c.estado === 'pagado' ? 'emerald' : c.estado === 'vencido' ? 'red' : 'amber'}>{c.estado === 'pagado' ? 'Pagado' : `Saldo ${money(c.saldo)}`}</Badge></div>
+                          <Badge tone={c.estado === 'pagado' ? 'emerald' : c.estado === 'vencido' ? 'red' : 'amber'}>
+                            {c.estado === 'pagado' ? 'Pagado' : c.estado === 'por_decidir' ? `Por decidir ${money(c.saldo)}` : `Saldo ${money(c.saldo)}`}</Badge></div>
                       </div>
                     ))}
                   </div>

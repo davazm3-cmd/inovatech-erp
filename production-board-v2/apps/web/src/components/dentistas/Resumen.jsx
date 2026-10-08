@@ -57,8 +57,12 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
               sub={m.economia.visible ? `Cargos menos notas de crédito, cada uno en su fecha · fuera: ${m.economia.canceladas_anio.ordenes} cancelada(s) antes de producción, ${money(m.economia.canceladas_anio.importe)}`
                 + ` · dentro: ${m.economia.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, ${money(m.economia.canceladas_en_produccion_anio.neto)} neto`
                 : 'Cargos de CxC menos notas de crédito'} onClick={() => onNavigateTab?.('estadisticas')} />
+            {/* AUD-73: el vencido no cuenta lo por decidir (orden cancelada antes de producción con saldo); su parte vencida va aparte,
+                como en el Resumen de Finanzas. */}
             <StatCard icon={Wallet} label="Saldo por cobrar" value={m.economia.visible ? money(m.economia.saldo) : <Restringido className="text-sm" />} tone="amber"
-              sub={m.economia.visible ? `Vencido ${money(m.economia.vencido)}` : 'Requiere permiso de economía'} onClick={() => onNavigateTab?.('cuenta')} />
+              sub={m.economia.visible ? `Vencido ${money(m.economia.vencido)}${m.economia.vencido_por_decidir?.cargos > 0
+                ? ` · aparte, ${m.economia.vencido_por_decidir.etiqueta.toLowerCase()}: ${money(m.economia.vencido_por_decidir.monto)} vencido` : ''}`
+                : 'Requiere permiso de economía'} onClick={() => onNavigateTab?.('cuenta')} />
             <StatCard icon={AlertTriangle} label="Doctores en riesgo" value={m.doctores.en_riesgo} tone="red" sub={`${m.conteos.alertas_abiertas} alertas abiertas`} onClick={() => onNavigateTab?.('doctores')} />
           </div>
 

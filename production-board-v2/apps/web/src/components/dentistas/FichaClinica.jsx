@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO } from './catalogos';
+import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
 import { ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, QueryState, Badge, EstadoCobroBadge, Restringido } from './shared';
 import { SeccionNotas, SeccionArchivos } from './Secciones';
 import { ClienteFormDialog, CambiarEstadoDialog, ContactoDialog, PortalConfigDialog, VincularDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
@@ -221,6 +221,8 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                           </div>
                           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                             <Field label="Vencido" value={money(c.economia.vencido)} />
+                            {/* AUD-73: lo por decidir (orden cancelada antes de producción con saldo) sigue en el saldo, pero no es vencido: va aparte. */}
+                            {Number(c.economia.por_decidir) > 0 && <Field label={POR_DECIDIR} value={`${money(c.economia.por_decidir)} aparte del vencido`} />}
                             <Field label="Facturado (año)" value={money(c.economia.facturado_anio)} />
                             {/* AUD-37: las canceladas antes de producción quedan fuera del facturado; las canceladas en producción, dentro por su neto. */}
                             <Field label="Canceladas antes de producción (año)" value={`${c.economia.canceladas_anio.ordenes} · ${money(c.economia.canceladas_anio.importe)} fuera del facturado`} />

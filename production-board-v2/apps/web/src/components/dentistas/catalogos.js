@@ -114,6 +114,10 @@ export const ESTADO_COBRO = {
   vencido: { label: 'Vencido', tone: 'red' },
 };
 
+// AUD-73 (David, 2026-10-08): el saldo de una orden cancelada antes de producción que cobranza aún no decide no es vencido. Dentistas
+// lo muestra aparte con el nombre de Finanzas; en el portal, la clínica lo ve dentro de su saldo como «en revisión».
+export const POR_DECIDIR = 'Orden cancelada · por decidir';
+
 export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor independiente' };
 
 export const NOTA_GOBIERNO = 'Dentistas gobierna identidad comercial, relación, preferencias e historial visible. Finanzas gobierna saldos, pagos, crédito y estados de cuenta; Órdenes gobierna la creación y detalle operativo; Producción gobierna el avance productivo. Los importes son de lectura y solo se muestran con permiso de economía.';
