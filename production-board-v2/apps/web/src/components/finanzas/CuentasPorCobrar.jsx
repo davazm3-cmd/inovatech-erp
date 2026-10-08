@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2 } from 'lucide-react';
+import { ChevronRight, Building2, Stethoscope, ClipboardList, Search, RotateCcw, Lock, ArrowRight, FileMinus2, ScrollText, Wallet, AlertTriangle, BellRing, Loader2, Gavel } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -8,15 +8,20 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, EstadoCargoBadge, EmptyState, Badge, useAlCambiarFinanzas } from './shared';
 import { aCentavos, deCentavos } from './dinero';
 import { NotaCreditoDialog } from './Notas';
+import { DecisionPorDecidirDialog } from './Aging';
 import { useComando } from './useComando';
 
+// AUD-68: el cargo «por decidir» (orden cancelada antes de producción con saldo, AUD-59) no es vencido ni corriente: tiene su filtro.
 const ESTADOS = [
-  ['abiertos', 'Con saldo (abiertos)'], ['vencidos', 'Vencidos'], ['corrientes', 'Corrientes (por vencer)'], ['pagados', 'Pagados'], ['todos', 'Todos'],
+  ['abiertos', 'Con saldo (abiertos)'], ['vencidos', 'Vencidos'], ['corrientes', 'Corrientes (por vencer)'], ['por_decidir', 'Orden cancelada · por decidir'],
+  ['pagados', 'Pagados'], ['todos', 'Todos'],
 ];
 const suma = (lista, campo) => deCentavos(lista.reduce((a, x) => a + (aCentavos(x[campo]) ?? 0), 0));
 
 // Cuentas por cobrar: árbol Cliente responsable → Dentista solicitante → Cargo. El paciente es solo la referencia del
 // cargo (ACC-01: nunca es deudor ni nivel contable). Saldos y estado derivados en el servidor a la fecha del laboratorio.
+// AUD-68: el vencido de cada cuenta y de cada dentista no cuenta lo por decidir, que se muestra aparte; AUD-69: quien gestiona la
+// cobranza registra la decisión desde el cargo por decidir.
 const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -24,6 +29,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const [openCuenta, setOpenCuenta] = useState(null);
   const [openDentista, setOpenDentista] = useState(null);
   const [nota, setNota] = useState(null);
+  const [decidir, setDecidir] = useState(null);
   const avisos = useComando();
   useEffect(() => { const t = setTimeout(() => setQ(search.trim()), 300); return () => clearTimeout(t); }, [search]);
 
@@ -49,9 +55,9 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const hasFilters = search.trim() !== '' || estado !== 'abiertos';
   const clear = () => { setSearch(''); setEstado('abiertos'); };
 
-  const Row = ({ icon: Icon, label, sub, saldo, vencido, open, onToggle, depth, children, badge, actions }) => (
+  const Row = ({ icon: Icon, label, sub, saldo, vencido, porDecidir, open, onToggle, depth, children, badge, actions, testid }) => (
     <div>
-      <div className="flex w-full items-center border-b transition-colors hover:bg-muted/30" style={{ paddingLeft: `${depth * 20}px` }}>
+      <div className="flex w-full items-center border-b transition-colors hover:bg-muted/30" style={{ paddingLeft: `${depth * 20}px` }} data-testid={testid}>
         <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left" aria-expanded={open}>
           <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
           <Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.7} />
@@ -65,6 +71,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
           <div className="flex shrink-0 flex-col items-end">
             <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(saldo)}</span>
             {Number(vencido) > 0 && <span className="font-mono text-[10px] tabular-nums text-red-600">vencido {money(vencido)}</span>}
+            {Number(porDecidir) > 0 && <span className="font-mono text-[10px] tabular-nums text-amber-700">por decidir {money(porDecidir)}</span>}
           </div>
         </button>
         {actions && <div className="flex shrink-0 items-center gap-1 pr-3">{actions}</div>}
@@ -106,7 +113,8 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
 
       <div className="flex shrink-0 items-center gap-1.5 border-b bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground sm:px-5">
         <Lock className="h-3.5 w-3.5" />
-        <span>El deudor es el cliente responsable (clínica o dentista independiente); el paciente solo identifica el trabajo. Saldo = importe − pagos aplicados − notas de crédito.</span>
+        <span>El deudor es el cliente responsable (clínica o dentista independiente); el paciente solo identifica el trabajo. Saldo = importe − pagos aplicados − notas de crédito.
+          El saldo de una orden cancelada antes de producción por decidir no es vencido ni corriente: va aparte hasta que cobranza decide.</span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto bg-card">
@@ -125,11 +133,12 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                 const r = resumenCuenta.get(cli.id);
                 const saldoFiltro = suma(cli.cargos, 'balance');
                 const vencFiltro = suma(cli.cargos.filter((x) => x.estado === 'vencido'), 'balance');
+                const pdFiltro = suma(cli.cargos.filter((x) => x.estado === 'por_decidir'), 'balance');
                 return (
-                  <Row key={cli.id} icon={Building2} label={cli.name} depth={0} open={open} onToggle={() => setOpenCuenta(open ? null : cli.id)}
+                  <Row key={cli.id} icon={Building2} label={cli.name} depth={0} open={open} onToggle={() => setOpenCuenta(open ? null : cli.id)} testid={`fin-cuenta-${cli.code ?? cli.id}`}
                     sub={[cli.code, cli.kind === 'clinic' ? 'Clínica' : 'Dentista independiente', `${cli.cargos.length} cargo(s)`, r?.credit_days != null ? `crédito ${r.credit_days} días` : null,
                       r && Number(r.anticipos) > 0 ? `anticipos ${money(r.anticipos)}` : null].filter(Boolean).join(' · ')}
-                    saldo={saldoFiltro} vencido={vencFiltro}
+                    saldo={saldoFiltro} vencido={vencFiltro} porDecidir={pdFiltro}
                     badge={r?.excede_limite ? <Badge tone="red"><AlertTriangle className="h-3 w-3" /> Excede límite {money(r.credit_limit)}</Badge> : null}
                     actions={<>
                       <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onNavigate('estados', { customerId: cli.id })}><ScrollText className="h-3.5 w-3.5" /> Estado de cuenta</Button>
@@ -139,7 +148,8 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                       const gOpen = openDentista === g.id;
                       return (
                         <Row key={g.id} icon={Stethoscope} label={g.name} depth={1} open={gOpen} onToggle={() => setOpenDentista(gOpen ? null : g.id)}
-                          sub={`${g.cargos.length} cargo(s)`} saldo={suma(g.cargos, 'balance')} vencido={suma(g.cargos.filter((x) => x.estado === 'vencido'), 'balance')}>
+                          sub={`${g.cargos.length} cargo(s)`} saldo={suma(g.cargos, 'balance')} vencido={suma(g.cargos.filter((x) => x.estado === 'vencido'), 'balance')}
+                          porDecidir={suma(g.cargos.filter((x) => x.estado === 'por_decidir'), 'balance')}>
                           {g.cargos.map((o) => (
                             <div key={o.id} className="flex items-center gap-2.5 border-b px-3 py-2.5" style={{ paddingLeft: `${12 + 2 * 20 + 20}px` }} data-testid={`fin-cargo-${o.folio}`}>
                               <ClipboardList className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.7} />
@@ -147,8 +157,10 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-mono text-[12px] font-medium text-foreground">{o.folio}</span>
                                   {o.order_folio && <span className="font-mono text-[11px] text-muted-foreground">{o.order_folio}</span>}
-                                  <EstadoCargoBadge estado={o.estado} />
-                                  {o.dias_vencido > 0 && <span className="text-[10px] text-red-600">{o.dias_vencido} días vencido</span>}
+                                  {o.estado === 'por_decidir'
+                                    ? <Badge tone="amber">Orden cancelada · por decidir{o.cancelada_el ? ` (cancelada el ${o.cancelada_el})` : ''}</Badge>
+                                    : <EstadoCargoBadge estado={o.estado} />}
+                                  {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-red-600">{o.dias_vencido} días vencido</span>}
                                 </div>
                                 <p className="truncate text-[11px] text-muted-foreground">
                                   {o.concept}{o.patient_reference ? ` · paciente (referencia): ${o.patient_reference}` : ''} · importe {money(o.amount)}
@@ -159,6 +171,14 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                 <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(o.balance)}</span>
                                 <span className="text-[10px] text-muted-foreground">Vence {o.due_date}</span>
                               </div>
+                              {/* AUD-69: sobre el cargo por decidir, la decisión de cobranza (se cobra o se acredita). */}
+                              {puede?.cobranza && o.estado === 'por_decidir' && (
+                                <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" aria-label={`Decidir el saldo de ${o.order_folio}`}
+                                  onClick={() => setDecidir({ id: o.id, folio: o.folio, order_folio: o.order_folio, customer_id: o.customer_id, name: o.customer_name, balance: o.balance,
+                                    due_date: o.due_date, cancelada_el: o.cancelada_el })}>
+                                  <Gavel className="h-3.5 w-3.5" /> Decidir
+                                </Button>
+                              )}
                               {puede?.notas && Number(o.balance) > 0 && (
                                 <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setNota(o)}>
                                   <FileMinus2 className="h-3.5 w-3.5" /> Nota de crédito
@@ -184,6 +204,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
       </div>
 
       <NotaCreditoDialog cargo={nota} onClose={() => setNota(null)} />
+      <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} />
     </div>
   );
 };

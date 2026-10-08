@@ -66,8 +66,10 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                             <span className="font-medium text-amber-800">{porDecidir.etiqueta}</span>
                             <span className="tabular-nums text-muted-foreground">{money(porDecidir.monto)} · {pct(porDecidir.pct)} · {porDecidir.cargos} cargo(s)</span>
                           </div>
+                          {/* AUD-68: también fuera del saldo vencido; AUD-69: cobranza decide en Finanzas › Aging por vencimiento. */}
                           <p className="mt-0.5 text-[10px] text-muted-foreground">
-                            Canceladas antes de producción con saldo: cobranza aún decide. Aparte de los rangos, fuera de ventas y del DSO
+                            Canceladas antes de producción con saldo: cobranza aún decide (en Finanzas › Aging por vencimiento). Aparte de los rangos, fuera de ventas, del saldo
+                            vencido y del DSO
                             {porDecidir.items.length ? ` · ${porDecidir.items.map((x) => `${x.orden} (${x.cliente})`).join(', ')}${porDecidir.truncado ? '…' : ''}` : ''}.
                           </p>
                         </div>

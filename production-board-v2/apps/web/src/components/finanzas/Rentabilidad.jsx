@@ -19,8 +19,9 @@ import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } f
 // (sin consumos registrados, movimientos sin costo, participaciones sin calcular o sin permiso) el margen es «—» y se
 // explica por qué. Las órdenes canceladas antes de producción no cuentan en ningún periodo (R-194) y se muestran aparte; las
 // canceladas en producción cuentan como venta (son filas, con su marca) y también se muestran aparte (AUD-37). El costo de las
-// canceladas que no son filas se muestra aparte (AUD-38), cada costo en la fecha en que se registró (AUD-57). Todo se calcula en
-// el servidor (dominio/rentabilidad.js).
+// canceladas que no son filas se muestra aparte (AUD-38), cada costo en la fecha en que se conoce (AUD-57, AUD-70). AUD-70: la fila
+// de una cancelada en producción lleva el costo que se conocía al cancelarse; lo de después va en «costo posterior de órdenes
+// canceladas en producción», en el periodo en que se conoce. Todo se calcula en el servidor (dominio/rentabilidad.js).
 // Tipos de cargo de material (inventory_material_charges).
 const TIPO_CARGO = {
   consumo: 'Consumo directo',
@@ -73,7 +74,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
           <SheetTitle className="text-base">Rentabilidad de {orden?.folio}</SheetTitle>
           <SheetDescription className="text-xs">
             {orden?.customer_name} · cargo {orden?.charge_folio} del {orden?.issued_on}{orden?.periodo ? ` · periodo del ${orden.periodo.desde} al ${orden.periodo.hasta}` : ''}
-            {orden?.cancelada_el ? ` · cancelada en producción el ${orden.cancelada_el}: cuenta como venta por lo que no se acredite` : ''}
+            {orden?.cancelada_el ? ` · cancelada en producción el ${orden.cancelada_el}: cuenta como venta por lo que no se acredite; su fila lleva el costo que se conocía al cancelarse` : ''}
           </SheetDescription>
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-4 px-4 py-4 text-[12px]">
@@ -105,6 +106,14 @@ function DetalleOrdenSheet({ orden, onClose }) {
                     {d.orden.motivos.map((m) => <li key={m}>{m}</li>)}
                   </ul>
                 )}
+                {/* AUD-70: lo registrado o conocido después de la cancelación no está en la fila: es costo posterior, en el periodo en que se conoce. */}
+                {d.orden.cancelada_el && (
+                  <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="rent-fila-al-cancelar">
+                    Cancelada en producción el {d.orden.cancelada_el}: la fila cuenta el material registrado hasta la cancelación, lo entregado que seguía en custodia y el destajo
+                    que se conocía entonces. Lo marcado «después de cancelar» y el destajo calculado después cuentan como costo posterior de órdenes canceladas en producción, en
+                    el periodo en que se conocen; este periodo no cambia.
+                  </p>
+                )}
                 <div>
                   <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Package className="h-3.5 w-3.5 text-primary" /> Material cargado a la orden (Inventarios, valorado con {d.visibilidad.metodo || 'el método vigente'})</p>
                   {d.materiales === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos» o sin método de costeo configurado.</p>
@@ -114,8 +123,9 @@ function DetalleOrdenSheet({ orden, onClose }) {
                           <thead className="bg-muted/30 text-[10px] uppercase text-muted-foreground"><tr><th className="px-2 py-1.5 text-left">Tipo</th><th className="px-2 py-1.5 text-left">Artículo · lote</th><th className="px-2 py-1.5 text-left">UP</th><th className="px-2 py-1.5 text-right">Cantidad</th><th className="px-2 py-1.5 text-right">Costo unit.</th><th className="px-2 py-1.5 text-right">Costo</th></tr></thead>
                           <tbody className="divide-y">
                             {d.materiales.map((m, i) => (
-                              <tr key={`${m.id}-${i}`}>
-                                <td className="px-2 py-1.5">{TIPO_CARGO[m.movement_type] ?? m.movement_type}</td>
+                              <tr key={`${m.id}-${i}`} className={cn(m.posterior_a_cancelacion && 'text-muted-foreground')}>
+                                <td className="px-2 py-1.5">{TIPO_CARGO[m.movement_type] ?? m.movement_type}
+                                  {m.posterior_a_cancelacion && <span className="mt-0.5 block"><Badge tone="amber">después de cancelar · costo posterior</Badge></span>}</td>
                                 <td className="px-2 py-1.5">{m.sku_code} · {m.lot_code}</td>
                                 <td className="px-2 py-1.5 font-mono">{m.unit_code || '—'}</td>
                                 <td className="px-2 py-1.5 text-right font-mono">{m.quantity} {m.unit}</td>
@@ -153,7 +163,10 @@ function DetalleOrdenSheet({ orden, onClose }) {
                                 <td className="px-2 py-1.5">{p.unit_code} · {p.station}</td>
                                 <td className="px-2 py-1.5">{p.period_code ? `${p.period_code} (${p.period_status})` : '—'}</td>
                                 <td className="px-2 py-1.5">{ESTADO_PART[p.estado] || p.estado}</td>
-                                <td className="px-2 py-1.5 text-right font-mono">{money(p.monto)}</td>
+                                <td className="px-2 py-1.5 text-right font-mono">{money(p.monto)}
+                                  {d.cancelada_at && p.monto_al_cancelar !== p.monto && (
+                                    <span className="block text-[10px] text-amber-700">al cancelarse: {p.monto_al_cancelar === null ? 'sin cálculo' : money(p.monto_al_cancelar)}</span>
+                                  )}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -285,15 +298,69 @@ function IngresoNeto({ d }) {
           {p.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {p.items.length}; el total incluye todas.</p>}
         </div>
         <CostoCanceladas c={d.costo_canceladas} />
+        {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} />}
       </div>
     </div>
   );
 }
 
+// AUD-70: «costo posterior de órdenes canceladas en producción». La cancelada en producción con cargo es una fila del periodo de su
+// cargo con el costo que se conocía al cancelarse; lo que se le registra o se conoce después (lo entregado que se pierde, el destajo
+// que se calcula o se recalcula) cuenta aquí, en el periodo en que se conoce, sin cambiar su fila ni el periodo ya informado. Cada
+// parte solo con su permiso, como las columnas de las filas (DEC-5).
+function CostoPosterior({ c }) {
+  if (!c.visible) {
+    return (
+      <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo posterior de órdenes canceladas en producción: —</p>
+        <p className="mt-1 text-[10px] text-muted-foreground">Lo ve quien tiene «Pagos y costos» con el método de costeo configurado (material) o el permiso de nómina (destajo).</p>
+      </div>
+    );
+  }
+  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : 'material: sin «Pagos y costos» o sin método de costeo',
+    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : 'destajo: sin permiso de nómina'];
+  return (
+    <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
+      <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        Costo posterior de órdenes canceladas en producción: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{partes.join(' · ')}</p>
+      <p className="mt-1 text-[10px] text-muted-foreground">
+        Lo que se registró o se conoció en este periodo de órdenes canceladas en producción después de su cancelación: lo entregado que se perdió o se dio de baja y el
+        destajo que se calculó o se recalculó después. Su fila, en el periodo de su cargo, conserva el costo que se conocía al cancelarse y no cambia. No entra al margen
+        de las órdenes del periodo.
+      </p>
+      {(c.ordenes_con_material_en_custodia > 0 || c.movimientos_sin_costo > 0 || c.participaciones_pendientes > 0) && (
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[10px] text-amber-700">
+          {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) cancelada(s) en producción en este periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.</li>}
+          {c.movimientos_sin_costo > 0 && <li>{c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.</li>}
+          {c.participaciones_pendientes > 0 && <li>{c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.</li>}
+        </ul>
+      )}
+      {c.items.length > 0 && (
+        <ul className="mt-2 divide-y rounded-md border text-[11px]">
+          {c.items.map((i) => (
+            <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-costo-posterior-${i.folio}`}>
+              <span className="min-w-0 truncate">{i.folio} · {i.customer_name ?? 'sin cliente'}
+                <span className="block whitespace-normal text-[10px] text-muted-foreground">
+                  cargo {i.charge_folio} del {i.cargo_emitido} · cancelada en producción el {i.cancelada_el}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
+                </span></span>
+              <span className="shrink-0 text-right font-mono tabular-nums">
+                {c.visibilidad.material && <span className="block">material {money(i.material)}</span>}
+                {c.visibilidad.mano_obra && <span className="block">destajo {money(i.mano_obra)}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {c.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {c.items.length}; el total incluye todas.</p>}
+    </div>
+  );
+}
+
 // Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas que no son filas (salen de ventas o no tenían
-// cargo). AUD-57: cada costo en la fecha en que se registró; lo registrado hasta la cancelación, en la de la cancelación, así que
-// una orden cancelada en un periodo anterior puede aparecer aquí con lo que se le registró en este. Cada parte solo con su
-// permiso, como las columnas de las filas (DEC-5).
+// cargo). AUD-57 y AUD-70: cada costo en la fecha en que se conoce (el destajo, cuando la nómina lo calcula); lo conocido hasta la
+// cancelación, en la de la cancelación, así que una orden cancelada en un periodo anterior puede aparecer aquí con lo que se
+// conoció en este. Cada parte solo con su permiso, como las columnas de las filas (DEC-5).
 function CostoCanceladas({ c }) {
   if (!c.visible) {
     return (
@@ -312,13 +379,13 @@ function CostoCanceladas({ c }) {
       <p className="mt-0.5 text-[11px] text-muted-foreground">{partes.join(' · ')}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">
         Material cargado (consumido, perdido o dado de baja) y destajo de las órdenes canceladas que no cuentan como venta: las canceladas antes de producción y las que no
-        tenían cargo. Cada costo cuenta en la fecha en que se registró: lo registrado hasta la cancelación, en el periodo de la cancelación; lo registrado después, en el
-        periodo de su registro, sin cambiar un periodo ya informado. La cancelada en producción con cargo lleva su costo en su fila. Este costo no entra al margen de las
-        órdenes del periodo.
+        tenían cargo. Cada costo cuenta en la fecha en que se conoce: lo conocido hasta la cancelación, en el periodo de la cancelación; lo de después (un consumo, una
+        pérdida, el destajo cuando la nómina lo calcula o lo recalcula), en el periodo en que se conoce, sin cambiar un periodo ya informado. La cancelada en producción con
+        cargo lleva en su fila el costo que se conocía al cancelarse; lo de después va en el costo posterior. Este costo no entra al margen de las órdenes del periodo.
       </p>
       {c.canceladas_antes_del_periodo?.ordenes > 0 && (
         <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-costo-canceladas-antes">
-          Incluye lo registrado en este periodo de {c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores
+          Incluye lo conocido en este periodo de {c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores
           {c.visibilidad.material ? ` · material ${money(c.canceladas_antes_del_periodo.material)}` : ''}{c.visibilidad.mano_obra ? ` · destajo ${money(c.canceladas_antes_del_periodo.mano_obra)}` : ''}.
         </p>
       )}
@@ -335,7 +402,7 @@ function CostoCanceladas({ c }) {
             <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-costo-cancelada-${i.folio}`}>
               <span className="min-w-0 truncate">{i.folio} · {i.customer_name ?? 'sin cliente'}
                 <span className="block whitespace-normal text-[10px] text-muted-foreground">
-                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {i.cancelada_el}{i.cancelada_antes_del_periodo ? ' · costo registrado después de su cancelación' : ''}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
+                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {i.cancelada_el}{i.cancelada_antes_del_periodo ? ' · costo conocido después de su cancelación' : ''}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
                 </span></span>
               <span className="shrink-0 text-right font-mono tabular-nums">
                 {c.visibilidad.material && <span className="block">material {money(i.material)}</span>}

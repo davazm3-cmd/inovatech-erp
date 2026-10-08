@@ -11,7 +11,7 @@ import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, 
   kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, saludDato, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
-import {rentabilidadOrdenes, costoCanceladas} from '../dominio/rentabilidad.js';
+import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
 import {porPersona, consumoPorEstacion, rutasPeriodo, bultosEnRutaDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes, inventarioValor,
@@ -116,17 +116,21 @@ async function estrategiaParaActualizar(c, config, id, expected) {
 // Costo directo y margen del periodo con el cálculo de Finanzas (dominio/rentabilidad.js): totales y las órdenes de menor
 // margen. Requiere ver costos de inventario (con método de costeo) y nómina; si no, se dice por qué. `costo_canceladas`
 // (AUD-38): el costo de las órdenes canceladas que no cuentan como venta, aparte del costo directo (sin filas); cada costo en la
-// fecha en que se registró y lo registrado hasta la cancelación, en la de la cancelación (AUD-57).
+// fecha en que se conoce y lo conocido hasta la cancelación, en la de la cancelación (AUD-57, AUD-70). `costo_posterior_canceladas`
+// (AUD-70): lo que se registra o se conoce de una cancelada en producción después de su cancelación, en el periodo en que se conoce
+// (su orden lleva el costo que se conocía al cancelarse). Tampoco entra al costo directo ni al margen.
 async function costosDelPeriodo(c, ctx, w) {
   if (!ctx.rent.material || !ctx.rent.mano_obra) {
     return {estado: !ctx.rent.metodo && ctx.costos ? 'configuracion_pendiente' : 'restringido',
       detalle: !ctx.rent.metodo && ctx.costos ? 'Falta el método de costeo de Inventarios (inventario.costeo).' : 'Lo ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).'};
   }
   const r = await rentabilidadOrdenes(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 8, orden: 'margen'});
-  const {items, truncado, ...canceladas} = await costoCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 0});
+  const ventana = {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 0};
+  const {items, truncado, ...canceladas} = await costoCanceladas(c, ventana);
+  const {items: _i, truncado: _t, ...posterior} = await costoPosteriorCanceladas(c, ventana);
   return {estado: 'ok', totales: r.totales, menor_margen: r.items.filter(o => o.margen !== null).map(o => ({order_id: o.order_id, folio: o.folio,
     cliente: o.customer_name, ingreso: o.ingreso, material: o.material, mano_obra: o.mano_obra, margen: o.margen, margen_pct: o.margen_pct})),
-  costo_canceladas: canceladas};
+  costo_canceladas: canceladas, costo_posterior_canceladas: posterior};
 }
 
 // Lecturas de otros módulos sin anidar conexiones (H-11, ARQ-03). Inteligencia lee Inventarios y Equipos con su API (app.inject

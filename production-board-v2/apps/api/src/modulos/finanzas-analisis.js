@@ -4,7 +4,8 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, labScope, fail, isoDate, labToday, currentSettings, isoText} from '../comun.js';
 import {COSTOS, metodoCosteo, fechaLaboratorio, POSICIONES_SQL, PARTES_SQL, ESTADOS, ESTADOS_APTOS, ESTADOS_PERDIDA, TIPO_MOVIMIENTO_SQL,
   TIPO_MOVIMIENTO_JOINS} from '../dominio/inventarios.js';
-import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, ajustesIngreso, canceladasDelPeriodo, costoCanceladas} from '../dominio/rentabilidad.js';
+import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, ajustesIngreso, canceladasDelPeriodo, costoCanceladas,
+  costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {fechaNota, llegoAProduccion} from '../dominio/ingreso-neto.js';
 import {patronBusqueda} from '../dominio/finanzas.js';
 
@@ -68,7 +69,9 @@ export async function registrar({app, pool, config}) {
   // ingreso neto del periodo, el mismo de Inteligencia y Dentistas. Las órdenes canceladas antes de producción no cuentan en
   // ningún periodo (R-194) y se informan aparte, en el periodo de su cancelación; las canceladas en producción cuentan como
   // venta (son filas) y también se informan aparte (AUD-37). `costo_canceladas` (AUD-38): el costo de las canceladas que no son
-  // filas; cada costo en la fecha en que se registra, y lo registrado hasta la cancelación, en la de la cancelación (AUD-57).
+  // filas; cada costo en la fecha en que se conoce, y lo conocido hasta la cancelación, en la de la cancelación (AUD-57, AUD-70).
+  // `costo_posterior_canceladas_en_produccion` (AUD-70): lo que se registra o se conoce de una cancelada en producción (fila, con el
+  // costo que se conocía al cancelarse) después de su cancelación, en el periodo en que se conoce.
   read('/api/v1/finanzas/rentabilidad/ordenes', LEER, async (c, req, auth) => {
     const q = parse(rango, req.query ?? {});
     const p = await periodo(c, config, q);
@@ -82,7 +85,7 @@ export async function registrar({app, pool, config}) {
     return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
       criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
     busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion,
-    costo_canceladas: await costoCanceladas(c, {...ventana, vis})};
+    costo_canceladas: await costoCanceladas(c, {...ventana, vis}), costo_posterior_canceladas_en_produccion: await costoPosteriorCanceladas(c, {...ventana, vis})};
   });
 
   // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de
