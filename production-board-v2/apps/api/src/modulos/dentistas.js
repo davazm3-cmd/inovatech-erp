@@ -10,7 +10,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
-  ESTADO_EXTERNO, sql, transicionPermitida} from '../dominio/crm.js';
+  estadoParaClinica, sql, transicionPermitida} from '../dominio/crm.js';
 
 // Dentistas: CRM de clínicas (cuentas matriz) y doctores. Directorios, fichas, alta/edición, vínculos N:M, contactos,
 // preferencias, notas y alertas (append-only), archivos, historial y estadísticas DERIVADOS de órdenes reales, estado de
@@ -366,6 +366,7 @@ export async function registrar({app, pool, config}) {
       JOIN dentists d ON (d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
       WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 ORDER BY cd.active DESC,lower(d.display_name)`, [lab, id])).rows;
     // «Órdenes» = trabajos en curso; «Historial» = trabajos entregados. Lo no habilitado no sale del servidor.
+    // AUD-106: `estado_externo` separa «Devuelta», «Aceptada» y «En revisión» (estadoParaClinica, R-188), como la captura.
     // AUD-73: `saldo_en_revision` marca la orden cuyo saldo está por decidir (cancelada antes de producción, sin «se cobra»; POR_DECIDIR_SQL).
     const filas = (ve.ordenes || ve.historial) ? (await c.query(`SELECT o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
         ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,${fecha('o.submitted_at')}::text AS ingreso,${fecha('oa.delivered_at')}::text AS entrega,
@@ -378,7 +379,8 @@ export async function registrar({app, pool, config}) {
       WHERE o.laboratory_id=$1 AND o.customer_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
     const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes))
       .map(({patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
-        ...r, paciente: pacientes ? patient_reference : null, estado_externo: ESTADO_EXTERNO[r.estado_general], requiere_correccion: review_status === 'requiere_correccion',
+        ...r, paciente: pacientes ? patient_reference : null, estado_externo: estadoParaClinica(r.estado_general, review_status),
+        requiere_correccion: review_status === 'requiere_correccion',
         ...(verCuenta ? {monto, saldo, vence, saldo_en_revision: enRevision} : {})}));
     let tipos = null;
     if (ve.tipos_trabajo) {

@@ -10,7 +10,7 @@ import {demandSnapshot} from './inventory.js';
 import {almacenPredeterminado} from './almacen.js';
 import {exigirCatalogoDentalPermitido} from './dental-contract.js';
 import {ESTADO_GENERAL_SQL,UNIDADES_LATERAL,validarFechasCabecera} from './dominio/ordenes.js';
-import {estadoExterno} from './order-projections.js';
+import {estadoParaClinica} from './dominio/crm.js';
 
 // Las rutas de captura son del contrato 2: siempre con el contexto de captura elegido (cabecera X-Order-Context).
 export function contextoRequerido(req) {
@@ -103,8 +103,10 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
   const query=parse(pageQuery,req.query),auth=await authFor(pool,config,req.cookies.innovatech_session);
   {
    const resolved=await customerContext(pool,auth,contextoRequerido(req));
-   // H-34: el estado de cada orden es el del tablero (ESTADO_GENERAL_SQL), con el nombre que ve la clínica (estadoExterno).
-   const rows=(await pool.query(`SELECT o.*,c.kind AS customer_kind,h.patient_reference,h.requesting_dentist_id,${ESTADO_GENERAL_SQL} AS estado_general FROM orders o
+   // H-34: el estado de cada orden es el del tablero (ESTADO_GENERAL_SQL), con el nombre que ve la clínica. AUD-106 (David,
+   // 2026-10-08; R-188): «Devuelta» y «Aceptada» separadas de «En revisión» (estadoParaClinica, con el estado de la revisión).
+   const rows=(await pool.query(`SELECT o.*,c.kind AS customer_kind,h.patient_reference,h.requesting_dentist_id,${ESTADO_GENERAL_SQL} AS estado_general,
+    oa.review_status FROM orders o
     JOIN customers c ON (c.laboratory_id,c.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
@@ -113,7 +115,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     AND ($6::uuid IS NULL OR o.id>$6) AND h.patient_reference ILIKE $7 ORDER BY o.id LIMIT $8`,
     [config.labId,...customerReadScope(resolved),query.cursor||null,`%${query.q}%`,query.limit+1])).rows;
    const page=rows.slice(0,query.limit);
-   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},aggregate_state:estadoExterno(r.estado_general)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
+   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
   }
  });
  app.get('/api/v1/orders/:id',async(req)=>{
@@ -123,7 +125,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    const auth=await authFor(c,config,req.cookies.innovatech_session);
    const resolved=await customerContext(c,auth,contextoRequerido(req));
    const order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,to_jsonb(h)-'laboratory_id'-'order_id'-'header_revision' AS header,
-    ${ESTADO_GENERAL_SQL} AS estado_general FROM orders o
+    ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status FROM orders o
     LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
@@ -138,6 +140,9 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,id])).rows;
    // O-2: la autorización clínica se evalúa con el contexto resuelto y la cabecera vigente, en esta misma transacción.
    const result=storedOrderProjection(auth,order,works,resolved,authorizeClinicalDetails(resolved.context,model));
+   // AUD-106: la proyección nombra el estado del tablero (estadoExterno); la devuelta se distingue aquí con el estado de la revisión,
+   // igual que en la lista y en el portal de Dentistas.
+   result.aggregate_state=estadoParaClinica(order.estado_general,order.review_status);
    result.commercial_access={authorized:authorizeOrder(resolved.context,'orders.economy.read',model).allowed,content_status:'not_implemented'};
    await c.query('COMMIT');
    return result;
