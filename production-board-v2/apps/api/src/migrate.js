@@ -1,9 +1,11 @@
 import pg from 'pg';
-import {createHash, createHmac, pbkdf2Sync, randomBytes} from 'node:crypto';
+import {createHash, createHmac, pbkdf2Sync, randomBytes, randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, initializeIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
+import {resolverLaboratorio} from './laboratorio.js';
+import {crearReglasDeFabrica} from './avisos-catalogo.js';
 
 // Verificador SCRAM-SHA-256 de PostgreSQL (RFC 5802 / RFC 7677), calculado aquí con node:crypto (H-30, OPE-06): la
 // contraseña del runtime nunca viaja ni queda en el texto de una sentencia (que la base puede registrar con
@@ -20,6 +22,36 @@ export function verificadorScram(password, {iteraciones = 4096, sal = randomByte
   const storedKey = createHash('sha256').update(clientKey).digest();
   const serverKey = createHmac('sha256', salted).update('Server Key').digest();
   return `SCRAM-SHA-256$${iteraciones}:${sal.toString('base64')}$${storedKey.toString('base64')}:${serverKey.toString('base64')}`;
+}
+
+// AUD-64 (David, 2026-10-07): cada actualización crea las reglas de aviso que falten según el catálogo (avisos-catalogo.js), con el
+// comportamiento de fábrica (panel encendido, correo apagado y la audiencia de fábrica), y nunca toca las que ya existen, las haya
+// ajustado o no el laboratorio (ON CONFLICT DO NOTHING). Es parte del paso de actualizar que corre el dueño: va en la transacción
+// del migrador, después de aplicar las migraciones, y no depende de la semilla. Así una instalación anterior, o una que se
+// actualiza después de que el código agrega un tipo de aviso, recibe sus reglas. Una base sin laboratorio (recién creada) no tiene
+// a quién dárselas: las crean npm run instalar o la semilla. Es idempotente: con todas las reglas, no escribe nada.
+// Si crea alguna, lo deja en la bitácora («reglas_aviso_creadas», con los tipos). La bitácora exige un actor del laboratorio: es el
+// primer administrador (el de «laboratorio_instalado»; en una base de desarrollo sembrada, quien tiene la concesión directa de
+// administrar accesos) y `ejecutada_por` dice qué rol de la base la corrió, como en instalar. Devuelve los tipos creados.
+async function completarReglasDeAviso(client, config) {
+  if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return [];
+  const {labId} = await resolverLaboratorio(client, config);
+  const tipos = await crearReglasDeFabrica(client, labId);
+  if (!tipos.length) return tipos;
+  const actor = (await client.query(`SELECT coalesce(
+      (SELECT a.actor_id FROM audit_entries a WHERE a.laboratory_id=$1 AND a.action='laboratorio_instalado' ORDER BY a.occurred_at,a.id LIMIT 1),
+      (SELECT g.user_id FROM user_grants g JOIN users u ON (u.laboratory_id,u.id)=(g.laboratory_id,g.user_id)
+        WHERE g.laboratory_id=$1 AND g.permission='configuracion.usuarios' AND g.scope='laboratorio' ORDER BY u.active DESC,g.user_id LIMIT 1)) AS id`,
+  [labId])).rows[0].id;
+  if (!actor) {
+    throw new Error(`AUD-64: faltan ${tipos.length} regla(s) de aviso y la bitácora no tiene a quién atribuirlas (ni el administrador de la instalación ni`
+      + ' quien administra accesos): no se actualiza. Revise los usuarios del laboratorio y vuelva a migrar.');
+  }
+  const dueno = (await client.query('SELECT current_user AS u')).rows[0].u;
+  await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+    VALUES($1,$2,$3,NULL,'configuracion','regla_aviso',NULL,'reglas_aviso_creadas',$4)`, [labId, randomUUID(), actor, {
+    herramienta: 'migrar', ejecutada_por: `${dueno} (dueño de la base)`, entorno: config.environment, reglas_aviso: String(tipos.length), tipos}]);
+  return tipos;
 }
 
 // Un solo migrador a la vez por CLÚSTER: el bloqueo consultivo 7130301 es por base, pero `innovatech_api` es un rol del
@@ -47,6 +79,9 @@ export async function migrate(config = cargarConfig()) {
     }
     // The applied history must match the explicit runtime privilege contract before it is committed.
     await checkRuntimePrivilegeBoundary(client);
+    // AUD-64: las reglas de aviso de fábrica que falten, en esta misma transacción (completarReglasDeAviso).
+    const reglas = await completarReglasDeAviso(client, config);
+    if (reglas.length) console.log(`Reglas de aviso de fábrica creadas (AUD-64): ${reglas.length} (${reglas.join(', ')}). Quedan en la bitácora («reglas_aviso_creadas»).`);
     // Contraseña del runtime: la de la configuración (en producción, DB_PASSWORD), como verificador SCRAM. Nunca vive en una
     // migración ni en el texto de la sentencia.
     const sql = (await client.query("SELECT format('ALTER ROLE innovatech_api PASSWORD %L', $1::text) AS q", [verificador])).rows[0].q;

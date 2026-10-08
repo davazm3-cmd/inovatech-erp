@@ -2,7 +2,9 @@
 // llamada a notify() (comun.js) o, si el aviso no va a un permiso, cómo se dirige. Es la única fuente de las reglas de fábrica:
 //  · npm run instalar (instalar.js) crea una regla por tipo con el comportamiento de hoy: panel encendido, correo apagado y la
 //    audiencia de fábrica. No es un dato del laboratorio: solo hace visible y ajustable en Configuración › Avisos lo que ya pasa;
-//  · las semillas de desarrollo crean las mismas reglas desde aquí (semillas/010_base_erp.js), sin repetir audiencias.
+//  · las semillas de desarrollo crean las mismas reglas desde aquí (semillas/010_base_erp.js), sin repetir audiencias;
+//  · AUD-64 (David, 2026-10-07): cada actualización (migrate.js, después de aplicar las migraciones) crea las que falten, con el
+//    mismo comportamiento de fábrica, y nunca toca las que ya existen: así un tipo nuevo del catálogo llega a una base existente.
 // Sin regla, notify() usa la audiencia que pasa el código; con regla, la de la regla, o la del código si la regla no fija ninguna.
 // tests/avisos-catalogo.test.mjs recorre las llamadas a notify() y el aviso que emite la base (025) y exige que coincidan con este
 // catálogo, tipo y audiencia: un aviso nuevo sin su entrada aquí hace fallar la prueba. Las etiquetas visibles están en
@@ -94,15 +96,17 @@ export function audienciaDeFabrica(kind) {
 export const reglasDeFabrica = () => Object.keys(CATALOGO_AVISOS).sort()
   .map(kind => ({kind, panel: true, email: false, audience_permission: audienciaDeFabrica(kind)}));
 
-// Crea en la transacción de `c` las reglas de fábrica que falten (una regla existente no se toca). `correo` (solo las semillas de
-// desarrollo) son tipos con la preferencia de correo encendida de EJEMPLO; este entorno no envía correo. Devuelve cuántas creó.
+// Crea en la transacción de `c` las reglas de fábrica que falten (una regla existente no se toca, ajustada o no: ON CONFLICT DO
+// NOTHING). `correo` (solo las semillas de desarrollo) son tipos con la preferencia de correo encendida de EJEMPLO; este entorno no
+// envía correo. Devuelve los tipos de las reglas que creó, en orden de tipo (ninguno si ya estaban todas).
 export async function crearReglasDeFabrica(c, labId, {correo = []} = {}) {
   const ajenos = correo.filter(k => !CATALOGO_AVISOS[k]);
   if (ajenos.length) throw new Error(`tipos de aviso fuera del catálogo: ${ajenos.join(', ')}`);
-  let creadas = 0;
+  const creadas = [];
   for (const r of reglasDeFabrica()) {
-    creadas += (await c.query(`INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,$3,$4,$5)
-      ON CONFLICT DO NOTHING`, [labId, r.kind, r.panel, correo.includes(r.kind), r.audience_permission])).rowCount;
+    const {rows} = await c.query(`INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,$3,$4,$5)
+      ON CONFLICT DO NOTHING RETURNING kind`, [labId, r.kind, r.panel, correo.includes(r.kind), r.audience_permission]);
+    creadas.push(...rows.map(x => x.kind));
   }
   return creadas;
 }

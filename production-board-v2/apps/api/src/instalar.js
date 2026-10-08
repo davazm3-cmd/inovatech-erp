@@ -74,7 +74,8 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
       [lab, 'Valor inicial de la instalación; el laboratorio lo cambia en Configuración']);
     await c.query('INSERT INTO incorporation_config VALUES($1,1)', [lab]);
     // AUD-47: reglas de aviso de fábrica (las mismas que crean las semillas de desarrollo, sin la preferencia de correo de ejemplo).
-    const reglasAviso = await crearReglasDeFabrica(c, lab);
+    // crearReglasDeFabrica devuelve los tipos creados (AUD-64 los anota al actualizar); aquí basta cuántas.
+    const reglasAviso = (await crearReglasDeFabrica(c, lab)).length;
     // Rastro de la instalación (OPE-16): la bitácora exige un actor del laboratorio; es el primer administrador, y
     // `ejecutada_por` dice qué rol de la base la corrió.
     const dueno = (await c.query('SELECT current_user AS u')).rows[0].u;

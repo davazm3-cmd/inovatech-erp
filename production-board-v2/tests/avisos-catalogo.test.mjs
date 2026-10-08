@@ -3,7 +3,7 @@
 // catálogo: cada llamada a notify() usa un tipo del catálogo con su audiencia de fábrica (o es dirigida, si el catálogo lo dice), el
 // catálogo no tiene tipos que nadie emite, el único aviso que escribe la base (disparador de la 025) está declarado y ninguna semilla
 // crea reglas por su cuenta. Si alguien agrega un aviso sin su entrada en el catálogo, o con otra audiencia, falla. AUD-61: «Compra por
-// aprobar» y «OC aprobada» son dos tipos con su audiencia.
+// aprobar» y «OC aprobada» son dos tipos con su audiencia; AUD-64: el migrador crea las reglas que falten desde este mismo catálogo.
 // Tipos que no son un literal en la llamada: una constante del mismo archivo o exportada por otro (AVISO_PRECIOS, COSTOS), el `kind`
 // que calcula Equipos justo antes de la llamada, y las alertas notificables de Logística (logistica/lecturas.js), que la evaluación
 // de comandos-caja.js convierte en avisos con su propia audiencia o «logistica.leer».
@@ -169,4 +169,8 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
   }
   assert.match(await readFile(join(RAIZ, 'semillas', '010_base_erp.js'), 'utf8'), /crearReglasDeFabrica\(c, lab,/);
   assert.match(await readFile(join(RAIZ, 'instalar.js'), 'utf8'), /crearReglasDeFabrica\(c, lab\)/);
+  // AUD-64: cada actualización (el migrador, como dueño) crea las que falten desde el mismo catálogo; ningún otro código crea reglas.
+  assert.match(await readFile(join(RAIZ, 'migrate.js'), 'utf8'), /crearReglasDeFabrica\(client, labId\)/);
+  const conInsert = (await fuentes()).filter(f => /INSERT INTO notification_rules/.test(f.src)).map(f => f.archivo);
+  assert.deepEqual(conInsert, ['avisos-catalogo.js'], 'solo crearReglasDeFabrica inserta reglas de aviso');
 });
