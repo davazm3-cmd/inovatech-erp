@@ -55,6 +55,8 @@ const SummaryCell = ({ label, value, tone, strong }) => (
 
 // Estado de cuenta por cliente y periodo: saldo inicial, movimientos con signo y saldo corrido, saldo final (el
 // servidor comprueba saldo final = inicial + Σ movimientos), aplicaciones de pagos y situación a hoy. Imprimible.
+// `foco.customerId` llega de la navegación (Cuentas por cobrar, el estado de cuenta de Dentistas y, desde AUD-75, la ficha del
+// doctor con la clínica elegida) y deja ese cliente seleccionado.
 const EstadosCuenta = ({ foco }) => {
   const cuentas = useApiQuery('/finanzas/cuentas');
   const [selected, setSelected] = useState('');
@@ -72,6 +74,17 @@ const EstadosCuenta = ({ foco }) => {
   if (hasta) qs.set('hasta', hasta);
   const estado = useApiQuery(selected && hoy ? `/finanzas/estados-cuenta/${selected}?${qs}` : null, { keepPrevious: false });
   useAlCambiarFinanzas(estado.reload);
+  // AUD-75: el cliente que llega de la navegación puede no tener cargos ni pagos (la lista solo trae cuentas con movimientos): el
+  // selector lo muestra con los datos de su estado de cuenta, que el servidor ya autorizó, y lo conserva mientras la pestaña siga
+  // abierta (al cambiar el periodo o elegir otro cliente).
+  const [fueraDeLista, setFueraDeLista] = useState(null);
+  const clienteEstado = estado.data?.cliente;
+  useEffect(() => {
+    if (clienteEstado && !lista.some((x) => x.customer_id === clienteEstado.customer_id)) {
+      setFueraDeLista({ customer_id: clienteEstado.customer_id, code: clienteEstado.code, name: clienteEstado.name });
+    }
+  }, [clienteEstado, lista]);
+  const opciones = fueraDeLista && !lista.some((x) => x.customer_id === fueraDeLista.customer_id) ? [...lista, fueraDeLista] : lista;
   const qTexto = search.trim().toLowerCase();
   const clear = () => { setSearch(''); setPeriodo('todo'); setLibre({ desde: '', hasta: '' }); };
 
@@ -80,7 +93,7 @@ const EstadosCuenta = ({ foco }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <Select value={selected} onValueChange={setSelected}>
           <SelectTrigger className="h-8 w-[280px] text-xs" aria-label="Cliente del estado de cuenta"><SelectValue placeholder={cuentas.loading ? 'Cargando clientes…' : 'Selecciona el cliente'} /></SelectTrigger>
-          <SelectContent>{lista.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{opciones.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo"><SelectValue /></SelectTrigger>
@@ -106,7 +119,7 @@ const EstadosCuenta = ({ foco }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
-        {cuentas.data && lista.length === 0 ? (
+        {cuentas.data && lista.length === 0 && !selected ? (
           <EmptyState icon={ScrollText} title="Sin cuentas con movimientos" description="Los estados de cuenta aparecen cuando un cliente tiene cargos o pagos." />
         ) : !selected ? null : (
           <ApiEstado query={estado} loadingLabel="Generando estado de cuenta…" restrictedTitle="Montos restringidos">
