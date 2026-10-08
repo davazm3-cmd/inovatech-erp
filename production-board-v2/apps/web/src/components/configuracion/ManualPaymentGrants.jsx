@@ -16,8 +16,10 @@ function savedAttempt(actor) {
 }
 
 // AUD-09 (David, 2026-10-06), facultades: nadie se concede ni se retira a sí mismo la facultad de pago manual. La regla viene
-// encendida; Administración (configuracion.gestionar) la apaga o enciende con motivo obligatorio, y queda en la bitácora. Con la
-// regla encendida, la fila propia (`own`) no ofrece el cambio; con la regla apagada lo ofrece y avisa que quedará como excepción.
+// encendida; se apaga o enciende con motivo obligatorio (configuracion.gestionar), y queda en la bitácora. Con la regla
+// encendida, la fila propia (`own`) no ofrece el cambio; con la regla apagada lo ofrece y avisa que quedará como excepción.
+// AUD-107 (David, 2026-10-08): apagarla exige además «Política de pagos manuales» (apagar_exige del servidor); sin él no se ofrece
+// apagarla y se dice qué permiso falta. Encenderla no lo exige.
 function ReglaAutoconcesion({ onChange }) {
   const [regla, setRegla] = useState(null);
   const [motivo, setMotivo] = useState('');
@@ -26,6 +28,8 @@ function ReglaAutoconcesion({ onChange }) {
   const cargar = useCallback(() => api('/configuracion/facultades/pago-manual').then(setRegla).catch(() => setRegla(null)), []);
   useEffect(() => { void cargar(); }, [cargar]);
   if (!regla) return null;
+  // AUD-107: sin «Política de pagos manuales» no se ofrece apagar una regla encendida (el servidor responde 403).
+  const sinPermisoParaApagar = regla.activa && regla.apagar_exige && !regla.apagar_exige.puede;
   const guardar = async () => {
     const r = await run('/configuracion/facultades/pago-manual', { expected_revision: regla.revision, activa: !regla.activa, reason: motivo.trim() },
       { success: (x) => (x.activa ? 'Regla encendida' : 'Regla apagada') });
@@ -36,7 +40,8 @@ function ReglaAutoconcesion({ onChange }) {
     <p><span className="font-medium">Regla:</span> {regla.regla}. <span className={regla.activa ? 'text-emerald-700' : 'text-amber-700'}>{regla.activa ? 'Encendida' : 'Apagada'}</span> · revisión {regla.revision}</p>
     {!regla.activa && <p className="text-amber-800">Con la regla apagada, quien administra puede cambiar su propia facultad; cada cambio así queda en la bitácora como excepción.</p>}
     {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {new Date(regla.versiones[0].created_at).toLocaleString('es-MX')} · {regla.versiones[0].reason}</p>}
-    {regla.puede_editar && !editando && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
+    {regla.puede_editar && !editando && !sinPermisoParaApagar && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
+    {regla.puede_editar && sinPermisoParaApagar && <p className="text-muted-foreground" data-testid="regla-autoconcesion-sin-permiso">Apagar esta regla exige el permiso «{regla.apagar_exige.etiqueta}» ({regla.apagar_exige.permiso}), que asigna Administración en Configuración › Roles y permisos.</p>}
     {editando && <div className="space-y-2">
       <label className="block">Motivo (obligatorio{regla.activa ? '; p. ej., el laboratorio no tiene otra persona que administre la concesión' : ''})
         <textarea aria-label="Motivo del cambio de la regla" className="mt-1 block w-full rounded border bg-background p-2" maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} />

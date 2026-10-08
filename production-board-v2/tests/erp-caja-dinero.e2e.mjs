@@ -6,6 +6,10 @@
 //  · AUD-09 (H-101): en Configuración › Usuarios, roles y permisos, la regla «nadie se concede ni se retira a sí mismo la facultad
 //    de pago manual» se ve encendida; la fila propia no ofrece el cambio; apagarla pide motivo y entonces la fila propia avisa que
 //    el cambio quedará como excepción; al volver a encenderla, otra vez no se ofrece.
+//  · AUD-107 (David, 2026-10-08): sin el permiso «Política de pagos manuales» no se ofrece apagar la regla y la sección dice qué
+//    permiso falta; con él (Administración, de fábrica), sí;
+//  · AUD-108 (David, 2026-10-08): al reabrir una conciliación, quien concilia efectivo en Caja ve en Notificaciones «Conciliación de
+//    CJ-… reabierta» con el motivo y quién la reabrió, sin montos; quien la reabrió no lo recibe.
 // Inicia sesión real en Keycloak. MODIFICA datos: registra efectivo y pagos SINTÉTICOS de CLN-004 con los comandos reales (app en
 // proceso sobre la misma base) y deja la regla encendida al terminar. Solo corre con el arnés aislado. Uso (desde production-board-v2):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
@@ -217,4 +221,66 @@ test('AUD-09: la fila propia no ofrece cambiar la facultad mientras la regla est
     }
     await adm.context.close();
   }
+});
+
+test('AUD-107: sin «Política de pagos manuales» la regla no se ofrece apagar y la sección dice qué permiso falta; con él, sí', async () => {
+  const rol = (await uno("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Administración del laboratorio'", [lab])).id;
+  const quitado = (await owner.query("DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 AND permission='finanzas.politica_pagos_manuales' RETURNING id", [lab, rol])).rowCount;
+  assert.equal(quitado, 1, 'Administración lo tiene de fábrica');
+  const adm = await login('admin-lab');
+  const {page} = adm;
+  try {
+    await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
+      .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
+    const regla = page.getByRole('region', {name: 'Concesión de pagos manuales'}).getByTestId('regla-autoconcesion');
+    await regla.getByText('Encendida', {exact: true}).waitFor();
+    const falta = regla.getByTestId('regla-autoconcesion-sin-permiso');
+    await falta.waitFor();
+    assert.match(await texto(falta), /Apagar esta regla exige el permiso «Política de pagos manuales» \(finanzas\.politica_pagos_manuales\)/);
+    assert.equal(await regla.getByRole('button', {name: 'Apagar regla'}).count(), 0, 'no se ofrece apagarla');
+    await captura(page, '07-regla-sin-permiso');
+  } finally {
+    await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES(gen_random_uuid(),$1,$2,'finanzas.politica_pagos_manuales','laboratorio',NULL)", [lab, rol]);
+  }
+  // Con el permiso de vuelta (al recargar), se ofrece apagarla.
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
+  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
+    .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
+  const regla = page.getByRole('region', {name: 'Concesión de pagos manuales'}).getByTestId('regla-autoconcesion');
+  await regla.getByRole('button', {name: 'Apagar regla'}).waitFor();
+  assert.equal(await regla.getByTestId('regla-autoconcesion-sin-permiso').count(), 0);
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
+test('AUD-108: al reabrir una conciliación, Notificaciones avisa «Conciliación de CJ-… reabierta» con motivo y quién, sin montos', async () => {
+  const importe = '377.25';
+  const {custody, pago} = await efectivoConciliado(importe);
+  const motivo = 'Prueba AUD-108: el pago se registró por error · SINTÉTICO';
+  ok(await http.post(S.finanzas, `${L}/caja/${custody.id}/reapertura`, {expected_revision: custody.revision, reason: motivo}));
+  const quien = (await uno('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [lab, USERS.finanzas])).display_name;
+  const adm = await login('admin-lab');
+  const {page} = adm;
+  await page.getByRole('button', {name: 'Notificaciones'}).click();
+  const aviso = page.getByRole('listitem').filter({hasText: `Conciliación de ${custody.folio} reabierta`}).first();
+  await aviso.waitFor();
+  const t = await texto(aviso);
+  for (const parte of [motivo, quien, pago.folio]) assert.ok(t.includes(parte), `el aviso dice «${parte}»: ${t}`);
+  assert.ok(!t.includes(importe) && !t.includes('377'), `sin montos: ${t}`);
+  await captura(page, '08-aviso-conciliacion-reabierta');
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+  // Quien la reabrió no lo recibe.
+  const fin = await login('finanzas');
+  await fin.page.getByRole('button', {name: 'Notificaciones'}).click();
+  await fin.page.getByText('Notificaciones', {exact: true}).first().waitFor();
+  await fin.page.waitForTimeout(500);
+  assert.equal(await fin.page.getByText(`Conciliación de ${custody.folio} reabierta`).count(), 0);
+  await fin.context.close();
+  // Cierre: el pago queda reversado (sin anticipos para otras pruebas).
+  ok(await http.post(S.finanzas, `/api/v1/finanzas/pagos/${pago.payment_id}/reverso`, {expected_account_revision: (await cuenta()).revision,
+    reason: 'Cierre de la prueba AUD-108 · SINTÉTICO'}));
 });

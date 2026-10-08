@@ -2,6 +2,9 @@
 // en Keycloak; los datos se preparan con los comandos reales desde la sesión de cada usuario:
 //  · AUD-14 (b): la factura de proveedor que excede lo recibido o la OC dice cuánto excede y cuánto se paga sin autorización; quien la
 //    registró ve «Autorizar excedente» deshabilitado y otra persona con cuentas por pagar lo autoriza con motivo.
+//  · AUD-110 (David, 2026-10-08; migración 075): las recepciones que llegan después se amparan desde Facturas de proveedor y el
+//    excedente se recalcula hasta dejar de pedir autorización; «El excedente lo autoriza otra persona» se apaga en Configuración ›
+//    Finanzas y cobranza › Cuentas por pagar con motivo, y entonces quien registró la factura la autoriza (aviso de excepción).
 //  · AUD-10: al cancelar la orden, su no conformidad se cierra sola con «Orden cancelada»; Calidad la reabre con motivo.
 //  · AUD-16: la ficha del artículo avisa, sin bloquear, cuando una receta vigente declara otro rendimiento.
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
@@ -106,6 +109,130 @@ test('AUD-14 (b): la factura que excede lo recibido dice cuánto excede; quien l
   assert.equal(await fin.page.getByTestId(`cxp-autorizar-${f.folio}`).count(), 0);
   assert.deepEqual([...fin.errores, ...adm.errores], []);
   await fin.context.close(); await adm.context.close();
+});
+
+// AUD-110: compra real de 10 piezas a 92.50 (925.00) con recepción parcial; Finanzas factura lo pedido contra lo recibido.
+async function compraParcial(adm, etiqueta, recibidas) {
+  const prv = ok(await comando(adm.page, '/inventario/proveedores', {code: `PRV${etiqueta}-${sufijo}`, name: `Proveedor ${etiqueta} ${sufijo} · EJEMPLO`}), 201);
+  const [{id: sku}] = await q("SELECT id FROM skus WHERE code='SKU-TORNILLO'");
+  const [{id: almacen}] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
+  const oc = ok(await comando(adm.page, '/inventario/compras/ordenes', {supplier_id: prv.supplier_id, warehouse_id: almacen, lines: [{sku_id: sku, quantity: '10'}]}), 201);
+  const rec = await login('recepcion');
+  let r = ok(await comando(rec.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: oc.revision, lines: [{line: 1, unit_cost: '92.5'}]}));
+  await rec.context.close();
+  r = ok(await comando(adm.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: r.revision, note: 'Compra conforme (e2e AUD-110)'}));
+  r = ok(await comando(adm.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: r.revision}));
+  const [{d: caduca}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
+  const recibir = async cantidad => {
+    r = ok(await comando(adm.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/recepcion`, {expected_revision: r.revision,
+      lines: [{line: 1, new_lot: {code: `L${etiqueta}-${sufijo}-${randomUUID().slice(0, 4)}`, expires_at: caduca}, quantity: cantidad}]}), 201);
+  };
+  await recibir(recibidas);
+  return {oc, recibir};
+}
+async function facturarComo(page, ocId, amount, folio) {
+  const det = await leer(page, `/finanzas/cxp/compras/${ocId}`);
+  const [{hoy}] = await q("SELECT (clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date::text AS hoy");
+  return ok(await comando(page, '/finanzas/cxp/facturas', {purchase_order_id: ocId, receipt_ids: det.receipts.filter(x => !x.invoice_folio).map(x => x.id),
+    supplier_folio: folio, invoice_date: hoy, amount, expected_supplier_revision: det.supplier_revision}), 201);
+}
+async function abrirFacturasDe(page, folio) {
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
+  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByLabel('Buscar facturas de proveedor').fill(folio);
+  await page.getByTestId(`cxp-factura-${folio}`).waitFor({timeout: 15000});
+}
+
+test('AUD-110: las recepciones que llegan después se amparan desde Facturas; el excedente se recalcula y deja de pedir autorización', async () => {
+  const adm = await login('admin-lab');
+  const {oc, recibir} = await compraParcial(adm, 'R', '4');
+  const fin = await login('finanzas');
+  const f = await facturarComo(fin.page, oc.purchase_order_id, '925.00', `E110-${sufijo}`);
+  assert.deepEqual([f.received_value, f.excess], ['370.00', '555.00'], '925.00 contra 370.00 recibido');
+  await abrirFacturasDe(fin.page, f.folio);
+  assert.match(await fin.page.getByTestId(`cxp-excedente-${f.folio}`).innerText(), /Excede \$555\.00: se pagan hasta \$370\.00 sin autorización/);
+  assert.equal(await fin.page.getByTestId(`cxp-amparar-${f.folio}`).count(), 0, 'sin recepciones nuevas no se ofrece amparar');
+  // Llegan las otras 6 piezas: la fila ofrece ampararlas.
+  await recibir('6');
+  await abrirFacturasDe(fin.page, f.folio);
+  await fin.page.getByTestId(`cxp-amparar-${f.folio}`).click();
+  const hoja = fin.page.getByRole('dialog').filter({hasText: `Amparar recepciones en ${f.folio}`});
+  await hoja.waitFor();
+  const casillas = hoja.getByRole('checkbox');
+  await casillas.first().waitFor({timeout: 15000});
+  assert.equal(await casillas.count(), 1);
+  assert.equal(await casillas.first().isChecked(), true, 'se propone la recepción nueva');
+  await hoja.getByTestId('cxp-amparar-confirmar').click();
+  const resultado = hoja.getByTestId('cxp-amparo-resultado');
+  await resultado.waitFor({timeout: 15000});
+  assert.match(await resultado.innerText(), /El excedente bajó de \$555\.00 a \$0\.00: ya no pide autorización/);
+  await hoja.getByRole('button', {name: 'Listo'}).click();
+  const [x] = await q('SELECT received_value::text,excess::text FROM supplier_invoices WHERE id=$1', [f.invoice_id]);
+  assert.deepEqual(x, {received_value: '925.00', excess: '0.00'});
+  await abrirFacturasDe(fin.page, f.folio);
+  assert.equal(await fin.page.getByTestId(`cxp-excedente-${f.folio}`).count(), 0, 'ya no pide autorización');
+  assert.equal(await fin.page.getByTestId(`cxp-autorizar-${f.folio}`).count(), 0);
+  assert.equal(await fin.page.getByTestId(`cxp-amparar-${f.folio}`).count(), 0);
+  assert.deepEqual([...fin.errores, ...adm.errores], []);
+  await fin.context.close(); await adm.context.close();
+});
+
+test('AUD-110: «El excedente lo autoriza otra persona» se apaga en Configuración con motivo; apagada, quien registró la factura la autoriza con aviso de excepción', async () => {
+  const politica = async () => (await q("SELECT v.payload FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='finanzas.cxp'"))[0].payload;
+  const original = await politica();
+  const adm = await login('admin-lab');
+  const {oc} = await compraParcial(adm, 'P', '10');
+  const fin = await login('finanzas');
+  const f = await facturarComo(fin.page, oc.purchase_order_id, '1000.00', `E110P-${sufijo}`);
+  assert.equal(f.excess, '75.00');
+  const abrirCxp = async page => {
+    await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
+      .getByRole('button', {name: 'Finanzas y cobranza', exact: true}).click();
+    const sec = page.getByRole('region', {name: 'Cuentas por pagar a proveedores'});
+    await sec.locator('[data-scope]').waitFor({timeout: 15000});
+    return sec;
+  };
+  try {
+    const sec = await abrirCxp(fin.page);
+    const regla = sec.getByRole('switch', {name: 'El excedente lo autoriza otra persona'});
+    assert.deepEqual([await regla.getAttribute('aria-checked'), await regla.isDisabled()], ['true', false], 'encendida de fábrica');
+    await regla.click();
+    // Sin motivo no se guarda.
+    await fin.page.getByRole('button', {name: 'Guardar cambios'}).waitFor();
+    assert.equal(await fin.page.getByRole('button', {name: 'Guardar cambios'}).isDisabled(), true, 'sin motivo no se guarda');
+    const motivo = `Una sola persona en cuentas por pagar (e2e AUD-110 ${sufijo})`;
+    await fin.page.getByLabel('Motivo del cambio').fill(motivo);
+    await fin.page.getByRole('button', {name: 'Guardar cambios'}).click();
+    await fin.page.getByText('Configuración guardada').first().waitFor();
+    assert.equal((await politica()).excedente_autoriza_otra_persona, false);
+    const [v] = await q("SELECT reason FROM settings_versions WHERE scope='finanzas.cxp' ORDER BY revision DESC LIMIT 1");
+    assert.equal(v.reason, motivo);
+    // Apagada: quien registró la factura ve «Autorizar excedente» habilitado y el diálogo avisa la excepción.
+    await abrirFacturasDe(fin.page, f.folio);
+    const boton = fin.page.getByTestId(`cxp-autorizar-${f.folio}`);
+    assert.equal(await boton.isDisabled(), false);
+    await boton.click();
+    const dialogo = fin.page.getByRole('dialog');
+    await dialogo.getByText(/tu autorización quedará escrita como excepción/).waitFor();
+    await fin.page.fill('#cxp-motivo', 'Flete pactado; una sola persona en CxP (e2e)');
+    await dialogo.getByRole('button', {name: 'Autorizar excedente'}).click();
+    await fin.page.getByTestId(`cxp-excedente-autorizado-${f.folio}`).waitFor({timeout: 15000});
+    const [exc] = await q("SELECT data FROM audit_entries WHERE entity_id=$1 AND action='excedente_autorizado_con_regla_apagada'", [f.invoice_id]);
+    assert.equal(exc.data.reason, 'Flete pactado; una sola persona en CxP (e2e)');
+    assert.deepEqual([...fin.errores, ...adm.errores], []);
+  } finally {
+    // Se deja como estaba (comando real de Configuración, desde la sesión de Administración).
+    const cur = await leer(adm.page, '/configuracion/ajustes/finanzas.cxp');
+    if (cur.payload?.excedente_autoriza_otra_persona === false) {
+      ok(await comando(adm.page, '/configuracion/ajustes/finanzas.cxp', {expected_revision: cur.revision, payload: original, reason: `Fin de la prueba e2e AUD-110 ${sufijo}`}));
+    }
+    await fin.context.close(); await adm.context.close();
+  }
 });
 
 test('AUD-10: la no conformidad de una orden cancelada aparece cerrada con «Orden cancelada» y Calidad la reabre con motivo', async () => {

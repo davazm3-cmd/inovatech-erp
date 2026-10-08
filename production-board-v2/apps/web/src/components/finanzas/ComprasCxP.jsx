@@ -30,6 +30,10 @@ import { useComando } from './useComando';
 // AUD-40 (David, 2026-10-07): los precios de compra (costo de cada línea, valor pedido y recibido y la conciliación contra lo
 // recibido) llegan solo a quien tiene el permiso de cuentas por pagar o el de costos (`precios_visibles`); a quien solo lee
 // Finanzas le llegan vacíos y la pantalla lo explica. Facturas, pagos y saldos siguen a la vista.
+// AUD-110 (David, 2026-10-08): una factura vigente ampara las recepciones de su OC que llegaron después («Amparar recepciones») y el
+// servidor recalcula su excedente, que puede dejar de pedir autorización. «El excedente lo autoriza otra persona» se apaga en
+// Configuración › Finanzas › Cuentas por pagar (`excedente_autoriza_otra_persona` de la lista); apagada, quien registró la factura
+// también lo autoriza y la pantalla avisa que quedará como excepción en la bitácora.
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
@@ -505,6 +509,70 @@ function AplicarPagoProveedorSheet({ pago, onClose }) {
   );
 }
 
+// AUD-110: amparar en la factura recepciones de su OC que llegaron después de registrarla. Se proponen todas las que no están en
+// otra factura vigente; el servidor recalcula el excedente (nunca lo sube) y dice si todavía pide autorización.
+function AmpararRecepcionesSheet({ factura, onClose }) {
+  const open = Boolean(factura);
+  const det = useApiQuery(open ? `/finanzas/cxp/compras/${factura.purchase_order_id}` : null, { keepPrevious: false });
+  const [sel, setSel] = useState([]);
+  const [resultado, setResultado] = useState(null);
+  const { run, busy } = useComando();
+  const libres = useMemo(() => (det.data?.receipts || []).filter((r) => !r.invoice_folio), [det.data]);
+  useEffect(() => { setSel(libres.map((r) => r.id)); }, [libres]);
+  useEffect(() => { if (open) setResultado(null); }, [open]);
+  const confirmar = async () => {
+    const res = await run(`/finanzas/cxp/facturas/${factura.id}/recepciones`, { receipt_ids: sel, expected_supplier_revision: det.data.supplier_revision },
+      { exito: (r) => `Recepciones amparadas en ${r.folio}` });
+    if (res.ok) setResultado(res.r);
+    else det.reload();
+  };
+  return (
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="text-base">Amparar recepciones en {factura?.folio}</SheetTitle>
+          <SheetDescription className="text-xs">Recepciones de {factura?.purchase_order_folio} que llegaron después de registrar la factura. Al ampararlas, el excedente se recalcula con lo recibido y puede dejar de pedir autorización; nunca sube.</SheetDescription>
+        </SheetHeader>
+        <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4 text-[12px]">
+          {resultado ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-900" data-testid="cxp-amparo-resultado">
+              {resultado.receipts} recepción(es) amparadas en {resultado.folio}.
+              {resultado.excess === null ? ' La factura es anterior a la conciliación a tres vías: no tiene excedente que recalcular.'
+                : resultado.requires_authorization
+                  ? ` El excedente bajó de ${money(resultado.excess_before)} a ${money(resultado.excess)}: todavía pide autorización.`
+                  : /[1-9]/.test(resultado.excess_before || '') && resultado.excess === '0.00'
+                    ? ` El excedente bajó de ${money(resultado.excess_before)} a ${money(resultado.excess)}: ya no pide autorización.`
+                    : ` Excedente: ${money(resultado.excess)}.`}
+            </div>
+          ) : (
+            <ApiEstado query={det} loadingLabel="Cargando recepciones…">
+              {() => (libres.length === 0 ? <p className="text-[11px] text-muted-foreground">La OC no tiene recepciones sin factura.</p> : (
+                <div className="divide-y rounded-lg border">
+                  {libres.map((r) => (
+                    <label key={r.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
+                      <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={sel.includes(r.id)}
+                        onChange={(e) => setSel((x) => (e.target.checked ? [...x, r.id] : x.filter((y) => y !== r.id)))} aria-label={`Amparar recepción ${r.reference || r.id.slice(0, 8)}`} />
+                      <span className="min-w-0 flex-1 truncate">{new Date(r.created_at).toLocaleDateString('es-MX')} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
+                      <span className="font-mono tabular-nums">{money(r.value)}</span>
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </ApiEstado>
+          )}
+        </div>
+        <SheetFooter className="px-4 pb-6">
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <Button className="gap-1.5" onClick={confirmar} disabled={busy || sel.length === 0 || !det.data} data-testid="cxp-amparar-confirmar">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />} Amparar recepciones
+            </Button>
+          )}
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 // Reverso del pago (motivo obligatorio) o anulación de la factura (motivo obligatorio): ambos con la revisión vigente.
 function MotivoDialog({ abierto, titulo, descripcion, etiqueta, placeholder, onConfirmar, onClose, busy }) {
   const [motivo, setMotivo] = useState('');
@@ -724,6 +792,7 @@ function Facturas({ puede, onPagar }) {
   const [estado, setEstado] = useState('con_saldo');
   const [anular, setAnular] = useState(null);
   const [autorizar, setAutorizar] = useState(null);
+  const [amparar, setAmparar] = useState(null);
   const [docs, setDocs] = useState(null);
   const { run, busy } = useComando();
   const params = new URLSearchParams({ estado });
@@ -737,6 +806,8 @@ function Facturas({ puede, onPagar }) {
     if (res.ok) setAnular(null);
   };
   // AUD-14 (b): otra persona con cuentas por pagar autoriza el pago del excedente, con motivo (el servidor rechaza a quien registró).
+  // AUD-110: con «lo autoriza otra persona» apagada, también quien la registró (queda como excepción en la bitácora).
+  const otraPersona = facturas.data?.excedente_autoriza_otra_persona !== false;
   const confirmarAutorizacion = async (motivo) => {
     const rev = await revisionProveedor(autorizar.supplier_id).catch(() => null);
     if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
@@ -804,9 +875,14 @@ function Facturas({ puede, onPagar }) {
                         </Button>
                         {puede?.cxp && Number(f.balance) > 0 && <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-[11px]" onClick={() => onPagar(f)}>Pagar</Button>}
                         {puede?.cxp && f.requiere_autorizacion && (
-                          <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-amber-50 px-2 text-[11px] text-amber-900" disabled={f.registrada_por_mi}
-                            title={f.registrada_por_mi ? 'Registraste esta factura: el excedente lo autoriza otra persona' : undefined}
+                          <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-amber-50 px-2 text-[11px] text-amber-900" disabled={f.registrada_por_mi && otraPersona}
+                            title={f.registrada_por_mi ? (otraPersona ? 'Registraste esta factura: el excedente lo autoriza otra persona' : 'Registraste esta factura: «lo autoriza otra persona» está apagada y tu autorización quedará como excepción') : undefined}
                             onClick={() => setAutorizar(f)} data-testid={`cxp-autorizar-${f.folio}`}>Autorizar excedente</Button>
+                        )}
+                        {puede?.cxp && f.estado !== 'anulada' && f.recepciones_sin_factura > 0 && (
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setAmparar(f)} data-testid={`cxp-amparar-${f.folio}`}>
+                            <PackageCheck className="h-3.5 w-3.5" /> Amparar recepciones
+                          </Button>
                         )}
                         {puede?.cxp && f.estado !== 'anulada' && Number(f.applied) === 0 && (
                           <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setAnular(f)}><Ban className="h-3.5 w-3.5" /> Anular</Button>
@@ -830,7 +906,8 @@ function Facturas({ puede, onPagar }) {
         descripcion={`${money(anular?.amount)} de ${anular?.supplier_name || ''}. La anulación libera sus recepciones y queda registrada; no se puede deshacer.`} />
       <MotivoDialog abierto={Boolean(autorizar)} onClose={() => setAutorizar(null)} busy={busy} onConfirmar={confirmarAutorizacion} etiqueta="Autorizar excedente"
         titulo={`Autorizar el excedente de ${autorizar?.folio || ''}`} placeholder="Ej.: el proveedor cobró el flete acordado por teléfono"
-        descripcion={`${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra. Con tu autorización la factura se paga completa; el motivo queda en la bitácora y no se puede deshacer.`} />
+        descripcion={`${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra. Con tu autorización la factura se paga completa; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
+      <AmpararRecepcionesSheet factura={amparar} onClose={() => setAmparar(null)} />
       <DocumentosFacturaSheet factura={docs} puede={puede} onClose={() => setDocs(null)} />
     </div>
   );

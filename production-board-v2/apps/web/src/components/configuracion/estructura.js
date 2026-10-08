@@ -802,10 +802,15 @@ export const CATEGORIAS = [
         id: 'cxp', kind: 'ambito', scope: 'finanzas.cxp', fuentes: ['proveedores'], title: 'Cuentas por pagar a proveedores',
         description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra) y tolerancia de la factura contra lo recibido y la orden de compra.',
         // AUD-14 (b) (David, 2026-10-06): la tolerancia viene vacía; mientras no se fije, toda diferencia pide autorización de otra persona.
+        // AUD-110 (David, 2026-10-08): «lo autoriza otra persona» viene encendida y se apaga aquí con el motivo del cambio (bitácora),
+        // como AUD-09; si llegan recepciones después y se amparan en la factura, el excedente se recalcula (Finanzas › Facturas).
         datosLaboratorio: { texto: 'La tolerancia con la que una factura de proveedor puede diferir de lo recibido y de la orden de compra la fija el laboratorio.', mientras: 'toda diferencia pide la autorización de otra persona con cuentas por pagar antes de pagarse.' },
+        nota: '«El excedente lo autoriza otra persona» viene encendida: apágala solo si el laboratorio no tiene otra persona en cuentas por pagar. El motivo del cambio queda en la bitácora y cada excedente que autorice quien registró la factura queda escrito como excepción. Si después llegan recepciones de la orden de compra, al ampararlas en la factura (Finanzas › Facturas de proveedor) el excedente se recalcula y puede dejar de pedir autorización.',
         fields: [
           { id: 'tolerancia_factura_pct', type: 'decimal', label: 'Tolerancia de la factura (%)', min: 0, max: 100, step: 0.5, sufijo: '%', nullable: true, nullLabel: 'Sin tolerancia', afecta: 'finanzas',
             microcopy: 'Lo que la factura exceda de lo recibido o de la orden de compra, más este porcentaje, no se paga sin la autorización de otra persona.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
+          { id: 'excedente_autoriza_otra_persona', type: 'toggle', label: 'El excedente lo autoriza otra persona', inicial: true, afecta: 'finanzas',
+            microcopy: 'Quien registró la factura no autoriza su excedente. Viene encendida; apagada, también lo autoriza quien la registró y queda como excepción en la bitácora.', aplica: 'Lo aplica el servidor al autorizar el excedente.' },
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Para los proveedores sin días propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento de cada factura de proveedor.' },
           {
             id: 'dias_por_proveedor', type: 'registro', label: 'Días de crédito por proveedor', keyLabel: 'Proveedor', keyPattern: PROVEEDOR, keyOptions: opcionesProveedores,
@@ -973,6 +978,8 @@ const ACCIONES_PERMISO = {
 // regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.
 const PERMISOS_PROPIOS = {
   'nomina.politica': 'Política de nómina (apagar reglas de cuatro ojos)',
+  // AUD-107: solo hace falta para apagar la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual».
+  'finanzas.politica_pagos_manuales': 'Política de pagos manuales (apagar la regla de autoconcesión)',
 };
 export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? code.split('.')[0];
 export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
@@ -1029,6 +1036,8 @@ export const AVISOS = {
   'logistica.efectivo_sin_entregar': 'Efectivo sin entregar',
   'logistica.caja_diferencia': 'Diferencia de caja',
   'logistica.efectivo_por_recibir': 'Efectivo por recibir',
+  // AUD-108: reabrir una conciliación de efectivo avisa a quien concilia en Caja (sin montos).
+  'logistica.conciliacion_reabierta': 'Conciliación de efectivo reabierta',
   'logistica.ruta_publicada': 'Ruta publicada',
   'logistica.orden_cancelada': 'Orden cancelada con partidas en envíos',
   'destajo.cuarentena': 'Participación de destajo en cuarentena',
