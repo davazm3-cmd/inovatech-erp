@@ -14,7 +14,8 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 // decisión); órdenes nuevas de la clínica de ejemplo CLN-008 con paciente «· SINTÉTICO». Lo que mueve vencidos y DSO está en
 // finanzas-vencidos-por-decidir.test.js e ingreso-dso-cortes.test.js. AUD-71 (2026-10-08): lo decidido «se cobra» es venta desde ese
 // día (ingreso-se-cobra.test.js); por eso cada «se cobra» de estas pruebas se revierte al terminar (AUD-81,
-// finanzas-decision-reversion.test.js) y el saldo se acredita: su venta queda en cero para las pruebas que siguen. AUD-74:
+// finanzas-decision-reversion.test.js) y el saldo se acredita: su venta queda en cero para las pruebas que siguen; la que tiene una
+// nota de crédito posterior ya no se revierte (AUD-84): la nota resta su venta (AUD-83) y el cargo se archiva. AUD-74:
 // finanzas-decision-acreditar.test.js.
 let app, http, runtime;
 const S = {};
@@ -221,10 +222,39 @@ test('AUD-69: la base repite las reglas: solo el comando, solo sobre una cancela
   await assert.rejects(runtime.query("UPDATE collection_decisions SET reason='cambio' WHERE laboratory_id=$1 AND id=$2", [lab, r.decision_id]), /permission denied|42501/);
   await assert.rejects(runtime.query('DELETE FROM collection_decisions WHERE laboratory_id=$1 AND id=$2', [lab, r.decision_id]), /permission denied|42501/);
   await assert.rejects(owner.query("UPDATE collection_decisions SET reason='cambio' WHERE laboratory_id=$1 AND id=$2", [lab, r.decision_id]), /immutable|inmutable/i);
-  // Cierre: la otra queda acreditada (sin saldo por decidir para las pruebas siguientes); la decidida «se cobra» (ya sin saldo por la
-  // nota normal) se revierte, para que su venta (AUD-71) quede en cero, y la tercera, que sigue por decidir, se acredita.
+  // Cierre: la otra queda acreditada (sin saldo por decidir para las pruebas siguientes) y la tercera, que sigue por decidir, se
+  // acredita. La decidida «se cobra» ya no se revierte: tiene la nota normal posterior (AUD-84, 409 MOVIMIENTOS_POSTERIORES), que
+  // resta de su venta lo mismo que se decidió (AUD-83): su venta neta es cero y se archiva.
   ok(await decidir(S.finanzas, otra.cargo.id, {decision: 'se_acredita', reason: 'Cierre de la prueba AUD-69 · SINTÉTICO',
     expected_account_revision: (await cuentaDe(otra.cliente.id)).revision}), 201);
-  await cerrar(o);
+  const noRev = await http.post(S.finanzas, `/api/v1/finanzas/decisiones-cobranza/${r.decision_id}/reversion`, {reason: 'Cierre de la prueba AUD-69 · SINTÉTICO',
+    expected_account_revision: (await cuentaDe(o.cliente.id)).revision});
+  assert.deepEqual([noRev.status, noRev.body.code], [409, 'MOVIMIENTOS_POSTERIORES']);
+  assert.equal(await saldoDe(o.cargo.id), '0.00');
+  await archivar(o);
   await cerrar(tercera);
 });
+
+// Cierre de un cargo cuya «se cobra» ya no se revierte (AUD-84) y cuya venta neta es cero: todo lo suyo (cargo, pagos, aplicaciones,
+// notas, cancelación y decisión) se corre 400 días atrás con SQL de dueño y los disparadores suspendidos, solo en esa transacción, sin
+// cambiar su orden ni sus intervalos, para no quedar en las ventanas de las pruebas que siguen.
+async function archivar(o) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SET LOCAL session_replication_role = replica');
+    const k = "interval '400 days'";
+    await c.query(`UPDATE payments p SET received_on=p.received_on-400,created_at=p.created_at-${k},reversed_at=p.reversed_at-${k} WHERE p.laboratory_id=$1
+      AND p.id IN (SELECT a.payment_id FROM payment_applications a WHERE a.laboratory_id=$1 AND a.charge_id=$2)`, [lab, o.cargo.id]);
+    await c.query(`UPDATE payment_applications SET created_at=created_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, o.cargo.id]);
+    await c.query(`UPDATE charge_credits SET created_at=created_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, o.cargo.id]);
+    await c.query(`UPDATE collection_decisions SET decided_at=decided_at-${k} WHERE laboratory_id=$1 AND charge_id=$2`, [lab, o.cargo.id]);
+    await c.query(`UPDATE order_admin oa SET cancelled_at=oa.cancelled_at-${k} FROM charges ch WHERE (ch.laboratory_id,ch.order_id)=(oa.laboratory_id,oa.order_id)
+      AND ch.laboratory_id=$1 AND ch.id=$2`, [lab, o.cargo.id]);
+    await c.query(`UPDATE charges SET issued_on=issued_on-400,due_date=due_date-400,created_at=created_at-${k} WHERE laboratory_id=$1 AND id=$2`, [lab, o.cargo.id]);
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {c.release();}
+}

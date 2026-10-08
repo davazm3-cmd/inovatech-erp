@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import { api, upload, describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
-import { money, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
+import { money, Badge, ApiEstado, EstadoPagoBadge, EmptyState, ConflictState, METODO_PAGO, ESTADO_PAGO, useAlCambiarFinanzas, avisarCambioFinanzas, mensajeServidor } from './shared';
 import { aCentavos, deCentavos, esMonto, distribuirFifo } from './dinero';
 import { useComando } from './useComando';
 
@@ -44,16 +44,26 @@ function useAplicaciones(cargos, montoTexto) {
   };
 }
 
+// AUD-94 (David, 2026-10-08): el cargo por decidir (marca `por_decidir` del servidor: orden cancelada antes de producción con saldo,
+// sin «se cobra» vigente) sigue en la lista, marcado «por decidir»; «Distribuir automáticamente» no le propone importe (distribuirFifo)
+// y Finanzas puede aplicarle a mano.
 function TablaAplicacion({ cargos, a, montoTexto, loading, vacioTexto }) {
+  const hayPorDecidir = (cargos || []).some((o) => o.por_decidir === true);
   return (
     <div className="mt-1 rounded-lg border">
       <div className="flex flex-wrap items-center justify-between gap-1 border-b bg-muted/30 px-3 py-2">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground"><FileText className="h-3.5 w-3.5 text-primary" /> Vista previa de aplicación</span>
         <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-primary" onClick={a.fifo} disabled={!esMonto(montoTexto) || !cargos?.length}
-          title="Propuesta: aplica primero al cargo con el vencimiento más antiguo; puedes ajustar cada importe">
+          title="Propuesta: aplica primero al cargo con el vencimiento más antiguo, sin los cargos por decidir; puedes ajustar cada importe">
           Distribuir automáticamente
         </Button>
       </div>
+      {hayPorDecidir && (
+        <p className="border-b bg-amber-50/60 px-3 py-1.5 text-[10px] text-amber-900" data-testid="fin-aplicacion-aviso-por-decidir">
+          «Distribuir automáticamente» no propone importes para los cargos por decidir (órdenes canceladas antes de producción que cobranza aún no decide); puedes
+          aplicarles a mano.
+        </p>
+      )}
       {loading ? (
         <p className="px-3 py-3 text-[11px] text-muted-foreground">Consultando cargos abiertos…</p>
       ) : !cargos?.length ? (
@@ -61,9 +71,10 @@ function TablaAplicacion({ cargos, a, montoTexto, loading, vacioTexto }) {
       ) : (
         <div className="max-h-56 divide-y overflow-y-auto">
           {cargos.map((o) => (
-            <div key={o.id} className="flex items-center gap-2 px-3 py-2">
+            <div key={o.id} className="flex items-center gap-2 px-3 py-2" data-testid={`fin-aplicacion-${o.folio}`}>
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-[11px] font-medium text-foreground">{o.folio}{o.order_folio ? ` · ${o.order_folio}` : ''}</p>
+                <p className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-medium text-foreground">{o.folio}{o.order_folio ? ` · ${o.order_folio}` : ''}
+                  {o.por_decidir === true && <Badge tone="amber">por decidir</Badge>}</p>
                 <p className="truncate text-[10px] text-muted-foreground">
                   {o.patient_reference ? `${o.patient_reference} · ` : ''}vence {o.due_date}{o.dias_vencido > 0 ? ` (${o.dias_vencido} d vencido)` : ''} · saldo {money(o.balance)}
                 </p>

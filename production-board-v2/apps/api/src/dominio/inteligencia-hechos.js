@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso, KIND_SE_COBRA, ETIQUETA_SE_COBRA, TIPOS_SE_COBRA} from './ingreso-neto.js';
 import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
   notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
@@ -136,15 +136,18 @@ const HECHOS = {
   'rentabilidad.margen_pct': (c, ctx, w) => ordenesConCosto(c, ctx, w),
   // Los documentos que forman el indicador: los movimientos de ingreso del periodo (cálculo único, AUD-25), sin las órdenes
   // canceladas antes de producción y con las canceladas en producción (AUD-37); las canceladas del periodo se nombran en la nota.
+  // AUD-71, AUD-81 y AUD-83: los movimientos de una «se cobra» llevan su propio tipo (decisión, reversión, nota de crédito o reverso
+  // de pago posteriores a la decisión), nunca «Nota de crédito» normal.
   'rentabilidad.ingreso_cargado': async (c, ctx, w) => {
     const k = notaCanceladas(await resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta}));
     return {modulo: 'Finanzas', columnas: [col('folio', 'Documento'), col('tipo', 'Tipo'), col('cliente', 'Cliente'), col('orden', 'Orden'),
       col('fecha', 'Fecha', 'fecha'), col('importe', 'Importe', 'dinero')],
-    filas: await filas(c, `SELECT m.folio,CASE WHEN m.kind='${KIND_SE_COBRA}' THEN CASE WHEN m.importe<0 THEN 'Reversión de «se cobra»' ELSE 'Decisión «se cobra»' END
+    filas: await filas(c, `SELECT m.folio,CASE WHEN m.kind='${KIND_SE_COBRA}' THEN ($5::jsonb)->>m.subtipo
         WHEN m.es_cargo=0 THEN 'Nota de crédito' WHEN m.kind='orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,
         cu.display_name AS cliente,oa.folio AS orden,m.fecha::text AS fecha,m.importe::text AS importe
       FROM (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}) m JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,m.customer_id)
-      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, ctx.tz]),
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`,
+    [ctx.lab, w.desde, w.hasta, ctx.tz, JSON.stringify(TIPOS_SE_COBRA)]),
     nota: k ? `${k} Una orden cancelada antes de producción no cuenta en ningún periodo, salvo lo que cobranza decide cobrar de ella («${ETIQUETA_SE_COBRA.toLowerCase()}», desde el día de la decisión); la cancelada en producción cuenta como venta por lo que no se acredite.` : null};
   },
   'clientes.activos': async (c, ctx) => {
@@ -185,7 +188,8 @@ const HECHOS = {
     // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas antes de
     // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas. AUD-59 y AUD-67: el numerador deja
     // fuera el saldo de las órdenes canceladas antes de producción sin decisión «se cobra» (AUD-69), como el indicador; en el corte
-    // de hoy es lo por decidir.
+    // de hoy es lo por decidir. AUD-83: lo «se cobra» del denominador incluye las notas de crédito (−) y los reversos de pago (+)
+    // posteriores a la decisión, que mueven el saldo del numerador en la misma medida: saldo y venta siguen cuadrando.
     const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}),
       sd AS (SELECT q.saldo,${fueraDelDso('$1', 'q.order_id', 'q.id', 'clock_timestamp()')} AS por_decidir FROM (${SALDOS_SQL}) q WHERE q.saldo>0)
       SELECT (SELECT coalesce(sum(saldo),0) FROM sd)::numeric(14,2)::text AS saldo,
@@ -201,7 +205,8 @@ const HECHOS = {
       {concepto: 'Saldo del DSO (numerador)', valor: `$${x.saldo_dso}`},
       {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
       {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`},
-      {concepto: `${ETIQUETA_SE_COBRA}: decisiones menos reversiones del periodo`, valor: `$${x.se_cobra}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
+      {concepto: `${ETIQUETA_SE_COBRA}: decisiones menos reversiones, menos notas de crédito y más reversos de pago posteriores a la decisión, del periodo`,
+        valor: `$${x.se_cobra}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
       {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],

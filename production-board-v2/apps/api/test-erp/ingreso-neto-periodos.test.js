@@ -36,7 +36,20 @@ const kpi = (d, id) => d.kpis.find(k => k.id === id);
 // Oráculo independiente del código (otra formulación de la misma definición): Σ de cargos emitidos en [d, h] − Σ de notas de
 // crédito con fecha del laboratorio en [d, h], de cargos que no son de una orden cancelada antes de producción (sin unidades;
 // la cancelada en producción cuenta, AUD-37), + Σ de decisiones «se cobra» con fecha en [d, h] − Σ de sus reversiones con fecha en
-// [d, h] (AUD-71, AUD-81); opcionalmente de un cliente.
+// [d, h] (AUD-71, AUD-81), − notas de crédito y + reversos de pago posteriores a una «se cobra» vigente (AUD-83, POSTERIORES_SE_COBRA);
+// opcionalmente de un cliente.
+// AUD-83, otra formulación: con la «se cobra» `d` vigente en el instante del movimiento (después de decidirla y antes de revertirla),
+// cada nota de crédito del cargo (−) y cada aplicación negativa (el reverso de un pago) por lo que ese pago había aplicado al cargo
+// hasta la decisión (+). Columnas: charge_id, importe, at (instante de la nota o del reverso del pago). $1 = laboratorio.
+const POSTERIORES_SE_COBRA = `SELECT x.charge_id,-x.amount AS importe,x.created_at AS at FROM charge_credits x
+      JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(x.laboratory_id,x.charge_id) AND d.decision='se_cobra' AND d.decided_at<x.created_at
+      WHERE x.laboratory_id=$1 AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=x.created_at)
+    UNION ALL SELECT a.charge_id,least(-a.amount,pre.s),p.reversed_at FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id)
+      JOIN collection_decisions d ON (d.laboratory_id,d.charge_id)=(a.laboratory_id,a.charge_id) AND d.decision='se_cobra' AND d.decided_at<a.created_at
+      CROSS JOIN LATERAL (SELECT coalesce(sum(a0.amount),0) AS s FROM payment_applications a0 WHERE a0.laboratory_id=a.laboratory_id AND a0.payment_id=a.payment_id
+        AND a0.charge_id=a.charge_id AND a0.created_at<=d.decided_at) pre
+      WHERE a.laboratory_id=$1 AND a.amount<0 AND pre.s>0
+        AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals r WHERE r.laboratory_id=d.laboratory_id AND r.decision_id=d.id AND r.reversed_at<=a.created_at)`;
 const VENTA = `(oa.cancelled_at IS NULL OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=ch.laboratory_id AND pu.order_id=ch.order_id))`;
 const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
     SELECT ch.amount AS v FROM charges ch LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
@@ -49,7 +62,9 @@ const ORACULO = `SELECT coalesce(sum(v),0)::numeric(14,2)::text AS neto FROM (
       WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND (d.decided_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)
     UNION ALL SELECT -d.amount FROM collection_decision_reversals r JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id)
       JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
-      WHERE r.laboratory_id=$1 AND (r.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)) t`;
+      WHERE r.laboratory_id=$1 AND (r.reversed_at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)
+    UNION ALL SELECT m.importe FROM (${POSTERIORES_SE_COBRA}) m JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,m.charge_id)
+      WHERE (m.at AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date AND ($5::uuid IS NULL OR ch.customer_id=$5)) t`;
 const oraculo = async (p, customerId = null) => (await uno(ORACULO, [lab, p.desde, p.hasta, tz, customerId])).neto;
 
 // Periodos de Inteligencia (fechas del laboratorio): P2 actual y P1 su comparador.
@@ -435,7 +450,8 @@ test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la
   const hoy = (await uno('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [tz])).d;
   // Oráculo: cargos de las órdenes del doctor (opcionalmente de un cliente) y sus notas de crédito, sin las órdenes canceladas
   // antes de producción (sin unidades; la cancelada en producción de la prueba anterior cuenta, AUD-37), más lo decidido «se cobra»
-  // de sus canceladas menos lo revertido (AUD-71, AUD-81), que no es una orden con cargo; año = fechas desde el 1 de enero.
+  // de sus canceladas menos lo revertido (AUD-71, AUD-81), con las notas y los reversos de pago posteriores a la decisión (AUD-83),
+  // que no es una orden con cargo; año = fechas desde el 1 de enero.
   const oraculoDoctor = async (customerId = null) => uno(`WITH todas AS (SELECT o.id,(oa.cancelled_at IS NULL
           OR EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=o.laboratory_id AND pu.order_id=o.id)) AS venta FROM orders o
         JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
@@ -449,7 +465,9 @@ test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la
           WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND ch.order_id IN (SELECT id FROM todas)
         UNION ALL SELECT (r.reversed_at AT TIME ZONE $3)::date,-d.amount,0,false FROM collection_decision_reversals r
           JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
-          WHERE r.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM todas))
+          WHERE r.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM todas)
+        UNION ALL SELECT (m.at AT TIME ZONE $3)::date,m.importe,0,false FROM (${POSTERIORES_SE_COBRA}) m JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,m.charge_id)
+          WHERE ch.order_id IN (SELECT id FROM todas))
     SELECT coalesce(sum(v),0)::numeric(14,2)::text AS total,coalesce(sum(v) FILTER (WHERE f>=date_trunc('year',$4::date)::date),0)::numeric(14,2)::text AS anio,
       coalesce(sum(c),0)::int AS cargos,coalesce(sum(v) FILTER (WHERE o),0)::numeric(14,2)::text AS de_ordenes FROM mv`, [lab, doc.id, tz, hoy, customerId]);
   const o = await oraculoDoctor();

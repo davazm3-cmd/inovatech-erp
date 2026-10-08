@@ -245,6 +245,14 @@ const LineaNeto = ({ label, valor, total = false, testid }) => (
 // cobra» y sus reversiones del periodo, y el costo de las canceladas que no son filas (AUD-38). Con una búsqueda
 // (la que el servidor dice haber aplicado), las cifras son solo de lo que coincide con ella: ya no es el total que muestran
 // Inteligencia y Dentistas, y el bloque lo dice.
+// AUD-83: cómo se nombra cada movimiento de «cancelada · se cobra» y el conteo de los del periodo (solo lo que hay, y siempre las
+// decisiones).
+const TIPO_SE_COBRA = { decision: 'decisión «se cobra»', reversion: 'reversión', nota_credito: 'nota de crédito posterior a la decisión',
+  reverso_pago: 'reverso de pago posterior a la decisión' };
+const conteoSeCobra = (s) => [`${s.decisiones ?? 0} decisión(es)`, s.reversiones ? `${s.reversiones} reversión(es)` : null,
+  s.notas_credito ? `${s.notas_credito} nota(s) de crédito posteriores` : null, s.reversos_pago ? `${s.reversos_pago} reverso(s) de pago posteriores` : null]
+  .filter(Boolean).join(' · ');
+
 function IngresoNeto({ d }) {
   const t = d.totales, a = d.ajustes, k = d.canceladas, p = d.canceladas_en_produccion, sc = d.canceladas_se_cobra, busqueda = d.busqueda;
   return (
@@ -257,9 +265,10 @@ function IngresoNeto({ d }) {
             testid="rent-ajuste-anteriores" />
           <LineaNeto label={`Notas de cargo, sin orden (${a.notas_cargo.cargos} cargo(s) · ${a.notas_cargo.notas} nota(s) de crédito)`} valor={a.notas_cargo.importe}
             testid="rent-notas-cargo" />
-          {a.se_cobra && (a.se_cobra.decisiones > 0 || a.se_cobra.reversiones > 0) && (
-            <LineaNeto label={`${a.se_cobra.etiqueta} (${a.se_cobra.decisiones} decisión(es)${a.se_cobra.reversiones ? ` · ${a.se_cobra.reversiones} reversión(es)` : ''})`}
-              valor={a.se_cobra.importe} testid="rent-se-cobra" />
+          {/* AUD-83: los conteos vienen de `canceladas_se_cobra` (decisiones, reversiones, notas de crédito y reversos de pago posteriores);
+              el importe, del ajuste (el mismo cálculo y la misma búsqueda). */}
+          {a.se_cobra && (sc?.movimientos > 0 || Number(a.se_cobra.importe) !== 0) && (
+            <LineaNeto label={`${a.se_cobra.etiqueta} (${conteoSeCobra(sc ?? a.se_cobra)})`} valor={a.se_cobra.importe} testid="rent-se-cobra" />
           )}
           <LineaNeto total label={busqueda ? 'Ingreso neto de lo buscado' : 'Ingreso neto (el mismo de Inteligencia y Dentistas)'} valor={d.ingreso_neto} testid="rent-ingreso-neto" />
         </dl>
@@ -305,19 +314,21 @@ function IngresoNeto({ d }) {
           )}
           {p.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran las primeras {p.items.length}; el total incluye todas.</p>}
         </div>
-        {sc && (sc.decisiones > 0 || sc.reversiones > 0) && (
+        {sc && sc.movimientos > 0 && (
           <div className="rounded-xl border border-sky-200 bg-sky-50/50 p-4" data-testid="rent-canceladas-se-cobra">
             <p className="flex items-center gap-1.5 text-[12px] font-semibold"><BadgeDollarSign className="h-3.5 w-3.5 shrink-0 text-sky-700" /> {sc.etiqueta} en el periodo: {money(sc.importe)}</p>
             <p className="mt-1 text-[10px] text-muted-foreground">
               Lo que cobranza decidió cobrar de órdenes canceladas antes de producción es venta desde el día de la decisión; una reversión lo resta desde el suyo, sin
-              cambiar el periodo de la decisión. Ya está en el ingreso neto, como ajuste aparte; la orden no es una fila.
+              cambiar el periodo de la decisión. Con la decisión vigente, una nota de crédito posterior resta en su fecha y un pago revertido después suma en la suya.
+              Ya está en el ingreso neto, como ajuste aparte; la orden no es una fila.
             </p>
+            <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-se-cobra-conteo">{conteoSeCobra(sc)}</p>
             {sc.items.length > 0 && (
               <ul className="mt-2 divide-y rounded-md border text-[11px]">
-                {sc.items.map((i) => (
-                  <li key={`${i.decision_id}-${i.tipo}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-se-cobra-${i.folio}-${i.tipo}`}>
+                {sc.items.map((i, n) => (
+                  <li key={`${i.decision_id}-${i.tipo}-${n}`} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-se-cobra-${i.folio}-${i.tipo}`}>
                     <span className="min-w-0 truncate">{i.folio} · {i.customer_name}
-                      <span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} · {i.tipo === 'reversion' ? 'reversión' : 'decisión «se cobra»'} del {i.fecha}</span></span>
+                      <span className="block text-[10px] text-muted-foreground">cargo {i.charge_folio} · {TIPO_SE_COBRA[i.tipo] ?? i.tipo} del {i.fecha}</span></span>
                     <span className="shrink-0 font-mono tabular-nums">{money(i.importe)}</span>
                   </li>
                 ))}

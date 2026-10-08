@@ -74,9 +74,14 @@ const SD_CTE = `${SALDOS_CTE}, sd AS (SELECT s.*,(s.balance>0 AND ${porDecidir('
 const ESTADO_SD_SQL = (alias, hoy) => `CASE WHEN ${alias}.por_decidir THEN 'por_decidir' ELSE ${ESTADO_CARGO_SQL(alias, hoy)} END`;
 // AUD-69 y AUD-81: decisión «se cobra» vigente (sin revertir) del cargo `alias` (con su id), como LEFT JOIN LATERAL `dv` (id,
 // cobro_decidido_el, decision_amount; NULL si no tiene), y fecha de su última reversión (`revertida_el`, si alguna se revirtió).
-// $1 = laboratorio; `tz` = marcador de la zona del laboratorio. A lo más hay una vigente por cargo (guarda y llave de 070).
+// $1 = laboratorio; `tz` = marcador de la zona del laboratorio. A lo más hay una vigente por cargo (guarda y llave de 070). AUD-84:
+// `revertible` dice si «Revertir decisión» procede: no hay pagos aplicados, reversos ni notas de crédito sobre el cargo después de la
+// decisión (MOVIMIENTOS_POSTERIORES_SQL, la misma condición del comando).
+const MOVIMIENTOS_POSTERIORES_SQL = (chargeId, decidedAt) => `(EXISTS(SELECT 1 FROM payment_applications a_p WHERE a_p.laboratory_id=$1 AND a_p.charge_id=${chargeId}
+      AND a_p.created_at>${decidedAt}) OR EXISTS(SELECT 1 FROM charge_credits x_p WHERE x_p.laboratory_id=$1 AND x_p.charge_id=${chargeId} AND x_p.created_at>${decidedAt}))`;
 const DECISION_VIGENTE_JOIN = (alias, tz) => `LEFT JOIN LATERAL (SELECT cd.id AS decision_id,(cd.decided_at AT TIME ZONE ${tz})::date::text AS cobro_decidido_el,
-    cd.amount::numeric(14,2)::text AS decision_amount FROM collection_decisions cd WHERE cd.laboratory_id=$1 AND cd.charge_id=${alias}.id AND cd.decision='se_cobra'
+    cd.amount::numeric(14,2)::text AS decision_amount,NOT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS revertible
+    FROM collection_decisions cd WHERE cd.laboratory_id=$1 AND cd.charge_id=${alias}.id AND cd.decision='se_cobra'
       AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals cr WHERE cr.laboratory_id=cd.laboratory_id AND cr.decision_id=cd.id)
     ORDER BY cd.decided_at DESC LIMIT 1) dv ON true`;
 const REVERTIDA_EL_SQL = (alias, tz) => `(SELECT (max(cr.reversed_at) AT TIME ZONE ${tz})::date::text FROM collection_decision_reversals cr
@@ -90,7 +95,7 @@ const REVERTIDA_EL_SQL = (alias, tz) => `(SELECT (max(cr.reversed_at) AT TIME ZO
 // parte con vencimiento pasado, la que antes contaba en los vencidos. AUD-69: con «se cobra» vuelve a su tramo (por su
 // vencimiento, que no cambia) y el cargo lo dice (`cobro_decidido_el`, con su decisión vigente: `decision_id`). AUD-81: esos cargos
 // también se listan en `se_cobra` (su saldo ya está en los tramos; la lista es para revertir la decisión desde su línea), y al
-// revertirla el cargo vuelve a por decidir y lo dice (`revertida_el`).
+// revertirla el cargo vuelve a por decidir y lo dice (`revertida_el`). AUD-84: cada decidida dice si se puede revertir (`revertible`).
 async function aging(c, config, today, limites) {
   const tramos = tramosAging(limites);
   const T = `WITH ${SD_CTE}, t AS (SELECT s.*,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,
@@ -99,7 +104,7 @@ async function aging(c, config, today, limites) {
   const cargos = (await c.query(`${T}
     SELECT t.id,t.folio,t.kind,t.concept,t.customer_id,t.balance::text AS balance,t.due_date::text AS due_date,t.dias,t.tramo,t.tramo IS NULL AS por_decidir,
       oa.folio AS order_folio,CASE WHEN t.tramo IS NULL THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el,
-      dv.cobro_decidido_el,dv.decision_id,dv.decision_amount,CASE WHEN t.tramo IS NULL THEN ${REVERTIDA_EL_SQL('t', '$4')} END AS revertida_el
+      dv.cobro_decidido_el,dv.decision_id,dv.decision_amount,dv.revertible,CASE WHEN t.tramo IS NULL THEN ${REVERTIDA_EL_SQL('t', '$4')} END AS revertida_el
     FROM t LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,t.order_id) ${DECISION_VIGENTE_JOIN('t', '$4')} ORDER BY t.due_date,t.charge_number`,
   [config.labId, today, limites, config.laboratoryTimezone])).rows;
   // Por tramo; el grupo sin tramo es lo por decidir.
@@ -126,7 +131,7 @@ async function aging(c, config, today, limites) {
   }
   for (const x of cargos) clientes.get(x.customer_id)?.cargos.push({id: x.id, folio: x.folio, kind: x.kind, concept: x.concept, order_folio: x.order_folio,
     balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo, por_decidir: x.por_decidir, cancelada_el: x.cancelada_el,
-    cobro_decidido_el: x.cobro_decidido_el, decision_id: x.decision_id, decision_amount: x.decision_amount, revertida_el: x.revertida_el});
+    cobro_decidido_el: x.cobro_decidido_el, decision_id: x.decision_id, decision_amount: x.decision_amount, revertible: x.revertible, revertida_el: x.revertida_el});
   const agregados = new Map(porTramo.map(r => [r.tramo, r]));
   const nombre = x => clientes.get(x.customer_id)?.name ?? null;
   return {corte: today, limites_dias: limites, total, tramos: tramos.map(t => ({...t, monto: agregados.get(t.indice)?.monto ?? '0.00',
@@ -135,7 +140,7 @@ async function aging(c, config, today, limites) {
     customer_id: x.customer_id, name: nombre(x), balance: x.balance, due_date: x.due_date, dias: x.dias, cancelada_el: x.cancelada_el, revertida_el: x.revertida_el}))},
   se_cobra: {etiqueta: ETIQUETA_SE_COBRA, items: cargos.filter(x => x.decision_id).map(x => ({id: x.id, folio: x.folio, order_folio: x.order_folio,
     customer_id: x.customer_id, name: nombre(x), balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo, decision_id: x.decision_id,
-    cobro_decidido_el: x.cobro_decidido_el, decision_amount: x.decision_amount}))},
+    cobro_decidido_el: x.cobro_decidido_el, decision_amount: x.decision_amount, revertible: x.revertible}))},
   clientes: [...clientes.values()].sort((a, b) => b.vencido.localeCompare(a.vencido, 'en', {numeric: true}) || a.name.localeCompare(b.name))};
 }
 // Resumen de «por decidir» para los resúmenes con la antigüedad (contadores del panel y Resumen de Finanzas), sin la lista.
@@ -282,7 +287,9 @@ export async function registrar({app, pool, config}) {
 
   // Cuenta de un cliente: cargos abiertos (orden FIFO por vencimiento) y pagos con remanente, con la revisión vigente. AUD-68: el
   // cargo por decidir tiene estado «por_decidir» (no es vencido ni corriente) y su saldo va aparte del vencido (`por_decidir`).
-  // AUD-81: el cargo con una decisión «se cobra» vigente la dice (`decision_id`, `cobro_decidido_el`), para revertirla.
+  // AUD-81: el cargo con una decisión «se cobra» vigente la dice (`decision_id`, `cobro_decidido_el`), para revertirla; AUD-84:
+  // `revertible`, si se puede (sin pagos ni notas después de la decisión). AUD-94 (David, 2026-10-08): Pagos usa esta lista para
+  // «Distribuir automáticamente» y la marca `por_decidir` del servidor para no proponer importes a lo por decidir.
   read('/api/v1/finanzas/cuentas/:customerId', LEER, async (c, req) => {
     const {customerId} = parse(clienteParam, req.params);
     const today = await labToday(c, config);
@@ -295,7 +302,7 @@ export async function registrar({app, pool, config}) {
       SELECT s.id,s.folio,s.kind,s.concept,oa.folio AS order_folio,h.patient_reference,s.amount::text AS amount,s.applied::text AS applied,
         s.credited::text AS credited,s.balance::text AS balance,s.issued_on::text AS issued_on,s.due_date::text AS due_date,
         ${DIAS_VENCIDO_SQL('s', '$3::date')} AS dias_vencido,${ESTADO_SD_SQL('s', '$3::date')} AS estado,s.por_decidir,
-        CASE WHEN s.por_decidir THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el,dv.decision_id,dv.cobro_decidido_el,dv.decision_amount
+        CASE WHEN s.por_decidir THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el,dv.decision_id,dv.cobro_decidido_el,dv.decision_amount,dv.revertible
       FROM sd s LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
       LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       ${DECISION_VIGENTE_JOIN('s', '$4')}
@@ -314,7 +321,8 @@ export async function registrar({app, pool, config}) {
   // cargo u orden, dentista, referencia del paciente). Límite de 500 filas por consulta (truncated=true si hay más).
   // AUD-68: el cargo por decidir tiene estado «por_decidir»: no sale en «vencidos» ni en «corrientes», sino en su propio filtro.
   // AUD-81: el cargo con una decisión «se cobra» vigente la dice (`decision_id`, `cobro_decidido_el`, `decision_amount`) y su línea
-  // lleva «Revertir decisión», con saldo o sin él; el por decidir dice si se revirtió una decisión anterior (`revertida_el`).
+  // lleva «Revertir decisión», con saldo o sin él; el por decidir dice si se revirtió una decisión anterior (`revertida_el`). AUD-84:
+  // `revertible` es false si después de la decisión hubo pagos aplicados, reversos o notas de crédito sobre el cargo.
   read('/api/v1/finanzas/cargos', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['abiertos', 'vencidos', 'corrientes', 'por_decidir', 'pagados', 'todos']).optional().default('abiertos'),
       customer_id: uuid.optional(), q: busqueda}), req.query ?? {});
@@ -325,7 +333,7 @@ export async function registrar({app, pool, config}) {
         s.amount::text AS amount,s.applied::text AS applied,s.credited::text AS credited,s.balance::text AS balance,
         s.issued_on::text AS issued_on,s.due_date::text AS due_date,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias_vencido,${ESTADO_SD_SQL('s', '$2::date')} AS estado,
         s.por_decidir,CASE WHEN s.por_decidir THEN (oa.cancelled_at AT TIME ZONE $6)::date::text END AS cancelada_el,
-        dv.decision_id,dv.cobro_decidido_el,dv.decision_amount,CASE WHEN s.por_decidir THEN ${REVERTIDA_EL_SQL('s', '$6')} END AS revertida_el
+        dv.decision_id,dv.cobro_decidido_el,dv.decision_amount,dv.revertible,CASE WHEN s.por_decidir THEN ${REVERTIDA_EL_SQL('s', '$6')} END AS revertida_el
       FROM sd s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,s.customer_id)
       LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
@@ -747,9 +755,11 @@ export async function registrar({app, pool, config}) {
   //  · la decisión original no se borra ni se edita (069): la reversión es su propio registro (collection_decision_reversals, 070) y
   //    las dos quedan en la bitácora (la de la decisión, «por_decidir_se_cobra», y la de la reversión, «decision_cobranza_revertida»);
   //  · una «se acredita» no se revierte: ya emitió su nota de crédito (409 NO_REVERSIBLE). Una decisión se revierte una sola vez.
-  // No exige saldo: si ya no tiene (lo pagaron o se acreditó con una nota normal), nada queda por decidir a la vista y la venta deja
-  // de contar igual. Como todo comando de dinero, bloquea primero la cuenta del cliente (revisión esperada) y la avanza; la base
-  // repite las reglas (guard_collection_decision_reversal).
+  // AUD-84 (David, 2026-10-08): solo si después de la decisión no hay pagos aplicados, reversos de pago ni notas de crédito sobre ese
+  // cargo (el saldo sigue igual al decidido). Si los hay, 409 MOVIMIENTOS_POSTERIORES sin escribir nada: así la reversión nunca borra
+  // venta cobrada (AUD-83) y quien revierte corrige primero esos movimientos. Como todo comando de dinero, bloquea primero la cuenta
+  // del cliente (revisión esperada), así que ningún pago, reverso o nota del cargo se cuela entre la comprobación y la reversión
+  // (todos bloquean esa misma cuenta), y la avanza; la base repite las demás reglas (guard_collection_decision_reversal).
   command('/api/v1/finanzas/decisiones-cobranza/:id/reversion', {
     name: 'revertirDecisionCobranza', params: idParam, permissions: ['finanzas.cobranza'],
     schema: z.strictObject({reason: shortText(500), expected_account_revision: revision}),
@@ -771,6 +781,9 @@ export async function registrar({app, pool, config}) {
       const ya = (await c.query(`SELECT ${isoText('reversed_at')} AS reversed_at FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2`,
         [config.labId, dec.id])).rows[0];
       if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${ya.reversed_at})`);
+      const posteriores = (await c.query(`SELECT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS hay FROM collection_decisions cd
+        WHERE cd.laboratory_id=$1 AND cd.id=$2`, [config.labId, dec.id])).rows[0].hay;
+      if (posteriores) fail(409, 'MOVIMIENTOS_POSTERIORES', `${dec.folio}: Ya tiene pagos o notas después de la decisión; corrígelos primero`);
       const reversalId = randomUUID();
       const r = (await guarded({collection_decision_reversals_laboratory_id_decision_id_key: [409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió`]},
         async () => c.query(`INSERT INTO collection_decision_reversals(laboratory_id,id,decision_id,reason,reversed_by,operation_id) VALUES($1,$2,$3,$4,$5,$6)

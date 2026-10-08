@@ -11,6 +11,25 @@ import { useComando } from './useComando';
 
 // AUD-71: rótulo con que se muestra aparte lo que cobranza decide cobrar de una cancelada (el mismo del servidor).
 export const ETIQUETA_SE_COBRA = 'Cancelada · se cobra (decisión de cobranza)';
+// AUD-84 (David, 2026-10-08): por qué «Revertir decisión» está deshabilitado cuando el servidor dice que la decisión ya no se puede
+// revertir (`revertible: false`: hay pagos aplicados, reversos o notas de crédito sobre el cargo después de la decisión).
+export const TEXTO_NO_REVERTIBLE = 'Ya tiene pagos o notas después de la decisión; corrígelos primero';
+
+// AUD-84: «Revertir decisión» de la línea de una orden decidida «se cobra» (Aging y Cuentas por cobrar). Con `revertible` false del
+// servidor, el botón se ve deshabilitado y el texto lo dice a la vista (no solo en un globo: un botón deshabilitado no lo muestra en
+// todos los navegadores). El servidor vuelve a comprobarlo (409 MOVIMIENTOS_POSTERIORES).
+export function BotonRevertirDecision({ cargo, onRevertir }) {
+  const bloqueada = cargo.revertible === false;
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-0.5">
+      <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" disabled={bloqueada} onClick={() => onRevertir(cargo)}
+        aria-label={`Revertir la decisión de ${cargo.order_folio}`} title={bloqueada ? TEXTO_NO_REVERTIBLE : undefined}>
+        <Undo2 className="h-3.5 w-3.5" /> Revertir decisión
+      </Button>
+      {bloqueada && <span className="max-w-[16rem] text-right text-[10px] text-amber-800" data-testid="fin-revertir-bloqueada">{TEXTO_NO_REVERTIBLE}</span>}
+    </span>
+  );
+}
 
 // Opción de la decisión (radio nativo con su explicación). Deshabilitada (AUD-74), dice por qué en `aviso`.
 const OpcionDecision = ({ valor, actual, onElegir, titulo, children, disabled = false, aviso = null }) => (
@@ -97,23 +116,30 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
 // AUD-81 (David, 2026-10-08): «Revertir decisión» de una «se cobra» equivocada, con motivo obligatorio. El saldo vuelve a «por
 // decidir» (sale otra vez de los tramos, de los vencidos y del DSO) y la venta de la decisión deja de contar desde hoy, sin cambiar el
 // periodo de la decisión; la decisión original y la reversión quedan en la bitácora. Una «se acredita» no se revierte (no tiene esta
-// acción). `cargo`: {id, folio, order_folio, customer_id, name, balance, decision_id, cobro_decidido_el, decision_amount}. El servidor
-// vuelve a validar todo (finanzas.cobranza, decisión «se cobra» vigente, revisión de la cuenta).
+// acción). `cargo`: {id, folio, order_folio, customer_id, name, balance, decision_id, cobro_decidido_el, decision_amount, revertible}.
+// El servidor vuelve a validar todo (finanzas.cobranza, decisión «se cobra» vigente, AUD-84: sin pagos ni notas después de la
+// decisión, revisión de la cuenta).
 export function RevertirDecisionDialog({ cargo, onClose }) {
   const open = Boolean(cargo);
   const [reason, setReason] = useState('');
   const [conflicto, setConflicto] = useState(false);
+  const [posteriores, setPosteriores] = useState(false);
   const { run, busy } = useComando();
-  useEffect(() => { if (open) { setReason(''); setConflicto(false); } }, [open, cargo]);
+  useEffect(() => { if (open) { setReason(''); setConflicto(false); setPosteriores(false); } }, [open, cargo]);
   const cuenta = useApiQuery(open ? `/finanzas/cuentas/${cargo.customer_id}` : null, { keepPrevious: false });
   // Con saldo, la cuenta trae el cargo y su decisión vigente; sin saldo no está entre los abiertos y se usa lo de la línea.
   const abierto = cuenta.data?.cargos_abiertos.find((x) => x.id === cargo?.id) ?? null;
   const yaNoVigente = Boolean(abierto) && abierto.decision_id !== cargo?.decision_id;
-  const valido = !yaNoVigente && reason.trim().length > 0;
+  // AUD-84: con pagos o notas después de la decisión ya no se revierte (lo dice el servidor, al leer la cuenta o al rechazar).
+  const bloqueada = posteriores || (abierto ? abierto.revertible === false : cargo?.revertible === false);
+  const valido = !yaNoVigente && !bloqueada && reason.trim().length > 0;
   const enviar = async () => {
     const res = await run(`/finanzas/decisiones-cobranza/${cargo.decision_id}/reversion`, { reason: reason.trim(), expected_account_revision: cuenta.data.revision }, {
       exito: (r) => `${r.charge_folio}: decisión «se cobra» revertida; ${r.por_decidir ? `su saldo (${money(r.charge_balance)}) vuelve a por decidir` : 'sin saldo por decidir'} y la venta de ${money(r.amount)} deja de contar desde hoy`,
-      onError: (e) => { if (e.code === 'SALDO_CAMBIO') { setConflicto(true); cuenta.reload(); } },
+      onError: (e) => {
+        if (e.code === 'SALDO_CAMBIO') { setConflicto(true); cuenta.reload(); }
+        if (e.code === 'MOVIMIENTOS_POSTERIORES') { setPosteriores(true); cuenta.reload(); }
+      },
     });
     if (res.ok) onClose();
   };
@@ -133,6 +159,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
             <span className="font-mono text-foreground">{cuenta.loading ? '…' : money(abierto?.balance ?? cargo?.balance)}</span>
           </p>
           {yaNoVigente && <p className="text-[11px] text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
+          {!yaNoVigente && bloqueada && <p className="text-[11px] font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}
           <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
             <li>El saldo vuelve a «por decidir»: sale de los tramos, de los vencidos y del DSO desde hoy, y cobranza decide otra vez.</li>
             <li>La venta de la decisión ({money(cargo?.decision_amount)}) deja de contar desde hoy; el periodo de la decisión no cambia.</li>
@@ -285,7 +312,8 @@ const Aging = ({ onConfigurar }) => {
                 <p className="mt-1 text-[11px] text-sky-900">
                   {decididas.length} orden(es) cancelada(s) antes de producción cuyo saldo cobranza decidió cobrar. Su saldo ya está en los tramos y en los vencidos, por su
                   vencimiento, y lo decidido cuenta como venta desde el día de la decisión. Si la decisión fue equivocada, «Revertir decisión» (con motivo) regresa el saldo a
-                  «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y la venta deja de contar desde hoy, sin cambiar el periodo de la decisión.
+                  «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y la venta deja de contar desde hoy, sin cambiar el periodo de la decisión. Solo
+                  procede si después de la decisión no hubo pagos ni notas de crédito sobre el cargo; si los hubo, hay que corregirlos primero.
                 </p>
                 <ul className="mt-2 divide-y rounded-md border border-sky-200 bg-card text-[11px]">
                   {decididas.map((x) => (
@@ -295,11 +323,7 @@ const Aging = ({ onConfigurar }) => {
                           {' '}{a.tramos[x.tramo]?.etiqueta ?? ''}{x.dias > 0 ? ` · ${x.dias} d vencido` : ''}</span></span>
                       <span className="flex shrink-0 items-center gap-2">
                         <span className="font-mono tabular-nums text-foreground">{money(x.balance)}</span>
-                        {a.puede_decidir && (
-                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setRevertir(x)} aria-label={`Revertir la decisión de ${x.order_folio}`}>
-                            <Undo2 className="h-3.5 w-3.5" /> Revertir decisión
-                          </Button>
-                        )}
+                        {a.puede_decidir && <BotonRevertirDecision cargo={x} onRevertir={setRevertir} />}
                       </span>
                     </li>
                   ))}
