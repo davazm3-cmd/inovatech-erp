@@ -15,8 +15,10 @@ pruebas para este documento; las pruebas se citan por nombre.
 >
 > **Actualización del 2026-10-06 y del 2026-10-07 (auditoría técnica):** David decidió las 20 preguntas que dejó la
 > auditoría, las 8 de la revisión de la etapa 3, las 16 que dejó su construcción, las 16 que dejaron las dos tandas
-> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta, las 5 que dejó la sexta y las 3 del triage de las etapas 5 y 6 (§4.13, AUD-01 a AUD-102). Tocan DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05,
-> FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y DEC-CAP-86.
+> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta, las 5 que dejó la sexta,
+> las 3 del triage de las etapas 5 y 6 y las 11 que dejó la construcción de la etapa 5 (§4.13, AUD-01 a AUD-113). Tocan
+> DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05, FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y
+> DEC-CAP-86.
 
 ---
 
@@ -1171,7 +1173,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
 | INV-08 [C] | ¿Qué es un SKU crítico? | Los puntos de reorden que Inventarios marca como críticos (`critico_pct_minimo` 50 %), más la regla `skus_reorden` de Inteligencia con severidad «advertencia» (`semillas/096_inteligencia_f2.js:26-28`). El campo «skus-criticos» del prototipo no se usa (informe Inteligencia §7.3) | Abasto | Cargar mínimos y máximos reales por artículo y almacén | «Reorden y compras» (:356), «Hoy: alertas…» (:380) |
-| INV-09 [C] | ¿Valores de caducidad, reorden, conteos y compras? **Conteos decididos por David (2026-10-06), AUD-09:** permiso propio fuera de Almacén y aprobador distinto. | Caducidad: ventana 90 días, crítico 30. Reorden: 30 días de historial, crítico 50 %. Conteos: aprobación sí, aprobador distinto no, tolerancia 0 %, conteo ciego no. Compras: aprobación sí, aprobador distinto no, tolerancia de recepción 0 % (`semillas/055_inventarios.js:307-310`) | Control interno | Activar «aprobador distinto» si hay personal; tolerancias reales | :340, :355, :356 |
+| INV-09 [C] | ¿Valores de caducidad, reorden, conteos y compras? **Conteos decididos por David (2026-10-06), AUD-09:** permiso propio fuera de Almacén y aprobador distinto. Construidos el 2026-10-08 (074; `inventario.politica_conteos`). | Caducidad: ventana 90 días, crítico 30. Reorden: 30 días de historial, crítico 50 %. Conteos: aprobación sí, aprobador distinto no, tolerancia 0 %, conteo ciego no. Compras: aprobación sí, aprobador distinto no, tolerancia de recepción 0 % (`semillas/055_inventarios.js:307-310`) | Control interno | Activar «aprobador distinto» si hay personal; tolerancias reales | :340, :355, :356 |
 
 **Otras (Inventarios)**
 
@@ -1223,7 +1225,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Cambio:** Código + migración.
 - **Filas:** «Pagos» (:313).
 - **Captura de orden (SPEC §15.4, 2026-10-05):** La necesitan las canceladas con pagos. Fichas: DEC-CAP-10.
-- **En parte decidida por David (2026-10-06), AUD-07:** el anticipo que el sistema aplicó a una orden cancelada antes de producción vuelve a ser saldo a favor. Devolver dinero sigue abierto aquí.
+- **En parte decidida por David (2026-10-06), AUD-07:** el anticipo que el sistema aplicó a una orden cancelada antes de producción vuelve a ser saldo a favor. Construido el 2026-10-08 (rama `aud8/dinero5`, `ERP-PENDIENTES.md` §13.12). Devolver dinero sigue abierto aquí.
 - **AUD-59 (David, 2026-10-07; construida el mismo día, rama `aud3/cartera`):** mientras cobranza decide, el saldo de una orden cancelada antes de producción con un pago aplicado por una persona va aparte en la antigüedad de saldos («Orden cancelada · por decidir») y no entra al DSO. Si cobranza acredita el resto, el pago queda aplicado a la orden cancelada: devolverlo sigue abierto aquí.
 
 **FIN-05 [M] · Otros métodos de cobro**
@@ -1319,7 +1321,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|---|
 | FIN-06 [O] | ¿El comprobante de pago es obligatorio? | Opcional; archivo de la entidad «pago» (`modulos/finanzas.js:95`) | Control interno | Obligatorio para transferencias | Código | :313 |
 | FIN-07 [O] | ¿Qué fórmula usa el DSO? | (saldo al cierre ÷ cargos del periodo) × días del periodo (`apps/api/src/dominio/inteligencia-kpis.js:108-109`) | Indicador | Confirmarla, o usar saldo promedio | Código | «Producción, Calidad, Clientes, Finanzas» (:374) |
-| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? **Decidida por David (2026-10-06), AUD-14 (b):** conciliación a tres vías con tolerancia configurable sin valor de fábrica. | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
+| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? **Decidida por David (2026-10-06), AUD-14 (b):** conciliación a tres vías con tolerancia configurable sin valor de fábrica. Construida el 2026-10-08 (074); la tolerancia la da el laboratorio (FIN-22) y AUD-110 la ajusta. | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
 
 ### 4.8 Logística
 
@@ -2735,6 +2737,10 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   AUD-91 confirma lo construido;
 - de AUD-95 a AUD-99, las cuatro que piden código están construidas y fusionadas en `dev` (§13.11, migración 071);
   AUD-97 confirma lo construido;
+- de la etapa 5, lo que piden AUD-02, AUD-04 a AUD-07, AUD-09, AUD-10 y AUD-14 a AUD-16 está construido y fusionado en
+  `dev` (§13.12, migraciones 072, 073 y 074); AUD-11 sigue con la captura (F4);
+- AUD-103 a AUD-113, decididas al construir la etapa 5, esperan su construcción; AUD-112 y AUD-113 confirman lo que hay
+  y solo piden documentarlo;
 - lo demás espera su etapa, y AUD-41, la F3 de la captura.
 
 **AUD-01 [M] · Cantidad de un trabajo**
@@ -2759,6 +2765,21 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - después se reversa el pago;
   - conciliar bloquea la cuenta del cliente, como los demás comandos de dinero.
 - **Construir:** etapa 5, con una migración nueva, porque la guarda de 028 prohíbe salir de «conciliado».
+- **Construida (2026-10-08, rama `aud8/dinero5`, migración 073):**
+  - mientras el efectivo esté conciliado, `reversarPago` responde 409 `EFECTIVO_CONCILIADO` con el folio del efectivo. La
+    base lo repite (`guard_payment_cash_reconciled`);
+  - «Reabrir conciliación»: `POST /api/v1/logistica/caja/:id/reapertura` (`reabrirConciliacionEfectivo`), con
+    `finanzas.cobranza`, motivo y revisión esperada. Registra el evento `conciliacion_reabierta` con el pago que se
+    desvincula y la entrada en la bitácora. El efectivo vuelve a «recibido», o a «diferencia» si el conteo difirió del
+    importe declarado (la regla de 028 no admite «recibido» con otro importe);
+  - la 073 reemplaza `guard_logistics_cash`: solo sale de «conciliado» con esa reapertura. Conciliar exige un pago en
+    efectivo vigente del mismo cliente; nunca el reversado;
+  - conciliar y reabrir bloquean primero la cuenta del cliente y después la custodia. No avanzan la revisión de la
+    cuenta, porque los saldos no cambian;
+  - pantalla: Caja ofrece «Reabrir conciliación» y muestra la última reapertura («pago vigente» o «pago reversado»);
+    Pagos avisa que el pago concilia efectivo y deshabilita el reverso;
+  - pruebas: `finanzas-efectivo-conciliado.test.js` (5) y `tests/erp-caja-dinero.e2e.mjs` (AUD-02, Chromium y Firefox).
+  - **Falta:** el aviso al reabrir, que decidió después AUD-108.
 
 **AUD-03 [M] · Costos de compra y bitácora de auditoría (DEC-5)**
 - **Antes:**
@@ -2781,6 +2802,17 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - regresar una unidad lista o terminada exige supervisión de producción (`produccion.supervisar`) y motivo;
   - rehacerla es un retrabajo de Calidad (SPEC §9.6).
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/ordenes5`, migración 072):**
+  - la 072 crea `order_terminations`, una fila por orden, solo de alta. La escribe un disparador de `production_units`
+    cuando la orden queda terminada. La guarda `guard_order_terminated_cancel` rechaza fijar `cancelled_at` si hay marca.
+    Las órdenes anteriores a la 072 se marcan según su estado actual;
+  - `cancelarOrden` responde 409 `ORDEN_TERMINADA` aunque la orden haya vuelto a producción. El tablero expone
+    `terminated_at` y la ficha ya no ofrece «Cancelar orden» (`terminatedAt` en `lib/operacion.js`, integrado en
+    ed22093);
+  - regresar una unidad lista exige `produccion.supervisar` (403 `NO_AUTORIZADO`), desde el tablero y desde el
+    retrabajo de Calidad. El motivo es la causa, que ya era obligatoria;
+  - pruebas: `ordenes-estados.test.js` (tres de AUD-04, una con la guarda de la base).
+  - **Falta:** AUD-103 decidió después que el retrabajo de Calidad no pida supervisión.
 
 **AUD-05 [M] · Unidad empacada o en ruta**
 - **Antes:** Producción regresaba una unidad que estaba en un bulto sellado o en ruta, sin avisar a Logística (H-36).
@@ -2788,6 +2820,14 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - mientras la unidad esté empacada o en ruta, manda Logística: el regreso se rechaza, igual que ya hace la cancelación;
   - Logística abre el bulto o recibe la devolución antes.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/ordenes5`, sin migración):**
+  - no se regresa una unidad en un bulto sellado (409 `BULTO_SELLADO`) ni en un envío en ruta (409 `UNIDAD_EN_RUTA`),
+    desde Producción ni desde el retrabajo de Calidad;
+  - se bloquean primero los envíos de la unidad y después la unidad, como en la cancelación (`bloquearEnviosDe`,
+    `partidasConBloqueo` y `rechazarSiLogistica` de `dominio/flujo.js`);
+  - desde un bulto abierto el regreso procede, y la unidad se queda en el bulto y en el envío;
+  - pruebas: `ordenes-estados.test.js` (AUD-05 y su carrera contra el sellado).
+  - **Falta:** AUD-104 decidió después que la unidad salga del bulto abierto y del envío.
 
 **AUD-06 [M] · Orden devuelta**
 - **Antes:** una orden devuelta se aprobaba sin corregir y se devolvía dos veces (H-37).
@@ -2796,6 +2836,19 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - si el laboratorio devolvió por error, Administración la regresa a revisión, con motivo (T19 de la SPEC);
   - se ajusta la prueba que hoy da por bueno aprobar una devuelta (`flujo.test.js:202-213`).
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/ordenes5`, migración 072):**
+  - `revisarOrden` y `aprobarOrden` solo actúan desde «En revisión»; si no, 409 `TRANSICION_INVALIDA` (`YA_APROBADA` se
+    mantiene);
+  - T19: `POST /api/v1/tablero/ordenes/:id/regreso-revision` (`regresarRevisionOrden`), con el permiso nuevo
+    `ordenes.administrar` (072), motivo de 1 a 500 caracteres y revisión esperada. Pasa de «requiere corrección» a «en
+    revisión», con el evento `estado_corregido` y la bitácora `orden_regresada_a_revision`;
+  - pantalla: «Regresar a revisión» en la ficha de la orden devuelta, solo con el permiso. Una orden devuelta ya no
+    ofrece «Revisar»;
+  - en una instalación existente nadie tiene `ordenes.administrar` hasta que se asigne (`ERP-PRODUCCION.md` §4.21);
+  - pruebas: `flujo.test.js` («revisión con observaciones…»), `ordenes-estados.test.js` y
+    `tests/erp-ordenes-estados.e2e.mjs` (AUD-06, con la carrera de otra sesión; Chromium y Firefox). Se ajustaron
+    `diferencias-consumo.test.js` (D26) y `erp-bloques.e2e.mjs`.
+  - **Falta:** el aviso de T19, que decidió después AUD-105.
 
 **AUD-07 [M] · Anticipo en una orden cancelada antes de producción**
 - **Antes:** el anticipo que el sistema aplicó al aprobar quedaba atado a la orden cancelada; no salía la nota automática
@@ -2808,6 +2861,17 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
 - **Nota:** con DEC-CAP-36 (cargo al pasar a producción) el caso desaparece, porque antes de producción no hay cargo.
 - **Toca:** FIN-04 (parcial) y R-194 de la SPEC.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/dinero5`, sin migración propia):**
+  - al cancelar una orden sin unidades, lo que siga aplicado de las aplicaciones automáticas de `crearCargoDeOrden`
+    (misma operación y misma persona que crearon el cargo) se anula con aplicaciones negativas. Nada se borra;
+  - si después no queda nada aplicado, sale la nota de D28 por el saldo, con folio NCR-. El saldo es el total del cargo,
+    salvo que hubiera una nota anterior;
+  - lo aplicado por una persona no se toca: no sale nota y la orden queda «por decidir» (D28). En una orden en producción
+    no se desaplica nada (D27);
+  - la bitácora guarda `anticipos_desaplicados` y el aviso a Finanzas lo explica;
+  - revisión (6ea8ddb): el acuse de la cancelación trae el importe de la nota en nulo para quien no ve la economía de las
+    órdenes (DEC-5); el folio sí va;
+  - pruebas: `finanzas-anticipo-cancelacion.test.js` (5, una de DEC-5).
 
 **AUD-08 [M] · Correcciones de destajo y nómina**
 - **Antes:** un periodo aprobado no se reabría ni se anulaba, un pago no se reversaba y un periodo abierto con fechas
@@ -2837,12 +2901,41 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - cada regla viene encendida. Si el laboratorio no tiene dos personas, apagarla pide motivo y queda en la bitácora.
 - **Toca:** DES-13, INV-09 (conteos) y DEC-INV-12.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, ramas `aud8/dinero5` y `aud8/inventario5`, migraciones 073 y 074).** La nómina ya estaba
+  construida (062, H-41; `ERP-PENDIENTES.md` §13.4).
+  - **Facultades (073):** la delegación responde 403 `AUTOCONCESION_NO_PERMITIDA` al concederse o retirarse la facultad
+    propia, y la base lo repite (`guard_manual_grant_self`). La regla es la configuración versionada
+    `facultades.pago_manual`; sin versión guardada cuenta como encendida. Se lee y cambia en
+    `GET` y `POST /api/v1/configuracion/facultades/pago-manual` (`guardarReglaAutoconcesionPago`), con
+    `configuracion.gestionar`, motivo y bitácora. Apagada, el cambio propio procede y queda como excepción
+    (`autoconcesion_con_regla_apagada`). Pantalla: Configuración › Usuarios, roles y permisos › Concesión de pagos
+    manuales.
+  - **Conteos (074):** `inventario.conteos` se edita solo con el permiso nuevo «Política de conteos»
+    (`inventario.politica_conteos`). Almacén, quien configura el inventario y quien gestiona Configuración la ven en solo
+    lectura (403 al cambiarla). «Aprueba otra persona» (`aprobador_distinto`) viene encendida: quien contó recibe 409
+    `APROBADOR_DISTINTO`. Apagarla pide el motivo de la versión, y aprobar el conteo propio con la regla apagada deja
+    `excepcion_cuatro_ojos` en la auditoría.
+  - En una instalación existente nadie tiene `inventario.politica_conteos` hasta que se asigne (`ERP-PRODUCCION.md`
+    §4.21).
+  - Pruebas: `finanzas-facultad-autoconcesion.test.js` (3), `conteos-politica.test.js` (4),
+    `tests/erp-caja-dinero.e2e.mjs` (AUD-09) y `tests/configuracion-browser/f3-visibilidad.mjs`.
+  - **Falta:** el permiso propio para apagar la regla de facultades (AUD-107) y el aviso de quien reúne los dos lados en
+    conteos (AUD-111).
 
 **AUD-10 [O] · No conformidades de una orden cancelada**
 - **Antes:** al cancelar, los retrabajos se cancelaban y las no conformidades seguían abiertas (H-98).
 - **Decidida por David (2026-10-06):** se cierran solas con el motivo «orden cancelada», sin borrarse, y Calidad puede
   reabrir una.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/inventario5`, migración 074):**
+  - al cancelar una orden (D2 a y D27), un disparador sobre `order_admin.cancelled_at` cierra sus no conformidades
+    abiertas o en revisión con la resolución «Orden cancelada», quien cancela y el instante de la cancelación. Deja evento
+    en la orden y entrada en la bitácora por cada una. No se borran;
+  - `POST /api/v1/calidad/no-conformidades/:id/reapertura` (`reabrirNoConformidad`), con `calidad.gestionar`, motivo y
+    revisión esperada: de cerrada a abierta, sin resolución. La fila guarda la última reapertura y la bitácora, la
+    resolución anterior;
+  - pantalla: Producción › No conformidades muestra «Orden cancelada», «Reabrir con motivo…» y la línea de la reapertura;
+  - pruebas: `calidad-folios-cancelacion.test.js` (dos de AUD-10) y `tests/erp-compras-calidad-etapa5.e2e.mjs` (AUD-10).
 
 **AUD-11 [M] · Componentes de implante que manda la clínica**
 - **Antes:** la receta de un trabajo de implante reservaba componentes del laboratorio aunque la clínica los mandara, y el
@@ -2853,6 +2946,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
     reserve;
   - no se custodia nada.
 - **Construir:** con la captura (elementos enviados, R-134).
+- **Etapa 5 (2026-10-08):** no se construyó. Sigue con la captura (F4), porque necesita la marca en la orden.
 
 **AUD-12 [M] · Estado de DEC-1, DEC-3 y TRV-04**
 - **Antes:** la SPEC los daba por «ya creados, no son decisiones abiertas»; este registro y el código los tienen abiertos
@@ -2884,6 +2978,30 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
     - una OC con factura vigente no se cancela.
 - **Toca:** FIN-12 y el cuestionario del laboratorio (FIN-22).
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/inventario5`, migración 074):**
+  - **(a)** devolver como excedente, por la UP o al resolver lo asignado, registra en el mismo paso una diferencia D20
+    aceptada «no fue necesario» por lo devuelto, hasta el pendiente de la línea sin lo que está en revisión. Queda ligada
+    a la entrada de custodia (`return_entry_id`) y en la bitácora. La reserva no se toca, salvo que la línea se cierre;
+  - **(b)** la factura se registra siempre y guarda su comparación al registrarse: total neto de la OC, lo recibido que
+    ampara, lo ya facturado de la OC, tolerancia y excedente. Lo que excede no se paga: 409
+    `EXCEDENTE_SIN_AUTORIZACION`, y la base lo repite con una comprobación diferida;
+  - lo autoriza otra persona con `finanzas.cxp` (sin permiso nuevo) y motivo:
+    `POST /api/v1/finanzas/cxp/facturas/:id/autorizacion-excedente` (`autorizarExcedenteFactura`). Quien registró la
+    factura recibe 409 `AUTORIZA_OTRA_PERSONA`, también en la base (`supplier_invoice_excess_authorizations`, solo de
+    alta);
+  - la tolerancia es un porcentaje, `tolerancia_factura_pct` del ámbito `finanzas.cxp`, vacía de fábrica, con su campo
+    en Configuración › Finanzas (integrado en ed22093). Sin ella, toda diferencia excede;
+  - una OC con factura vigente no se cancela: 409 `OC_CON_FACTURA`, con disparador en la base. La factura lee la OC
+    `FOR SHARE`;
+  - las facturas anteriores a la 074 no tienen comparación y se pagan como antes;
+  - quien no ve precios de compra (AUD-40) solo ve que la factura pide autorización;
+  - revisión (187baa1): la bitácora de la factura ya no guarda el total de la OC, lo recibido, lo facturado ni el
+    excedente, porque salen de precios de compra y la bitácora la lee también Dirección. Anota si pide autorización y la
+    tolerancia; la comparación queda en la factura, que solo se lee con permiso;
+  - pruebas: `custodia-excedente.test.js` (3), `cxp-tres-vias.test.js` (5) y `tests/erp-compras-calidad-etapa5.e2e.mjs`
+    (AUD-14 b).
+  - **Falta:** lo que decidieron después AUD-109 (consumo cero frente a D20) y AUD-110 (recalcular el excedente y
+    apagar «lo autoriza otra persona»).
 
 **AUD-15 [O] · Folios**
 - **Antes:**
@@ -2895,6 +3013,16 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - en Calidad, el año se toma en la hora del laboratorio y la numeración reinicia cada año;
   - las notas de crédito de CxC llevan un prefijo propio.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, ramas `aud8/dinero5` y `aud8/inventario5`, migraciones 073 y 074):**
+  - las notas de crédito de CxC llevan «NCR-» (`credit_folio`; la 073 lo cambia y la 074 lo repite igual). Las ya
+    emitidas conservan su «NC-», que queda para Calidad. AUD-112 confirma el prefijo;
+  - Calidad: `NC-AAAA-NNN` y `RT-AAAA-NNN`, con el año en la zona del laboratorio y un contador por laboratorio, tipo y
+    año (`quality_folio_counters`), que arranca después del mayor folio ya emitido. La API fija la zona en cada comando
+    (`innovatech.zona_laboratorio`; `commands.js`, integrado en ed22093);
+  - los huecos se explican en las migraciones, en el código y en la ayuda de Notas de crédito y cargo;
+  - pruebas: `finanzas-folios-aplicaciones.test.js` (AUD-15), `calidad-folios-cancelacion.test.js` (tres de AUD-15) y
+    `tests/erp-caja-dinero.e2e.mjs` (AUD-15). Ninguna prueba de API cubre el año de un retrabajo; el disparador se prueba
+    directo.
 
 **AUD-16 [M] · Redondeo de destajo y rendimiento de un disco**
 - **Antes:**
@@ -2907,6 +3035,14 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
     sistema avisa si difieren.
 - **Toca:** DES-04 (parcial) y D7 de Inventarios.
 - **Construir:** etapa 5.
+- **Construida (2026-10-08, rama `aud8/inventario5`, sin migración; Recetas, integrado en ed22093).** El redondeo ya
+  estaba construido (062, H-89).
+  - la ficha del artículo (Inventarios › Catálogo › detalle) avisa, sin bloquear, las recetas vigentes cuya línea del
+    artículo declara otro rendimiento;
+  - Recetas sugiere el rendimiento de la ficha al crear una línea y avisa al publicar si difiere, sin bloquear;
+  - la capacidad y el costo de una unidad abierta siguen con el rendimiento de la ficha; AUD-113 lo confirma;
+  - pruebas: `inventarios-rendimiento.test.js` (2) y `tests/erp-compras-calidad-etapa5.e2e.mjs` (AUD-16). El lado de
+    Recetas no tiene prueba propia.
 
 **AUD-17 [M] · Respaldos de producción**
 - **Antes:** sin punto de recuperación, sin tiempo de restauración, sin restauración probada y sin responsable (H-31).
@@ -4131,6 +4267,107 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las otra
   probado; el modo vigente es «orden completa». Queda la pregunta PRO-13 del cuestionario del laboratorio. Si responden
   «por trabajos», se construye la opción en Configuración con sus pruebas. No se construye ahora.
 - **Toca:** H-39.
+
+**Al construir la etapa 5 (2026-10-08).** La construcción y la revisión de las tres ramas de la etapa 5 (§13.12 de
+`ERP-PENDIENTES.md`) dejaron 11 preguntas. En las 11 David aceptó la sugerencia. AUD-103 a AUD-111 piden código y esperan
+su construcción. AUD-112 y AUD-113 confirman lo que hay y solo piden documentarlo.
+
+**AUD-103 [M] · Rehacer una unidad lista desde Calidad**
+- **Antes:** desde AUD-04, regresar una unidad lista exige `produccion.supervisar`, también en el retrabajo de Calidad, y
+  Calidad no tiene ese permiso.
+- **Decidida por David (2026-10-08):**
+  - el retrabajo de Calidad, con su no conformidad y su motivo, no pide supervisión;
+  - el regreso desde el tablero de Producción sí la pide;
+  - una orden que llegó a «Terminada» sigue sin poder cancelarse.
+- **Toca:** AUD-04, H-35.
+
+**AUD-104 [O] · Unidad regresada desde un bulto abierto**
+- **Antes:** desde AUD-05, una unidad en un bulto sellado o en ruta no se regresa (409). Desde un bulto abierto se
+  regresa, pero se queda en el bulto y en el envío.
+- **Decidida por David (2026-10-08):**
+  - al regresarla, sale del bulto abierto y del envío con el motivo del regreso, como en la cancelación;
+  - Logística la ve salir;
+  - sellado o en ruta sigue el 409.
+- **Toca:** AUD-05, H-36.
+
+**AUD-105 [O] · Aviso de «Regresar a revisión»**
+- **Antes:** «Regresar a revisión» (T19, AUD-06) solo deja el evento en la orden y la entrada en la bitácora.
+- **Decidida por David (2026-10-08):**
+  - aviso interno «Orden … regresada a revisión», con el motivo, para quien revisa órdenes;
+  - con su regla propia en el catálogo de avisos;
+  - nada a la clínica ni fuera del laboratorio.
+- **Toca:** AUD-06, AUD-47, SPEC §9.9.
+
+**AUD-106 [O] · Estados que ve la clínica**
+- **Antes:** desde H-34, la clínica ve el estado real de la orden, pero «Devuelta» y «Aceptada» salen como «En revisión»
+  (`ESTADO_EXTERNO`).
+- **Decidida por David (2026-10-08):**
+  - se separan como dice la SPEC (R-188): «Devuelta», «Aceptada» (aprobada y sin producción) y «En revisión» solo mientras
+    se revisa;
+  - igual en el portal, en la captura y en Dentistas.
+- **Toca:** H-34, R-188 de la SPEC.
+
+**AUD-107 [M] · Quién apaga la regla de la facultad de pago manual**
+- **Antes:** desde AUD-09, la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual» la apaga quien
+  tiene `configuracion.gestionar`, que puede ser la misma persona sujeta a la regla.
+- **Decidida por David (2026-10-08):**
+  - permiso nuevo «Política de pagos manuales», como «Política de nómina» (AUD-23);
+  - solo con él se apaga la regla, con motivo y bitácora;
+  - de fábrica lo tiene el mismo rol que tiene «Política de nómina»;
+  - dar a una segunda persona la facultad de delegar sigue siendo del propietario.
+- **Toca:** AUD-09, AUD-23, H-101.
+
+**AUD-108 [O] · Aviso al reabrir una conciliación de efectivo**
+- **Antes:** desde AUD-02, reabrir una conciliación solo queda en la bitácora.
+- **Decidida por David (2026-10-08):**
+  - aviso «Conciliación de CJ-… reabierta» para quien concilia efectivo en Caja, con el motivo y quién la reabrió;
+  - con su regla propia en el catálogo de avisos;
+  - sin montos para quien no los ve.
+- **Toca:** AUD-02, AUD-47, H-16.
+
+**AUD-109 [M] · Excedente sin consumo frente a D20**
+- **Antes:** desde AUD-14 (a), toda devolución como excedente registra una diferencia aceptada y puede cerrar la línea,
+  aunque D20 mande a revisión técnica las diferencias con consumo cero y requisito técnico o material no medible.
+- **Decidida por David (2026-10-08):**
+  - con consumo mayor que cero, se acepta;
+  - con consumo cero y requisito técnico o material no medible, va a revisión técnica antes de cerrar (D20);
+  - con consumo cero y sin eso, se acepta.
+- **Toca:** AUD-14 (a), D20 de Inventarios, H-95.
+
+**AUD-110 [M] · Tolerancia de la factura de proveedor**
+- **Antes:** desde AUD-14 (b), la tolerancia es un porcentaje vacío de fábrica, el excedente queda fijo al registrar la
+  factura y siempre lo autoriza otra persona. Un laboratorio con una sola persona en CxP no puede pagar un excedente.
+- **Decidida por David (2026-10-08):**
+  - porcentaje, vacío de fábrica, como hoy;
+  - si llegan recepciones después, el excedente se recalcula y puede dejar de pedir autorización;
+  - «lo autoriza otra persona» se puede apagar en Configuración con motivo y bitácora, como AUD-09.
+- **Toca:** AUD-14 (b), FIN-12, FIN-22, H-96.
+
+**AUD-111 [M] · Administración con los dos lados en conteos**
+- **Antes:** de fábrica, Administración tiene «Política de conteos» y también ajusta el inventario.
+- **Decidida por David (2026-10-08):**
+  - se documenta la matriz por rol de fábrica: quién compra, aprueba, recibe, ajusta y cambia la política de conteos;
+  - en Configuración › Roles, un aviso visible si una persona reúne «Política de conteos» y «Ajustar inventario»;
+  - no se bloquea;
+  - va al cuestionario del laboratorio.
+- **Toca:** AUD-09 (conteos), INV-09, H-42.
+
+**AUD-112 [O] · Prefijo de las notas de crédito**
+- **Antes:** AUD-15 pidió un prefijo propio sin fijar el texto; la etapa 5 usó «NCR-».
+- **Decidida por David (2026-10-08):** se confirma «NCR-» para las notas de crédito de clientes.
+- **Toca:** AUD-15, H-56.
+- Sin código nuevo.
+
+**AUD-113 [O] · Disco compartido por recetas con rendimientos distintos**
+- **Antes:** AUD-16 no decía qué rendimiento usan la capacidad y el costo de una unidad abierta (un disco) que comparten
+  recetas con rendimientos distintos.
+- **Decidida por David (2026-10-08):** se queda así y se documenta:
+  - el consumo de cada trabajo lo da su receta;
+  - la capacidad restante y el costo por unidad del disco abierto los da la ficha del artículo;
+  - el aviso de AUD-16 muestra la diferencia;
+  - pregunta al cuestionario del laboratorio: ¿usan un mismo disco para trabajos distintos?
+- **Toca:** AUD-16, D7 de Inventarios, H-91.
+- Sin código nuevo.
 
 ---
 

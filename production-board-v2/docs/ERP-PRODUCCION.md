@@ -598,6 +598,73 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - AUD-98 y AUD-99 no tienen migración: con el filtro Cobranza › Por decidir, Órdenes trae también las canceladas por
     decidir de hace más de 60 días, solo a quien ve importes, y «Por decidir» lleva borde punteado e icono de pausa.
 
+### 4.21 Migrar una instalación existente a la 072, 073 y 074
+
+- **Orden:** la 072, la 073 y la 074, después de la 071, como exige el migrador. Ninguna trae extensiones ni datos de
+  ejemplo.
+- **072 (`072_estados_orden.sql`; AUD-04 y AUD-06):**
+  - crea `order_terminations`, la marca de que una orden llegó a «Terminada». Solo de alta: `immutable_record` impide
+    UPDATE y DELETE. La escribe un disparador de `production_units`; el runtime solo tiene SELECT (contrato en
+    `src/privilegios/072_estados_orden.js`);
+  - la guarda `guard_order_terminated_cancel` rechaza cancelar una orden con marca;
+  - **datos anteriores:** las órdenes que hoy están terminadas o entregadas reciben su marca según su estado actual. Un
+    regreso anterior a la 072 desde una orden terminada no se reconstruye: esa orden se puede seguir cancelando hasta que
+    vuelva a terminar;
+  - agrega el permiso `ordenes.administrar` y registra el comando `regresarRevisionOrden`.
+- **073 (`073_dinero_conciliacion_folios_facultades.sql`; AUD-02, AUD-09, AUD-15 y H-88):**
+  - agrega `logistics_cash_events.payment_id` y el evento `conciliacion_reabierta`; reemplaza `guard_logistics_cash` y
+    agrega `guard_payment_cash_reconciled`;
+  - las notas de crédito nuevas salen con «NCR-»; las emitidas conservan su «NC-»;
+  - reemplaza `check_application_balances` (pago y cargo del mismo cliente; un pago reversado no conserva aplicaciones
+    netas) y agrega `guard_manual_grant_self`;
+  - registra `reabrirConciliacionEfectivo` y `guardarReglaAutoconcesionPago`. Sin privilegios nuevos para el runtime;
+  - **datos anteriores:** la regla de H-88 no revisa al migrar las aplicaciones que ya existen. Si alguna la rompiera, se
+    rechazaría la siguiente aplicación sobre ese pago o ese cargo. Hoy no hay instalaciones reales.
+- **074 (`074_conteos_calidad_cxp_excedente.sql`; AUD-09, AUD-10, AUD-14 y AUD-15):**
+  - agrega el permiso `inventario.politica_conteos`;
+  - crea `quality_folio_counters`. El contador de cada año arranca después del mayor folio NC- o RT- ya emitido ese año:
+    ningún folio se repite. Los folios existentes no cambian;
+  - cierra solas las no conformidades al cancelar una orden y agrega las columnas de la reapertura;
+  - agrega `inventory_demand_differences.return_entry_id`, las columnas de la comparación en `supplier_invoices` y la
+    tabla `supplier_invoice_excess_authorizations` (solo de alta), con sus guardas, y el disparador que impide cancelar
+    una OC con factura vigente;
+  - registra `reabrirNoConformidad` y `autorizarExcedenteFactura`. Da al runtime UPDATE de las columnas de reapertura de
+    `nonconformities` y SELECT e INSERT sobre la tabla de autorizaciones (contrato en
+    `src/privilegios/074_conteos_calidad_cxp_excedente.js`);
+  - **datos anteriores:** las facturas de proveedor anteriores a la 074 no tienen comparación (columnas nulas) y se
+    pagan como antes. Las no conformidades abiertas de órdenes ya canceladas no se cierran al migrar: el cierre ocurre al
+    cancelar.
+- **Permisos que hay que asignar a mano.** Las migraciones crean `ordenes.administrar` e `inventario.politica_conteos`,
+  pero no los dan a ningún rol. Una instalación nueva los trae en Administración (`npm run instalar`). En una existente,
+  nadie los tiene hasta que se asignen:
+  - sin `ordenes.administrar`, nadie puede usar «Regresar a revisión» (T19);
+  - sin `inventario.politica_conteos`, nadie puede cambiar la política de conteos, aunque la regla «aprueba otra persona»
+    sí se aplica (encendida si la política no dice otra cosa);
+  - como con `nomina.politica` (§4.11): Administración crea en Configuración › Usuarios, roles y permisos › Roles y
+    permisos un rol con el permiso y lo asigna a la persona que lo usará. Nadie se asigna roles a sí mismo ni edita un rol
+    del que es miembro (020), así que Administración no puede dárselo a sí misma.
+- **Zona del laboratorio:** `LAB_TIMEZONE` (§2) también decide el año de los folios de Calidad. La API la fija en cada
+  comando.
+- **Qué cambia para quien opera, al desplegar el código:**
+  - **Órdenes:** una orden devuelta ya no se aprueba ni se devuelve otra vez; quien tenga `ordenes.administrar` la
+    regresa con «Regresar a revisión», con motivo. Una orden que llegó a «Terminada» ya no se cancela, aunque vuelva a
+    producción. Regresar una unidad lista exige `produccion.supervisar`, y una unidad en un bulto sellado o en ruta no se
+    regresa. Una orden entregada o cancelada ya no recibe notas ni archivos. El motivo de cancelación admite hasta 400
+    caracteres;
+  - **Caja y Pagos:** un pago cuyo efectivo está conciliado no se reversa. Primero, en Logística › Caja, «Reabrir
+    conciliación», con motivo (`finanzas.cobranza`): el efectivo vuelve a «recibido» (o a «diferencia») y después el pago
+    se reversa;
+  - **Notas de crédito:** las nuevas salen con «NCR-». Los folios internos pueden tener huecos porque no son fiscales;
+  - **Facultad de pago manual:** nadie se concede ni se retira a sí mismo la facultad; la regla viene encendida y se
+    apaga con motivo en Configuración › Usuarios, roles y permisos › Concesión de pagos manuales;
+  - **CxP:** la tolerancia de la factura de proveedor (Configuración › Finanzas) viene vacía, así que toda diferencia
+    con lo recibido o con la OC pide autorización. El excedente lo autoriza otra persona con `finanzas.cxp`, con motivo;
+    hasta entonces solo se paga lo que cuadra. Una OC con factura vigente no se cancela: primero se anula la factura;
+  - **Calidad:** al cancelar una orden, sus no conformidades abiertas se cierran con «Orden cancelada»; Calidad puede
+    reabrirlas con motivo. Los folios NC- y RT- reinician cada año;
+  - **Inventarios:** devolver material como excedente registra la diferencia «no fue necesario» aceptada. La ficha del
+    artículo y Recetas avisan si el rendimiento difiere.
+
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).

@@ -243,6 +243,25 @@ NAVEGADOR=firefox prueba --caso por_decidir_ordenes_ff --web 3024 --api 3124 -- 
 NAVEGADOR=firefox prueba --caso compras_evidencias_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-compras-evidencias.e2e.mjs
 ```
 
+Las tres suites de la etapa 5 (AUD-02 a AUD-16, `ERP-PENDIENTES.md` §13.12) también corren en Firefox con
+`NAVEGADOR=firefox`. Escriben datos y exigen una web del arnés (3021–3029); si no, se niegan a correr:
+- `tests/erp-ordenes-estados.e2e.mjs` (H-34, AUD-06 y H-105): su cabecera usa la web 3023 y la API 3123. Con
+  `ERP_CAPTURAS=<carpeta>` guarda capturas;
+- `tests/erp-caja-dinero.e2e.mjs` (AUD-02, AUD-15 y AUD-09): web 3024 y API 3124. Con `DINERO_CAPTURAS=<carpeta>`
+  guarda una captura de cada vista. En Firefox, la prueba de AUD-02 falla a veces al volver a abrir Caja
+  (`ERP-PENDIENTES.md` §13.12.6);
+- `tests/erp-compras-calidad-etapa5.e2e.mjs` (AUD-14 b, AUD-10 y AUD-16): web 3026 y API 3126. Exige además una base
+  `innovatech_erp_local_test_*`.
+
+`tests/erp-concesiones-pago.e2e.mjs` (la concesión de pagos manuales, con la regla de AUD-09) solo corre en Chromium:
+importa solo `chromium` y no lee `NAVEGADOR`. Su cabecera usa la web 3029 y la API 3129.
+
+```sh
+NAVEGADOR=firefox prueba --caso ordenes_estados_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-ordenes-estados.e2e.mjs
+NAVEGADOR=firefox prueba --caso caja_dinero_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-caja-dinero.e2e.mjs
+NAVEGADOR=firefox prueba --caso compras_calidad_e5_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-compras-calidad-etapa5.e2e.mjs
+```
+
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en
 `docs/ERP-ESTIMACIONES.md`; sus pruebas de unidad (`tests/estimaciones-*.test.mjs`) entran en `npm test` y su recorrido
 (`tests/estimaciones-browser.mjs`) crea historia sintética de pronósticos solo en la base de prueba.

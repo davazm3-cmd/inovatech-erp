@@ -72,7 +72,32 @@ Detalles:
   dirigido o de la base, o `AVISOS_NOTA` si va a varios permisos. `tests/avisos-catalogo.test.mjs` (en `npm test`) falla
   si una llamada a `notify()` usa un tipo fuera del catálogo o con otra audiencia, y
   `tests/configuracion-formularios.test.mjs`, si falta la etiqueta, el destinatario fijo o la nota.
-- Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
+- Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`. Desde la 074
+  (AUD-15), cada comando fija `innovatech.zona_laboratorio` en su transacción (`commands.js`), y los disparadores de la
+  base que necesitan el día del laboratorio la leen de ahí (p. ej., el año de los folios de Calidad). Nunca uses la zona
+  de la sesión de PostgreSQL.
+- **Orden de bloqueo** (etapa 5). Un comando nuevo que toque estas filas las bloquea en el mismo orden, para no
+  interbloquearse con los demás:
+  - **Logística y órdenes:** envíos → orden (`order_admin`) → unidades. Primero `bloquearEnviosDe` (`dominio/flujo.js`)
+    bloquea los envíos de las partidas; después la orden y las unidades; al final `partidasConBloqueo` lee partidas,
+    envíos y bultos ya bloqueados, y bloquea y vuelve a leer si apareció un envío nuevo. Lo usan `cancelarOrden` (H-43) y
+    el regreso de una unidad (AUD-05). El avance de una unidad la bloquea antes que la orden; por eso la marca de
+    «Terminada» vive en `order_terminations` y no en `order_admin` (072);
+  - **Dinero:** la cuenta del cliente (`customer_account_state`, `bloquearCuenta` de `dominio/finanzas.js`) antes que lo
+    demás. En Caja, cuenta → efectivo: conciliar y reabrir una conciliación bloquean la cuenta y después la custodia
+    (AUD-02).
+- **Unidad que maneja Logística:** antes de decidir sobre una unidad (cancelarla, regresarla), llama a
+  `rechazarSiLogistica(partidas, {enRuta, sellado})` (`dominio/flujo.js`) con las partidas de `partidasConBloqueo`. Rechaza
+  con 409 `UNIDAD_EN_RUTA` si va en un envío que no está abierto y con 409 `BULTO_SELLADO` si está en un bulto que no está
+  abierto. Los dos textos dicen qué hace Logística antes.
+- **Orden cerrada:** lo que escribe en una orden (notas, archivos) llama antes a `ordenAbierta`
+  (`modulos/tablero-ordenes.js`): lee `order_admin` `FOR SHARE` y responde 409 `ORDEN_CERRADA` si está entregada o
+  cancelada (H-55, R-185). Leer sigue permitido. Una entidad de archivos lo hace en sus ganchos `existe` (subir) y
+  `alCambiar` (retirar).
+- **Folios internos** (CAR-, NCA-, NCR-, PAG-, FP-; CJ- en Caja; NC- y RT- en Calidad): salen de secuencias o contadores
+  de la base y pueden tener huecos cuando una operación se rechaza o se reintenta. Se aceptan porque no son fiscales
+  (AUD-15). Las notas de crédito de CxC usan «NCR-» desde la 073; «NC-» es de Calidad. Los de Calidad llevan el año del
+  laboratorio y reinician cada año (`quality_folio_counters`, 074).
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
   y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
@@ -89,8 +114,9 @@ Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configura
 `inventario.leer|ajustar|comprar|configurar|costos` (+ permisos heredados de inventario), `equipos.leer|gestionar|configurar`,
 `logistica.leer|operar|caja|configurar`, `finanzas.leer|facturar|cobranza|cxp|activos|reversar|configurar`,
 `dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. `nomina.politica` lo agrega la 065 (AUD-23): apagar
-una regla de cuatro ojos de la nómina. La migración no lo da a ningún rol; en una instalación nueva lo trae
-Administración. Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
+una regla de cuatro ojos de la nómina. `ordenes.administrar` lo agrega la 072 («Regresar a revisión», T19, AUD-06) e
+`inventario.politica_conteos`, la 074 (escribir la política de conteos, AUD-09). Las migraciones no los dan a ningún rol;
+en una instalación nueva los trae Administración, y en una existente se asignan a mano (`ERP-PRODUCCION.md` §4.21). Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
 a los roles de la semilla en tu propia semilla.
 
 Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab` (Administración), `coordinador`,
