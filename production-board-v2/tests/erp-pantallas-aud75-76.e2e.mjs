@@ -5,6 +5,7 @@
 //    consulta de estado de cuenta es la de esa clínica). Si trabaja con varias clínicas (o con clínica y cuenta propia), primero
 //    aparece la lista para elegir una; la cuenta propia sin movimientos también se muestra en el selector. Sin permiso para esa
 //    pestaña (Recepción: Dentistas sin finanzas.leer) el botón no aparece; tampoco si el doctor no tiene ningún vínculo activo.
+//  · AUD-90: el enlace «Ver estado de cuenta» (antes «Ir a Finanzas») del resumen de la ficha hace lo mismo que ese botón.
 //  · AUD-76: con un rol propio de solo «aprobar compras», Inventarios aparece con solo la pestaña Compras (ningún otro módulo ni
 //    pestaña), sin ninguna consulta rechazada, y desde ahí aprueba una solicitud. Con un rol sin permisos de Compras, Inventarios
 //    no aparece.
@@ -206,6 +207,61 @@ test('AUD-75 · sin permiso para Finanzas › Estados de cuenta (Recepción) o s
   assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 1);
   assert.deepEqual(fin.errores, []);
   await fin.context.close();
+});
+
+// ── AUD-90 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// «Ver estado de cuenta» (antes «Ir a Finanzas», que abría el Resumen) de «Estado de cuenta (resumen)» hace lo mismo que el botón
+// del pie y con sus reglas (AUD-65, AUD-75): con una cuenta abre Estados de cuenta con ella; con varias, primero la lista; sin
+// permiso para esa pestaña o sin ningún vínculo activo, no aparece.
+test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se comporta como el botón del pie', async () => {
+  const adm = await login('admin-lab');
+  const cl01 = await clienteId('Dental Premium Norte'), cl02 = await clienteId('Centro Dental Sonrisa Centro');
+  const varias = `Dra. Varias Clínicas AUD-90 ${tag} · SINTÉTICO`, sinVinculo = `Dr. Sin Vínculo AUD-90 ${tag} · SINTÉTICO`;
+  ok(await comando(adm.page, '/dentistas/doctores', {nombre: varias, clinicas: [cl01, cl02]}), 201);
+  const d = ok(await comando(adm.page, '/dentistas/doctores', {nombre: sinVinculo, clinicas: [cl01]}), 201);
+  ok(await comando(adm.page, '/dentistas/vinculos', {cliente_id: cl01, dentista_id: d.dentist_id, activo: false}));
+  await adm.context.close();
+
+  // 1. Una clínica: directo a su estado de cuenta (no al Resumen de Finanzas); la única consulta es la de esa clínica.
+  const fin = await login('finanzas');
+  let ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
+  assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0, 'el enlace ya no se llama «Ir a Finanzas»');
+  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  assert.equal(await fin.page.getByRole('menu').count(), 0);
+  await estadoDeCuentaDe(fin.page, 'Dental Premium Norte');
+  assert.deepEqual([...new Set(fin.estados)], [cl01]);
+
+  // 2. Varias clínicas: la misma lista que el botón del pie; nada se abre hasta elegir.
+  fin.estados.length = 0;
+  ficha = await abrirDoctor(fin.page, varias);
+  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  const menu = fin.page.getByRole('menu');
+  await menu.waitFor();
+  assert.match(await menu.innerText(), /Elige la clínica/);
+  await opcionesDelMenu(menu, [['Dental Premium Norte', 'Clínica'], ['Centro Dental Sonrisa Centro', 'Clínica']]);
+  assert.equal(await titulo(fin.page, 'Finanzas').count(), 0, 'Finanzas no se abre antes de elegir');
+  await menu.getByRole('menuitem').filter({hasText: 'Centro Dental Sonrisa Centro'}).click();
+  await estadoDeCuentaDe(fin.page, 'Centro Dental Sonrisa Centro');
+  assert.deepEqual([...new Set(fin.estados)], [cl02]);
+
+  // 3. Sin ningún vínculo activo: ni el enlace ni el botón (control positivo: la ficha sí tiene su resumen).
+  ficha = await abrirDoctor(fin.page, sinVinculo);
+  await ficha.getByText('vínculo inactivo').waitFor();
+  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
+  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0);
+  assert.deepEqual(fin.rechazos, []);
+  assert.deepEqual(fin.errores, []);
+  await fin.context.close();
+
+  // 4. Sin permiso para Finanzas › Estados de cuenta (Recepción): no aparece.
+  const rec = await login('recepcion');
+  ficha = await abrirDoctor(rec.page, 'Dra. María Fernández');
+  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
+  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0);
+  assert.deepEqual(rec.errores, []);
+  await rec.context.close();
 });
 
 // ── AUD-76 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

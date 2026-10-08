@@ -236,7 +236,15 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <section>
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-semibold">Estado de cuenta (resumen)</h4>
-                      {perms.finanzas && <button type="button" onClick={() => onNavigateModule?.('finanzas')} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ir a Finanzas <ExternalLink className="h-3 w-3" /></button>}
+                      {/* AUD-90 (David, 2026-10-08): antes «Ir a Finanzas» (abría el Resumen). Hace lo mismo que el botón del pie, con
+                          sus reglas (AUD-65, AUD-75): una cuenta, directo a su estado de cuenta; varias, la lista para elegir. */}
+                      {perms.finanzas && (
+                        <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
+                          <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+                            Ver estado de cuenta {lista ? <ChevronDown className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
+                          </button>
+                        )} />
+                      )}
                     </div>
                     <div className="mt-2 rounded-lg border bg-card p-3">
                       {d.economia.visible ? (
@@ -267,25 +275,12 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <div className="flex flex-wrap items-center gap-2">
                     {perms.gestionar && <Button size="sm" className="gap-1.5" onClick={() => setEditar(true)}><Stethoscope className="h-3.5 w-3.5" /> Editar ficha</Button>}
                     {perms.notas && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setNota(true)}><StickyNote className="h-3.5 w-3.5" /> Agregar nota</Button>}
-                    {perms.finanzas && cuentas.length === 1 && (
-                      <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => verEstadoCuenta(cuentas[0].cliente_id)}><Wallet className="h-3.5 w-3.5" /> Estado de cuenta</Button>
-                    )}
-                    {perms.finanzas && cuentas.length > 1 && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="outline" size="sm" className="ml-auto gap-1.5"><Wallet className="h-3.5 w-3.5" /> Estado de cuenta <ChevronDown className="h-3.5 w-3.5" /></Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-72">
-                          <DropdownMenuLabel className="text-xs">{cuentas.some((v) => v.tipo !== 'clinic') ? 'Elige la clínica o la cuenta propia' : 'Elige la clínica'}</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          {cuentas.map((v) => (
-                            <DropdownMenuItem key={v.cliente_id} onSelect={() => verEstadoCuenta(v.cliente_id)} className="text-xs">
-                              <span className="min-w-0 flex-1 truncate">{v.nombre}</span>
-                              <span className="shrink-0 text-[10px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                    {perms.finanzas && (
+                      <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
+                        <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={onClick}>
+                          <Wallet className="h-3.5 w-3.5" /> Estado de cuenta {lista && <ChevronDown className="h-3.5 w-3.5" />}
+                        </Button>
+                      )} />
                     )}
                     {!perms.gestionar && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
                   </div>
@@ -310,6 +305,29 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
         </QueryState>
       </div>
     </div>
+  );
+};
+
+// Acceso al estado de cuenta del doctor (AUD-75; AUD-90: el botón del pie y «Ver estado de cuenta» del resumen son el mismo):
+// sin vínculos activos no aparece; con una cuenta abre Finanzas › Estados de cuenta con ella; con varias, primero la lista para
+// elegir. `boton({ onClick, lista })` dibuja el disparador; quien lo usa ya comprobó el permiso (perms.finanzas, AUD-65).
+const AccesoEstadoCuenta = ({ cuentas, onVer, boton }) => {
+  if (!cuentas.length) return null;
+  if (cuentas.length === 1) return boton({ onClick: () => onVer(cuentas[0].cliente_id), lista: false });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{boton({ lista: true })}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuLabel className="text-xs">{cuentas.some((v) => v.tipo !== 'clinic') ? 'Elige la clínica o la cuenta propia' : 'Elige la clínica'}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {cuentas.map((v) => (
+          <DropdownMenuItem key={v.cliente_id} onSelect={() => onVer(v.cliente_id)} className="text-xs">
+            <span className="min-w-0 flex-1 truncate">{v.nombre}</span>
+            <span className="shrink-0 text-[10px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 

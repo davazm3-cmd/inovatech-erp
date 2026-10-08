@@ -108,7 +108,7 @@ const DashboardTab = ({ d, perms, onTab, onNavigateModule }) => {
   const entregadas = d.ordenes.filter((o) => o.estado_externo === 'entregada');
   const vencido = d.cuenta && Number(d.cuenta.vencido) > 0;
   // AUD-73 (David, 2026-10-08): el saldo de una orden cancelada que el laboratorio aún revisa (por decidir) va dentro del saldo
-  // como «en revisión», nunca como vencido.
+  // como «en revisión», nunca como vencido. AUD-89: «incluye $Y de saldo en revisión», para no confundirlo con el estado de orden.
   const enRevision = enRevisionTexto(d.cuenta);
   const kpis = [
     { label: 'Órdenes activas', value: d.ve.ordenes ? activas.length : '—', icon: Clock, tone: 'blue' },
@@ -226,13 +226,19 @@ const PorDoctorTab = ({ d }) => {
           const docOrdenes = d.ordenes.filter((o) => o.dentist_id === id);
           const esp = d.doctores.find((x) => x.id === id)?.especialidad;
           return (
-            <button key={id} type="button" onClick={() => setDoctor(id)} className={cn('rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40', doctor === id && 'border-primary')}>
+            <button key={id} type="button" onClick={() => setDoctor(id)} data-testid={`portal-doctor-${id}`} className={cn('rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40', doctor === id && 'border-primary')}>
               <div className="flex items-center justify-between gap-2"><p className="truncate text-[12px] font-semibold text-foreground">{nombre(id)}</p>{esp && <Badge tone="violet">{ESPECIALIDADES[esp]}</Badge>}</div>
               <dl className="mt-3 grid grid-cols-3 gap-2 border-t pt-3">
                 <Field label="Órdenes" value={`${docOrdenes.length}`} />
                 <Field label="Activas" value={`${docOrdenes.filter((o) => ACTIVAS.includes(o.estado_externo)).length}`} />
                 <Field label="Saldo" value={d.cuenta_visible ? money(d.saldos_por_doctor?.[id] ?? '0.00') : 'No visible'} />
               </dl>
+              {/* AUD-89 (David, 2026-10-08): el saldo del doctor que incluye saldo por decidir lo dice (el servidor da su parte). */}
+              {d.cuenta_visible && Number(d.saldos_en_revision_por_doctor?.[id]) > 0 && (
+                <p className="mt-2 text-[10px] text-muted-foreground" data-testid={`portal-doctor-revision-${id}`}>
+                  {enRevisionTexto({ saldo_en_revision: d.saldos_en_revision_por_doctor[id] })}
+                </p>
+              )}
             </button>
           );
         })}
@@ -303,14 +309,14 @@ const MOV = { cargo: 'Cargo', pago: 'Pago', reverso: 'Reverso', nota_credito: 'N
 const EstadoCuentaTab = ({ d, perms, onNavigateModule }) => {
   const c = d.cuenta;
   const vencido = Number(c.vencido) > 0;
-  // AUD-73: lo por decidir va dentro del saldo como «en revisión»; el vencido no lo cuenta.
+  // AUD-73: lo por decidir va dentro del saldo como «en revisión»; el vencido no lo cuenta. AUD-89: «saldo en revisión».
   const enRevision = enRevisionTexto(c);
   return (
     <div className="px-4 py-4 sm:px-6">
       <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] text-amber-700">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p><strong>Saldo con laboratorio</strong> = cargos autorizados al aprobar sus órdenes, menos pagos aplicados y notas de crédito. No son las finanzas internas del laboratorio. La clínica no registra pagos en el portal.
-          {enRevision && <> <strong>En revisión</strong>: saldo de una orden cancelada que el laboratorio está revisando; no cuenta como vencido.</>}</p>
+          {enRevision && <> <strong>Saldo en revisión</strong>: saldo de una orden cancelada que el laboratorio está revisando; no cuenta como vencido.</>}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <CuentaCard label="Saldo pendiente con el laboratorio" value={money(c.saldo)} tone={vencido ? 'red' : 'blue'} testId="portal-cuenta-saldo"
@@ -508,8 +514,9 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
                 <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{o.ingreso}</td>
                 {eco && <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{money(o.monto)}</td>}
                 {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-600' : 'text-emerald-600')}>{o.saldo === null ? '—' : money(o.saldo)}
-                  {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. */}
-                  {o.saldo_en_revision && <span className="block font-sans text-[10px] text-amber-700">en revisión</span>}</td>}
+                  {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. AUD-89: dice
+                      «saldo en revisión» para no confundirlo con el estado de orden «En revisión», que no cambia. */}
+                  {o.saldo_en_revision && <span className="block font-sans text-[10px] text-amber-700">saldo en revisión</span>}</td>}
                 <td className="px-3 py-2"><Avance valor={o.avance} /></td>
               </tr>
             ))}
@@ -525,7 +532,7 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
             <p className="text-[11px] text-muted-foreground">{o.dentist_name}</p>
             <div className="mt-2 flex items-center justify-between border-t pt-2"><TipoBadges categorias={o.categorias} />
               {eco && <div className="text-right"><p className="font-mono text-[12px] font-semibold tabular-nums">{money(o.monto)}</p>
-                <p className="font-mono text-[10px] tabular-nums">Saldo {o.saldo === null ? '—' : money(o.saldo)}{o.saldo_en_revision ? ' · en revisión' : ''}</p></div>}</div>
+                <p className="font-mono text-[10px] tabular-nums">Saldo {o.saldo === null ? '—' : money(o.saldo)}{o.saldo_en_revision ? ' · saldo en revisión' : ''}</p></div>}</div>
             <div className="mt-2 border-t pt-2"><Avance valor={o.avance} /></div>
           </div>
         ))}
@@ -559,8 +566,9 @@ const CuentaCard = ({ label, value, tone, sub, testId }) => (
 const PermRow = ({ label, value }) => (
   <div className="flex items-start justify-between gap-3"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="max-w-[60%] text-right text-[12px] text-foreground">{value || '—'}</dd></div>
 );
-// AUD-73: «incluye $X en revisión» si la cuenta (o la alerta) trae saldo en revisión; si no, null.
-const enRevisionTexto = (x, inicio = 'incluye') => (x && Number(x.saldo_en_revision) > 0 ? `${inicio} ${money(x.saldo_en_revision)} en revisión` : null);
+// AUD-73: el texto de lo por decidir si la cuenta (o la alerta, o el saldo de un doctor) trae saldo en revisión; si no, null.
+// AUD-89 (David, 2026-10-08): «incluye $Y de saldo en revisión» (antes «incluye $Y en revisión»), distinto del estado de orden.
+const enRevisionTexto = (x, inicio = 'incluye') => (x && Number(x.saldo_en_revision) > 0 ? `${inicio} ${money(x.saldo_en_revision)} de saldo en revisión` : null);
 const toneText = (t) => ({ blue: 'text-blue-600', teal: 'text-teal-600', amber: 'text-amber-600', red: 'text-red-600', emerald: 'text-emerald-600', slate: 'text-foreground', violet: 'text-violet-600' }[t] || 'text-foreground');
 
 export default PortalClinica;

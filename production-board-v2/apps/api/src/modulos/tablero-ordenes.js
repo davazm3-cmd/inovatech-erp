@@ -5,7 +5,7 @@ import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText} from '../comun.js';
-import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden} from '../dominio/flujo.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
@@ -66,7 +66,8 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
   ${materiales ? `CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM business_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id
     AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]')) THEN 'por-reservar'
     ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,` : ''}
-  oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date
+  oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date,
+  ${POR_DECIDIR_SQL} AS por_decidir
  FROM orders o
  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
  JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
@@ -77,9 +78,11 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
  ${COBRO_LATERAL}`;
 const BASE_SQL = baseSql();
 
+// AUD-87 (David, 2026-10-08): `por_decidir` (orden cancelada antes de producción con saldo y sin «se cobra») solo sirve al estado
+// de cobro: es información económica y nunca sale del servidor por sí sola; sin economía tampoco el estado (como hoy).
 function proyectar(row, auth, today) {
   const economia = verEconomia(auth);
-  const {order_amount, charge_id, charge_folio, charge_amount, balance, due_date, ...rest} = row;
+  const {order_amount, charge_id, charge_folio, charge_amount, balance, due_date, por_decidir: _porDecidir, ...rest} = row;
   return {...rest, economy: economia
     ? {visible: true, amount: order_amount, charge_id, charge_folio, charge_amount, balance, due_date, payment_status: estadoCobro(row, today)}
     : {visible: false}};
@@ -198,7 +201,11 @@ export async function registrar({app, pool, config}) {
       (SELECT count(*) FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id AND ch.due_date<$3::date
         AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
           +coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)
-        AND NOT ${porDecidir('ch.laboratory_id', 'ch.order_id', 'ch.id')})::int AS overdue_charges
+        AND NOT ${porDecidir('ch.laboratory_id', 'ch.order_id', 'ch.id')})::int AS overdue_charges,
+      (SELECT coalesce(sum(s.balance),0) FROM (SELECT ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
+          -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS balance
+        FROM charges ch WHERE ch.laboratory_id=cp.laboratory_id AND ch.customer_id=cp.customer_id AND ${porDecidir('ch.laboratory_id', 'ch.order_id', 'ch.id')}) s
+       WHERE s.balance>0)::numeric(14,2)::text AS por_decidir
       FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2`, [config.labId, order.customer_id, today])).rows[0] ?? null : null;
     const rutas = (await c.query(`SELECT w.id AS work_id,w.position,r.route_id,pr.code AS route_code,pr.name AS route_name,pl.code AS line_code,
       EXISTS(SELECT 1 FROM route_versions rv WHERE rv.laboratory_id=pr.laboratory_id AND rv.route_id=pr.id AND rv.status='publicada') AS published
@@ -211,9 +218,12 @@ export async function registrar({app, pool, config}) {
     // pending_settings: ámbitos sin configurar que impiden aprobar (H-26). manual_amount_allowed: el importe manual solo se
     // acepta si falta algún precio (FIN-16 d; H-24; AUD-28). missing_prices dice qué concepto no tiene precio (su trabajo,
     // o trabajo agregado al corregir, y su variante), también a quien no ve importes (AUD-28).
+    // AUD-88 (David, 2026-10-08): `por_decidir`, el saldo por decidir del cliente (cargos de órdenes canceladas antes de producción
+    // con saldo y sin «se cobra»; todo su saldo, vencido o no), es un importe: solo a quien ve la economía. Es informativo: no
+    // bloquea ni cambia la política de crédito (AUD-72).
     return {order_id: id, review_status: order.review_status, revision: order.revision_text, priority, suggested_committed_due_date: sugerida,
       routes: rutas, customer: cliente ? {status: cliente.status, overdue_charges: cliente.overdue_charges,
-        ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit} : {}), credit_days: cliente.credit_days} : null,
+        ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit, por_decidir: cliente.por_decidir} : {}), credit_days: cliente.credit_days} : null,
       credit_policy: credito, pending_settings: [...await ajustesPendientes(c, config), ...(credito ? [] : ['finanzas.credito'])],
       manual_amount_allowed: quote.missing_prices.length > 0,
       pricing: economia ? quote : {visible: false, missing_prices: quote.missing_prices}};

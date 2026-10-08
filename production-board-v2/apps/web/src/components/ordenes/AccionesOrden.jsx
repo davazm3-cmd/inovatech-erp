@@ -160,10 +160,17 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               <button type="button" onClick={() => setModo('observar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'observar' ? 'bg-amber-600 text-white' : 'text-muted-foreground'}`}>Requiere corrección</button>
             </div>
             {c.customer && (
-              <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+              <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="aprobacion-cliente">
                 Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
                 {c.customer.balance != null && <> · saldo {formatCurrency(Number(c.customer.balance))}</>}
                 {c.customer.overdue_charges > 0 && <span className="ml-1 font-semibold text-red-700">· {c.customer.overdue_charges} cargo(s) vencido(s)</span>}
+                {/* AUD-88 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de producción sin «se cobra») en gris; no
+                    bloquea ni cambia la política de crédito. El servidor solo lo manda a quien ve importes. */}
+                {Number(c.customer.por_decidir) > 0 && (
+                  <span className="ml-1 text-muted-foreground" data-testid="aprobacion-cliente-por-decidir">
+                    · saldo por decidir {formatCurrency(Number(c.customer.por_decidir))} (orden cancelada; no bloquea)
+                  </span>
+                )}
               </div>
             )}
             {modo === 'observar' ? (
