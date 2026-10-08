@@ -4,6 +4,7 @@
 // error admitida es 409 CONFIGURACION_PENDIENTE, que la pantalla informa (falta un ajuste que solo da el laboratorio).
 // AUD-47 (David, 2026-10-07): en Configuración › Notificaciones ve una regla por cada tipo de aviso que emite el código, con su
 // nombre, y las ajusta (canal, correo y destinatario); los avisos dirigidos y el que emite la base muestran su destinatario fijo.
+// AUD-61: «Compra por aprobar» y «OC aprobada» son dos filas, cada una con su destinatario.
 // Solo con el arnés en modo instalación:
 //   node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -131,9 +132,13 @@ test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de
       assert.equal(await fila.locator('select').inputValue(), t.audiencia ?? '', `${kind}: audiencia de fábrica`);
     }
   }
-  // La nota del tipo de dos audiencias dice a quién va cada aviso y qué pasa al elegir un destinatario (revisión de aud3/avisos).
-  assert.match(await eventos.locator('[data-nota-aviso="inventario.compra"]').innerText(),
-    /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
+  // AUD-61: «Compra por aprobar» y «OC aprobada» son dos filas, cada una con su nombre y su destinatario de fábrica (comprobado arriba),
+  // y ya no hay nota de dos audiencias.
+  for (const [kind, nombre] of [['inventario.compra', 'Compra por aprobar (solicitud u orden de compra)'], ['inventario.oc_aprobada', 'OC aprobada, lista para enviarse al proveedor']]) {
+    const fila = eventos.locator('tbody tr', {has: page.getByText(kind, {exact: true})});
+    assert.equal((await fila.locator('td').first().innerText()).replace(kind, '').trim(), nombre, kind);
+  }
+  assert.equal(await eventos.locator('[data-nota-aviso]').count(), 0, 'sin notas de varias audiencias');
   assert.match(await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').innerText(), /Destajo · Registrar \(lo genera el sistema al registrar una salida/);
   await eventos.locator('[data-destinatario-fijo="destajo.cuarentena"]').scrollIntoViewIfNeeded();
   if (process.env.ERP_CAPTURAS) await page.screenshot({path: `${process.env.ERP_CAPTURAS}/instalacion-avisos.png`});

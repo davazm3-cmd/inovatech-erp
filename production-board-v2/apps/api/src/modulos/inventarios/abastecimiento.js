@@ -69,6 +69,18 @@ const avisarPreciosPendientes = (c, config, {id, folioOc, lineas, motivo = null}
   module: MODULO, title: `${folioOc}: precios por capturar`,
   body: `${motivo ? `${motivo} ` : ''}Orden de compra en borrador con ${lineas} línea(s) sin precio: quien tiene el permiso de costos los captura en Inventarios › Compras › Órdenes de compra («Capturar precios») antes de aprobarla y enviarla.`,
   entity: 'orden_compra', entityId: id, audience: COSTOS});
+// AUD-61 (David, 2026-10-07): dos tipos de aviso de compras, cada uno con su regla en Configuración › Avisos. «Compra por aprobar»
+// (la solicitud o la OC que espera aprobación) va a quien aprueba compras y conserva el código de antes, así una regla de
+// «inventario.compra» que el laboratorio ya ajustó sigue valiendo para él. «OC aprobada» va a quien compra, que la envía.
+const AVISO_POR_APROBAR = 'inventario.compra';
+const AVISO_OC_APROBADA = 'inventario.oc_aprobada';
+// AUD-62 (David, 2026-10-07): igual que AUD-51 con la solicitud, con «aprobador distinto» el aviso «OC-… por aprobar» deja fuera a
+// quien creó la orden de compra y a quien hizo su último cambio relevante (edited_by), que no pueden aprobarla (aprobarOrdenCompra
+// lo vuelve a comprobar). Son dos personas como máximo, las que admite notify() (068). Con la política apagada llega, como antes, a
+// todos los que aprueban compras.
+const avisarOcPorAprobar = (c, config, politica, {id, title, body, creo, edito = null}) => notify(c, config, {kind: AVISO_POR_APROBAR,
+  severity: 'info', module: MODULO, title, body, entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras',
+  exceptUserIds: politica.aprobador_distinto ? [creo, edito] : []});
 const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
 const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
 const MAX_ON_HAND = '9999999999.9999';
@@ -347,7 +359,7 @@ export function registrarAbastecimiento({read, command, config}) {
         // AUD-51 (David, 2026-10-07): con «aprobador distinto», el aviso deja fuera a quien pidió la solicitud y a quien eligió la
         // cotización (quien elige ahora), que no pueden aprobarla (AUD-33), como el de la cancelación de nómina (AUD-31; 068 admite a
         // dos personas fuera). Con la política apagada llega a todos los que aprueban compras, como antes.
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
+        await notify(c, config, {kind: AVISO_POR_APROBAR, severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
           body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras',
           exceptUserIds: ajustes.aprobador_distinto ? [r.requested_by, auth.user_id] : []});
       }
@@ -530,11 +542,12 @@ export function registrarAbastecimiento({read, command, config}) {
         [config.labId, id, heredada])).rows[0].r;
         aprobacion = 'aprobada';
       }
-      // R14: con precios pendientes avisa a quien los captura; con todos, a quien aprueba (si la política lo exige).
+      // R14: con precios pendientes avisa a quien los captura; con todos, a quien aprueba (si la política lo exige). AUD-62: sin quien
+      // la crea (aún nadie la editó).
       if (pendientes) await avisarPreciosPendientes(c, config, {id, folioOc: o.folio, lineas: pendientes});
       else if (!heredada && politica.requiere_aprobacion) {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar`,
-          body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.', entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras'});
+        await avisarOcPorAprobar(c, config, politica, {id, title: `${o.folio} por aprobar`, body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.',
+          creo: auth.user_id});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: id, action: 'orden_compra_creada',
         data: {folio: o.folio, supplier_id: supplierId, lines: String(lineas.length), requests: solicitudes.map(r => r.folio), approval: aprobacion,
@@ -599,19 +612,20 @@ export function registrarAbastecimiento({read, command, config}) {
           approved_by=CASE WHEN $9 THEN NULL ELSE approved_by END,approved_at=CASE WHEN $9 THEN NULL ELSE approved_at END,
           approval_note=CASE WHEN $9 THEN NULL ELSE approval_note END,approval_fingerprint=CASE WHEN $9 THEN NULL ELSE approval_fingerprint END,
           edited_by=CASE WHEN $9 THEN $10::uuid ELSE edited_by END,edited_at=CASE WHEN $9 THEN clock_timestamp() ELSE edited_at END,revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status`,
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status,edited_by`,
       [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id, body.expected_date !== undefined, body.expected_date ?? null,
         body.notes !== undefined, body.notes ?? null, relevante, auth.user_id])).rows[0];
       const invalidada = relevante && o.approval_status === 'aprobada';
       const pendientes = await preciosPendientes(c, config, o.id);
-      // R14: si quedan precios pendientes avisa a quien los captura; si no, a quien aprueba.
+      // R14: si quedan precios pendientes avisa a quien los captura; si no, a quien aprueba. AUD-62: sin quien la creó ni quien
+      // hizo este cambio (edited_by).
       if (relevante && pendientes.length) {
         await avisarPreciosPendientes(c, config, {id: o.id, folioOc: o.folio, lineas: pendientes.length,
           motivo: cambiaProveedor ? 'Cambió el proveedor: los precios capturados para el anterior dejaron de valer.' : null});
       } else if (relevante) {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
+        await avisarOcPorAprobar(c, config, await politicaCompras(c, config), {id: o.id, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambió proveedor, almacén o líneas: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador modificada.',
-          entity: 'orden_compra', entityId: o.id, audience: 'inventario.aprobar_compras'});
+          creo: o.created_by, edito: r.edited_by});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_editada',
         data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null,
@@ -648,13 +662,14 @@ export function registrarAbastecimiento({read, command, config}) {
           approved_by=CASE WHEN $3 THEN NULL ELSE approved_by END,approved_at=CASE WHEN $3 THEN NULL ELSE approved_at END,
           approval_note=CASE WHEN $3 THEN NULL ELSE approval_note END,approval_fingerprint=CASE WHEN $3 THEN NULL ELSE approval_fingerprint END,
           edited_by=CASE WHEN $3 THEN $4::uuid ELSE edited_by END,edited_at=CASE WHEN $3 THEN clock_timestamp() ELSE edited_at END,revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status`, [config.labId, o.id, relevante, auth.user_id])).rows[0];
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status,edited_by`, [config.labId, o.id, relevante, auth.user_id])).rows[0];
       const invalidada = relevante && o.approval_status === 'aprobada';
       const pendientes = await preciosPendientes(c, config, o.id);
+      // AUD-62: sin quien la creó ni quien capturó los precios (edited_by).
       if (relevante && !pendientes.length) {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} con precios: por aprobar${invalidada ? ' de nuevo' : ''}`,
+        await avisarOcPorAprobar(c, config, await politicaCompras(c, config), {id: o.id, title: `${o.folio} con precios: por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambiaron los precios: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador con todos sus precios.',
-          entity: 'orden_compra', entityId: o.id, audience: 'inventario.aprobar_compras'});
+          creo: o.created_by, edito: r.edited_by});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_precios_capturados',
         data: {folio: o.folio, lines: body.lines.map(l => ({line: String(l.line), unit_cost: l.unit_cost})), approval_invalidated: invalidada,
@@ -690,7 +705,8 @@ export function registrarAbastecimiento({read, command, config}) {
       // guardada en la OC (approval_fingerprint), que ninguna lectura proyecta.
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_aprobada',
         data: {folio: o.folio, note: body.note}});
-      await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
+      // AUD-61: «OC aprobada», con su propia regla, a quien compra.
+      await notify(c, config, {kind: AVISO_OC_APROBADA, severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
         entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: rev, approval_status: 'aprobada'}};
     },

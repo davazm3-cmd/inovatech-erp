@@ -11,7 +11,8 @@
 // Cada entrada declara una sola de estas formas:
 //  · audiencia: el permiso (alcance laboratorio) al que va el aviso; la regla de fábrica lo fija;
 //  · audiencias: el código usa un permiso distinto según el aviso del mismo tipo; la regla de fábrica no fija ninguno
-//    («Predeterminado del módulo»), así cada aviso sigue yendo a la suya;
+//    («Predeterminado del módulo»), así cada aviso sigue yendo a la suya. Hoy ningún tipo la usa: AUD-61 separó el único que la
+//    tenía («inventario.compra») en dos tipos, cada uno con su regla;
 //  · dirigido: va a una persona (audienceUserId, 065); la audiencia de una regla no lo redirige: la regla lo enciende o lo apaga;
 //  · base: lo emite la base de datos y no notify(); la regla lo enciende o lo apaga, y la audiencia es la que fija la base.
 export const CATALOGO_AVISOS = Object.freeze({
@@ -35,12 +36,15 @@ export const CATALOGO_AVISOS = Object.freeze({
   'nomina.cancelacion_solicitada': {audiencia: 'nomina.aprobar'},
   'nomina.cancelacion_rechazada': {dirigido: true},
   'nomina.cancelacion_resuelta': {audiencia: 'nomina.aprobar'},
-  // Inventarios. «inventario.compra» agrupa «… por aprobar» (a quien aprueba compras) y «OC aprobada» (a quien compra).
+  // Inventarios. AUD-61 (David, 2026-10-07): dos tipos de aviso de compras, cada uno con su regla. «Compra por aprobar» (la
+  // solicitud o la orden de compra que espera aprobación) va a quien aprueba compras y conserva el código «inventario.compra»: una
+  // regla de ese tipo que el laboratorio ya ajustó sigue valiendo para él. «OC aprobada» va a quien compra, que la envía.
   'inventario.reorden': {audiencia: 'inventario.leer'},
   'inventario.recall': {audiencia: 'inventario.leer'},
   'inventario.conteo': {audiencia: 'inventario.ajustar'},
   'inventario.solicitud_por_cotizar': {audiencia: 'inventario.costos'},
-  'inventario.compra': {audiencias: ['inventario.aprobar_compras', 'inventario.comprar']},
+  'inventario.compra': {audiencia: 'inventario.aprobar_compras'},
+  'inventario.oc_aprobada': {audiencia: 'inventario.comprar'},
   'inventario.compra_precios': {audiencia: 'inventario.costos'},
   'inventario.evento_cuarentena': {audiencia: 'inventario.resolver'},
   'inventario.reserva_faltante': {audiencia: 'inventario.surtir'},

@@ -3,6 +3,7 @@
 // de hoy (panel encendido, correo apagado, audiencia de fábrica), y Configuración › Avisos las lista y deja ajustar como las de la
 // base de desarrollo: canal, correo y audiencia, con su revisión y su entrada en la bitácora. No es un dato del laboratorio: solo
 // hace visible y ajustable lo que ya pasa. La API corre en proceso (inject) con la configuración del entorno, como el servidor.
+// AUD-61: «Compra por aprobar» y «OC aprobada» son dos tipos, cada uno con su regla y su audiencia de fábrica.
 // Solo con el arnés en modo instalación:
 //   node dev/erp/entorno-prueba.mjs --caso f46_inst --sin-servidores --instalar -- node --test tests/instalacion-avisos.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -49,13 +50,15 @@ test('instalación real: una regla por cada tipo de aviso del catálogo, con pan
   assert.deepEqual(reglas.map(({revision, ...r}) => r), reglasDeFabrica(), 'las reglas de fábrica del catálogo, ninguna más');
   assert.ok(reglas.every(r => r.revision === '1'), 'recién creadas');
   assert.equal(reglas.length, Object.keys(CATALOGO_AVISOS).length);
-  // Lo que ya pasa: un tipo por permiso fija su audiencia; los dirigidos y el de varias audiencias, ninguna (la regla los enciende o apaga).
+  // Lo que ya pasa: un tipo por permiso fija su audiencia; los dirigidos, ninguna (la regla los enciende o apaga). AUD-61: «Compra por
+  // aprobar» fija la de quien aprueba compras y «OC aprobada», la de quien compra.
   const porTipo = Object.fromEntries(reglas.map(r => [r.kind, r.audience_permission]));
   assert.equal(porTipo['nomina.cancelacion_solicitada'], 'nomina.aprobar');
   assert.equal(porTipo['nomina.cancelacion_resuelta'], 'nomina.aprobar');
   assert.equal(porTipo['inventario.solicitud_por_cotizar'], 'inventario.costos');
   assert.equal(porTipo['destajo.cuarentena'], 'destajo.registrar');
-  assert.deepEqual([porTipo['nomina.ajustes_descartados'], porTipo['nomina.cancelacion_rechazada'], porTipo['inventario.compra']], [null, null, null]);
+  assert.deepEqual([porTipo['nomina.ajustes_descartados'], porTipo['nomina.cancelacion_rechazada']], [null, null]);
+  assert.deepEqual([porTipo['inventario.compra'], porTipo['inventario.oc_aprobada']], ['inventario.aprobar_compras', 'inventario.comprar']);
   // Sin avisos emitidos ni configuración: solo las reglas, y la instalación las cuenta en su bitácora.
   assert.deepEqual(await q('SELECT count(*)::int AS n FROM notifications'), [{n: 0}]);
   const [bitacora] = await q("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND action='laboratorio_instalado'", [lab]);
@@ -85,8 +88,9 @@ test('instalación real: Configuración › Avisos lista todas las reglas y deja
   assert.equal((await reglaBD('nomina.cancelacion_resuelta')).audience_permission, 'finanzas.leer');
   r = await guardar('nomina.cancelacion_resuelta', {audience_permission: 'nomina.aprobar'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  // Un tipo de varias audiencias puede recibir una sola, o volver a «Predeterminado del módulo» (sin audiencia).
-  r = await guardar('inventario.compra', {audience_permission: 'inventario.aprobar_compras'});
+  // «Compra por aprobar» (AUD-61) se ajusta como cualquiera: otro destinatario, o «Predeterminado del módulo» (sin audiencia: la del
+  // código, que es la misma de fábrica).
+  r = await guardar('inventario.compra', {audience_permission: 'inventario.leer'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await guardar('inventario.compra', {audience_permission: null});
   assert.equal(r.status, 200, JSON.stringify(r.body));

@@ -9,7 +9,12 @@ import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './hel
 //    sin precios. Configurable en Configuración › Avisos (regla propia, inventario.solicitud_por_cotizar);
 //  · AUD-51: con «aprobador distinto» encendido, el aviso «Solicitud … por aprobar» deja fuera a quien pidió la solicitud y a quien
 //    eligió la cotización, que no pueden aprobarla (AUD-33), como el de la cancelación de nómina (AUD-31; 068: dos personas fuera).
-//    Con la política apagada llega, como antes, a todos los que aprueban compras.
+//    Con la política apagada llega, como antes, a todos los que aprueban compras;
+//  · AUD-61: dos tipos de aviso, cada uno con su regla: «Compra por aprobar» (inventario.compra, la solicitud o la OC por aprobar) a
+//    quien aprueba compras y «OC aprobada» (inventario.oc_aprobada) a quien compra; se configuran por separado, y una regla de
+//    «inventario.compra» ajustada sigue valiendo para «Compra por aprobar»;
+//  · AUD-62: con «aprobador distinto», el aviso «OC-… por aprobar» deja fuera a quien creó la OC y a quien hizo su último cambio
+//    relevante (edición o captura de precios), los mismos que no pueden aprobarla; con la política apagada, a nadie.
 // Datos sintéticos; la política de compras y las reglas de aviso quedan como estaban.
 let app, http;
 const S = {};
@@ -40,6 +45,10 @@ before(async () => {
   // el aviso «por aprobar» si la política no lo deja fuera).
   S.aprobador = await usuarioCon('Aprobador AUD-51', ['inventario.leer', 'inventario.aprobar_compras']);
   S.comprador = await usuarioCon('Compra y aprueba AUD-51', ['inventario.leer', 'inventario.comprar', 'inventario.aprobar_compras']);
+  // AUD-62: quien crea OC con precio (compra y tiene el permiso de costos) y quien captura precios; los dos también aprueban compras,
+  // así recibirían el aviso «OC-… por aprobar» si la política no los dejara fuera.
+  S.compraCostos = await usuarioCon('Compra con costos AUD-62', ['inventario.leer', 'inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras']);
+  S.costosAprueba = await usuarioCon('Costos y aprueba AUD-62', ['inventario.leer', 'inventario.costos', 'inventario.aprobar_compras']);
   politicaOriginal = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body.payload;
 });
 after(async () => {
@@ -70,11 +79,12 @@ async function solicitud(quien, reason = `AUD-50 ${sufijo} (prueba)`) {
 const avisos = async (entityId, kind) => (await owner.query(`SELECT kind,severity,module,title,body,entity,audience_permission,audience_user_id,audience_except_user_id,
   audience_except_user_id_2 FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3 ORDER BY created_at,id`, [lab, entityId, kind])).rows;
 // Avisos de una entidad que ve una sesión en su panel (lectura real), y su contador de no leídos.
-const panel = async (who, entityId) => {
+const delPanel = async (who, entityId) => {
   const r = await http.get(who, '/api/v1/avisos?tipo=inventarios&limit=100');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  return r.body.items.filter(n => n.entity_id === entityId).map(n => n.kind);
+  return r.body.items.filter(n => n.entity_id === entityId);
 };
+const panel = async (who, entityId) => (await delPanel(who, entityId)).map(n => n.kind);
 const sinLeer = async who => Number((await http.get(who, '/api/v1/avisos?limit=1')).body.counts.no_leidos);
 const proveedores = [];
 async function prv(i = 0) {
@@ -185,11 +195,11 @@ test('AUD-51: si quien pidió la solicitud también eligió la cotización queda
   [a] = await avisos(s.request_id, 'inventario.compra');
   assert.deepEqual([a.audience_permission, a.audience_except_user_id, a.audience_except_user_id_2], ['inventario.aprobar_compras', null, null]);
   for (const who of ['comprador', 'admin', 'aprobador']) assert.deepEqual(await panel(S[who], s.request_id), ['inventario.compra'], who);
-  // La regla de «inventario.compra» (de fábrica sin audiencia: cada aviso a la suya) no cambia a quién deja fuera: con otra audiencia,
-  // siguen fuera quien pidió y quien eligió.
+  // La regla de «inventario.compra» («Compra por aprobar»; de fábrica, a quien aprueba compras desde AUD-61) no cambia a quién deja
+  // fuera: con otra audiencia, siguen fuera quien pidió y quien eligió.
   await politica({requiere_aprobacion: true, aprobador_distinto: true});
   const inicial = await regla('inventario.compra');
-  assert.equal(inicial.audience_permission, null);
+  assert.equal(inicial.audience_permission, 'inventario.aprobar_compras');
   try {
     await guardarRegla('inventario.compra', {audience_permission: 'inventario.leer'});
     s = await enAprobacion(S.comprador, S.admin);
@@ -200,6 +210,139 @@ test('AUD-51: si quien pidió la solicitud también eligió la cotización queda
   } finally {
     await guardarRegla('inventario.compra', {panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});
   }
+});
+
+// ── AUD-61 y AUD-62: órdenes de compra ──────────────────────────────────────────────────────────────────────────────────────
+const OC = id => `/api/v1/inventario/compras/ordenes/${id}`;
+// OC manual de un artículo: con precio (exige el permiso de costos) avisa «por aprobar»; sin precio, «precios por capturar» (R14).
+async function ocNueva(quien, {conPrecio = true} = {}) {
+  const r = await http.post(quien, '/api/v1/inventario/compras/ordenes', {supplier_id: await prv(0), warehouse_id: ALMACEN_PRINCIPAL,
+    lines: [{sku_id: (await skuDe('SKU-TORNILLO')).id, quantity: '4', ...(conPrecio ? {unit_cost: '12.5'} : {})}]});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body;
+}
+const revisionOc = async id => (await http.get(S.aprobador, OC(id))).body.revision;
+const aprobarOc = async (who, id) => http.post(who, `${OC(id)}/aprobacion`, {expected_revision: await revisionOc(id), note: 'AUD-61/AUD-62 (prueba)'});
+
+test('AUD-61: «Compra por aprobar» (inventario.compra) y «OC aprobada» (inventario.oc_aprobada) son dos tipos, cada uno con su regla de fábrica: a quien aprueba compras y a quien compra', async () => {
+  assert.deepEqual(await regla('inventario.compra').then(x => [x.panel, x.email, x.audience_permission]), [true, false, 'inventario.aprobar_compras']);
+  assert.deepEqual(await regla('inventario.oc_aprobada').then(x => [x.panel, x.email, x.audience_permission]), [true, false, 'inventario.comprar']);
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const o = await ocNueva(S.compraCostos);
+  const id = o.purchase_order_id;
+  // «OC-… por aprobar» es de «Compra por aprobar», para quien aprueba compras.
+  assert.deepEqual((await avisos(id, 'inventario.compra')).map(a => [a.title, a.audience_permission]), [[`${o.folio} por aprobar`, 'inventario.aprobar_compras']]);
+  const r = await aprobarOc(S.aprobador, id);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // «OC-… aprobada» es su propio tipo, para quien compra; ya no sale como «inventario.compra».
+  const [a, ...otros] = await avisos(id, 'inventario.oc_aprobada');
+  assert.deepEqual(otros, [], 'un solo aviso «OC aprobada»');
+  assert.deepEqual([a.title, a.body, a.severity, a.module, a.entity, a.audience_permission, a.audience_user_id, a.audience_except_user_id],
+    [`${o.folio} aprobada`, 'Ya puede enviarse al proveedor.', 'info', 'inventarios', 'orden_compra', 'inventario.comprar', null, null]);
+  assert.deepEqual((await avisos(id, 'inventario.compra')).map(x => x.title), [`${o.folio} por aprobar`], 'ningún «aprobada» de inventario.compra');
+  // En el panel: Almacén (compra, no aprueba) solo ve «OC aprobada»; quien solo aprueba, solo «por aprobar»; quien hace las dos, ambos.
+  assert.deepEqual(await panel(S.almacen, id), ['inventario.oc_aprobada']);
+  assert.deepEqual(await panel(S.aprobador, id), ['inventario.compra']);
+  assert.deepEqual(await panel(S.comprador, id), ['inventario.oc_aprobada', 'inventario.compra']);
+});
+
+test('AUD-61: cada tipo se configura por separado; una regla de «inventario.compra» ajustada sigue valiendo para «Compra por aprobar» (solicitud y OC) y no cambia «OC aprobada»', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const compra = await regla('inventario.compra'), aprobada = await regla('inventario.oc_aprobada');
+  try {
+    // «OC aprobada» apagada: aprobar ya no avisa, y «por aprobar» sigue saliendo.
+    await guardarRegla('inventario.oc_aprobada', {panel: false});
+    let o = await ocNueva(S.compraCostos);
+    assert.equal((await avisos(o.purchase_order_id, 'inventario.compra')).length, 1, '«por aprobar» sigue saliendo');
+    assert.equal((await aprobarOc(S.aprobador, o.purchase_order_id)).status, 200);
+    assert.deepEqual(await avisos(o.purchase_order_id, 'inventario.oc_aprobada'), [], 'con su panel apagado, «OC aprobada» no sale');
+    // «Compra por aprobar» con otro destinatario, como lo ajustaría el laboratorio: la solicitud y la OC por aprobar van a ese permiso;
+    // «OC aprobada», encendida de nuevo, sigue yendo a quien compra.
+    await guardarRegla('inventario.oc_aprobada', {panel: true});
+    await guardarRegla('inventario.compra', {audience_permission: 'inventario.leer'});
+    o = await ocNueva(S.compraCostos);
+    assert.deepEqual((await avisos(o.purchase_order_id, 'inventario.compra')).map(a => a.audience_permission), ['inventario.leer']);
+    const s = await enAprobacion(S.almacen, S.admin);
+    assert.deepEqual((await avisos(s.request_id, 'inventario.compra')).map(a => a.audience_permission), ['inventario.leer']);
+    assert.equal((await aprobarOc(S.aprobador, o.purchase_order_id)).status, 200);
+    assert.deepEqual((await avisos(o.purchase_order_id, 'inventario.oc_aprobada')).map(a => a.audience_permission), ['inventario.comprar']);
+    // «Compra por aprobar» apagada: ni la OC ni la solicitud avisan «por aprobar»; «OC aprobada» sí sale.
+    await guardarRegla('inventario.compra', {panel: false, audience_permission: compra.audience_permission});
+    o = await ocNueva(S.compraCostos);
+    assert.deepEqual(await avisos(o.purchase_order_id, 'inventario.compra'), [], 'con su panel apagado, «por aprobar» no sale');
+    const s2 = await enAprobacion(S.almacen, S.admin);
+    assert.deepEqual(await avisos(s2.request_id, 'inventario.compra'), []);
+    assert.equal((await aprobarOc(S.aprobador, o.purchase_order_id)).status, 200);
+    assert.deepEqual((await avisos(o.purchase_order_id, 'inventario.oc_aprobada')).map(a => a.audience_permission), ['inventario.comprar']);
+  } finally {
+    await guardarRegla('inventario.compra', {panel: compra.panel, email: compra.email, audience_permission: compra.audience_permission});
+    await guardarRegla('inventario.oc_aprobada', {panel: aprobada.panel, email: aprobada.email, audience_permission: aprobada.audience_permission});
+  }
+  assert.deepEqual([await regla('inventario.compra'), await regla('inventario.oc_aprobada')].map(x => [x.panel, x.email, x.audience_permission]),
+    [[true, false, 'inventario.aprobar_compras'], [true, false, 'inventario.comprar']]);
+});
+
+test('AUD-62: con «aprobador distinto», el aviso «OC-… por aprobar» deja fuera a quien creó la OC y a quien hizo su último cambio relevante; otra persona que aprueba lo ve y la aprueba', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: true});
+  const ve = async (who, aviso) => (await delPanel(S[who], aviso.entity_id)).some(n => n.id === aviso.id);
+  const avisoDe = async (entityId, n) => (await owner.query(`SELECT id,entity_id,title,audience_permission,audience_except_user_id AS fuera_1,
+    audience_except_user_id_2 AS fuera_2 FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind='inventario.compra' ORDER BY created_at,id`,
+  [lab, entityId])).rows[n];
+  // 1. Al crearla con precios: fuera quien la crea (nadie la ha editado).
+  const o1 = await ocNueva(S.compraCostos);
+  let a = await avisoDe(o1.purchase_order_id, 0);
+  assert.deepEqual([a.title, a.audience_permission, a.fuera_1, a.fuera_2], [`${o1.folio} por aprobar`, 'inventario.aprobar_compras', S.compraCostos.user, null]);
+  assert.equal(await ve('compraCostos', a), false, 'quien la creó no lo ve');
+  for (const who of ['aprobador', 'comprador', 'admin']) assert.equal(await ve(who, a), true, who);
+  const m = await http.post(S.compraCostos, '/api/v1/avisos/lectura', {ids: [a.id], leido: true});
+  assert.deepEqual([m.status, m.body.changed], [200, '0'], 'ni lo marca');
+  // Coincide con quién puede aprobarla.
+  let r = await aprobarOc(S.compraCostos, o1.purchase_order_id);
+  assert.deepEqual([r.status, r.body.code], [409, 'APROBADOR_DISTINTO']);
+  assert.equal((await aprobarOc(S.aprobador, o1.purchase_order_id)).status, 200);
+
+  // 2. Al editarla (cambio relevante de cantidad, con su precio): fuera quien la creó y quien la editó.
+  const o2 = await ocNueva(S.compraCostos);
+  r = await http.post(S.comprador, OC(o2.purchase_order_id), {expected_revision: o2.revision, lines: [{sku_id: (await skuDe('SKU-TORNILLO')).id, quantity: '6'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  a = await avisoDe(o2.purchase_order_id, 1);
+  assert.deepEqual([a.title, a.fuera_1, a.fuera_2], [`${o2.folio} por aprobar`, S.compraCostos.user, S.comprador.user]);
+  for (const who of ['compraCostos', 'comprador']) assert.equal(await ve(who, a), false, who);
+  for (const who of ['aprobador', 'admin']) assert.equal(await ve(who, a), true, who);
+  for (const who of ['compraCostos', 'comprador']) assert.deepEqual((await aprobarOc(S[who], o2.purchase_order_id)).body.code, 'APROBADOR_DISTINTO', who);
+  assert.equal((await aprobarOc(S.aprobador, o2.purchase_order_id)).status, 200);
+
+  // 3. Al completar sus precios: fuera quien la creó (sin precio, sin el permiso de costos) y quien capturó los precios.
+  const o3 = await ocNueva(S.comprador, {conPrecio: false});
+  assert.deepEqual(await avisos(o3.purchase_order_id, 'inventario.compra'), [], 'con precios pendientes no avisa «por aprobar» (R14)');
+  r = await http.post(S.costosAprueba, `${OC(o3.purchase_order_id)}/precios`, {expected_revision: o3.revision, lines: [{line: 1, unit_cost: '11'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  a = await avisoDe(o3.purchase_order_id, 0);
+  assert.deepEqual([a.title, a.fuera_1, a.fuera_2], [`${o3.folio} con precios: por aprobar`, S.comprador.user, S.costosAprueba.user]);
+  for (const who of ['comprador', 'costosAprueba']) assert.equal(await ve(who, a), false, who);
+  for (const who of ['aprobador', 'admin', 'compraCostos']) assert.equal(await ve(who, a), true, who);
+  assert.equal((await aprobarOc(S.costosAprueba, o3.purchase_order_id)).body.code, 'APROBADOR_DISTINTO');
+  assert.equal((await aprobarOc(S.aprobador, o3.purchase_order_id)).status, 200);
+});
+
+test('AUD-62: con la política apagada, el aviso «OC-… por aprobar» llega como antes a todos los que aprueban compras, también a quien creó o editó la OC', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const sinFuera = async id => (await avisos(id, 'inventario.compra')).map(x => [x.audience_except_user_id, x.audience_except_user_id_2]);
+  const o = await ocNueva(S.compraCostos);
+  let r = await http.post(S.comprador, OC(o.purchase_order_id), {expected_revision: o.revision, lines: [{sku_id: (await skuDe('SKU-TORNILLO')).id, quantity: '7'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(await sinFuera(o.purchase_order_id), [[null, null], [null, null]], 'al crearla y al editarla, nadie fuera');
+  for (const who of ['compraCostos', 'comprador', 'aprobador']) assert.deepEqual(await panel(S[who], o.purchase_order_id), ['inventario.compra', 'inventario.compra'], who);
+  const o3 = await ocNueva(S.comprador, {conPrecio: false});
+  r = await http.post(S.costosAprueba, `${OC(o3.purchase_order_id)}/precios`, {expected_revision: o3.revision, lines: [{line: 1, unit_cost: '11'}]});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(await sinFuera(o3.purchase_order_id), [[null, null]]);
+  // (Quien tiene el permiso de costos también ve el aviso de precios por capturar de esa OC, R14.)
+  for (const who of ['comprador', 'costosAprueba']) {
+    assert.deepEqual((await panel(S[who], o3.purchase_order_id)).filter(k => k === 'inventario.compra'), ['inventario.compra'], who);
+  }
+  // Sin la política, quien la creó también la aprueba.
+  assert.equal((await aprobarOc(S.compraCostos, o.purchase_order_id)).status, 200);
 });
 
 test('068: la base admite a lo más dos personas fuera de un aviso por permiso, distintas y en orden; notify() rechaza una tercera', async () => {
