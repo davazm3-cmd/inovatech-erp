@@ -9,7 +9,7 @@ import { puedeAbrir } from '@/lib/orderConfig';
 import { CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import PosicionSelect from './PosicionSelect';
-import { HOLD_KINDS, isQty, fmtQty } from './meta';
+import { HOLD_KINDS, isQty, fmtQty, enRevisionTecnica } from './meta';
 
 // Tipos del prototipo y el comando real que los registra. Recepción, surtido de reservas y ajuste tienen su propio
 // flujo (pestañas Recepción, Surtido y consumo, Conteos): aquí se ofrece ir a ellos en lugar de duplicarlos.
@@ -19,7 +19,7 @@ const TIPOS = [
   { id: 'baja', label: 'Baja (caducado / dañado)', ver: (p) => p.ajustar, ayuda: 'Resta existencia no apta (vencida, dañada o en recall).' },
   { id: 'consumo', label: 'Consumo por UP', ver: (p) => p.consumir, ayuda: 'Abre el registro de consumo de una unidad de producción.' },
   { id: 'devolucion', label: 'Devolución de UP a almacén', ver: (p) => p.surtir,
-    ayuda: 'Regresa material entregado a una UP y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez.' },
+    ayuda: 'Regresa material entregado a una UP y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
   { id: 'cuarentena', label: 'Cuarentena', ver: (p) => p.ajustar,
     ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásela al almacén de cuarentena.' },
   { id: 'bloqueo', label: 'Bloqueo', ver: (p) => p.ajustar, ayuda: 'Retiene el lote (no mueve existencia) hasta liberarlo.' },
@@ -91,7 +91,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
         staff_id: staff || null, unit_id: unitId || null, note: nota.trim() || null }, { success: (x) => `${x.folio} registrada: ${fmtQty(x.quantity, x.unit)}` });
     } else if (tipo === 'devolucion') {
       r = await run('/inventario/devoluciones', { unit_id: unitId, lot_id: lote, warehouse_id: destino, quantity: cantidad.trim(), motivo: motivoDev, note: nota.trim() || null },
-        { success: (x) => `${x.returns.map((d) => d.folio).join(', ')}: devolución de ${fmtQty(x.quantity, x.unit)}${x.additional_reservation ? ` · se reservan ${fmtQty(x.additional_reservation.additional)} para sustituirlo` : ''}` });
+        { success: (x) => `${x.returns.map((d) => d.folio).join(', ')}: devolución de ${fmtQty(x.quantity, x.unit)}${x.additional_reservation ? ` · se reservan ${fmtQty(x.additional_reservation.additional)} para sustituirlo` : ''}${enRevisionTecnica(x.difference)}` });
     } else if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) {
       r = await run('/inventario/retenciones', { lot_id: lote, warehouse_id: alcance === 'todos' ? null : alcance, kind: tipo, reason: nota.trim() },
         { success: (x) => `${x.folio}: lote retenido (${HOLD_KINDS[x.kind]?.label})` });

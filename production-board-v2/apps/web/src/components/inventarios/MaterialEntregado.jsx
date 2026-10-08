@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { fmtQty, fmtDateTime, isQty } from './meta';
+import { fmtQty, fmtDateTime, isQty, enRevisionTecnica } from './meta';
 import { Pill } from './shared';
 import { QueryState, Kpi, Campo, CampoSelect } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
@@ -406,7 +406,7 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
     const body = { expected_revision: e.revision, lines: lineas, ...(v.nota ? { note: v.nota } : {}),
       ...(asignado ? { origen: 'asignado', ...(v.devolucion ? { motivo: v.motivoDev } : {}), ...(v.consumido && v.motivoExceso ? { excess_reason_code: v.motivoExceso } : {}) } : {}) };
     const r = await run(`/inventario/material-entregado/${e.delivery_movement_id}/resolucion`, body, {
-      success: (x) => `Resolución registrada: quedan ${fmtQty(asignado ? x.custody.assigned : x.custody.pending, e.unit)} ${asignado ? 'asignados al trabajo' : 'pendientes de evaluación'}${x.returns.length ? ` · ${x.returns.map((d) => d.folio).join(', ')} por recibir` : ''}${x.additional_reservation ? ` · se reservan ${fmtQty(x.additional_reservation.additional)} de ${x.additional_reservation.sku_code}` : ''}`,
+      success: (x) => `Resolución registrada: quedan ${fmtQty(asignado ? x.custody.assigned : x.custody.pending, e.unit)} ${asignado ? 'asignados al trabajo' : 'pendientes de evaluación'}${x.returns.length ? ` · ${x.returns.map((d) => d.folio).join(', ')} por recibir` : ''}${x.additional_reservation ? ` · se reservan ${fmtQty(x.additional_reservation.additional)} de ${x.additional_reservation.sku_code}` : ''}${enRevisionTecnica(x.difference)}`,
     });
     if (r) onClose();
   };
@@ -419,7 +419,7 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
             {e.order_folio} · trabajo {e.position}{e.retired ? ' (retirado)' : ''} · {e.sku_code} lote {e.lot_code}. {asignado ? 'Asignado' : 'Pendiente'}: <b>{fmtQty(disponible, e.unit)}</b> de
             {' '}{fmtQty(e.delivered, e.unit)} entregados. Se resuelve por cantidad; lo que no se resuelva sigue {asignado ? 'asignado al trabajo' : 'pendiente de evaluación'}.
             {asignado
-              ? ' Consumido queda como consumo del trabajo y carga su costo una vez; perdido conserva su costo y, como la devolución por sustitución, deja al trabajo con su necesidad (se reserva otra vez). La devolución por excedente no genera necesidad.'
+              ? ' Consumido queda como consumo del trabajo y carga su costo una vez; perdido conserva su costo y, como la devolución por sustitución, deja al trabajo con su necesidad (se reserva otra vez). La devolución por excedente no genera necesidad; sin consumo registrado de un material con requisito técnico o que no puede medirse, su diferencia pasa a revisión técnica antes de cerrar.'
               : ' Consumido y perdido no mueven existencias. Conservar lo compatible para el trabajo corregido lo decide Calidad al evaluar.'}
           </DialogDescription>
         </DialogHeader>

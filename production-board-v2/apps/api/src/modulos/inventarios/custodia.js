@@ -200,7 +200,7 @@ export function registrarCustodia({read, command, config}) {
     receipt: receiptFrom({operation_id: z.string(), delivery_movement_id: z.string(), revision: z.string(), custody: custodiaRecibo, entries: z.array(z.string()),
       returns: z.array(z.object({return_id: z.string(), folio: z.string(), quantity: z.string()})),
       additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable(),
-      difference: z.object({difference_id: z.string(), folio: z.string(), quantity: z.string()}).nullable()}),
+      difference: z.object({difference_id: z.string(), folio: z.string(), quantity: z.string(), status: z.enum(['aceptada', 'en_revision'])}).nullable()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {ref, w, filas, k, cov} = await bloquearEntrega(c, params.id);
       if (k.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la entrega cambió (revisión vigente ${k.revision})`);
@@ -252,7 +252,8 @@ export function registrarCustodia({read, command, config}) {
         ? (cero(sinConsumo) ? consumoFila : await moverCustodia(c, config, k.delivery_movement_id, {assigned: `-${sinConsumo}`, lost: q.perdido, in_return: q.devolucion}))
         : await moverCustodia(c, config, k.delivery_movement_id, {pending: `-${total}`, consumed: q.consumido, lost: q.perdido, in_return: q.devolucion});
       // AUD-14 (a): lo devuelto como excedente no fue necesario (diferencia aceptada en el mismo paso), después de mover la custodia
-      // para que la necesidad que recalcula aplicarCierre ya no cuente lo devuelto como asignado.
+      // para que la necesidad que recalcula aplicarCierre ya no cuente lo devuelto como asignado. AUD-109: sin consumo y con requisito
+      // técnico o material no medible, la diferencia queda en revisión técnica (D20) en vez de aceptarse.
       const diferencia = asignado && body.motivo === 'excedente' && devoluciones.length
         ? await diferenciaPorExcedente(c, config, {work: w, skuId: ref.sku_id, unit: k.unit, cantidad: devoluciones[0].quantity, entryId: devoluciones[0].entrada,
           folioDevolucion: devoluciones[0].folio, auth, key}) : null;
@@ -278,7 +279,7 @@ export function registrarCustodia({read, command, config}) {
       }
       return {status: 200, result: {operation_id: key, delivery_movement_id: k.delivery_movement_id, revision: fila.revision, custody: bucketsDe(fila), entries: folios,
         returns: devoluciones, additional_reservation: reserva ? {sku_code: reserva.sku_code, quantity: reserva.quantity, additional: reserva.additional} : null,
-        difference: diferencia ? {difference_id: diferencia.difference_id, folio: diferencia.folio, quantity: diferencia.quantity} : null}};
+        difference: diferencia ? {difference_id: diferencia.difference_id, folio: diferencia.folio, quantity: diferencia.quantity, status: diferencia.status} : null}};
     },
   });
 

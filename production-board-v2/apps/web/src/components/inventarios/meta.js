@@ -175,3 +175,7 @@ export const QUANTITY_RE = /^(0|[1-9][0-9]{0,9})(\.[0-9]{1,4})?$/;
 export const isQty = (v, { positive = true } = {}) => typeof v === 'string' && QUANTITY_RE.test(v.trim()) && (!positive || /[1-9]/.test(v));
 // Mensaje legible de un rechazo del servidor ('CODIGO: detalle' → 'detalle').
 export const sinCodigo = (message) => String(message || '').replace(/^[A-Z_]{3,}:\s*/, '');
+
+// AUD-109: la devolución por excedente sin consumo de un material con requisito técnico o no medible deja su diferencia en revisión
+// técnica (D20) en vez de cerrarla; el acuse lo dice.
+export const enRevisionTecnica = (d) => (d?.status === 'en_revision' ? ` · ${d.folio} «no fue necesario» en revisión técnica antes de cerrar` : '');
