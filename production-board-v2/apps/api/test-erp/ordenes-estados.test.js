@@ -9,7 +9,7 @@ import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
 //  · H-34: la captura y el detalle que lee la clínica muestran el estado real de la orden (el del tablero), no «en_revision» fijo.
 //  · H-35 (AUD-04): una orden que llegó a Terminada no se cancela aunque vuelva a producción (y la base lo repite); regresar una
 //    unidad lista exige produccion.supervisar.
-//  · H-36 (AUD-05): no se regresa una unidad que está en un bulto sellado o en un envío en ruta.
+//  · H-36 (AUD-05): no se regresa una unidad que está en un bulto sellado o en un envío en ruta; de un bulto abierto sale (AUD-104).
 //  · H-37 (AUD-06): aprobar y devolver solo desde «En revisión» y «Regresar a revisión» (T19); lo prueba flujo.test.js.
 //  · H-43: cancelar decide con las partidas, los envíos y los bultos leídos después de bloquear (carreras reales, TRX-04).
 //  · H-55 (R-185): en una orden cerrada no se escriben notas ni se suben o retiran archivos.
@@ -143,10 +143,11 @@ test('H-34: la clínica y la captura leen el estado real de la orden, el mismo d
   await comparar(o.order_id, 'terminada', 'terminada');
   ok(await http.post(S.logistica, `/api/v1/tablero/ordenes/${o.order_id}/entrega`, {received_by: 'Recepción del consultorio (prueba)'}));
   await comparar(o.order_id, 'entregada', 'entregada');
-  // Aprobada sin incorporar: para la clínica sigue «en revisión» (ESTADO_EXTERNO, como la vista previa del portal en Dentistas).
+  // Aprobada sin incorporar: para la clínica es «Aceptada» (AUD-106, R-188), ya no «en revisión»; lo demás de AUD-106 (la devuelta)
+  // lo prueba ordenes-seguimiento-etapa5.test.js.
   const b = ok(await alta(S.dA, A, DA), 201);
   await aprobar(b.order_id, {incorporar: false});
-  await comparar(b.order_id, 'en_revision', 'aprobada');
+  await comparar(b.order_id, 'aceptada', 'aprobada');
   ok(await cancelar(b.order_id));
   await comparar(b.order_id, 'cancelada', 'cancelada');
 });
@@ -165,7 +166,8 @@ test('AUD-04: regresar una unidad lista exige produccion.supervisar; la orden qu
   let r = await regresar(S.tecnico, u.id, antes.revision);
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
   assert.deepEqual(await unidad(u.id), antes);
-  // Tampoco con el retrabajo de Calidad sin supervisión (el retrabajo regresa la unidad).
+  // Tampoco con el retrabajo de Calidad sin supervisión y sin no conformidad (el retrabajo regresa la unidad). Con su no conformidad
+  // Calidad sí la rehace sin supervisión (AUD-103, ordenes-seguimiento-etapa5.test.js).
   r = await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: u.id, expected_revision: antes.revision, origin: 'inspeccion', reason: 'Rehacer (prueba)', to_node: 1});
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
   // Sin motivo: 400.
@@ -267,10 +269,13 @@ test('AUD-05: no se regresa una unidad en un bulto sellado ni en un envío en ru
   assert.match(r.body.message, new RegExp(`${ub.code} va en ${eb.shipmentCode}`));
   assert.deepEqual(await unidad(ub.id), ub);
 
-  // Bulto abierto (aún no empacado): manda Producción, como hoy; la partida queda y Logística no la puede sellar hasta que vuelva.
+  // Bulto abierto (aún no empacado): manda Producción. AUD-104 (David, 2026-10-08): la unidad sale del bulto y del envío con el motivo
+  // del regreso (el detalle lo prueba ordenes-seguimiento-etapa5.test.js).
   const c = await ordenEnProduccion({trabajos: 2, listas: 1});
   await enBultoAbierto(c.units[0].id);
   ok(await regresar(S.coordinador, c.units[0].id, (await unidad(c.units[0].id)).revision));
+  const pc = await partidaActiva(c.units[0].id);
+  assert.deepEqual([pc.fuera, pc.remove_reason], [true, 'Ajuste de oclusión (prueba)']);
 });
 
 test('AUD-05 · carrera: un regreso que espera a que Logística selle el bulto decide con el bulto ya sellado (409, sin cambios)', async () => {
