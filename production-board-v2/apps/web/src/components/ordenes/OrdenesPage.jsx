@@ -83,7 +83,8 @@ import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
-import { download, describeError } from '@/lib/api';
+import { api, download, describeError } from '@/lib/api';
+import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
@@ -114,6 +115,18 @@ const adminDe = (o) => (o.economiaVisible ? ESTADOS_ADMIN[o.estadoAdmin] || ESTA
 // Color del saldo: rojo solo si está vencido. AUD-87 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de
 // producción, sin «se cobra») va en ámbar, no en rojo; el servidor ya no lo llama «vencido».
 const saldoClase = (o, vencido) => (o.estadoAdmin === 'vencido' ? vencido : ESTADOS_ADMIN[o.estadoAdmin]?.saldo);
+// Chip del estado de cobranza: el punto de color y la etiqueta; AUD-99 (David, 2026-10-08): el estado con `icono` («Por decidir»)
+// lleva el icono delante en lugar del punto y su borde punteado (orderConfig). Mismo chip en la lista, las tarjetas, el filtro y
+// el detalle; `className` da el tamaño de cada lugar.
+const ChipCobranza = ({ ad, className, ...props }) => {
+  const Icono = ad.icono;
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full border font-medium', className, ad.chip)} {...props}>
+      {Icono ? <Icono className="h-2.5 w-2.5 shrink-0" aria-hidden="true" data-icono="pausa" /> : <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />}
+      {ad.label}
+    </span>
+  );
+};
 
 const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits }) => {
   const { can } = useSession();
@@ -138,6 +151,27 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // AUD-98 (David, 2026-10-08): con el filtro Cobranza › Por decidir, Órdenes trae todas las canceladas que siguen por decidir,
+  // aunque tengan más de 60 días: el servidor da ese conjunto sin ventana (`cobranza=por-decidir`, solo con economía) y se suma a
+  // la lista operativa (la de 60 días, que no cambia). Sin ese filtro no se pide nada; se vuelve a leer con cada recarga.
+  const pedirPorDecidir = economia && admin === 'por-decidir';
+  const [porDecidir, setPorDecidir] = useState(null);
+  useEffect(() => {
+    if (!pedirPorDecidir) { setPorDecidir(null); return undefined; }
+    let vigente = true;
+    api('/tablero/ordenes?cobranza=por-decidir').then(
+      (r) => { if (vigente) setPorDecidir({ items: (r.items || []).map((o) => ordenDesdeApi(o, r.today)), truncated: Boolean(r.truncated) }); },
+      (e) => { if (vigente) { setPorDecidir({ items: [], truncated: false, error: true }); toast.error(describeError(e)); } },
+    );
+    return () => { vigente = false; };
+  }, [pedirPorDecidir, loadedAt]);
+  // Lista de la página: la operativa más las por decidir de fuera de su ventana (sin repetir; gana la de la lista operativa).
+  const lista = useMemo(() => {
+    if (!porDecidir?.items.length) return orders;
+    const ids = new Set(orders.map((o) => o.id));
+    const fuera = porDecidir.items.filter((o) => !ids.has(o.id));
+    return fuera.length ? [...orders, ...fuera].sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt))) : orders;
+  }, [orders, porDecidir]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
   // En móvil la vista de tarjetas es la principal.
@@ -175,17 +209,17 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   }, [orderFilter]);
 
   const counts = useMemo(() => {
-    const c = { all: orders.length, historial: 0 };
-    for (const o of orders) {
+    const c = { all: lista.length, historial: 0 };
+    for (const o of lista) {
       if (o.estadoGeneral === 'entregada') c.historial += 1;
       c[o.estadoGeneral] = (c[o.estadoGeneral] || 0) + 1;
     }
     return c;
-  }, [orders]);
+  }, [lista]);
 
   const filtered = useMemo(() => {
     const q = normalizarTexto(search.trim());
-    return orders.filter((o) => {
+    return lista.filter((o) => {
       if (tab === 'historial') {
         if (o.estadoGeneral !== 'entregada') return false;
       } else if (tab !== 'all') {
@@ -210,14 +244,14 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
       }
       return true;
     });
-  }, [orders, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
+  }, [lista, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
 
   // Estado de materiales por orden (reservas reales de la demanda congelada).
   const materialMap = useMemo(() => {
     const m = {};
-    for (const o of orders) m[o.code] = { estado: o.materialsStatus || 'sin-demanda', tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
+    for (const o of lista) m[o.code] = { estado: o.materialsStatus || 'sin-demanda', tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
     return m;
-  }, [orders]);
+  }, [lista]);
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -276,8 +310,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
   const selected = useMemo(
-    () => orders.find((o) => o.id === selectedId) || null,
-    [orders, selectedId],
+    () => lista.find((o) => o.id === selectedId) || null,
+    [lista, selectedId],
   );
 
   const retry = () => onReload?.();
@@ -315,7 +349,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           <SelectContent>
             <SelectItem value="all">Toda cobranza</SelectItem>
             {Object.entries(ESTADOS_ADMIN).map(([k, v]) => (
-              <SelectItem key={k} value={k}>{v.label}</SelectItem>
+              <SelectItem key={k} value={k}>
+                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-[11px]" data-testid="filtro-cobranza-chip" /> : v.label}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -528,6 +564,13 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           <p className="text-xs font-semibold">
             {filtered.length} {filtered.length === 1 ? 'orden' : 'órdenes'}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
+            {pedirPorDecidir && (
+              <span className="ml-1.5 font-normal text-muted-foreground" data-testid="por-decidir-sin-ventana">
+                · {!porDecidir ? 'buscando las por decidir de más de 60 días…'
+                  : porDecidir.error ? 'no se pudieron traer las por decidir de más de 60 días; solo las de los últimos 60'
+                    : `todas las por decidir, también las canceladas hace más de 60 días${porDecidir.truncated ? ' (primeras 3000)' : ''}`}
+              </span>
+            )}
           </p>
           <div className="flex items-center gap-1">
             {/* Alternar vista: tabla / tarjetas */}
@@ -702,10 +745,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             </TableCell>
                             {economia && (
                               <TableCell className="hidden md:table-cell">
-                                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)} data-testid="orden-cobranza">
-                                  <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />
-                                  {ad.label}
-                                </span>
+                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="orden-cobranza" />
                               </TableCell>
                             )}
                             <TableCell className="hidden lg:table-cell">
@@ -810,10 +850,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                           {eg.label}
                         </span>
                         {economia && (
-                          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)}>
-                            <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />
-                            {ad.label}
-                          </span>
+                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
                         )}
                       </div>
 
@@ -888,7 +925,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
           <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
           {completoId && (
-            <OrdenDetalle orders={orders} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={onReload} onEntregar={abrirEntrega} />
+            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={onReload} onEntregar={abrirEntrega} />
           )}
         </SheetContent>
       </Sheet>
@@ -1012,9 +1049,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{eg.label}
           </span>
           {economia && (
-            <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', ad.chip)}>
-              <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />{ad.label}
-            </span>
+            <ChipCobranza ad={ad} className="px-2.5 py-1 text-[11px]" data-testid="detalle-cobranza" />
           )}
           <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', pr.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', pr.dot)} />{pr.label}

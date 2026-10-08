@@ -6,6 +6,11 @@
 //    bloquea)» en el recuadro del cliente; sin importes, nada.
 //  · AUD-89: en la vista previa del portal, «incluye $Y de saldo en revisión», también en el saldo del doctor que lo incluye
 //    (pestaña «Por doctor»); el estado de orden «En revisión» no cambia.
+//  · AUD-98: con el filtro Cobranza › Por decidir, Órdenes trae también las canceladas por decidir de más de 60 días (G, de otra
+//    clínica, cancelada hace 90 días); sin el filtro, la lista sigue con sus 60 días. Sin economía, ni el filtro ni la petición.
+//  · AUD-99: «Por decidir» va en ámbar con borde punteado e icono de pausa delante (en la lista, el filtro y el detalle); «Por
+//    cobrar» no cambia (punto de color, borde continuo). Se comprueba el estilo calculado, en Chromium y en Firefox; con
+//    CAPTURAS=<carpeta> guarda capturas de la lista, el filtro y el detalle.
 // Inicia sesión real en Keycloak. MODIFICA datos: da de alta una clínica SINTÉTICA y un doctor, le crea órdenes, las aprueba,
 // registra un pago y cancela una con los comandos reales (app en proceso sobre la misma base); los cargos que deben vencer se
 // llevan 100 días atrás con SQL de dueño (apps/api/test-erp/vencidos-comun.js). Solo corre con el arnés aislado. Uso (desde
@@ -18,6 +23,7 @@ import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva, cargoDe, pagar, cancelar, atrasar} from '../apps/api/test-erp/vencidos-comun.js';
+import {join} from 'node:path';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -27,7 +33,7 @@ const OIDC_PORT = String(process.env.ERP_OIDC_PORT || 58091);
 const MOTOR = process.env.NAVEGADOR === 'firefox' ? firefox : chromium;
 const dinero = (v) => Number(v).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
 const VISTAS = ['ordenes', 'estado_cuenta', 'historial', 'tipos_trabajo', 'alertas'];
-let app, http, browser, cli;
+let app, http, browser, cli, cli2;
 const S = {};
 const O = {};
 const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
@@ -57,6 +63,19 @@ before(async () => {
   await atrasar(O.v.id);
   const c = await capturarOrden(http, S.recepcion, {customerCode: cli.code, patient: `Paciente AUD-87 C ${cli.code} · SINTÉTICO`});
   O.c = await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, c.orderId]);
+  // AUD-98 y AUD-99, en otra clínica (no cambia las cifras del portal de la primera): G aprobada sin producción, con un pago de 100
+  // y cancelada hace 90 días (por decidir, fuera de la ventana de 60 días); P aprobada sin vencer («Por cobrar»).
+  cli2 = await clinicaNueva(http, S.recepcion, {etiqueta: 'AUD-98 recorrido'});
+  const g = await capturarOrden(http, S.recepcion, {customerCode: cli2.code, patient: `Paciente AUD-98 G ${cli2.code} · SINTÉTICO`});
+  await aprobarOrden(http, S.coordinador, g.orderId);
+  O.g = await cargoDe(g.orderId);
+  await pagar(http, S.finanzas, cli2.id, O.g.id, '100.00');
+  await cancelar(http, S.admin, g.orderId, 'Recorrido AUD-98 · SINTÉTICO');
+  await cancelada90(g.orderId);
+  O.saldoG = (await uno('SELECT ($1::numeric-100)::numeric(14,2)::text AS s', [O.g.importe])).s;
+  const pc = await capturarOrden(http, S.recepcion, {customerCode: cli2.code, patient: `Paciente AUD-98 P ${cli2.code} · SINTÉTICO`});
+  await aprobarOrden(http, S.coordinador, pc.orderId);
+  O.p = await cargoDe(pc.orderId);
   browser = await MOTOR.launch();
 });
 after(async () => {await browser?.close(); await app?.close(); await owner.end();});
@@ -91,6 +110,34 @@ async function cobranza(page, opcion) {
   await page.getByRole('option', {name: opcion, exact: true}).click();
   await page.keyboard.press('Escape');
 }
+// La cancelación de la orden se lleva 90 días atrás: SQL de dueño en la base del arnés, solo en esta transacción y con los
+// disparadores suspendidos (guard_order_admin no deja cambiar una orden cancelada), como atrasar() en vencidos-comun.js.
+async function cancelada90(orderId) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SET LOCAL session_replication_role = replica');
+    const r = await c.query("UPDATE order_admin SET cancelled_at=clock_timestamp()-interval '90 days' WHERE laboratory_id=$1 AND order_id=$2 AND cancelled_at IS NOT NULL",
+      [config.labId, orderId]);
+    assert.equal(r.rowCount, 1);
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  } finally {c.release();}
+}
+// AUD-99: estilo calculado del chip (borde e icono), el que el navegador pinta de verdad.
+const estiloChip = chip => chip.evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return {borde: cs.borderTopStyle, ancho: cs.borderTopWidth, icono: Boolean(el.querySelector('svg[data-icono="pausa"]')),
+    punto: Boolean(el.querySelector('span.rounded-full')), primero: el.firstElementChild?.tagName.toLowerCase()};
+});
+const PUNTEADO = {borde: 'dotted', ancho: '2px', icono: true, punto: false, primero: 'svg'};
+const captura = async (page, nombre) => {
+  if (!process.env.CAPTURAS) return;
+  await page.waitForTimeout(600); // que terminen las animaciones de apertura y cierre (solo para la captura)
+  await page.screenshot({path: join(process.env.CAPTURAS, `${process.env.NAVEGADOR || 'chromium'}-${nombre}.png`)});
+};
 const foliosVisibles = async page => (await filas(page).locator('td:first-child').allInnerTexts()).map(t => t.trim()).sort();
 
 test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), con su filtro, fuera de «Vencido» y del contador; la revisión dice su saldo (AUD-87, AUD-88)', async () => {
@@ -163,6 +210,18 @@ test('Sin permiso de economía: ni «Por decidir» en Órdenes ni el saldo por d
   await page.getByRole('button', {name: 'Filtros adicionales'}).click();
   assert.equal(await page.getByRole('combobox', {name: 'Cobranza'}).count(), 0, 'sin filtro de cobranza');
   await page.keyboard.press('Escape');
+  // AUD-98: sin economía, la cancelada por decidir de hace 90 días no llega y el servidor no aplica el filtro.
+  const pedidas = [];
+  page.on('request', r => {if (r.url().includes('cobranza=')) pedidas.push(r.url());});
+  assert.equal(await page.evaluate(async () => (await fetch('/api/v1/tablero/ordenes?cobranza=por-decidir')).status), 403);
+  const i403 = errores.findIndex(x => x.startsWith('http 403 /api/v1/tablero/ordenes?cobranza=por-decidir'));
+  assert.ok(i403 >= 0);
+  errores.splice(i403, 1);
+  pedidas.length = 0;
+  await buscar(page, cli2.code);
+  await fila(page, O.p.orden).waitFor({timeout: 20000});
+  assert.deepEqual(await foliosVisibles(page), [O.p.orden], 'G (cancelada hace 90 días) no aparece');
+  assert.equal(pedidas.length, 0, 'la página no pide el conjunto sin ventana');
   await buscar(page, O.c.folio);
   await fila(page, O.c.folio).click();
   await page.getByRole('dialog').filter({hasText: O.c.folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
@@ -227,6 +286,79 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
   await x.waitFor({timeout: 20000});
   assert.ok((await texto(x)).includes('No visible'), await texto(x));
   assert.equal(await vista.getByText(/saldo en revisión/).count(), 0);
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
+test('Órdenes: con el filtro «Por decidir» llega la cancelada por decidir de hace 90 días; sin el filtro, la lista sigue con sus 60 días (AUD-98); «Por decidir» con borde punteado e icono de pausa, «Por cobrar» sin cambios (AUD-99)', async () => {
+  const {context, page, errores} = await login('admin-lab');
+  const pedidas = [];
+  page.on('request', r => {if (r.url().includes('cobranza=por-decidir')) pedidas.push(r.url());});
+  await buscar(page, cli2.code);
+  const filaP = fila(page, O.p.orden);
+  await filaP.waitFor({timeout: 20000});
+  // Sin el filtro: solo P (G se canceló hace 90 días) y no se pide el conjunto sin ventana.
+  assert.deepEqual(await foliosVisibles(page), [O.p.orden], 'sin filtro, la ventana de 60 días');
+  assert.equal(pedidas.length, 0, 'sin el filtro no se pide');
+  assert.equal(await page.getByTestId('por-decidir-sin-ventana').count(), 0);
+
+  // AUD-99, «Por cobrar» sin cambios: punto de color delante, borde continuo de 1 px, sin icono, los colores de siempre.
+  const chipP = filaP.getByTestId('orden-cobranza');
+  assert.equal(await texto(chipP), 'Por cobrar');
+  assert.deepEqual(await estiloChip(chipP), {borde: 'solid', ancho: '1px', icono: false, punto: true, primero: 'span'});
+  assert.match(await chipP.getAttribute('class'), /border-amber-200 bg-amber-50 text-amber-700/);
+
+  // El filtro: la opción «Por decidir» lleva el mismo chip (icono de pausa, borde punteado); «Por cobrar», el texto de siempre.
+  await page.getByRole('button', {name: 'Filtros adicionales'}).click();
+  await page.getByRole('combobox', {name: 'Cobranza'}).click();
+  const opcion = page.getByRole('option', {name: 'Por decidir', exact: true});
+  assert.deepEqual(await estiloChip(opcion.getByTestId('filtro-cobranza-chip')), PUNTEADO);
+  assert.equal(await page.getByRole('option', {name: 'Por cobrar', exact: true}).getByTestId('filtro-cobranza-chip').count(), 0);
+  await captura(page, 'filtro');
+  await opcion.click();
+  // Con el filtro: G llega (pedida al servidor sin ventana) y P no; el encabezado lo dice.
+  const filaG = fila(page, O.g.orden);
+  await filaG.waitFor({timeout: 20000});
+  assert.deepEqual(await foliosVisibles(page), [O.g.orden]);
+  assert.equal(pedidas.length, 1, 'una petición del conjunto sin ventana');
+  assert.match(await texto(page.getByTestId('por-decidir-sin-ventana')), /también las canceladas hace más de 60 días/);
+  // El disparador del filtro muestra el chip elegido.
+  assert.deepEqual(await estiloChip(page.getByRole('combobox', {name: 'Cobranza'}).getByTestId('filtro-cobranza-chip')), PUNTEADO);
+  await page.keyboard.press('Escape');
+
+  // AUD-99 en la lista: ámbar, borde punteado e icono de pausa delante, sin el punto; el saldo sigue en ámbar.
+  const chipG = filaG.getByTestId('orden-cobranza');
+  assert.equal(await texto(chipG), 'Por decidir');
+  assert.deepEqual(await estiloChip(chipG), PUNTEADO);
+  assert.match(await chipG.getAttribute('class'), /amber/);
+  assert.ok((await texto(filaG)).includes(dinero(O.saldoG)), 'su saldo');
+  await captura(page, 'lista');
+
+  // Lista de teléfono (ancho de móvil): el mismo chip.
+  await page.setViewportSize({width: 390, height: 844});
+  const chipM = page.getByTestId('movil-cobranza').first();
+  await chipM.waitFor({timeout: 20000});
+  assert.deepEqual(await estiloChip(chipM), PUNTEADO);
+  await captura(page, 'movil');
+  await page.setViewportSize({width: 1500, height: 950});
+
+  // Detalle de G: el mismo chip.
+  await fila(page, O.g.orden).click();
+  const det = page.getByRole('dialog').filter({hasText: O.g.orden});
+  await det.getByText('Progreso productivo').first().waitFor({timeout: 20000});
+  const chipDet = det.getByTestId('detalle-cobranza');
+  assert.equal(await texto(chipDet), 'Por decidir');
+  assert.deepEqual(await estiloChip(chipDet), PUNTEADO);
+  assert.ok((await texto(det)).includes(`Por decidir · ${O.g.folio}`));
+  await captura(page, 'detalle');
+  await page.keyboard.press('Escape');
+  await det.waitFor({state: 'detached', timeout: 20000});
+
+  // Quitar el filtro: la lista vuelve a sus 60 días (G fuera, P dentro).
+  await cobranza(page, 'Toda cobranza');
+  await filaP.waitFor({timeout: 20000});
+  assert.deepEqual(await foliosVisibles(page), [O.p.orden]);
+  assert.equal(await page.getByTestId('por-decidir-sin-ventana').count(), 0);
   assert.deepEqual(errores, []);
   await context.close();
 });

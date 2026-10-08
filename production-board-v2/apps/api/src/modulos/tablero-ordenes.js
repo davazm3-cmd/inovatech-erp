@@ -112,12 +112,22 @@ export async function registrar({app, pool, config}) {
   });
 
   // Conjunto operativo: todo lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias_historial` días.
+  // AUD-98 (David, 2026-10-08): con `cobranza=por-decidir` (el filtro Cobranza › Por decidir de Órdenes) la respuesta es, en
+  // cambio, el conjunto de ese filtro sin ventana: todas las órdenes por decidir del laboratorio (POR_DECIDIR_SQL, la misma
+  // definición de AUD-87), aunque se cancelaran hace más de `dias_historial` días. Es un filtro económico: solo para quien ve
+  // importes; sin economía, 403 y no se aplica (filtrar por él diría qué órdenes están por decidir). Sin el parámetro, nada cambia.
   read('/api/v1/tablero/ordenes', LEER, async (c, req, auth) => {
-    const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
+    const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
+      cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
+    if (q.cobranza && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
     const today = await labToday(c, config);
-    const rows = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
-      OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
-      ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, q.dias_historial])).rows;
+    // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
+    const rows = (q.cobranza
+      ? await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
+        ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId])
+      : await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
+        OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
+        ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, q.dias_historial])).rows;
     return {items: rows.slice(0, 3000).map(r => proyectar(r, auth, today)), truncated: rows.length > 3000, today, economy_visible: verEconomia(auth)};
   });
 
