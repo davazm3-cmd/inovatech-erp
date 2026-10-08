@@ -4,9 +4,10 @@
 //    llega con su enlace a la categoría donde se capturan;
 //  · H-113 (regla de AUD-19): Órdenes sin órdenes dice «Todavía no hay órdenes» con el recuadro de «datos que da el laboratorio» y el
 //    camino a Configuración, no «Ninguna orden coincide con los filtros».
-// Solo lectura. Solo con el arnés en modo instalación:
+// Solo lectura. Solo con el arnés en modo instalación y con su propia base (no lleva el prefijo erp-: el bucle de suites de
+// navegador corre las erp-*.e2e.mjs sobre la semilla, y esta exige una instalación nueva, como tests/instalacion.e2e.mjs):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
-//     --web 3023 --api 3123 --instalar -- node --test --test-concurrency=1 tests/erp-navegacion-instalada.e2e.mjs
+//     --web 3023 --api 3123 --instalar -- node --test --test-concurrency=1 tests/instalacion-navegacion.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
