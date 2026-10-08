@@ -255,6 +255,14 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 ? ` Recibido amparado ${money(resultado.received_value)}; diferencia ${money(resultado.difference)} (informativa: puede incluir impuestos que este sistema no calcula).`
                 : ' Sin recepción amparada: queda por conciliar cuando llegue la mercancía.'}
             </p>
+            {/* AUD-14 (b) (H-96): lo que excede lo recibido o la OC (más la tolerancia) no se paga sin la autorización de otra persona. */}
+            {resultado.requires_authorization && (
+              <p className="mt-2 max-w-sm rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-[11px] leading-relaxed text-amber-900" data-testid="cxp-factura-excedente">
+                Excede lo recibido o la orden de compra en <span className="font-mono font-semibold">{money(resultado.excess)}</span>: ese importe no se paga hasta que
+                otra persona con cuentas por pagar lo autorice con motivo (Facturas › Autorizar excedente).
+                {resultado.tolerance_pct === null ? ' El laboratorio no ha fijado una tolerancia: toda diferencia pide autorización.' : ` Tolerancia aplicada: ${resultado.tolerance_pct} %.`}
+              </p>
+            )}
             {subida && (
               <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-600' : 'text-muted-foreground')}>
                 {subida.estado === 'subiendo' ? 'Subiendo documento…' : subida.estado === 'ok' ? 'Documento adjunto a la factura.' : `La factura quedó registrada, pero el documento no se subió: ${subida.mensaje}.`}
@@ -715,6 +723,7 @@ function Facturas({ puede, onPagar }) {
   const { search, setSearch, q } = useBusqueda();
   const [estado, setEstado] = useState('con_saldo');
   const [anular, setAnular] = useState(null);
+  const [autorizar, setAutorizar] = useState(null);
   const [docs, setDocs] = useState(null);
   const { run, busy } = useComando();
   const params = new URLSearchParams({ estado });
@@ -726,6 +735,14 @@ function Facturas({ puede, onPagar }) {
     if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
     const res = await run(`/finanzas/cxp/facturas/${anular.id}/anulacion`, { reason: motivo, expected_supplier_revision: rev }, { exito: (r) => `Factura ${r.folio} anulada` });
     if (res.ok) setAnular(null);
+  };
+  // AUD-14 (b): otra persona con cuentas por pagar autoriza el pago del excedente, con motivo (el servidor rechaza a quien registró).
+  const confirmarAutorizacion = async (motivo) => {
+    const rev = await revisionProveedor(autorizar.supplier_id).catch(() => null);
+    if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
+    const res = await run(`/finanzas/cxp/facturas/${autorizar.id}/autorizacion-excedente`, { reason: motivo, expected_supplier_revision: rev },
+      { exito: (r) => `Excedente de ${r.folio} autorizado` });
+    if (res.ok) setAutorizar(null);
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -768,6 +785,15 @@ function Facturas({ puede, onPagar }) {
                     <TableCell className="text-[11px]">
                       {d.precios_visibles === false ? <span className="text-muted-foreground">Restringido</span> : <Meta meta={CONCILIACION[f.conciliacion]} />}
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
+                      {f.requiere_autorizacion && (
+                        <span className="mt-0.5 block text-[10px] font-medium text-amber-800" data-testid={`cxp-excedente-${f.folio}`}>
+                          {f.excess === null ? 'Excede lo recibido o la OC: pide autorización' : `Excede ${money(f.excess)}: se pagan hasta ${money(f.pagable)} sin autorización`}
+                        </span>
+                      )}
+                      {f.excess_authorized && (
+                        <span className="mt-0.5 block text-[10px] text-emerald-700" data-testid={`cxp-excedente-autorizado-${f.folio}`}
+                          title={f.excess_reason || undefined}>Excedente autorizado por {f.excess_authorized_by}</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(f.amount)}</TableCell>
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(f.balance) > 0 ? 'text-foreground' : 'text-muted-foreground')}>{money(f.balance)}</TableCell>
@@ -777,6 +803,11 @@ function Facturas({ puede, onPagar }) {
                           <Eye className="h-3.5 w-3.5" />{f.documentos > 0 && <span className="inline-flex items-center gap-0.5"><Paperclip className="h-3 w-3" />{f.documentos}</span>}
                         </Button>
                         {puede?.cxp && Number(f.balance) > 0 && <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-[11px]" onClick={() => onPagar(f)}>Pagar</Button>}
+                        {puede?.cxp && f.requiere_autorizacion && (
+                          <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-amber-50 px-2 text-[11px] text-amber-900" disabled={f.registrada_por_mi}
+                            title={f.registrada_por_mi ? 'Registraste esta factura: el excedente lo autoriza otra persona' : undefined}
+                            onClick={() => setAutorizar(f)} data-testid={`cxp-autorizar-${f.folio}`}>Autorizar excedente</Button>
+                        )}
                         {puede?.cxp && f.estado !== 'anulada' && Number(f.applied) === 0 && (
                           <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setAnular(f)}><Ban className="h-3.5 w-3.5" /> Anular</Button>
                         )}
@@ -797,6 +828,9 @@ function Facturas({ puede, onPagar }) {
       <MotivoDialog abierto={Boolean(anular)} onClose={() => setAnular(null)} busy={busy} onConfirmar={confirmarAnulacion} etiqueta="Anular factura"
         titulo={`Anular factura ${anular?.folio || ''}`} placeholder="Ej.: captura duplicada o importe equivocado"
         descripcion={`${money(anular?.amount)} de ${anular?.supplier_name || ''}. La anulación libera sus recepciones y queda registrada; no se puede deshacer.`} />
+      <MotivoDialog abierto={Boolean(autorizar)} onClose={() => setAutorizar(null)} busy={busy} onConfirmar={confirmarAutorizacion} etiqueta="Autorizar excedente"
+        titulo={`Autorizar el excedente de ${autorizar?.folio || ''}`} placeholder="Ej.: el proveedor cobró el flete acordado por teléfono"
+        descripcion={`${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra. Con tu autorización la factura se paga completa; el motivo queda en la bitácora y no se puede deshacer.`} />
       <DocumentosFacturaSheet factura={docs} puede={puede} onClose={() => setDocs(null)} />
     </div>
   );

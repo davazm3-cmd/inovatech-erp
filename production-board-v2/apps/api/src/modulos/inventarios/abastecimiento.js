@@ -772,6 +772,12 @@ export function registrarAbastecimiento({read, command, config}) {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (!['borrador', 'enviada'].includes(o.status)) fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}: con recepciones se cierra, no se cancela`);
+      // AUD-14 (b) (David, 2026-10-06; H-102): una OC con factura de proveedor vigente no se cancela; primero Finanzas anula la
+      // factura. La OC ya está bloqueada (FOR UPDATE): una factura en curso (que la lee FOR SHARE) se confirma antes y aquí se ve.
+      // La base repite la regla (inventory_purchase_order_invoiced, 074).
+      const factura = (await c.query(`SELECT folio FROM supplier_invoices WHERE laboratory_id=$1 AND purchase_order_id=$2 AND cancelled_at IS NULL
+        ORDER BY invoice_number LIMIT 1`, [config.labId, o.id])).rows[0];
+      if (factura) fail(409, 'OC_CON_FACTURA', `la ${o.folio} tiene la factura de proveedor ${factura.folio} vigente: Finanzas la anula primero y después se cancela la OC`);
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cancelada',cancelled_by=$3,cancelled_at=clock_timestamp(),cancel_reason=$4,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cancelada', data: {folio: o.folio, reason: body.reason}});
