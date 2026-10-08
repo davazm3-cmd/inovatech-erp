@@ -73,7 +73,6 @@ export function usePermisos() {
     inutilizar: ok('calidad.gestionar', 'produccion.supervisar'),
     planificar: ok('inventario.configurar', 'inventario.comprar'),
     proveedores: ok('inventario.comprar', 'inventario.configurar'),
-    verCompras: ok('inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'),
     ubicar: ok('inventario.ajustar', 'inventario.recibir', 'inventario.configurar'),
     equipos: ok('equipos.leer'),
     equiposGestionar: ok('equipos.gestionar'),

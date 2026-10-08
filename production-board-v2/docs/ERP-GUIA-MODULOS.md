@@ -126,9 +126,20 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   puede no mostrar su título. Si se puede, se liga con `aria-describedby`.
 - La pantalla de inicio la decide `pantallaInicio(can)` (`@/lib/orderConfig`, AUD-53): el primer módulo visible, salvo
   quien entra a Inventarios solo por el permiso de costos y ve Nómina productiva, que abre en Finanzas › Nómina
-  productiva. Un botón de otro módulo hacia una pestaña de Inventarios distinta de Compras solo se muestra si
-  `mostrarEnlaceInventarios(can, pestaña)` lo permite (AUD-54: exige `inventario.leer`).
-- Props que `DashboardPage` entrega a cada módulo (no cambian): `onBack`, `quickNav`, `onNavigateModule`,
+  productiva.
+- Pestañas y botones que navegan (AUD-65): las pestañas con permiso propio se declaran en `@/lib/orderConfig`
+  (`BASE_PESTANAS` y `PERMISO_PESTANA`). Cada página filtra su barra con `pestanaVisible(módulo, pestaña, can)` y todo
+  botón o enlace hacia otra pestaña o módulo se muestra solo si `puedeAbrir(módulo, pestaña, can)` lo permite: la regla
+  no se copia en el botón. Si el destino es una pestaña concreta de Finanzas o Inventarios, el botón se condiciona con
+  esa pestaña aunque abra el módulo sin indicarla: quien ve el módulo solo por otra pestaña caería en ella (p. ej.
+  «Ir a Finanzas» de Dentistas exige `estados` y el de la cartera vencida de Inteligencia › Hoy lleva a `resumen`).
+  `navegarA` (`DashboardPage`) tampoco abre un destino que la sesión no puede abrir. La prueba
+  `tests/navegacion-pestanas.test.mjs` compara la barra de cada página con `puedeAbrir`, revisa que cada destino exista
+  y que el «Ir a …» de las alertas de Hoy lleve a todos a la misma pantalla.
+- Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
+  da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
+  el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).
+- Props que `DashboardPage` entrega a cada módulo: `volver`, `quickNav`, `onNavigateModule`,
   `flowModel`, `orders` (según el módulo). En el modelo real:
   - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;
     `order.customerId` = UUID del cliente; `order.clinicaId` = UUID del cliente si es clínica, si no `null`.

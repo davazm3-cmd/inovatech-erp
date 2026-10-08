@@ -2,6 +2,8 @@ import { ExternalLink, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CHART, ChartTip } from '@/components/flow/shared';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, AvisoSinDatos, money, pct, periodoTexto, useConsultaEconomica } from './shared.jsx';
 
 const AXIS = { fontSize: 10, fill: CHART.muted };
@@ -19,6 +21,9 @@ const Dato = ({ etiqueta, valor, detalle }) => (
 );
 
 const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
+  const { can } = useSession();
+  // AUD-65: «Abrir Finanzas · Compras y CxP», solo a quien puede abrir esa pestaña (finanzas.leer).
+  const irCompras = onNavigateModule && puedeAbrir('finanzas', 'compras', can);
   const consulta = useConsultaEconomica(`/inteligencia/finanzas?periodo=${periodo}`, economia);
   return (
     <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
@@ -97,7 +102,7 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                 </Section>
               </div>
               <Section title="Cuentas por pagar" description={`Facturas de proveedor contra las compras de Inventarios · al ${data.hoy}`}
-                action={onNavigateModule && (
+                action={irCompras && (
                   <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('finanzas', 'compras')}>
                     Abrir Finanzas · Compras y CxP <ExternalLink className="h-3 w-3" />
                   </Button>

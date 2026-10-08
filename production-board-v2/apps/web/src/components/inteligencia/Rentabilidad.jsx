@@ -1,5 +1,7 @@
 import { ExternalLink, Info, Ban, Factory, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, money, pct, periodoTexto, useConsultaEconomica } from './shared.jsx';
 
 // Ingreso cargado por dimensión (real) y costo directo/margen con el cálculo de Finanzas · Rentabilidad: solo órdenes
@@ -105,6 +107,9 @@ const COLUMNAS_MARGEN = [
 ];
 
 const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
+  const { can } = useSession();
+  // AUD-65: «Abrir Finanzas · Rentabilidad», solo a quien puede abrir esa pestaña (finanzas.leer); la economía de órdenes sola no basta.
+  const irRentabilidad = onNavigateModule && puedeAbrir('finanzas', 'rentabilidad', can);
   const consulta = useConsultaEconomica(`/inteligencia/rentabilidad?periodo=${periodo}`, economia);
   return (
     <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
@@ -123,7 +128,7 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               {data.canceladas && <Canceladas canceladas={data.canceladas} enProduccion={data.canceladas_en_produccion} />}
             </Section>
             <Section title="Costo directo y margen por orden" description="Cálculo de Finanzas · Rentabilidad sobre las órdenes del periodo con costos completos (material valorado y destajo)"
-              action={onNavigateModule && (
+              action={irRentabilidad && (
                 <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('finanzas', 'rentabilidad')}>
                   Abrir Finanzas · Rentabilidad <ExternalLink className="h-3 w-3" />
                 </Button>
