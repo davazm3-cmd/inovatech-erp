@@ -2,20 +2,23 @@ import { useCallback, useEffect } from 'react';
 import { Wallet, Hourglass, Coins, ShoppingCart } from 'lucide-react';
 import { formatCurrency } from '@/lib/format';
 import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { useApiQuery } from '@/lib/useApi';
 import { MetricTile, SectionLabel, InfoCard } from './shared';
 
 // Resumen financiero del panel lateral con datos del servidor (GET /finanzas/contadores): cuentas con saldo, pagos con
 // remanente, casos de cobranza, cuentas vencidas, saldo por cobrar y por pagar y antigüedad. La nómina la provee el
 // módulo de Destajo (GET /nomina/resumen, con nomina.leer); si ese endpoint no existe se indica «sin datos». Los activos a
-// reponer son la recomendación de Equipos (GET /equipos/vida-util, con equipos.leer). Cada métrica abre su pestaña.
+// reponer son la recomendación de Equipos (GET /equipos/vida-util, con equipos.leer). Cada métrica abre su pestaña y solo aparece
+// si la sesión puede abrirla (AUD-65): «Activos a reponer» exige además finanzas.leer, como la pestaña Activos y reposición.
 const dinero = (v) => (v === null || v === undefined ? '—' : formatCurrency(Number(v)));
 
 const FinanzasSummary = ({ activeKey, onNav }) => {
   const { can } = useSession();
+  const puede = (pestana) => puedeAbrir('finanzas', pestana, can);
   const contadores = useApiQuery(can('finanzas.leer') ? '/finanzas/contadores' : null);
   const nomina = useApiQuery(can('nomina.leer') ? '/nomina/resumen' : null);
-  const vida = useApiQuery(can('equipos.leer') ? '/equipos/vida-util' : null);
+  const vida = useApiQuery(puede('activos') ? '/equipos/vida-util' : null);
   const { reload: recargarContadores } = contadores;
   const { reload: recargarNomina } = nomina;
   const recargar = useCallback(() => { recargarContadores(); recargarNomina(); }, [recargarContadores, recargarNomina]);
@@ -43,18 +46,16 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
       )}
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Métricas financieras">
-        {can('finanzas.leer') && (<>
-        <MetricTile value={val(m?.cuentas_con_saldo)} label="Cuentas por cobrar" tone="blue" active={activeKey === 'cxc'} onClick={() => click('cxc')} />
-        <MetricTile value={val(m?.pagos_con_remanente)} label="Pagos con remanente" tone="amber" active={activeKey === 'pagos'} onClick={() => click('pagos')} />
-        <MetricTile value={val(m?.casos_activos)} label="Casos de cobranza" tone="orange" active={activeKey === 'cobranza'} onClick={() => click('cobranza')} />
-        <MetricTile value={val(m?.cuentas_vencidas)} label="Cuentas vencidas" tone="red" active={activeKey === 'aging'} onClick={() => click('aging')} />
-        <MetricTile value={val(m?.cxp?.facturas_vencidas)} label="Facturas de proveedor vencidas" tone="red" active={activeKey === 'compras'} onClick={() => click('compras')} hint="Cuentas por pagar vencidas a la fecha del laboratorio" />
-        </>)}
-        {can('equipos.leer') && (
+        {puede('cxc') && <MetricTile value={val(m?.cuentas_con_saldo)} label="Cuentas por cobrar" tone="blue" active={activeKey === 'cxc'} onClick={() => click('cxc')} />}
+        {puede('pagos') && <MetricTile value={val(m?.pagos_con_remanente)} label="Pagos con remanente" tone="amber" active={activeKey === 'pagos'} onClick={() => click('pagos')} />}
+        {puede('cobranza') && <MetricTile value={val(m?.casos_activos)} label="Casos de cobranza" tone="orange" active={activeKey === 'cobranza'} onClick={() => click('cobranza')} />}
+        {puede('aging') && <MetricTile value={val(m?.cuentas_vencidas)} label="Cuentas vencidas" tone="red" active={activeKey === 'aging'} onClick={() => click('aging')} />}
+        {puede('compras') && <MetricTile value={val(m?.cxp?.facturas_vencidas)} label="Facturas de proveedor vencidas" tone="red" active={activeKey === 'compras'} onClick={() => click('compras')} hint="Cuentas por pagar vencidas a la fecha del laboratorio" />}
+        {puede('activos') && (
           <MetricTile value={reponer ?? '—'} label="Activos a reponer" tone="teal" active={activeKey === 'activos'} onClick={() => click('activos')}
             hint={vida.data?.configuracion_pendiente ? 'Vida útil sin configurar en Equipos' : `Recomendación de Equipos · ${evaluar} por evaluar`} />
         )}
-        {can('nomina.leer') && (
+        {puede('nomina') && (
           <MetricTile value={n ? n.pagos_pendientes ?? '—' : '—'} label="Nómina por pagar" tone="violet" active={activeKey === 'nomina'} onClick={() => click('nomina')} hint="Pagos de nómina pendientes (módulo de Destajo)" />
         )}
       </div>

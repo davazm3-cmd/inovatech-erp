@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import {
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import PosicionSelect from './PosicionSelect';
@@ -30,6 +32,7 @@ const TIPOS = [
 
 export default function MovimientoSheet({ open, onOpenChange, onNavigate, onConsumo, tipoInicial = null }) {
   const permisos = usePermisos();
+  const { can } = useSession();
   const tipos = useMemo(() => TIPOS.filter((t) => t.ver(permisos)), [permisos]);
   const [tipo, setTipo] = useState('');
   const [sku, setSku] = useState('');
@@ -122,7 +125,8 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
           <CampoSelect label="Tipo de movimiento" value={tipo} onChange={setTipo} options={tipos.map((t) => ({ value: t.id, label: t.label }))} testId="inv-mov-tipo" />
           {meta?.ayuda && <p className="-mt-1 text-[10px] text-muted-foreground">{meta.ayuda}</p>}
 
-          {meta?.ir && (
+          {/* AUD-65: «Ir a…» solo si la sesión puede abrir esa pestaña (Recepción tiene su propio permiso). */}
+          {meta?.ir && puedeAbrir('inventarios', meta.ir, can) && (
             <Button variant="outline" className="gap-1.5" onClick={() => { cerrar(); onNavigate(meta.ir); }}>
               Ir a {meta.ir === 'recepcion' ? 'Recepción' : meta.ir === 'surtido' ? 'Surtido y consumo' : 'Conteos cíclicos'} <ArrowRight className="h-3.5 w-3.5" />
             </Button>

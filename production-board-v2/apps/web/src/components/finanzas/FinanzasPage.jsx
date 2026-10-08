@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
 import { useApiQuery } from '@/lib/useApi';
-import { MODULES } from '@/lib/orderConfig';
+import { pestanaVisible, puedeAbrir } from '@/lib/orderConfig';
 import Resumen from './Resumen';
 import CuentasPorCobrar from './CuentasPorCobrar';
 import EstadosCuenta from './EstadosCuenta';
@@ -28,7 +28,8 @@ import { money, useAlCambiarFinanzas } from './shared';
 // comando. Fase 2: rentabilidad por orden, valuación de inventario, compras y cuentas por pagar, activos y reposición.
 // Una pestaña que exige un permiso de otro módulo (costos de inventario, lectura de Equipos) solo se muestra con él; las demás
 // exigen finanzas.leer. DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la
-// valuación de inventario.
+// valuación de inventario. Las reglas viven en lib/orderConfig.js (pestanaVisible, AUD-65): las mismas que consultan los botones
+// de otros módulos que llevan a una pestaña de Finanzas.
 const TABS = [
   { id: 'resumen', label: 'Resumen y tendencia', icon: 'LayoutDashboard' },
   { id: 'flow-economics', label: 'Rentabilidad por Unidad de Producción', icon: 'Flow' },
@@ -38,11 +39,11 @@ const TABS = [
   { id: 'notas', label: 'Notas de crédito y cargo', icon: 'FileText' },
   { id: 'cobranza', label: 'Cobranza', icon: 'PhoneCall', count: (c) => c.casos_activos },
   { id: 'aging', label: 'Aging por vencimiento', icon: 'Hourglass', count: (c) => c.cuentas_vencidas },
-  { id: 'nomina', label: 'Nómina productiva', icon: 'Coins', permiso: 'nomina.leer' },
+  { id: 'nomina', label: 'Nómina productiva', icon: 'Coins' },
   { id: 'rentabilidad', label: 'Rentabilidad por orden', icon: 'TrendingUp' },
-  { id: 'inventario', label: 'Inventario · valuación', icon: 'Boxes', permiso: 'inventario.costos' },
+  { id: 'inventario', label: 'Inventario · valuación', icon: 'Boxes' },
   { id: 'compras', label: 'Compras y CxP', icon: 'ShoppingCart', count: (c) => c.cxp?.facturas_vencidas },
-  { id: 'activos', label: 'Activos y reposición', icon: 'Building2', permiso: 'equipos.leer', conFinanzas: true },
+  { id: 'activos', label: 'Activos y reposición', icon: 'Building2' },
   { id: 'configuracion', label: 'Configuración financiera', icon: 'Settings2' },
 ];
 
@@ -63,9 +64,9 @@ const ICONS = {
   ShoppingCart: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>,
 };
 
-const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
+const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
   const { can } = useSession();
-  const tabs = TABS.filter((t) => (t.permiso ? can(t.permiso) && (!t.conFinanzas || can('finanzas.leer')) : can('finanzas.leer')));
+  const tabs = TABS.filter((t) => pestanaVisible('finanzas', t.id, can));
   const [tab, setTab] = useState(() => tabs[0]?.id ?? 'resumen');
   // Foco al navegar entre pestañas (p. ej. de Cuentas por cobrar al estado de cuenta o a los pagos de un cliente).
   const [foco, setFoco] = useState(null);
@@ -76,10 +77,8 @@ const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
   const c = contadores.data;
   const puede = c?.puede ?? {};
   const contextosPago = c?.contextos_pago ?? [];
-  const canSeeModule = useCallback((id) => {
-    const m = MODULES.find((x) => x.id === id);
-    return Boolean(m && can(...m.read));
-  }, [can]);
+  // AUD-65: un botón hacia otro módulo o pestaña se muestra solo si la sesión puede abrirla (p. ej. Inventarios › Compras o Valor).
+  const canNavigate = useCallback((modulo, pestana = null) => puedeAbrir(modulo, pestana, can), [can]);
 
   // Navegación rápida desde el panel lateral (solo pestañas visibles para la sesión). Si la navegación trae un cliente
   // (`quickNav.customerId`, p. ej. desde Dentistas), la pestaña de destino lo preselecciona.
@@ -91,9 +90,11 @@ const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
   }, [quickNav?.nonce]);
 
   const soloLectura = !contextosPago.length && !puede.aplicar && !puede.reversar && !puede.notas && !puede.cobranza && !puede.configurar && !puede.cxp;
-  const nav = { onNavigateModule, canNavigate: canSeeModule };
+  const nav = { onNavigateModule, canNavigate };
   const efectivo = c?.efectivo_por_recibir;
   const avisoCaja = (tab === 'resumen' || tab === 'pagos') && efectivo && Number(efectivo.monto) > 0;
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio (Nómina productiva, AUD-53).
+  const regreso = volver?.(tab);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -108,10 +109,14 @@ const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Finanzas</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -150,6 +155,7 @@ const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
               key={t.id}
               role="tab"
               aria-selected={active}
+              data-tab={t.id}
               onClick={() => irA(t.id)}
               className={cn(
                 'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors',
@@ -175,7 +181,7 @@ const FinanzasPage = ({ onBack, onNavigateModule, quickNav, flowModel }) => {
             Logística: <span className="font-mono font-semibold">{money(efectivo.monto)}</span> en efectivo de {efectivo.registros} cobro(s) entregados por mensajeros, por recibir en Caja.
             {puede.cobranza ? ' Al recibirlo, regístralo como pago y concilia el registro.' : ''}
           </p>
-          {canSeeModule('logistica') && (
+          {canNavigate('logistica', 'caja') && (
             <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('logistica', 'caja')}>
               Ir a Caja de Logística <ArrowRight className="h-3.5 w-3.5" />
             </Button>

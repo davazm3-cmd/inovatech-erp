@@ -1,6 +1,8 @@
 import { ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, EstadoSeccion, Tabla, SevBadge, pct, fechaCorta, instante, periodoTexto } from './shared.jsx';
 
 // Logística / Activos. Entregas y fecha compromiso (Órdenes/Producción, fase 1) y, desde la fase 2: despachos, acuses,
@@ -17,12 +19,17 @@ const ESTADO_EQUIPO = {
 const NIVEL = { alta: 'critica', media: 'advertencia', baja: 'info' };
 const ORIGEN = { calendario: 'Calendario', uso: 'Uso', falla: 'Falla', bloqueo: 'Bloqueo' };
 
-const IrA = ({ onNavigateModule, modulo, clave, children }) => (onNavigateModule ? (
-  <button type="button" onClick={() => onNavigateModule(modulo, clave)}
-    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
-    {children} <ArrowRight className="h-3 w-3" />
-  </button>
-) : null);
+// AUD-65: cada enlace se muestra solo si la sesión puede abrir su destino (Logística o Equipos y la pestaña).
+const IrA = ({ onNavigateModule, modulo, clave, children }) => {
+  const { can } = useSession();
+  if (!onNavigateModule || !puedeAbrir(modulo, clave, can)) return null;
+  return (
+    <button type="button" onClick={() => onNavigateModule(modulo, clave)}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+      {children} <ArrowRight className="h-3 w-3" />
+    </button>
+  );
+};
 
 const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) => {
   const consulta = useApiQuery(`/inteligencia/logistica?periodo=${periodo}`);

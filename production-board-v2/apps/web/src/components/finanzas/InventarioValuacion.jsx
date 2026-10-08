@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
-import { useSession } from '@/lib/session';
 import { money, ApiEstado, EmptyState, DotBadge, useAlCambiarFinanzas, mensajeServidor } from './shared';
 import { aCentavos } from './dinero';
 
@@ -44,9 +43,8 @@ const InventarioValuacion = ({ onNavigateModule, canNavigate }) => {
 };
 
 function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModule, canNavigate }) {
-  // AUD-21: «Pagos y costos» entra a Inventarios solo por Compras; «Valor inventario» exige además consultar el inventario
-  // (sin inventario.leer, el botón llevaría a Compras).
-  const { can } = useSession();
+  // AUD-21 y AUD-65: «Ver en Inventarios» lleva a «Valor inventario»; se ofrece solo a quien puede abrir esa pestaña (consultar el
+  // inventario y sus costos). «Pagos y costos» entra a Inventarios solo por Compras: sin inventario.leer no lo ve.
   const almacenes = v.by_warehouse;
   const categorias = v.by_category;
   const celda = useMemo(() => new Map(v.cells.map((c) => [`${c.warehouse_id}|${c.category_code}`, c])), [v.cells]);
@@ -59,7 +57,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
           Valuación al {v.lab_date} con el método de Inventarios: <span className="font-medium text-foreground">{METODOS[v.method] || v.method}</span>. Cada posición
           (lote × almacén) vale existencia × costo, a centavos; el total coincide con «Valor inventario» de Inventarios. Finanzas no recalcula costos.
         </p>
-        {canNavigate?.('inventarios') && can('inventario.leer') && (
+        {canNavigate?.('inventarios', 'valor') && (
           <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('inventarios', 'valor')}>
             Ver en Inventarios <ArrowRight className="h-3.5 w-3.5" />
           </Button>

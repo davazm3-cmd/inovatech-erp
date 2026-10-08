@@ -198,7 +198,8 @@ export default function MiCuenta({ onBack, embedded = false }) {
   if (embedded) return contenido;
   return (
     <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-      <Button variant="ghost" size="sm" className="mb-3 gap-1.5 px-2 text-muted-foreground" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Volver</Button>
+      {/* Sin `onBack` (la sesión no ve ningún módulo: Mi cuenta es su inicio) no hay adónde volver (AUD-66). */}
+      {onBack && <Button variant="ghost" size="sm" className="mb-3 gap-1.5 px-2 text-muted-foreground" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Volver</Button>}
       <div className="mb-4 max-w-3xl">
         <h1 className="text-[15px] font-bold tracking-tight">Mi cuenta</h1>
         <p className="mt-1 text-[12px] text-muted-foreground">Tu perfil, preferencias personales y sesión dentro del laboratorio.</p>

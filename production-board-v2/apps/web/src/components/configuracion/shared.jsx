@@ -33,6 +33,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { api, ApiError, describeError } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { MODULO_LABELS } from './estructura';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 
@@ -155,8 +157,13 @@ export const EstadoPill = ({ estado, label }) => {
 };
 
 // ── Fila de ajuste: etiqueta + microcopy + enlace al módulo afectado + control ──────────────────────────────────────
+// AUD-65: el enlace al módulo afectado solo lleva a él si la sesión puede abrirlo; si no, el nombre del módulo queda como
+// etiqueta sin enlace (sigue diciendo a qué módulo afecta el ajuste).
 export const SettingRow = ({ field, onNavigateModule, error, children }) => {
+  const { can } = useSession();
   const isDanger = field.danger;
+  const afecta = field.afecta && MODULO_LABELS[field.afecta];
+  const irAfectado = afecta && onNavigateModule && puedeAbrir(field.afecta, null, can);
   return (
     <div className={cn(
       'flex flex-col gap-2 border-b py-3.5 last:border-b-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6',
@@ -165,16 +172,22 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className={cn('text-[13px] font-medium', isDanger ? 'text-red-800' : 'text-foreground')}>{field.label}</p>
-          {field.afecta && MODULO_LABELS[field.afecta] && (
+          {irAfectado && (
             <button
               type="button"
-              onClick={() => onNavigateModule?.(field.afecta)}
+              onClick={() => onNavigateModule(field.afecta)}
               className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              title={`Ir a ${MODULO_LABELS[field.afecta]}`}
+              title={`Ir a ${afecta}`}
             >
-              {MODULO_LABELS[field.afecta]}
+              {afecta}
               <ExternalLink className="h-2.5 w-2.5" />
             </button>
+          )}
+          {afecta && !irAfectado && (
+            <span className="inline-flex items-center rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+              title={`Afecta a ${afecta}`} data-afecta={field.afecta}>
+              {afecta}
+            </span>
           )}
           {field.pendiente && (
             <span title={field.pendiente} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">

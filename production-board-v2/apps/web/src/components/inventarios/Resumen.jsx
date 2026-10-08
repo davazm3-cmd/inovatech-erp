@@ -56,7 +56,10 @@ const AlertaFila = ({ label, value, tone, onClick }) => (
   </button>
 );
 
-const Resumen = ({ query, onNavigate, onSelectLot }) => (
+// AUD-65: `puedeIr(pestaña)` dice si la sesión puede abrir una pestaña (InventariosPage, con las reglas de lib/orderConfig.js). Las
+// tarjetas que llevan a una pestaña con permiso propio (Valor, Compras) lo consultan; las demás llevan a pestañas que se abren con
+// el mismo «consultar inventario» que este resumen.
+const Resumen = ({ query, onNavigate, puedeIr = () => false, onSelectLot }) => (
   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
     <QueryState query={query}>
       {(d) => {
@@ -76,7 +79,7 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                 value={costos ? fmtMoney(d.totals.valor_apto) : d.costs.pending ? 'Sin método de costeo' : 'Restringido'}
                 sub={costos ? 'Disponible + reservado + cuarentena' : d.costs.pending ? 'Configura inventario.costeo' : 'Requiere «Pagos y costos»'}
                 tone="emerald"
-                onClick={() => onNavigate(costos ? 'valor' : 'existencias')}
+                onClick={() => onNavigate(costos && puedeIr('valor') ? 'valor' : 'existencias')}
               />
               <StatCard
                 icon={Boxes}
@@ -166,8 +169,8 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                   <AlertaFila label="Retenciones activas" value={a.retenciones} tone="amber" onClick={() => onNavigate('existencias')} />
                   <AlertaFila label="Conteos por aprobar" value={a.conteos_en_revision} tone="amber" onClick={() => onNavigate('conteos')} />
                   <AlertaFila label="Reservas faltantes" value={a.reservas_faltantes} tone="red" onClick={() => onNavigate('reservas')} />
-                  {a.solicitudes_en_aprobacion !== null && <AlertaFila label="Compras por aprobar" value={a.solicitudes_en_aprobacion} tone="violet" onClick={() => onNavigate('compras')} />}
-                  {a.ordenes_por_recibir !== null && <AlertaFila label="Órdenes de compra por recibir" value={a.ordenes_por_recibir} tone="blue" onClick={() => onNavigate('compras')} />}
+                  {a.solicitudes_en_aprobacion !== null && puedeIr('compras') && <AlertaFila label="Compras por aprobar" value={a.solicitudes_en_aprobacion} tone="violet" onClick={() => onNavigate('compras')} />}
+                  {a.ordenes_por_recibir !== null && puedeIr('compras') && <AlertaFila label="Órdenes de compra por recibir" value={a.ordenes_por_recibir} tone="blue" onClick={() => onNavigate('compras')} />}
                   <AlertaFila label="Unidades abiertas" value={a.unidades_abiertas} tone="teal" onClick={() => onNavigate('unidades')} />
                 </div>
               </div>

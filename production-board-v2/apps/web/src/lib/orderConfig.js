@@ -245,6 +245,57 @@ export const MODULES = [
     'inteligencia.gestionar'] },
 ];
 
+// Módulo visible para la sesión: basta uno de sus permisos de lectura (`read`). `can` es el de la sesión (useSession).
+export function canSeeModule(modulo, can) {
+  const m = MODULES.find((x) => x.id === modulo);
+  return Boolean(m && can(...m.read));
+}
+
+// Reglas de las pestañas (AUD-65, David, 2026-10-07): cada página filtra su barra con pestanaVisible() y todo botón o enlace
+// que lleva a otra pestaña o a otro módulo se muestra solo si puedeAbrir() lo permite. Una sola regla por pestaña, sin copias en
+// cada botón: nadie cae en una pantalla distinta de la que pidió. Un módulo sin reglas aquí (Órdenes, Equipos, Inteligencia,
+// Dentistas) abre todas sus pestañas a quien lo ve.
+//  - BASE_PESTANAS: lectura que exige toda pestaña del módulo, salvo las de `salvo`.
+//  - PERMISO_PESTANA: permisos (basta uno) que la pestaña exige además de la base.
+const BASE_PESTANAS = {
+  // AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de costos) Inventarios muestra solo Compras.
+  inventarios: { permisos: ['inventario.leer'], salvo: ['compras'] },
+  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la valuación.
+  finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina', 'inventario'] },
+};
+const PERMISO_PESTANA = {
+  inventarios: {
+    valor: ['inventario.costos'], // AUD-03: Almacén no ve costos de compra.
+    recepcion: ['inventario.recibir', 'inventario.leer'],
+    'carga-inicial': ['inventario.ajustar', 'inventario.leer'],
+    compras: ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'],
+    equipos: ['equipos.leer'],
+  },
+  // Activos y reposición lee Equipos y exige además finanzas.leer (la base).
+  finanzas: { nomina: ['nomina.leer'], inventario: ['inventario.costos'], activos: ['equipos.leer'] },
+  // DEC-5: Destajo, para quien lo lee o lo registra (Coordinación lo registra sin ver montos).
+  produccion: { destajo: ['destajo.leer', 'destajo.registrar'] },
+  // Caja: quien custodia el efectivo o lo recibe en Finanzas (el mismo criterio del servidor, CAJA_LEER de Logística).
+  logistica: { caja: ['logistica.caja', 'finanzas.leer'] },
+};
+
+export function pestanaVisible(modulo, pestana, can) {
+  const base = BASE_PESTANAS[modulo];
+  if (base && !base.salvo.includes(pestana) && !can(...base.permisos)) return false;
+  const exige = PERMISO_PESTANA[modulo]?.[pestana];
+  return !exige || can(...exige);
+}
+
+// ¿La sesión puede abrir el módulo y, si se indica, esa pestaña? Las categorías de Configuración dependen de las listas del
+// servidor (components/configuracion/visibilidad.js): aquí solo se responde por el módulo y por «Mi cuenta», y ninguna otra
+// categoría se da por abrible.
+export function puedeAbrir(modulo, pestana, can) {
+  if (!canSeeModule(modulo, can)) return false;
+  if (!pestana) return true;
+  if (modulo === 'configuracion') return pestana === 'mi-cuenta';
+  return pestanaVisible(modulo, pestana, can);
+}
+
 // Pantalla de inicio de la sesión: `module` y, si hace falta, la pestaña (`tab`). La barra conserva el orden de MODULES para
 // todos y se abre el primer módulo visible. AUD-53 (David, 2026-10-07): quien solo tiene «Pagos y costos» abre en Finanzas ›
 // Nómina productiva. Se decide con los permisos de la sesión, no con el nombre del rol: el primer módulo visible es Inventarios
@@ -252,13 +303,18 @@ export const MODULES = [
 // productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción, Equipos, Logística), con inventario.leer
 // o sin nomina.leer, la entrada no cambia.
 export function pantallaInicio(can) {
-  const primero = MODULES.find((m) => can(...m.read));
+  const primero = MODULES.find((m) => canSeeModule(m.id, can));
   if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
   return { module: primero?.id ?? 'cuenta', tab: null };
 }
 
-// AUD-54 (David, 2026-10-07): un botón de otro módulo que lleva a una pestaña de Inventarios distinta de Compras (consumo por
-// UP, existencias, lotes, valor, reorden, reservas, proveedores…) solo se muestra con «consultar inventario» (inventario.leer).
-// Sin él, Inventarios muestra solo Compras (AUD-21) y el botón dejaba a la persona ahí sin explicación. Los botones hacia
-// Compras siguen con sus propias condiciones.
-export const mostrarEnlaceInventarios = (can, pestana) => pestana === 'compras' || can('inventario.leer');
+// Botón de volver de cada módulo (AUD-66, David, 2026-10-07): quien ve Órdenes vuelve a Órdenes («← Órdenes»), como siempre.
+// Quien no la ve vuelve a su pantalla de inicio («← Inicio»: la de AUD-53 o el primer módulo de su barra) y, si ya está en ella,
+// el botón no aparece. Una pantalla de inicio con pestaña (Finanzas › Nómina productiva) es esa pestaña: desde otra pestaña del
+// mismo módulo el botón lleva a ella. Devuelve `{ etiqueta, destino: { module, tab } }` o null.
+export function botonVolver(modulo, pestana, can) {
+  if (canSeeModule('ordenes', can)) return modulo === 'ordenes' ? null : { etiqueta: 'Órdenes', destino: { module: 'ordenes', tab: null } };
+  const inicio = pantallaInicio(can);
+  if (modulo === inicio.module && (!inicio.tab || pestana === inicio.tab)) return null;
+  return { etiqueta: 'Inicio', destino: inicio };
+}

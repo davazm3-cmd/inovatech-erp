@@ -1,6 +1,8 @@
 import { Boxes, RefreshCw, CalendarClock, TrendingDown, ShieldAlert, Loader2, AlertTriangle, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { STOCK_STATES, fmtMoney, fmtMoneyCorto, fmtSigned, fmtDateTime } from '@/components/inventarios/meta';
 import { useInvQuery, usePermisos, mensajeError } from '@/components/inventarios/useInventario';
 import { MetricTile, SectionLabel, InfoCard } from './shared';
@@ -11,9 +13,12 @@ const DOT = {
 
 // Resumen de Inventarios (panel lateral): datos reales de GET /api/v1/inventario/resumen, que se vuelve a pedir cuando
 // un comando del módulo cambia datos. Los valores en pesos solo aparecen con permiso de costos y método configurado;
-// los equipos se leen del API de Equipos (si no existe o no hay permiso, se muestra «—»).
+// los equipos se leen del API de Equipos (si no existe o no hay permiso, se muestra «—»). AUD-65: las métricas que abren una
+// pestaña con permiso propio (Valor, Compras, Equipos y mantenimiento) solo aparecen si la sesión puede abrirla.
 const InventariosSummary = ({ activeKey, onNav }) => {
   const permisos = usePermisos();
+  const { can } = useSession();
+  const puede = (pestana) => puedeAbrir('inventarios', pestana, can);
   const query = useInvQuery(permisos.listo && permisos.leer ? '/inventario/resumen?dias=30' : null);
   const equipos = useApiQuery(permisos.listo && permisos.equipos ? '/equipos/resumen' : null);
   const click = (key) => onNav && onNav(key);
@@ -24,7 +29,7 @@ const InventariosSummary = ({ activeKey, onNav }) => {
     return (
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         <SectionLabel>Resumen de inventario</SectionLabel>
-        {permisos.verCompras ? (
+        {puede('compras') ? (
           <InfoCard icon={Lock} title="Solo Compras">
             <p>Tu perfil entra a Inventarios › Compras: solicitudes, cotizaciones, órdenes de compra y captura de precios. Existencias, lotes y movimientos requieren consultar el inventario.</p>
             <Button variant="outline" size="sm" className="mt-2 h-7 text-[11px]" onClick={() => click('compras')}>Abrir Compras</Button>
@@ -64,8 +69,8 @@ const InventariosSummary = ({ activeKey, onNav }) => {
       <SectionLabel>Resumen de inventario</SectionLabel>
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Métricas de inventario">
-        {conValor && <MetricTile value={fmtMoneyCorto(r.totals.valor_apto)} label="Valor apto" tone="emerald" active={activeKey === 'valor'} onClick={() => click('valor')} hint={`Valor apto: ${fmtMoney(r.totals.valor_apto)}`} />}
-        {conValor && <MetricTile value={fmtMoneyCorto(r.totals.valor_perdida)} label="Pérdida potencial" tone="amber" active={activeKey === 'valor'} onClick={() => click('valor')} hint={`Pérdida potencial: ${fmtMoney(r.totals.valor_perdida)}`} />}
+        {conValor && puede('valor') && <MetricTile value={fmtMoneyCorto(r.totals.valor_apto)} label="Valor apto" tone="emerald" active={activeKey === 'valor'} onClick={() => click('valor')} hint={`Valor apto: ${fmtMoney(r.totals.valor_apto)}`} />}
+        {conValor && puede('valor') && <MetricTile value={fmtMoneyCorto(r.totals.valor_perdida)} label="Pérdida potencial" tone="amber" active={activeKey === 'valor'} onClick={() => click('valor')} hint={`Pérdida potencial: ${fmtMoney(r.totals.valor_perdida)}`} />}
         <MetricTile value={r.reorden.critico} label="Reorden crítico" tone="red" active={activeKey === 'reorden'} onClick={() => click('reorden')} />
         <MetricTile value={r.reorden.reorden} label="Por reordenar" tone="amber" active={activeKey === 'reorden'} onClick={() => click('reorden')} />
         <MetricTile value={r.por_caducar.configurado ? r.por_caducar.lotes : '—'} label={r.por_caducar.configurado ? `Por caducar (${r.por_caducar.ventana_dias} d)` : 'Por caducar (sin configurar)'}
@@ -76,11 +81,11 @@ const InventariosSummary = ({ activeKey, onNav }) => {
         <MetricTile value={estado('cuarentena').posiciones} label="Cuarentena" tone="amber" active={activeKey === 'existencias'} onClick={() => click('existencias')} />
         <MetricTile value={a.reservas_activas} label="Reservas activas" tone="blue" active={activeKey === 'reservas'} onClick={() => click('reservas')} />
         <MetricTile value={a.conteos_en_revision} label="Conteos por aprobar" tone="teal" active={activeKey === 'conteos'} onClick={() => click('conteos')} />
-        {a.solicitudes_en_proceso !== null && permisos.verCompras && (
+        {a.solicitudes_en_proceso !== null && puede('compras') && (
           <MetricTile value={a.solicitudes_en_proceso} label="Compras en proceso" tone="violet" active={activeKey === 'compras'} onClick={() => click('compras')} />
         )}
         {a.recalls_abiertos > 0 && <MetricTile value={a.recalls_abiertos} label="Recalls abiertos" tone="red" active={activeKey === 'recall'} onClick={() => click('recall')} />}
-        {permisos.equipos && (
+        {puede('equipos') && (
           <MetricTile value={equiposNoOp} label="Equipos no operativos" tone="orange" active={activeKey === 'equipos'} onClick={() => click('equipos')}
             hint={eq ? 'En mantenimiento, con falla o bloqueados (API de Equipos)' : 'Dato no disponible desde el módulo Equipos'} />
         )}

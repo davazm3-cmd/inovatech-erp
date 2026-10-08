@@ -1,6 +1,8 @@
 import { Coins, Info, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { RECOMENDACION_META } from './meta';
 import { useEquipos, useConsultaEquipos } from './datos';
 import {
@@ -23,6 +25,9 @@ const Financiero = ({ onNavigateModule }) => {
 };
 
 const FinancieroDatos = ({ onNavigateModule }) => {
+  const { can } = useSession();
+  // AUD-65: «Ir a Finanzas · Activos y reposición», solo a quien puede abrir esa pestaña (lectura de Finanzas y de Equipos).
+  const irActivos = onNavigateModule && puedeAbrir('finanzas', 'activos', can);
   const q = useConsultaEquipos('/equipos/financiero');
   const d = q.data;
   const pendientes = (d?.items ?? []).filter((e) => e.recommendation === 'evaluar' || e.recommendation === 'reponer');
@@ -120,9 +125,11 @@ const FinancieroDatos = ({ onNavigateModule }) => {
               La gestión financiera completa de activos vive en Finanzas → Activos y reposición. Equipos no calcula depreciación contable.
             </p>
           </div>
-          <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => onNavigateModule?.('finanzas', 'activos')}>
-            Ir a Finanzas · Activos y reposición <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
+          {irActivos && (
+            <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => onNavigateModule('finanzas', 'activos')}>
+              Ir a Finanzas · Activos y reposición <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          )}
         </div>
 
         <p className="mt-4 text-center text-[11px] text-muted-foreground">

@@ -5,6 +5,7 @@ import { ArrowLeft, ShieldCheck, Lock, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
+import { pestanaVisible } from '@/lib/orderConfig';
 import Resumen from './Resumen';
 import Existencias from './Existencias';
 import Catalogo from './Catalogo';
@@ -33,20 +34,20 @@ import CargaInicial from './CargaInicial';
 import LimiteError from './LimiteError';
 import { useInvQuery, usePermisos } from './useInventario';
 
-// Pestañas del módulo. `ver` decide la visibilidad con los permisos de la sesión (presentación); el servidor vuelve a
-// autorizar cada consulta y cada comando. AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de
-// costos) el módulo muestra solo Compras: ni existencias, lotes, movimientos, conteos ni ajustes, y tampoco el resumen.
-const SIN_LECTURA = ['compras'];
+// Pestañas del módulo. La visibilidad la deciden los permisos de la sesión con las reglas de lib/orderConfig.js (pestanaVisible,
+// AUD-65), las mismas que consultan los botones de otros módulos que llevan a una pestaña de Inventarios; es presentación: el
+// servidor vuelve a autorizar cada consulta y cada comando. AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el
+// permiso de costos) el módulo muestra solo Compras: ni existencias, lotes, movimientos, conteos ni ajustes, y tampoco el resumen.
 const TABS = [
   { id: 'resumen', label: 'Resumen', icon: 'LayoutDashboard' },
   { id: 'consumo-pu', label: 'Consumo por Unidad de Producción', icon: 'Flow' },
-  { id: 'valor', label: 'Valor inventario', icon: 'Coins', ver: (p) => p.costos },
+  { id: 'valor', label: 'Valor inventario', icon: 'Coins' },
   { id: 'existencias', label: 'Existencias', icon: 'Boxes' },
   { id: 'caducar', label: 'Por caducar', icon: 'CalendarClock' },
   { id: 'catalogo', label: 'Catálogo', icon: 'Library' },
   { id: 'movimientos', label: 'Movimientos', icon: 'ArrowLeftRight' },
-  { id: 'recepcion', label: 'Recepción', icon: 'Boxes', ver: (p) => p.recibir || p.leer },
-  { id: 'carga-inicial', label: 'Carga inicial', icon: 'FileUp', ver: (p) => p.ajustar || p.leer },
+  { id: 'recepcion', label: 'Recepción', icon: 'Boxes' },
+  { id: 'carga-inicial', label: 'Carga inicial', icon: 'FileUp' },
   { id: 'surtido', label: 'Surtido y consumo', icon: 'HandPlatter' },
   { id: 'material', label: 'Material entregado', icon: 'PackageCheck' },
   { id: 'diferencias', label: 'Diferencias de consumo', icon: 'Scale' },
@@ -56,9 +57,9 @@ const TABS = [
   { id: 'unidades', label: 'Unidades y rendimiento', icon: 'Gauge' },
   { id: 'conteos', label: 'Conteos cíclicos', icon: 'ClipboardList' },
   { id: 'reorden', label: 'Reorden', icon: 'RefreshCw' },
-  { id: 'compras', label: 'Compras', icon: 'ShoppingCart', ver: (p) => p.verCompras },
+  { id: 'compras', label: 'Compras', icon: 'ShoppingCart' },
   { id: 'proveedores', label: 'Proveedores', icon: 'Building2' },
-  { id: 'equipos', label: 'Equipos y mantenimiento', icon: 'Wrench', ver: (p) => p.equipos },
+  { id: 'equipos', label: 'Equipos y mantenimiento', icon: 'Wrench' },
   { id: 'movil', label: 'Almacén móvil', icon: 'ScanLine' },
   { id: 'reportes', label: 'Reportes', icon: 'BarChart3' },
 ];
@@ -88,10 +89,11 @@ const ICONS = {
   Gauge: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>,
 };
 
-const InventariosPage = ({ onBack, quickNav }) => {
+const InventariosPage = ({ volver, quickNav }) => {
   const permisos = usePermisos();
-  const { session } = useSession();
-  const visibles = useMemo(() => TABS.filter((t) => (permisos.leer || SIN_LECTURA.includes(t.id)) && (!t.ver || t.ver(permisos))), [permisos]);
+  const { session, can, status } = useSession();
+  // Como usePermisos: sin sesión lista, ninguna pestaña.
+  const visibles = useMemo(() => TABS.filter((t) => status === 'ready' && pestanaVisible('inventarios', t.id, can)), [status, can]);
   const [tab, setTab] = useState(permisos.listo && !permisos.leer ? 'compras' : 'resumen');
   const [selectedLot, setSelectedLot] = useState(null); // id de lote
   const [selectedSku, setSelectedSku] = useState(null); // id de artículo
@@ -111,6 +113,8 @@ const InventariosPage = ({ onBack, quickNav }) => {
   // La pestaña que se monta siempre es una visible: una navegación rápida hacia otra (p. ej. «Pagos y costos» hacia
   // Existencias) no monta su vista ni pide sus datos mientras el efecto de arriba corrige el estado (AUD-21).
   const actual = !permisos.listo || visibles.some((t) => t.id === tab) ? tab : (visibles[0]?.id ?? tab);
+  // AUD-65: los botones de una pestaña que llevan a otra la consultan (puedeIr) antes de mostrarse.
+  const puedeIr = (id) => visibles.some((t) => t.id === id);
 
   const r = resumen.data;
   const counts = useMemo(() => (r ? {
@@ -134,6 +138,8 @@ const InventariosPage = ({ onBack, quickNav }) => {
     setRegisterSignal((n) => n + 1);
   };
   const roles = session?.roles?.length ? session.roles.join(', ') : null;
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(actual);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -148,10 +154,14 @@ const InventariosPage = ({ onBack, quickNav }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Inventarios</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -205,7 +215,7 @@ const InventariosPage = ({ onBack, quickNav }) => {
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col">
         {actual === 'consumo-pu' && <ConsumoPU contexto={quickNav?.module === 'inventarios' && quickNav.key === 'consumo-pu' ? quickNav : null} />}
-        {actual === 'resumen' && <Resumen query={resumen} onNavigate={setTab} onSelectLot={setSelectedLot} />}
+        {actual === 'resumen' && <Resumen query={resumen} onNavigate={setTab} puedeIr={puedeIr} onSelectLot={setSelectedLot} />}
         {actual === 'valor' && <ValorInventario onSelectSku={setSelectedSku} />}
         {actual === 'existencias' && <Existencias canMove={puedeMover} onSelectLot={setSelectedLot} onSelectSku={setSelectedSku} onRegisterMovimiento={openRegisterFromExistencias} />}
         {actual === 'caducar' && <PorCaducar onSelectLot={setSelectedLot} />}
@@ -221,7 +231,7 @@ const InventariosPage = ({ onBack, quickNav }) => {
         {actual === 'recall' && <RecallLote onSelectLot={setSelectedLot} />}
         {actual === 'unidades' && <UnidadesRendimiento onSelectLot={setSelectedLot} />}
         {actual === 'conteos' && <Conteos onSelectLot={setSelectedLot} />}
-        {actual === 'reorden' && <Reorden onSelectSku={setSelectedSku} onNavigate={setTab} />}
+        {actual === 'reorden' && <Reorden onSelectSku={setSelectedSku} onNavigate={setTab} puedeIr={puedeIr} />}
         {actual === 'compras' && <Compras onSelectSku={setSelectedSku} />}
         {actual === 'proveedores' && <Proveedores />}
         {/* Vista del módulo Equipos (obtiene sus datos de /api/v1/equipos…); se monta sin props y aislada. */}
