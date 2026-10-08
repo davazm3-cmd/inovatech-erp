@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import { pixelesRueda } from '@/components/ui/barra-desplazable';
 
 // Barra de pestañas con desplazamiento horizontal descubrible. Ninguna pestaña
 // puede quedar inaccesible:
@@ -46,10 +47,12 @@ const TabsScroller = ({ tabs, value, onChange, counts = {}, left, right, compact
     ro?.observe(el);
     window.addEventListener('resize', update);
     // Rueda: el desplazamiento vertical se convierte en horizontal. El trackpad
-    // (deltaX) se respeta de forma nativa.
+    // (deltaX) se respeta de forma nativa. H-44: Firefox mide la rueda en líneas
+    // (deltaMode 1); sin convertirlas a píxeles, cada giro movía 3 px.
     const onWheel = (e) => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) {
-        el.scrollLeft += e.deltaY;
+      const { x, y } = pixelesRueda(e, el.clientWidth);
+      if (Math.abs(y) > Math.abs(x) && el.scrollWidth > el.clientWidth) {
+        el.scrollLeft += y;
         e.preventDefault();
       }
     };
