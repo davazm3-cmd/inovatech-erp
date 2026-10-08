@@ -56,12 +56,14 @@ docker exec labden-erp-local-postgres-1 psql -U innovatech_owner -d postgres -c 
 npm run erp:migrate && npm run erp:seed
 ```
 
-**Base de trabajo sembrada antes de la 068 (AUD-47).** `erp:migrate` le aplica la 068, pero la semilla no vuelve a correr
-sobre una base ya sembrada. La base conserva sus reglas de aviso viejas (27 con la semilla anterior), con
-`inventario.compra` fijo en quien aprueba compras: también «OC aprobada» le llega a quien aprueba. Los tipos sin regla,
-como los avisos nuevos de AUD-48 y AUD-50, salen igual, con la audiencia del código, pero Configuración › Notificaciones
-no los lista. Para tener una regla por cada tipo del catálogo (`apps/api/src/avisos-catalogo.js`), con su audiencia de
-fábrica, se recrea la base como arriba.
+**Reglas de aviso de una base de trabajo existente (AUD-64).** La semilla no vuelve a correr sobre una base ya sembrada,
+pero `npm run erp:migrate` crea las reglas de aviso que le falten, una por cada tipo de `apps/api/src/avisos-catalogo.js`,
+con el comportamiento de fábrica, y no toca las que ya tiene. En una base sembrada antes de AUD-61 crea la de «OC
+aprobada»; en una sembrada antes de la 068, también las que no traía la semilla vieja. Lo dice en su salida y lo anota en
+Configuración › Auditoría con la acción «Reglas aviso creadas», a nombre de `admin-lab`, que en la semilla tiene la
+concesión directa de administrar accesos. La regla de `inventario.compra` que ya existía se conserva (sin destinatario
+desde la 068; antes, fija en quien aprueba compras): en los dos casos, «Compra por aprobar» sigue llegando a quien aprueba
+compras. Ya no hace falta recrear la base.
 
 Después, en dos terminales:
 
@@ -217,6 +219,16 @@ Firefox, el navegador de David, sin modificarla:
 
 ```sh
 NAVEGADOR=firefox prueba --caso ingreso_cartera_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-ingreso-cartera.e2e.mjs
+```
+
+Igual corren en Firefox `tests/erp-cartera-decision.e2e.mjs`, `tests/erp-ingreso-posterior.e2e.mjs` y
+`tests/erp-pantallas-aud65-66.e2e.mjs`. Con `CARTERA_CAPTURAS=<carpeta>` (`erp-ingreso-cartera` y `erp-cartera-decision`)
+o `INGRESO_CAPTURAS=<carpeta>` (`erp-ingreso-posterior`) guardan una captura de cada vista. El bucle de arriba ya recoge las
+tres suites nuevas. La regla de navegación (AUD-65 y AUD-66) tiene además prueba sin pilas en `npm test`
+(`tests/navegacion-pestanas.test.mjs`):
+
+```sh
+NAVEGADOR=firefox prueba --caso pantallas_aud65_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-pantallas-aud65-66.e2e.mjs
 ```
 
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en

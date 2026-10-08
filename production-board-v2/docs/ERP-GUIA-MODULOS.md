@@ -59,12 +59,13 @@ Detalles:
   leídos para sus destinatarios de hoy, con la marca de lectura de cada persona.
 - **Todo tipo de aviso nuevo se declara en el catálogo** `apps/api/src/avisos-catalogo.js` (AUD-47), con su audiencia de
   fábrica igual a la que pasa `notify()`, o con su forma especial: `dirigido` (a una persona), `audiencias` (el código usa
-  varios permisos) o `base` (lo escribe la base, no `notify()`). Del catálogo salen las reglas de fábrica que crean
-  `npm run instalar` y la semilla `010_base_erp.js`; ninguna otra semilla crea reglas. El tipo lleva además su etiqueta en
-  `AVISOS` (`apps/web/src/components/configuracion/estructura.js`), y `AVISOS_DESTINATARIO_FIJO` si es dirigido o de la
-  base, o `AVISOS_NOTA` si va a varios permisos. `tests/avisos-catalogo.test.mjs` (en `npm test`) falla si una llamada a
-  `notify()` usa un tipo fuera del catálogo o con otra audiencia, y `tests/configuracion-formularios.test.mjs`, si falta la
-  etiqueta, el destinatario fijo o la nota.
+  varios permisos; hoy ningún tipo la usa: AUD-61 separó `inventario.compra`) o `base` (lo escribe la base, no
+  `notify()`). Del catálogo salen las reglas de fábrica que crean `npm run instalar` y la semilla `010_base_erp.js`; al
+  actualizar, `migrate.js` crea las que falten (AUD-64). Ninguna otra semilla crea reglas. El tipo lleva además su
+  etiqueta en `AVISOS` (`apps/web/src/components/configuracion/estructura.js`), y `AVISOS_DESTINATARIO_FIJO` si es
+  dirigido o de la base, o `AVISOS_NOTA` si va a varios permisos. `tests/avisos-catalogo.test.mjs` (en `npm test`) falla
+  si una llamada a `notify()` usa un tipo fuera del catálogo o con otra audiencia, y
+  `tests/configuracion-formularios.test.mjs`, si falta la etiqueta, el destinatario fijo o la nota.
 - Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
@@ -102,13 +103,17 @@ Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab`
   complejidad, evidencia, completitud, tiempo) y queda en `production_unit_events.data.participacion` del evento `salida`.
 - Calidad: `quality_checklists`, `quality_inspections`, `nonconformities`, `reworks` (023).
 - Cuentas por cobrar: `charges` (cargo al aprobar la orden), `charge_credits`, `payments` (efectivo/transferencia,
-  contexto `payments.manual.record`), `payment_applications`, `customer_account_state` (024).
+  contexto `payments.manual.record`), `payment_applications`, `customer_account_state` (024), `collection_decisions`
+  (069: decisión de cobranza sobre una orden cancelada por decidir, AUD-69; solo alta, mediante
+  `registrarDecisionCobranza`; la guarda exige un cargo por decidir, todo su saldo y, en «se acredita», su nota de crédito
+  de la misma operación).
 - Base: `sites`, `staff_members`, `user_profiles`, `user_preferences`, `tech_catalog_items`, `audit_entries`,
   `notifications`, `notification_rules`, `attachments`, `settings_versions/current` (019).
 - Inventario heredado (001–018): `skus`, `lots`, existencias, recepción, cuarentena, surtido, `stock_reservations`.
 
 Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entregarUnidades`, `avanzarUnidad`…),
-`dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…).
+`dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…), `dominio/ingreso-neto.js` (`porDecidir`,
+`fueraDelDso`, `decididoSeCobra`…), `dominio/rentabilidad.js` (`costoCanceladas`, `costoPosteriorCanceladas`).
 
 ## 4. Frontend
 

@@ -68,7 +68,8 @@ npm run build         # web estática en dist/apps/web
 - el almacén predeterminado («Almacén principal», renombrable);
 - el modo de incorporación inicial (orden completa);
 - una regla de aviso por cada tipo que emite el código (`apps/api/src/avisos-catalogo.js`, AUD-47): panel encendido,
-  correo apagado y la audiencia de fábrica. No es un dato del laboratorio: hace visible y ajustable lo que ya pasa (§4.14);
+  correo apagado y la audiencia de fábrica. No es un dato del laboratorio: hace visible y ajustable lo que ya pasa. Las
+  que falten después las crea cada `npm run migrar` (AUD-64, §4.14);
 - su entrada en la bitácora («laboratorio_instalado»). La entrada y la salida del comando dicen cuántas reglas de aviso
   se crearon.
 
@@ -228,7 +229,8 @@ Procedimiento de despliegue:
 1. Detener la API (y el despachador, que corre en el mismo proceso).
 2. Tomar una instantánea o un respaldo de la base, y anotar la versión del código que corría.
 3. Instalar la versión nueva (`npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`).
-4. `npm run migrar`: una sola transacción; si falla, no queda nada a medias.
+4. `npm run migrar`: una sola transacción; si falla, no queda nada a medias. En ella, después de aplicar las migraciones,
+   crea las reglas de aviso que falten (AUD-64, §4.14).
 5. Arrancar la API y comprobar `GET /api/v1/salud` e iniciar sesión.
 
 Vuelta atrás: detener la API, restaurar la instantánea del paso 2 (§4.8) y desplegar la versión anterior del código.
@@ -293,7 +295,7 @@ Los adjuntos de hasta 60 MiB viven en la base (`bytea`) y dominan el tamaño y e
 Decisiones de David del 2026-10-06 y del 2026-10-07. Desde AUD-03, Almacén no ve costos de compra; el permiso de costos
 (`inventario.costos`) lo trae el rol «Pagos y costos».
 
-- **Compras (AUD-21, AUD-33, AUD-34, AUD-50, AUD-51, AUD-53 y AUD-54):**
+- **Compras (AUD-21, AUD-33, AUD-34, AUD-50, AUD-51, AUD-53, AUD-54, AUD-61, AUD-62, AUD-65 y AUD-66):**
   - quien tiene `inventario.aprobar_compras` (de fábrica, Administración) ve los precios y totales de solicitudes y
     órdenes de compra en Compras, sin registrar cotizaciones ni capturar precios. Los totales de compras de
     Inteligencia › Inventario siguen pidiendo `inventario.costos` (AUD-34);
@@ -305,10 +307,14 @@ Decisiones de David del 2026-10-06 y del 2026-10-07. Desde AUD-03, Almacén no v
   - crear una solicitud de compra, a mano o con «Sugerir compra» desde el reorden, avisa a quien tiene
     `inventario.costos`: «SOL-… espera cotizaciones», sin precios ni cantidades (AUD-50);
   - con «aprobador distinto», el aviso «Solicitud … por aprobar» deja fuera a quien la pidió y a quien eligió la
-    cotización (AUD-51). Los avisos «por aprobar» de una orden de compra no cambian;
+    cotización (AUD-51). Desde AUD-62, los avisos «OC-… por aprobar» dejan fuera a quien creó la orden de compra y a quien
+    hizo su último cambio relevante, que tampoco pueden aprobarla;
+  - «Compra por aprobar» (la solicitud o la OC por aprobar) va a quien aprueba compras, y «OC aprobada», a quien compra.
+    Cada uno tiene su regla en Configuración › Notificaciones (AUD-61, §4.14);
   - «Pagos y costos» entra a Inventarios › Compras sin `inventario.leer`; Compras es su única pestaña. Si solo tiene ese
-    rol, el sistema abre en Finanzas › Nómina productiva (AUD-53), y no ve los botones de otros módulos hacia las demás
-    pestañas de Inventarios (AUD-54).
+    rol, el sistema abre en Finanzas › Nómina productiva (AUD-53), y no ve ningún botón hacia una pestaña o módulo que no
+    puede abrir (AUD-54 y AUD-65). En lugar de «← Órdenes», que no ve, cada módulo le muestra «← Inicio», que la regresa a
+    Nómina productiva (AUD-66).
 - **Costo de referencia (AUD-35 y AUD-36):**
   - lo fija quien tiene `inventario.costos`, sin `inventario.configurar`: en Inventarios › Compras › «Costos de
     referencia», o con «Cambiar» en el catálogo y en el detalle del artículo. Solo cambia ese dato: el resto del artículo
@@ -390,26 +396,33 @@ excepción acotada de DEC-5, como AUD-21.
   bitácora los precios de compra de solicitudes y OC. Dirección deja de verlos en Finanzas › Compras y CxP y en
   Inteligencia › Finanzas.
 
-### 4.14 Reglas de aviso de fábrica (AUD-47)
+### 4.14 Reglas de aviso de fábrica (AUD-47, AUD-61 y AUD-64)
 
-Decisión de David del 2026-10-07. `npm run instalar` crea una regla por cada tipo de aviso que emite el código (hoy 55,
+Decisiones de David del 2026-10-07. `npm run instalar` crea una regla por cada tipo de aviso que emite el código (hoy 56,
 en `apps/api/src/avisos-catalogo.js`), con el comportamiento de siempre: panel encendido, correo apagado y la audiencia de
 fábrica. El sistema no envía correos: el correo es solo una preferencia.
 - Se ajustan en Configuración › Notificaciones › «Eventos que generan aviso»: panel, correo y destinatario (un permiso).
   Cada cambio pide la revisión vigente y queda en la bitácora.
-- Los avisos dirigidos a una persona (`nomina.ajustes_descartados` y `nomina.cancelacion_rechazada`) e
-  `inventario.compra` quedan sin audiencia en su regla. Los dirigidos van siempre a su persona: la regla solo los
-  enciende o los apaga, y la pantalla muestra su destinatario fijo.
-- `inventario.compra` manda «… por aprobar» a quien aprueba compras y «OC aprobada», a quien compra. Si se le elige un
-  destinatario, los dos avisos van a ese permiso; la pantalla lo advierte.
+- Los avisos dirigidos a una persona (`nomina.ajustes_descartados` y `nomina.cancelacion_rechazada`) quedan sin audiencia
+  en su regla. Van siempre a su persona: la regla solo los enciende o los apaga, y la pantalla muestra su destinatario
+  fijo.
+- AUD-61: «Compra por aprobar» (`inventario.compra`: la solicitud o la OC por aprobar) va a quien aprueba compras, y «OC
+  aprobada» (`inventario.oc_aprobada`), a quien compra. Cada uno tiene su regla. En una instalación anterior, la regla de
+  `inventario.compra` que ya existía se conserva y vale para «Compra por aprobar»; si no tiene destinatario, el aviso va a
+  quien aprueba compras.
 - La regla de `destajo.cuarentena` guarda `destajo.registrar`, pero ese destinatario lo fija la base (025): la regla solo
-  enciende o apaga el aviso, y la pantalla lo muestra fijo.
+  enciende o apaga el aviso, y la pantalla lo muestra fijo (AUD-63 lo confirma).
 - Sin regla, un aviso sale igual, con la audiencia del código, pero Configuración no lo lista ni lo deja ajustar.
-- **Instalación existente:** `instalar` corre una sola vez y la 068 no crea reglas, así que una instalación hecha antes de
-  AUD-47 no las recibe. Hoy no hay ninguna instalación real. Si la hubiera, haría falta un comando del dueño que cree las
-  que falten sin tocar las existentes (pregunta abierta, `ERP-PENDIENTES.md` §13.7.4).
+- **Instalación existente (AUD-64):** cada `npm run migrar` crea las reglas que falten según el catálogo, con el
+  comportamiento de fábrica, y nunca toca las existentes, ajustadas o no. Lo hace en su misma transacción, después de
+  aplicar las migraciones:
+  - si crea alguna, lo dice en su salida y deja «reglas_aviso_creadas» en la bitácora, con los tipos, atribuida al primer
+    administrador y con el dueño de la base como ejecutor. Si no falta ninguna, no escribe nada;
+  - si no encuentra a quién atribuir la entrada, la actualización falla con un mensaje y no aplica nada;
+  - una regla nueva no hereda los ajustes de otra: si el laboratorio había apagado `inventario.compra` antes de AUD-61,
+    «OC aprobada» llega encendida y sale para quien compra hasta que la apague.
 
-### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57 y AUD-59)
+### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57, AUD-59 y AUD-67 a AUD-70)
 
 Decisiones de David del 2026-10-07.
 - **Cancelada antes de producción con un pago aplicado (AUD-59).** Si la orden tenía un pago aplicado, D28 no pone la
@@ -419,18 +432,41 @@ Decisiones de David del 2026-10-07.
   - Finanzas › Aging por vencimiento muestra ese saldo aparte de los tramos, como «Orden cancelada · por decidir», con
     orden, cliente, saldo, vencimiento y fecha de cancelación; también por cliente («Por decidir»), en el Resumen y en el
     panel lateral. Saldo total = tramos + por decidir;
-  - Inteligencia › Finanzas lo muestra bajo los rangos de antigüedad, y el DSO lo deja fuera del numerador;
-  - el saldo por cobrar, el vencido, Cuentas por cobrar y la alerta «Cartera vencida» lo siguen contando (pregunta
-    abierta);
-  - sale de «por decidir» cuando el saldo llega a cero, con una nota de crédito o un pago, y vuelve si un reverso de pago
-    le devuelve saldo. No hay forma de registrar «decidido, se cobra»: el saldo sigue por decidir hasta que se paga
-    (pregunta abierta). Devolver un pago sigue sin definirse (FIN-04).
+  - Inteligencia › Finanzas lo muestra bajo los rangos de antigüedad, y el DSO lo deja fuera del numerador en cualquier
+    corte (AUD-67, abajo);
+  - el saldo por cobrar lo sigue contando; los vencidos ya no (AUD-68, abajo);
+  - sale de «por decidir» cuando el saldo llega a cero, con una nota de crédito o un pago, o cuando cobranza decide «se
+    cobra» (AUD-69, abajo). Vuelve si un reverso de pago le devuelve saldo, salvo que cobranza haya decidido cobrarlo.
+    Devolver un pago sigue sin definirse (FIN-04).
+- **Vencidos sin lo por decidir (AUD-68):** lo por decidir sale de todos los vencidos de Finanzas (contadores, Resumen,
+  Cuentas por cobrar, estado de cuenta «A hoy», Cobranza y el aviso «Saldo vencido», que ya no avisa por él) y de
+  Inteligencia (indicador «Saldo vencido», alerta «Cartera vencida» con su hoja y top de clientes). Su parte vencida se
+  muestra aparte, también en el panel lateral de Finanzas. Dentistas y la política «Bloquear aprobación con saldo vencido»
+  lo siguen contando: esperan decisión (`ERP-PENDIENTES.md` §13.8.4).
+- **Decisión de cobranza (AUD-69, migración 069):** en Finanzas › Aging por vencimiento o en el cargo marcado de Cuentas
+  por cobrar, «Decidir» abre «Decisión de cobranza», con el saldo vigente y motivo obligatorio:
+  - «se cobra»: el saldo vuelve a su tramo, a los vencidos y al DSO desde ese instante. El cargo y su vencimiento no
+    cambian, y la venta sigue fuera;
+  - «se acredita»: nota de crédito por todo el saldo, con el mecanismo de las notas. Si después se reversa un pago, el
+    saldo vuelve a quedar por decidir;
+  - **permiso:** la registra quien tiene `finanzas.cobranza`, también «se acredita», sin `finanzas.facturar`. De los roles
+    propuestos, lo traen Finanzas y Administración; Dirección ve lo por decidir sin el botón;
+  - la decisión no se edita ni se borra. Quién, cuándo y por qué quedan en la bitácora (`por_decidir_se_cobra` o
+    `por_decidir_se_acredita`). Un «se cobra» por error solo se compensa con una nota de crédito normal (pregunta
+    abierta).
+- **DSO en cualquier corte (AUD-67):** el saldo de cada corte, también el del comparador, deja fuera los cargos de las
+  órdenes hoy canceladas antes de producción, aunque se cancelaran después de ese corte, como su venta. Vuelven desde «se
+  cobra».
 - **«Cargos del mes» del portal (AUD-56):** la vista previa del portal y Dentistas › Estado de cuenta muestran los cargos
   emitidos al cliente en el mes, con los de órdenes canceladas y sin restar notas, y aparte las notas de crédito del mes.
   Nunca un neto negativo.
 - **Costo de órdenes canceladas (AUD-57):** cada costo cuenta en la fecha en que se registra; lo registrado antes de la
   cancelación, en la fecha de la cancelación. Un periodo ya informado no cambia, y una orden cancelada antes puede
-  aparecer en un periodo posterior con lo que se le registró en él.
+  aparecer en un periodo posterior con lo que se le registró en él. Desde AUD-70, el destajo cuenta cuando se calcula la
+  nómina, y un recálculo, su diferencia en su propio periodo.
+- **Costo posterior de órdenes canceladas en producción (AUD-70):** la fila de una cancelada en producción con cargo lleva
+  el costo que se conocía al cancelarse y ya no cambia. Lo que se registra o se conoce después cuenta en esa línea, en el
+  periodo en que se conoce (Finanzas › Rentabilidad e Inteligencia › Rentabilidad).
 
 ### 4.16 Migrar una instalación existente a la 068
 
@@ -439,7 +475,8 @@ Decisiones de David del 2026-10-07.
   admite nulo, con su llave foránea a `users` y una regla: solo va junto con `audience_except_user_id` y distinta de
   ella. Los avisos existentes la tienen vacía y nadie la cambia después, porque los avisos no se editan. No trae
   extensiones, comandos ni privilegios nuevos para el runtime. Una instalación existente no tiene nada que hacer.
-- **AUD-47, al desplegar el código:** no se crean reglas de aviso en una instalación existente (§4.14).
+- **AUD-47, al desplegar el código:** no se crean reglas de aviso en una instalación existente. Desde AUD-64, `migrar`
+  crea las que falten (§4.14).
 - **AUD-46, al desplegar el código:** si la política vigente trae «Quien calcula no aprueba» apagada, Nómina productiva
   la lista entre las reglas de cuatro ojos apagadas, y aprobar lo que uno calculó o envió a revisión deja la excepción
   en la auditoría (§4.11).
@@ -447,6 +484,30 @@ Decisiones de David del 2026-10-07.
   de órdenes canceladas, lo registrado después de una cancelación pasa del periodo de la cancelación al de su registro.
   En la antigüedad de saldos y en el DSO, el saldo de las canceladas antes de producción sale de los tramos y del
   numerador (§4.15). Hoy no hay instalaciones reales.
+
+### 4.17 Migrar una instalación existente a la 069
+
+- **Orden:** después de la 068, como exige el migrador. En su rama se escribió como 070; entró en `dev` como 069, porque no
+  había 069 y lo aplicado debe ser el principio de la lista de archivos.
+- **069 (`069_decision_cobranza_por_decidir.sql`; AUD-69):** crea `collection_decisions`, solo de alta: sin UPDATE ni
+  DELETE, y `immutable_record` lo repite.
+  - La guarda `guard_collection_decision` exige el comando `registrarDecisionCobranza`, el cargo de una orden cancelada
+    antes de producción y todo su saldo. En «se acredita» exige además que el cargo no tenga «se cobra» y la nota de
+    crédito de esa misma operación. Un índice único impide un segundo «se cobra».
+  - Registra el comando y da al runtime SELECT e INSERT (contrato en
+    `src/privilegios/069_decision_cobranza_por_decidir.js`).
+  - No trae extensiones ni datos: ninguna decisión se crea al migrar.
+- **AUD-64, al desplegar el código:** el primer `migrar` con este código crea las reglas de aviso que falten (§4.14); en
+  una instalación anterior a AUD-61, la de «OC aprobada», encendida. Si no encuentra a quién atribuir la entrada de la
+  bitácora, falla y no aplica nada, tampoco la 069.
+- **AUD-61 y AUD-62, al desplegar el código:** «OC aprobada» sale con su tipo nuevo; los avisos ya emitidos conservan
+  `inventario.compra`. Con «aprobador distinto», los avisos «OC-… por aprobar» nuevos dejan fuera a quien creó y a quien
+  editó la OC; los anteriores no cambian.
+- **AUD-65 y AUD-66, al desplegar el código:** solo cambia la web: no se muestran los botones hacia lo que la persona no
+  puede abrir, y quien no ve Órdenes tiene «← Inicio». Nada que hacer.
+- **AUD-67, AUD-68 y AUD-70, al desplegar el código:** cambian cifras que ya se veían, porque se calculan al leerlas: el
+  comparador del DSO, los vencidos (sin lo por decidir) y el costo de las canceladas en producción (su fila se congela al
+  cancelarse y lo de después va al costo posterior). Hoy no hay instalaciones reales.
 
 ## 5. Pendiente antes de salir a producción
 
@@ -484,5 +545,6 @@ Decisiones de David del 2026-10-07.
   prueban:
   - `test-aislado/instalar.test.js`;
   - `tests/instalacion.e2e.mjs`;
-  - `tests/instalacion-avisos.e2e.mjs` (las reglas de aviso de fábrica y su ajuste, AUD-47);
+  - `tests/instalacion-avisos.e2e.mjs` (las reglas de aviso de fábrica y su ajuste, AUD-47; actualizar crea las que
+    falten sin tocar las ajustadas, AUD-64);
   - `tests/erp-invitacion.e2e.mjs`.
