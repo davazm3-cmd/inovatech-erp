@@ -115,7 +115,8 @@ async function estrategiaParaActualizar(c, config, id, expected) {
 
 // Costo directo y margen del periodo con el cálculo de Finanzas (dominio/rentabilidad.js): totales y las órdenes de menor
 // margen. Requiere ver costos de inventario (con método de costeo) y nómina; si no, se dice por qué. `costo_canceladas`
-// (AUD-38): el costo de las órdenes canceladas en el periodo que no cuentan como venta, aparte del costo directo (sin filas).
+// (AUD-38): el costo de las órdenes canceladas que no cuentan como venta, aparte del costo directo (sin filas); cada costo en la
+// fecha en que se registró y lo registrado hasta la cancelación, en la de la cancelación (AUD-57).
 async function costosDelPeriodo(c, ctx, w) {
   if (!ctx.rent.material || !ctx.rent.mano_obra) {
     return {estado: !ctx.rent.metodo && ctx.costos ? 'configuracion_pendiente' : 'restringido',

@@ -107,7 +107,7 @@ export const KPIS = Object.freeze({
     'Σ de saldos pendientes de cargos con vencimiento anterior a la fecha de corte.', {economico: 'ventas'}),
   'finanzas.cobrado': k('Cobrado', 'MXN', 'finanzas', 'up', 'Σ de pagos recibidos en el periodo (sin reversar).', {economico: 'ventas'}),
   'finanzas.dso': k('Días de cobro (DSO)', 'días', 'finanzas', 'down',
-    '(Saldo por cobrar al cierre ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas antes de producción) × días del periodo.', {economico: 'ventas', meta: true}),
+    '(Saldo por cobrar al cierre, sin el de órdenes canceladas antes de producción por decidir, ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas antes de producción) × días del periodo.', {economico: 'ventas', meta: true}),
 
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),

@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, canceladaAntesDeProduccion} from './ingreso-neto.js';
 import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
   notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
@@ -175,14 +175,21 @@ const HECHOS = {
   'finanzas.cobrado': (c, ctx, w) => pagosRecibidos(c, ctx, w.desde, w.hasta),
   'finanzas.dso': async (c, ctx, w) => {
     // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas antes de
-    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas.
-    const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})})
-      SELECT (SELECT coalesce(sum(s.saldo),0) FROM (${SALDOS_SQL}) s WHERE s.saldo>0)::numeric(14,2)::text AS saldo,
+    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas. AUD-59: el numerador deja fuera lo
+    // «por decidir» (cargos con saldo de órdenes canceladas antes de producción), como el indicador.
+    const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}),
+      sd AS (SELECT q.saldo,${canceladaAntesDeProduccion('$1', 'q.order_id')} AS por_decidir FROM (${SALDOS_SQL}) q WHERE q.saldo>0)
+      SELECT (SELECT coalesce(sum(saldo),0) FROM sd)::numeric(14,2)::text AS saldo,
+        (SELECT coalesce(sum(saldo) FILTER (WHERE por_decidir),0) FROM sd)::numeric(14,2)::text AS por_decidir,
+        (SELECT coalesce(sum(saldo) FILTER (WHERE NOT por_decidir),0) FROM sd)::numeric(14,2)::text AS saldo_dso,
         coalesce((SELECT sum(importe) FROM m WHERE es_cargo=1),0)::numeric(14,2)::text AS cargos,
         coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0),0)::numeric(14,2)::text AS notas,
         coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS neto`, [ctx.lab, w.desde, w.hasta, ctx.tz])).rows[0];
     return {modulo: 'Finanzas', columnas: [col('concepto', 'Componente'), col('valor', 'Valor')], filas: [
-      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
+      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`},
+      {concepto: 'Órdenes canceladas antes de producción por decidir (fuera del DSO)', valor: `−$${x.por_decidir}`},
+      {concepto: 'Saldo del DSO (numerador)', valor: `$${x.saldo_dso}`},
+      {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
       {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
       {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },

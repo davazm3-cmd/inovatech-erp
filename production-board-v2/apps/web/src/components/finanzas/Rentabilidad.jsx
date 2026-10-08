@@ -19,8 +19,8 @@ import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } f
 // (sin consumos registrados, movimientos sin costo, participaciones sin calcular o sin permiso) el margen es «—» y se
 // explica por qué. Las órdenes canceladas antes de producción no cuentan en ningún periodo (R-194) y se muestran aparte; las
 // canceladas en producción cuentan como venta (son filas, con su marca) y también se muestran aparte (AUD-37). El costo de las
-// canceladas que no son filas se muestra aparte, en el periodo de su cancelación (AUD-38). Todo se calcula en el servidor
-// (dominio/rentabilidad.js).
+// canceladas que no son filas se muestra aparte (AUD-38), cada costo en la fecha en que se registró (AUD-57). Todo se calcula en
+// el servidor (dominio/rentabilidad.js).
 // Tipos de cargo de material (inventory_material_charges).
 const TIPO_CARGO = {
   consumo: 'Consumo directo',
@@ -290,8 +290,10 @@ function IngresoNeto({ d }) {
   );
 }
 
-// Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas en el periodo que no son filas (salen de ventas o
-// no tenían cargo), en el periodo de su cancelación. Cada parte solo con su permiso, como las columnas de las filas (DEC-5).
+// Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas que no son filas (salen de ventas o no tenían
+// cargo). AUD-57: cada costo en la fecha en que se registró; lo registrado hasta la cancelación, en la de la cancelación, así que
+// una orden cancelada en un periodo anterior puede aparecer aquí con lo que se le registró en este. Cada parte solo con su
+// permiso, como las columnas de las filas (DEC-5).
 function CostoCanceladas({ c }) {
   if (!c.visible) {
     return (
@@ -309,12 +311,20 @@ function CostoCanceladas({ c }) {
         Costo de órdenes canceladas en el periodo: {c.total !== null ? money(c.total) : '—'} · {c.ordenes} orden(es)</p>
       <p className="mt-0.5 text-[11px] text-muted-foreground">{partes.join(' · ')}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">
-        Material cargado (consumido, perdido o dado de baja) y destajo de las órdenes canceladas en este periodo que no cuentan como venta: las canceladas antes de producción
-        y las que no tenían cargo. La cancelada en producción con cargo lleva su costo en su fila. Este costo no entra al margen de las órdenes del periodo.
+        Material cargado (consumido, perdido o dado de baja) y destajo de las órdenes canceladas que no cuentan como venta: las canceladas antes de producción y las que no
+        tenían cargo. Cada costo cuenta en la fecha en que se registró: lo registrado hasta la cancelación, en el periodo de la cancelación; lo registrado después, en el
+        periodo de su registro, sin cambiar un periodo ya informado. La cancelada en producción con cargo lleva su costo en su fila. Este costo no entra al margen de las
+        órdenes del periodo.
       </p>
+      {c.canceladas_antes_del_periodo?.ordenes > 0 && (
+        <p className="mt-1 text-[10px] text-muted-foreground" data-testid="rent-costo-canceladas-antes">
+          Incluye lo registrado en este periodo de {c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores
+          {c.visibilidad.material ? ` · material ${money(c.canceladas_antes_del_periodo.material)}` : ''}{c.visibilidad.mano_obra ? ` · destajo ${money(c.canceladas_antes_del_periodo.mano_obra)}` : ''}.
+        </p>
+      )}
       {(c.ordenes_con_material_en_custodia > 0 || c.movimientos_sin_costo > 0 || c.participaciones_pendientes > 0) && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[10px] text-amber-700">
-          {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) con material entregado aún sin resolver: el costo puede crecer.</li>}
+          {c.ordenes_con_material_en_custodia > 0 && <li>{c.ordenes_con_material_en_custodia} orden(es) cancelada(s) en este periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.</li>}
           {c.movimientos_sin_costo > 0 && <li>{c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.</li>}
           {c.participaciones_pendientes > 0 && <li>{c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.</li>}
         </ul>
@@ -324,8 +334,8 @@ function CostoCanceladas({ c }) {
           {c.items.map((i) => (
             <li key={i.order_id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`rent-costo-cancelada-${i.folio}`}>
               <span className="min-w-0 truncate">{i.folio} · {i.customer_name ?? 'sin cliente'}
-                <span className="block text-[10px] text-muted-foreground">
-                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {i.cancelada_el}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
+                <span className="block whitespace-normal text-[10px] text-muted-foreground">
+                  {i.en_produccion ? 'cancelada en producción, sin cargo,' : 'cancelada antes de producción'} el {i.cancelada_el}{i.cancelada_antes_del_periodo ? ' · costo registrado después de su cancelación' : ''}{i.material_en_custodia > 0 ? ' · material entregado sin resolver' : ''}
                 </span></span>
               <span className="shrink-0 text-right font-mono tabular-nums">
                 {c.visibilidad.material && <span className="block">material {money(i.material)}</span>}
