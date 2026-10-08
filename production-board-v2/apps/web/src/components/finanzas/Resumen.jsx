@@ -12,8 +12,8 @@ const TONE_TILE = {
   amber: 'border-amber-200 bg-amber-50 text-amber-600',
 };
 
-const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick }) => (
-  <button onClick={onClick} className="group flex flex-col rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40">
+const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
+  <button onClick={onClick} className="group flex flex-col rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40" data-testid={testid}>
     <div className="flex items-center justify-between">
       <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', TONE_TILE[tone] || TONE_TILE.slate)}>
         <Icon className="h-4 w-4" strokeWidth={1.8} />
@@ -30,7 +30,8 @@ const nombreMes = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('es-M
 
 // Resumen financiero con datos del servidor: saldo por cobrar y vencido a la fecha del laboratorio, pagos del mes en
 // curso, cuentas con saldo, tendencia de 6 meses (cargos, notas de crédito, pagos netos y saldo neto al cierre),
-// antigüedad resumida y pagos recientes.
+// antigüedad resumida y pagos recientes. AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada antes de producción
+// con saldo, AUD-59); su parte vencida se dice aparte en la tarjeta, como en la antigüedad.
 const Resumen = ({ onNavigate, onConfigurar }) => {
   const q = useApiQuery('/finanzas/resumen');
   useAlCambiarFinanzas(q.reload);
@@ -46,8 +47,9 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard icon={Wallet} label="Saldo total por cobrar" value={money(r.saldo_total)}
                 sub={`Cargos abiertos · anticipos sin aplicar ${money(r.anticipos_total)}`} tone="blue" onClick={() => onNavigate('cxc')} />
-              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(r.vencido_total)}
-                sub={r.pct_vencido != null ? `${r.pct_vencido}% del saldo · ${r.cuentas_vencidas} cuenta(s)` : 'Sin saldo por cobrar'} tone="red" onClick={() => onNavigate('aging')} />
+              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(r.vencido_total)} testid="fin-resumen-vencido"
+                sub={`${r.pct_vencido != null ? `${r.pct_vencido}% del saldo · ${r.cuentas_vencidas} cuenta(s)` : 'Sin saldo por cobrar'}${r.vencido_por_decidir?.cargos > 0
+                  ? ` · aparte, ${r.vencido_por_decidir.etiqueta.toLowerCase()}: ${money(r.vencido_por_decidir.monto)} vencido` : ''}`} tone="red" onClick={() => onNavigate('aging')} />
               <StatCard icon={Banknote} label="Pagos del mes en curso" value={money(r.pagos_mes)}
                 sub={`${r.pagos_mes_n} pago(s) desde ${r.mes_desde} · sin reversados`} tone="emerald" onClick={() => onNavigate('pagos')} />
               <StatCard icon={Building2} label="Cuentas con saldo" value={r.cuentas_con_saldo} sub="Clientes responsables (clínicas y dentistas independientes)"

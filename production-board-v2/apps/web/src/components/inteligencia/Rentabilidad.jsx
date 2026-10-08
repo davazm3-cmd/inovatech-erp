@@ -58,19 +58,37 @@ const Canceladas = ({ canceladas, enProduccion }) => (
 );
 
 // Costo de órdenes canceladas (AUD-38): material y destajo de las canceladas que no cuentan como venta, aparte del costo directo
-// y del margen; cada costo en la fecha en que se registró, y lo registrado hasta la cancelación, en la de la cancelación (AUD-57).
-// Avisa lo que aún no suma (material en custodia o sin costo, destajo sin cálculo), como Finanzas › Rentabilidad: sin el aviso,
-// un destajo sin calcular se leería como $0.
+// y del margen; cada costo en la fecha en que se conoce, y lo conocido hasta la cancelación, en la de la cancelación (AUD-57,
+// AUD-70: el destajo, cuando la nómina lo calcula). Avisa lo que aún no suma (material en custodia o sin costo, destajo sin cálculo),
+// como Finanzas › Rentabilidad: sin el aviso, un destajo sin calcular se leería como $0.
 const CostoCanceladas = ({ c }) => (
   <div className="flex items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground" data-seccion="costo-canceladas">
     <Receipt className="mt-0.5 h-3.5 w-3.5 shrink-0" />
     <p>
       <span className="font-semibold text-foreground">Costo de órdenes canceladas en el periodo: {money(c.total)} · {c.ordenes} orden(es)</span>{' '}
-      (material {money(c.material)} · destajo {money(c.mano_obra)}). Es el costo registrado en el periodo de las canceladas que no cuentan como venta (antes de producción
-      o sin cargo): lo registrado hasta la cancelación cuenta en el periodo de la cancelación y lo registrado después, en el suyo. No entra al costo directo ni al margen.
-      La cancelada en producción con cargo lleva su costo con su orden.
+      (material {money(c.material)} · destajo {money(c.mano_obra)}). Es el costo conocido en el periodo de las canceladas que no cuentan como venta (antes de producción
+      o sin cargo): lo conocido hasta la cancelación cuenta en el periodo de la cancelación y lo de después (el destajo, cuando la nómina lo calcula), en el suyo. No entra
+      al costo directo ni al margen. La cancelada en producción con cargo lleva con su orden el costo que se conocía al cancelarse.
       {c.canceladas_antes_del_periodo?.ordenes ? ` Incluye ${money(c.canceladas_antes_del_periodo.total)} de ${c.canceladas_antes_del_periodo.ordenes} orden(es) canceladas en periodos anteriores.` : ''}
       {c.ordenes_con_material_en_custodia ? ` ${c.ordenes_con_material_en_custodia} cancelada(s) en el periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.` : ''}
+      {c.movimientos_sin_costo ? ` ${c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.` : ''}
+      {c.participaciones_pendientes ? ` ${c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.` : ''}
+    </p>
+  </div>
+);
+
+// AUD-70: costo posterior de órdenes canceladas en producción: lo que se registra o se conoce de una cancelada en producción después
+// de su cancelación (lo entregado que se pierde, el destajo calculado después), en el periodo en que se conoce; su orden conserva el
+// costo que se conocía al cancelarse y ningún periodo ya informado cambia. No entra al costo directo ni al margen.
+const CostoPosterior = ({ c }) => (
+  <div className="flex items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground" data-seccion="costo-posterior-canceladas">
+    <Factory className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+    <p>
+      <span className="font-semibold text-foreground">Costo posterior de órdenes canceladas en producción: {money(c.total)} · {c.ordenes} orden(es)</span>{' '}
+      (material {money(c.material)} · destajo {money(c.mano_obra)}). Es lo que se registró o se conoció en el periodo de órdenes canceladas en producción después de su
+      cancelación: cuenta aquí, en la fecha en que se conoce. Cada orden conserva el costo que se conocía al cancelarse, así que ningún periodo ya informado cambia. No entra al
+      costo directo ni al margen.
+      {c.ordenes_con_material_en_custodia ? ` ${c.ordenes_con_material_en_custodia} cancelada(s) en producción en el periodo con material entregado aún sin resolver: lo que se resuelva contará en el periodo en que se registre.` : ''}
       {c.movimientos_sin_costo ? ` ${c.movimientos_sin_costo} movimiento(s) de material sin costo conocido: no suman.` : ''}
       {c.participaciones_pendientes ? ` ${c.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.` : ''}
     </p>
@@ -122,6 +140,7 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                     <Tabla columnas={COLUMNAS_MARGEN} filas={costos.menor_margen} clave={(f) => f.order_id} dataTabla="menor-margen"
                       vacio="Ninguna orden del periodo tiene todavía costos completos." minWidth={640} />
                     {costos.costo_canceladas?.visible && <CostoCanceladas c={costos.costo_canceladas} />}
+                    {costos.costo_posterior_canceladas?.visible && <CostoPosterior c={costos.costo_posterior_canceladas} />}
                   </div>
                 )}
               </EstadoSeccion>
