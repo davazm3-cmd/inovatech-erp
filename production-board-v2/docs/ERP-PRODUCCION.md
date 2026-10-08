@@ -422,13 +422,13 @@ fábrica. El sistema no envía correos: el correo es solo una preferencia.
   - una regla nueva no hereda los ajustes de otra: si el laboratorio había apagado `inventario.compra` antes de AUD-61,
     «OC aprobada» llega encendida y sale para quien compra hasta que la apague.
 
-### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57, AUD-59 y AUD-67 a AUD-70)
+### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57, AUD-59, AUD-67 a AUD-74 y AUD-81)
 
-Decisiones de David del 2026-10-07.
+Decisiones de David del 2026-10-07 y del 2026-10-08.
 - **Cancelada antes de producción con un pago aplicado (AUD-59).** Si la orden tenía un pago aplicado, D28 no pone la
   nota de crédito al cancelarla: su cargo conserva saldo hasta que cobranza decida (FIN-04). Hasta que se construya AUD-07
   (etapa 5), entra también el saldo que deja un anticipo que aplicó el sistema. Mientras cobranza decide:
-  - la orden sigue fuera de ventas;
+  - la orden sigue fuera de ventas, salvo lo que cobranza decida cobrar (AUD-71, abajo);
   - Finanzas › Aging por vencimiento muestra ese saldo aparte de los tramos, como «Orden cancelada · por decidir», con
     orden, cliente, saldo, vencimiento y fecha de cancelación; también por cliente («Por decidir»), en el Resumen y en el
     panel lateral. Saldo total = tramos + por decidir;
@@ -441,22 +441,29 @@ Decisiones de David del 2026-10-07.
 - **Vencidos sin lo por decidir (AUD-68):** lo por decidir sale de todos los vencidos de Finanzas (contadores, Resumen,
   Cuentas por cobrar, estado de cuenta «A hoy», Cobranza y el aviso «Saldo vencido», que ya no avisa por él) y de
   Inteligencia (indicador «Saldo vencido», alerta «Cartera vencida» con su hoja y top de clientes). Su parte vencida se
-  muestra aparte, también en el panel lateral de Finanzas. Dentistas y la política «Bloquear aprobación con saldo vencido»
-  lo siguen contando: esperan decisión (`ERP-PENDIENTES.md` §13.8.4).
+  muestra aparte, también en el panel lateral de Finanzas.
+- **Aprobación y Dentistas (AUD-72 y AUD-73):** la política «Bloquear aprobación con saldo vencido» y los cargos vencidos
+  de la cotización no cuentan lo por decidir. Dentistas lo saca de sus vencidos y lo muestra aparte; en la vista previa
+  del portal, la clínica lo ve dentro de su saldo como «en revisión». Con «se cobra», vuelve a contar.
 - **Decisión de cobranza (AUD-69, migración 069):** en Finanzas › Aging por vencimiento o en el cargo marcado de Cuentas
   por cobrar, «Decidir» abre «Decisión de cobranza», con el saldo vigente y motivo obligatorio:
   - «se cobra»: el saldo vuelve a su tramo, a los vencidos y al DSO desde ese instante. El cargo y su vencimiento no
-    cambian, y la venta sigue fuera;
+    cambian. Lo decidido es venta desde el día de la decisión, sin tocar periodos anteriores, y se muestra aparte como
+    «Cancelada · se cobra (decisión de cobranza)» (AUD-71);
   - «se acredita»: nota de crédito por todo el saldo, con el mecanismo de las notas. Si después se reversa un pago, el
     saldo vuelve a quedar por decidir;
-  - **permiso:** la registra quien tiene `finanzas.cobranza`, también «se acredita», sin `finanzas.facturar`. De los roles
-    propuestos, lo traen Finanzas y Administración; Dirección ve lo por decidir sin el botón;
+  - **permiso:** «se cobra» lo registra quien tiene `finanzas.cobranza`. «Se acredita» pide además `finanzas.facturar`
+    (AUD-74); sin él, la opción aparece deshabilitada con la explicación. De los roles propuestos, lo traen Finanzas y
+    Administración; Dirección ve lo por decidir sin el botón;
   - la decisión no se edita ni se borra. Quién, cuándo y por qué quedan en la bitácora (`por_decidir_se_cobra` o
-    `por_decidir_se_acredita`). Un «se cobra» por error solo se compensa con una nota de crédito normal (pregunta
-    abierta).
+    `por_decidir_se_acredita`);
+  - **un «se cobra» equivocado se revierte (AUD-81, migración 070):** «Revertir decisión», con motivo, en el recuadro
+    «Cancelada · se cobra» de Aging o en el cargo de Cuentas por cobrar. El saldo vuelve a «por decidir», la venta deja de
+    contar desde la reversión y cobranza decide otra vez. La reversión queda en la bitácora
+    (`decision_cobranza_revertida`). Una «se acredita» no se revierte, porque ya emitió su nota.
 - **DSO en cualquier corte (AUD-67):** el saldo de cada corte, también el del comparador, deja fuera los cargos de las
-  órdenes hoy canceladas antes de producción, aunque se cancelaran después de ese corte, como su venta. Vuelven desde «se
-  cobra».
+  órdenes hoy canceladas antes de producción, aunque se cancelaran después de ese corte, como su venta. Desde «se cobra»
+  vuelven el saldo y, desde AUD-71, la venta; desde la reversión, los dos salen.
 - **«Cargos del mes» del portal (AUD-56):** la vista previa del portal y Dentistas › Estado de cuenta muestran los cargos
   emitidos al cliente en el mes, con los de órdenes canceladas y sin restar notas, y aparte las notas de crédito del mes.
   Nunca un neto negativo.
@@ -508,6 +515,32 @@ Decisiones de David del 2026-10-07.
 - **AUD-67, AUD-68 y AUD-70, al desplegar el código:** cambian cifras que ya se veían, porque se calculan al leerlas: el
   comparador del DSO, los vencidos (sin lo por decidir) y el costo de las canceladas en producción (su fila se congela al
   cancelarse y lo de después va al costo posterior). Hoy no hay instalaciones reales.
+
+### 4.18 Migrar una instalación existente a la 070
+
+- **Orden:** después de la 069, como exige el migrador.
+- **070 (`070_reversion_decision_cobranza.sql`; AUD-81):** crea `collection_decision_reversals`, solo de alta: sin UPDATE
+  ni DELETE, y `immutable_record` lo repite.
+  - La guarda `guard_collection_decision_reversal` exige el comando `revertirDecisionCobranza` y una decisión «se cobra»;
+    una «se acredita» se rechaza (`NO_REVERSIBLE`). Una llave única admite una sola reversión por decisión. El instante lo
+    pone la base.
+  - Agrega `collection_decisions.decision_round` (1 en las decisiones existentes) y cambia el índice
+    `collection_decisions_se_cobra` por `collection_decisions_se_cobra_ronda`: una «se cobra» por cargo y ronda.
+  - Reemplaza `guard_collection_decision`: pone la ronda y, con una «se cobra» vigente, no admite otra decisión.
+  - Registra el comando y da al runtime SELECT e INSERT sobre la tabla nueva (contrato en
+    `src/privilegios/070_reversion_decision_cobranza.js`).
+  - No trae extensiones ni datos: ninguna reversión se crea al migrar.
+- **AUD-71, al desplegar el código:** cambian cifras que ya se veían, porque se calculan al leerlas. Lo decidido «se
+  cobra» entra como venta en el periodo de su decisión: ingreso neto, Rentabilidad, Dentistas › Estadísticas y el
+  denominador del DSO. Hoy no hay instalaciones reales.
+- **AUD-72 y AUD-73, al desplegar el código:** lo por decidir deja de bloquear aprobaciones y sale de los vencidos de
+  Dentistas y del portal. Nada que hacer.
+- **AUD-74, al desplegar el código:** quien registra decisiones de cobranza sin `finanzas.facturar` ya no puede elegir
+  «se acredita»: la opción aparece deshabilitada con la explicación.
+- **AUD-75 y AUD-76, al desplegar el código:** solo cambia la web. Un rol propio con solo comprar o solo aprobar compras
+  ve ahora Inventarios con solo Compras. Ningún rol de fábrica cambia.
+- **AUD-77, al desplegar el código:** no se marca nada al desplegar. Un «OC-… por aprobar» anterior queda leído cuando
+  sale uno nuevo de la misma OC.
 
 ## 5. Pendiente antes de salir a producción
 

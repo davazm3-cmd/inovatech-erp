@@ -410,7 +410,11 @@ test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Co
     await alm.page.getByTestId('inv-art-editar').click();
     const form = alm.page.getByRole('dialog').filter({hasText: `Editar ${code}`});
     await form.getByText('Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0).').waitFor();
+    // Con carga, el Escape puede llegar antes de que el panel tome el foco: si no cierra, se cierra con su botón.
     await alm.page.keyboard.press('Escape');
+    if (!(await form.waitFor({state: 'hidden', timeout: 5000}).then(() => true, () => false))) {
+      await form.getByRole('button', {name: 'Close'}).click();
+    }
     await form.waitFor({state: 'hidden'});
   });
   const [p2] = await q('SELECT p.reference_cost::text AS c FROM inventory_sku_profiles p JOIN skus s ON s.id=p.sku_id WHERE s.code=$1', [code]);

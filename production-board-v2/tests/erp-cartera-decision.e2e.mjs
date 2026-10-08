@@ -175,6 +175,9 @@ test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por 
   await linea.getByRole('button', {name: `Decidir el saldo de ${vencida.orden}`}).click();
   let dialogo = page.getByTestId('fin-decision-por-decidir');
   await dialogo.waitFor({timeout: 20000});
+  // El diálogo muestra «…» mientras carga la cuenta: se espera el saldo vigente del servidor antes de leerlo.
+  await dialogo.getByTestId('fin-decision-saldo').filter({hasText: dinero(vencida.saldo)}).waitFor({timeout: 20000})
+    .catch(() => {});
   assert.ok((await texto(dialogo.getByTestId('fin-decision-saldo'))).includes(dinero(vencida.saldo)), 'el saldo vigente del servidor');
   const registrar = dialogo.getByRole('button', {name: 'Registrar decisión'});
   assert.equal(await registrar.isDisabled(), true, 'sin decisión ni motivo');

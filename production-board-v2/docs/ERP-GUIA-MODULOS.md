@@ -56,7 +56,9 @@ Detalles:
   puede dejar fuera a dos con `exceptUserIds` (p. ej., quien pidió una solicitud de compra y quien eligió su cotización;
   `exceptUserId` sigue valiendo). Una persona repetida cuenta una vez, y una tercera es un error del código que llama.
   Cuando los avisos de un tipo sobre una entidad ya no piden nada, `marcarLeidoParaTodos` (`comun.js`, AUD-48) los deja
-  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona.
+  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona. Un aviso que reemplaza a otros del mismo
+  tipo sobre la misma entidad los deja leídos antes de registrarse (AUD-77: «OC-… por aprobar», en `avisarOcPorAprobar`
+  de `abastecimiento.js`): el nuevo nace sin leer.
 - **Todo tipo de aviso nuevo se declara en el catálogo** `apps/api/src/avisos-catalogo.js` (AUD-47), con su audiencia de
   fábrica igual a la que pasa `notify()`, o con su forma especial: `dirigido` (a una persona), `audiencias` (el código usa
   varios permisos; hoy ningún tipo la usa: AUD-61 separó `inventario.compra`) o `base` (lo escribe la base, no
@@ -114,6 +116,9 @@ Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab`
 Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entregarUnidades`, `avanzarUnidad`…),
 `dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…), `dominio/ingreso-neto.js` (`porDecidir`,
 `fueraDelDso`, `decididoSeCobra`…), `dominio/rentabilidad.js` (`costoCanceladas`, `costoPosteriorCanceladas`).
+`porDecidir` es la única definición de «por decidir»: la usan Finanzas, Inteligencia, Dentistas (`CARGOS_SQL.por_decidir`,
+AUD-73) y la aprobación de órdenes (AUD-72). Un vencido nuevo, en cualquier módulo, lo excluye con ella y lo informa
+aparte.
 
 ## 4. Frontend
 
@@ -130,8 +135,8 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   queda deshabilitado con la explicación a la vista, junto a él, no solo en `title`: en Firefox, un botón deshabilitado
   puede no mostrar su título. Si se puede, se liga con `aria-describedby`.
 - La pantalla de inicio la decide `pantallaInicio(can)` (`@/lib/orderConfig`, AUD-53): el primer módulo visible, salvo
-  quien entra a Inventarios solo por el permiso de costos y ve Nómina productiva, que abre en Finanzas › Nómina
-  productiva.
+  quien entra a Inventarios solo por un permiso de Compras (costos, comprar o aprobar compras; AUD-76) y ve Nómina
+  productiva, que abre en Finanzas › Nómina productiva.
 - Pestañas y botones que navegan (AUD-65): las pestañas con permiso propio se declaran en `@/lib/orderConfig`
   (`BASE_PESTANAS` y `PERMISO_PESTANA`). Cada página filtra su barra con `pestanaVisible(módulo, pestaña, can)` y todo
   botón o enlace hacia otra pestaña o módulo se muestra solo si `puedeAbrir(módulo, pestaña, can)` lo permite: la regla
@@ -140,7 +145,10 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   «Ir a Finanzas» de Dentistas exige `estados` y el de la cartera vencida de Inteligencia › Hoy lleva a `resumen`).
   `navegarA` (`DashboardPage`) tampoco abre un destino que la sesión no puede abrir. La prueba
   `tests/navegacion-pestanas.test.mjs` compara la barra de cada página con `puedeAbrir`, revisa que cada destino exista
-  y que el «Ir a …» de las alertas de Hoy lleve a todos a la misma pantalla.
+  y que el «Ir a …» de las alertas de Hoy lleve a todos a la misma pantalla. Un módulo con pestañas fuera de su base
+  (`salvo` de `BASE_PESTANAS`) lo ve también quien solo puede abrir una de ellas (AUD-76): los permisos de esas pestañas
+  van además en `MODULES.read`, y `tests/navegacion-aud76.test.mjs` exige esa coherencia (quien abre una pestaña ve el
+  módulo, y quien ve el módulo abre al menos una).
 - Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
   da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
   el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).

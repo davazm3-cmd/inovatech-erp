@@ -3555,6 +3555,8 @@ mismo día (§13.7); AUD-49 y AUD-60 no cambian nada:
 - interpretaciones: AUD-60.
 
 «Inventarios con comprar o aprobar compras, sin leer» se queda como está, porque ningún rol de fábrica está en ese caso.
+Superada por AUD-76 (2026-10-08): con cualquiera de los permisos de la pestaña Compras se ve Inventarios con solo esa
+pestaña (§13.9).
 
 Preguntas nuevas, todavía sin decisión:
 
@@ -4504,9 +4506,10 @@ pantalla de inicio usan `canSeeModule`); su revisión, en e73692d. Fusionada en 
   - `erp-compras-costos`, «AUD-35…»: a veces el primer Escape no cierra «Editar ART-…», abierto sobre el detalle del
     artículo (Inventarios › Catálogo); el segundo sí. Falla igual en `dev` (fadca99): en la rama, 3 de 14 corridas; en
     `dev`, 2 de 13. Es un diálogo anidado de Inventarios, anterior a esta tanda;
-  - quien tiene solo `inventario.aprobar_compras` sigue sin ver Inventarios, aunque la regla de Compras lo admitiría: así
-    lo decidió David (§13.5.5), porque ningún rol de fábrica está en ese caso;
-  - el destino de «Estado de cuenta» en la ficha de doctor: pregunta de §13.8.4.
+  - quien tiene solo `inventario.aprobar_compras` no veía Inventarios. Desde AUD-76 (`aud5/pantallas3`, §13.9), quien
+    tiene solo aprobar compras, o solo comprar, ve Inventarios con solo Compras;
+  - el destino de «Estado de cuenta» en la ficha de doctor: decidido en AUD-75 y construido en `aud5/pantallas3`
+    (§13.9).
 
 #### 13.8.3 Cartera e ingreso (AUD-67 a AUD-70, migración 069)
 
@@ -4605,14 +4608,11 @@ y el «por decidir» del panel lateral, Cobranza y Estados de cuenta, en da46d98
   - no se corrió el clúster desechable, porque su proyecto de compose es compartido: la frontera de privilegios la cubren
     el migrador de cada arnés y la prueba de deriva. Tampoco el volumen.
 - **Queda abierto:**
-  - **Dentistas sigue contando lo por decidir como vencido:** la economía por clínica, la alerta «Saldo vencido con el
-    laboratorio», el estado de cobro y el estado de cuenta. El cambio está listo (`dominio/crm.js` y
-    `modulos/dentistas.js`) y aplica sin conflicto, pero no se aplicó: AUD-68 no nombra Dentistas, y falta decidir cómo lo
-    ve la clínica en el portal;
-  - **«Bloquear aprobación con saldo vencido»:** al aprobar, esa política (409 `CLIENTE_CON_VENCIDO`) y el contador de
-    cargos vencidos de la cotización (`overdue_charges`) siguen contando lo por decidir. Un cliente cuyo único vencido es
-    una orden cancelada por decidir no recibe aprobaciones. El cambio opcional (`modulos/tablero-ordenes.js`) está listo y
-    no se aplicó: es una regla comercial;
+  - **Dentistas contaba lo por decidir como vencido** (la economía por clínica, la alerta «Saldo vencido con el
+    laboratorio», el estado de cobro y el estado de cuenta). Construido en la tanda de AUD-71 a AUD-81: AUD-73, rama
+    `aud5/vencidos` (§13.9);
+  - **«Bloquear aprobación con saldo vencido»** y el contador `overdue_charges` de la cotización contaban lo por decidir.
+    Construido en la tanda de AUD-71 a AUD-81: AUD-72, rama `aud5/vencidos` (§13.9);
   - en Finanzas › Pagos, «Distribuir automáticamente» propone aplicar un pago nuevo primero al saldo por decidir cuando es
     el más antiguo, y esa tabla lo muestra «N d vencido». Ya pasaba desde AUD-59;
   - las líneas del costo de canceladas nombran las órdenes con material entregado sin resolver según el estado vigente
@@ -4637,9 +4637,10 @@ y el «por decidir» del panel lateral, Cobranza y Estados de cuenta, en da46d98
 - revertir una decisión: AUD-81;
 - aviso de material sin resolver: AUD-82.
 
-Los diffs de Dentistas y de «Bloquear con vencido» se construyen y prueban en la tanda de AUD-71 a AUD-81.
+Los diffs de Dentistas y de «Bloquear con vencido» se construyeron y probaron en la tanda de AUD-71 a AUD-81 (§13.9).
 
-Preguntas nuevas, todavía sin decisión:
+Preguntas que dejó la tanda (las decididas el 2026-10-08 llevan arriba su número; siguen sin decisión «“Por aprobar” sin
+aprobación obligatoria», «Texto de “aprobador distinto”» y «“Distribuir automáticamente” y lo por decidir»):
 
 - **Avisos de compras:**
   - **Avisos «por aprobar» anteriores de una OC.** Los avisos no se editan. Si alguien recibió «OC-… por aprobar» y
@@ -4681,9 +4682,8 @@ Preguntas nuevas, todavía sin decisión:
     entregado sin resolver según el estado vigente: al resolverse, una orden puede dejar de aparecer en la lista de un
     periodo pasado, aunque ningún importe cambia. ¿Se congela ese aviso al cierre del periodo?
 
-No se repreguntan: quien tiene solo `inventario.aprobar_compras` sigue sin ver Inventarios (§13.5.5); la audiencia del aviso
-de resolución de la nómina y el «leído» para destinatarios futuros siguen abiertas como menores (§13.7.4); la devolución de
-dinero sigue en FIN-04.
+No se repreguntan: la devolución de dinero sigue en FIN-04. La audiencia del aviso de resolución de la nómina y el
+«leído» para destinatarios futuros (§13.7.4) los decidieron AUD-78 y AUD-79, sin cambios.
 
 #### 13.8.5 Verificación conjunta
 
@@ -4706,3 +4706,242 @@ Sobre `dev` 7ee20e9, con las tres ramas fusionadas, la migración renumerada a 0
 La base de trabajo de David se recreó en la 069 con la semilla al día (56 reglas de aviso). Se borraron dos bases de prueba
 viejas de su clúster, `…_test_api` y `…_test_navegador`, que estaban en la migración 034 y nada usaba (pedido de David,
 2026-10-08).
+
+### 13.9 AUD-71 a AUD-81 (2026-10-08)
+
+David decidió AUD-71 a AUD-82 el 2026-10-08, sobre las preguntas de §13.8.4 (`ERP-DECISIONES-PENDIENTES.md` §4.13).
+AUD-78, AUD-79, AUD-80 y AUD-82 no cambian nada. Las otras ocho se construyeron el mismo día en tres ramas con archivos
+separados. Cada rama tuvo su revisión adversarial. Las tres están fusionadas en `dev`, en este orden: `aud5/cobranza`
+(cc40188), `aud5/vencidos` (5438659) y `aud5/pantallas3` (a2e0595). Migración nueva: 070.
+
+Las ramas dejaron listos cambios para archivos fuera de su lista. Entraron en `dev` en dba65ee, después de las tres
+fusiones:
+- `modulos/dentistas.js` y `dentistas/Estadisticas.jsx` (AUD-71): Estadísticas muestra aparte lo decidido «se cobra»
+  (`canceladas_se_cobra`, recuadro `dent-canceladas-se-cobra`), la definición del facturado lo incluye y el promedio por
+  orden de la ficha ya no lo cuenta;
+- los oráculos de `inteligencia.test.js` e `inteligencia-concentracion.test.js` cuentan las decisiones y sus reversiones
+  (AUD-71 y AUD-81);
+- la tarjeta lateral «Solo Compras» (`InventariosSummary.jsx`) menciona la captura de precios solo con `inventario.costos`
+  (AUD-76);
+- Configuración › Finanzas › Política de crédito: «No cuenta el saldo de una orden cancelada que cobranza aún no decide»
+  (AUD-72).
+
+#### 13.9.1 Cobranza (AUD-71, AUD-74 y AUD-81, migración 070)
+
+Rama `aud5/cobranza`: cac8a4c (servidor y migración) y 3c1f8a5 (web y navegador); su revisión, en 10a73bc y 8664165.
+Fusionada en cc40188.
+
+- **«Se cobra» es venta desde ese día (AUD-71):**
+  - `movimientosIngreso` (`dominio/ingreso-neto.js`) suma lo decidido (el saldo al decidir) en la fecha de la decisión y
+    resta cada reversión en la suya. Ningún periodo anterior cambia. El cargo y las notas de la cancelada siguen fuera de
+    ventas (R-194);
+  - va aparte, como «Cancelada · se cobra (decisión de cobranza)»: en Finanzas › Rentabilidad (en el ingreso neto), en
+    Inteligencia › Rentabilidad (recuadro y renglón por sede) y, desde dba65ee, en Dentistas › Estadísticas;
+  - el DSO cuenta saldo y venta juntos desde la decisión, y deja los dos fuera desde la reversión.
+- **«Se acredita» pide facturar (AUD-74):**
+  - el comando de la decisión responde 403 a «se acredita» sin `finanzas.facturar`, antes de reservar la clave: no
+    escribe nada. «Se cobra» sigue solo con `finanzas.cobranza`;
+  - `GET /finanzas/aging` da `puede_acreditar`. En el diálogo, «Se acredita» queda deshabilitada con la explicación a la
+    vista.
+- **«Revertir decisión» (AUD-81, migración 070):**
+  - comando `POST /api/v1/finanzas/decisiones-cobranza/:id/reversion` (`revertirDecisionCobranza`): `finanzas.cobranza`,
+    motivo obligatorio y `expected_account_revision`. Responde 409 `NO_REVERSIBLE` a una «se acredita» y 409
+    `YA_REVERTIDA` a una decisión ya revertida;
+  - el saldo vuelve a «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y cobranza decide de nuevo;
+  - la 070 crea `collection_decision_reversals`, solo de alta, con la guarda `guard_collection_decision_reversal`. Agrega
+    `collection_decisions.decision_round` y cambia el índice a una «se cobra» por cargo y ronda. Reemplaza
+    `guard_collection_decision`: con una «se cobra» vigente no admite otra decisión;
+  - la bitácora guarda la decisión (`por_decidir_se_cobra`) y la reversión (`decision_cobranza_revertida`);
+  - «Revertir decisión» está en Finanzas › Aging por vencimiento (recuadro «Cancelada · se cobra») y en el cargo de
+    Cuentas por cobrar, para quien gestiona la cobranza. Un cargo revertido dice «“se cobra” revertida el …».
+- **Pruebas:**
+  - nuevas, sobre PostgreSQL real: `finanzas-decision-acreditar.test.js` (2), `finanzas-decision-reversion.test.js` (4) e
+    `ingreso-se-cobra.test.js` (2);
+  - al día: `finanzas-decision-cobranza`, `finanzas-vencidos-por-decidir`, `finanzas`, `ingreso-dso-cortes` e
+    `ingreso-neto-periodos`. Las pruebas que deciden «se cobra» la revierten al terminar, para que su venta quede en cero;
+  - navegador: `tests/erp-cartera-reversion.e2e.mjs` (4, nueva, también con `NAVEGADOR=firefox`); `erp-cartera-decision`
+    espera el aviso nuevo de «se cobra».
+- **Corregido por la revisión:**
+  - 10a73bc: los hechos del ingreso y del DSO dan a «se cobra» su propio tipo («Decisión «se cobra»» y «Reversión de «se
+    cobra»», no «Nota de crédito»); Finanzas › Rentabilidad lo muestra en el ingreso neto; el DSO lo suma en la misma
+    pasada;
+  - 8664165: la frescura de la fuente «finanzas» de Inteligencia no contaba las decisiones ni sus reversiones. Ahora sí.
+    `ingreso-se-cobra.test.js` lo fija; sin el cambio, falla.
+- **Verificación de la rama:**
+  - lint sin avisos; `npm test` 120/120; build;
+  - API del área (8 archivos) 30/30; Inteligencia (5 archivos) 26/26; API completa 710/710, antes y después de la
+    corrección;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1;
+  - navegador: `erp-cartera-reversion` y `erp-cartera-decision` 7/7 en Chromium y 7/7 en Firefox; `erp-ingreso-cartera`,
+    `erp-ingreso-neto` y `erp-ingreso-posterior` 6/6 en Chromium (`erp-ingreso-neto` no lee `NAVEGADOR`);
+  - no se corrió el clúster desechable.
+- **Queda abierto:**
+  - si en un periodo solo hay reversiones, la cobertura y los hechos del DSO dicen «incluye $-X de cancelada · se
+    cobra…», con un monto negativo. Es redacción; las cifras están bien;
+  - las dos preguntas de cobranza de §13.9.4.
+
+#### 13.9.2 Vencidos y por decidir (AUD-72 y AUD-73)
+
+Rama `aud5/vencidos`, sin migración: a31d4be (AUD-72), 9c20f3d (AUD-73 en la API) y 9c9e179 (AUD-73 en pantallas); su
+revisión, en dd8cad9. Fusionada en 5438659; el texto de la política de crédito, en dba65ee.
+
+- **Aprobación (AUD-72):**
+  - «Bloquear aprobación con saldo vencido» (409 `CLIENTE_CON_VENCIDO`) y `overdue_charges` de
+    `GET /api/v1/tablero/ordenes/:id/cotizacion` ya no cuentan lo por decidir. Usan `porDecidir`, el criterio de Finanzas
+    (`modulos/tablero-ordenes.js`);
+  - cualquier otro cargo vencido sigue contando y bloqueando: una nota de cargo, una orden cancelada en producción o un
+    cargo normal junto a lo por decidir. Con «se cobra», el cargo vuelve a contar desde la decisión.
+- **Dentistas (AUD-73):**
+  - `CARGOS_SQL` (`dominio/crm.js`) marca `por_decidir`. Ficha, directorio y estado de cuenta de cada clínica dan el
+    vencido, los cargos vencidos y el estado de cobro sin lo por decidir, y lo informan aparte (`por_decidir`,
+    `cargos_por_decidir`). Un saldo que solo es por decidir queda «Pendiente»;
+  - Resumen, panel lateral y estado de cuenta del laboratorio: su parte vencida va en `vencido_por_decidir`. Vencido +
+    vencido por decidir = el vencido de antes;
+  - el cargo tiene su propio estado, «Por decidir»;
+  - vista previa del portal: `saldo_en_revision` y `cargos_en_revision`. «Incluye $… en revisión» en el saldo y en la
+    alerta «Saldo pendiente con el laboratorio», y «en revisión» bajo el saldo de la orden cancelada. La alerta «Saldo
+    vencido con el laboratorio» ya no sale por eso. Solo con permiso de economía y la vista «Estado de cuenta»;
+  - con «se cobra», el cargo vuelve a los vencidos de Dentistas y a la alerta «Saldo vencido».
+- **Pruebas:**
+  - nuevas, sobre PostgreSQL real: `vencidos-aprobacion.test.js` (3) y `vencidos-dentistas.test.js` (2). Cada una da de
+    alta su propia clínica con el comando real (`apps/api/test-erp/vencidos-comun.js`);
+  - navegador: `tests/erp-vencidos-dentistas.e2e.mjs` (2, nueva, también con `NAVEGADOR=firefox`; capturas con
+    `VENCIDOS_CAPTURAS=<carpeta>`).
+- **Corregido en la rama:** la primera corrida de la API completa dio 704/706. Las pruebas nuevas elegían una clínica de la
+  semilla y, al final de la suite, todas tenían vencidos o anticipos de otras pruebas. Ahora cada una da de alta la suya.
+- **Corregido por la revisión (dd8cad9):**
+  - tres cambios incorrectos de Dentistas pasaban las pruebas, porque solo usaban cargos por decidir ya vencidos. La
+    prueba 2 de `vencidos-dentistas` cubre ahora lo por decidir que aún no vence, cuadra todas las vistas con un oráculo
+    independiente y exige el estado «por_decidir». Cada uno de los tres cambios la hace fallar;
+  - AUD-72 no tenía caso negativo para una orden cancelada en producción. La prueba 3 de `vencidos-aprobacion` lo cubre:
+    sigue contando y bloqueando.
+- **Verificación de la rama:**
+  - lint sin avisos; `npm test` 120/120; build; oráculo de dinero del CI 70/70 · 44/44 · 10/10, sin diferencias;
+  - API del área (16 archivos) 104/104; API completa 707/707; controles negativos con el código de `dev`: fallan las tres
+    pruebas del cambio;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1;
+  - navegador: `erp-vencidos-dentistas` 2/2 en Chromium y en Firefox; `erp-ingreso-cartera` 3/3 y
+    `erp-precio-aprobacion` 3/3. `erp-cartera-decision` 2/3, tres veces (ver «Queda abierto»);
+  - no se corrieron el clúster desechable ni el volumen.
+- **Queda abierto:**
+  - `tests/erp-cartera-decision.e2e.mjs`, prueba 3 («Aging: cobranza decide…»), falló en Chromium en «el saldo vigente
+    del servidor» en esta rama y también con el código de `dev` 23b6497. Posible causa: lee el saldo del diálogo mientras
+    aún dice «…». En `aud5/cobranza` pasó en Chromium y en Firefox. Hay que revisarla;
+  - en la pestaña «Por doctor» del portal, el saldo de cada doctor incluye lo por decidir sin la etiqueta «en revisión».
+    No se muestra como vencido (interpretación: la decisión habla del saldo de la clínica);
+  - las preguntas de vencidos de §13.9.4.
+
+#### 13.9.3 Pantallas y avisos de compras (AUD-75 a AUD-77)
+
+Rama `aud5/pantallas3`, sin migración: 16e0140 (AUD-75), 96fe97d (AUD-76), 3ca7d68 (AUD-77) y 0698b38 (navegador). Su
+revisión no corrigió nada. Fusionada en a2e0595; la tarjeta «Solo Compras», en dba65ee.
+
+- **«Estado de cuenta» de la ficha del doctor (AUD-75):**
+  - el botón del pie (`FichaDoctor.jsx`) abre Finanzas › Estados de cuenta con el cliente ya seleccionado: su vínculo
+    activo (la clínica o, si es independiente, su cuenta propia);
+  - con varios vínculos activos aparece primero la lista («Elige la clínica», o «Elige la clínica o la cuenta propia»),
+    cada cuenta marcada «Clínica» o «Cuenta propia». Finanzas no se abre hasta elegir;
+  - sin vínculo activo el botón no aparece; sin permiso para esa pestaña, tampoco (AUD-65);
+  - `EstadosCuenta.jsx` muestra en su selector un cliente recibido sin movimientos, y lo conserva;
+  - «Ir a Finanzas» de la sección «Estado de cuenta (resumen)» no cambia: sigue abriendo el Resumen.
+- **Solo «aprobar compras» (AUD-76):**
+  - `MODULES.read` de Inventarios incluye `inventario.comprar`, `inventario.costos` e `inventario.aprobar_compras`, los
+    permisos de la pestaña Compras. Con solo uno de ellos, Inventarios aparece con solo Compras y es su pantalla de inicio.
+    Las demás pestañas siguen exigiendo `inventario.leer`. Ningún rol de fábrica cambia;
+  - el encabezado dice «Solo Compras: cotizaciones y precios» a quien ve los precios de compra, y «Solo Compras» a quien
+    solo compra (AUD-03);
+  - `pantallaInicio` (AUD-53) vale también para quien entra a Inventarios por cualquier permiso de Compras y ve Nómina
+    productiva.
+- **Avisos «OC-… por aprobar» anteriores (AUD-77):**
+  - `avisarOcPorAprobar` (`abastecimiento.js`) llama a `marcarLeidoParaTodos` antes de cada aviso nuevo: al crear la OC
+    con precios, al editarla con un cambio relevante y al completar sus precios;
+  - los anteriores de esa OC quedan leídos para sus destinatarios de hoy, cada uno con su marca. El nuevo nace sin leer.
+    Como en AUD-48, también si la regla «Compra por aprobar» no registra el nuevo;
+  - sin migración ni privilegios nuevos: el runtime ya escribía en `notification_reads`.
+- **Pruebas:**
+  - `tests/navegacion-aud76.test.mjs` (5, nueva, sin pilas, en `npm test`): exige que quien abre una pestaña vea el
+    módulo, y que quien ve el módulo abra alguna;
+  - `avisos-oc-anteriores.test.js` (5, nueva, sobre PostgreSQL real);
+  - navegador: `tests/erp-pantallas-aud75-76.e2e.mjs` (4, nueva: 3 de AUD-75 y 1 de AUD-76; también con
+    `NAVEGADOR=firefox`).
+- **Corregido en la rama:** la prueba de navegador buscaba la pestaña «Doctores» por nombre exacto, y lleva contador
+  («Doctores 13»). Se corrigió la prueba, no el código.
+- **Verificación de la rama** (0698b38):
+  - lint sin avisos; `npm test` 125/125; build;
+  - API del área (7 archivos) 59/59; API completa 707/707;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+  - navegador: `erp-pantallas-aud75-76` 4/4 en Chromium y en Firefox. Relacionadas, en Chromium, 38/38:
+    `erp-pantallas-aud65-66`, `erp-inventarios-navegacion`, `erp-compras-costos`, `erp-finanzas`, `erp-cuarentena-acceso`,
+    `erp-ingreso-cartera`, `erp-pagos-costos-dec5`, `erp-pantallas-aud53-55`, `erp-compras` y `erp-precio-aprobacion`;
+  - contrapruebas con el código de `dev`: `navegacion-aud76` falla 3 de 5 (las otras dos no dependen de `orderConfig.js`);
+    `avisos-oc-anteriores` falla 5 de 5; las tres pruebas de navegador de AUD-75 fallan;
+  - no se corrió el clúster desechable: no hay migraciones ni privilegios nuevos.
+- **Queda abierto:**
+  - Finanzas › Estados de cuenta muestra el identificador interno de un cliente sin código bajo su nombre. Ya pasaba;
+    con AUD-75 se llega más a menudo a cuentas propias sin código;
+  - las preguntas de pantallas y avisos de §13.9.4.
+
+#### 13.9.4 Preguntas para David
+
+> **Decididas por David el 2026-10-08:** aceptó las 12 sugerencias (fichas AUD-83 a AUD-94 en
+> `ERP-DECISIONES-PENDIENTES.md` §4.13), incluidas las tres de §13.8.4 que seguían abiertas (AUD-92, AUD-93 y AUD-94).
+> La cuenta propia y «comprar» en AUD-76 se confirman (AUD-91). Las preguntas quedan abajo como estaban.
+
+- **Cobranza (severidad media):**
+  - **Nota de crédito o reverso después de «se cobra».** Una nota de crédito normal, o un reverso de pago, registrada
+    después de una «se cobra» cambia el saldo del cargo, pero no la venta decidida: queda fija en el importe de la
+    decisión. El numerador del DSO baja y el denominador no. ¿Debe cambiar también la venta decidida?
+  - **Revertir sin saldo.** «Revertir decisión» no exige saldo. Si el cargo ya se pagó o se acreditó con una nota normal,
+    la reversión resta toda la venta decidida y no deja nada por decidir; el cargo no se puede volver a decidir. ¿Se
+    permite revertir una «se cobra» cuando el cargo ya no tiene saldo?
+- **Vencidos (severidad baja):**
+  - **Lo por decidir en Órdenes.** El listado de órdenes, su panel lateral (contador de vencidas) y el detalle marcan
+    «Vencido» el cobro de una orden cancelada antes de producción con saldo por decidir (`estadoCobro` de
+    `dominio/ordenes.js`). ¿Sale también de ahí, como en Finanzas, Dentistas y la aprobación?
+  - **Revisión de la orden.** Ya no cuenta lo por decidir en «N cargo(s) vencido(s)», pero tampoco dice que el cliente
+    tiene saldo por decidir. ¿Lo dice aparte?
+  - **«En revisión» en el portal.** Ya era el estado de una orden pendiente de aprobación; ahora también nombra el saldo de
+    una orden cancelada, solo junto a importes. ¿Se queda así o se prefiere «saldo en revisión»?
+- **Pantallas y avisos de compras (severidad baja):**
+  - **Cuenta propia en «Estado de cuenta».** La lista del doctor incluye su cuenta propia junto a sus clínicas, y un
+    doctor independiente abre directo la suya. Sin vínculo activo, el botón ya no aparece (antes llevaba al Resumen).
+    ¿Se confirma?
+  - **«Ir a Finanzas» de la ficha del doctor.** El enlace de la sección «Estado de cuenta (resumen)» sigue abriendo el
+    Resumen de Finanzas. ¿Debe llevar también a Estados de cuenta, como el botón?
+  - **«Comprar» en AUD-76.** Además de aprobar compras, quien solo compra ve Inventarios con solo Compras, porque la
+    regla aprobada es «si la persona puede abrir la pestaña Compras». ¿Se confirma?
+  - **Evidencias de la OC para quien solo aprueba.** La lectura de adjuntos de la orden de compra
+    (`modulos/inventarios.js`) admite comprar, costos y recibir, no aprobar compras. Un rol de solo aprobar compras ve
+    «Sin permiso para ver evidencias». ¿Debe verlas?
+  - **«Por aprobar» cuando la edición deja precios pendientes.** Si una edición deja precios por capturar (p. ej.,
+    cambio de proveedor), sale «precios por capturar», no «por aprobar», y el «por aprobar» anterior sigue sin leer
+    aunque nadie pueda aprobar todavía (`PRECIOS_INCOMPLETOS`). ¿Se marca leído también en ese momento?
+  - **Último «por aprobar» al aprobar o cancelar.** Después de aprobar o cancelar la OC, su último «por aprobar» sigue
+    sin leer para los demás aprobadores, que ya no pueden aprobarla. ¿Se marca leído también entonces?
+
+Siguen sin decisión, de §13.8.4: «“Por aprobar” sin aprobación obligatoria», «Texto de “aprobador distinto”» y
+«“Distribuir automáticamente” y lo por decidir».
+
+#### 13.9.5 Verificación conjunta
+
+Sobre `dev` dba65ee, con las tres ramas fusionadas y los cambios fuera de ellas:
+- lint; `npm test`, 125/125; build;
+- suite de API con el arnés: 720/720;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 070;
+- navegador, en tres carriles: 49 corridas, 218 aprobadas y 3 fallidas. Ninguna de las tres fallas venía de esta tanda:
+  - `erp-cartera-decision` (prueba 3) leía el saldo del diálogo mientras aún decía «…». Ahora espera el saldo del servidor
+    antes de leerlo;
+  - `erp-compras-costos` (prueba 5): con carga, el Escape llegaba antes de que el panel tomara el foco. Si no cierra, ahora
+    se cierra con su botón;
+  - `erp-material` (prueba 2) fallaba también sola y en el `dev` anterior (23b6497): abría la segunda evaluación antes de
+    que la fila recargara, con la revisión vieja, y el servidor respondía 409 `REVISION_CAMBIO`. Ahora espera a que la fila
+    muestre lo que queda en evaluación;
+  - corridas solas después de los ajustes: `erp-cartera-decision` 3/3 (Chromium y Firefox), `erp-compras-costos` 7/7 y
+    `erp-material` 4/4 (Chromium y Firefox);
+- volumen: 2 036 órdenes y 1 955 cargos en un año, en una base temporal que el arnés borra al terminar. Todas las lecturas
+  quedaron dentro de su presupuesto:
+  - Finanzas › Rentabilidad por orden 297 ms, Inteligencia › Rentabilidad 241 ms, Inteligencia › Hoy 288 ms, Inteligencia ›
+    Finanzas 37 ms y Antigüedad de Finanzas 32 ms;
+  - la ronda del tablero con 20 usuarios, 3,4 s (presupuesto 8 s);
+  - Finanzas › Rentabilidad sigue subiendo poco a poco (286 → 297 ms), lejos de su presupuesto de 1 500 ms.
