@@ -183,10 +183,15 @@ test('AUD-73: lo por decidir y lo «en revisión» son información económica: 
   assert.equal((await cancelar(http, S.admin, d.orderId, 'Prueba AUD-73: permisos · SINTÉTICO')).credit_note, null);
   const pd = await menos(cargo.importe, '100.00');
 
-  // Control positivo: con economía (Dirección) se ve aparte y «en revisión».
-  const con = await leer([cargo.orden]);
-  assert.ok(Number(con.ficha.por_decidir) >= Number(pd) && Number(con.cuenta.saldo_en_revision) >= Number(pd));
-  assert.equal(con.ordenes[cargo.orden].saldo_en_revision, true);
+  // Control positivo: con economía (Dirección) se ve aparte y «en revisión» aunque el cargo aún no venza (días de crédito por
+  // defecto). Por clínica, lo por decidir es todo su saldo, vencido o no, y su cargo tiene el estado «por_decidir»; en todo el
+  // laboratorio solo va aparte su parte vencida, que no cambia. Todas las cifras cuadran con el oráculo.
+  const con = await leer([cargo.folio, cargo.orden]);
+  const vigente = (await uno('SELECT due_date>=(clock_timestamp() AT TIME ZONE $2)::date AS v FROM charges WHERE laboratory_id=$1 AND id=$3', [lab, tz, cargo.id])).v;
+  assert.equal(vigente, true, 'el cargo de la cancelada aún no vence');
+  const orc = await cuadra(con, 'por decidir sin vencer');
+  assert.equal(orc.cli_por_decidir, pd, 'por clínica, lo por decidir es todo su saldo, aunque no haya vencido');
+  assert.deepEqual([con.cargos[cargo.folio].estado, con.ordenes[cargo.orden].saldo_en_revision], ['por_decidir', true]);
 
   // Atención a clientes (dentistas.leer sin economía): ni importes ni la marca de la orden.
   const ficha = ok(await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}`));

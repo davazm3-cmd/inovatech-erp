@@ -128,3 +128,21 @@ test('AUD-72: una nota de cargo vencida (sin orden) sigue bloqueando la aprobaci
   const r = await aprobar(o.orderId);
   assert.deepEqual([r.status, r.body.code], [409, 'CLIENTE_CON_VENCIDO'], JSON.stringify(r.body));
 });
+
+test('AUD-72: la orden cancelada en producción con saldo vencido no es «por decidir»: sigue bloqueando la aprobación y contando en la cotización', async () => {
+  const cli = await clinicaNueva(http, S.recepcion, {etiqueta: 'AUD-72 en producción'});
+  await credito({...politica, bloquear_con_vencido: true}, 'Prueba AUD-72: bloquear la aprobación con saldo vencido · SINTÉTICO');
+  // E: aprobada e incorporada a producción, con un pago de Finanzas aplicado; vence hace 70 días y se cancela en producción (D27):
+  // Finanzas decide lo que acredita y, mientras, su saldo es un vencido como cualquier otro (AUD-37), no «por decidir» (AUD-59).
+  const e = await capturarOrden(http, S.recepcion, {customerCode: cli.code, patient: 'Paciente AUD-72 en producción · SINTÉTICO'});
+  await aprobarOrden(http, S.coordinador, e.orderId, {incorporar: true});
+  const cargoE = await cargoDe(e.orderId);
+  await pagar(http, S.finanzas, cli.id, cargoE.id, '100.00');
+  await atrasar(cargoE.id);
+  const o = await capturarOrden(http, S.recepcion, {customerCode: cli.code, patient: 'Paciente AUD-72 en producción F · SINTÉTICO'});
+  assert.equal((await cancelar(http, S.admin, e.orderId, 'Prueba AUD-72: cancelada en producción · SINTÉTICO')).credit_note, null, 'en producción decide Finanzas');
+  assert.deepEqual(await oraculo(cli.id), {vencidos: 1, por_decidir: 0}, 'la cancelada en producción no es por decidir');
+  assert.equal((await cotizacion(o.orderId)).customer.overdue_charges, 1, 'la cotización la cuenta');
+  const r = await aprobar(o.orderId);
+  assert.deepEqual([r.status, r.body.code], [409, 'CLIENTE_CON_VENCIDO'], JSON.stringify(r.body));
+});
