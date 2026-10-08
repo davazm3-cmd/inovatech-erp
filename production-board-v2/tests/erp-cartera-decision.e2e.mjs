@@ -205,7 +205,7 @@ test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por 
   await dialogo.getByRole('radio', {name: /^Se acredita/}).check();
   await dialogo.getByLabel('Motivo').fill('Recorrido AUD-69: se acredita el saldo · SINTÉTICO');
   await dialogo.getByRole('button', {name: 'Registrar decisión'}).click();
-  await page.getByText(new RegExp(`${corriente.folio}: NC-\\d+ por ${dinero(corriente.saldo).replace(/[$.]/g, '\\$&')}; saldo \\$0\\.00`)).waitFor({timeout: 20000});
+  await page.getByText(new RegExp(`${corriente.folio}: NCR-\\d+ por ${dinero(corriente.saldo).replace(/[$.]/g, '\\$&')}; saldo \\$0\\.00`)).waitFor({timeout: 20000});
   await page.getByTestId('fin-aging-por-decidir').waitFor({state: 'detached', timeout: 20000});
   a = await api(page, '/finanzas/aging');
   assert.deepEqual([a.por_decidir.cargos, a.por_decidir.monto], [0, '0.00']);

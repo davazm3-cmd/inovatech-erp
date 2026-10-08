@@ -96,7 +96,7 @@ test('AUD-74: «se acredita» sin facturar responde 403 y no escribe nada; con c
   assert.equal(rv.por_decidir, true);
   // Positivo: con cobranza y facturar (Finanzas) «se acredita» emite la nota por todo el saldo.
   const acr = ok(await decidir(S.finanzas, o.cargo.id, {decision: 'se_acredita', reason: motivo, expected_account_revision: rv.account_revision}), 201);
-  assert.ok(/^NC-\d+$/.test(acr.credit_folio) && acr.charge_balance === '0.00', JSON.stringify(acr));
+  assert.ok(/^NCR-\d+$/.test(acr.credit_folio) && acr.charge_balance === '0.00', JSON.stringify(acr));
   assert.equal((await uno('SELECT count(*)::int AS n FROM charge_credits WHERE laboratory_id=$1 AND charge_id=$2 AND created_by=$3', [lab, o.cargo.id, S.finanzas.user])).n, 1);
 });
 

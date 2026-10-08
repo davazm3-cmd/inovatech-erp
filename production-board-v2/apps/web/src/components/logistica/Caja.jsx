@@ -9,6 +9,7 @@ import {
   Plus,
   Scale,
   Link2,
+  Unlink,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +37,9 @@ import { COBRO_ESTADOS } from './constantes';
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago: Finanzas confirma lo
 // contado (finanzas.cobranza) y, cuando registre el pago en su módulo, lo vincula aquí (conciliación). Quien entrega el
 // efectivo no puede confirmar su recepción. Importes como texto; el servidor calcula diferencias en numeric.
+// AUD-02 (David, 2026-10-06): mientras el efectivo esté conciliado, Finanzas no puede reversar el pago vinculado; primero usa
+// «Reabrir conciliación», con motivo, y el efectivo vuelve a «recibido» (o «diferencia»). La fila muestra la última reapertura:
+// el pago que se desvinculó, si ya se reversó, el motivo, quién y cuándo.
 const Caja = () => {
   const { opciones } = useLogistica();
   const [estadoFiltro, setEstadoFiltro] = useState('all');
@@ -134,7 +138,15 @@ const Caja = () => {
                         {money(m.amount)}
                         {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-600' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
                       </TableCell>
-                      <TableCell><CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-[10px] text-emerald-700">{m.payment_folio}</p>}</TableCell>
+                      <TableCell>
+                        <CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-[10px] text-emerald-700">{m.payment_folio}</p>}
+                        {m.reapertura && (
+                          <p className="mt-0.5 max-w-[220px] text-[10px] text-amber-800" data-testid={`caja-reapertura-${m.folio}`}>
+                            Conciliación reabierta: <span className="font-mono">{m.reapertura.payment_folio}</span>
+                            {m.reapertura.payment_reversed ? ' · pago reversado' : ' · pago vigente'} · {m.reapertura.reason} · {m.reapertura.by} · {fechaHora(m.reapertura.at)}
+                          </p>
+                        )}
+                      </TableCell>
                       <TableCell className="text-[11px] text-muted-foreground">
                         {m.handed_over_at ? `${fechaHora(m.handed_over_at)} · ${m.handed_over_by}` : '—'}
                         {m.received_at && <p>Recibió {m.received_by} · {fechaHora(m.received_at)}</p>}
@@ -155,6 +167,11 @@ const Caja = () => {
                         ) : ['recibido', 'diferencia'].includes(m.status) && d.permisos.conciliar ? (
                           <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy} onClick={() => abrir('conciliar', m, { pago: '' })}>
                             <Link2 className="h-3 w-3" /> Conciliar
+                          </Button>
+                        ) : m.status === 'conciliado' && d.permisos.reabrir ? (
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[10px]" disabled={busy} data-testid={`reabrir-${m.folio}`}
+                            onClick={() => abrir('reabrir', m, { motivo: '' })}>
+                            <Unlink className="h-3 w-3" /> Reabrir conciliación
                           </Button>
                         ) : m.status === 'diferencia' ? (
                           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
@@ -224,6 +241,15 @@ const Caja = () => {
                 </Select>
               </Campo>
             )}
+          </FormDialog>
+
+          <FormDialog open={dialog?.tipo === 'reabrir'} onOpenChange={(o) => !o && setDialog(null)} title={`Reabrir la conciliación de ${dialog?.item?.folio ?? ''}`} busy={busy}
+            submitLabel="Reabrir conciliación" destructive disabled={!form.motivo?.trim()}
+            description={dialog?.item ? `Se desvincula el pago ${dialog.item.payment_folio} y el efectivo vuelve a «${Number(dialog.item.difference) === 0 ? 'Recibido' : 'Diferencia'}». Después podrás reversar ese pago en Finanzas › Pagos y, si corresponde, conciliar el efectivo con otro pago. Queda en la bitácora.` : ''}
+            onSubmit={async () => listo(await ejecutar(`/logistica/caja/${dialog.item.id}/reapertura`, { expected_revision: dialog.item.revision, reason: form.motivo.trim() },
+              { success: (x) => `Conciliación reabierta: ${x.payment_folio} desvinculado` }))}>
+            <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} maxLength={500}
+              placeholder="Ej.: el pago se registró por error y se va a reversar" className="min-h-[60px] text-xs" data-testid="caja-reabrir-motivo" /></Campo>
           </FormDialog>
         </div>
       )}

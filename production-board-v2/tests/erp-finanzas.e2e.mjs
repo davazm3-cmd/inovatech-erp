@@ -138,7 +138,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await page.fill('#nc-importe', '99.90');
   await page.fill('#nc-motivo', 'Ajuste por retraso (e2e)');
   await page.getByRole('button', {name: 'Registrar nota de crédito'}).click();
-  await page.waitForSelector('text=/NC-\\d{5} registrada/', {timeout: 15000});
+  await page.waitForSelector('text=/NCR-\\d{5} registrada/', {timeout: 15000});
   assert.equal((await q(SALDO_SQL, [cargo.id]))[0].saldo, '400.00');
 
   // 5. Reverso con motivo: el saldo del cargo se restituye y el pago queda reversado (no se borra).

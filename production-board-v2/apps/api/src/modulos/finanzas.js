@@ -413,6 +413,8 @@ export async function registrar({app, pool, config}) {
   });
 
   // Pagos con lo aplicado, el remanente y el estado derivado (cursor por fecha de registro, más reciente primero).
+  // AUD-02: `efectivo_conciliado` es el folio del efectivo de Caja que el pago concilia (null si ninguno): mientras lo esté, el
+  // pago no se reversa y la pantalla lo dice antes de intentarlo.
   read('/api/v1/finanzas/pagos', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['aplicado', 'parcial', 'sin_aplicar', 'reversado']).optional(), customer_id: uuid.optional(),
       q: busqueda, cursor: cursorParam, limit: limitParam(200, 100)}), req.query ?? {});
@@ -425,6 +427,7 @@ export async function registrar({app, pool, config}) {
         (SELECT count(*) FROM attachments at WHERE at.laboratory_id=p.laboratory_id AND at.entity='pago' AND at.entity_id=p.id AND at.withdrawn_at IS NULL)::int AS comprobantes,
         (SELECT string_agg(x.folio,', ' ORDER BY x.folio) FROM (SELECT ch.folio FROM payment_applications a JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
           WHERE a.laboratory_id=p.laboratory_id AND a.payment_id=p.id GROUP BY ch.folio HAVING sum(a.amount)>0) x) AS cargos,
+        (SELECT x.folio FROM logistics_cash_custody x WHERE x.laboratory_id=p.laboratory_id AND x.payment_id=p.id AND x.status='conciliado') AS efectivo_conciliado,
         ${atText('p.created_at')} AS k_at
       FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,p.customer_id)
       JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by)
@@ -444,7 +447,8 @@ export async function registrar({app, pool, config}) {
       SELECT p.id,p.folio,p.received_on::text AS received_on,p.customer_id,cu.display_name AS customer_name,p.method,p.reference,p.amount::text AS amount,
         p.applied::text AS applied,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status,p.context_id,oc.kind AS context_kind,
         u.display_name AS recorded_by,${isoText('p.created_at')} AS created_at,${isoText('p.reversed_at')} AS reversed_at,ru.display_name AS reversed_by,p.reversal_reason,
-        coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=p.laboratory_id AND cas.customer_id=p.customer_id),0)::text AS account_revision
+        coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=p.laboratory_id AND cas.customer_id=p.customer_id),0)::text AS account_revision,
+        (SELECT x.folio FROM logistics_cash_custody x WHERE x.laboratory_id=p.laboratory_id AND x.payment_id=p.id AND x.status='conciliado') AS efectivo_conciliado
       FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) JOIN order_contexts oc ON (oc.laboratory_id,oc.id)=($1,p.context_id)
       JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by) WHERE p.id=$2`, [config.labId, id])).rows[0];
     if (!pago) throw new ApiError(404, 'NO_ENCONTRADO');
@@ -638,6 +642,14 @@ export async function registrar({app, pool, config}) {
       const pago = (await c.query('SELECT folio,amount::text AS amount,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE',
         [config.labId, params.id])).rows[0];
       if (pago.reversed_at) fail(409, 'YA_REVERSADO', `el pago ${pago.folio} ya fue reversado`);
+      // AUD-02 (David, 2026-10-06): mientras el efectivo de Caja esté conciliado con este pago, el reverso se rechaza; Finanzas
+      // primero usa «Reabrir conciliación» (con motivo) en Logística › Caja. Conciliar y reabrir bloquean la misma cuenta antes,
+      // así que esta lectura ve el estado vigente. La base lo repite (073: guard_payment_cash_reconciled).
+      const efectivo = (await c.query("SELECT folio FROM logistics_cash_custody WHERE laboratory_id=$1 AND payment_id=$2 AND status='conciliado'",
+        [config.labId, params.id])).rows[0];
+      if (efectivo) {
+        fail(409, 'EFECTIVO_CONCILIADO', `el pago ${pago.folio} concilia el efectivo ${efectivo.folio} de Caja: primero reabra la conciliación (Logística › Caja), con motivo, y después reverse el pago`);
+      }
       const netos = (await c.query(`SELECT a.charge_id,sum(a.amount)::text AS neto FROM payment_applications a WHERE a.laboratory_id=$1 AND a.payment_id=$2
         GROUP BY a.charge_id HAVING sum(a.amount)>0 ORDER BY a.charge_id`, [config.labId, params.id])).rows;
       for (const n of netos) {
@@ -658,6 +670,9 @@ export async function registrar({app, pool, config}) {
   });
 
   // Nota de crédito sobre un cargo: reduce su saldo; motivo obligatorio; no excede el saldo vigente.
+  // AUD-15 (David, 2026-10-06): su folio lleva el prefijo propio «NCR-» (073), distinto del «NC-» de Calidad; los ya emitidos no
+  // cambian. Los folios internos (CAR-, NCA-, NCR-, PAG-) salen de una secuencia de la base y pueden saltarse números cuando una
+  // operación se rechaza o se reintenta: se aceptan porque no son fiscales.
   command('/api/v1/finanzas/notas-credito', {
     name: 'registrarNotaCredito', permissions: ['finanzas.facturar'],
     schema: z.strictObject({charge_id: uuid, amount: importe, reason: shortText(500), expected_account_revision: revision}),
@@ -688,7 +703,7 @@ export async function registrar({app, pool, config}) {
   //  · «se cobra»: el cargo deja de estar por decidir y su saldo vuelve a los tramos, a los vencidos y al DSO desde este instante; el
   //    cargo no cambia (importe y vencimiento) y sigue fuera de ventas, pero lo que se decide cobrar (el saldo) es venta desde hoy
   //    (AUD-71, en dominio/ingreso-neto.js: «cancelada · se cobra (decisión de cobranza)», aparte de las ventas normales);
-  //  · «se acredita»: nota de crédito por todo el saldo con el mecanismo de las notas (charge_credits, folio NC-…, documento interno
+  //  · «se acredita»: nota de crédito por todo el saldo con el mecanismo de las notas (charge_credits, folio NCR-… desde 073 por AUD-15, documento interno
   //    sin efecto fiscal y su entrada «nota_credito_registrada»), en la misma operación; con saldo cero ya no está por decidir.
   //    AUD-74 (David, 2026-10-08): pide cobranza Y facturar, porque emite la nota; sin facturar, 403 antes de reservar la clave (no
   //    se escribe nada). «Se cobra» sigue solo con cobranza.

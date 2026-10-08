@@ -4,6 +4,7 @@ import {uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded} from '../../comun.js';
 import {OPERAR, CAJA, FINANZAS, idParam, ajuste, hoy, mensajeroValido, efectivoBloqueado, eventoEfectivo, efectivo, efectivoPositivo} from './base.js';
 import {calcularAlertas} from './lecturas.js';
+import {bloquearCuenta} from '../../dominio/finanzas.js';
 
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago ni modifica saldos:
 // los pagos los registra Finanzas con su contexto payments.manual.record; aquí Finanzas solo confirma lo recibido y,
@@ -11,6 +12,12 @@ import {calcularAlertas} from './lecturas.js';
 const r = (extra = {}) => receiptFrom({operation_id: z.string(), ...extra});
 
 export function registrarComandosCaja({command, config}) {
+  // AUD-02: cuenta del cliente de una custodia, bloqueada antes que la custodia (orden común de los comandos de dinero).
+  const cuentaDeLaCustodia = async (c, id) => {
+    const peek = (await c.query('SELECT customer_id FROM logistics_cash_custody WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+    if (!peek) fail(404, 'NO_ENCONTRADO');
+    await bloquearCuenta(c, config, peek.customer_id);
+  };
   command('/api/v1/logistica/caja', {
     name: 'registrarEfectivo', permissions: CAJA,
     schema: z.strictObject({customer_id: uuid, courier_staff_id: uuid, amount: efectivoPositivo, shipment_id: uuid.optional(), order_id: uuid.optional(),
@@ -79,12 +86,16 @@ export function registrarComandosCaja({command, config}) {
   });
 
   // Conciliación: vincula un pago en efectivo YA registrado por Finanzas (mismo cliente, no reversado, mismo importe
-  // contado). No crea ni aplica pagos.
+  // contado). No crea ni aplica pagos. AUD-02 (David, 2026-10-06): conciliar bloquea la cuenta del cliente, como los demás
+  // comandos de dinero y en su mismo orden (primero la cuenta, después lo demás): así un reverso del mismo pago espera a esta
+  // conciliación y la ve, o esta ve el pago ya reversado. La cuenta no avanza (los saldos no cambian). El cliente de la
+  // custodia no cambia nunca (028), por eso se lee antes de bloquearla.
   command('/api/v1/logistica/caja/:id/conciliacion', {
     name: 'conciliarEfectivo', params: idParam, permissions: FINANZAS,
     schema: z.strictObject({expected_revision: revision, payment_id: uuid}),
     receipt: r({custody_id: z.string(), status: z.string(), payment_folio: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => guarded({logistics_cash_custody_payment: [409, 'PAGO_YA_VINCULADO', 'el pago ya está vinculado a otro registro']}, async () => {
+      await cuentaDeLaCustodia(c, params.id);
       const x = await efectivoBloqueado(c, config, params.id, body.expected_revision);
       if (!['recibido', 'diferencia'].includes(x.status)) fail(409, 'TRANSICION_INVALIDA', `${x.status} → conciliado no permitido`);
       const p = (await c.query(`SELECT id,folio,customer_id,method,reversed_at,(amount=$3::numeric) AS mismo_importe,
@@ -104,6 +115,32 @@ export function registrarComandosCaja({command, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'efectivo_conciliado', data: {folio: x.folio, pago: p.folio}});
       return {status: 200, result: {operation_id: key, custody_id: x.id, status: 'conciliado', payment_folio: p.folio, revision: rev}};
     }),
+  });
+
+  // AUD-02 (David, 2026-10-06): «Reabrir conciliación». Mientras el efectivo esté conciliado, Finanzas no reversa el pago
+  // vinculado (409 EFECTIVO_CONCILIADO en reversarPago); primero reabre la conciliación con motivo: la custodia vuelve a
+  // «recibido» (o a «diferencia», si el conteo difirió: el estado que tenía antes de conciliar), queda sin pago y el evento
+  // «conciliacion_reabierta» guarda el pago desvinculado y el motivo; la bitácora lo registra. Después Finanzas reversa el pago
+  // y, si corresponde, concilia el efectivo con otro. Es de Finanzas (cobranza), como conciliar. Bloquea la cuenta del cliente
+  // en el mismo orden que conciliar y reversar; la cuenta no avanza. La base lo repite (073: guard_logistics_cash).
+  command('/api/v1/logistica/caja/:id/reapertura', {
+    name: 'reabrirConciliacionEfectivo', params: idParam, permissions: FINANZAS,
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: r({custody_id: z.string(), status: z.string(), payment_folio: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      await cuentaDeLaCustodia(c, params.id);
+      const x = await efectivoBloqueado(c, config, params.id, body.expected_revision);
+      if (x.status !== 'conciliado') fail(409, 'TRANSICION_INVALIDA', `${x.status}: solo se reabre una conciliación`);
+      const p = (await c.query('SELECT id,folio FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, x.payment_id])).rows[0];
+      const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_cash_events WHERE laboratory_id=$1 AND custody_id=$2', [config.labId, x.id])).rows[0].s;
+      await c.query(`INSERT INTO logistics_cash_events(laboratory_id,id,custody_id,seq,type,note,payment_id,actor_id,operation_id)
+        VALUES($1,$2,$3,$4,'conciliacion_reabierta',$5,$6,$7,$8)`, [config.labId, randomUUID(), x.id, seq, body.reason, p.id, auth.user_id, key]);
+      const rev = (await c.query(`UPDATE logistics_cash_custody SET status=(CASE WHEN counted_amount=amount THEN 'recibido' ELSE 'diferencia' END),payment_id=NULL,
+        reconciled_at=NULL,reconciled_by=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING status,revision::text`, [config.labId, x.id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'conciliacion_reabierta',
+        data: {folio: x.folio, pago: p.folio, motivo: body.reason, estado: rev.status}});
+      return {status: 200, result: {operation_id: key, custody_id: x.id, status: rev.status, payment_folio: p.folio, revision: rev.revision}};
+    },
   });
 
   // Evaluación de alertas con umbrales (entregas atrasadas, bultos sin custodio formal, bultos en ruta sin acuse, efectivo
