@@ -1,4 +1,4 @@
--- 070 · Decisión de cobranza sobre el saldo de una orden cancelada «por decidir» (AUD-69, decisión de David del 2026-10-07,
+-- 069 · Decisión de cobranza sobre el saldo de una orden cancelada «por decidir» (AUD-69, decisión de David del 2026-10-07,
 -- sobre AUD-59, D28 y FIN-04). La orden cancelada antes de producción que conserva saldo porque tenía un pago aplicado por una
 -- persona (D28 no pone la nota) queda «por decidir» hasta que cobranza registra su decisión, con motivo:
 --  · «se cobra»: el saldo vuelve a los tramos de la antigüedad, a los vencidos y al DSO desde ese instante (decided_at). El cargo
@@ -29,7 +29,7 @@ CREATE TABLE public.collection_decisions (
  FOREIGN KEY(laboratory_id,decided_by,operation_id) REFERENCES public.operations(laboratory_id,actor_id,operation_id)
 );
 COMMENT ON TABLE public.collection_decisions IS
- 'Decisión de cobranza sobre el saldo de una orden cancelada antes de producción «por decidir» (070, AUD-69): se cobra o se acredita, con motivo.';
+ 'Decisión de cobranza sobre el saldo de una orden cancelada antes de producción «por decidir» (069, AUD-69): se cobra o se acredita, con motivo.';
 CREATE UNIQUE INDEX collection_decisions_se_cobra ON public.collection_decisions(laboratory_id,charge_id) WHERE decision='se_cobra';
 CREATE UNIQUE INDEX collection_decisions_credit ON public.collection_decisions(laboratory_id,credit_id) WHERE credit_id IS NOT NULL;
 CREATE INDEX collection_decisions_charge ON public.collection_decisions(laboratory_id,charge_id,decided_at);
@@ -67,6 +67,6 @@ END $$;
 REVOKE ALL ON FUNCTION public.guard_collection_decision() FROM PUBLIC;
 CREATE TRIGGER guard_collection_decision BEFORE INSERT ON public.collection_decisions FOR EACH ROW EXECUTE FUNCTION public.guard_collection_decision();
 
--- Comando y privilegios del runtime (src/privilegios/070_decision_cobranza_por_decidir.js): solo alta, limitada por la guarda.
+-- Comando y privilegios del runtime (src/privilegios/069_decision_cobranza_por_decidir.js): solo alta, limitada por la guarda.
 INSERT INTO public.commands(name) VALUES ('registrarDecisionCobranza');
 GRANT SELECT,INSERT ON public.collection_decisions TO innovatech_api;

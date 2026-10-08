@@ -77,6 +77,10 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
         <InfoCard icon={Wallet} title="Saldo por cobrar">
           <p className="font-mono text-sm font-semibold text-foreground">{dinero(m?.saldo_total)}</p>
           <p className="mt-1 text-red-600">Vencido: {dinero(m?.vencido_total)}</p>
+          {/* AUD-68: lo por decidir (orden cancelada antes de producción con saldo) no es vencido: su parte vencida va aparte. */}
+          {m?.vencido_por_decidir?.cargos > 0 && (
+            <p className="mt-0.5 text-amber-800">Aparte, {m.vencido_por_decidir.etiqueta.toLowerCase()}: {dinero(m.vencido_por_decidir.monto)} vencido</p>
+          )}
           {m && Number(m.anticipos_total) > 0 && <p className="mt-0.5 text-muted-foreground">Anticipos sin aplicar: {dinero(m.anticipos_total)}</p>}
         </InfoCard>
 

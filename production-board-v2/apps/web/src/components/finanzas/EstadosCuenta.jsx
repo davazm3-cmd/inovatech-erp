@@ -39,7 +39,7 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;pad
 <tr><td class="n">${esc(money(e.saldo_inicial))}</td><td class="n">${esc(money(e.cargosTotal))}</td><td class="n">${esc(money(e.notas_credito))}</td><td class="n">${esc(money(e.pagosNetos))}</td><td class="n"><strong>${esc(money(e.saldo_final))}</strong></td></tr></table>
 <h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Concepto</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${filas || '<tr><td colspan="6">Sin movimientos en el periodo.</td></tr>'}</table>
 <h2>Aplicaciones de pagos del periodo</h2><table><tr><th>Fecha</th><th>Pago</th><th>Cargo</th><th class="n">Importe</th></tr>${apl || '<tr><td colspan="4">Sin aplicaciones en el periodo.</td></tr>'}</table>
-<p>A hoy: saldo por cobrar ${esc(money(e.a_hoy.saldo_por_cobrar))} · vencido ${esc(money(e.a_hoy.vencido))} · anticipos sin aplicar ${esc(money(e.a_hoy.anticipos))}.</p>
+<p>A hoy: saldo por cobrar ${esc(money(e.a_hoy.saldo_por_cobrar))} · vencido ${esc(money(e.a_hoy.vencido))}${Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${esc(money(e.a_hoy.por_decidir))} (aparte)` : ''} · anticipos sin aplicar ${esc(money(e.a_hoy.anticipos))}.</p>
 <p class="nota">Documento informativo interno. No es un comprobante fiscal (CFDI).</p></body></html>`);
   w.document.close();
   w.focus();
@@ -167,7 +167,7 @@ const EstadosCuenta = ({ foco }) => {
                   <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5', vencido ? 'bg-red-50/60' : 'bg-muted/20')}>
                     <span className={cn('flex items-center gap-1.5 text-[11px] font-medium', vencido ? 'text-red-700' : 'text-muted-foreground')}>
                       {vencido ? <AlertTriangle className="h-3.5 w-3.5" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
-                      A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
+                      A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
                     </span>
                     <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-red-700')}>
                       <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'Cuadra: saldo inicial + movimientos = saldo final' : 'No cuadra: revisar'}

@@ -653,7 +653,7 @@ export async function registrar({app, pool, config}) {
   //    cargo no cambia (importe y vencimiento) y sigue fuera de ventas;
   //  · «se acredita»: nota de crédito por todo el saldo con el mecanismo de las notas (charge_credits, folio NC-…, documento interno
   //    sin efecto fiscal y su entrada «nota_credito_registrada»), en la misma operación; con saldo cero ya no está por decidir.
-  // Quién, cuándo y por qué quedan en la decisión (collection_decisions, 070) y en la bitácora. La devolución de dinero sigue fuera
+  // Quién, cuándo y por qué quedan en la decisión (collection_decisions, 069) y en la bitácora. La devolución de dinero sigue fuera
   // (FIN-04): el pago aplicado queda como está. Como todo comando de dinero, bloquea primero la cuenta del cliente (revisión
   // esperada) y la avanza; la base repite las reglas (guard_collection_decision).
   command('/api/v1/finanzas/cargos/:id/decision', {
