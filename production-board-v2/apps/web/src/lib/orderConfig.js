@@ -303,7 +303,7 @@ export function puedeAbrir(modulo, pestana, can) {
 // productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción, Equipos, Logística), con inventario.leer
 // o sin nomina.leer, la entrada no cambia.
 export function pantallaInicio(can) {
-  const primero = MODULES.find((m) => can(...m.read));
+  const primero = MODULES.find((m) => canSeeModule(m.id, can));
   if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
   return { module: primero?.id ?? 'cuenta', tab: null };
 }

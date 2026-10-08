@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
+import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
@@ -52,8 +52,9 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
 const DashboardPage = () => {
   const { enviarComando } = useCommand();
   const { can } = useSession();
-  // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta).
-  const modules = useMemo(() => MODULES.filter((m) => can(...m.read)), [can]);
+  // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta), con la misma regla que
+  // consultan los botones hacia otro módulo (canSeeModule, AUD-65).
+  const modules = useMemo(() => MODULES.filter((m) => canSeeModule(m.id, can)), [can]);
   // Pantalla de inicio (AUD-53: Finanzas › Nómina productiva para quien solo tiene «Pagos y costos»; para los demás, el primer
   // módulo visible). También es adonde se vuelve si el módulo pedido no es visible.
   const inicio = useMemo(() => pantallaInicio(can), [can]);
