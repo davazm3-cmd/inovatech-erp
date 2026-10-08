@@ -86,7 +86,10 @@ test('AUD-108: reabrir avisa «Conciliación de CJ-… reabierta» a quien conci
   const {custody, pago} = await conciliado(importe);
   const motivo = `El pago ${sufijo} se registró al cliente equivocado · SINTÉTICO`;
   const antes = (await uno('SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind=$2', [lab, TIPO])).n;
-  ok(await http.post(S.finanzas, `${L}/caja/${custody.id}/reapertura`, {expected_revision: custody.revision, reason: motivo}));
+  const r = await http.post(S.finanzas, `${L}/caja/${custody.id}/reapertura`, {expected_revision: custody.revision, reason: motivo});
+  const acuse = ok(r);
+  // Idempotencia: repetir la misma operación (misma clave y cuerpo) devuelve el mismo acuse y no avisa otra vez.
+  assert.deepEqual(ok(await http.post(S.finanzas, `${L}/caja/${custody.id}/reapertura`, {expected_revision: custody.revision, reason: motivo}, {key: r.key})), acuse);
   assert.equal((await uno('SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind=$2', [lab, TIPO])).n, antes + 1, 'un solo aviso');
   const quien = (await uno('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [lab, USERS.finanzas])).display_name;
   // Otra persona con cobranza lo ve, con el folio CJ-…, el motivo, quién la reabrió y el pago desvinculado.

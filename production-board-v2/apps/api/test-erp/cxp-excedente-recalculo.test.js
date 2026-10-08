@@ -119,8 +119,16 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
   assert.equal((await factura(f.invoice_id)).recepciones_sin_factura, 1);
   const nuevas = await libres(oc.id);
   assert.equal(nuevas.length, 1);
-  const a = ok(await amparar(S.finanzas, f.invoice_id, nuevas));
+  const cuerpo = {receipt_ids: nuevas, expected_supplier_revision: await revProveedor()};
+  const ra = await http.post(S.finanzas, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/recepciones`, cuerpo);
+  const a = ok(ra);
   assert.deepEqual([a.receipts, a.received_value, a.excess_before, a.excess, a.requires_authorization], ['2', TOTAL_OC, '1268.22', '0.00', false]);
+  // Idempotencia: la misma clave con el mismo cuerpo devuelve el mismo acuse, sin amparar ni registrar otra vez.
+  const repetida = await http.post(S.finanzas, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/recepciones`, cuerpo, {key: ra.key});
+  assert.deepEqual(ok(repetida), a);
+  assert.equal((await uno(`SELECT count(*)::int AS n FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='factura_proveedor_recepciones_amparadas'`,
+    [lab, f.invoice_id])).n, 1);
+  assert.equal((await uno('SELECT count(*)::int AS n FROM supplier_invoice_receipts WHERE laboratory_id=$1 AND invoice_id=$2', [lab, f.invoice_id])).n, 2);
   assert.deepEqual(await fila(f.invoice_id), {received_value: TOTAL_OC, excess: '0.00'});
   const v = await factura(f.invoice_id);
   assert.deepEqual([v.requiere_autorizacion, v.excess, v.pagable, v.conciliacion, v.recepciones_sin_factura], [false, '0.00', TOTAL_OC, 'cuadra', 0]);
