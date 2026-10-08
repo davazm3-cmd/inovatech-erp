@@ -308,14 +308,16 @@ test('AUD-21: el permiso de aprobar compras, sin el de costos ni el de comprar, 
   }
 });
 
-// AUD-47 (David, 2026-10-07): la regla de fábrica de «inventario.compra» sale del catálogo de avisos y no fija audiencia
-// («Predeterminado del módulo»), porque el código usa dos: «… por aprobar» va a quien aprueba y «OC aprobada», a quien compra.
-test('el aviso «Solicitud u orden de compra por aprobar» se dirige a quien aprueba, no a quien compra; «OC aprobada», a quien compra', async () => {
-  const regla = (await owner.query("SELECT panel,email,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows[0];
-  assert.deepEqual(regla, {panel: true, email: false, audience_permission: null});
-  const avisos = (await owner.query(`SELECT DISTINCT (title ~ 'por aprobar') AS por_aprobar,audience_permission FROM notifications
-    WHERE laboratory_id=$1 AND kind='inventario.compra' AND created_at>=$2`, [lab, inicio])).rows;
-  const deTipo = porAprobar => avisos.filter(a => a.por_aprobar === porAprobar).map(a => a.audience_permission);
-  assert.deepEqual(deTipo(true), ['inventario.aprobar_compras'], JSON.stringify(avisos));
-  assert.deepEqual(deTipo(false), ['inventario.comprar'], JSON.stringify(avisos));
+// AUD-47 (David, 2026-10-07): las reglas de fábrica salen del catálogo de avisos. AUD-61 (David, 2026-10-07): «Compra por aprobar»
+// (inventario.compra) y «OC aprobada» (inventario.oc_aprobada) son dos tipos, cada uno con su regla y su audiencia de fábrica.
+test('AUD-61: el aviso «Compra por aprobar» se dirige a quien aprueba, no a quien compra; «OC aprobada» es su propio tipo, a quien compra', async () => {
+  const regla = async kind => (await owner.query('SELECT panel,email,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind=$2', [lab, kind])).rows[0];
+  assert.deepEqual(await regla('inventario.compra'), {panel: true, email: false, audience_permission: 'inventario.aprobar_compras'});
+  assert.deepEqual(await regla('inventario.oc_aprobada'), {panel: true, email: false, audience_permission: 'inventario.comprar'});
+  // Los avisos que emitieron las pruebas de esta suite: los de «inventario.compra» son todos «por aprobar», a quien aprueba; los de
+  // las OC aprobadas, del tipo nuevo, a quien compra.
+  const avisos = async kind => (await owner.query(`SELECT DISTINCT (title ~ 'por aprobar') AS por_aprobar,audience_permission FROM notifications
+    WHERE laboratory_id=$1 AND kind=$2 AND created_at>=$3`, [lab, kind, inicio])).rows;
+  assert.deepEqual(await avisos('inventario.compra'), [{por_aprobar: true, audience_permission: 'inventario.aprobar_compras'}]);
+  assert.deepEqual(await avisos('inventario.oc_aprobada'), [{por_aprobar: false, audience_permission: 'inventario.comprar'}]);
 });

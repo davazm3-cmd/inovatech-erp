@@ -344,6 +344,9 @@ const NominaProductiva = ({ canEdit }) => {
   const cuatroOjos = detalle?.cuatro_ojos;
   // R21: cada regla apagada trae la versión de la política que la apagó; si se apagaron en versiones distintas, se dice de cada una.
   const variasVersiones = new Set((cuatroOjos?.apagadas ?? []).map((x) => x.revision)).size > 1;
+  // Con una sola regla apagada, la franja va en singular («La apagó…», «Cada operación que la usa…»); con versiones distintas
+  // siempre son dos o más.
+  const unaApagada = cuatroOjos?.apagadas?.length === 1;
   // AUD-23: si cancelar lo autoriza otra persona (visto por quien consulta) y la solicitud pendiente, si la hay.
   const cancelacion = detalle?.cancelacion;
   const solicitud = cancelacion?.solicitud;
@@ -528,8 +531,9 @@ const NominaProductiva = ({ canEdit }) => {
                 </span>
               ) : (
                 <span>
-                  Reglas de cuatro ojos apagadas: {cuatroOjos.apagadas.map((x) => x.etiqueta).join('; ')}. Las apagó {cuatroOjos.por} ({fechaHora(cuatroOjos.desde, zona)}, política
-                  {' '}rev. {cuatroOjos.revision}) con el motivo «{cuatroOjos.motivo}». Cada operación que las usa queda en la bitácora.
+                  {unaApagada ? 'Regla de cuatro ojos apagada' : 'Reglas de cuatro ojos apagadas'}: {cuatroOjos.apagadas.map((x) => x.etiqueta).join('; ')}.
+                  {' '}{unaApagada ? 'La' : 'Las'} apagó {cuatroOjos.por} ({fechaHora(cuatroOjos.desde, zona)}, política
+                  {' '}rev. {cuatroOjos.revision}) con el motivo «{cuatroOjos.motivo}». Cada operación que {unaApagada ? 'la' : 'las'} usa queda en la bitácora.
                 </span>
               )}
             </p>

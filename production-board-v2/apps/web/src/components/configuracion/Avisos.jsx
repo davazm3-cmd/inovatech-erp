@@ -10,7 +10,9 @@ import { AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiqu
 // la audiencia (un permiso). Cada cambio se guarda al momento con su revisión esperada y queda en auditoría.
 // AUD-47 (David, 2026-10-07): la instalación crea una regla por cada tipo de aviso que emite el código, con el comportamiento de
 // hoy. Un aviso dirigido a una persona, o el que emite la base de datos, no cambia de destinatario: se muestra quién lo recibe en
-// lugar del selector (la regla sí lo enciende o lo apaga).
+// lugar del selector (la regla sí lo enciende o lo apaga). AUD-64: cada actualización crea las reglas que falten (un tipo nuevo
+// aparece aquí con el comportamiento de fábrica) sin tocar las ajustadas. AUD-61: «Compra por aprobar» y «OC aprobada» son dos
+// filas, cada una con su destinatario y sus canales, sin la nota de las dos audiencias.
 export function EventosNotifView() {
   const { enviarComando } = useCommand();
   const query = useApiQuery('/configuracion/avisos/reglas');

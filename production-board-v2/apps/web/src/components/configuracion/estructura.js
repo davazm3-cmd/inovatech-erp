@@ -984,7 +984,9 @@ export const AVISOS = {
   'inventario.conteo': 'Conteo con diferencias por aprobar',
   // AUD-50: al crear una solicitud de compra, aviso a quien tiene el permiso de costos, que registra sus cotizaciones.
   'inventario.solicitud_por_cotizar': 'Solicitud de compra que espera cotizaciones',
-  'inventario.compra': 'Solicitud u orden de compra por aprobar',
+  // AUD-61: dos tipos, cada uno con su regla: «Compra por aprobar» (a quien aprueba compras) y «OC aprobada» (a quien compra).
+  'inventario.compra': 'Compra por aprobar (solicitud u orden de compra)',
+  'inventario.oc_aprobada': 'OC aprobada, lista para enviarse al proveedor',
   'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
@@ -1041,10 +1043,9 @@ export const AVISOS_DESTINATARIO_FIJO = {
 };
 // AUD-47: tipos cuyos avisos van, de fábrica, a permisos distintos («Predeterminado del módulo»); elegir un destinatario los manda
 // todos a ese permiso, y la nota lo dice antes de que alguien lo elija. La prueba de formularios exige una nota por cada tipo así
-// del catálogo.
-export const AVISOS_NOTA = {
-  'inventario.compra': 'De fábrica, «… por aprobar» llega a quien aprueba compras y «orden de compra aprobada», a quien compra. Si eliges un destinatario, los dos avisos van a ese permiso.',
-};
+// del catálogo. Hoy no queda ninguno: AUD-61 separó «inventario.compra» en «Compra por aprobar» y «OC aprobada», cada uno con su
+// regla y su destinatario, y su nota ya no hace falta.
+export const AVISOS_NOTA = {};
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.
 // Hoy no queda ninguna: «Saldo vencido» se evalúa bajo demanda en Finanzas › Cuentas por cobrar («Evaluar y avisar»,

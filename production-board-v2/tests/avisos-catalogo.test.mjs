@@ -2,7 +2,8 @@
 // crean la instalación real y las semillas. Sin base de datos, esta prueba recorre el código de la API y exige que coincida con el
 // catálogo: cada llamada a notify() usa un tipo del catálogo con su audiencia de fábrica (o es dirigida, si el catálogo lo dice), el
 // catálogo no tiene tipos que nadie emite, el único aviso que escribe la base (disparador de la 025) está declarado y ninguna semilla
-// crea reglas por su cuenta. Si alguien agrega un aviso sin su entrada en el catálogo, o con otra audiencia, falla.
+// crea reglas por su cuenta. Si alguien agrega un aviso sin su entrada en el catálogo, o con otra audiencia, falla. AUD-61: «Compra por
+// aprobar» y «OC aprobada» son dos tipos con su audiencia; AUD-64: el migrador crea las reglas que falten desde este mismo catálogo.
 // Tipos que no son un literal en la llamada: una constante del mismo archivo o exportada por otro (AVISO_PRECIOS, COSTOS), el `kind`
 // que calcula Equipos justo antes de la llamada, y las alertas notificables de Logística (logistica/lecturas.js), que la evaluación
 // de comandos-caja.js convierte en avisos con su propia audiencia o «logistica.leer».
@@ -87,7 +88,9 @@ async function emitidos() {
 
 test('AUD-47: cada aviso que emite notify() está en el catálogo con su audiencia de fábrica (o dirigido), y el catálogo no tiene tipos sin emisor', async () => {
   const lista = await emitidos();
-  assert.ok(lista.length >= 60, `llamadas leídas: ${lista.length}`);
+  // Cota de cordura del lector (cada llamada de cada archivo se lee: lo exige `todasLasMenciones`). Desde AUD-62 los tres avisos
+  // «OC-… por aprobar» salen de una sola llamada (avisarOcPorAprobar, abastecimiento.js): hoy son 59.
+  assert.ok(lista.length >= 55, `llamadas leídas: ${lista.length}`);
   const fuera = lista.filter(e => !CATALOGO_AVISOS[e.kind]).map(e => `${e.kind} (${e.donde})`);
   assert.deepEqual(fuera, [], 'tipos de aviso sin entrada en avisos-catalogo.js');
   const distintos = [];
@@ -113,6 +116,12 @@ test('AUD-47: cada aviso que emite notify() está en el catálogo con su audienc
   // Los avisos nuevos de AUD-48 y AUD-50 están en el código y en el catálogo.
   assert.deepEqual(emitidosPorTipo.get('nomina.cancelacion_resuelta').map(e => e.audiencia), ['nomina.aprobar']);
   assert.deepEqual(emitidosPorTipo.get('inventario.solicitud_por_cotizar').map(e => e.audiencia), ['inventario.costos']);
+  // AUD-61: «Compra por aprobar» (inventario.compra: la solicitud y la orden de compra por aprobar) solo va a quien aprueba compras, y
+  // «OC aprobada» es su propio tipo, a quien compra. Ninguna llamada manda ya un aviso de «inventario.compra» a quien compra.
+  assert.deepEqual(emitidosPorTipo.get('inventario.compra').map(e => [e.donde.split(':')[0], e.audiencia]),
+    [[join('modulos', 'inventarios', 'abastecimiento.js'), 'inventario.aprobar_compras'], [join('modulos', 'inventarios', 'abastecimiento.js'), 'inventario.aprobar_compras']]);
+  assert.deepEqual(emitidosPorTipo.get('inventario.oc_aprobada').map(e => e.audiencia), ['inventario.comprar']);
+  assert.deepEqual(Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.audiencias).map(([k]) => k), [], 'ningún tipo con varias audiencias (AUD-61)');
 });
 
 test('AUD-47: el único aviso que escribe la base es el de cuarentena del destajo (025), declarado en el catálogo; su regla lo enciende o lo apaga', async () => {
@@ -147,10 +156,11 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
     assert.equal(r.audience_permission, t.audiencia ?? null, `${r.kind}: audiencia de la regla de fábrica`);
     assert.equal(audienciaDeFabrica(r.kind), r.audience_permission);
   }
-  // Dirigidos y de varias audiencias: la regla de fábrica no fija ninguna (la audiencia de una regla no redirige un aviso dirigido, y
-  // fijar una mandaría todos los avisos de ese tipo a un solo permiso).
-  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind),
-    ['inventario.compra', 'nomina.ajustes_descartados', 'nomina.cancelacion_rechazada']);
+  // Dirigidos: la regla de fábrica no fija ninguna (la audiencia de una regla no redirige un aviso dirigido). Desde AUD-61 ningún tipo
+  // usa varias audiencias: «Compra por aprobar» fija la de quien aprueba compras y «OC aprobada», la de quien compra.
+  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind), ['nomina.ajustes_descartados', 'nomina.cancelacion_rechazada']);
+  assert.deepEqual(['inventario.compra', 'inventario.oc_aprobada'].map(k => reglas.find(r => r.kind === k)?.audience_permission),
+    ['inventario.aprobar_compras', 'inventario.comprar']);
   assert.throws(() => audienciaDeFabrica('no.existe'), /fuera del catálogo/);
   // Las semillas usan el catálogo (010_base_erp.js) y no repiten audiencias.
   const semillas = (await readdir(join(RAIZ, 'semillas'))).filter(f => f.endsWith('.js'));
@@ -159,4 +169,8 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
   }
   assert.match(await readFile(join(RAIZ, 'semillas', '010_base_erp.js'), 'utf8'), /crearReglasDeFabrica\(c, lab,/);
   assert.match(await readFile(join(RAIZ, 'instalar.js'), 'utf8'), /crearReglasDeFabrica\(c, lab\)/);
+  // AUD-64: cada actualización (el migrador, como dueño) crea las que falten desde el mismo catálogo; ningún otro código crea reglas.
+  assert.match(await readFile(join(RAIZ, 'migrate.js'), 'utf8'), /crearReglasDeFabrica\(client, labId\)/);
+  const conInsert = (await fuentes()).filter(f => /INSERT INTO notification_rules/.test(f.src)).map(f => f.archivo);
+  assert.deepEqual(conInsert, ['avisos-catalogo.js'], 'solo crearReglasDeFabrica inserta reglas de aviso');
 });
