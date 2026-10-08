@@ -317,7 +317,13 @@ export async function registrar({app, pool, config}) {
           fail(409, 'IMPORTE_MANUAL_NO_PERMITIDO', 'todos los trabajos tienen precio de lista: el importe manual solo se acepta cuando falta un precio');
         }
         amount = body.manual_amount; source = 'manual';
-      } else if (amount === null) fail(409, 'PRECIOS_PENDIENTES', `sin precio de lista para: ${conceptosSinPrecio(quote.missing_prices)}`);
+      } else if (amount === null) {
+        // AUD-55 (David, 2026-10-07): quien no ve la economía de las órdenes no puede fijar el importe manual (AUD-28): el rechazo
+        // le dice quién la aprueba, con el mismo texto que la revisión en la web. Quien la ve conserva el texto de siempre.
+        const faltan = conceptosSinPrecio(quote.missing_prices);
+        fail(409, 'PRECIOS_PENDIENTES', verEconomia(auth) ? `sin precio de lista para: ${faltan}`
+          : `Falta el precio de ${faltan}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`);
+      }
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
         VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);
       for (const line of quote.lines) {
