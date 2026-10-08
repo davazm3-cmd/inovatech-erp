@@ -313,8 +313,7 @@ const Aging = ({ onConfigurar }) => {
                   {decididas.length} orden(es) cancelada(s) antes de producción cuyo saldo cobranza decidió cobrar. Su saldo ya está en los tramos y en los vencidos, por su
                   vencimiento, y lo decidido cuenta como venta desde el día de la decisión. Si la decisión fue equivocada, «Revertir decisión» (con motivo) regresa el saldo a
                   «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y la venta deja de contar desde hoy, sin cambiar el periodo de la decisión. Solo
-                  procede si después de la decisión no hubo pagos ni notas de crédito sobre el cargo; si los hubo, cuentan en la venta en su fecha y hay que corregirlos
-                  primero.
+                  procede si después de la decisión no hubo pagos ni notas de crédito sobre el cargo; si los hubo, hay que corregirlos primero.
                 </p>
                 <ul className="mt-2 divide-y rounded-md border border-sky-200 bg-card text-[11px]">
                   {decididas.map((x) => (

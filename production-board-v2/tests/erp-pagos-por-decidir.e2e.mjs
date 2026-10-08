@@ -239,6 +239,12 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   await recuadro.waitFor({timeout: 20000});
   const tr = await texto(recuadro);
   assert.ok(tr.includes(`${bi.canceladas_se_cobra.notas_credito} nota(s) de crédito posteriores`) && tr.includes(dinero(bi.canceladas_se_cobra.importe)), tr);
+  // El renglón «cancelada · se cobra» por sede dice que también lleva lo acreditado y los pagos revertidos después de la decisión.
+  const sede = bi.por_sede.find(f => f.id === 'cancelada_se_cobra');
+  const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
+  const tsede = await texto(renglon);
+  assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes('lo acreditado después de la decisión, más los pagos revertidos después')
+    && tsede.includes(dinero(sede.ingreso)), tsede);
   await recuadro.scrollIntoViewIfNeeded();
   await captura(page, '6-inteligencia-nota-posterior');
   assert.deepEqual(errores, []);

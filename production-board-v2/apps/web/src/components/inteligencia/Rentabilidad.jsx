@@ -12,7 +12,8 @@ import { KpiGrid, Section, VistaConsulta, EstadoSeccion, Tabla, AvisoSinDatos, m
 // canceladas en producción cuentan por lo que no se acredite (AUD-37). Las dos se muestran aparte, y el costo de las
 // canceladas que salen de ventas, junto al costo directo (AUD-38). AUD-71: lo que cobranza decide cobrar de una cancelada antes de
 // producción cuenta desde el día de la decisión (y la reversión lo resta en la suya, AUD-81): en sede y línea es su propio renglón
-// (sin cargos ni notas: `decisiones`) y aparte, junto a las canceladas.
+// (sin cargos ni notas: `decisiones`, que cuenta todos sus movimientos) y aparte, junto a las canceladas. AUD-83: el renglón también
+// lleva las notas de crédito (−) y los pagos revertidos (+) posteriores a la decisión vigente, y lo dice.
 const Barras = ({ filas }) => {
   const max = Math.max(...filas.map((f) => Number(f.ingreso)), 1);
   return (
@@ -28,7 +29,7 @@ const Barras = ({ filas }) => {
           </div>
           <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
             {f.id === 'cancelada_se_cobra'
-              ? <span>Lo decidido por cobranza en el periodo{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}, menos lo revertido</span>
+              ? <span>Lo decidido por cobranza en el periodo{f.decisiones != null ? ` · ${f.decisiones} movimiento(s)` : ''}, menos lo revertido y lo acreditado después de la decisión, más los pagos revertidos después</span>
               : <span>Ingreso cargado{f.cargos != null ? ` · ${f.cargos} cargo(s)` : ''}{f.notas_credito ? ` · ${f.notas_credito} nota(s) de crédito` : ''}</span>}
             <span>{f.id === 'cancelada_se_cobra' ? 'Aparte de las ventas normales' : 'Neto de notas de crédito'}</span>
           </div>
