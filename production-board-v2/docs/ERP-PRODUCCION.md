@@ -422,7 +422,7 @@ fábrica. El sistema no envía correos: el correo es solo una preferencia.
   - una regla nueva no hereda los ajustes de otra: si el laboratorio había apagado `inventario.compra` antes de AUD-61,
     «OC aprobada» llega encendida y sale para quien compra hasta que la apague.
 
-### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57, AUD-59, AUD-67 a AUD-74 y AUD-81)
+### 4.15 Cartera: la orden cancelada «por decidir» (AUD-56, AUD-57, AUD-59, AUD-67 a AUD-74, AUD-81, AUD-83 y AUD-84)
 
 Decisiones de David del 2026-10-07 y del 2026-10-08.
 - **Cancelada antes de producción con un pago aplicado (AUD-59).** Si la orden tenía un pago aplicado, D28 no pone la
@@ -450,6 +450,10 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - «se cobra»: el saldo vuelve a su tramo, a los vencidos y al DSO desde ese instante. El cargo y su vencimiento no
     cambian. Lo decidido es venta desde el día de la decisión, sin tocar periodos anteriores, y se muestra aparte como
     «Cancelada · se cobra (decisión de cobranza)» (AUD-71);
+  - **después de «se cobra» (AUD-83):** mientras la decisión siga vigente, una nota de crédito sobre el cargo resta de esa
+    venta en la fecha de la nota, y un reverso de pago suma, en la fecha del reverso, lo que ese pago había aplicado antes
+    de la decisión. Un pago aplicado después de la decisión ya era venta: si se reversa, no suma. Los periodos anteriores
+    no cambian. Todo se ve dentro de «Cancelada · se cobra»;
   - «se acredita»: nota de crédito por todo el saldo, con el mecanismo de las notas. Si después se reversa un pago, el
     saldo vuelve a quedar por decidir;
   - **permiso:** «se cobra» lo registra quien tiene `finanzas.cobranza`. «Se acredita» pide además `finanzas.facturar`
@@ -460,7 +464,11 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **un «se cobra» equivocado se revierte (AUD-81, migración 070):** «Revertir decisión», con motivo, en el recuadro
     «Cancelada · se cobra» de Aging o en el cargo de Cuentas por cobrar. El saldo vuelve a «por decidir», la venta deja de
     contar desde la reversión y cobranza decide otra vez. La reversión queda en la bitácora
-    (`decision_cobranza_revertida`). Una «se acredita» no se revierte, porque ya emitió su nota.
+    (`decision_cobranza_revertida`). Una «se acredita» no se revierte, porque ya emitió su nota;
+  - **solo sin movimientos posteriores (AUD-84):** si después de la decisión hubo pagos aplicados, reversos o notas de
+    crédito sobre el cargo, «Revertir decisión» aparece deshabilitado con «Ya tiene pagos o notas después de la decisión;
+    corrígelos primero», y el servidor responde 409 `MOVIMIENTOS_POSTERIORES` sin escribir nada. Primero se corrigen
+    esos movimientos. Lo anterior a la decisión no bloquea.
 - **DSO en cualquier corte (AUD-67):** el saldo de cada corte, también el del comparador, deja fuera los cargos de las
   órdenes hoy canceladas antes de producción, aunque se cancelaran después de ese corte, como su venta. Desde «se cobra»
   vuelven el saldo y, desde AUD-71, la venta; desde la reversión, los dos salen.
@@ -541,6 +549,22 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   ve ahora Inventarios con solo Compras. Ningún rol de fábrica cambia.
 - **AUD-77, al desplegar el código:** no se marca nada al desplegar. Un «OC-… por aprobar» anterior queda leído cuando
   sale uno nuevo de la misma OC.
+
+### 4.19 Desplegar AUD-83 a AUD-94 (sin migración)
+
+- **Sin migración nueva:** la última sigue siendo la 070. Basta desplegar el código.
+- **AUD-83, al desplegar el código:** cambian cifras que ya se veían, porque se calculan al leerlas. Las notas y los
+  reversos posteriores a una «se cobra» entran en la venta de su periodo (ingreso neto, Rentabilidad, Dentistas ›
+  Estadísticas y DSO). Hoy no hay instalaciones reales.
+- **AUD-84, al desplegar el código:** una «se cobra» con pagos o notas posteriores ya no se puede revertir (409
+  `MOVIMIENTOS_POSTERIORES`). Lo comprueba el comando con la cuenta del cliente bloqueada; la base no repite la regla.
+- **AUD-87 a AUD-90, al desplegar el código:** Órdenes muestra «Por decidir» en lugar de «Vencido» para lo por decidir;
+  la revisión y el portal cambian textos. Nada que hacer.
+- **AUD-94, al desplegar el código:** «Distribuir automáticamente» deja fuera los cargos por decidir; se les aplica a
+  mano.
+- **AUD-85, AUD-86, AUD-92 y AUD-93, al desplegar el código:** no se marca nada al desplegar. Los «OC-… por aprobar»
+  quedan leídos cuando su OC pasa a «precios por capturar», se aprueba o se cancela. Quien solo aprueba compras ve las evidencias
+  de la OC. Ningún rol de fábrica cambia.
 
 ## 5. Pendiente antes de salir a producción
 

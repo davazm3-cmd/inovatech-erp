@@ -15,7 +15,7 @@ pruebas para este documento; las pruebas se citan por nombre.
 >
 > **Actualización del 2026-10-06 y del 2026-10-07 (auditoría técnica):** David decidió las 20 preguntas que dejó la
 > auditoría, las 8 de la revisión de la etapa 3, las 16 que dejó su construcción, las 16 que dejaron las dos tandas
-> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta y las 12 que dejó la quinta (§4.13, AUD-01 a AUD-94). Tocan DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05,
+> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta y las 5 que dejó la sexta (§4.13, AUD-01 a AUD-99). Tocan DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05,
 > FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y DEC-CAP-86.
 
 ---
@@ -2731,7 +2731,9 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   hay;
 - de AUD-71 a AUD-82, las ocho que piden código están construidas y fusionadas en `dev` (§13.9, migración 070); AUD-78,
   AUD-79, AUD-80 y AUD-82 confirman lo que hay;
-- de AUD-83 a AUD-94, once piden código y esperan la sexta tanda; AUD-91 confirma lo construido;
+- de AUD-83 a AUD-94, las once que piden código están construidas y fusionadas en `dev` (§13.10, sin migración);
+  AUD-91 confirma lo construido;
+- de AUD-95 a AUD-99, cuatro piden código y esperan la séptima tanda; AUD-97 confirma lo construido;
 - lo demás espera su etapa, y AUD-41, la F3 de la captura.
 
 **AUD-01 [M] · Cantidad de un trabajo**
@@ -3744,7 +3746,8 @@ aceptó las 12 sugerencias el mismo día. AUD-78, AUD-79, AUD-80 y AUD-82 no cam
   - pruebas: `ingreso-se-cobra.test.js` (2), `ingreso-dso-cortes.test.js`, `ingreso-neto-periodos.test.js` y
     `tests/erp-cartera-reversion.e2e.mjs` («AUD-71…», también en Firefox).
   - una nota de crédito o un reverso de pago posterior a la «se cobra» cambia el saldo, pero no la venta decidida. David
-    decidió en AUD-83 que también mueva la venta, en su fecha (por construir).
+    decidió en AUD-83 que también mueva la venta, en su fecha (construida el 2026-10-08, rama `aud6/cobranza2`;
+    `ERP-PENDIENTES.md` §13.10).
 
 **AUD-72 [M] · «Bloquear con vencido» y «por decidir»**
 - **Antes:** un cargo «por decidir» vencido contaba para la política de crédito que bloquea aprobaciones.
@@ -3837,7 +3840,7 @@ aceptó las 12 sugerencias el mismo día. AUD-78, AUD-79, AUD-80 y AUD-82 no cam
   - no se tocan: una edición sin cambio relevante, los avisos de otra OC, los de solicitudes ni «precios por capturar»;
   - pruebas: `avisos-oc-anteriores.test.js` (5);
   - queda abierto: el «por aprobar» anterior cuando una edición deja precios pendientes, y el último «por aprobar»
-    después de aprobar o cancelar la OC.
+    después de aprobar o cancelar la OC. Lo cerró AUD-85 (construida el 2026-10-08, rama `aud6/compras3`).
 
 **AUD-78 [O] · Destinatarios del aviso de resolución de nómina**
 - **Decidida por David (2026-10-08):** se queda con su propia regla; de fábrica coincide con la de la solicitud.
@@ -3867,7 +3870,8 @@ aceptó las 12 sugerencias el mismo día. AUD-78, AUD-79, AUD-80 y AUD-82 no cam
   - «Revertir decisión» está en Finanzas › Aging por vencimiento (recuadro «Cancelada · se cobra») y en el cargo de
     Cuentas por cobrar, para quien gestiona la cobranza;
   - no exige saldo: si el cargo ya se pagó o se acreditó, la reversión resta igual toda la venta decidida. David lo
-    decidió en AUD-84: solo sin pagos ni notas posteriores a la decisión (por construir);
+    decidió en AUD-84: solo sin pagos ni notas posteriores a la decisión (construida el 2026-10-08, rama
+    `aud6/cobranza2`: 409 `MOVIMIENTOS_POSTERIORES`; `ERP-PENDIENTES.md` §13.10);
   - pruebas: `finanzas-decision-reversion.test.js` (4), `ingreso-se-cobra.test.js` («AUD-81…»),
     `finanzas-vencidos-por-decidir.test.js` y `tests/erp-cartera-reversion.e2e.mjs` (dos «AUD-81…», también en Firefox).
 
@@ -3890,6 +3894,17 @@ construyen en la tanda siguiente.
   - los periodos anteriores no cambian;
   - Inteligencia, Dentistas y Finanzas lo muestran dentro de «Cancelada · se cobra».
 - **Toca:** AUD-71.
+- **Construida (2026-10-08, rama `aud6/cobranza2`, sin migración):**
+  - `movimientosSeCobra` (`dominio/ingreso-neto.js`) es la única definición. Con la «se cobra» vigente, cada nota de
+    crédito sobre el cargo resta en su fecha. Cada reverso de pago suma, en la suya, lo que ese pago había aplicado antes
+    de la decisión;
+  - un pago aplicado después de la decisión y luego reversado no suma: ya estaba dentro de lo decidido (falta que David
+    lo confirme, `ERP-PENDIENTES.md` §13.10.5). Lo que pasa después de una reversión no cuenta;
+  - se ve dentro de «Cancelada · se cobra» en Inteligencia (KPI, sede, línea, hechos y DSO), Dentistas y Finanzas ›
+    Rentabilidad. Los hechos lo nombran «Nota de crédito posterior a «se cobra»» o «Reverso de pago posterior a «se
+    cobra»»;
+  - pruebas: `ingreso-se-cobra-posterior.test.js` (3) y `tests/erp-pagos-por-decidir.e2e.mjs` («AUD-83…», también en
+    Firefox).
 
 **AUD-84 [M] · Revertir una «se cobra» con pagos o notas posteriores**
 - **Antes:** «Revertir decisión» se permitía siempre y restaba de la venta todo lo decidido, aunque el cargo ya estuviera
@@ -3898,18 +3913,35 @@ construyen en la tanda siguiente.
   ese cargo. Si ya los hay, el botón se ve deshabilitado con «Ya tiene pagos o notas después de la decisión; corrígelos
   primero», y el servidor responde 409.
 - **Toca:** AUD-81.
+- **Construida (2026-10-08, rama `aud6/cobranza2`, sin migración):**
+  - `POST /api/v1/finanzas/decisiones-cobranza/:id/reversion` responde 409 `MOVIMIENTOS_POSTERIORES` si después de la
+    decisión hay pagos aplicados, reversos o notas de crédito sobre el cargo. No escribe nada. Lo comprueba el comando
+    con la cuenta del cliente bloqueada;
+  - `/finanzas/aging`, `/finanzas/cargos` y `/finanzas/cuentas/:customerId` dan `revertible`. El botón se deshabilita y
+    muestra el texto exacto a la vista;
+  - pruebas: `finanzas-decision-movimientos.test.js` (3 de AUD-84), `finanzas-decision-reversion.test.js` («AUD-84…»)
+    y `tests/erp-pagos-por-decidir.e2e.mjs` («AUD-84…», también en Firefox).
 
 **AUD-85 [O] · Avisos «OC-… por aprobar» que ya no sirven**
 - **Antes:** con AUD-77, solo un «por aprobar» nuevo dejaba leídos los anteriores de la OC.
 - **Decidida por David (2026-10-08):** con el mismo mecanismo, los «por aprobar» de la OC quedan leídos para todos
   también cuando una edición la deja en «precios por capturar», y cuando la OC se aprueba o se cancela.
 - **Toca:** AUD-77.
+- **Construida (2026-10-08, rama `aud6/compras3`, sin migración):**
+  - `leidosPorAprobarOc` (`modulos/inventarios/abastecimiento.js`) usa `marcarLeidoParaTodos`. Se llama en esos tres
+    casos; una aprobación o cancelación rechazada no marca nada;
+  - pruebas: `avisos-oc-por-aprobar.test.js` (3 de AUD-85) y `avisos-oc-anteriores.test.js` (la expectativa «sin aviso
+    nuevo, el anterior no se toca» pasó a «queda leído»).
 
 **AUD-86 [O] · Evidencias de la OC para quien solo aprueba compras**
 - **Antes:** la lectura de adjuntos de la orden de compra admitía comprar, costos y recibir, no aprobar compras.
 - **Decidida por David (2026-10-08):** quien aprueba compras puede ver y descargar las evidencias de la OC. Subir y borrar
   siguen con comprar o recibir.
 - **Toca:** AUD-76.
+- **Construida (2026-10-08, rama `aud6/compras3`, sin migración):**
+  - en `modulos/inventarios.js`, leer adjuntos de `orden_compra` admite `inventario.aprobar_compras`. Subir sigue con
+    comprar o recibir, y retirar, con comprar. La pantalla no cambió;
+  - pruebas: `compras-evidencias.test.js` (2) y `tests/erp-compras-evidencias.e2e.mjs` (1, también en Firefox).
 
 **AUD-87 [O] · Lo «por decidir» en Órdenes**
 - **Antes:** el estado administrativo de la orden cancelada antes de producción con saldo por decidir salía en rojo como
@@ -3918,12 +3950,23 @@ construyen en la tanda siguiente.
   del contador de vencidas. Tras «se cobra» vuelve a su estado normal (vencido, si ya venció). Solo lo ve quien ve
   importes.
 - **Toca:** AUD-68, AUD-72.
+- **Construida (2026-10-08, rama `aud6/pordecidir`, sin migración):**
+  - `POR_DECIDIR_SQL` (`dominio/ordenes.js`) aplica al cargo de la orden la regla `porDecidir`. `estadoCobro` da
+    `por-decidir` antes de mirar el vencimiento;
+  - «Por decidir» en ámbar, con su opción en el filtro de cobranza; fuera del filtro «Vencido» y del contador de vencidas.
+    Sin economía no sale nada del servidor;
+  - pruebas: `ordenes-por-decidir.test.js` (3 de AUD-87) y `tests/erp-por-decidir-ordenes.e2e.mjs` (también en
+    Firefox).
 
 **AUD-88 [O] · Revisión de la orden y saldo por decidir**
 - **Antes:** la revisión ya no contaba lo por decidir como vencido, pero tampoco lo mencionaba.
 - **Decidida por David (2026-10-08):** en el recuadro del cliente, para quien ve importes, una línea gris «· saldo por
   decidir $Y (orden cancelada; no bloquea)». Sin importes no se muestra nada. La política de crédito no cambia.
 - **Toca:** AUD-72.
+- **Construida (2026-10-08, rama `aud6/pordecidir`, sin migración):**
+  - `GET /api/v1/tablero/ordenes/:id/cotizacion` da `customer.por_decidir` (todo el saldo por decidir del cliente) solo
+    con economía. La línea gris sale si es mayor que 0;
+  - pruebas: `ordenes-por-decidir.test.js` («AUD-88…») y `tests/erp-por-decidir-ordenes.e2e.mjs` (también en Firefox).
 
 **AUD-89 [O] · Textos del portal para lo por decidir**
 - **Antes:** el portal decía «incluye $Y en revisión», y «En revisión» ya era un estado de orden. El saldo por doctor lo
@@ -3931,12 +3974,22 @@ construyen en la tanda siguiente.
 - **Decidida por David (2026-10-08):** junto a importes, «incluye $Y de saldo en revisión», también en el saldo de cada
   doctor que lo incluya. El estado «En revisión» de las órdenes no cambia.
 - **Toca:** AUD-73.
+- **Construida (2026-10-08, rama `aud6/pordecidir`, sin migración):**
+  - «incluye $Y de saldo en revisión» en el indicador, el saldo, el estado de cuenta, la alerta y cada doctor de «Por
+    doctor» que lo tenga. La fila de la orden dice «saldo en revisión»;
+  - la vista previa del portal da `saldos_en_revision_por_doctor` solo con la cuenta visible;
+  - pruebas: `ordenes-por-decidir.test.js` («AUD-89…»), `tests/erp-por-decidir-ordenes.e2e.mjs` y
+    `tests/erp-vencidos-dentistas.e2e.mjs` (también en Firefox).
 
 **AUD-90 [O] · «Ir a Finanzas» de la ficha del doctor**
 - **Antes:** el enlace de «Estado de cuenta (resumen)» abría el Resumen de Finanzas.
 - **Decidida por David (2026-10-08):** se llama «Ver estado de cuenta» y hace lo mismo que el botón del pie (AUD-75), con
   las mismas reglas de permiso.
 - **Toca:** AUD-75.
+- **Construida (2026-10-08, rama `aud6/pordecidir`, sin migración):**
+  - en `FichaDoctor.jsx`, el enlace y el botón del pie usan el mismo componente, `AccesoEstadoCuenta`. Sin permiso de la
+    pestaña o sin vínculo activo, no aparece (antes «Ir a Finanzas» sí aparecía sin vínculo);
+  - pruebas: `tests/erp-pantallas-aud75-76.e2e.mjs` («AUD-90…», también en Firefox).
 
 **AUD-91 [O] · Confirmación de AUD-75 y AUD-76**
 - **Decidida por David (2026-10-08):** se confirma lo construido:
@@ -3950,11 +4003,19 @@ construyen en la tanda siguiente.
   «OC-… por aprobar» aunque esa política estuviera apagada.
 - **Decidida por David (2026-10-08):** con la política apagada, ni la edición ni completar precios mandan «por aprobar».
   Encendida, todo sigue igual.
+- **Construida (2026-10-08, rama `aud6/compras3`, sin migración):**
+  - `avisarOcPorAprobarSiExige` (`abastecimiento.js`) lee `requiere_aprobacion`. Con la política apagada no manda el
+    aviso, pero deja leídos los «por aprobar» anteriores de esa OC (AUD-77 y AUD-85);
+  - pruebas: `avisos-oc-por-aprobar.test.js` (3 de AUD-92).
 
 **AUD-93 [O] · Texto de «aprobador distinto»**
 - **Decidida por David (2026-10-08):** se agrega a «Quien aprueba no puede haber solicitado»: «También vale para la orden de
   compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso “por aprobar”.»
 - **Toca:** AUD-51, AUD-62.
+- **Construida (2026-10-08, rama `aud6/compras3`, sin migración):**
+  - texto de la opción `aprobador_distinto` en `configuracion/estructura.js`, con «por aprobar» entre comillas latinas.
+    La etiqueta y el comportamiento no cambian;
+  - prueba: `tests/configuracion-formularios.test.mjs` («AUD-93…»), aplicada en `dev` fuera de la rama (dcc16e9).
 
 **AUD-94 [O] · «Distribuir automáticamente» y lo por decidir**
 - **Antes:** la propuesta por vencimiento de Finanzas › Pagos aplicaba un pago nuevo primero al saldo por decidir si era
@@ -3962,6 +4023,47 @@ construyen en la tanda siguiente.
 - **Decidida por David (2026-10-08):** la distribución automática no propone importes para cargos por decidir. Siguen en la
   lista, marcados «por decidir», y se les puede aplicar a mano. Tras «se cobra» entran a la propuesta normal.
 - **Toca:** AUD-68.
+- **Construida (2026-10-08, rama `aud6/cobranza2`, sin migración):**
+  - `distribuirFifo` (`finanzas/dinero.js`) salta los cargos con `por_decidir` del servidor (`/finanzas/cuentas/:customerId`,
+    ya lo daba). En `Pagos.jsx` la fila dice «por decidir» y un aviso explica que la propuesta no los toma;
+  - pruebas: `tests/dinero-distribuir.test.mjs` (3), `finanzas-decision-movimientos.test.js` («AUD-94…») y
+    `tests/erp-pagos-por-decidir.e2e.mjs` («AUD-94…», también en Firefox).
+
+**Al construir AUD-83 a AUD-94 (2026-10-08).** La sexta tanda dejó preguntas nuevas (`ERP-PENDIENTES.md` §13.10.5). David
+aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las demás se construyen en la tanda siguiente.
+
+**AUD-95 [O] · Enviar una OC con la aprobación apagada**
+- **Antes:** con «Aprobar solicitudes de compra» apagada, enviar una OC que tenía un «OC-… por aprobar» de antes no lo
+  dejaba leído.
+- **Decidida por David (2026-10-08):** al enviarse la OC, sus «OC-… por aprobar» quedan leídos para todos, como al
+  aprobarla o cancelarla. Con la política encendida no cambia nada.
+- **Toca:** AUD-85, AUD-92.
+
+**AUD-96 [O] · «Por aprobar» viejos para quien recibe el permiso después**
+- **Antes:** marcar «leído para todos» (AUD-48, AUD-77, AUD-85) solo alcanzaba a quien tenía el permiso en ese momento.
+- **Decidida por David (2026-10-08):** al listar avisos, un «OC-… por aprobar» cuya OC ya no está por aprobar (aprobada,
+  cancelada, enviada o en precios por capturar) sale leído para todos, también para quien recibió el permiso después.
+  Igual para los avisos de solicitudes con el mismo mecanismo (AUD-48). No se borra ningún aviso.
+- **Toca:** AUD-48, AUD-77, AUD-85.
+
+**AUD-97 [O] · Pago posterior a «se cobra» y luego reversado**
+- **Decidida por David (2026-10-08):** se confirma lo construido en AUD-83: solo el reverso de un pago aplicado antes de la
+  decisión mueve la venta, en la fecha del reverso. Un pago aplicado después de la decisión, o su reverso, no la mueve,
+  porque ya estaba dentro de lo decidido.
+- Sin código nuevo.
+
+**AUD-98 [O] · «Por decidir» de más de 60 días en Órdenes**
+- **Antes:** Órdenes trae lo abierto y lo entregado o cancelado en los últimos 60 días, así que una «por decidir» más vieja
+  no salía ni en su filtro.
+- **Decidida por David (2026-10-08):** con el filtro Cobranza › Por decidir, Órdenes trae todas las canceladas que siguen
+  por decidir, sin importar la fecha. Sin ese filtro, la lista sigue con sus 60 días. Solo para quien ve importes.
+- **Toca:** AUD-87.
+
+**AUD-99 [O] · Color de «Por decidir» en Órdenes**
+- **Antes:** el ámbar de «Por decidir» se parecía mucho al de «Por cobrar».
+- **Decidida por David (2026-10-08):** ámbar con borde punteado y un icono de pausa delante, en la lista, el filtro y el
+  detalle. «Por cobrar» no cambia.
+- **Toca:** AUD-87.
 
 ---
 

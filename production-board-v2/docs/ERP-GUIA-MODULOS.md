@@ -117,8 +117,9 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
 `dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…), `dominio/ingreso-neto.js` (`porDecidir`,
 `fueraDelDso`, `decididoSeCobra`…), `dominio/rentabilidad.js` (`costoCanceladas`, `costoPosteriorCanceladas`).
 `porDecidir` es la única definición de «por decidir»: la usan Finanzas, Inteligencia, Dentistas (`CARGOS_SQL.por_decidir`,
-AUD-73) y la aprobación de órdenes (AUD-72). Un vencido nuevo, en cualquier módulo, lo excluye con ella y lo informa
-aparte.
+AUD-73) y la aprobación de órdenes (AUD-72). Órdenes y la marca por orden del portal la usan mediante `POR_DECIDIR_SQL`
+(`dominio/ordenes.js`, AUD-87 y AUD-89), y `estadoCobro` da `economy.payment_status`: `sin-cargo`, `pagado`,
+`por-decidir`, `vencido` o `pendiente`. Un vencido nuevo, en cualquier módulo, lo excluye con ella y lo informa aparte.
 
 ## 4. Frontend
 

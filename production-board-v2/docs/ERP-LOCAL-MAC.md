@@ -222,10 +222,13 @@ NAVEGADOR=firefox prueba --caso ingreso_cartera_ff --web 3023 --api 3123 -- node
 ```
 
 Igual corren en Firefox `tests/erp-cartera-decision.e2e.mjs`, `tests/erp-ingreso-posterior.e2e.mjs`,
-`tests/erp-pantallas-aud65-66.e2e.mjs` y, desde AUD-71 a AUD-81, `tests/erp-cartera-reversion.e2e.mjs`,
-`tests/erp-vencidos-dentistas.e2e.mjs` y `tests/erp-pantallas-aud75-76.e2e.mjs`. Las tres nuevas escriben datos y exigen
-una web del arnés (3021–3029); si no, se niegan a correr. Con `CARTERA_CAPTURAS=<carpeta>` (`erp-ingreso-cartera`,
-`erp-cartera-decision` y `erp-cartera-reversion`), `INGRESO_CAPTURAS=<carpeta>` (`erp-ingreso-posterior`) o
+`tests/erp-pantallas-aud65-66.e2e.mjs`; desde AUD-71 a AUD-81, `tests/erp-cartera-reversion.e2e.mjs`,
+`tests/erp-vencidos-dentistas.e2e.mjs` y `tests/erp-pantallas-aud75-76.e2e.mjs`; y desde AUD-83 a AUD-94,
+`tests/erp-pagos-por-decidir.e2e.mjs` (AUD-83, AUD-84 y AUD-94), `tests/erp-por-decidir-ordenes.e2e.mjs` (AUD-87 a
+AUD-89) y `tests/erp-compras-evidencias.e2e.mjs` (AUD-86). Las de AUD-71 a AUD-94 escriben datos y exigen una web del
+arnés (3021–3029); si no, se niegan a correr. `erp-compras-evidencias` exige además una base
+`innovatech_erp_local_test_*`. Con `CARTERA_CAPTURAS=<carpeta>` (`erp-ingreso-cartera`, `erp-cartera-decision`,
+`erp-cartera-reversion` y `erp-pagos-por-decidir`), `INGRESO_CAPTURAS=<carpeta>` (`erp-ingreso-posterior`) o
 `VENCIDOS_CAPTURAS=<carpeta>` (`erp-vencidos-dentistas`) guardan una captura de cada vista. El bucle de arriba ya recoge
 todas. La regla de navegación (AUD-65 y AUD-66) tiene además prueba sin pilas en `npm test`
 (`tests/navegacion-pestanas.test.mjs`), y la de AUD-76 también (`tests/navegacion-aud76.test.mjs`):
@@ -235,6 +238,9 @@ NAVEGADOR=firefox prueba --caso pantallas_aud65_ff --web 3023 --api 3123 -- node
 NAVEGADOR=firefox prueba --caso cartera_reversion_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-cartera-reversion.e2e.mjs
 NAVEGADOR=firefox prueba --caso vencidos_dentistas_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-vencidos-dentistas.e2e.mjs
 NAVEGADOR=firefox prueba --caso pantallas_aud75_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-pantallas-aud75-76.e2e.mjs
+NAVEGADOR=firefox prueba --caso pagos_por_decidir_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-pagos-por-decidir.e2e.mjs
+NAVEGADOR=firefox prueba --caso por_decidir_ordenes_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-por-decidir-ordenes.e2e.mjs
+NAVEGADOR=firefox prueba --caso compras_evidencias_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-compras-evidencias.e2e.mjs
 ```
 
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en
