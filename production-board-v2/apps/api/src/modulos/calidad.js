@@ -15,6 +15,10 @@ const LEER = ['calidad.leer', 'produccion.leer'];
 const idParam = z.strictObject({id: uuid});
 const ncSchema = z.strictObject({severity: z.enum(['menor', 'mayor', 'critica']), category_code: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
   description: shortText(4000)});
+// AUD-15 (David, 2026-10-06; H-90, migración 074): el folio de una no conformidad (NC-AAAA-NNN) toma el año en la hora del
+// laboratorio y reinicia cada año. La base lo calcula con la zona que le fija la API en la transacción (la de su configuración,
+// nunca la del navegador). Los folios internos pueden tener huecos: no son fiscales.
+const fijarZonaLaboratorio = (c, config) => c.query("SELECT set_config('innovatech.zona_laboratorio',$1,true)", [config.laboratoryTimezone]);
 const itemSchema = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/), label: z.string().trim().min(1).max(200),
   type: z.enum(['check', 'text']), required: z.boolean()});
 
@@ -112,6 +116,7 @@ export async function registrar({app, pool, config}) {
       let ncCode = null;
       if (body.outcome === 'rechazada') {
         if (politica?.exigir_causa && !body.nc.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
+        await fijarZonaLaboratorio(c, config);
         ncCode = (await c.query(`INSERT INTO nonconformities(laboratory_id,id,unit_id,order_id,inspection_id,severity,category_code,description,station_id,detected_by,operation_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING code`, [config.labId, randomUUID(), unit.id, unit.order_id, inspectionId, body.nc.severity,
           body.nc.category_code ?? null, body.nc.description, unit.station_id, auth.user_id, key])).rows[0].code;
@@ -142,15 +147,18 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // AUD-10 (H-98): cada no conformidad dice si su orden está cancelada (se cerró sola con «Orden cancelada») y su última reapertura.
   read('/api/v1/calidad/no-conformidades', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_revision', 'cerrada']).optional(), unit_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
       ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
-      u.display_name AS detected_by,cb.display_name AS closed_by,
+      u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
+      ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
       (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
       FROM nonconformities x JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id)
       JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id)
       JOIN users u ON (u.laboratory_id,u.id)=(x.laboratory_id,x.detected_by) LEFT JOIN users cb ON (cb.laboratory_id,cb.id)=(x.laboratory_id,x.closed_by)
+      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reopened_by)
       WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2) AND ($3::uuid IS NULL OR x.unit_id=$3) ORDER BY x.created_at DESC LIMIT 500`,
       [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
     return {items};
@@ -165,6 +173,7 @@ export async function registrar({app, pool, config}) {
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
       if (politica?.exigir_causa && !body.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
       const id = randomUUID();
+      await fijarZonaLaboratorio(c, config);
       const code = (await c.query(`INSERT INTO nonconformities(laboratory_id,id,unit_id,order_id,severity,category_code,description,station_id,detected_by,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING code`, [config.labId, id, unit.id, unit.order_id, body.severity, body.category_code ?? null,
         body.description, unit.station_id, auth.user_id, key])).rows[0].code;
@@ -192,6 +201,30 @@ export async function registrar({app, pool, config}) {
         [config.labId, params.id, body.status, closing ? body.resolution : null, closing ? auth.user_id : null, closing])).rows[0];
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'no_conformidad', entityId: params.id, action: `nc_${body.status}`, data: {code: cur.code}});
       return {status: 200, result: {operation_id: key, nc_id: params.id, status: body.status, revision: r.revision}};
+    },
+  });
+
+  // AUD-10 (David, 2026-10-06; H-98, migración 074): Calidad reabre una no conformidad cerrada, también la que se cerró sola al
+  // cancelarse su orden, con motivo. Queda abierta, sin resolución ni cierre; la fila guarda quién, cuándo y por qué la reabrió, y
+  // la bitácora, la resolución y el cierre anteriores.
+  command('/api/v1/calidad/no-conformidades/:id/reapertura', {
+    name: 'reabrirNoConformidad', params: idParam, permissions: ['calidad.gestionar'],
+    schema: z.strictObject({expected_revision: revision, reason: shortText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), nc_id: z.string(), status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query(`SELECT x.status,x.revision::text AS revision,x.code,x.order_id,x.unit_id,x.resolution,x.closed_by,${isoText('x.closed_at')} AS closed_at
+        FROM nonconformities x WHERE x.laboratory_id=$1 AND x.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la no conformidad cambió (revisión vigente ${cur.revision})`);
+      if (cur.status !== 'cerrada') fail(409, 'TRANSICION_INVALIDA', `solo se reabre una no conformidad cerrada (${cur.code} está ${cur.status})`);
+      const r = (await c.query(`UPDATE nonconformities SET status='abierta',resolution=NULL,closed_by=NULL,closed_at=NULL,reopened_at=clock_timestamp(),reopened_by=$3,
+        reopen_reason=$4,reopen_operation_id=$5,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`,
+      [config.labId, params.id, auth.user_id, body.reason, key])).rows[0];
+      await eventoOrden(c, config, {orderId: cur.order_id, actor: auth.user_id, type: 'nc_reabierta', title: `No conformidad ${cur.code} reabierta`,
+        detail: body.reason.slice(0, 200), unitId: cur.unit_id});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'no_conformidad', entityId: params.id, action: 'nc_reabierta',
+        data: {code: cur.code, reason: body.reason, previous_resolution: cur.resolution, previous_closed_by: cur.closed_by, previous_closed_at: cur.closed_at}});
+      return {status: 200, result: {operation_id: key, nc_id: params.id, status: 'abierta', revision: r.revision}};
     },
   });
 
