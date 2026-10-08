@@ -9,6 +9,8 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { mostrarEnlaceInventarios } from '@/lib/orderConfig';
 import {
   KpiGrid, Section, SevBadge, money, num, fechaCorta, instante, valorConUnidad, periodoTexto,
   VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, RestrictedState,
@@ -124,6 +126,7 @@ const HOJAS = {
 };
 
 const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
+  const { can } = useSession();
   const [rango, setRango] = useState(alerta?.rango ?? null);
   const [detalle, setDetalle] = useState(null);
   useEffect(() => { if (open) { setRango(alerta?.rango ?? null); setDetalle(null); } }, [open, alerta]);
@@ -185,7 +188,8 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Gestión en {hoja.moduloLabel}</p>
                     <p className="mt-1 text-[12px] leading-relaxed text-foreground">BI solo observa: la acción se registra en el módulo {hoja.moduloLabel}.</p>
-                    {onNavigateModule && (
+                    {/* AUD-54: «Ir a Inventarios» lleva a Reservas o Reorden; sin inventario.leer no se ofrece. */}
+                    {onNavigateModule && (hoja.modulo !== 'inventarios' || mostrarEnlaceInventarios(can, hoja.moduloKey)) && (
                       <button type="button" onClick={() => { onOpenChange(false); onNavigateModule(hoja.modulo, hoja.moduloKey); }}
                         className="mt-3 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground shadow-sm">
                         Ir a {hoja.moduloLabel} <ArrowRight className="h-3 w-3" />

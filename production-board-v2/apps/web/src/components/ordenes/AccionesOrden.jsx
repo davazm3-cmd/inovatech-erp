@@ -38,12 +38,17 @@ const importeValido = (v) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(v);
 // AUD-28: cada concepto sin precio, por su variante y su trabajo (o trabajo agregado al corregir la orden), como lo nombra
 // el servidor en el rechazo PRECIOS_PENDIENTES y en la bitácora.
 const conceptoSinPrecio = (m) => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`;
+// AUD-55 (David, 2026-10-07): sin la economía de las órdenes no se fija el importe manual (AUD-28). Con un precio faltante,
+// «Aprobar orden» queda deshabilitado con esta explicación, la misma que da el rechazo PRECIOS_PENDIENTES del servidor.
+const textoFaltaPrecio = (faltan) => `Falta el precio de ${faltan.map(conceptoSinPrecio).join(', ')}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`;
 
-const mensajeRechazo = (e) => {
+// `economia`: si la sesión ve la economía de las órdenes. Sin ella, el rechazo PRECIOS_PENDIENTES ya dice quién aprueba la orden
+// (AUD-55) y no se le sugiere el importe manual.
+const mensajeRechazo = (e, { economia = true } = {}) => {
   const extra = {
     CLIENTE_BLOQUEADO: 'El estado del cliente bloquea nuevas aprobaciones (Configuración → Estados de clínica).',
     CLIENTE_CON_VENCIDO: 'El cliente tiene cargos vencidos y la política de crédito bloquea la aprobación.',
-    PRECIOS_PENDIENTES: 'Faltan precios en la lista del cliente: captúralos o indica un importe manual con motivo.',
+    PRECIOS_PENDIENTES: economia ? 'Faltan precios en la lista del cliente: captúralos o indica un importe manual con motivo.' : null,
     IMPORTE_MANUAL_NO_PERMITIDO: 'Todos los trabajos tienen precio de lista: el importe manual solo se acepta cuando falta un precio.',
     CONFIGURACION_PENDIENTE: 'Falta configuración del laboratorio para completar esta acción (Configuración).',
     REVISION_CAMBIO: 'La orden cambió mientras la revisabas; se recargó.',
@@ -123,14 +128,20 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      mensajeRechazo(e);
+      mensajeRechazo(e, { economia });
       if (e.code === 'REVISION_CAMBIO') { cot.reload(); onDone?.(); }
+      // AUD-55: sin la economía, si al aprobar falta un precio (p. ej., se retiró mientras se revisaba), se vuelve a leer la
+      // cotización para que «Aprobar orden» quede deshabilitado con su explicación sin cerrar el diálogo.
+      else if (e.code === 'PRECIOS_PENDIENTES' && !economia) cot.reload();
     } finally {
       setBusy(false);
     }
   };
-  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && pendientes.length === 0 && (!manual || (importeValido(monto.trim()) && motivo.trim()))
-    && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
+  // AUD-55: sin la economía y con un precio faltante, «Aprobar orden» se deshabilita y la explicación queda a la vista junto al
+  // botón (y en aria-describedby), no solo en `title`: en Firefox un botón deshabilitado no muestra su title.
+  const faltaPrecio = !economia && sinPrecio.length > 0 ? textoFaltaPrecio(sinPrecio) : null;
+  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && pendientes.length === 0 && !faltaPrecio
+    && (!manual || (importeValido(monto.trim()) && motivo.trim())) && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
@@ -218,8 +229,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                     )}
                   </div>
                 ) : (
-                  <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).
-                    {sinPrecio.length > 0 && <span className="text-amber-700" data-testid="aprobacion-sin-precio"> Sin precio: {sinPrecio.map(conceptoSinPrecio).join(', ')}. La aprobación será rechazada hasta capturarlos.</span>}</p>
+                  <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">El importe se congela con la lista de precios del cliente al aprobar (no tienes permiso para ver importes).</p>
                 )}
                 {avisoCredito && (
                   <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aviso-tope-credito"
@@ -239,13 +249,20 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                 {incorporar && tieneAlternas(rutasQ.data?.works) && (
                   <RutasTrabajos works={rutasQ.data.works} eleccion={eleccion} onChange={(id, v) => setEleccion((p) => ({ ...p, [id]: v }))} />
                 )}
+                {faltaPrecio && (
+                  <p id="aprobacion-falta-precio" className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900" data-testid="aprobacion-sin-precio">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{faltaPrecio}</span>
+                  </p>
+                )}
               </>
             )}
           </div>
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !c || !valido} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}>
+          <Button disabled={busy || !c || !valido} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}
+            aria-describedby={modo === 'aprobar' && faltaPrecio ? 'aprobacion-falta-precio' : undefined}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : modo === 'observar' ? <XCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
             {modo === 'observar' ? 'Devolver con observaciones' : 'Aprobar orden'}
           </Button>

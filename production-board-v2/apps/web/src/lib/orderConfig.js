@@ -244,3 +244,21 @@ export const MODULES = [
     'calidad.configurar', 'destajo.configurar', 'equipos.configurar', 'finanzas.configurar', 'inventario.configurar', 'logistica.configurar', 'produccion.configurar',
     'inteligencia.gestionar'] },
 ];
+
+// Pantalla de inicio de la sesión: `module` y, si hace falta, la pestaña (`tab`). La barra conserva el orden de MODULES para
+// todos y se abre el primer módulo visible. AUD-53 (David, 2026-10-07): quien solo tiene «Pagos y costos» abre en Finanzas ›
+// Nómina productiva. Se decide con los permisos de la sesión, no con el nombre del rol: el primer módulo visible es Inventarios
+// solo por el permiso de costos (sin inventario.leer, Inventarios le muestra solo Compras, AUD-21) y la sesión ve Nómina
+// productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción, Equipos, Logística), con inventario.leer
+// o sin nomina.leer, la entrada no cambia.
+export function pantallaInicio(can) {
+  const primero = MODULES.find((m) => can(...m.read));
+  if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
+  return { module: primero?.id ?? 'cuenta', tab: null };
+}
+
+// AUD-54 (David, 2026-10-07): un botón de otro módulo que lleva a una pestaña de Inventarios distinta de Compras (consumo por
+// UP, existencias, lotes, valor, reorden, reservas, proveedores…) solo se muestra con «consultar inventario» (inventario.leer).
+// Sin él, Inventarios muestra solo Compras (AUD-21) y el botón dejaba a la persona ahí sin explicación. Los botones hacia
+// Compras siguen con sus propias condiciones.
+export const mostrarEnlaceInventarios = (can, pestana) => pestana === 'compras' || can('inventario.leer');

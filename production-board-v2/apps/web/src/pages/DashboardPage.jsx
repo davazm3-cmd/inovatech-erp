@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES } from '@/lib/orderConfig';
+import { MODULES, pantallaInicio, mostrarEnlaceInventarios } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
@@ -54,8 +54,11 @@ const DashboardPage = () => {
   const { can } = useSession();
   // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta).
   const modules = useMemo(() => MODULES.filter((m) => can(...m.read)), [can]);
-  const [activeModule, setActiveModuleRaw] = useState(() => modules[0]?.id ?? 'cuenta');
-  const setActiveModule = (id) => setActiveModuleRaw(modules.some((m) => m.id === id) ? id : modules[0]?.id ?? 'cuenta');
+  // Pantalla de inicio (AUD-53: Finanzas › Nómina productiva para quien solo tiene «Pagos y costos»; para los demás, el primer
+  // módulo visible). También es adonde se vuelve si el módulo pedido no es visible.
+  const inicio = useMemo(() => pantallaInicio(can), [can]);
+  const [activeModule, setActiveModuleRaw] = useState(() => inicio.module);
+  const setActiveModule = (id) => setActiveModuleRaw(modules.some((m) => m.id === id) ? id : inicio.module);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Encabezado operacional: expandido al entrar, compacto al hacer scroll.
   const [headerCompact, setHeaderCompact] = useState(false);
@@ -66,8 +69,8 @@ const DashboardPage = () => {
 
   // Filtro rápido del sidebar contextual para Órdenes (estado general).
   const [summaryFilter, setSummaryFilter] = useState('all');
-  // Navegación rápida desde el sidebar contextual hacia las vistas internas.
-  const [quickNav, setQuickNav] = useState(null); // { module, key, nonce }
+  // Navegación rápida desde el sidebar contextual hacia las vistas internas. Arranca con la pestaña de inicio, si la hay.
+  const [quickNav, setQuickNav] = useState(() => (inicio.tab ? { module: inicio.module, key: inicio.tab, nonce: Date.now() } : null)); // { module, key, nonce }
   // Filtro cruzado Dentistas → Órdenes / Producción (doctor o clínica matriz, por UUID).
   const [orderFilter, setOrderFilter] = useState(null); // { doctorId?, clinicaId?, nonce }
 
@@ -134,6 +137,11 @@ const DashboardPage = () => {
     setMobileNavOpen(false);
     if (key) setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) });
   };
+  // Órdenes y Producción → Inventarios › Consumo por UP (materiales del detalle de una orden y detalle de partida). AUD-54: sin
+  // inventario.leer no se pasa y esos botones no se muestran.
+  const abrirConsumoPU = mostrarEnlaceInventarios(can, 'consumo-pu')
+    ? (contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)
+    : undefined;
 
   const handleSummaryFilter = (key) => {
     setSummaryFilter(key);
@@ -209,14 +217,14 @@ const DashboardPage = () => {
         {op.status === 'loading' ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
         ) : activeModule === 'cuenta' ? (
-          <MiCuenta onBack={() => setActiveModule(modules[0]?.id ?? 'cuenta')} />
+          <MiCuenta onBack={() => setActiveModule(inicio.module)} />
         ) : activeModule === 'ordenes' ? (
           <OrdenesPage
             orders={orders}
             summaryFilter={summaryFilter}
             onClearSummaryFilter={() => setSummaryFilter('all')}
             onOpenProduccion={() => setActiveModule('produccion')}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             flowModel={flowModel}
@@ -239,7 +247,7 @@ const DashboardPage = () => {
             onReload={reload}
             headerCompact={headerCompact}
             onHeaderCompact={setHeaderCompact}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}

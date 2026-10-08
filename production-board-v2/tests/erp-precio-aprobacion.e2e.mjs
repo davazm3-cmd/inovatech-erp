@@ -104,13 +104,16 @@ test('AUD-27 y AUD-28 · revisión con un concepto sin precio: el diálogo lo no
   // El concepto se nombra por su variante y su trabajo, como en el rechazo PRECIOS_PENDIENTES y en la bitácora.
   const sinPrecio = `Sin precio: ${linea.display_name} (trabajo ${linea.position})`;
 
-  // Sin economía (Coordinación revisa): ve qué concepto no tiene precio, sin importes ni la opción de importe manual.
+  // Sin economía (Coordinación revisa): ve qué concepto no tiene precio, sin importes ni la opción de importe manual. AUD-55
+  // (2026-10-07): «Aprobar orden» queda deshabilitado con la explicación (tests/erp-pantallas-aud53-55.e2e.mjs).
   const coord = await login('coordinador');
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Revisar'}).click();
   const avisoCoord = coord.page.getByRole('dialog').getByTestId('aprobacion-sin-precio');
   await avisoCoord.waitFor();
-  assert.ok((await avisoCoord.innerText()).includes(`${sinPrecio}. La aprobación será rechazada hasta capturarlos.`), await avisoCoord.innerText());
+  assert.equal((await avisoCoord.innerText()).trim(),
+    `Falta el precio de ${linea.display_name} (trabajo ${linea.position}): lo aprueba quien ve la economía (importe manual) o se agrega a la lista`);
+  assert.equal(await coord.page.getByRole('dialog').getByRole('button', {name: 'Aprobar orden'}).isDisabled(), true);
   assert.equal(await coord.page.getByTestId('aprobacion-importe-manual').count(), 0, 'sin economía no fija importes');
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
