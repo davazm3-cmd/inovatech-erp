@@ -205,6 +205,8 @@ test('AUD-71: decisión «se cobra» en P2 de una orden con cargo en P1: P1 no c
   assert.equal(x.porDecidir, await menos(base.porDecidir, o.saldo), 'ya no está por decidir');
   assert.equal(x.dsoP1, base.dsoP1, 'el corte anterior no cambia: la decisión es de hoy');
   assert.match(x.dsoCobertura, /incluye \$[\d.]+ de cancelada · se cobra \(decisión de cobranza\)/);
+  // La frescura de Finanzas en Inteligencia cuenta la decisión: mueve el ingreso y el DSO (antes de la revisión decía el último pago).
+  assert.equal(x.intel.fuentes.finanzas.ultimo_hecho, d.decided_at, 'frescura de Finanzas = la decisión');
   assert.equal(x.dso, await dsoDe(await mas(base.saldo), await menos(base.porDecidir, o.saldo), await mas(base.ingreso, o.saldo), per.dias),
     'saldo y venta entran juntos: (saldo − por decidir de antes + su saldo) ÷ (ingreso de antes + lo decidido)');
 
@@ -212,6 +214,7 @@ test('AUD-71: decisión «se cobra» en P2 de una orden con cargo en P1: P1 no c
   const r = await revertir(cli, d.decision_id);
   assert.equal(r.por_decidir, true);
   const y = await leer(per, cli);
+  assert.equal(y.intel.fuentes.finanzas.ultimo_hecho, r.reversed_at, 'frescura de Finanzas = la reversión');
   await dsoCuadra(y, per, 'revertida');
   assert.deepEqual([y.ingreso, y.ingresoP1, y.rentP2.ingreso_neto, y.dent30.facturado, y.dso, y.dsoP1, y.porDecidir],
     [base.ingreso, base.ingresoP1, base.rentP2.ingreso_neto, base.dent30.facturado, base.dso, base.dsoP1, base.porDecidir], 'como antes de decidir');

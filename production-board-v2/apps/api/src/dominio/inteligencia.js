@@ -93,6 +93,7 @@ async function dosVentanas(c, ctx, w, {desde, col, agg = 'count(*) %F', donde = 
 const r = (id, valor, previo, extra = {}) => ({id, valor: valor ?? null, previo, ...extra});
 
 // Último hecho registrado por fuente (frescura). BI lee en línea: no hay sincronización, solo antigüedad del dato.
+// Finanzas cuenta también las decisiones de cobranza y sus reversiones: mueven el ingreso, la cartera y el DSO (AUD-71, AUD-81).
 export async function fuentes(c, ctx) {
   const x = await fila(c, `SELECT
     (SELECT ${isoText('max(at)')} FROM order_events WHERE laboratory_id=$1) AS ordenes,
@@ -103,7 +104,8 @@ export async function fuentes(c, ctx) {
       (SELECT max(created_at) FROM crm_notes WHERE laboratory_id=$1))`)} AS clientes,
     ${isoText(`greatest((SELECT max(created_at) FROM stock_movements WHERE laboratory_id=$1),(SELECT max(updated_at) FROM stock_reservations WHERE laboratory_id=$1))`)} AS inventario,
     CASE WHEN $2::boolean THEN ${isoText(`greatest((SELECT max(created_at) FROM charges WHERE laboratory_id=$1),(SELECT max(created_at) FROM payments WHERE laboratory_id=$1),
-      (SELECT max(created_at) FROM payment_applications WHERE laboratory_id=$1),(SELECT max(created_at) FROM charge_credits WHERE laboratory_id=$1))`)} END AS finanzas,
+      (SELECT max(created_at) FROM payment_applications WHERE laboratory_id=$1),(SELECT max(created_at) FROM charge_credits WHERE laboratory_id=$1),
+      (SELECT max(decided_at) FROM collection_decisions WHERE laboratory_id=$1),(SELECT max(reversed_at) FROM collection_decision_reversals WHERE laboratory_id=$1))`)} END AS finanzas,
     (SELECT ${isoText('max(created_at)')} FROM piecework_participation_versions WHERE laboratory_id=$1) AS destajo,
     ${isoText(`greatest((SELECT max(created_at) FROM inventory_purchase_orders WHERE laboratory_id=$1),(SELECT max(created_at) FROM inventory_purchase_receipts WHERE laboratory_id=$1),
       (SELECT max(updated_at) FROM inventory_reorder_points WHERE laboratory_id=$1),(SELECT max(created_at) FROM inventory_consumptions WHERE laboratory_id=$1))`)} AS inventario_ext,
