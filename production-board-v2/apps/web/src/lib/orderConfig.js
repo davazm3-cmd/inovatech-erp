@@ -1,6 +1,7 @@
 import {
   ScanLine,
   Inbox,
+  Pause,
   PenTool,
   Factory,
   Sparkles,
@@ -187,7 +188,9 @@ export const ESTADOS_ADMIN = {
   vencido: { label: 'Vencido', chip: 'border-red-200 bg-red-50 text-red-700', dot: 'bg-red-500' },
   // AUD-87 (David, 2026-10-08): orden cancelada antes de producción con saldo sin decidir (sin «se cobra»). Ámbar, no rojo: no es
   // vencida ni entra en el filtro ni en el contador de vencidas; tiene su propio filtro. Tras «se cobra» vuelve a su estado normal.
-  'por-decidir': { label: 'Por decidir', chip: 'border-amber-300 bg-amber-100 text-amber-800', dot: 'bg-amber-600', saldo: 'text-amber-700' },
+  // AUD-99 (David, 2026-10-08): para distinguirlo de «Por cobrar» (que no cambia), ámbar con borde punteado de 2 px y un icono de
+  // pausa delante (`icono`, en lugar del punto), igual en la lista, las tarjetas, el filtro y el detalle (ChipCobranza).
+  'por-decidir': { label: 'Por decidir', chip: 'border-2 border-dotted border-amber-500 bg-amber-100 text-amber-800', dot: 'bg-amber-600', saldo: 'text-amber-700', icono: Pause },
   'sin-cargo': { label: 'Sin cargo', chip: 'border-slate-200 bg-slate-50 text-slate-600', dot: 'bg-slate-400' },
 };
 // Sin permiso de economía: el estado de cobranza no se proyecta.
