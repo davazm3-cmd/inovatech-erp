@@ -561,11 +561,13 @@ test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la
     const nombreAdm = (await q("SELECT display_name FROM users WHERE id=(SELECT actor_id FROM settings_versions WHERE scope='nomina.politica' AND revision=$1)",
       [apagada]))[0].display_name;
     await abrirNomina(rec.page);
-    const franja = rec.page.getByText(/Reglas de cuatro ojos apagadas/);
+    // Con una sola regla apagada, la franja va en singular («La apagó…», «Cada operación que la usa…»).
+    const franja = rec.page.getByText(/Regla de cuatro ojos apagada:/);
     await franja.waitFor({timeout: 15000});
     const texto = await franja.innerText();
-    assert.match(texto, new RegExp(`Reglas de cuatro ojos apagadas: Quien calcula no aprueba\\. Las apagó ${nombreAdm} \\(.+, política\\s+rev\\. ${apagada}\\) con el motivo `
-      + `«${M.replace(/[()]/g, '\\$&')}»\\. Cada operación que las usa queda en la bitácora\\.`));
+    assert.match(texto, new RegExp(`Regla de cuatro ojos apagada: Quien calcula no aprueba\\. La apagó ${nombreAdm} \\(.+, política\\s+rev\\. ${apagada}\\) con el motivo `
+      + `«${M.replace(/[()]/g, '\\$&')}»\\. Cada operación que la usa queda en la bitácora\\.`));
+    assert.doesNotMatch(texto, /Reglas de cuatro ojos apagadas|Las apagó|que las usa/, 'sin plural con una sola regla');
     await franja.scrollIntoViewIfNeeded();
     await captura(rec.page, '16-quien-calcula-apagada');
     // Encendida, la franja ya no aparece (ninguna regla apagada).
@@ -575,7 +577,7 @@ test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la
     await abrirNomina(rec.page);
     await rec.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
     await rec.page.getByText(/Empleados/).first().waitFor({timeout: 15000});
-    assert.equal(await rec.page.getByText(/Reglas de cuatro ojos apagadas/).count(), 0, 'encendida: no se lista');
+    assert.equal(await rec.page.getByText(/Reglas? de cuatro ojos apagadas?:/).count(), 0, 'encendida: no se lista');
     assert.deepEqual(rec.errores, [], 'sin errores de la página');
   } finally {
     await guardar(false, 'Como estaba (recorrido AUD-46)');
