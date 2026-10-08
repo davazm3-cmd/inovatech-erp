@@ -220,7 +220,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, lote o máquina…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="abiertas">Abiertas</SelectItem>
             <SelectItem value="cerradas">Cerradas</SelectItem>

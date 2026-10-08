@@ -58,14 +58,14 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
           />
         </div>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[190px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[190px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {almacenes.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}{w.active ? '' : ' (inactivo)'}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={state} onValueChange={setState}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {STOCK_STATE_ORDER.map((s) => <SelectItem key={s} value={s}>{STOCK_STATES[s].label}</SelectItem>)}

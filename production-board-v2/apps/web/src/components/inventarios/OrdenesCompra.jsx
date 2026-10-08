@@ -457,7 +457,7 @@ export default function OrdenesCompra({ abrirId, onAbierto }) {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar OC o proveedor…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(PO_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
@@ -473,7 +473,7 @@ export default function OrdenesCompra({ abrirId, onAbierto }) {
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="shrink-0 border-b bg-muted/20 p-2 lg:hidden">
               <Select value={selected ?? ''} onValueChange={setSelectedId}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Orden de compra seleccionada" className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {items.map((o) => <SelectItem key={o.id} value={o.id}>{o.folio} · {o.supplier} · {PO_STATUS[o.status]?.label}</SelectItem>)}
                 </SelectContent>

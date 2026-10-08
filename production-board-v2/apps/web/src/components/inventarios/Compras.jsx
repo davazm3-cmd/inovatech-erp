@@ -311,7 +311,7 @@ function Solicitudes({ onVerOC }) {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar solicitud, artículo, OC o solicitante…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={stage} onValueChange={setStage}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por etapa" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las etapas</SelectItem>
             {[...STAGE_ORDER, 'rechazada', 'cancelada'].map((st) => <SelectItem key={st} value={st}>{PURCHASE_STAGES[st].label}</SelectItem>)}
@@ -333,7 +333,7 @@ function Solicitudes({ onVerOC }) {
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="shrink-0 border-b bg-muted/20 p-2 lg:hidden">
               <Select value={selected?.id ?? ''} onValueChange={setSelectedId}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Solicitud de compra seleccionada" className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>{items.map((c) => <SelectItem key={c.id} value={c.id}>{c.folio} · {c.sku_code} · {PURCHASE_STAGES[c.stage]?.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
