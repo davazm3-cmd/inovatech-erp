@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, csrfVigente } from '@/lib/api';
 import { urlInicioSesion } from '@/lib/session';
 import Evidencias from './Evidencias';
 import { useInventarios } from './InventariosContext';
@@ -255,7 +255,7 @@ function Reception({ session }) {
     sending.current = true; setBusy(true); setNotice(null);
     let result = null;
     try {
-      result = await api('/inventario/recepciones', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token, 'Idempotency-Key': intent.current.operationId }, body: intent.current.body });
+      result = await api('/inventario/recepciones', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token), 'Idempotency-Key': intent.current.operationId }, body: intent.current.body });
     } catch (failure) {
       if (TERMINAL.includes(failure.status)) await rejected(explain(failure));
       else { setStage('uncertain'); setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. La recepción pudo haberse registrado o no: consulte su resultado antes de hacer cualquier otra cosa.' }); }
@@ -295,7 +295,7 @@ function Reception({ session }) {
     setBusy(true); setNotice(null);
     let value = null;
     try {
-      value = await api(`/inventario/recepciones/intenciones/${intentRef.operation_id}/cerrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token }, body: JSON.stringify({ contract_version: '1', reason: 'Resultado desconocido sin solicitud en memoria; se cierra la clave sin recibir.' }) });
+      value = await api(`/inventario/recepciones/intenciones/${intentRef.operation_id}/cerrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token) }, body: JSON.stringify({ contract_version: '1', reason: 'Resultado desconocido sin solicitud en memoria; se cierra la clave sin recibir.' }) });
     } catch (failure) { setNotice({ ...explain(failure), kind: 'consulta' }); } finally { setBusy(false); }
     if (!value) return;
     if (value.status === 'closed') await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin recibir. Ninguna petición tardía con esa clave podrá ejecutarse; puede capturar una recepción nueva.' });

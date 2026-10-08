@@ -57,6 +57,10 @@ export async function renovarSesion() {
   } catch { return null; }
 }
 const tokenVigente = async () => { if (sesionPorRenovar) await renovarSesion(); return csrfToken ?? ''; };
+// Token para las pantallas que guardan su propia copia de la sesión (Recepción y Surtido): tras volver a entrar en otra pestaña
+// esa copia trae el token de la sesión vencida y el servidor rechazaría el reintento (403 CSRF_INVALIDO). Se usa el token
+// vigente de la web (releído si hubo un 401) y, si esta pantalla aún no tiene ninguno, el propio (H-112).
+export async function csrfVigente(propio) { if (sesionPorRenovar) await renovarSesion(); return csrfToken ?? propio ?? ''; }
 
 // POST sin efectos (p. ej., la validación previa de una carga): lleva el token CSRF de la sesión y ninguna clave de operación.
 export async function consultaPost(path, body) {

@@ -10,6 +10,8 @@
 //    vigente y marca el campo cambiado; al volver a guardar quedan los dos cambios.
 //  · H-112: si la sesión vence a mitad del formulario de Caja, el aviso ofrece iniciar sesión en otra pestaña; sin sesión,
 //    «Ya inicié sesión» lo dice; tras entrar, el formulario conserva lo capturado y se registra.
+//  · H-112 en Inventarios › Recepción (copia propia de la sesión): tras volver a entrar en otra pestaña, «Reintentar el mismo
+//    envío» usa el token de la sesión nueva y la recepción se registra (antes el reintento daba 403 CSRF_INVALIDO).
 //  · H-116: cancelar y archivar una nota interna piden confirmación; «Volver» no ejecuta nada.
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
@@ -301,6 +303,52 @@ test('H-112: con la sesión vencida a mitad del formulario se vuelve a entrar en
     await toast(page, 'en custodia');
     const [fila] = await q('SELECT amount::text AS amount,status FROM logistics_cash_custody WHERE receipt_reference=$1', [recibo]);
     assert.deepEqual([fila?.amount, fila?.status], ['42.50', 'en_custodia']);
+    assert.deepEqual(errores, []);
+  } finally { await context.close(); }
+});
+
+test('H-112 en Recepción: tras volver a entrar en otra pestaña, el reintento usa la sesión nueva y registra lo capturado', async () => {
+  const [{id: L}] = await q('SELECT id FROM laboratory_context');
+  const [{id: W}] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
+  const skuId = randomUUID(), code = `SKU-H112-${tag}`, lote = `LOTE-H112-${tag}`;
+  await q("INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic) VALUES($1,$2,$3,'Material H-112 · SINTÉTICO','g',true)", [L, skuId, code]);
+  const {context, page, errores} = await login('almacen');
+  try {
+    await modulo(page, 'Inventarios');
+    await page.getByTestId('inv-tab-recepcion').click();
+    const region = page.getByRole('region', {name: 'Recepción de materiales', exact: true});
+    await region.waitFor();
+    await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(W);
+    await page.getByLabel('Buscar material', {exact: true}).fill(code);
+    await page.getByRole('button', {name: 'Buscar', exact: true}).click();
+    await page.getByRole('button', {name: `Elegir ${code}`, exact: true}).click();
+    await page.getByRole('radio', {name: 'Lote nuevo', exact: true}).check();
+    await page.getByLabel('Código del lote nuevo', {exact: true}).fill(lote);
+    await page.getByLabel('Vencimiento del lote nuevo', {exact: true}).fill('2099-12-31');
+    await page.getByLabel('Cantidad recibida', {exact: true}).fill('3');
+    await page.getByRole('button', {name: 'Agregar línea', exact: true}).click();
+    await page.getByLabel('Referencia de la recepción', {exact: true}).fill(`REM H112 ${tag}`);
+    await page.getByRole('button', {name: 'Revisar resumen', exact: true}).click();
+    await page.getByRole('region', {name: 'Resumen de la recepción', exact: true}).waitFor();
+    // La sesión vence justo antes de confirmar.
+    await context.clearCookies();
+    await page.getByRole('button', {name: 'Confirmar recepción', exact: true}).click();
+    const aviso = page.getByTestId('sesion-vencida');
+    await aviso.waitFor();
+    assert.equal((await q('SELECT count(*)::int AS n FROM stock_lots WHERE sku_id=$1', [skuId]))[0].n, 0, 'el 401 no registró nada');
+    const [pestana] = await Promise.all([context.waitForEvent('page'), aviso.getByTestId('sesion-iniciar').click()]);
+    await pestana.waitForLoadState();
+    await entrarEn(pestana, 'almacen');
+    await pestana.close();
+    await aviso.getByTestId('sesion-continuar').click();
+    await aviso.waitFor({state: 'hidden'});
+    // La pantalla conserva lo capturado y el reintento lleva el token de la sesión nueva (no el de su copia vencida).
+    await page.getByRole('button', {name: 'Reintentar el mismo envío', exact: true}).click();
+    await page.getByRole('region', {name: 'Comprobante de recepción', exact: true}).waitFor();
+    const [nuevo] = await q('SELECT l.id FROM stock_lots l WHERE l.sku_id=$1 AND l.code=$2', [skuId, lote]);
+    assert.ok(nuevo, 'el lote se registró');
+    const [saldo] = await q('SELECT on_hand::text AS v FROM stock_balances WHERE lot_id=$1 AND warehouse_id=$2', [nuevo.id, W]);
+    assert.equal(saldo?.v, '3.0000');
     assert.deepEqual(errores, []);
   } finally { await context.close(); }
 });

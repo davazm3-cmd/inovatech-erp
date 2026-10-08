@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, csrfVigente } from '@/lib/api';
 import { urlInicioSesion } from '@/lib/session';
 import { exceeds, isQuantity, sumText } from '@/lib/decimal4';
 import { forgetIntent, recalledIntent, rememberIntent } from '@/lib/operations';
@@ -219,7 +219,7 @@ export default function SurtidoPanel({ orderId, session }) {
       // Fase A: solo el POST. Su fallo es el único que puede significar "no se surtió".
       result = await api('/inventario/surtidos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token, 'Idempotency-Key': intent.current.operationId },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token), 'Idempotency-Key': intent.current.operationId },
         body: intent.current.body,
       });
     } catch (failure) {
@@ -280,7 +280,7 @@ export default function SurtidoPanel({ orderId, session }) {
     try {
       value = await api(`/inventario/surtidos/${reference.operation_id}/cerrar`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token) },
         body: JSON.stringify({ contract_version: '1', order_id: orderId, reason: 'Cierre explícito de intención incierta solicitado por su actor desde la orden.' }),
       });
     } catch (failure) {

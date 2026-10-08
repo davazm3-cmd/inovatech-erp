@@ -231,6 +231,41 @@ test('H-112: un 401 avisa a la sesión (no el de /session) y el siguiente comand
   }
 });
 
+test('H-112: Recepción y Surtido reintentan con el token de la sesión vigente, no con su copia de la sesión vencida', async () => {
+  const api = await cargar('/src/lib/api.js');
+  const llamadas = [];
+  const respuestas = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    llamadas.push(String(url));
+    const [status, body] = respuestas.shift();
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    // Sin token de la web (página de captura fuera del tablero) se usa el de la pantalla.
+    api.setCsrfToken(null);
+    assert.equal(await api.csrfVigente('token-propio'), 'token-propio');
+    // Con token de la web y sin 401, se usa el de la web sin releer la sesión.
+    api.setCsrfToken('token-web');
+    assert.equal(await api.csrfVigente('token-propio'), 'token-web');
+    assert.equal(llamadas.length, 0);
+    // Tras un 401 (la sesión venció y se volvió a entrar en otra pestaña), se relee la sesión y se usa su token nuevo,
+    // no la copia vencida que guarda la pantalla (antes el reintento daba 403 CSRF_INVALIDO).
+    respuestas.push([401, { code: 'SESION_REQUERIDA', message: 'x' }]);
+    await assert.rejects(api.api('/inventario/recepciones', { method: 'POST' }));
+    respuestas.push([200, { csrf_token: 'token-nuevo' }]);
+    assert.equal(await api.csrfVigente('token-vencido'), 'token-nuevo');
+    assert.deepEqual(llamadas, ['/api/v1/inventario/recepciones', '/api/v1/session']);
+  } finally {
+    globalThis.fetch = original;
+  }
+  for (const archivo of ['components/inventarios/RecepcionPanel.jsx', 'components/surtido/SurtidoPanel.jsx']) {
+    const src = await fuente(archivo);
+    assert.doesNotMatch(src, /'X-CSRF-Token': session\.csrf_token/, `${archivo}: no envía la copia propia del token`);
+    assert.match(src, /'X-CSRF-Token': await csrfVigente\(session\.csrf_token\)/, archivo);
+  }
+});
+
 test('H-116: publicar y cerrar ruta, cerrar acuse, descartar bulto y cancelar o archivar nota piden confirmación', async () => {
   const despacho = await fuente('components/logistica/Despacho.jsx');
   assert.match(despacho, /titulo: `¿Publicar la ruta/);
