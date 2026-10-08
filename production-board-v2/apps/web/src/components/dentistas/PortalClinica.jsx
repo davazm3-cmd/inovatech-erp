@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Cajon } from '@/components/ui/cajon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
@@ -45,7 +46,8 @@ const PortalClinica = ({ clienteId, onClose, perms, onNavigateModule, onChanged 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-card" role="dialog" aria-modal="true" aria-label="Vista previa del portal de la clínica">
+    // H-52: pantalla completa con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Vista previa del portal de la clínica" variante="completa">
       <div className="flex shrink-0 items-start justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-start gap-3">
           <ClinicaIcon size="lg" />
@@ -99,7 +101,7 @@ const PortalClinica = ({ clienteId, onClose, perms, onNavigateModule, onChanged 
           </>
         )}
       </QueryState>
-    </div>
+    </Cajon>
   );
 };
 

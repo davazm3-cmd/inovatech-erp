@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Wallet, Building2, Stethoscope, ExternalLink, Info, X, ArrowRight, TrendingUp, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Cajon } from '@/components/ui/cajon';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { NOTA_GOBIERNO, TIPO_CLIENTE, POR_DECIDIR } from './catalogos';
@@ -150,8 +151,8 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
 const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenClinica, onOpenDoctor }) => {
   const q = useApiQuery(`/dentistas/estado-cuenta/clientes/${clienteId}`, { keepPrevious: false });
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="flex h-full w-full max-w-md flex-col border-l bg-card shadow-xl" onClick={(ev) => ev.stopPropagation()} role="dialog" aria-modal="true" aria-label="Estado de cuenta del cliente">
+    // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Estado de cuenta del cliente" className="max-w-md">
         <QueryState query={q} loadingLabel="Cargando estado de cuenta…">
           {(d) => (
             <>
@@ -240,8 +241,7 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
             </>
           )}
         </QueryState>
-      </div>
-    </div>
+    </Cajon>
   );
 };
 

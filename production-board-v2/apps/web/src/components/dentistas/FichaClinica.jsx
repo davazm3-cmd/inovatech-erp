@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Cajon } from '@/components/ui/cajon';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
@@ -28,8 +29,8 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
   const refrescar = () => { q.reload(); onChanged?.(); };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="flex h-full w-full max-w-lg flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Ficha de clínica">
+    // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Ficha de clínica">
         <QueryState query={q} loadingLabel="Cargando ficha de la clínica…">
           {(c) => {
             const esClinica = c.tipo === 'clinic';
@@ -288,8 +289,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
             );
           }}
         </QueryState>
-      </div>
-    </div>
+    </Cajon>
   );
 };
 

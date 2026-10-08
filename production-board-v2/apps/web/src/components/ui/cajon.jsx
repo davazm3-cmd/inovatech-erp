@@ -1,0 +1,43 @@
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { cn } from '@/lib/utils';
+import { useRetornoFoco } from './foco';
+
+// H-52 (auditoría 2026-10-06, etapa 6): cajón lateral (o pantalla completa) con el comportamiento de un diálogo modal de Radix,
+// para los paneles propios que eran un <div role="dialog"> sin teclado: Escape lo cierra (solo el de encima, si hay otro
+// diálogo abierto dentro), el foco entra al abrir y no se escapa con el tabulador a lo de atrás, y al cerrar vuelve al botón
+// que lo abrió (H-107, ./foco.js). Cerrado no queda montado: nada de él recibe el foco.
+// El contenido conserva su propia cabecera y su botón «Cerrar»; aquí no se agrega otro. `etiqueta` nombra el diálogo para el
+// lector de pantalla (título oculto). `variante`: 'lateral' (derecha, ancho de `className`) o 'completa'.
+export function Cajon({ open = true, onClose, etiqueta, variante = 'lateral', className, overlayClassName, children, testId }) {
+  const retorno = useRetornoFoco();
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(abierto) => { if (!abierto) onClose?.(); }}>
+      <DialogPrimitive.Portal>
+        {variante === 'lateral' && (
+          <DialogPrimitive.Overlay className={cn('fixed inset-0 z-50 bg-black/30 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0', overlayClassName)} />
+        )}
+        <DialogPrimitive.Content
+          {...retorno}
+          // Radix arma su manejador de Escape una o dos tareas después de montar la capa (ver ui/dropdown-menu.jsx): un Escape en
+          // esa ventana se ignoraba y el cajón seguía abierto. Si Radix no lo atendió (sin preventDefault) y la tecla nació
+          // dentro de este cajón (no en un diálogo anidado, que vive en otro portal), se cierra aquí.
+          onKeyDown={(ev) => {
+            if (ev.key === 'Escape' && !ev.defaultPrevented && ev.currentTarget.contains(ev.target)) { ev.preventDefault(); onClose?.(); }
+          }}
+          aria-describedby={undefined}
+          data-testid={testId}
+          className={cn(
+            'fixed z-50 flex flex-col bg-card focus:outline-none',
+            variante === 'lateral'
+              ? 'inset-y-0 right-0 h-full w-full max-w-lg border-l shadow-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right'
+              : 'inset-0',
+            className,
+          )}
+        >
+          <DialogPrimitive.Title className="sr-only">{etiqueta}</DialogPrimitive.Title>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}

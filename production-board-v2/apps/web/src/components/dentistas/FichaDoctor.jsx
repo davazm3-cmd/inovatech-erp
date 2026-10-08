@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Cajon } from '@/components/ui/cajon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
@@ -32,8 +33,8 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
   const { resolver, dialog: resolverDialog } = useResolverAlerta(() => { refrescar(); setNotasVersion((v) => v + 1); });
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="flex h-full w-full max-w-lg flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Ficha de doctor">
+    // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Ficha de doctor">
         <QueryState query={q} loadingLabel="Cargando ficha del doctor…">
           {(d) => {
             const activos = d.vinculos.filter((v) => v.activo);
@@ -303,8 +304,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
             );
           }}
         </QueryState>
-      </div>
-    </div>
+    </Cajon>
   );
 };
 
