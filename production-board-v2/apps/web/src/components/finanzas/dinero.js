@@ -22,11 +22,15 @@ export function deCentavos(cent) {
 export const sumaCentavos = (lista) => lista.reduce((a, x) => a + (aCentavos(x) ?? 0), 0);
 
 // Propuesta FIFO: reparte `monto` entre los cargos en el orden recibido del servidor (vencimiento más antiguo primero).
+// AUD-94 (David, 2026-10-08): no propone importes para los cargos por decidir (orden cancelada antes de producción con saldo y sin
+// «se cobra» vigente): el servidor los marca `por_decidir: true` y aquí no se infiere nada. Siguen en la lista y se les puede aplicar
+// a mano; tras «se cobra» el servidor ya no los marca y entran a la propuesta normal por su vencimiento.
 export function distribuirFifo(montoTexto, cargos) {
   let resto = aCentavos(montoTexto) ?? 0;
   const out = {};
   for (const c of cargos) {
     if (resto <= 0) break;
+    if (c.por_decidir === true) continue;
     const saldo = aCentavos(c.balance) ?? 0;
     const apl = Math.min(saldo, resto);
     if (apl > 0) { out[c.id] = deCentavos(apl); resto -= apl; }
