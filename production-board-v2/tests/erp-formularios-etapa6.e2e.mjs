@@ -12,6 +12,8 @@
 //    «Ya inicié sesión» lo dice; tras entrar, el formulario conserva lo capturado y se registra.
 //  · H-112 en Inventarios › Recepción (copia propia de la sesión): tras volver a entrar en otra pestaña, «Reintentar el mismo
 //    envío» usa el token de la sesión nueva y la recepción se registra (antes el reintento daba 403 CSRF_INVALIDO).
+//  · H-103: en Inventarios › Equipos y mantenimiento, «Solicitar» una refacción abre la solicitud de compra real con la orden
+//    y la refacción en el detalle y la crea; sin inventario.comprar el botón queda apagado y dice qué falta.
 //  · H-116: cancelar y archivar una nota interna piden confirmación; «Volver» no ejecuta nada.
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
@@ -349,6 +351,49 @@ test('H-112 en Recepción: tras volver a entrar en otra pestaña, el reintento u
     assert.ok(nuevo, 'el lote se registró');
     const [saldo] = await q('SELECT on_hand::text AS v FROM stock_balances WHERE lot_id=$1 AND warehouse_id=$2', [nuevo.id, W]);
     assert.equal(saldo?.v, '3.0000');
+    assert.deepEqual(errores, []);
+  } finally { await context.close(); }
+});
+
+test('H-103: «Solicitar» una refacción crea la solicitud de compra real; sin el permiso de compras queda apagado', async () => {
+  const [eq] = await q("SELECT id,code FROM equipment WHERE code='FRES-N-01'");
+  assert.ok(eq, 'la semilla tiene FRES-N-01 con una refacción registrada');
+  const abrirEquipo = async page => {
+    await modulo(page, 'Inventarios');
+    await page.getByTestId('inv-tab-equipos').click();
+    await page.getByRole('button', {name: new RegExp(`^${eq.code}`)}).first().click();
+    const solicitar = page.locator('[data-testid^="equipo-refaccion-solicitar-"]').first();
+    await solicitar.waitFor();
+    return solicitar;
+  };
+  // Negativo: Técnico (lee Inventarios y Equipos, sin inventario.comprar).
+  const tec = await login('tecnico');
+  try {
+    const solicitar = await abrirEquipo(tec.page);
+    assert.equal(await solicitar.isDisabled(), true);
+    assert.match(await solicitar.getAttribute('title'), /inventario\.comprar/);
+    assert.equal(await tec.page.getByText(/no integrad/).count(), 0, 'sin el falso «no integrado»');
+    assert.deepEqual(tec.errores, []);
+  } finally { await tec.context.close(); }
+  // Positivo: Almacén (tiene inventario.comprar).
+  const {context, page, errores} = await login('almacen');
+  try {
+    const antes = (await q('SELECT count(*)::int AS n FROM inventory_purchase_requests'))[0].n;
+    const solicitar = await abrirEquipo(page);
+    assert.equal(await solicitar.isEnabled(), true);
+    await solicitar.click();
+    const dialogo = page.getByRole('dialog', {name: /Solicitar repuesto/});
+    await dialogo.waitFor();
+    // El detalle llega escrito con la orden de mantenimiento y la refacción.
+    const detalle = await dialogo.locator('textarea').inputValue();
+    assert.match(detalle, /^OTM-\d+ · .+\(ejemplo\)/);
+    await opcion(page, dialogo.getByTestId('equipo-repuesto-articulo'), /./);
+    await dialogo.getByTestId('equipo-repuesto-enviar').click();
+    await toast(page, 'creada en Inventarios · Compras');
+    const filas = await q('SELECT reason FROM inventory_purchase_requests ORDER BY number DESC LIMIT 1');
+    assert.equal((await q('SELECT count(*)::int AS n FROM inventory_purchase_requests'))[0].n, antes + 1);
+    assert.equal(filas[0].reason.startsWith(`Repuesto para equipo ${eq.code}`), true, filas[0].reason);
+    assert.equal(filas[0].reason.endsWith(` — ${detalle}`), true, filas[0].reason);
     assert.deepEqual(errores, []);
   } finally { await context.close(); }
 });
