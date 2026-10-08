@@ -236,6 +236,14 @@ test('AUD-37 y AUD-38: la cancelada en producción con cargo es una fila con su 
   const c1 = await cuadre();
   assert.deepEqual([c1.ingreso, c1.saldo], [await mas(c0.ingreso, importe), await mas(c0.saldo, saldo)], 'la venta suma su cargo y el saldo, su saldo');
   assert.equal(c1.dso, await dsoDe(c1), 'DSO = saldo ÷ ingreso × días, los dos con la cancelada en producción');
+  // AUD-59: llegó a producción, así que no es «orden cancelada · por decidir»: su saldo sigue en su tramo y en el numerador del
+  // DSO. El oráculo del DSO resta lo por decidir que da el servidor; sin estas comprobaciones no vería el error de contarla ahí.
+  assert.equal(c1.porDecidir, c0.porDecidir, 'Inteligencia: lo por decidir no cambia');
+  const {folio: cargoFolio} = await cargoDe(o.orderId);
+  const ag = ok(await http.get(S.finanzas, '/api/v1/finanzas/aging'));
+  const cg = ag.clientes.flatMap(c => c.cargos).find(c => c.folio === cargoFolio);
+  assert.deepEqual(cg && [cg.por_decidir, Number.isInteger(cg.tramo), cg.balance], [false, true, saldo], 'Finanzas: su saldo, en su tramo');
+  assert.ok(!ag.por_decidir.items.some(i => i.folio === cargoFolio), 'Finanzas: no está aparte, como por decidir');
   // Su desglose responde como el de cualquier orden: el material suma lo de su fila.
   const det = ok(await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes/${o.orderId}`));
   assert.equal(await mas(...det.materiales.map(r => r.costo)), m.v);
