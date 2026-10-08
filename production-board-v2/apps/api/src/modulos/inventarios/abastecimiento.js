@@ -756,6 +756,10 @@ export function registrarAbastecimiento({read, command, config}) {
         revision: pol.revision ?? null})])).rows[0];
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_enviada',
         data: {folio: o.folio, canal: 'registro interno (este entorno no envía correo)', approval: rev.approval_status, policy_revision: pol.revision ?? null}});
+      // AUD-95 (David, 2026-10-08): enviada con la política apagada, sus «OC-… por aprobar» (p. ej., de cuando estaba encendida)
+      // quedan leídos para todos, como al aprobarla o cancelarla (AUD-85). Encendida no cambia nada: no se envía sin aprobación
+      // vigente, y la aprobación ya los dejó leídos.
+      if (pol.requiere_aprobacion === false) await leidosPorAprobarOc(c, config, o.id);
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'enviada', revision: rev.r, approval_status: rev.approval_status}};
     },
   });
