@@ -5125,8 +5125,8 @@ corrigió nada. Fusionada en 9760df6.
 #### 13.10.5 Preguntas para David
 
 > **Decididas por David el 2026-10-08:** aceptó las 5 sugerencias (fichas AUD-95 a AUD-99 en
-> `ERP-DECISIONES-PENDIENTES.md` §4.13). El clic tras cerrar el detalle en Chromium y la regla de AUD-84 en la base son
-> técnicos y no se le preguntaron. Las preguntas quedan abajo como estaban.
+> `ERP-DECISIONES-PENDIENTES.md` §4.13), construidas en la séptima tanda (§13.11). El clic tras cerrar el detalle en
+> Chromium y la regla de AUD-84 en la base son técnicos y no se le preguntaron. Las preguntas quedan abajo como estaban.
 
 - **Cobranza (severidad baja):**
   - **Pago aplicado después de «se cobra» y luego revertido.** Un pago aplicado antes de la decisión y revertido después
@@ -5163,3 +5163,153 @@ Sobre `dev` dcc16e9, con las tres ramas fusionadas y los cambios fuera de ellas:
 - volumen: 2 036 órdenes en un año, en una base temporal que el arnés borra al terminar. Todas las lecturas quedaron dentro
   de su presupuesto: Finanzas › Rentabilidad por orden 239 ms, Inteligencia › Rentabilidad 212 ms, Inteligencia › Hoy 267
   ms, Antigüedad de Finanzas 28 ms y la ronda del tablero con 20 usuarios 2,2 s.
+
+### 13.11 AUD-95 a AUD-99 (2026-10-08)
+
+David decidió AUD-95 a AUD-99 el 2026-10-08, sobre las preguntas de §13.10.5 (`ERP-DECISIONES-PENDIENTES.md` §4.13).
+AUD-97 confirma lo construido en AUD-83 y no cambia nada. Las otras cuatro se construyeron el mismo día en dos ramas con
+archivos separados. Cada rama tuvo su revisión adversarial. Las dos están fusionadas en `dev`, en este orden:
+`aud7/avisos3` (95af27f) y `aud7/ordenes4` (0b435ff). Migración nueva: 071.
+
+Fuera de las ramas entró en `dev` un cambio, en 908d7f0, después de las dos fusiones:
+- `tests/erp-cierre.e2e.mjs` (AUD-96): el oráculo de la insignia de la campana cuenta como leídos los avisos resueltos
+  sin «no leído» de la persona (`notification_resolutions` sin `notification_unread_marks`), como la API. Antes pasaba
+  solo porque Recepción no recibe avisos resueltos.
+
+No se aplicó el refuerzo opcional que propuso el constructor de `aud7/avisos3` para `finanzas-fase2.test.js`: su oráculo
+de mano de obra suma también las líneas de periodos de nómina cancelados, que la API no cuenta (§13.11.3).
+
+#### 13.11.1 Avisos resueltos (AUD-95 y AUD-96, migración 071)
+
+Rama `aud7/avisos3`: acd168f (AUD-95 y AUD-96) y 1601c7f (prueba de nómina); su revisión, en ad4661d. Fusionada en
+95af27f.
+
+- **Enviar la OC con la aprobación apagada (AUD-95):**
+  - `enviarOrdenCompra` (`modulos/inventarios/abastecimiento.js`) llama a `leidosPorAprobarOc` (`marcarLeidoParaTodos`,
+    el mecanismo de AUD-85) solo si la política vigente tiene `requiere_aprobacion` apagada;
+  - encendida, el envío no toca los avisos. Sin aprobación vigente sigue fallando con 409 `APROBACION_REQUERIDA`, y una
+    OC aprobada ya los dejó leídos al aprobarse. Así el envío no deshace el «no leído» que alguien dejó después.
+- **Avisos resueltos para quien recibe el permiso después (AUD-96):**
+  - la 071 crea `notification_resolutions` (`laboratory_id`, `notification_id`), solo de alta. `immutable_record` impide
+    UPDATE y DELETE, y la guarda `guard_notification_resolution` pone `resolved_at` con el reloj de la base. Los avisos
+    siguen inmutables (019) y ninguno se borra;
+  - `marcarLeidoParaTodos` (`comun.js`) hace ahora tres cosas: inserta la resolución de cada aviso del tipo y la entidad
+    (`ON CONFLICT DO NOTHING`), retira las marcas «no leído» de esos avisos y sigue insertando las marcas de lectura por
+    persona. Sus dos usos no cambiaron su llamada: `abastecimiento.js` (AUD-77, AUD-85, AUD-92 y AUD-95) y `destajo.js`
+    en `nomina.cancelacion_solicitada` (AUD-48);
+  - «resuelto» se registra cuando actúa el comando, no se calcula al listar. Por eso un «por aprobar» reemplazado por uno
+    nuevo de la misma OC (AUD-77) también queda resuelto, aunque la OC siga por aprobar; el nuevo nace sin leer;
+  - `GET /api/v1/avisos` cuenta un aviso como leído si la persona tiene su marca de lectura, o si está resuelto y ella no
+    lo dejó «no leído». Vale para `read`, `solo_no_leidos`, `no_leidos` y `criticos`. La campana
+    (`NotificationsPanel.jsx`) usa esa misma ruta: la web no cambió;
+  - «no leído» en un aviso resuelto: la 071 crea `notification_unread_marks` (`laboratory_id`, `notification_id`,
+    `user_id`). Su llave foránea a `notification_resolutions` impide marcar un aviso sin resolver.
+    `POST /api/v1/avisos/lectura` borra la lectura de la persona y, si el aviso está resuelto, registra su marca;
+    marcarlo leído la retira. Una resolución nueva del mismo aviso también la retira. Los ids que la persona no ve se siguen ignorando;
+  - la 071 marca los avisos anteriores ya resueltos, según el estado actual de su OC o de su periodo (`ERP-PRODUCCION.md`
+    §4.20). En una instalación nueva no inserta nada;
+  - contrato de privilegios: `src/privilegios/071_avisos_resueltos.js`. La auditoría del arnés pasó en todas las
+    corridas.
+- **Pruebas:** `avisos-resueltos.test.js` (6, sobre PostgreSQL real y con los comandos reales):
+  - AUD-95 con la política apagada: el aviso de cuando estaba encendida queda leído para todos al enviar; un envío con
+    revisión vieja no lo toca;
+  - AUD-95 con la política encendida: sin aprobar, 409 `APROBACION_REQUERIDA`; el envío de una OC aprobada no toca
+    lecturas, marcas ni resoluciones;
+  - AUD-96 en compras: quien recibe `inventario.aprobar_compras` después (rol y asignación con los comandos de
+    Administración) ve leídos los avisos de la OC aprobada, cancelada, enviada, en precios por capturar, enviada con la
+    política apagada y el reemplazado, y sin leer el pendiente; también `solo_no_leidos` y los tres contadores;
+  - «no leído» y vuelta a leído en un aviso resuelto; una resolución nueva lo deja leído otra vez; quien no ve el aviso
+    no puede marcarlo;
+  - AUD-96 en nómina: quien recibe `nomina.aprobar` después ve leída la solicitud retirada y sin leer la pendiente;
+  - la marca de avisos anteriores de la 071 resuelve exactamente lo mismo que los comandos. Además, la resolución no se
+    edita ni se borra, y no hay «no leído» en un aviso sin resolver.
+- **Corregido en la rama:** la primera corrida de la API completa dio 745/746. Falló `finanzas-fase2` «rentabilidad por
+  orden»: la prueba nueva de nómina cancelaba el periodo sembrado, que ya tenía su cálculo, y el oráculo de
+  `finanzas-fase2` suma también las líneas de periodos cancelados. La prueba pasó a usar el periodo abierto: pide la
+  cancelación, la retira y lo deja abierto (1601c7f).
+- **Corregido por la revisión (ad4661d):** la prueba de quien recibe el permiso después no cubría la OC en precios por
+  capturar ni la enviada con la política apagada, que la decisión nombra. Se agregaron a la prueba 3. Control por
+  mutación: sin la línea de AUD-95 en `enviarOrdenCompra`, fallan 4 de las 6 pruebas.
+- **Verificación de la rama:**
+  - lint sin avisos; `npm test` 129/129; build;
+  - API del área: 82/82 (constructor) y 69/69 (revisión); API completa 746/746;
+  - instalación real con `--instalar`: `instalacion-aprobacion` e `instalacion-avisos`, 4/4;
+  - navegador: `erp-cierre`, `erp-compras` y `erp-nomina-cuatro-ojos`, 18/18;
+  - no se corrió el clúster desechable.
+
+#### 13.11.2 «Por decidir» en Órdenes (AUD-98 y AUD-99)
+
+Rama `aud7/ordenes4`, sin migración: acfaf93 (AUD-98, servidor) y e585639 (AUD-98 y AUD-99, web). Su revisión no corrigió
+nada. Fusionada en 0b435ff.
+
+- **Por decidir de más de 60 días (AUD-98):**
+  - `GET /api/v1/tablero/ordenes` acepta `cobranza`, cuyo único valor es `por-decidir`. Con él la respuesta trae todas
+    las órdenes canceladas del laboratorio que siguen por decidir (`POR_DECIDIR_SQL`, AUD-87), sin ventana de días y sin
+    tomar en cuenta `dias_historial`. Mismo filtro por `laboratory_id`, misma proyección y mismo tope de 3000;
+  - sin `ordenes.economia` ni `finanzas.leer`, 403 `NO_AUTORIZADO` y el filtro no se aplica: la lista nunca dice qué
+    órdenes están por decidir. Otro valor, vacío o repetido, 400. Sin el parámetro, la consulta no cambia;
+  - `OrdenesPage.jsx` lo pide solo al elegir Cobranza › Por decidir, si la sesión ve importes, y lo suma sin repetir a la
+    lista de 60 días. Con la lista combinada se calculan el filtrado, los contadores de pestañas, la orden seleccionada y
+    el detalle. El encabezado dice «· todas las por decidir, también las canceladas hace más de 60 días». Sin el filtro
+    no pide nada;
+  - el resumen lateral (`OrdenesSummary`) no cambia: sigue con la lista de 60 días.
+- **Color de «Por decidir» (AUD-99):**
+  - ámbar con borde punteado de 2 px y el icono de pausa (`Pause` de lucide) en lugar del punto
+    (`ESTADOS_ADMIN['por-decidir']`, `orderConfig.js`). A 1 px el punteado casi no se distingue;
+  - el componente nuevo `ChipCobranza` (`OrdenesPage.jsx`) lo pone en la tabla, la lista de teléfono, la opción del
+    filtro (y el selector cuando está elegida) y el chip del detalle. La fila «Cobranza» del detalle sigue en texto;
+  - «Por cobrar» y los demás estados no cambian. La vista de tarjetas no muestra la cobranza y no se le agregó.
+- **Pruebas:**
+  - nueva, sobre PostgreSQL real: `ordenes-por-decidir-sin-ventana.test.js` (2). Una por decidir cancelada hace 90 días
+    llega con el filtro (Administración y Finanzas) y no en la lista de 60 días; el conjunto coincide con un oráculo SQL;
+    no entran la cancelada sin saldo, la cancelada en producción ni la abierta; «se cobra» la saca. Coordinación y
+    Recepción reciben 403; un valor desconocido, 400;
+  - navegador: la quinta prueba de `tests/erp-por-decidir-ordenes.e2e.mjs`, también con `NAVEGADOR=firefox`. Una sola
+    petición al elegir el filtro y ninguna sin él; el aviso del encabezado; el estilo calculado de «Por decidir» (borde
+    dotted de 2 px, icono y sin punto) en los cinco lugares y el de «Por cobrar» (solid de 1 px y punto); sin economía,
+    403 y ninguna petición. Las capturas de Firefox se revisaron.
+- **Verificación de la rama:**
+  - lint sin avisos; `npm test` 129/129; build;
+  - API del área (4 archivos) 12/12; API completa 742/742;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1;
+  - navegador: `erp-por-decidir-ordenes` 5/5 en Chromium y 5/5 en Firefox;
+  - no se corrió el clúster desechable.
+
+#### 13.11.3 Lo que quedó abierto
+
+Todo de severidad baja. Ninguno expone datos ni rompe un comando.
+- **Filtros de Dentista y Clínica con «Por decidir»** (`OrdenesPage.jsx`): sus opciones siguen saliendo de la lista de
+  60 días. Si una clínica o un doctor solo tiene órdenes por decidir de más de 60 días, sus órdenes aparecen, pero no se
+  puede elegir esa clínica o ese doctor. Además, con el filtro, el contador «Todas» de la página no coincide con el
+  resumen lateral. Arreglarlo es mover el cálculo de las opciones a la lista combinada y definir qué pasa con una
+  clínica ya elegida al quitar el filtro.
+- **`criticos` sin prueba real:** el contador aplica la misma regla de leído que `no_leidos`, pero los dos tipos de aviso
+  que se resuelven son de severidad info y advertencia. Si la fórmula de `criticos` olvidara la resolución, las pruebas
+  seguirían en verde. Hoy ningún aviso crítico usa `marcarLeidoParaTodos`.
+- **La 071 con avisos anteriores a AUD-92:** marca lo resuelto según el estado actual. No puede saber lo que AUD-92 dejó
+  leído al editar con la política apagada: una OC en borrador, sin aprobar, con todos sus precios y sin un aviso más
+  nuevo queda sin resolver hasta que se apruebe, se cancele o se envíe. Solo afecta a bases con avisos anteriores a la
+  071; hoy no hay instalaciones reales.
+- **`changed=1` sin cambio visible:** marcar leído un aviso resuelto que la persona ya veía leído (sin su propia marca)
+  responde `changed=1`, aunque en pantalla no cambia nada. La web no usa ese valor.
+- **Oráculo de `finanzas-fase2`:** su mano de obra suma las líneas de periodos cancelados, que la API no cuenta.
+  Cualquier prueba anterior que cancele un periodo ya calculado lo descuadra. Hay un cambio propuesto, sin aplicar ni
+  verificar.
+- Siguen como estaban el clic tras cerrar el detalle en Chromium (§13.10.2) y AUD-84 en la base (§13.10.5).
+
+#### 13.11.4 Preguntas para David
+
+No hay preguntas de negocio. Lo abierto de §13.11.3 es técnico o de comodidad y se puede corregir sin decisión nueva.
+
+#### 13.11.5 Verificación conjunta
+
+Sobre `dev` 908d7f0, con las dos ramas fusionadas y el oráculo de la campana:
+- lint; `npm test`, 129/129; build;
+- suite de API con el arnés: 748/748;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 071;
+- navegador, en tres carriles: 52 corridas, 230 aprobadas y 1 fallida, la prueba 6 de `erp-browser` («UP-4 regresada» no
+  apareció a tiempo con la máquina cargada). Corrida sola dos veces: 13/13 y 13/13. Ya había fallado así antes, siempre con
+  carga;
+- volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 248 ms, Inteligencia ›
+  Rentabilidad 213 ms, Inteligencia › Hoy 272 ms y la ronda del tablero con 20 usuarios 1,6 s.

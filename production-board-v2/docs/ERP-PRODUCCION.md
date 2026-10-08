@@ -358,8 +358,8 @@ persona, o ajustes en la ficha de quien cancela, cancelar deja una solicitud y e
   Configuración › Notificaciones: desde AUD-47, `npm run instalar` crea su regla, con `nomina.aprobar` de fábrica (§4.14);
 - al autorizar, rechazar o retirar la solicitud, su aviso queda leído para quienes hoy lo reciben, y sale otro con la
   resolución: «La cancelación de NOM-… se autorizó / se rechazó / se retiró». Va a `nomina.aprobar`, sin quien la pidió
-  ni quien la resolvió, y sin montos ni motivos (AUD-48). Quien reciba el permiso después verá sin leer el aviso de la
-  solicitud ya resuelta.
+  ni quien la resolvió, y sin montos ni motivos (AUD-48). Desde AUD-96 (migración 071, §4.20), quien reciba el permiso
+  después también ve leído el aviso de la solicitud ya resuelta.
 
 ### 4.12 Precios de compra en Cuentas por pagar (AUD-40)
 
@@ -565,6 +565,38 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
 - **AUD-85, AUD-86, AUD-92 y AUD-93, al desplegar el código:** no se marca nada al desplegar. Los «OC-… por aprobar»
   quedan leídos cuando su OC pasa a «precios por capturar», se aprueba o se cancela. Quien solo aprueba compras ve las evidencias
   de la OC. Ningún rol de fábrica cambia.
+
+### 4.20 Migrar una instalación existente a la 071
+
+- **Orden:** después de la 070, como exige el migrador.
+- **071 (`071_avisos_resueltos.sql`; AUD-95 y AUD-96):** crea dos tablas. Los avisos (`notifications`) siguen inmutables
+  (019): no se abre ningún UPDATE sobre ellos y ninguno se borra.
+  - `notification_resolutions`: un aviso que ya no pide nada. Solo de alta: `immutable_record` impide UPDATE y DELETE. La
+    guarda `guard_notification_resolution` pone `resolved_at` con el reloj de la base. La escribe `marcarLeidoParaTodos`
+    (`comun.js`), en la misma transacción del comando que resuelve.
+  - `notification_unread_marks`: la persona que dejó «no leído» un aviso resuelto. Su llave foránea a
+    `notification_resolutions` impide marcar un aviso sin resolver; otra la ata a `users (laboratory_id, id)`.
+    `immutable_record` impide UPDATE; se registra y se retira, como la marca de lectura de 019.
+  - Da al runtime SELECT e INSERT sobre `notification_resolutions`, y SELECT, INSERT y DELETE sobre
+    `notification_unread_marks` (contrato en `src/privilegios/071_avisos_resueltos.js`).
+  - No trae extensiones.
+- **Avisos anteriores:** la 071 marca como resueltos los que ya lo estaban, a partir del estado actual:
+  - «OC-… por aprobar» (`inventario.compra` sobre `orden_compra`): la OC ya no está en borrador, tiene una aprobación
+    vigente, tiene líneas sin precio o salió después otro «por aprobar» de ella;
+  - `nomina.cancelacion_solicitada`: el periodo no tiene solicitud pendiente o salió después otro aviso del mismo periodo;
+  - **límite:** no puede saber lo que AUD-92 dejó leído al editar con la política apagada. Una OC en borrador, sin
+    aprobar, con todos sus precios y sin un aviso más nuevo queda sin resolver hasta que se apruebe, se cancele o se
+    envíe. Las marcas de lectura por persona que ya existían no cambian;
+  - en una instalación nueva no inserta nada. Hoy no hay instalaciones reales.
+- **Qué cambia para quien opera, al desplegar el código:**
+  - un aviso resuelto sale leído en la campana a cualquiera que lo vea, también a quien recibe después el permiso de
+    aprobar compras o de aprobar la nómina, y no suma a «No leídas» ni a los contadores;
+  - cada persona puede seguir dejándolo «no leído»; solo cambia para ella. Una resolución nueva del mismo aviso lo deja
+    leído otra vez para todos;
+  - con «Aprobar solicitudes de compra» apagada, enviar una OC deja leídos sus «OC-… por aprobar» (AUD-95). Encendida,
+    nada cambia;
+  - AUD-98 y AUD-99 no tienen migración: con el filtro Cobranza › Por decidir, Órdenes trae también las canceladas por
+    decidir de hace más de 60 días, solo a quien ve importes, y «Por decidir» lleva borde punteado e icono de pausa.
 
 ## 5. Pendiente antes de salir a producción
 

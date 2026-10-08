@@ -56,9 +56,13 @@ Detalles:
   puede dejar fuera a dos con `exceptUserIds` (p. ej., quien pidió una solicitud de compra y quien eligió su cotización;
   `exceptUserId` sigue valiendo). Una persona repetida cuenta una vez, y una tercera es un error del código que llama.
   Cuando los avisos de un tipo sobre una entidad ya no piden nada, `marcarLeidoParaTodos` (`comun.js`, AUD-48) los deja
-  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona. Un aviso que reemplaza a otros del mismo
-  tipo sobre la misma entidad los deja leídos antes de registrarse (AUD-77: «OC-… por aprobar», en `avisarOcPorAprobar`
-  de `abastecimiento.js`): el nuevo nace sin leer.
+  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona. Desde la 071 (AUD-96) también registra
+  su resolución (`notification_resolutions`, solo de alta) y retira los «no leído» que había en ellos
+  (`notification_unread_marks`). `GET /api/v1/avisos` muestra leído un aviso resuelto a cualquiera que lo vea, también a
+  quien recibe el permiso después, salvo que esa persona lo haya dejado «no leído» (`POST /api/v1/avisos/lectura`). Un
+  módulo que resuelve avisos llama a `marcarLeidoParaTodos` en la transacción de su comando; no inserta resoluciones por
+  su cuenta. Un aviso que reemplaza a otros del mismo tipo sobre la misma entidad los deja leídos antes de registrarse
+  (AUD-77: «OC-… por aprobar», en `avisarOcPorAprobar` de `abastecimiento.js`): el nuevo nace sin leer.
 - **Todo tipo de aviso nuevo se declara en el catálogo** `apps/api/src/avisos-catalogo.js` (AUD-47), con su audiencia de
   fábrica igual a la que pasa `notify()`, o con su forma especial: `dirigido` (a una persona), `audiencias` (el código usa
   varios permisos; hoy ningún tipo la usa: AUD-61 separó `inventario.compra`) o `base` (lo escribe la base, no

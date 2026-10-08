@@ -15,7 +15,7 @@ pruebas para este documento; las pruebas se citan por nombre.
 >
 > **Actualización del 2026-10-06 y del 2026-10-07 (auditoría técnica):** David decidió las 20 preguntas que dejó la
 > auditoría, las 8 de la revisión de la etapa 3, las 16 que dejó su construcción, las 16 que dejaron las dos tandas
-> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta y las 5 que dejó la sexta (§4.13, AUD-01 a AUD-99). Tocan DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05,
+> siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta, las 5 que dejó la sexta y las 3 del triage de las etapas 5 y 6 (§4.13, AUD-01 a AUD-102). Tocan DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05,
 > FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y DEC-CAP-86.
 
 ---
@@ -2733,7 +2733,8 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   AUD-79, AUD-80 y AUD-82 confirman lo que hay;
 - de AUD-83 a AUD-94, las once que piden código están construidas y fusionadas en `dev` (§13.10, sin migración);
   AUD-91 confirma lo construido;
-- de AUD-95 a AUD-99, cuatro piden código y esperan la séptima tanda; AUD-97 confirma lo construido;
+- de AUD-95 a AUD-99, las cuatro que piden código están construidas y fusionadas en `dev` (§13.11, migración 071);
+  AUD-97 confirma lo construido;
 - lo demás espera su etapa, y AUD-41, la F3 de la captura.
 
 **AUD-01 [M] · Cantidad de un trabajo**
@@ -3418,7 +3419,9 @@ están en `ERP-PENDIENTES.md` §13.7.
   - pruebas: `nomina-cuatro-ojos.test.js` (tres «AUD-48…») y `tests/erp-nomina-cuatro-ojos.e2e.mjs` («AUD-29 a AUD-31 en
     pantalla», paso 4 bis);
   - sus dos preguntas (si la resolución debe seguir siempre al destinatario de la solicitud y si «leído» debe valer
-    también para quien reciba el permiso después) las decidió David el 2026-10-08, sin cambios: AUD-78 y AUD-79.
+    también para quien reciba el permiso después) las decidió David el 2026-10-08, sin cambios: AUD-78 y AUD-79. La
+    segunda la cambió después AUD-96 (migración 071): el aviso resuelto sale leído también para quien recibe el permiso
+    después.
 
 **AUD-49 [O] · Lecturas de valuación para «Pagos y costos»**
 - **Decidida por David (2026-10-07):** sin cambios. DEC-5 le da los costos a ese rol, y la valuación ya la ve en Finanzas ›
@@ -3848,6 +3851,8 @@ aceptó las 12 sugerencias el mismo día. AUD-78, AUD-79, AUD-80 y AUD-82 no cam
 **AUD-79 [O] · «Leído» para destinatarios futuros**
 - **Decidida por David (2026-10-08):** sin cambios. Quien reciba el permiso después ve la solicitud y el aviso que dice cómo
   se resolvió.
+- **Cambiada por AUD-96 (2026-10-08, migración 071):** quien recibe el permiso después ve leído el aviso de la solicitud
+  ya resuelta. El aviso de la resolución sigue llegando como antes.
 
 **AUD-80 [O] · Aviso de la decisión de cobranza**
 - **Decidida por David (2026-10-08):** sin aviso nuevo. La decisión queda en la cuenta del cliente y en la bitácora.
@@ -3898,8 +3903,8 @@ construyen en la tanda siguiente.
   - `movimientosSeCobra` (`dominio/ingreso-neto.js`) es la única definición. Con la «se cobra» vigente, cada nota de
     crédito sobre el cargo resta en su fecha. Cada reverso de pago suma, en la suya, lo que ese pago había aplicado antes
     de la decisión;
-  - un pago aplicado después de la decisión y luego reversado no suma: ya estaba dentro de lo decidido (falta que David
-    lo confirme, `ERP-PENDIENTES.md` §13.10.5). Lo que pasa después de una reversión no cuenta;
+  - un pago aplicado después de la decisión y luego reversado no suma: ya estaba dentro de lo decidido (David
+    lo confirmó en AUD-97). Lo que pasa después de una reversión no cuenta;
   - se ve dentro de «Cancelada · se cobra» en Inteligencia (KPI, sede, línea, hechos y DSO), Dentistas y Finanzas ›
     Rentabilidad. Los hechos lo nombran «Nota de crédito posterior a «se cobra»» o «Reverso de pago posterior a «se
     cobra»»;
@@ -4030,7 +4035,8 @@ construyen en la tanda siguiente.
     `tests/erp-pagos-por-decidir.e2e.mjs` («AUD-94…», también en Firefox).
 
 **Al construir AUD-83 a AUD-94 (2026-10-08).** La sexta tanda dejó preguntas nuevas (`ERP-PENDIENTES.md` §13.10.5). David
-aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las demás se construyen en la tanda siguiente.
+aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las otras cuatro se construyeron en la séptima tanda
+(`ERP-PENDIENTES.md` §13.11).
 
 **AUD-95 [O] · Enviar una OC con la aprobación apagada**
 - **Antes:** con «Aprobar solicitudes de compra» apagada, enviar una OC que tenía un «OC-… por aprobar» de antes no lo
@@ -4038,6 +4044,13 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las dem�
 - **Decidida por David (2026-10-08):** al enviarse la OC, sus «OC-… por aprobar» quedan leídos para todos, como al
   aprobarla o cancelarla. Con la política encendida no cambia nada.
 - **Toca:** AUD-85, AUD-92.
+- **Construida (2026-10-08, rama `aud7/avisos3`, con la migración 071):**
+  - `enviarOrdenCompra` (`modulos/inventarios/abastecimiento.js`) llama a `leidosPorAprobarOc` (`marcarLeidoParaTodos`)
+    solo si la política vigente tiene `requiere_aprobacion` apagada. Encendida, el envío no toca los avisos: sin
+    aprobación vigente sigue fallando con 409 `APROBACION_REQUERIDA`;
+  - desde AUD-96, marcar leído para todos también registra la resolución del aviso;
+  - pruebas: `avisos-resueltos.test.js` (dos «AUD-95…»: política apagada, con un envío rechazado que no toca nada, y
+    política encendida, que no cambia nada).
 
 **AUD-96 [O] · «Por aprobar» viejos para quien recibe el permiso después**
 - **Antes:** marcar «leído para todos» (AUD-48, AUD-77, AUD-85) solo alcanzaba a quien tenía el permiso en ese momento.
@@ -4045,6 +4058,18 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las dem�
   cancelada, enviada o en precios por capturar) sale leído para todos, también para quien recibió el permiso después.
   Igual para los avisos de solicitudes con el mismo mecanismo (AUD-48). No se borra ningún aviso.
 - **Toca:** AUD-48, AUD-77, AUD-85.
+- **Construida (2026-10-08, rama `aud7/avisos3`, con la migración 071):**
+  - tabla `notification_resolutions`, solo de alta: `marcarLeidoParaTodos` (`comun.js`) registra ahí cada aviso del tipo y
+    la entidad que ya no piden nada. Los avisos siguen inmutables y ninguno se borra;
+  - `GET /api/v1/avisos` cuenta un aviso como leído si la persona lo marcó, o si está resuelto y ella no lo dejó «no
+    leído». Vale para `read`, `solo_no_leidos` y los contadores `no_leidos` y `criticos`. La campana no cambió;
+  - quien deja «no leído» un aviso resuelto registra su marca propia (`notification_unread_marks`). Marcarlo leído la
+    retira, y una resolución nueva también;
+  - la 071 marca los avisos anteriores ya resueltos según el estado actual de su OC o de su periodo (límite en
+    `ERP-PRODUCCION.md` §4.20);
+  - alcanza a los dos usos del mecanismo: los «OC-… por aprobar» (AUD-77, AUD-85, AUD-92 y AUD-95) y
+    `nomina.cancelacion_solicitada` (AUD-48);
+  - pruebas: `avisos-resueltos.test.js` (cuatro de AUD-96 y una de la 071).
 
 **AUD-97 [O] · Pago posterior a «se cobra» y luego reversado**
 - **Decidida por David (2026-10-08):** se confirma lo construido en AUD-83: solo el reverso de un pago aplicado antes de la
@@ -4058,12 +4083,54 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las dem�
 - **Decidida por David (2026-10-08):** con el filtro Cobranza › Por decidir, Órdenes trae todas las canceladas que siguen
   por decidir, sin importar la fecha. Sin ese filtro, la lista sigue con sus 60 días. Solo para quien ve importes.
 - **Toca:** AUD-87.
+- **Construida (2026-10-08, rama `aud7/ordenes4`, sin migración):**
+  - `GET /api/v1/tablero/ordenes` acepta `cobranza=por-decidir`. Con él da todas las canceladas por decidir del
+    laboratorio (`POR_DECIDIR_SQL`, AUD-87), sin `dias_historial` y con el mismo tope de 3000. Sin `ordenes.economia` ni
+    `finanzas.leer`, 403 `NO_AUTORIZADO`; con otro valor, 400;
+  - `OrdenesPage.jsx` lo pide solo al elegir Cobranza › Por decidir y lo suma a la lista de 60 días. El encabezado avisa
+    «· todas las por decidir, también las canceladas hace más de 60 días»;
+  - pruebas: `ordenes-por-decidir-sin-ventana.test.js` (2) y `tests/erp-por-decidir-ordenes.e2e.mjs` (la quinta,
+    «AUD-98…», también en Firefox).
 
 **AUD-99 [O] · Color de «Por decidir» en Órdenes**
 - **Antes:** el ámbar de «Por decidir» se parecía mucho al de «Por cobrar».
 - **Decidida por David (2026-10-08):** ámbar con borde punteado y un icono de pausa delante, en la lista, el filtro y el
   detalle. «Por cobrar» no cambia.
 - **Toca:** AUD-87.
+- **Construida (2026-10-08, rama `aud7/ordenes4`, sin migración):**
+  - borde punteado de 2 px e icono de pausa en lugar del punto (`ESTADOS_ADMIN` de `orderConfig.js`). El componente
+    `ChipCobranza` (`OrdenesPage.jsx`) lo pone en la tabla, la lista de teléfono, la opción del filtro (y el selector
+    cuando está elegida) y el detalle;
+  - prueba: `tests/erp-por-decidir-ordenes.e2e.mjs` («AUD-98…», por estilo calculado, en Chromium y en Firefox).
+
+**Triage de las etapas 5 y 6 (2026-10-08).** Se revisaron contra el código los 54 hallazgos de esas etapas: 4 resueltos,
+9 a medias, 39 abiertos que se corrigen con lo ya decidido y 3 que pedían decisión. David aceptó las 3 sugerencias.
+
+**AUD-100 [O] · Tareas periódicas (TRV-03)**
+- **Antes:** nada corría solo. Los avisos de saldos vencidos y las alertas de Equipos y Logística salían solo al pulsar
+  «Evaluar y avisar» o abrir la pantalla.
+- **Decidida por David (2026-10-08):** autoriza construir un solo planificador dentro de la API, sin cron del sistema ni
+  servicios externos o pagados:
+  - apagado de fábrica; el laboratorio lo enciende en Configuración, con una frecuencia sin valor de fábrica;
+  - corre lo que hoy hace «Evaluar y avisar»: saldos vencidos y alertas de Equipos y Logística;
+  - cada ejecución queda registrada;
+  - no se despliega nada: queda en el código.
+- **Toca:** TRV-03, H-97.
+
+**AUD-101 [O] · Barra ejecutiva en pantallas de laptop**
+- **Antes:** la barra de indicadores salía completa en todos los módulos y, a 1366×768, se cortaba sin aviso.
+- **Decidida por David (2026-10-08):** completa en Producción y Órdenes; compacta y plegable en los demás módulos,
+  recordando la preferencia de cada persona en su navegador. Siempre, flechas o degradado cuando hay más indicadores fuera
+  de vista. Se revisa a 1366×768 y en Firefox.
+- **Toca:** H-115.
+
+**AUD-102 [O] · Modo de incorporación «Por trabajos»**
+- **Antes:** la base guarda el modo y los documentos lo daban por configurable y probado, pero no hay pantalla y nunca se
+  probó.
+- **Decidida por David (2026-10-08):** se corrigen ya los documentos: existe en la base, pero no se puede configurar ni está
+  probado; el modo vigente es «orden completa». Queda la pregunta PRO-13 del cuestionario del laboratorio. Si responden
+  «por trabajos», se construye la opción en Configuración con sus pruebas. No se construye ahora.
+- **Toca:** H-39.
 
 ---
 
