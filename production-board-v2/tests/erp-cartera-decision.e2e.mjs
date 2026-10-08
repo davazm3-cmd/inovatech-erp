@@ -183,7 +183,8 @@ test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por 
   await dialogo.getByLabel('Motivo').fill('Recorrido AUD-69: el cliente paga la cuota de cancelación · SINTÉTICO');
   await captura(page, '4-dialogo-se-cobra');
   await registrar.click();
-  await page.getByText(`${vencida.folio}: se cobra ${dinero(vencida.saldo)}; vuelve a su tramo desde hoy`).waitFor({timeout: 20000});
+  // AUD-71: lo decidido también cuenta como venta desde hoy, y el aviso lo dice.
+  await page.getByText(`${vencida.folio}: se cobra ${dinero(vencida.saldo)}; vuelve a su tramo y cuenta como venta desde hoy`).waitFor({timeout: 20000});
   await linea.waitFor({state: 'detached', timeout: 20000});
   let a = await api(page, '/finanzas/aging');
   const cg = a.clientes.flatMap(x => x.cargos).find(x => x.folio === vencida.folio);

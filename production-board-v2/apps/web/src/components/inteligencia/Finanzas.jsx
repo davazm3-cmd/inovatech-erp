@@ -71,10 +71,10 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                             <span className="font-medium text-amber-800">{porDecidir.etiqueta}</span>
                             <span className="tabular-nums text-muted-foreground">{money(porDecidir.monto)} · {pct(porDecidir.pct)} · {porDecidir.cargos} cargo(s)</span>
                           </div>
-                          {/* AUD-68: también fuera del saldo vencido; AUD-69: cobranza decide en Finanzas › Aging por vencimiento. */}
+                          {/* AUD-68: también fuera del saldo vencido; AUD-69: cobranza decide en Finanzas › Aging por vencimiento; AUD-71 y AUD-81: venta desde la decisión «se cobra», hasta su reversión. */}
                           <p className="mt-0.5 text-[10px] text-muted-foreground">
                             Canceladas antes de producción con saldo: cobranza aún decide (en Finanzas › Aging por vencimiento). Aparte de los rangos, fuera de ventas, del saldo
-                            vencido y del DSO
+                            vencido y del DSO; con «se cobra», su saldo vuelve a los rangos y lo decidido cuenta como venta desde ese día, y si se revierte, vuelve aquí
                             {porDecidir.items.length ? ` · ${porDecidir.items.map((x) => `${x.orden} (${x.cliente})`).join(', ')}${porDecidir.truncado ? '…' : ''}` : ''}.
                           </p>
                         </div>
@@ -83,7 +83,7 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                   )}
                 </Section>
 
-                <Section title="Cargado vs. cobrado" description="Mensual (MXN) · cargado = cargos menos notas de crédito del mes, cada una en su fecha y sin órdenes canceladas antes de producción · * mes en curso, parcial · hechos separados">
+                <Section title="Cargado vs. cobrado" description="Mensual (MXN) · cargado = cargos menos notas de crédito del mes, cada una en su fecha y sin órdenes canceladas antes de producción, más lo que cobranza decidió cobrar de ellas en el mes (menos lo revertido) · * mes en curso, parcial · hechos separados">
                   <div className="rounded-xl border bg-card p-4">
                     <div className="h-48">
                       <ResponsiveContainer width="100%" height="100%">
