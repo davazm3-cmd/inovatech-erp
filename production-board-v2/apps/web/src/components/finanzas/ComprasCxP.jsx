@@ -654,7 +654,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
             {Object.entries(ESTADO_OC).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {canNavigate?.('inventarios') && (
+        {/* AUD-65: solo a quien puede abrir Inventarios › Compras (permiso de compras, de aprobar compras o de costos). */}
+        {canNavigate?.('inventarios', 'compras') && (
           <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs" onClick={() => onNavigateModule?.('inventarios', 'compras')}>
             Compras en Inventarios <ArrowRight className="h-3.5 w-3.5" />
           </Button>

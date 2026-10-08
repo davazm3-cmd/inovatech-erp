@@ -11,6 +11,8 @@ import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 //
 // Dos modos: expandido al entrar (con tendencia diaria real) y compacto al
 // hacer scroll (una sola línea). Cada indicador navega a la Torre de Control.
+// AUD-65: sin `onNavigate` (la sesión no puede abrir Producción) los indicadores
+// se muestran igual, pero sin enlace ni «Ver análisis».
 const IDS = ['throughput', 'otd', 'leadTime', 'wip', 'slaRisk'];
 
 // Serie diaria real (sin días sin dato). Termina en el valor vivo cuando el indicador es del día.
@@ -30,14 +32,15 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     over ? `Sobrecapacidad: ${constraint.motivoSobrecapacidad}` : null,
     `Índice de Restricción ${constraint.constraintScore}/100`,
   ].filter(Boolean).join('\n');
+  const Contenedor = onNavigate ? 'button' : 'div';
+  const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Restricción activa: ${constraint.label}. Ver análisis` } : {};
   return (
-    <button
-      type="button"
-      onClick={() => onNavigate?.('constraint')}
+    <Contenedor
+      {...enlace}
       title={title}
-      aria-label={`Restricción activa: ${constraint.label}. Ver análisis`}
       className={cn(
-        'group ml-auto flex shrink-0 items-center self-center rounded-lg border text-left transition-colors hover:brightness-[0.97]',
+        'group ml-auto flex shrink-0 items-center self-center rounded-lg border text-left transition-colors',
+        onNavigate && 'hover:brightness-[0.97]',
         t.border, t.bg,
         compact ? 'gap-2 px-2 py-0.5' : 'gap-3 px-3 py-1.5',
       )}
@@ -64,16 +67,19 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
             Índice <span className={cn('font-mono font-semibold', t.text)}>{constraint.constraintScore}</span>
           </span>
         )}
-        <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary group-hover:underline">
-          Ver análisis <ArrowRight className="h-3 w-3" />
-        </span>
+        {onNavigate && (
+          <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary group-hover:underline">
+            Ver análisis <ArrowRight className="h-3 w-3" />
+          </span>
+        )}
       </span>
-    </button>
+    </Contenedor>
   );
 };
 
 const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false }) => {
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
+  const Indicador = onNavigate ? 'button' : 'div';
 
   return (
     <div className="shrink-0 border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200" role="region" aria-label="Barra ejecutiva de flujo">
@@ -82,13 +88,13 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false }) =>
           const danger = k.tone === 'danger';
           const data = serie(k.id, k);
           return (
-            <button
+            <Indicador
               key={k.id}
-              type="button"
+              {...(onNavigate ? { type: 'button', onClick: () => onNavigate(k.id) } : {})}
               title={`${k.label} · ${k.hint}`}
-              onClick={() => onNavigate?.(k.id)}
               className={cn(
-                'group shrink-0 border-r border-border/60 text-left transition-colors last-of-type:border-r-0 hover:bg-muted/60',
+                'group shrink-0 border-r border-border/60 text-left transition-colors last-of-type:border-r-0',
+                onNavigate && 'hover:bg-muted/60',
                 compact ? 'flex items-center gap-1.5 px-2.5 py-0.5' : 'flex min-w-[118px] flex-col justify-center gap-0.5 px-3 py-0.5',
               )}
             >
@@ -101,7 +107,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false }) =>
                 </span>
                 {!compact && data && <Sparkline data={data} height={16} stroke={danger ? CHART.bad : CHART.s1} />}
               </span>
-            </button>
+            </Indicador>
           );
         })}
 

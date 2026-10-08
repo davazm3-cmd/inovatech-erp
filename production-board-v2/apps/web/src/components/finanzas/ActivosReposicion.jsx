@@ -105,7 +105,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
           <CalendarClock className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Plan de reposición</h2>
           <span className="text-[11px] text-muted-foreground">Recomendación de Equipos (umbrales de vida útil y desgaste) y fin de vida en los próximos 24 meses</span>
-          {canNavigate?.('equipos') && (
+          {canNavigate?.('equipos', 'vidautil') && (
             <Button variant="outline" size="sm" className="ms-auto h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('equipos', 'vidautil')}>
               Vida útil en Equipos <ArrowRight className="h-3.5 w-3.5" />
             </Button>
@@ -151,7 +151,7 @@ function Contenido({ a, vida, financiero, onConfigurar, onNavigateModule, canNav
         <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5">
           <TrendingDown className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Depreciación por equipo</h2>
-          {canNavigate?.('equipos') && (
+          {canNavigate?.('equipos', 'financiero') && (
             <Button variant="ghost" size="sm" className="ms-auto h-7 gap-1.5 text-[11px] text-primary" onClick={() => onNavigateModule?.('equipos', 'financiero')}>
               <Wrench className="h-3.5 w-3.5" /> Costos de mantenimiento en Equipos
             </Button>

@@ -573,6 +573,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            {/* AUD-65: DashboardPage solo pasa onOpenProduccion a quien puede abrir Producción. */}
             {onOpenProduccion && (
               <Button
                 variant="ghost"
@@ -769,9 +770,12 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             <DropdownMenuItem onClick={() => setSelectedId(o.id)}>
                               <FileText className="mr-2 h-4 w-4" /> Ver detalle
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onOpenProduccion?.()}>
-                              <LayoutGrid className="mr-2 h-4 w-4" /> Ver en producción
-                            </DropdownMenuItem>
+                            {/* AUD-65: solo si la sesión puede abrir Producción (DashboardPage no pasa onOpenProduccion sin ella). */}
+                            {onOpenProduccion && (
+                              <DropdownMenuItem onClick={() => onOpenProduccion()}>
+                                <LayoutGrid className="mr-2 h-4 w-4" /> Ver en producción
+                              </DropdownMenuItem>
+                            )}
                             {captura.puedeCapturarPara(o.customerId) && (
                               <DropdownMenuItem onClick={() => handleDuplicate(o)}>
                                 <Copy className="mr-2 h-4 w-4" /> Duplicar orden

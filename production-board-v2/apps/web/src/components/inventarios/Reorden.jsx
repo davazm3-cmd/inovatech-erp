@@ -75,7 +75,8 @@ function PuntoDialog({ punto, onOpenChange }) {
   );
 }
 
-const Reorden = ({ onSelectSku, onNavigate }) => {
+// AUD-65: `puedeIr(pestaña)` (InventariosPage) dice si la sesión puede abrir una pestaña: «Ver compras» se ofrece solo si abre Compras.
+const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
   const permisos = usePermisos();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -218,7 +219,7 @@ const Reorden = ({ onSelectSku, onNavigate }) => {
                                 <ShoppingCart className="h-3 w-3" /> Sugerir compra
                               </Button>
                             )}
-                            {r.open_requests > 0 && permisos.verCompras && onNavigate && (
+                            {r.open_requests > 0 && puedeIr('compras') && onNavigate && (
                               <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => onNavigate('compras')}>Ver compras</Button>
                             )}
                             {permisos.planificar && (

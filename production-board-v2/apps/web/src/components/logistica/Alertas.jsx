@@ -19,6 +19,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { cn } from '@/lib/utils';
 import { EmptyState, VistaApi, fechaHora, useLogistica, useAccion } from './shared';
 
@@ -33,6 +35,7 @@ const SEVERIDAD = {
 // convierte las de umbral en avisos (una vez por día y entidad); no hay planificador automático en este entorno.
 const Alertas = () => {
   const { navegar } = useLogistica();
+  const { can } = useSession();
   const query = useApiQuery('/logistica/alertas');
   const { ejecutar, busy } = useAccion(query.reload);
   const [search, setSearch] = useState('');
@@ -121,7 +124,8 @@ const Alertas = () => {
                           </div>
                           <p className="mt-1 text-[13px] font-semibold text-foreground">{a.titulo}</p>
                           <p className="mt-0.5 text-[11px] leading-relaxed text-foreground/80">{a.detalle}</p>
-                          {a.accion && (
+                          {/* AUD-65: la acción lleva a una pestaña de Logística; solo si la sesión puede abrirla (p. ej. Caja). */}
+                          {a.accion && puedeAbrir('logistica', a.accion.tab, can) && (
                             <div className="mt-2.5 flex items-center gap-2">
                               <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => navegar(a.accion.tab)}>
                                 {a.accion.label} <ArrowRight className="h-3 w-3" />

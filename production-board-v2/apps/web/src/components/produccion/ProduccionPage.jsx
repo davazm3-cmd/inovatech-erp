@@ -31,6 +31,7 @@ import { SLA_META } from '@/lib/flow';
 import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { useApiQuery } from '@/lib/useApi';
+import { pestanaVisible } from '@/lib/orderConfig';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -69,7 +70,7 @@ const TABS = [
 ];
 
 const ProduccionPage = ({
-  onBack,
+  volver,
   quickNav,
   orders = [],
   flowModel,
@@ -93,8 +94,9 @@ const ProduccionPage = ({
   const canSeeCosts = FLOW_COSTS.disponible;
   // Destajo solo para quien puede leerlo (el servidor responde 403 a los demás): la pestaña no se ofrece ni se consulta.
   // DEC-5 (David, 2026-10-05): quien registra el destajo (Coordinación) entra a Destajo sin ver montos; los ve «Pagos y costos».
-  const verDestajo = can('destajo.leer', 'destajo.registrar');
-  const tabsVisibles = useMemo(() => TABS.filter((t) => t.id !== 'destajo' || verDestajo), [verDestajo]);
+  // La regla vive en lib/orderConfig.js (pestanaVisible, AUD-65), la misma que consultan los botones que llevan a una pestaña.
+  const verDestajo = pestanaVisible('produccion', 'destajo', can);
+  const tabsVisibles = useMemo(() => TABS.filter((t) => pestanaVisible('produccion', t.id, can)), [can]);
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
   const [timelineUnit, setTimelineUnit] = useState(null); // UP abierta en la línea de tiempo
@@ -233,6 +235,9 @@ const ProduccionPage = ({
     setSummaryKey(null);
   };
 
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
+
   const slaFilters = [
     { id: 'all', label: 'Todo estado' },
     { id: 'ok', label: SLA_META.ok.label },
@@ -258,9 +263,10 @@ const ProduccionPage = ({
         onChange={(id) => { setTab(id); setSummaryKey(null); }}
         counts={counts}
         compact={headerCompact}
-        left={(
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={onBack} title="Volver a Órdenes de trabajo">
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Órdenes</span>
+        left={regreso && (
+          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
+            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
+            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
           </Button>
         )}
         right={(

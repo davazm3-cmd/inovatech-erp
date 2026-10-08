@@ -102,7 +102,7 @@ function Seccion({ section, onNavigateModule }) {
   }
 }
 
-const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
+const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   const { can } = useSession();
   const [activeId, setActiveId] = useState('mi-cuenta');
   const [search, setSearch] = useState('');
@@ -151,6 +151,8 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
   }, [quickNav?.nonce]);
 
   const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(categoria.id);
 
   const guardarTodo = async (motivo) => {
     const secciones = [...sucios].map((scope) => registro.current.get(scope)).filter(Boolean);
@@ -282,10 +284,14 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(onBack)}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(regreso.ir)} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Configuración</h1>
             <p className="text-[11px] text-muted-foreground">

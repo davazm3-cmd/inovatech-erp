@@ -8,6 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import {
   Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar,
 } from './shared';
@@ -99,6 +101,7 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
 
 // Flujo por línea: nodos de la versión publicada (o del borrador si aún no hay publicada) de cada ruta de la línea.
 function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
+  const { can } = useSession();
   const lineas = useMemo(() => {
     const m = new Map();
     for (const r of rutas.routes) {
@@ -115,7 +118,8 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
     <div className="mt-4 rounded-lg border bg-background p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground"><Route className="h-3.5 w-3.5 text-primary" /> Flujo por tipo de trabajo</p>
-        {onNavigateModule && (
+        {/* AUD-65: solo a quien puede abrir Producción › Rutas de producción. */}
+        {onNavigateModule && puedeAbrir('produccion', 'rutas', can) && (
           <Button size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'rutas')}
             title="Las rutas se editan en Producción, pestaña «Rutas de producción»">
             Abrir Producción <ExternalLink className="h-3 w-3" />

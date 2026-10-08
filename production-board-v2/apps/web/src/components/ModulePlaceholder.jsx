@@ -40,8 +40,10 @@ const MODULE_DETAILS = {
   },
 };
 
-const ModulePlaceholder = ({ module, onBack }) => {
+const ModulePlaceholder = ({ module, volver }) => {
   if (!module) return null;
+  // AUD-66: vuelve a Órdenes, o a la pantalla de inicio para quien no ve Órdenes.
+  const regreso = volver?.(null);
   const Icon = module.icon;
   const details = MODULE_DETAILS[module.id] || { description: '', features: [] };
 
@@ -71,10 +73,12 @@ const ModulePlaceholder = ({ module, onBack }) => {
         <p className="mt-6 text-xs text-muted-foreground">
           Módulo en preparación — la vista de Órdenes de trabajo está operativa.
         </p>
-        <Button variant="outline" className="mt-4 gap-2 bg-card" onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" />
-          Volver a órdenes de trabajo
-        </Button>
+        {regreso && (
+          <Button variant="outline" className="mt-4 gap-2 bg-card" onClick={regreso.ir}>
+            <ArrowLeft className="h-4 w-4" />
+            {regreso.etiqueta === 'Órdenes' ? 'Volver a órdenes de trabajo' : 'Volver al inicio'}
+          </Button>
+        )}
       </div>
     </div>
   );
