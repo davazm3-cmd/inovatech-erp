@@ -117,7 +117,10 @@ export async function avanzarCuenta(c, config, customerId) {
   await c.query('UPDATE customer_account_state SET revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customerId]);
 }
 
-// Cargo de la orden al aprobar (decisión 2026-10-02) y aplicación automática de anticipos por antigüedad.
+// Cargo de la orden al aprobar (decisión 2026-10-02) y aplicación automática de anticipos por antigüedad. Las aplicaciones
+// automáticas llevan la operación y la persona que crean el cargo: así las reconoce la cancelación antes de producción para
+// desaplicarlas (AUD-07, modulos/tablero-ordenes.js, cancelarOrden). DEC-CAP-36 moverá el cargo y esta aplicación al paso a
+// producción (F3 de la captura); entonces antes de producción no habrá cargo ni anticipo que desaplicar (H-100).
 export async function crearCargoDeOrden(c, config, {orderId, customerId, folio, amount, actor, operation}) {
   const credito = (await requireSettings(c, config, 'finanzas.credito')).payload;
   const perfil = (await c.query('SELECT credit_days FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customerId])).rows[0];

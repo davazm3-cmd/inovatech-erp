@@ -412,16 +412,30 @@ export async function registrar({app, pool, config}) {
       const inv = await cancelarOrdenInventario(c, config, {orderId: params.id, folio: order.folio, reason: body.reason, auth, key});
       const rev = (await c.query(`UPDATE order_admin SET cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1
         WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text AS r`, [config.labId, params.id, auth.user_id, body.reason, key])).rows[0].r;
-      const cargo = (await c.query("SELECT id,folio,customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
+      const cargo = (await c.query("SELECT id,folio,customer_id,created_by,operation_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
         [config.labId, params.id])).rows[0] ?? null;
       // D28, opción 3 (David, 2026-10-05): si la orden no llegó a producción (sin unidades) y su cargo no tiene pagos, el saldo
       // queda en cero con una nota de crédito «orden cancelada» (DP7). Con pagos, o si llegó a producción, decide Finanzas (D27).
-      let nota = null;
+      // AUD-07 (David, 2026-10-06): antes, solo para el anticipo que aplicó el sistema al aprobar (crearCargoDeOrden: las
+      // aplicaciones de la misma operación y de la misma persona que crearon el cargo), se desaplica lo que de él siga aplicado a
+      // este cargo (aplicaciones negativas, nunca se borra nada) y vuelve a ser saldo a favor del cliente; si después ya no queda
+      // nada aplicado, sale la nota automática por el saldo. Lo que aplicó una persona sigue como hoy: decide Finanzas (D28, por
+      // decidir). Devolver dinero sigue siendo manual (FIN-04).
+      let nota = null, desaplicados = [];
       if (cargo) {
         const conUnidades = (await c.query('SELECT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2) AS x',
           [config.labId, params.id])).rows[0].x;
         if (!conUnidades) {
           await bloquearCuenta(c, config, cargo.customer_id);
+          desaplicados = (await c.query(`SELECT a.payment_id,p.folio,least(coalesce(sum(a.amount) FILTER (WHERE a.operation_id=$3 AND a.applied_by=$4 AND a.amount>0),0),
+              sum(a.amount))::numeric(14,2)::text AS amount
+            FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id) WHERE a.laboratory_id=$1 AND a.charge_id=$2
+            GROUP BY a.payment_id,p.folio,p.payment_number HAVING least(coalesce(sum(a.amount) FILTER (WHERE a.operation_id=$3 AND a.applied_by=$4 AND a.amount>0),0),sum(a.amount))>0
+            ORDER BY p.payment_number`, [config.labId, cargo.id, cargo.operation_id, cargo.created_by])).rows;
+          for (const d of desaplicados) {
+            await c.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id) VALUES($1,$2,$3,$4,-($5::numeric),$6,$7)',
+              [config.labId, randomUUID(), d.payment_id, cargo.id, d.amount, auth.user_id, key]);
+          }
           const saldo = (await c.query(`WITH ${SALDOS_CTE} SELECT applied::text AS applied,balance::text AS balance,balance>0 AS pendiente FROM saldos WHERE id=$2`,
             [config.labId, cargo.id])).rows[0];
           if (Number(saldo.applied) === 0 && saldo.pendiente) {
@@ -431,6 +445,9 @@ export async function registrar({app, pool, config}) {
             await comprobarSaldos(c);
             await avanzarCuenta(c, config, cargo.customer_id);
             nota = {folio, amount: saldo.balance};
+          } else if (desaplicados.length) {
+            await comprobarSaldos(c);
+            await avanzarCuenta(c, config, cargo.customer_id);
           }
         }
       }
@@ -444,7 +461,7 @@ export async function registrar({app, pool, config}) {
           ...(up.units.length ? {units: up.units.map(u => u.code), reworks: up.reworks, shipments: up.shipments.map(s => s.shipment)} : {})}});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_cancelada',
         data: {folio: order.folio, reason: body.reason, reservations_cancelled: inv.reservas, material_to_resolve: inv.material, charge: cargo?.folio ?? null,
-          credit_note: nota,
+          credit_note: nota, anticipos_desaplicados: desaplicados.map(d => ({pago: d.folio, amount: d.amount})),
           units_cancelled: up.units.map(u => u.code), reworks_cancelled: up.reworks, shipments: up.shipments}});
       // Aviso inmediato a Almacén cuando la cancelación toca inventario (reservas liberadas o material por resolver).
       if (inv.reservas.length || inv.material.length) {
@@ -455,7 +472,9 @@ export async function registrar({app, pool, config}) {
       if (cargo) {
         await notify(c, config, {kind: 'finanzas.orden_cancelada', severity: nota ? 'info' : 'advertencia', module: 'finanzas',
           title: `Orden ${order.folio} cancelada con cargo ${cargo.folio}`.slice(0, 200),
-          body: `${nota ? `No llegó a producción y no tenía pagos: la nota de crédito ${nota.folio} dejó el saldo en cero (${nota.amount}).`
+          body: `${desaplicados.length ? `El anticipo que el sistema aplicó al aprobar se desaplicó y vuelve a ser saldo a favor del cliente: ${desaplicados
+            .map(d => `${d.folio} ${d.amount}`).join(', ')}. ` : ''}${nota ? `No llegó a producción y no ${desaplicados.length ? 'quedaron' : 'tenía'} pagos aplicados: la nota de crédito ${nota.folio} dejó el saldo en cero (${nota.amount}).`
+            : desaplicados.length ? 'Queda lo que aplicó una persona: Finanzas decide si emite nota de crédito (total, parcial o ninguna).'
             : 'El cargo no cambió: Finanzas decide si emite nota de crédito (total, parcial o ninguna).'}${up.units.length
             ? ` La orden estaba en producción (${up.units.length} unidad(es)); el destajo de los pasos hechos se paga normal.` : ''} Motivo: ${body.reason}`.slice(0, 2000),
           entity: 'orden', entityId: params.id, audience: 'finanzas.cobranza'});
