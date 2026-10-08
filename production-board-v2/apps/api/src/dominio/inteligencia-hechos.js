@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
   notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
@@ -140,11 +140,12 @@ const HECHOS = {
     const k = notaCanceladas(await resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta}));
     return {modulo: 'Finanzas', columnas: [col('folio', 'Documento'), col('tipo', 'Tipo'), col('cliente', 'Cliente'), col('orden', 'Orden'),
       col('fecha', 'Fecha', 'fecha'), col('importe', 'Importe', 'dinero')],
-    filas: await filas(c, `SELECT m.folio,CASE WHEN m.es_cargo=0 THEN 'Nota de crédito' WHEN m.kind='orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,
+    filas: await filas(c, `SELECT m.folio,CASE WHEN m.kind='${KIND_SE_COBRA}' THEN CASE WHEN m.importe<0 THEN 'Reversión de «se cobra»' ELSE 'Decisión «se cobra»' END
+        WHEN m.es_cargo=0 THEN 'Nota de crédito' WHEN m.kind='orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,
         cu.display_name AS cliente,oa.folio AS orden,m.fecha::text AS fecha,m.importe::text AS importe
       FROM (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}) m JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,m.customer_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, ctx.tz]),
-    nota: k ? `${k} Una orden cancelada antes de producción no cuenta en ningún periodo; la cancelada en producción cuenta como venta por lo que no se acredite.` : null};
+    nota: k ? `${k} Una orden cancelada antes de producción no cuenta en ningún periodo, salvo lo que cobranza decide cobrar de ella («${ETIQUETA_SE_COBRA.toLowerCase()}», desde el día de la decisión); la cancelada en producción cuenta como venta por lo que no se acredite.` : null};
   },
   'clientes.activos': async (c, ctx) => {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;
@@ -191,14 +192,16 @@ const HECHOS = {
         (SELECT coalesce(sum(saldo) FILTER (WHERE por_decidir),0) FROM sd)::numeric(14,2)::text AS por_decidir,
         (SELECT coalesce(sum(saldo) FILTER (WHERE NOT por_decidir),0) FROM sd)::numeric(14,2)::text AS saldo_dso,
         coalesce((SELECT sum(importe) FROM m WHERE es_cargo=1),0)::numeric(14,2)::text AS cargos,
-        coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0),0)::numeric(14,2)::text AS notas,
+        coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0 AND kind<>'${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS notas,
+        coalesce((SELECT sum(importe) FROM m WHERE kind='${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS se_cobra,
         coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS neto`, [ctx.lab, w.desde, w.hasta, ctx.tz])).rows[0];
     return {modulo: 'Finanzas', columnas: [col('concepto', 'Componente'), col('valor', 'Valor')], filas: [
       {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`},
       {concepto: 'Órdenes canceladas antes de producción por decidir (fuera del DSO)', valor: `−$${x.por_decidir}`},
       {concepto: 'Saldo del DSO (numerador)', valor: `$${x.saldo_dso}`},
       {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
-      {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
+      {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`},
+      {concepto: `${ETIQUETA_SE_COBRA}: decisiones menos reversiones del periodo`, valor: `$${x.se_cobra}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
       {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],

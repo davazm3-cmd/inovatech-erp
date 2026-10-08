@@ -221,6 +221,18 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   assert.match(k.cobertura, /cancelada · se cobra \(decisión de cobranza\)/);
   await recuadro.scrollIntoViewIfNeeded();
   await captura(page, '6-inteligencia-se-cobra');
+  // Finanzas › Rentabilidad por orden: la línea del ingreso neto y el recuadro aparte; las líneas suman el ingreso neto.
+  const rent = await api(page, '/finanzas/rentabilidad/ordenes');
+  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  const linea = page.getByTestId('rent-se-cobra');
+  await linea.waitFor({timeout: 20000});
+  assert.ok((await texto(linea)).includes(dinero(rent.ajustes.se_cobra.importe)), await texto(linea));
+  const neto = await uno('SELECT ($1::numeric+$2::numeric+$3::numeric+$4::numeric)::numeric(14,2)::text AS s',
+    [rent.totales.ingreso, rent.ajustes.notas_ordenes_anteriores.importe, rent.ajustes.notas_cargo.importe, rent.ajustes.se_cobra.importe]);
+  assert.equal(neto.s, rent.ingreso_neto, 'órdenes + ajustes = ingreso neto');
+  assert.ok((await texto(page.getByTestId('rent-canceladas-se-cobra'))).includes(dinero(rent.canceladas_se_cobra.importe)));
+  await captura(page, '7-finanzas-rentabilidad-se-cobra');
   assert.deepEqual(errores, []);
   await context.close();
 });

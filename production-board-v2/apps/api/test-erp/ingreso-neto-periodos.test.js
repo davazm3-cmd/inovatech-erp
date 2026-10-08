@@ -442,21 +442,22 @@ test('Dentistas por doctor: directorio, ficha, estado de cuenta y resumen dan la
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND ($5::uuid IS NULL OR o.customer_id=$5)),
       ord AS (SELECT id FROM todas WHERE venta),
-      mv AS (SELECT ch.issued_on AS f,ch.amount AS v,1 AS c FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
-        UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,-x.amount,0 FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
+      mv AS (SELECT ch.issued_on AS f,ch.amount AS v,1 AS c,true AS o FROM charges ch WHERE ch.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
+        UNION ALL SELECT (x.created_at AT TIME ZONE $3)::date,-x.amount,0,true FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
           WHERE x.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM ord)
-        UNION ALL SELECT (d.decided_at AT TIME ZONE $3)::date,d.amount,0 FROM collection_decisions d JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
+        UNION ALL SELECT (d.decided_at AT TIME ZONE $3)::date,d.amount,0,false FROM collection_decisions d JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
           WHERE d.laboratory_id=$1 AND d.decision='se_cobra' AND ch.order_id IN (SELECT id FROM todas)
-        UNION ALL SELECT (r.reversed_at AT TIME ZONE $3)::date,-d.amount,0 FROM collection_decision_reversals r
+        UNION ALL SELECT (r.reversed_at AT TIME ZONE $3)::date,-d.amount,0,false FROM collection_decision_reversals r
           JOIN collection_decisions d ON (d.laboratory_id,d.id)=(r.laboratory_id,r.decision_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(d.laboratory_id,d.charge_id)
           WHERE r.laboratory_id=$1 AND ch.order_id IN (SELECT id FROM todas))
     SELECT coalesce(sum(v),0)::numeric(14,2)::text AS total,coalesce(sum(v) FILTER (WHERE f>=date_trunc('year',$4::date)::date),0)::numeric(14,2)::text AS anio,
-      coalesce(sum(c),0)::int AS cargos FROM mv`, [lab, doc.id, tz, hoy, customerId]);
+      coalesce(sum(c),0)::int AS cargos,coalesce(sum(v) FILTER (WHERE o),0)::numeric(14,2)::text AS de_ordenes FROM mv`, [lab, doc.id, tz, hoy, customerId]);
   const o = await oraculoDoctor();
   assert.ok(o.cargos > 0, 'el doctor tiene órdenes con cargo vigentes');
   const ficha = ok(await http.get(S.admin, `/api/v1/dentistas/doctores/${doc.id}`)).economia;
   assert.deepEqual([ficha.facturado_total, ficha.facturado_anio, ficha.ordenes_con_cargo], [o.total, o.anio, o.cargos], 'ficha del doctor');
-  assert.equal(ficha.promedio_orden, (await uno('SELECT round($1::numeric/$2::int,2)::text AS p', [o.total, o.cargos])).p, 'promedio = histórica ÷ órdenes con cargo');
+  // Promedio por orden: lo facturado de sus órdenes con cargo (sin lo decidido «se cobra», AUD-71, como en Estadísticas) ÷ órdenes con cargo.
+  assert.equal(ficha.promedio_orden, (await uno('SELECT round($1::numeric/$2::int,2)::text AS p', [o.de_ordenes, o.cargos])).p, 'promedio = facturado de órdenes ÷ órdenes con cargo');
   const dir = ok(await http.get(S.admin, `/api/v1/dentistas/doctores?q=${encodeURIComponent(doc.nombre)}`)).items.find(d => d.id === doc.id);
   assert.deepEqual([dir.economia.facturado_total, dir.economia.facturado_anio], [o.total, o.anio], 'directorio de doctores');
   const ec = ok(await http.get(S.admin, '/api/v1/dentistas/estado-cuenta')).doctores.find(d => d.id === doc.id);

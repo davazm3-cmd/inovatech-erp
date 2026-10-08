@@ -190,6 +190,16 @@ test('AUD-71: decisión «se cobra» en P2 de una orden con cargo en P1: P1 no c
   assert.equal(x.sumaLinea, await mas(base.sumaLinea, o.saldo), 'por línea suma lo decidido');
   assert.match(x.cobertura, /cancelada · se cobra \(decisión de cobranza\): \$/, 'la cobertura del indicador lo dice aparte');
   assert.match(x.nota, /Suma a la venta de este periodo, aparte: cancelada · se cobra \(decisión de cobranza\)/);
+  // Hechos del indicador y del DSO: la decisión con su propio tipo, no como nota de crédito; el DSO la nombra aparte en el
+  // denominador y sus componentes suman el ingreso del periodo.
+  const hi = ok(await http.get(S.admin, '/api/v1/inteligencia/hechos?kpi=rentabilidad.ingreso_cargado&periodo=30d'));
+  const filaDec = hi.filas.filter(f => f.folio === o.cargo.folio);
+  assert.deepEqual(filaDec.map(f => [f.tipo, f.importe, f.fecha]), [['Decisión «se cobra»', o.saldo, per.hoy]], 'tipo propio en los hechos');
+  const hd = ok(await http.get(S.admin, '/api/v1/inteligencia/hechos?kpi=finanzas.dso&periodo=30d')).filas;
+  const comp = t => hd.find(f => f.concepto.startsWith(t)).valor.replace(/[−$]/g, '');
+  assert.equal(comp('Cancelada · se cobra'), await mas(base.rentP2.ajustes.se_cobra.importe, o.saldo), 'el DSO la nombra aparte');
+  assert.equal(await menos(await mas(comp('Cargos emitidos'), comp('Cancelada · se cobra')), comp('Notas de crédito')), comp('Ingreso cargado del periodo'),
+    'cargos − notas + se cobra = denominador');
   // DSO: desde la decisión, su saldo entra al numerador y lo decidido al denominador, juntos; el comparador no cambia.
   await dsoCuadra(x, per, 'se cobra');
   assert.equal(x.porDecidir, await menos(base.porDecidir, o.saldo), 'ya no está por decidir');
@@ -207,6 +217,8 @@ test('AUD-71: decisión «se cobra» en P2 de una orden con cargo en P1: P1 no c
     [base.ingreso, base.ingresoP1, base.rentP2.ingreso_neto, base.dent30.facturado, base.dso, base.dsoP1, base.porDecidir], 'como antes de decidir');
   assert.deepEqual(y.rentP2.ajustes.se_cobra, {...x.rentP2.ajustes.se_cobra, importe: base.rentP2.ajustes.se_cobra.importe, reversiones: base.rentP2.ajustes.se_cobra.reversiones + 1},
     'la decisión y su reversión, cada una en su fecha');
+  const hy = ok(await http.get(S.admin, '/api/v1/inteligencia/hechos?kpi=rentabilidad.ingreso_cargado&periodo=30d')).filas.filter(f => f.folio === o.cargo.folio);
+  assert.deepEqual(hy.map(f => [f.tipo, f.importe]).sort(), [['Decisión «se cobra»', o.saldo], ['Reversión de «se cobra»', `-${o.saldo}`]], 'hechos: decisión y reversión');
   const rv = y.rentP2.canceladas_se_cobra.items.find(i => i.decision_id === d.decision_id && i.tipo === 'reversion');
   assert.deepEqual(rv && [rv.importe, rv.fecha], [`-${o.saldo}`, per.hoy]);
   await cuadraRent(y.rentP2);

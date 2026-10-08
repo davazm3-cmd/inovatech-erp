@@ -867,9 +867,9 @@ export async function kpisFinanzas(c, ctx, w) {
   // que cobranza decide «se cobra» (AUD-69) y, simétrico, lo decidido entra al denominador desde el mismo día (AUD-71: es venta en
   // la fecha de la decisión). Desde una reversión (AUD-81), el saldo vuelve a quedar fuera del numerador y la reversión resta lo
   // decidido del denominador del periodo en que ocurre. Así ventas, saldo y DSO cuadran y el comparador no se infla.
-  const dso = await fila(c, `WITH g AS (SELECT coalesce((SELECT sum(importe) FROM (${ingresoEn('$2', '$3', '$9')}) m),0) AS v,
-      coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p,
-      coalesce((SELECT sum(importe) FROM (${ingresoEn('$2', '$3', '$9')}) m WHERE m.kind='${KIND_SE_COBRA}'),0) AS sc)
+  const dso = await fila(c, `WITH g AS (SELECT coalesce(v.s,0) AS v,coalesce(v.sc,0) AS sc,
+      coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p
+      FROM (SELECT sum(importe) AS s,sum(importe) FILTER (WHERE m.kind='${KIND_SE_COBRA}') AS sc FROM (${ingresoEn('$2', '$3', '$9')}) m) v)
     SELECT CASE WHEN g.v>0 THEN round(($6::numeric-$10::numeric)/g.v*$8::numeric,1)::text END AS v,
       CASE WHEN g.p>0 THEN round(($7::numeric-$11::numeric)/g.p*$8::numeric,1)::text END AS p,
       g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo,g.sc::numeric(14,2)::text AS se_cobra,g.sc<>0 AS con_se_cobra FROM g`,
