@@ -1,0 +1,289 @@
+// AUD-65 y AUD-66 (decisiones de David del 2026-10-07) en pantalla, con inicio de sesión real en Keycloak. Los roles se asignan con
+// los comandos reales del administrador (asignarRol; definirRol para los roles propios de la prueba) y al terminar cada usuario
+// vuelve a sus roles de fábrica:
+//  · AUD-65: un botón que lleva a otra pestaña o módulo solo se muestra si la persona puede abrirla. Dirección (lee el inventario,
+//    sin permiso de compras ni «Pagos y costos») no ve «Ver compras» ni «Ver en Inventarios» (Valor) en Inteligencia › Inventario/
+//    Compras, ni «Compras en Inventarios» en Finanzas › Compras y CxP; sí «Ver reorden» y «Ver proveedores». Con «Pagos y costos»
+//    los ve y cada uno abre su pestaña (Valor, Compras). Atención a clientes (lee Órdenes, no Producción) no ve «Ver tablero de
+//    producción» ni «Ver en producción», y los indicadores de la barra ejecutiva no son enlaces; Coordinación sí.
+//  · AUD-66: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva sin botón de volver; en otra pestaña o en otro
+//    módulo el botón dice «Inicio» y la regresa a Nómina productiva; «Mi cuenta › Volver», también. Con un módulo antes de
+//    Inventarios (Equipos), su inicio es Equipos. Quien ve Órdenes sigue viendo «Órdenes».
+// Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
+// MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
+//   node dev/erp/entorno-prueba.mjs --caso j65_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-pantallas-aud65-66.e2e.mjs
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {chromium, firefox} from 'playwright';
+
+const env = process.env;
+const DB = env.ERP_DB_NAME || '';
+if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
+  throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
+}
+if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
+  throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
+}
+const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
+const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
+const MOTOR = env.NAVEGADOR === 'firefox' ? firefox : chromium;
+const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
+const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const RECEPCION = 'a0000000-0000-4000-8000-000000000009', DIRECCION = 'a0000000-0000-4000-8000-000000000008';
+const PAGOS_Y_COSTOS = 'Pagos y costos', DIRECCION_ROL = 'Dirección (solo lectura)', ATENCION = 'Atención a clientes';
+let browser;
+before(async () => {browser = await MOTOR.launch();});
+after(async () => {await browser?.close(); await db.end();});
+
+// Sesión del navegador con el registro de errores de página y de toda respuesta de la API con error (4xx/5xx).
+async function login(usuario) {
+  const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  const page = await context.newPage();
+  const errores = [], rechazos = [];
+  page.on('pageerror', e => errores.push(String(e)));
+  page.on('response', r => {
+    const u = new URL(r.url());
+    if (u.pathname.startsWith('/api/v1/') && r.status() >= 400 && !(r.status() === 401 && u.pathname === '/api/v1/session')) rechazos.push(`${r.status()} ${u.pathname}`);
+  });
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', {name: 'Iniciar sesión'}).click();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT);
+  await page.fill('#username', usuario);
+  await page.fill('#password', 'Sintetico-local-123!');
+  await page.click('#kc-login');
+  await page.waitForURL(u => u.toString().startsWith(BASE));
+  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  return {context, page, errores, rechazos};
+}
+// Comando con la sesión del navegador (su cookie, su CSRF y una clave de operación nueva).
+const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
+  const s = await (await fetch('/api/v1/session')).json();
+  const r = await fetch(`/api/v1${path}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
+    'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, {path, body});
+const lectura = (page, path) => page.evaluate(async p => {
+  const r = await fetch(`/api/v1${p}`);
+  return {status: r.status, body: await r.json().catch(() => null)};
+}, path);
+const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
+const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+const irModulo = async (page, nombre) => {
+  await page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre}).click();
+  await titulo(page, nombre).waitFor({timeout: 15000});
+};
+const volver = page => page.getByTestId('modulo-volver');
+const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
+  testId, {timeout: 15000});
+// Clic que se repite hasta que la pantalla responde: el encabezado de Finanzas cambia de alto al llegar sus contadores y un clic
+// en ese instante puede caer fuera de la pestaña (pasó en Firefox).
+async function hastaQue(page, accion, condicion, mensaje) {
+  for (let i = 0; i < 5; i++) {
+    await accion();
+    try {
+      await page.waitForFunction(condicion.fn, condicion.arg, {timeout: 3000});
+      return;
+    } catch {}
+  }
+  assert.fail(mensaje);
+}
+const pestanaFinanzas = (page, nombre) => hastaQue(page, () => page.getByRole('tab', {name: nombre}).click(),
+  {fn: n => [...document.querySelectorAll('[role="tab"][data-tab]')].some(t => t.getAttribute('aria-selected') === 'true' && t.textContent.includes(n)), arg: nombre},
+  `la pestaña ${nombre} de Finanzas queda seleccionada`);
+
+// ── Roles con los comandos reales de Administración ─────────────────────────────────────────────────────────────────
+const rolId = async label => (await q('SELECT id FROM roles WHERE laboratory_id=$1 AND label=$2', [LAB, label]))[0]?.id ?? null;
+const rolesDe = async userId => (await q('SELECT r.label FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1', [userId])).map(r => r.label).sort();
+// Deja al usuario exactamente con `labels`: agrega los que faltan y quita los demás con asignarRol.
+async function fijarRoles(adm, userId, labels) {
+  const actuales = await q('SELECT r.id FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1', [userId]);
+  const deseados = [];
+  for (const l of labels) {
+    const id = await rolId(l);
+    assert.ok(id, `existe el rol ${l}`);
+    deseados.push(id);
+  }
+  for (const id of deseados.filter(id => !actuales.some(a => a.id === id))) ok(await comando(adm.page, `/configuracion/usuarios/${userId}/roles`, {role_id: id, miembro: true}));
+  for (const {id} of actuales.filter(a => !deseados.includes(a.id))) ok(await comando(adm.page, `/configuracion/usuarios/${userId}/roles`, {role_id: id, miembro: false}));
+  assert.deepEqual(await rolesDe(userId), [...labels].sort());
+}
+// Rol propio de la prueba (definirRol); si ya existe, se reutiliza.
+async function rolPropio(adm, label, permisos) {
+  if (await rolId(label)) return;
+  ok(await comando(adm.page, '/configuracion/roles', {label, permisos}), 201);
+}
+
+// Inteligencia › Inventario/Compras: cuántos botones de cada enlace hacia Inventarios hay.
+const ENLACES = ['Ver en Inventarios', 'Ver reorden', 'Ver compras', 'Ver proveedores'];
+async function enlacesInventario(page) {
+  await page.getByRole('tab', {name: 'Inventario/Compras'}).click();
+  await page.getByRole('heading', {name: 'Órdenes de compra abiertas'}).waitFor({timeout: 20000});
+  const r = {};
+  for (const e of ENLACES) r[e] = await page.getByRole('button', {name: e, exact: true}).count();
+  return r;
+}
+// Finanzas › Compras y CxP › Compras (OC), con su barra de búsqueda cargada.
+async function comprasFinanzas(page) {
+  await irModulo(page, 'Finanzas');
+  await pestanaFinanzas(page, 'Compras y CxP');
+  await hastaQue(page, () => page.getByRole('tab', {name: 'Compras (OC)'}).click(),
+    {fn: () => Boolean(document.querySelector('input[placeholder="Buscar OC o proveedor…"]')), arg: null}, 'Compras (OC) muestra su barra de búsqueda');
+}
+
+test('AUD-65 · Dirección no ve «Ver compras», «Ver en Inventarios» ni «Compras en Inventarios» si no puede abrir esas pestañas; con «Pagos y costos» los ve y cada uno abre la suya', async () => {
+  assert.deepEqual(await rolesDe(DIRECCION), [DIRECCION_ROL], 'de fábrica, Dirección solo tiene su rol');
+  const adm = await login('admin-lab');
+  try {
+    // 1. Dirección de fábrica: lee el inventario, pero no compra ni ve costos.
+    const dir = await login('direccion');
+    const caps = ok(await lectura(dir.page, '/session')).lab_capabilities;
+    assert.ok(caps.includes('inventario.leer') && !caps.some(p => ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'].includes(p)));
+    await irModulo(dir.page, 'Inteligencia de Negocios');
+    assert.deepEqual(await enlacesInventario(dir.page), {'Ver en Inventarios': 0, 'Ver reorden': 1, 'Ver compras': 0, 'Ver proveedores': 1});
+    // «Ver reorden» sigue llevando a su pestaña.
+    await dir.page.getByRole('button', {name: 'Ver reorden', exact: true}).click();
+    await titulo(dir.page, 'Inventarios').waitFor({timeout: 15000});
+    await seleccionada(dir.page, 'inv-tab-reorden');
+    // En Inventarios no tiene las pestañas Compras ni Valor: por eso los enlaces no se ofrecían.
+    assert.equal(await dir.page.getByTestId('inv-tab-compras').count(), 0);
+    assert.equal(await dir.page.getByTestId('inv-tab-valor').count(), 0);
+    await comprasFinanzas(dir.page);
+    assert.equal(await dir.page.getByRole('button', {name: /Compras en Inventarios/}).count(), 0, 'Finanzas › Compras y CxP sin «Compras en Inventarios»');
+    assert.deepEqual(dir.errores, []);
+    await dir.context.close();
+
+    // 2. Administración le asigna «Pagos y costos» con el comando real: ahora abre Compras y Valor, y ve los tres enlaces.
+    await fijarRoles(adm, DIRECCION, [DIRECCION_ROL, PAGOS_Y_COSTOS]);
+    const con = await login('direccion');
+    await irModulo(con.page, 'Inteligencia de Negocios');
+    assert.deepEqual(await enlacesInventario(con.page), {'Ver en Inventarios': 1, 'Ver reorden': 1, 'Ver compras': 1, 'Ver proveedores': 1});
+    await con.page.getByRole('button', {name: 'Ver en Inventarios', exact: true}).click();
+    await titulo(con.page, 'Inventarios').waitFor({timeout: 15000});
+    await seleccionada(con.page, 'inv-tab-valor');
+    await irModulo(con.page, 'Inteligencia de Negocios');
+    await enlacesInventario(con.page);
+    await con.page.getByRole('button', {name: 'Ver compras', exact: true}).click();
+    await titulo(con.page, 'Inventarios').waitFor({timeout: 15000});
+    await seleccionada(con.page, 'inv-tab-compras');
+    await comprasFinanzas(con.page);
+    await con.page.getByRole('button', {name: /Compras en Inventarios/}).click();
+    await titulo(con.page, 'Inventarios').waitFor({timeout: 15000});
+    await seleccionada(con.page, 'inv-tab-compras');
+    assert.deepEqual(con.errores, []);
+    await con.context.close();
+  } finally {
+    await fijarRoles(adm, DIRECCION, [DIRECCION_ROL]);
+    await adm.context.close();
+  }
+});
+
+test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver en producción», y la barra ejecutiva no enlaza; Coordinación sí', async () => {
+  const barra = page => page.locator('[role="region"][aria-label="Barra ejecutiva de flujo"]');
+  const revisar = async (page) => {
+    await page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 20000});
+    const tablero = await page.getByRole('button', {name: 'Ver tablero de producción'}).count();
+    await barra(page).waitFor({timeout: 20000});
+    const indicadores = await barra(page).innerText();
+    const enlaces = await barra(page).getByRole('button').count();
+    // El menú de tres puntos de cada orden vive en las tarjetas del listado a ancho de teléfono.
+    await page.setViewportSize({width: 390, height: 844});
+    await page.getByRole('button', {name: 'Acciones de la orden', exact: true}).first().click();
+    await page.getByRole('menuitem', {name: 'Ver detalle'}).waitFor();
+    const enProduccion = await page.getByRole('menuitem', {name: 'Ver en producción'}).count();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width: 1500, height: 950});
+    return {tablero, enProduccion, enlaces, indicadores};
+  };
+  // Recepción de fábrica («Atención a clientes» y «Pagos y costos»): lee Órdenes, no Producción.
+  assert.deepEqual(await rolesDe(RECEPCION), [ATENCION, PAGOS_Y_COSTOS]);
+  const rec = await login('recepcion');
+  const caps = ok(await lectura(rec.page, '/session')).lab_capabilities;
+  assert.ok(caps.includes('ordenes.leer') && !caps.includes('produccion.leer') && !caps.includes('calidad.leer'));
+  const sin = await revisar(rec.page);
+  assert.deepEqual([sin.tablero, sin.enProduccion, sin.enlaces], [0, 0, 0], 'sin botones hacia Producción');
+  assert.match(sin.indicadores, /Trabajo en Proceso/i, 'la barra ejecutiva sigue mostrando sus indicadores');
+  assert.deepEqual(rec.errores, []);
+  await rec.context.close();
+
+  const coord = await login('coordinador');
+  const con = await revisar(coord.page);
+  assert.equal(con.tablero, 1);
+  assert.equal(con.enProduccion, 1);
+  assert.ok(con.enlaces >= 3, `los indicadores llevan a Producción (${con.enlaces})`);
+  await coord.page.getByRole('button', {name: 'Ver tablero de producción'}).click();
+  await coord.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 20000});
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «← Inicio» la regresa desde otra pestaña, otro módulo y Mi cuenta; quien ve Órdenes sigue con «← Órdenes»', async () => {
+  const nominaSeleccionada = page => page.waitForFunction(() => [...document.querySelectorAll('[role="tab"][data-tab="nomina"]')].some(t => t.getAttribute('aria-selected') === 'true'),
+    null, {timeout: 15000});
+  const adm = await login('admin-lab');
+  try {
+    // 1. Solo «Pagos y costos» (Administración le quita «Atención a clientes» a Recepción con el comando real).
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS]);
+    const pc = await login('recepcion');
+    await titulo(pc.page, 'Finanzas').waitFor({timeout: 15000});
+    await nominaSeleccionada(pc.page);
+    assert.equal(await volver(pc.page).count(), 0, 'en su pantalla de inicio no hay botón de volver');
+    assert.equal(await pc.page.getByRole('button', {name: 'Órdenes', exact: true}).count(), 0, 'ni «Órdenes», que no ve');
+    // Otra pestaña de Finanzas: «← Inicio» la regresa a Nómina productiva y desaparece.
+    await pestanaFinanzas(pc.page, 'Inventario · valuación');
+    await volver(pc.page).waitFor();
+    assert.equal((await volver(pc.page).innerText()).trim(), 'Inicio');
+    await volver(pc.page).click();
+    await nominaSeleccionada(pc.page);
+    assert.equal(await volver(pc.page).count(), 0);
+    // Otro módulo (Inventarios › Compras): «← Inicio» la lleva a Finanzas › Nómina productiva.
+    await irModulo(pc.page, 'Inventarios');
+    await seleccionada(pc.page, 'inv-tab-compras');
+    assert.equal((await volver(pc.page).innerText()).trim(), 'Inicio');
+    await volver(pc.page).click();
+    await titulo(pc.page, 'Finanzas').waitFor({timeout: 15000});
+    await nominaSeleccionada(pc.page);
+    // Mi cuenta › Volver: también a su pantalla de inicio.
+    await pc.page.getByRole('button', {name: 'Cuenta'}).click();
+    await pc.page.getByRole('menuitem', {name: 'Mi cuenta'}).click();
+    await pc.page.getByRole('heading', {name: 'Mi cuenta', level: 1}).waitFor({timeout: 15000});
+    await pc.page.getByRole('button', {name: 'Volver', exact: true}).click();
+    await titulo(pc.page, 'Finanzas').waitFor({timeout: 15000});
+    await nominaSeleccionada(pc.page);
+    assert.deepEqual(pc.rechazos, [], 'ninguna lectura rechazada');
+    assert.deepEqual(pc.errores, []);
+    await pc.context.close();
+
+    // 2. «Pagos y costos» con un módulo antes de Inventarios (Equipos): su inicio es Equipos (AUD-53); ahí no hay botón y desde
+    //    Finanzas › Nómina productiva «← Inicio» lleva a Equipos.
+    await rolPropio(adm, 'Lee equipos · SINTÉTICO', ['equipos.leer']);
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee equipos · SINTÉTICO']);
+    const eq = await login('recepcion');
+    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    assert.equal(await volver(eq.page).count(), 0);
+    await irModulo(eq.page, 'Finanzas');
+    await nominaSeleccionada(eq.page);
+    assert.equal((await volver(eq.page).innerText()).trim(), 'Inicio');
+    await volver(eq.page).click();
+    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    assert.deepEqual(eq.errores, []);
+    await eq.context.close();
+
+    // 3. Recepción de fábrica (ve Órdenes): en Finanzas el botón sigue diciendo «Órdenes» y lleva a Órdenes, como antes.
+    await fijarRoles(adm, RECEPCION, [ATENCION, PAGOS_Y_COSTOS]);
+    const rec = await login('recepcion');
+    await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});
+    await irModulo(rec.page, 'Finanzas');
+    await nominaSeleccionada(rec.page);
+    assert.equal((await volver(rec.page).innerText()).trim(), 'Órdenes');
+    await volver(rec.page).click();
+    await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});
+    assert.equal(await titulo(rec.page, 'Finanzas').count(), 0);
+    assert.deepEqual(rec.errores, []);
+    await rec.context.close();
+  } finally {
+    await fijarRoles(adm, RECEPCION, [ATENCION, PAGOS_Y_COSTOS]);
+    await adm.context.close();
+  }
+});

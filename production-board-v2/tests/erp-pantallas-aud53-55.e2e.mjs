@@ -7,8 +7,10 @@
 //  · AUD-54: sin inventario.leer no se ofrecen los botones de otros módulos hacia pestañas de Inventarios distintas de Compras.
 //    «Inventarios» en los materiales del detalle de una orden: Recepción de fábrica no lo ve; Almacén y Coordinación sí, y lleva
 //    a Consumo por UP con la orden buscada. «Ver kardex y lotes en Inventarios» del detalle de partida: Logística no; Coordinación
-//    sí. Inteligencia: quien solo la lee ve «Ver compras», pero no «Ver en Inventarios», «Ver reorden», «Ver proveedores» ni
-//    «Ir a Inventarios» en la alerta de materiales faltantes; Coordinación, todos.
+//    sí. Inteligencia: quien solo la lee no ve «Ver en Inventarios», «Ver reorden», «Ver proveedores» ni «Ir a Inventarios» en la
+//    alerta de materiales faltantes; Coordinación ve «Ver reorden», «Ver proveedores» e «Ir a Inventarios». Desde AUD-65 (regla
+//    general), «Ver compras» y «Ver en Inventarios» (Valor) exigen además poder abrir esas pestañas: ni quien solo lee Inteligencia ni
+//    Coordinación (sin permiso de compras ni «Pagos y costos») los ven; los positivos están en erp-pantallas-aud65-66.
 //  · AUD-55: con un precio faltante, Coordinación (sin la economía de las órdenes) ve «Aprobar orden» deshabilitado con «Falta
 //    el precio de <concepto>: lo aprueba quien ve la economía (importe manual) o se agrega a la lista» a la vista, y el rechazo
 //    del servidor dice lo mismo. Administración (con la economía) sigue como antes.
@@ -227,7 +229,7 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   await coord.context.close();
 });
 
-test('AUD-54 · Inteligencia: quien no consulta el inventario no ve los enlaces a Valor, Reorden, Proveedores ni «Ir a Inventarios»; «Ver compras» sigue; Coordinación los ve todos', async () => {
+test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los enlaces a Valor, Reorden, Proveedores, Compras ni «Ir a Inventarios»; Coordinación ve los de las pestañas que abre', async () => {
   const [faltantes] = await q(`SELECT count(*)::int AS n FROM stock_reservations sr JOIN order_admin oa ON oa.order_id=sr.order_id
     WHERE sr.status='faltante' AND oa.delivered_at IS NULL`);
   assert.ok(faltantes.n > 0, 'la semilla tiene materiales faltantes (alerta de Inteligencia › Hoy)');
@@ -256,17 +258,19 @@ test('AUD-54 · Inteligencia: quien no consulta el inventario no ve los enlaces 
     const bi = await login('tecnico');
     assert.deepEqual(await modulos(bi.page), ['Inteligencia de Negocios']);
     await titulo(bi.page, 'Inteligencia de Negocios').waitFor({timeout: 15000});
-    assert.deepEqual(await verEnlaces(bi.page), {'Ver en Inventarios': 0, 'Ver reorden': 0, 'Ver compras': 1, 'Ver proveedores': 0});
+    // AUD-65: sin Inventarios tampoco «Ver compras» (antes de AUD-65 se mostraba y no llevaba a Compras).
+    assert.deepEqual(await verEnlaces(bi.page), {'Ver en Inventarios': 0, 'Ver reorden': 0, 'Ver compras': 0, 'Ver proveedores': 0});
     const hojaBi = await irAInventarios(bi.page);
     assert.equal(await hojaBi.getByRole('button', {name: /Ir a Inventarios/}).count(), 0);
     assert.deepEqual(bi.errores, []);
     await bi.context.close();
 
-    // Coordinación (lee el inventario): los cuatro enlaces y «Ir a Inventarios», que abre Reservas.
+    // Coordinación (lee el inventario): «Ver reorden», «Ver proveedores» e «Ir a Inventarios», que abre Reservas. AUD-65: no abre
+    // Compras (sin permiso de compras ni de costos) ni Valor (sin costos), así que esos dos enlaces no se ofrecen.
     const coord = await login('coordinador');
     await coord.page.getByRole('button', {name: 'Inteligencia de Negocios'}).first().click();
     await titulo(coord.page, 'Inteligencia de Negocios').waitFor({timeout: 15000});
-    assert.deepEqual(await verEnlaces(coord.page), {'Ver en Inventarios': 1, 'Ver reorden': 1, 'Ver compras': 1, 'Ver proveedores': 1});
+    assert.deepEqual(await verEnlaces(coord.page), {'Ver en Inventarios': 0, 'Ver reorden': 1, 'Ver compras': 0, 'Ver proveedores': 1});
     const hoja = await irAInventarios(coord.page);
     await hoja.getByRole('button', {name: /Ir a Inventarios/}).click();
     await coord.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reservas"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
