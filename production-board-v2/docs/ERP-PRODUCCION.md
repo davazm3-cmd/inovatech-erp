@@ -398,7 +398,7 @@ excepción acotada de DEC-5, como AUD-21.
 
 ### 4.14 Reglas de aviso de fábrica (AUD-47, AUD-61 y AUD-64)
 
-Decisiones de David del 2026-10-07. `npm run instalar` crea una regla por cada tipo de aviso que emite el código (hoy 56,
+Decisiones de David del 2026-10-07. `npm run instalar` crea una regla por cada tipo de aviso que emite el código (hoy 58,
 en `apps/api/src/avisos-catalogo.js`), con el comportamiento de siempre: panel encendido, correo apagado y la audiencia de
 fábrica. El sistema no envía correos: el correo es solo una preferencia.
 - Se ajustan en Configuración › Notificaciones › «Eventos que generan aviso»: panel, correo y destinatario (un permiso).
@@ -664,6 +664,52 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
     reabrirlas con motivo. Los folios NC- y RT- reinician cada año;
   - **Inventarios:** devolver material como excedente registra la diferencia «no fue necesario» aceptada. La ficha del
     artículo y Recetas avisan si el rendimiento difiere.
+
+### 4.22 Migrar una instalación existente a la 075
+
+- **Orden:** la 075 después de la 074, como exige el migrador. No trae extensiones ni datos de ejemplo.
+- **075 (`075_politica_pagos_manuales_excedente_cxp.sql`; AUD-107 y AUD-110):**
+  - agrega el permiso `finanzas.politica_pagos_manuales` («Política de pagos manuales») y no lo da a ningún rol;
+  - redefine `guard_supplier_invoice`: una factura vigente con comparación solo cambia lo recibido que ampara y el
+    excedente, con el recálculo exacto, que nunca sube. La anulación ya no cambia la comparación;
+  - redefine `guard_supplier_invoice_excess_authorization`: con «El excedente lo autoriza otra persona» apagada en la
+    versión vigente de `finanzas.cxp`, quien registró la factura también autoriza su excedente;
+  - registra el comando `ampararRecepcionesFactura` y da al runtime `UPDATE(received_value, excess)` sobre
+    `supplier_invoices` (contrato en `src/privilegios/075_politica_pagos_manuales_excedente_cxp.js`);
+  - **datos anteriores:** las facturas anteriores a la 074 no tienen comparación: se les pueden amparar recepciones, sin
+    recálculo. Las versiones de `finanzas.cxp` sin la clave nueva cuentan como «lo autoriza otra persona» encendida.
+- **Reglas de aviso nuevas:** «Orden regresada a revisión» (`orden.regresada_revision`, AUD-105) y «Conciliación de
+  efectivo reabierta» (`logistica.conciliacion_reabierta`, AUD-108). No van en la migración: `npm run migrar` las crea
+  con el comportamiento de fábrica, lo dice en su salida y deja «reglas_aviso_creadas» en la bitácora (§4.14, AUD-64).
+- **Permiso que hay que asignar a mano.** Una instalación nueva trae `finanzas.politica_pagos_manuales` en Administración
+  (`npm run instalar`). En una existente, nadie lo tiene hasta que se asigne:
+  - sin él, nadie puede apagar la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual». Sí se puede
+    encender, con `configuracion.gestionar`. La regla sigue como esté;
+  - como con `nomina.politica` (§4.11): Administración crea en Configuración › Usuarios, roles y permisos › Roles y
+    permisos un rol con «Finanzas · Política de pagos manuales (apagar la regla de autoconcesión)» y lo asigna a la
+    persona que lo usará. Nadie se asigna roles a sí mismo ni edita un rol del que es miembro (020), así que
+    Administración no puede dárselo a sí misma;
+  - dar a otra persona la facultad de delegar pagos manuales sigue siendo del propietario: el permiso no la abre.
+- **Qué cambia para quien opera, al desplegar el código:**
+  - **Calidad y Producción:** Calidad rehace una unidad lista sin supervisión si el retrabajo sale de su no conformidad
+    (Producción › No conformidades › Acciones › Crear retrabajo…). Sin no conformidad, y desde el tablero, la regresa
+    quien supervisa producción. La orden que llegó a «Terminada» sigue sin cancelarse;
+  - **Logística:** una unidad regresada que estaba en un envío abierto sale de él y de su bulto abierto con el motivo del
+    regreso; la cadena de custodia del bulto muestra «Partida retirada». Con el bulto sellado o el envío en ruta, el
+    regreso sigue rechazado. Lista otra vez, la unidad se vuelve a consolidar;
+  - **Órdenes:** «Regresar a revisión» avisa a quien revisa órdenes, con el motivo. La clínica ve «Devuelta» y «Aceptada»
+    aparte de «En revisión», en la captura y en el portal; el tablero no cambia;
+  - **Caja:** reabrir una conciliación avisa a quien concilia efectivo, sin montos; quien la reabrió no lo recibe;
+  - **Configuración:** «Apagar regla» de la concesión de pagos manuales solo sale con el permiso nuevo. Usuarios, roles y
+    permisos avisa, sin bloquear, a quien reúne «Política de conteos» y «Ajustar inventario» (de fábrica, Administración);
+  - **Inventarios:** devolver como excedente un material sin consumo registrado, con requisito técnico o que no se puede
+    medir, deja la diferencia «no fue necesario» en revisión técnica: la cierra Calidad al confirmarla. Si lo devuelto es
+    menos que el pendiente, no se registra diferencia y la línea sigue pendiente;
+  - **CxP:** las recepciones que llegan después se amparan en la factura con «Amparar recepciones» (Finanzas › Compras y
+    CxP › Facturas de proveedor), y el excedente baja. «El excedente lo autoriza otra persona» viene encendida; apagarla
+    (Configuración › Finanzas y cobranza › Cuentas por pagar) pide motivo, y entonces quien registró la factura autoriza
+    su excedente como excepción. Hoy la apaga quien escribe `finanzas.cxp`; AUD-116 decidió que exija «Política de pagos
+    manuales» (por construir).
 
 ## 5. Pendiente antes de salir a producción
 

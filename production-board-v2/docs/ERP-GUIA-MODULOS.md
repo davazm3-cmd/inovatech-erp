@@ -89,7 +89,10 @@ Detalles:
 - **Unidad que maneja Logística:** antes de decidir sobre una unidad (cancelarla, regresarla), llama a
   `rechazarSiLogistica(partidas, {enRuta, sellado})` (`dominio/flujo.js`) con las partidas de `partidasConBloqueo`. Rechaza
   con 409 `UNIDAD_EN_RUTA` si va en un envío que no está abierto y con 409 `BULTO_SELLADO` si está en un bulto que no está
-  abierto. Los dos textos dicen qué hace Logística antes.
+  abierto. Los dos textos dicen qué hace Logística antes. Si procede, saca la unidad de su envío abierto con
+  `retirarDeEnvios` (`dominio/flujo.js`), la única forma de sacar partidas de envíos desde Órdenes o Producción: deja el
+  motivo en la partida, `unidad_retirada` en la custodia del bulto abierto y sube la revisión del envío. La usan la
+  cancelación (D27) y el regreso de una unidad (AUD-104).
 - **Orden cerrada:** lo que escribe en una orden (notas, archivos) llama antes a `ordenAbierta`
   (`modulos/tablero-ordenes.js`): lee `order_admin` `FOR SHARE` y responde 409 `ORDEN_CERRADA` si está entregada o
   cancelada (H-55, R-185). Leer sigue permitido. Una entidad de archivos lo hace en sus ganchos `existe` (subir) y
@@ -115,8 +118,10 @@ Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configura
 `logistica.leer|operar|caja|configurar`, `finanzas.leer|facturar|cobranza|cxp|activos|reversar|configurar`,
 `dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. `nomina.politica` lo agrega la 065 (AUD-23): apagar
 una regla de cuatro ojos de la nómina. `ordenes.administrar` lo agrega la 072 («Regresar a revisión», T19, AUD-06) e
-`inventario.politica_conteos`, la 074 (escribir la política de conteos, AUD-09). Las migraciones no los dan a ningún rol;
-en una instalación nueva los trae Administración, y en una existente se asignan a mano (`ERP-PRODUCCION.md` §4.21). Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
+`inventario.politica_conteos`, la 074 (escribir la política de conteos, AUD-09). `finanzas.politica_pagos_manuales` lo
+agrega la 075 (apagar la regla de autoconcesión de pagos manuales, AUD-107). Las migraciones no los dan a ningún rol;
+en una instalación nueva los trae Administración, y en una existente se asignan a mano (`ERP-PRODUCCION.md` §4.21 y
+§4.22). Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
 a los roles de la semilla en tu propia semilla.
 
 Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab` (Administración), `coordinador`,
@@ -150,6 +155,9 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
 AUD-73) y la aprobación de órdenes (AUD-72). Órdenes y la marca por orden del portal la usan mediante `POR_DECIDIR_SQL`
 (`dominio/ordenes.js`, AUD-87 y AUD-89), y `estadoCobro` da `economy.payment_status`: `sin-cargo`, `pagado`,
 `por-decidir`, `vencido` o `pendiente`. Un vencido nuevo, en cualquier módulo, lo excluye con ella y lo informa aparte.
+Lo que ve la clínica de una orden (captura, su detalle y el portal) se calcula con `estadoParaClinica(estado_general,
+review_status)` (`dominio/crm.js`, AUD-106), nunca con `ESTADO_EXTERNO` solo: separa «devuelta» y «aceptada» de «en
+revisión». El tablero no la usa.
 
 ## 4. Frontend
 

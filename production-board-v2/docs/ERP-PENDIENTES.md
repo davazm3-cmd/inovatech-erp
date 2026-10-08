@@ -5536,7 +5536,8 @@ Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada ra
 
 #### 13.12.6 Lo que quedó abierto
 
-- **Decidido y por construir:** AUD-103 a AUD-111 (§13.12.7). AUD-112 y AUD-113 solo se documentan.
+- **Decidido y por construir:** AUD-103 a AUD-111 (§13.12.7). AUD-112 y AUD-113 solo se documentan. *(Construidas el
+  2026-10-08: §13.13.)*
 - **Navegador, intermitentes (severidad baja):**
   - `erp-caja-dinero` en Firefox, prueba AUD-02: a veces la fila de Caja no aparece a los 20 s después de recargar.
     Falló 1 vez en unas 14 corridas. No se encontró la causa ni indicio de un error del producto;
@@ -5551,7 +5552,7 @@ Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada ra
   el texto «Revisión del laboratorio: pendiente…» de `AltaLocalPage.jsx` siguen fijos.
 - **Caja no se recarga sola** cuando otro módulo cambia el pago: «pago reversado» aparece al volver a abrirla.
 - **Facultad de delegar:** solo la cuenta de Administración tiene `payments.manual.delegate` y no hay pantalla para darla
-  a otra persona. AUD-107 lo deja en manos del propietario.
+  a otra persona. AUD-107 lo deja en manos del propietario; su construcción (§13.13) no lo cambió.
 - **Semilla de ejemplo:** `inventario.conteos` sigue con `aprobador_distinto` en `false` (dato de ejemplo de
   `semillas/055_inventarios.js`). Una instalación nueva la tiene encendida.
 - **`npm test` intermitente:** en `aud8/ordenes5`, una primera corrida dio 128/129 sin identificar la prueba; las tres
@@ -5597,3 +5598,271 @@ Sobre `dev` ed22093, con las tres ramas fusionadas y la integración:
 - navegador, en tres carriles: 55 corridas, 240/240 pruebas, sin fallas;
 - volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 243 ms, Inteligencia ›
   Rentabilidad 229 ms, Inteligencia › Hoy 272 ms y la ronda del tablero con 20 usuarios 1,9 s.
+
+### 13.13 AUD-103 a AUD-111 (2026-10-08)
+
+David decidió AUD-103 a AUD-113 el 2026-10-08, al construir la etapa 5 (§13.12.7; `ERP-DECISIONES-PENDIENTES.md` §4.13).
+Las nueve que piden código se construyeron el mismo día en tres ramas con archivos separados. Cada rama tuvo su revisión
+adversarial. Las tres están fusionadas en `dev`, en este orden:
+- `aud9/dinero6` (be581b2), migración 075;
+- `aud9/ordenes6` (fdcb255), sin migración;
+- `aud9/inventario6` (762b18a), sin migración.
+
+Los cambios que cada rama dejó fuera de su lista entraron juntos en fadd5f6 (§13.13.5). Sin ellos, `npm test` quedaba en
+rojo. La instalación existente necesita asignar a mano el permiso nuevo (`ERP-PRODUCCION.md` §4.22).
+
+#### 13.13.1 Órdenes, Producción y la clínica (AUD-103 a AUD-106; sin migración)
+
+Rama `aud9/ordenes6`: 1598e6d (AUD-103 y AUD-104), 86e641f (AUD-105), c4b2f06 (AUD-106) y ffba2e4 (pruebas); su
+revisión, en 01079b1. Fusionada en fdcb255.
+
+- **Rehacer una unidad lista desde Calidad (AUD-103):**
+  - `regresarUnidad` (`dominio/flujo.js`) no pide `produccion.supervisar` al retrabajo de Calidad que trae su
+    `nonconformity_id`, de la misma unidad, y su motivo;
+  - desde el tablero, y en el retrabajo sin no conformidad (origen inspección o solicitud de la clínica), sigue el 403
+    `NO_AUTORIZADO`, con un texto que dice qué falta;
+  - la marca de Terminada (072) no cambia: la orden sigue sin cancelarse (409 `ORDEN_TERMINADA`);
+  - la bitácora del retrabajo guarda `nonconformity_id`. En una unidad lista sin no conformidad, el diálogo «Crear
+    retrabajo» avisa que se rehace desde su no conformidad y no deja enviar a quien no supervisa.
+- **Unidad regresada desde un envío abierto (AUD-104):**
+  - la parte de la cancelación que saca partidas de envíos quedó como función común, `retirarDeEnvios`
+    (`dominio/flujo.js`). La cancelación (D27) se comporta igual;
+  - al regresar una unidad que está en un envío abierto, con o sin bulto, desde el tablero o desde el retrabajo de
+    Calidad, su partida sale con la causa del regreso (`remove_reason`);
+  - el bulto abierto registra `unidad_retirada` en su custodia («UP · regresada a <estación>: <causa>», acotado a 500
+    caracteres), el envío sube de revisión y la orden anota `logistica_retirada`;
+  - los acuses de `regresarUnidad` y `crearRetrabajo` traen `shipments: [{unit, shipment, package}]`. El diálogo de
+    Calidad dice «sale del envío …»;
+  - en un bulto sellado o un envío en ruta sigue el 409 y no cambia nada. Una vez lista otra vez, Logística puede volver
+    a consolidar la unidad.
+- **Aviso de «Regresar a revisión» (AUD-105):**
+  - T19 emite `orden.regresada_revision`, «Orden <folio> regresada a revisión», con severidad informativa, el motivo
+    completo y la audiencia `ordenes.revisar`. También le llega a quien hizo el regreso, como `orden.corregida`;
+  - su entrada va primero en el bloque de Órdenes del catálogo de avisos: panel encendido, correo apagado. La crean la
+    instalación, la semilla y el migrador (AUD-64). Nada va a la clínica.
+- **Estados que ve la clínica (AUD-106, R-188):**
+  - `ESTADO_EXTERNO` da «aceptada» para una orden aprobada sin producción;
+  - `estadoParaClinica(estado_general, review_status)` (`dominio/crm.js`) separa «devuelta» dentro del «en-revision» del
+    tablero. Una devuelta que se cancela sale «cancelada». Un estado general desconocido es un error;
+  - la usan `GET /api/v1/orders` (lista y detalle de la captura, `AltaLocalPage.jsx`) y la vista previa del portal de
+    Dentistas, donde «Devuelta» y «Aceptada» cuentan como activas y tienen su mosaico. `orders.js` sobrescribe
+    `aggregate_state` después de `storedOrderProjection`;
+  - el tablero no cambia: su `ESTADO_GENERAL_SQL` sigue agrupando devuelta y en revisión.
+- **Pruebas:**
+  - nueva, sobre PostgreSQL real: `ordenes-seguimiento-etapa5.test.js` (9: dos de AUD-103, tres de AUD-104, dos de
+    AUD-105 y dos de AUD-106);
+  - al día: `ordenes-estados.test.js` (H-34 con «aceptada»; AUD-05 con la salida del bulto abierto);
+  - navegador: `tests/erp-seguimiento-etapa5.e2e.mjs` (5: AUD-103 y AUD-104 juntas, AUD-103 negativo, AUD-105 y dos de
+    AUD-106; también con `NAVEGADOR=firefox`).
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 128/129 con la rama sola y 129/129 con los cambios de fadd5f6 aplicados en
+    temporal (falla «AUD-47: una etiqueta por cada tipo…» sin la etiqueta del aviso nuevo);
+  - API del área 66/66; API completa 804/804;
+  - navegador: `erp-seguimiento-etapa5` y `erp-ordenes-estados` 8/8 en Chromium y en Firefox;
+    `erp-por-decidir-ordenes` y `erp-cancelacion-d27` en verde en Chromium;
+  - instalación real con `--instalar`: `instalacion-avisos` 3/3 e `instalacion-aprobacion` 1/1, cada una en su propia
+    instalación (§13.13.6);
+  - no se corrió el clúster desechable.
+
+#### 13.13.2 Pagos manuales, Caja y CxP (AUD-107, AUD-108 y AUD-110; migración 075)
+
+Rama `aud9/dinero6`: 381fb88 (las tres y la 075) y f55357d (pruebas sin remanentes); su revisión, en 5ba250c. Fusionada
+en be581b2. La 075 trata dos temas porque al grupo se le reservó un solo número; cada uno va en su sección comentada.
+
+- **Quién apaga la regla de la facultad de pago manual (AUD-107):**
+  - la 075 crea el permiso `finanzas.politica_pagos_manuales` («Política de pagos manuales (apagar la regla de
+    autoconcesión)», en el grupo Finanzas de Roles) y no lo da a ningún rol, como `nomina.politica` en la 065;
+  - en una base nueva o sembrada lo recibe solo Administración (`permisosAdministracion`). En una existente, nadie, hasta
+    que Administración lo asigne;
+  - apagar la regla (`guardarReglaAutoconcesionPago`) lo exige además de `configuracion.gestionar`: sin él, 403
+    `APAGAR_REGLA_NO_AUTORIZADO`, con el nombre del permiso. Encenderla, o guardarla apagada si ya lo estaba, sigue con
+    `configuracion.gestionar`, como en AUD-23. Sigue con motivo, versión de `facultades.pago_manual` y bitácora;
+  - `GET /api/v1/configuracion/facultades/pago-manual` informa `apagar_exige` (`permiso`, `etiqueta`, `puede`). Sin el
+    permiso, Concesión de pagos manuales no ofrece «Apagar regla» y dice qué permiso falta;
+  - la facultad de delegar (`payments.manual.delegate`) no cambió: el permiso nuevo no abre la concesión.
+- **Aviso al reabrir una conciliación de efectivo (AUD-108):**
+  - tipo nuevo `logistica.conciliacion_reabierta` en el catálogo, para `finanzas.cobranza`, con su regla de fábrica
+    («Conciliación de efectivo reabierta»). Lo crean la instalación, la semilla y el migrador: no necesita migración;
+  - `reabrirConciliacionEfectivo` avisa «Conciliación de CJ-… reabierta», en el módulo Finanzas, con severidad de
+    advertencia. El cuerpo dice quién la reabrió, el motivo, el pago desvinculado y el estado al que volvió el efectivo.
+    Sin montos para nadie, así que no hay que distinguir lectores;
+  - no le llega a quien la reabrió (`exceptUserId`). Con la regla apagada no se registra el aviso. La bitácora no cambia.
+- **Tolerancia y excedente de la factura de proveedor (AUD-110):**
+  - la tolerancia sigue siendo un porcentaje vacío de fábrica;
+  - «Amparar recepciones»: `POST /api/v1/finanzas/cxp/facturas/:id/recepciones` (`ampararRecepcionesFactura`,
+    `finanzas.cxp`, revisión esperada del proveedor). Ampara en una factura vigente las recepciones de su OC que llegaron
+    después. Rechaza las de otra OC (422 `RECEPCION_AJENA`), las amparadas en otra factura vigente (409
+    `RECEPCION_YA_FACTURADA`) y las facturas anuladas (409 `YA_ANULADA`);
+  - al amparar, el excedente se recalcula con todo lo recibido que ampara, neto de correcciones. Usa el total de la OC,
+    lo facturado antes y la tolerancia guardados al registrar, y toma el menor entre el excedente anterior y el nuevo: no
+    sube. Puede quedar en cero y dejar de pedir autorización. Las facturas anteriores a la 074 solo amparan;
+  - la base lo repite: la 075 redefine `guard_supplier_invoice`, que solo deja cambiar `received_value` y `excess` de una
+    factura vigente con comparación, con los valores exactos. La anulación ya no puede cambiar la comparación. El
+    runtime recibe `UPDATE(received_value, excess)`, con su contrato de privilegios;
+  - la bitácora del amparo anota si la factura pedía autorización y si la sigue pidiendo, sin importes (AUD-40);
+  - interruptor nuevo «El excedente lo autoriza otra persona» (`finanzas.cxp.excedente_autoriza_otra_persona`). Viene
+    encendido: sin la clave cuenta como encendido, y al guardar sin ella se guarda encendido. Se apaga en Configuración
+    › Finanzas y cobranza › Cuentas por pagar, con el motivo de la versión y su `configuracion_guardada`;
+  - apagado, quien registró la factura también autoriza su excedente y queda la excepción
+    `excedente_autorizado_con_regla_apagada`, con la revisión de la regla y el motivo, sin importes. La base lo repite
+    (`guard_supplier_invoice_excess_authorization` lee la versión vigente);
+  - pantalla: Facturas de proveedor ofrece «Amparar recepciones» cuando la OC tiene recepciones sin factura
+    (`recepciones_sin_factura`); la hoja dice cuánto bajó el excedente y si aún pide autorización. «Autorizar
+    excedente» se habilita para quien registró la factura con la regla apagada, y el diálogo avisa de la excepción;
+  - Finanzas › Configuración ya no borra la tolerancia ni el interruptor al guardar `finanzas.cxp` desde esa pestaña.
+- **Pruebas:**
+  - nuevas, sobre PostgreSQL real: `avisos-conciliacion-reabierta.test.js` (4) y `cxp-excedente-recalculo.test.js` (5);
+    `finanzas-facultad-autoconcesion.test.js` suma tres de AUD-107 (6 en total);
+  - navegador: `tests/erp-caja-dinero.e2e.mjs` suma «AUD-107…» y «AUD-108…» (5) y
+    `tests/erp-compras-calidad-etapa5.e2e.mjs`, dos «AUD-110…» (5); las dos también con `NAVEGADOR=firefox`.
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 128/129 con la rama sola y 129/129 con el ejemplo de `finanzas.cxp` de fadd5f6
+    aplicado en temporal;
+  - API del área 29/29; API completa 807/807;
+  - navegador: `erp-caja-dinero` y `erp-compras-calidad-etapa5` 10/10 en Chromium y en Firefox; `erp-concesiones-pago`
+    y `erp-finanzas` 18/18 en Chromium; recorridos de Configuración 18/18 (en la construcción);
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1, `instalacion-avisos` 3/3 (por separado) e
+    `instalacion.e2e` 2/2;
+  - no se corrió el clúster desechable.
+
+#### 13.13.3 Inventarios y Configuración (AUD-109 y AUD-111; sin migración)
+
+Rama `aud9/inventario6`: 1da97c5 (AUD-109), 0990f23 (AUD-111), a9d1c57 (navegador) y 667814a (la matriz de fábrica de la
+prueba solo mira los roles de fábrica). La revisión no encontró nada que corregir sin decidir política. Fusionada en
+762b18a.
+
+- **Excedente sin consumo frente a D20 (AUD-109):**
+  - «consumo» es lo consumido en la línea (trabajo, versión vigente y artículo), el mismo `consumed` que usa D20.
+    Requisito técnico y material no medible se deciden con las reglas de `aceptarDiferencia`;
+  - con consumo mayor que cero, la devolución por excedente (por la UP o al resolver lo asignado) se acepta y cierra lo
+    devuelto, como en AUD-14 (a);
+  - con consumo cero y un requisito técnico del artículo y el producto (`calidad.requisitos_tecnicos`), o un material que
+    el criterio de reutilización marca «no_soportado», la diferencia «no fue necesario» queda en revisión técnica:
+    `review_reasons` = `consumo_cero` más `requisito_tecnico` o `no_medible`, aviso `inventario.diferencia_revision` para
+    `calidad.revisar_diferencias` y bitácora `diferencia_en_revision` con origen `devolucion_excedente`;
+  - Calidad la confirma (cierra) o no (la línea sigue pendiente) con `revisarDiferencia`, que no cambia. La solicita quien
+    devuelve (Almacén);
+  - con consumo cero sin eso, se acepta. Un requisito o criterio de otro artículo no cuenta;
+  - lo hace `diferenciaPorExcedente` (`dominio/custodia.js`), con las funciones nuevas `razonesRevisionExcedente` y
+    `revisionPorExcedente`;
+  - el acuse trae `difference.status` (`aceptada` o `en_revision`). En revisión, Inventarios › Movimientos y Material
+    entregado agregan «· DIF-… «no fue necesario» en revisión técnica antes de cerrar». Los textos de ayuda lo explican;
+  - límite de la 074: `inventory_demand_differences_excedente` solo liga a la devolución una diferencia aceptada sin
+    razones de revisión. La de revisión no lleva `return_entry_id` (la devolución consta en el motivo y en la bitácora) y
+    cubre todo el pendiente de la línea. Si lo devuelto es menor, o la línea ya tiene otra diferencia en revisión, no se
+    registra ninguna (AUD-118).
+- **Administración con los dos lados en conteos (AUD-111):**
+  - Configuración › Usuarios, roles y permisos avisa, sin bloquear, a quien reúne «Política de conteos» y «Ajustar
+    inventario»;
+  - en «Roles y permisos», un recuadro ámbar lista a cada persona con el rol, o la concesión directa, de donde le viene
+    cada permiso. En «Usuarios del laboratorio», su fila dice «Reúne política de conteos y ajustar inventario», con el
+    origen en el texto emergente;
+  - «Gestionar roles…» avisa en vivo con los roles marcados, sin desactivar «Aplicar». «Miembros…» de un rol no avisa en
+    el diálogo; el recuadro se actualiza al aplicar;
+  - el cálculo vive en `components/configuracion/conteosDosLados.js`, sin imports. Usa los roles y sus miembros de
+    `GET /api/v1/configuracion/roles` y las concesiones directas que esa lectura informa en `directos` desde fadd5f6;
+  - la matriz por rol de fábrica está en la ficha AUD-111 (`ERP-DECISIONES-PENDIENTES.md` §4.13). De fábrica,
+    Administración reúne los dos lados.
+- **Pruebas:**
+  - nuevas: `custodia-excedente-revision.test.js` (5, sobre PostgreSQL real), `configuracion-conteos-dos-lados.test.js`
+    (3; la cuarta, de la concesión directa, entró en fadd5f6) y `tests/conteos-dos-lados.test.mjs` (5, en `npm test`);
+  - navegador: `tests/erp-excedente-conteos-aud109-111.e2e.mjs` (2: AUD-109 y AUD-111; también con
+    `NAVEGADOR=firefox`). `tests/configuracion-browser/run.mjs` sigue en verde con el aviso.
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 134/134;
+  - API del área 38/38; API completa 803/803 en la revisión, después del ajuste 667814a;
+  - navegador: `erp-excedente-conteos-aud109-111` 2/2 en Chromium y en Firefox; recorridos de Configuración 18/18;
+    `erp-custodia`, `erp-material`, `erp-pagos-costos-dec5` y `erp-diferencias` en verde en Chromium; `erp-invitacion`
+    2/2 con `--instalar`;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1;
+  - no se corrió el clúster desechable.
+
+#### 13.13.4 Corregido por las revisiones
+
+- **Ruta del aviso de «Crear retrabajo» (01079b1, `aud9/ordenes6`):** el recuadro de AUD-103 mandaba a «Calidad › No
+  conformidades › Crear retrabajo», una ruta que no existe en el menú. Ahora dice «se rehace desde su no conformidad
+  (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrela ahí)». Prueba:
+  `erp-seguimiento-etapa5.e2e.mjs` exige la ruta real, en Chromium y en Firefox. El comentario H-34 de
+  `AltaLocalPage.jsx` cita AUD-106.
+- **Idempotencia del aviso de reapertura y del amparo (5ba250c, `aud9/dinero6`):** el código ya era idempotente; faltaban
+  las pruebas que lo fijan. `avisos-conciliacion-reabierta.test.js` repite la reapertura con la misma clave: mismo acuse
+  y un solo aviso. `cxp-excedente-recalculo.test.js` repite el amparo: mismo acuse, una sola entrada
+  `factura_proveedor_recepciones_amparadas` y sin filas duplicadas en `supplier_invoice_receipts`. Los conteos de casos
+  no cambian.
+- **Remanentes de las pruebas nuevas (f55357d, `aud9/dinero6`):** la primera corrida completa dio 3 fallas en
+  `cxp-precios`, `cxp-tres-vias` y `finanzas`, por datos que dejaban las pruebas nuevas en la base compartida. Ahora usan
+  precios propios, restauran la versión exacta de `finanzas.cxp` y retiran el rol de cobranza.
+- **Matriz de fábrica (667814a, `aud9/inventario6`):** la prueba veía roles que crean otras pruebas de la suite; ahora mira
+  solo los de fábrica.
+
+#### 13.13.5 Integración (fadd5f6)
+
+Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada rama dejó fuera de su lista:
+- etiqueta del aviso `orden.regresada_revision` en `AVISOS` (`configuracion/estructura.js`). Sin ella falla «AUD-47: una
+  etiqueta por cada tipo…» (AUD-105);
+- «Devuelta» y «Aceptada» en `PORTAL_ORDEN_ESTADO` (`dentistas/catalogos.js`). Sin ellas, el portal dejaba la celda vacía
+  y la captura mostraba el código (AUD-106);
+- el acuse del tablero al regresar una unidad dice de qué envío salió (`DashboardPage.jsx`, AUD-104);
+- el ejemplo de `finanzas.cxp` en `tests/configuracion-formularios.test.mjs` con `excedente_autoriza_otra_persona`. Sin él
+  falla «ida y vuelta exacta» (AUD-110);
+- `GET /api/v1/configuracion/roles` informa `directos`: las concesiones directas de alcance laboratorio por persona,
+  filtradas por laboratorio y con la clave compuesta con `users`. Con ellas, el aviso de AUD-111 también cuenta una
+  concesión directa. Prueba nueva en `configuracion-conteos-dos-lados.test.js`;
+- comentario H-34 de `order-projections.js` con «aceptada» y «devuelta».
+
+#### 13.13.6 Lo que quedó abierto
+
+- **Decidido y por construir:** AUD-114 a AUD-119 (§13.13.7). AUD-120 confirma lo construido.
+- **Instalación real:** `instalacion-aprobacion` e `instalacion-avisos` fallan si corren juntas en el mismo caso
+  `--instalar`: la segunda exige un laboratorio recién instalado. Por separado pasan las dos. No lo causa esta tanda.
+- **Suites de inventarios en Firefox:** `erp-custodia`, `erp-material`, `erp-diferencias` y `erp-pagos-costos-dec5` no
+  leen `NAVEGADOR` y solo corren en Chromium.
+- **AUD-104, texto de la custodia:** con una causa de casi 500 caracteres, el texto de la custodia («UP · regresada a
+  <estación>: <causa>») puede quedar recortado; la partida guarda la causa completa.
+- **AUD-109, quién vuelve a solicitar:** si Calidad no confirma la diferencia, la solicitud regresa a Almacén, que no tiene
+  `produccion.aceptar_diferencias`. La línea sí aparece «por cerrar» para Coordinación. Es el comportamiento de D20 de
+  siempre.
+- **AUD-110, sin decidir:** si una corrección de Inventarios baja lo recibido de una factura ya registrada, el excedente
+  queda fijo. AUD-117 decide que el recálculo use lo vigente y pueda subir.
+- **`npm test` intermitente:** en `aud9/inventario6`, una primera corrida dio 133/134 sin identificar la prueba; las cinco
+  siguientes, 134/134.
+- **Facultad de delegar:** sigue sin pantalla para darla a otra persona (§13.12.6).
+
+#### 13.13.7 Preguntas para David
+
+> **Decididas por David el 2026-10-08:** aceptó las 7 sugerencias (fichas AUD-114 a AUD-120 en
+> `ERP-DECISIONES-PENDIENTES.md` §4.13). Las preguntas quedan abajo como estaban.
+
+- **Órdenes:**
+  - **Qué no conformidad exime de supervisión.** Hoy, por API, sirve cualquiera de la misma unidad, aunque esté cerrada o
+    ya tenga retrabajo. ¿Solo una abierta y sin retrabajo? *(AUD-114)*
+  - **Retrabajo de Calidad sin no conformidad.** Hoy sigue pidiendo `produccion.supervisar`. ¿Se confirma? *(AUD-120)*
+- **Avisos:**
+  - **Avisos que quedan resueltos.** «Orden … regresada a revisión» y «Conciliación de CJ-… reabierta» quedan sin leer
+    hasta que cada quien los abre. ¿Se resuelven al aprobar o devolver la orden, y al volver a conciliar? *(AUD-115)*
+- **CxP:**
+  - **Quién apaga «El excedente lo autoriza otra persona».** Hoy, quien escribe `finanzas.cxp`, que puede ser quien
+    registró la factura. ¿Permiso propio, como «Política de pagos manuales»? *(AUD-116)*
+  - **Recálculo del excedente.** Hoy usa la tolerancia y lo facturado antes que se guardaron al registrar, y nunca sube.
+    ¿Lo facturado vigente? ¿Puede subir? ¿Se confirma «Amparar recepciones» como comando explícito? *(AUD-117)*
+- **Inventarios:**
+  - **Devolución parcial sin consumo con requisito o no medible.** Hoy no registra nada. ¿Entra sola a revisión por lo
+    devuelto? *(AUD-118)*
+  - **Requisito técnico «mínimo» con consumo cero.** Hoy Calidad solo puede no confirmar la diferencia. ¿Cómo la
+    confirma? *(AUD-119)*
+
+#### 13.13.8 Verificación conjunta
+
+Sobre `dev` fadd5f6, con las tres ramas fusionadas y la integración *Sobre `dev` fadd5f6, con las tres ramas fusionadas y la integración:
+- lint; `npm test`, 134/134; build;
+- suite de API con el arnés: 825/825;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 075;
+- navegador, en tres carriles: 251/251 pruebas, sin fallas;
+- volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 244 ms, Inteligencia ›
+  Rentabilidad 213 ms, Inteligencia › Hoy 268 ms y la ronda del tablero con 20 usuarios 1,6 s.*:
+- lint; `npm test`; build;
+- suite de API con el arnés;
+- instalación real con `--instalar`: `instalacion-aprobacion` e `instalacion-avisos`, cada una en su caso;
+- clúster desechable, con la 075;
+- navegador.

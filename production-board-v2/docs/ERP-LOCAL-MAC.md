@@ -175,7 +175,8 @@ prueba --caso api --sin-servidores -- npm run erp:test
 prueba --caso instalacion_aprobacion --sin-servidores --instalar -- node --test tests/instalacion-aprobacion.e2e.mjs
 # AUD-47 sobre una instalación real: una regla de aviso por cada tipo del catálogo y su ajuste (panel, correo y
 # destinatario, con revisión y bitácora). Exige un laboratorio recién instalado, sin ajustes: base propia, como en el CI,
-# que también la corre en el job de la suite de API.
+# que también la corre en el job de la suite de API. No la junte con instalacion-aprobacion en el mismo caso: esa la
+# modifica antes y esta falla con «Esta suite exige un laboratorio recién instalado».
 prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test tests/instalacion-avisos.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
@@ -247,10 +248,18 @@ Las tres suites de la etapa 5 (AUD-02 a AUD-16, `ERP-PENDIENTES.md` §13.12) tam
 `NAVEGADOR=firefox`. Escriben datos y exigen una web del arnés (3021–3029); si no, se niegan a correr:
 - `tests/erp-ordenes-estados.e2e.mjs` (H-34, AUD-06 y H-105): su cabecera usa la web 3023 y la API 3123. Con
   `ERP_CAPTURAS=<carpeta>` guarda capturas;
-- `tests/erp-caja-dinero.e2e.mjs` (AUD-02, AUD-15 y AUD-09): web 3024 y API 3124. Con `DINERO_CAPTURAS=<carpeta>`
+- `tests/erp-caja-dinero.e2e.mjs` (AUD-02, AUD-15 y AUD-09; desde la novena tanda, AUD-107 y AUD-108): web 3024 y API
+  3124. Con `DINERO_CAPTURAS=<carpeta>`
   guarda una captura de cada vista. En Firefox, la prueba de AUD-02 falla a veces al volver a abrir Caja
   (`ERP-PENDIENTES.md` §13.12.6);
-- `tests/erp-compras-calidad-etapa5.e2e.mjs` (AUD-14 b, AUD-10 y AUD-16): web 3026 y API 3126. Exige además una base
+- `tests/erp-compras-calidad-etapa5.e2e.mjs` (AUD-14 b, AUD-10 y AUD-16; desde la novena tanda, AUD-110): web 3026 y
+  API 3126. Exige además una base `innovatech_erp_local_test_*`.
+
+Las dos suites de la novena tanda (AUD-103 a AUD-111, `ERP-PENDIENTES.md` §13.13) corren igual, también en Firefox con
+`NAVEGADOR=firefox`, y exigen una web del arnés:
+- `tests/erp-seguimiento-etapa5.e2e.mjs` (AUD-103 a AUD-106): web 3023 y API 3123. Con `ERP_CAPTURAS=<carpeta>` guarda
+  capturas;
+- `tests/erp-excedente-conteos-aud109-111.e2e.mjs` (AUD-109 y AUD-111): web 3026 y API 3126. Exige además una base
   `innovatech_erp_local_test_*`.
 
 `tests/erp-concesiones-pago.e2e.mjs` (la concesión de pagos manuales, con la regla de AUD-09) solo corre en Chromium:
@@ -260,6 +269,8 @@ importa solo `chromium` y no lee `NAVEGADOR`. Su cabecera usa la web 3029 y la A
 NAVEGADOR=firefox prueba --caso ordenes_estados_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-ordenes-estados.e2e.mjs
 NAVEGADOR=firefox prueba --caso caja_dinero_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-caja-dinero.e2e.mjs
 NAVEGADOR=firefox prueba --caso compras_calidad_e5_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-compras-calidad-etapa5.e2e.mjs
+NAVEGADOR=firefox prueba --caso seguimiento_e5_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-seguimiento-etapa5.e2e.mjs
+NAVEGADOR=firefox prueba --caso excedente_conteos_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-excedente-conteos-aud109-111.e2e.mjs
 ```
 
 Las estimaciones (precisión del pronóstico, eficiencia de flujo y simulación) tienen sus fórmulas, supuestos y límites en
