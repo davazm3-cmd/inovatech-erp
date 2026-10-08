@@ -103,11 +103,13 @@ export const KPIS = Object.freeze({
   // ── Finanzas ───────────────────────────────────────────────────────────────────────────────────
   'finanzas.saldo_por_cobrar': k('Saldo por cobrar', 'MXN', 'finanzas', 'down',
     'Σ de saldos pendientes de los cargos al corte (importe − pagos aplicados − notas de crédito).', {economico: 'ventas'}),
+  // AUD-68: lo por decidir no es vencido. AUD-67: en cualquier corte del DSO, la cancelada antes de producción queda fuera del saldo
+  // y de la venta; AUD-69: con «se cobra» vuelve al saldo desde ese día.
   'finanzas.vencido': k('Saldo vencido', 'MXN', 'finanzas', 'down',
-    'Σ de saldos pendientes de cargos con vencimiento anterior a la fecha de corte.', {economico: 'ventas'}),
+    'Σ de saldos pendientes de cargos con vencimiento anterior a la fecha de corte, sin los de órdenes canceladas antes de producción por decidir (se muestran aparte, en la antigüedad).', {economico: 'ventas'}),
   'finanzas.cobrado': k('Cobrado', 'MXN', 'finanzas', 'up', 'Σ de pagos recibidos en el periodo (sin reversar).', {economico: 'ventas'}),
   'finanzas.dso': k('Días de cobro (DSO)', 'días', 'finanzas', 'down',
-    '(Saldo por cobrar al cierre, sin el de órdenes canceladas antes de producción por decidir, ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas antes de producción) × días del periodo.', {economico: 'ventas', meta: true}),
+    '(Saldo por cobrar al cierre, sin el de órdenes canceladas antes de producción, ÷ ingreso cargado del periodo: cargos emitidos − notas de crédito, sin órdenes canceladas antes de producción) × días del periodo. En cualquier corte, también el del comparador, la orden cancelada antes de producción queda fuera del saldo y de la venta; si cobranza decide cobrar su saldo, vuelve al saldo desde ese día.', {economico: 'ventas', meta: true}),
 
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),

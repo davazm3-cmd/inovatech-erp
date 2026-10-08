@@ -1,7 +1,7 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas, canceladaAntesDeProduccion} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso} from './ingreso-neto.js';
 import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
   notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
@@ -54,12 +54,19 @@ async function pagosRecibidos(c, ctx, desde, hasta) {
     FROM payments p JOIN customers cu ON (cu.laboratory_id,cu.id)=(p.laboratory_id,p.customer_id)
     WHERE p.laboratory_id=$1 AND p.reversed_at IS NULL AND p.received_on BETWEEN $2::date AND $3::date ORDER BY p.received_on DESC,p.folio DESC LIMIT ${TOPE}`, [ctx.lab, desde, hasta])};
 }
+// Cargos con saldo al corte. AUD-68 (David, 2026-10-07): los del saldo vencido no incluyen lo por decidir (cargo de una orden
+// cancelada antes de producción sin decisión «se cobra»), como el indicador; la nota lo dice. El saldo por cobrar sí lo incluye.
 async function saldos(c, ctx, soloVencido) {
+  const pd = (await c.query(`WITH s AS (${SALDOS_SQL}) SELECT count(*)::int AS n,coalesce(sum(s.saldo),0)::numeric(14,2)::text AS monto FROM s
+    WHERE s.saldo>0 AND s.por_decidir AND ($3::boolean=false OR s.due_date<$2::date)`, [ctx.lab, ctx.hoy, soloVencido])).rows[0];
+  const nota = !pd.n ? null : soloVencido
+    ? `Aparte, fuera del saldo vencido: ${pd.n} cargo(s) vencido(s) de órdenes canceladas · por decidir ($${pd.monto}); se ven en la antigüedad.`
+    : `Incluye ${pd.n} cargo(s) de órdenes canceladas · por decidir ($${pd.monto}), que la antigüedad muestra aparte.`;
   return {modulo: 'Finanzas', columnas: [col('folio', 'Cargo'), col('cliente', 'Cliente'), col('orden', 'Orden'), col('saldo', 'Saldo', 'dinero'), col('vence', 'Vence', 'fecha'),
-    col('dias_vencido', 'Días vencido', 'numero')],
+    col('dias_vencido', 'Días vencido', 'numero')], nota,
   filas: await filas(c, `WITH s AS (${SALDOS_SQL}) SELECT s.folio,cu.display_name AS cliente,oa.folio AS orden,s.saldo::numeric(14,2)::text AS saldo,s.due_date::text AS vence,
       greatest(0,$2::date-s.due_date) AS dias_vencido FROM s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
-      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.saldo>0 AND ($3::boolean=false OR s.due_date<$2::date)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.saldo>0 AND ($3::boolean=false OR (s.due_date<$2::date AND NOT s.por_decidir))
       ORDER BY s.due_date,s.folio LIMIT ${TOPE}`, [ctx.lab, ctx.hoy, soloVencido])};
 }
 async function lotes(c, ctx, modo, dias) {
@@ -175,10 +182,11 @@ const HECHOS = {
   'finanzas.cobrado': (c, ctx, w) => pagosRecibidos(c, ctx, w.desde, w.hasta),
   'finanzas.dso': async (c, ctx, w) => {
     // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas antes de
-    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas. AUD-59: el numerador deja fuera lo
-    // «por decidir» (cargos con saldo de órdenes canceladas antes de producción), como el indicador.
+    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas. AUD-59 y AUD-67: el numerador deja
+    // fuera el saldo de las órdenes canceladas antes de producción sin decisión «se cobra» (AUD-69), como el indicador; en el corte
+    // de hoy es lo por decidir.
     const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}),
-      sd AS (SELECT q.saldo,${canceladaAntesDeProduccion('$1', 'q.order_id')} AS por_decidir FROM (${SALDOS_SQL}) q WHERE q.saldo>0)
+      sd AS (SELECT q.saldo,${fueraDelDso('$1', 'q.order_id', 'q.id', 'clock_timestamp()')} AS por_decidir FROM (${SALDOS_SQL}) q WHERE q.saldo>0)
       SELECT (SELECT coalesce(sum(saldo),0) FROM sd)::numeric(14,2)::text AS saldo,
         (SELECT coalesce(sum(saldo) FILTER (WHERE por_decidir),0) FROM sd)::numeric(14,2)::text AS por_decidir,
         (SELECT coalesce(sum(saldo) FILTER (WHERE NOT por_decidir),0) FROM sd)::numeric(14,2)::text AS saldo_dso,

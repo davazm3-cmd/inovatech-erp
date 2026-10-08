@@ -126,11 +126,15 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal(kpi(cal, 'calidad.retrabajos').valor, z.rt);
 
   const fin = (await http.get(S.direccion, '/api/v1/inteligencia/finanzas?periodo=30d')).body;
-  const f = await uno(`WITH s AS (SELECT ch.due_date,ch.amount-coalesce(a.s,0)-coalesce(x.s,0) AS saldo FROM charges ch
+  // AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada sin unidades de producción, sin decisión «se cobra»).
+  const f = await uno(`WITH s AS (SELECT ch.due_date,ch.amount-coalesce(a.s,0)-coalesce(x.s,0) AS saldo,
+        (oa.cancelled_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.order_id=ch.order_id)
+          AND NOT EXISTS(SELECT 1 FROM collection_decisions d WHERE d.charge_id=ch.id AND d.decision='se_cobra')) AS pd FROM charges ch
+      LEFT JOIN order_admin oa ON oa.order_id=ch.order_id
       LEFT JOIN (SELECT charge_id,sum(amount) s FROM payment_applications GROUP BY 1) a ON a.charge_id=ch.id
       LEFT JOIN (SELECT charge_id,sum(amount) s FROM charge_credits GROUP BY 1) x ON x.charge_id=ch.id WHERE ch.laboratory_id=$1)
     SELECT coalesce(sum(saldo) FILTER (WHERE saldo>0),0)::numeric(14,2)::text AS saldo,
-      coalesce(sum(saldo) FILTER (WHERE saldo>0 AND due_date<(now() AT TIME ZONE $2)::date),0)::numeric(14,2)::text AS vencido,
+      coalesce(sum(saldo) FILTER (WHERE saldo>0 AND due_date<(now() AT TIME ZONE $2)::date AND NOT pd),0)::numeric(14,2)::text AS vencido,
       (SELECT coalesce(sum(amount),0) FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL AND received_on>=${d})::numeric(14,2)::text AS cobrado FROM s`, [lab, tz]);
   assert.equal(kpi(fin, 'finanzas.saldo_por_cobrar').valor, f.saldo);
   assert.equal(kpi(fin, 'finanzas.vencido').valor, f.vencido);
