@@ -10,8 +10,9 @@
 --  · Una sola decisión «se cobra» por cargo: después el cargo ya no está por decidir. «Se acredita» puede repetirse solo si un
 --    reverso de pago le devuelve saldo y vuelve a estar por decidir (AUD-59).
 --  · La base repite las reglas del comando: el cargo es de una orden cancelada antes de producción (cancelada y sin unidades de
---    producción, el mismo dato de D28 y AUD-37); «se cobra» toma todo el saldo vigente; «se acredita» lleva la nota de crédito de
---    ese cargo por el mismo importe y deja el saldo en cero; la operación es la del comando. El instante lo pone la base.
+--    producción, el mismo dato de D28 y AUD-37); «se cobra» toma todo el saldo vigente; «se acredita» solo sobre un cargo sin
+--    decisión «se cobra» (sigue por decidir) y lleva la nota de crédito de ese cargo, emitida en la misma operación, por el mismo
+--    importe y deja el saldo en cero; la operación es la del comando. El instante lo pone la base.
 
 CREATE TABLE public.collection_decisions (
  laboratory_id uuid NOT NULL, id uuid NOT NULL,
@@ -45,15 +46,20 @@ BEGIN
   OR NOT EXISTS(SELECT 1 FROM public.order_admin oa WHERE oa.laboratory_id=NEW.laboratory_id AND oa.order_id=orden AND oa.cancelled_at IS NOT NULL)
   OR EXISTS(SELECT 1 FROM public.production_units pu WHERE pu.laboratory_id=NEW.laboratory_id AND pu.order_id=orden)
  THEN RAISE EXCEPTION 'NO_POR_DECIDIR: solo se decide el saldo de una orden cancelada antes de producción'; END IF;
+ -- Con «se cobra» el cargo ya no está por decidir: no admite «se acredita» (un segundo «se cobra» lo impide el índice único).
+ IF NEW.decision='se_acredita' AND EXISTS(SELECT 1 FROM public.collection_decisions d WHERE d.laboratory_id=NEW.laboratory_id AND d.charge_id=NEW.charge_id
+   AND d.decision='se_cobra')
+ THEN RAISE EXCEPTION 'NO_POR_DECIDIR: cobranza ya decidió cobrar el saldo de ese cargo'; END IF;
  SELECT ch.amount-coalesce((SELECT sum(a.amount) FROM public.payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
    -coalesce((SELECT sum(x.amount) FROM public.charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)
   INTO saldo FROM public.charges ch WHERE ch.laboratory_id=NEW.laboratory_id AND ch.id=NEW.charge_id;
  IF NEW.decision='se_cobra' AND saldo IS DISTINCT FROM NEW.amount
  THEN RAISE EXCEPTION 'DECISION_INVALIDA: «se cobra» toma todo el saldo vigente del cargo'; END IF;
  IF NEW.decision='se_acredita' THEN
-  SELECT x.charge_id,x.amount INTO nota FROM public.charge_credits x WHERE x.laboratory_id=NEW.laboratory_id AND x.id=NEW.credit_id;
+  SELECT x.charge_id,x.amount,x.created_by,x.operation_id INTO nota FROM public.charge_credits x WHERE x.laboratory_id=NEW.laboratory_id AND x.id=NEW.credit_id;
   IF nota.charge_id IS DISTINCT FROM NEW.charge_id OR nota.amount IS DISTINCT FROM NEW.amount OR saldo IS DISTINCT FROM 0
-  THEN RAISE EXCEPTION 'DECISION_INVALIDA: «se acredita» lleva la nota de crédito de ese cargo por todo su saldo'; END IF;
+   OR nota.created_by IS DISTINCT FROM NEW.decided_by OR nota.operation_id IS DISTINCT FROM NEW.operation_id
+  THEN RAISE EXCEPTION 'DECISION_INVALIDA: «se acredita» lleva la nota de crédito de ese cargo por todo su saldo, emitida en la misma operación'; END IF;
  END IF;
  NEW.decided_at:=clock_timestamp();
  RETURN NEW;

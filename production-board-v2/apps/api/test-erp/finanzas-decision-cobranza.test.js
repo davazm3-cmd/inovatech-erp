@@ -187,6 +187,18 @@ test('AUD-69: la base repite las reglas: solo el comando, solo sobre una cancela
   await assert.rejects(insertar(otra.cargo.id, '1.00', opDecision), /DECISION_INVALIDA/, '«se cobra» por menos que el saldo');
   await assert.rejects(insertar(otra.cargo.id, otra.saldo, opDecision, 'se_acredita'), /DECISION_INVALIDA/, '«se acredita» sin su nota de crédito');
   await assert.rejects(insertar(o.cargo.id, o.saldo, opDecision), /collection_decisions_se_cobra|NO_POR_DECIDIR|DECISION_INVALIDA|duplicate key/, 'un segundo «se cobra»');
+  // «Se acredita» solo sobre un cargo que sigue por decidir y con la nota de crédito de la MISMA operación. La nota normal (comando de
+  // notas, finanzas.facturar) es de otra operación: con ella por todo el saldo, la base no admite «se acredita» ni en la orden ya
+  // decidida «se cobra» ni en una que seguía por decidir (sin las dos reglas, ambas inserciones pasaban).
+  const notaNormal = async x => ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: x.cargo.id, amount: await saldoDe(x.cargo.id),
+    reason: 'Prueba AUD-69: nota de crédito normal · SINTÉTICO', expected_account_revision: (await cuentaDe(x.cliente.id)).revision}), 201);
+  const acreditar = (x, nc) => owner.query(`INSERT INTO collection_decisions(laboratory_id,id,charge_id,decision,amount,reason,credit_id,decided_by,operation_id)
+    VALUES($1,$2,$3,'se_acredita',$4,'Prueba directa · SINTÉTICO',$5,$6,$7)`, [lab, randomUUID(), x.cargo.id, nc.amount, nc.credit_id, S.finanzas.user, opDecision]);
+  await assert.rejects(acreditar(o, await notaNormal(o)), /NO_POR_DECIDIR/, '«se acredita» después de «se cobra»');
+  const tercera = await ordenConPago();
+  await assert.rejects(acreditar(tercera, await notaNormal(tercera)), /DECISION_INVALIDA/, '«se acredita» con la nota de crédito de otra operación');
+  assert.equal((await uno("SELECT count(*)::int AS n FROM collection_decisions WHERE laboratory_id=$1 AND charge_id=ANY($2::uuid[]) AND decision='se_acredita'",
+    [lab, [o.cargo.id, tercera.cargo.id]])).n, 0, 'ninguna de las dos quedó registrada');
   // El runtime solo lee e inserta: no edita ni borra una decisión; el dueño tampoco (inmutable).
   await assert.rejects(runtime.query("UPDATE collection_decisions SET reason='cambio' WHERE laboratory_id=$1 AND id=$2", [lab, r.decision_id]), /permission denied|42501/);
   await assert.rejects(runtime.query('DELETE FROM collection_decisions WHERE laboratory_id=$1 AND id=$2', [lab, r.decision_id]), /permission denied|42501/);
