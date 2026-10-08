@@ -234,7 +234,12 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
     cotización la elige quien ve precios y «Pagos y costos» entra a Compras.
   - AUD-22 (2026-10-06; construida el 2026-10-07): la carga inicial de Almacén no lleva costos; el costo sale del permiso
     de costos o de la referencia del artículo.
-  - AUD-33 a AUD-36 (2026-10-07) las ajustan y se construyen en su tanda (`ERP-DECISIONES-PENDIENTES.md` §4.13).
+  - AUD-33 a AUD-36 (2026-10-07; construidas el mismo día, migración 067) las ajustan (`ERP-DECISIONES-PENDIENTES.md`
+    §4.13; `ERP-PENDIENTES.md` §13.6.2):
+    - con «aprobador distinto», quien eligió la cotización no aprueba la solicitud;
+    - los totales de compras de Inteligencia siguen pidiendo el permiso de costos;
+    - «Pagos y costos» fija el costo de referencia sin configurar Inventarios;
+    - una referencia cero deja el lote «sin costo» también en la valuación, nunca en cero.
 - **Bloquea:** no bloquea. Es control interno.
 
 ### D20 · Consumo distinto de lo estimado en la receta — decidida (2026-10-04)

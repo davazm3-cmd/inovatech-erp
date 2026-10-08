@@ -132,7 +132,11 @@ el proveedor no cierra su sesión del ERP.
 Muestra quién, qué y cuándo a quien tiene `auditoria.leer`. Cada importe solo lo ve quien ya lo ve en su módulo
 (AUD-03):
 - montos de nómina y destajo: con «Pagos y costos» (`nomina.leer`);
-- costos y precios de compra: con el permiso de costos (`inventario.costos`);
+- costos de inventario (la referencia de los artículos, los lotes, la valuación): con el permiso de costos
+  (`inventario.costos`);
+- precios de compra de las solicitudes y órdenes de compra: con el permiso de costos o con el de cuentas por pagar
+  (`finanzas.cxp`, AUD-40). De fábrica, Administración, que tiene `finanzas.cxp` y `auditoria.leer`, pasa a verlos; el rol
+  Finanzas tiene `finanzas.cxp`, pero no `auditoria.leer`;
 - Finanzas, Caja, importes de órdenes y precios de lista: con el permiso de su módulo.
 
 A los demás, la entrada les dice qué importes se ocultan, sin el valor.
@@ -281,27 +285,35 @@ Los adjuntos de hasta 60 MiB viven en la base (`bytea`) y dominan el tamaño y e
 
 - **Auditoría de Inventarios** (solo lectura): `node apps/api/src/auditar-inventario.js`.
 
-### 4.10 Compras y carga inicial: quién ve y captura precios y costos (AUD-21 y AUD-22)
+### 4.10 Compras, costo de referencia y carga inicial: quién ve y captura precios (AUD-21, AUD-22, AUD-33 a AUD-36)
 
-Decisiones de David del 2026-10-06. Desde AUD-03, Almacén no ve costos de compra; el permiso de costos
+Decisiones de David del 2026-10-06 y del 2026-10-07. Desde AUD-03, Almacén no ve costos de compra; el permiso de costos
 (`inventario.costos`) lo trae el rol «Pagos y costos».
 
-- **Compras (AUD-21):**
+- **Compras (AUD-21, AUD-33 y AUD-34):**
   - quien tiene `inventario.aprobar_compras` (de fábrica, Administración) ve los precios y totales de solicitudes y
-    órdenes de compra en Compras, sin registrar cotizaciones ni capturar precios;
+    órdenes de compra en Compras, sin registrar cotizaciones ni capturar precios. Los totales de compras de
+    Inteligencia › Inventario siguen pidiendo `inventario.costos` (AUD-34);
   - elegir la cotización exige `inventario.costos` o `inventario.aprobar_compras`. Almacén pide, arma la OC sin precio y
     recibe;
+  - con «aprobador distinto», no aprueba la solicitud quien la pidió ni quien eligió su cotización (AUD-33). Quien la
+    eligió sí puede devolverla o rechazarla; devolverla borra la cotización elegida y quién la eligió;
   - registrar cotizaciones y capturar precios siguen con `inventario.costos`;
   - «Pagos y costos» entra a Inventarios › Compras sin `inventario.leer`; Compras es su única pestaña.
+- **Costo de referencia (AUD-35 y AUD-36):**
+  - lo fija quien tiene `inventario.costos`, sin `inventario.configurar`: en Inventarios › Compras › «Costos de
+    referencia», o con «Cambiar» en el catálogo y en el detalle del artículo. Solo cambia ese dato: el resto del artículo
+    sigue con `inventario.configurar`;
+  - vacío o en cero es «sin referencia»: un lote sin otro costo sale «Sin costo» en la valuación, nunca en $0, y no suma
+    al valor.
 - **Carga inicial (AUD-22):**
   - Almacén carga cantidades, lotes y caducidades. Un archivo con costos se rechaza (403) si quien lo carga no tiene
     `inventario.costos`;
   - el costo de cada lote lo captura quien tiene `inventario.costos` o sale del costo de referencia del artículo, que
     queda congelado al registrar la carga. Sin referencia, o con referencia cero, el lote queda sin costo;
-  - mientras no se construya AUD-35, fijar el costo de referencia exige configurar Inventarios y el permiso de costos a
-    la vez, y ningún rol de fábrica los junta.
+  - para que la carga de Almacén lleve costo, «Pagos y costos» fija antes la referencia de cada artículo (AUD-35).
 
-### 4.11 Política de nómina (AUD-23, migración 065)
+### 4.11 Política de nómina y cancelación de un periodo (AUD-23 y AUD-29 a AUD-32; migraciones 065 y 066)
 
 Decisión de David del 2026-10-06. Apagar una regla de cuatro ojos de la nómina (Configuración › Nómina por destajo ›
 Política de nómina productiva) exige el permiso «Política de nómina» (`nomina.politica`), además del de editar la
@@ -313,7 +325,58 @@ política. Encender una regla o cambiar otro campo no lo exige.
   Administración crea en Configuración › Usuarios, roles y permisos › Roles y permisos un rol con `nomina.politica` y lo
   asigna a otra persona, la que lo decide. Nadie se asigna roles a sí mismo ni edita un rol del que es miembro, así que
   Administración no puede dárselo a sí misma.
-- Hoy «Quien calcula no aprueba» se apaga sin ese permiso; AUD-32 (2026-10-07) lo cambia en su tanda.
+- Desde AUD-32 (2026-10-07), apagar «Quien calcula no aprueba» también lo exige; encenderla, no. No tiene valor de
+  fábrica: sin versión guardada cuenta como apagada, así que la primera configuración la puede guardar apagada sin el
+  permiso.
+
+**Cancelación de un periodo con ajustes (AUD-23 y AUD-29 a AUD-31).** Si el periodo tiene ajustes que registró otra
+persona, o ajustes en la ficha de quien cancela, cancelar deja una solicitud y el periodo queda en pausa:
+- la autoriza otra persona con `nomina.aprobar` que no tenga ajustes en su propia ficha en ese periodo (AUD-30). Quien la
+  pidió la retira;
+- otra persona con `nomina.aprobar` la puede rechazar con motivo (AUD-29). El periodo sale de la pausa y sigue abierto.
+  Quien la pidió recibe un aviso dirigido, sin montos ni el motivo, que remite a Finanzas › Nómina productiva; el motivo
+  queda en la franja del periodo y en la bitácora;
+- al pedirla, se avisa a quienes tienen `nomina.aprobar`, menos a quien la pidió (AUD-31). Ese aviso se ajusta en
+  Configuración › Avisos solo si existe su regla. `npm run instalar` no siembra reglas de avisos, para ningún tipo: en una
+  instalación real el aviso sale a `nomina.aprobar` y Avisos no lo puede cambiar (pregunta abierta, `ERP-PENDIENTES.md`
+  §13.6.4);
+- el aviso de la solicitud se queda en los paneles cuando la solicitud se resuelve. El estado real está en la pantalla
+  del periodo.
+
+### 4.12 Precios de compra en Cuentas por pagar (AUD-40)
+
+Decisión de David del 2026-10-07: quien tiene el permiso de cuentas por pagar ve el precio de lo que paga. Es una
+excepción acotada de DEC-5, como AUD-21.
+- **Finanzas › Compras y CxP** e **Inteligencia › Finanzas** dan los precios de compra, y lo que sale de ellos, solo con
+  `finanzas.cxp` o `inventario.costos`: valor pedido y recibido, costo e importe de cada línea, valor de lo recibido,
+  comprometido, recibido sin factura y conciliación.
+- Quien solo lee Finanzas los recibe vacíos; la pantalla dice «Restringido» y explica quién los ve. De fábrica, Dirección
+  deja de verlos, y Finanzas, que tiene `finanzas.cxp`, los sigue viendo.
+- Las facturas del proveedor, los pagos, los saldos y la antigüedad siguen con `finanzas.leer`.
+- La bitácora muestra los precios de compra de las solicitudes y OC también con `finanzas.cxp` (§4.3). Los lotes, la
+  valuación, el kardex, la referencia de los artículos y la carga inicial siguen solo con `inventario.costos`.
+
+### 4.13 Migrar una instalación existente a la 066 y la 067
+
+- **Orden:** la 066 antes que la 067. El migrador exige que lo aplicado sea el principio de la lista ordenada por
+  nombre, y el CI rechaza una migración nueva que ordene antes de la última integrada. En `dev` entraron en ese orden.
+- **066 (AUD-29 y AUD-31):** no trae extensiones ni requisitos nuevos, y sus columnas nuevas admiten nulo
+  (`payroll_cancellation_requests.resolution_reason` y `notifications.audience_except_user_id`). Registra el comando
+  `rechazarCancelacionNomina`. Una instalación existente no tiene nada que hacer.
+- **AUD-32, al desplegar el código:** si la política vigente trae «Quien calcula no aprueba» encendida, apagarla ya
+  exige «Política de nómina» (§4.11). Si no hay versión guardada, o la trae apagada, nada cambia.
+- **067 (AUD-33, AUD-35 y AUD-36):**
+  - agrega `inventory_purchase_requests.selected_by` y lo rellena desde la bitácora para las solicitudes en aprobación
+    (la última «cotización seleccionada»), con su revisión + 1. Las demás quedan sin el dato; una abierta lo toma al
+    elegir su cotización;
+  - registra el comando `fijarCostoReferencia`;
+  - desde ese momento, una referencia cero cuenta como «sin referencia»: el lote de un artículo con referencia cero y sin
+    otro costo pasa a «Sin costo» en la valuación y deja de sumar;
+  - lo congelado antes no se reescribe: si una referencia cero ya dejó en 0 el promedio de un artículo, sigue así hasta
+    otra entrada con costo.
+- **AUD-40, al desplegar el código:** Administración (tiene `finanzas.cxp` y `auditoria.leer`) pasa a ver en la
+  bitácora los precios de compra de solicitudes y OC. Dirección deja de verlos en Finanzas › Compras y CxP y en
+  Inteligencia › Finanzas.
 
 ## 5. Pendiente antes de salir a producción
 

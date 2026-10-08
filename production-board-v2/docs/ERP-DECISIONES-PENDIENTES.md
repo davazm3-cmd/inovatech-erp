@@ -1027,7 +1027,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|
 | DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
 | DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
-| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. **AUD-23 (2026-10-06; construida el 2026-10-07, migración 065):** apagar una regla de cuatro ojos exige «Política de nómina» (`nomina.politica`); cancelar un periodo con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona (`separar_cancelacion_con_ajustes`) y se avisa a quien registró los ajustes. AUD-32 (2026-10-07) extiende el permiso a «Quien calcula no aprueba»; se construye en su tanda. | `nomina.politica`: «Quien calcula no aprueba» apagada y las cinco reglas de cuatro ojos encendidas, incluida la de AUD-23; métodos transferencia y efectivo (`semillas/050_destajo.js:68-69`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
+| DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. **AUD-23 (2026-10-06; construida el 2026-10-07, migración 065):** apagar una regla de cuatro ojos exige «Política de nómina» (`nomina.politica`); cancelar un periodo con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona (`separar_cancelacion_con_ajustes`) y se avisa a quien registró los ajustes. AUD-32 (2026-10-07; construida el 2026-10-07, rama `aud2/nomina2`): apagar «Quien calcula no aprueba» también exige «Política de nómina». | `nomina.politica`: «Quien calcula no aprueba» apagada y las cinco reglas de cuatro ojos encendidas, incluida la de AUD-23; métodos transferencia y efectivo (`semillas/050_destajo.js:68-69`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
 
 **Otras (Destajo)**
 
@@ -2723,7 +2723,8 @@ construye por etapas, según la hoja de ruta de la auditoría, que está fuera d
 le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §13. Al 2026-10-07:
 - las etapas 0 a 4 están construidas, con lo que quedó pendiente de cada una (§13.2 a §13.4);
 - AUD-21 a AUD-28 están construidas y fusionadas en `dev` (§13.5);
-- lo demás espera su etapa o su tanda.
+- AUD-29 a AUD-40 están construidas y fusionadas en `dev` (§13.6);
+- lo demás espera su etapa, y AUD-41, la F3 de la captura.
 
 **AUD-01 [M] · Cantidad de un trabajo**
 - **Antes:**
@@ -2967,9 +2968,9 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
   - «Pagos y costos» entra a Inventarios con Compras como única pestaña, sin `inventario.leer`, y lee las opciones de sus
     formularios en `GET /api/v1/inventario/compras/catalogos`;
   - el aviso «precios por capturar» (R14) ya estaba en `dev`.
-- **Lo precisan:** AUD-33, AUD-34 y AUD-35 (2026-10-07), que se construyen en su tanda. Hasta entonces, quien aprueba
-  puede elegir la cotización y aprobar él mismo la solicitud, e Inteligencia › Inventario le muestra los totales de las OC
-  abiertas.
+- **Lo precisan:** AUD-33, AUD-34 y AUD-35 (2026-10-07), construidas el 2026-10-07 (rama `aud2/compras2`, migración
+  067). Con «aprobador distinto», quien eligió la cotización ya no aprueba la solicitud; Inteligencia › Inventario da los
+  totales de las OC solo con el permiso de costos, y «Pagos y costos» fija el costo de referencia.
 
 **AUD-22 [M] · Costo del inventario inicial**
 - **Antes:** la carga inicial pedía solo `inventario.ajustar`, que Almacén tiene, y aceptaba el costo de cada lote, que
@@ -2988,8 +2989,9 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
   - un costo capturado de más de 10 enteros es un error de su línea (422);
   - la vista previa muestra montos solo con el permiso, y la bitácora guarda de dónde salió el costo de cada línea, sin
     montos.
-- **Lo precisan:** AUD-35 y AUD-36 (2026-10-07), que se construyen en su tanda. Hasta entonces, fijar el costo de
-  referencia exige configurar Inventarios y el permiso de costos a la vez, y ningún rol de fábrica los junta.
+- **Lo precisan:** AUD-35 y AUD-36 (2026-10-07), construidas el 2026-10-07 (rama `aud2/compras2`, migración 067).
+  «Pagos y costos» fija el costo de referencia sin configurar Inventarios, y la carga inicial de Almacén lo toma. Una
+  referencia cero deja el lote «sin costo» también en la valuación.
 
 **AUD-23 [M] · Cuatro ojos en nómina: quién apaga las reglas y la cancelación de un periodo**
 - **Antes:**
@@ -3012,7 +3014,7 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
     autoriza otra persona con `nomina.aprobar` y quien la pidió la puede retirar;
   - al cancelarse, cada persona que registró ajustes descartados recibe un aviso dirigido solo a ella, sin montos, salvo
     quien cancela.
-- **Lo precisan:** AUD-29 a AUD-32 (2026-10-07), que se construyen en su tanda.
+- **Lo precisan:** AUD-29 a AUD-32 (2026-10-07), construidas el 2026-10-07 (rama `aud2/nomina2`, migración 066).
 
 **AUD-24 [M] · Impresión del listado de órdenes**
 - **Antes:** el CSV ya salía sin la columna Paciente a quien no tiene el permiso (H-06), pero «Imprimir / PDF» del mismo
@@ -3047,8 +3049,9 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
   - en Rentabilidad, cada orden va en el periodo de su cargo con las notas de ese periodo; las notas posteriores y las
     notas de cargo son ajustes del periodo en que se registran, y órdenes + ajustes = ingreso neto;
   - saldos, antigüedad de saldos y estados de cuenta no cambian.
-- **Lo precisan:** AUD-37 a AUD-39 (2026-10-07), que se construyen en su tanda. Hasta entonces, también sale del ingreso
-  la orden cancelada en producción.
+- **Lo precisan:** AUD-37 a AUD-39 (2026-10-07), construidas el 2026-10-07 (rama `aud2/ingreso2`, sin migración). La
+  cancelada en producción cuenta como venta y se muestra aparte (AUD-37); el costo de las canceladas va aparte en
+  Rentabilidad (AUD-38), y «Tipos de trabajo» del portal deja fuera las canceladas (AUD-39).
 
 **AUD-26 [M] · Redondeo del precio con descuento de segmento**
 - **Antes:** la cotización redondeaba la línea completa (precio × cantidad × descuento). La SPEC y el oráculo redondean el
@@ -3101,8 +3104,9 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
 
 
 **Al construir AUD-21 a AUD-28 (2026-10-07).** Los cuatro grupos y sus verificadores dejaron 16 preguntas más. David aceptó
-las 16 sugerencias el mismo día. AUD-41 a AUD-43 solo cambian documentos. AUD-44 va en la etapa 6. Las demás se construyen
-en una tanda propia.
+las 16 sugerencias el mismo día. AUD-41 a AUD-43 solo cambian documentos. AUD-44 va en la etapa 6. Las demás, AUD-29 a
+AUD-40, se construyeron el mismo día en tres ramas, ya fusionadas en `dev`; el detalle, las pruebas y lo que quedó abierto
+están en `ERP-PENDIENTES.md` §13.6.
 
 **AUD-29 [M] · Rechazar una solicitud de cancelación de nómina**
 - **Antes:** mientras una solicitud de cancelación (AUD-23) esperaba, el periodo quedaba en pausa; solo salía si quien la
@@ -3110,29 +3114,74 @@ en una tanda propia.
 - **Decidida por David (2026-10-07):** otra persona con permiso de aprobar nómina puede rechazarla con motivo; el periodo
   sale de la pausa y se avisa a quien la pidió.
 - **Toca:** AUD-23.
+- **Construida (2026-10-07, rama `aud2/nomina2`, migración 066):**
+  - `POST /api/v1/nomina/periodos/:id/cancelacion/rechazo` (`rechazarCancelacionNomina`), con motivo obligatorio. Lo hace
+    otra persona con `nomina.aprobar`; quien la pidió recibe 409 `RECHAZO_NO_PERMITIDO` y la retira;
+  - la solicitud queda rechazada con su motivo (`resolution_reason`); el periodo sale de la pausa y sigue abierto. La 066
+    repite en la base que no la rechaza quien la pidió y que el motivo va solo, y siempre, en una rechazada;
+  - la bitácora deja `cancelacion_rechazada`. Quien la pidió recibe el aviso dirigido `nomina.cancelacion_rechazada`, sin
+    montos ni el motivo; Nómina productiva muestra en una franja quién la rechazó, cuándo y por qué;
+  - pruebas: `nomina-cuatro-ojos.test.js` («AUD-29…» y la base de la 066) y `tests/erp-nomina-cuatro-ojos.e2e.mjs`
+    («AUD-29 a AUD-31 en pantalla»).
 
 **AUD-30 [M] · Quién autoriza la cancelación de un periodo**
 - **Antes:** autorizaba cualquier persona distinta de quien la pidió, aunque tuviera ajustes en su propia ficha.
 - **Decidida por David (2026-10-07):** no autoriza quien tiene ajustes en su propia ficha en ese periodo (se beneficiaría de
   descartarlos); sí quien solo registró ajustes de otras personas. Con la regla apagada, la auditoría deja la excepción.
 - **Toca:** AUD-23.
+- **Construida (2026-10-07, rama `aud2/nomina2`, sin migración):**
+  - quien tiene ajustes del periodo en su propia ficha recibe 409 `SEGREGACION_FUNCIONES` al autorizar, aunque no la haya
+    pedido. Se mide con el mismo vínculo que «Nadie registra un ajuste a su propia ficha», los haya registrado quien sea;
+  - en pantalla ve «Autorizar cancelación» deshabilitado, con la explicación a la vista, y sí puede rechazarla;
+  - con la regla apagada autoriza, y la auditoría deja una sola excepción aunque además la haya pedido;
+  - pruebas: `nomina-cuatro-ojos.test.js` (tres «AUD-30…», una con las dos causas a la vez) y
+    `tests/erp-nomina-cuatro-ojos.e2e.mjs` («AUD-29 a AUD-31 en pantalla»).
 
 **AUD-31 [O] · Aviso al pedir una cancelación**
 - **Antes:** la solicitud solo se veía en la franja de Nómina productiva.
 - **Decidida por David (2026-10-07):** aviso en el panel a quienes pueden autorizarla (aprobar nómina), configurable en
   Configuración › Avisos como los demás.
 - **Toca:** AUD-23.
+- **Construida (2026-10-07, rama `aud2/nomina2`, migración 066):**
+  - aviso `nomina.cancelacion_solicitada` («Cancelación de nómina por autorizar») a quienes tienen `nomina.aprobar`, menos
+    a quien la pidió, sin montos ni motivo. Le llega también a quien tiene ajustes en su ficha, que puede rechazarla;
+  - para dejar fuera a quien la pidió, la 066 agrega `notifications.audience_except_user_id` y `notify` acepta
+    `exceptUserId`: esa persona no lo ve, no lo cuenta ni lo marca, aunque Avisos cambie el destinatario;
+  - es configurable en Configuración › Avisos (panel y destinatario), como los demás. Su regla la siembra la semilla de
+    desarrollo (`semillas/050_destajo.js`). En una instalación real hoy no hay reglas de avisos sembradas, para ningún
+    tipo: el aviso sale igual a `nomina.aprobar`, pero Avisos no lo puede ajustar hasta que exista su regla (pregunta
+    abierta, `ERP-PENDIENTES.md` §13.6.4);
+  - pruebas: `nomina-cuatro-ojos.test.js` («AUD-31…» y la base de la 066), `tests/configuracion-formularios.test.mjs`
+    (etiquetas y explicación de la regla) y `tests/erp-nomina-cuatro-ojos.e2e.mjs`, que comprueba en la respuesta y en
+    pantalla que quien la pidió no recibe el aviso.
 
 **AUD-32 [M] · «Quien calcula no aprueba» con «Política de nómina»**
 - **Antes:** es una regla de separación anterior a AUD-09; quien editaba la política la apagaba sin «Política de nómina».
 - **Decidida por David (2026-10-07):** apagarla exige «Política de nómina», como las demás reglas de cuatro ojos.
 - **Toca:** AUD-09, AUD-23 y DES-13.
+- **Construida (2026-10-07, rama `aud2/nomina2`, sin migración):**
+  - apagar «Quien calcula no aprueba» sin «Política de nómina» responde 403 `APAGAR_REGLA_NO_AUTORIZADO` y no guarda nada;
+    encenderla no lo exige. En Configuración queda fija, con candado y la explicación;
+  - sigue sin valor de fábrica: sin versión guardada cuenta como apagada. La aprobación, el aviso de reglas de cuatro ojos
+    apagadas y su auditoría no cambian;
+  - pruebas: `nomina-cuatro-ojos.test.js` («AUD-32…»), `tests/configuracion-formularios.test.mjs` («AUD-32…») y el
+    recorrido `f3-visibilidad` de `tests/configuracion-browser`.
 
 **AUD-33 [M] · Quien elige la cotización no aprueba la solicitud**
 - **Antes:** con AUD-21, quien aprueba compras podía elegir la cotización y aprobar él mismo la solicitud.
 - **Decidida por David (2026-10-07):** con «aprobador distinto» encendido, no aprueba la solicitud ni quien la pidió ni
   quien eligió la cotización.
 - **Toca:** AUD-21.
+- **Construida (2026-10-07, rama `aud2/compras2`, migración 067):**
+  - la solicitud guarda quién eligió la cotización (`selected_by`); devolverla a cotización lo borra, y la guarda de la
+    base lo repite. Las solicitudes que ya esperaban aprobación lo toman de la bitácora;
+  - con «aprobador distinto», aprobarla responde 409 `APROBADOR_DISTINTO` a quien la pidió o eligió su cotización;
+    devolver y rechazar no cambian. Con la política apagada, nada cambia;
+  - en Compras, «Aprobar» queda deshabilitado con la explicación (`approval_blocked`, calculado en el servidor) y la
+    ficha dice quién eligió la cotización;
+  - el aviso «por aprobar» sigue llegando a todos los que aprueban, también a quien eligió (AUD-33 no habla de avisos);
+  - pruebas: `compras-eleccion.test.js` (4 de AUD-33, con la guarda de la base) y `tests/erp-compras-costos.e2e.mjs`
+    («AUD-33…»).
 
 **AUD-34 [M] · Alcance de «ve lo que aprueba»**
 - **Antes:** quien aprueba compras veía precios y totales de todas las solicitudes y OC y también los totales de compras de
@@ -3140,6 +3189,10 @@ en una tanda propia.
 - **Decidida por David (2026-10-07):** precios y totales en Compras (listas, detalle y aprobación). Los totales de compras
   de Inteligencia siguen pidiendo el permiso de costos: la excepción de DEC-5 se queda en Compras.
 - **Toca:** AUD-21 y DEC-5.
+- **Construida (2026-10-07, rama `aud2/compras2`, sin migración):**
+  - Inteligencia › Inventario recibe el total de cada OC solo con el permiso de costos (`inventarioOrdenes`,
+    `dominio/inteligencia-modulos.js`); sin él, la pantalla dice «Restringido». En Compras, quien aprueba los sigue viendo;
+  - pruebas: `compras-eleccion.test.js` («AUD-34…») y `tests/erp-compras-costos.e2e.mjs` («AUD-34 y AUD-40…»).
 
 **AUD-35 [M] · Quién fija el costo de referencia**
 - **Antes:** exigía configurar Inventarios y el permiso de costos a la vez; ningún rol de fábrica los junta, así que los
@@ -3147,6 +3200,14 @@ en una tanda propia.
 - **Decidida por David (2026-10-07):** «Pagos y costos» captura el costo de referencia de un artículo, solo ese dato, sin
   editar el resto del artículo.
 - **Toca:** AUD-22 y P5.
+- **Construida (2026-10-07, rama `aud2/compras2`; la 067 registra el comando):**
+  - `POST /api/v1/inventario/articulos/:id/costo-referencia` (`fijarCostoReferencia`) exige `inventario.costos`, no
+    configurar. Lleva la `expected_revision` del perfil, la misma de `guardarArticulo` (0 si el artículo no tiene perfil,
+    y entonces lo crea), y cambia solo el costo de referencia;
+  - deja la bitácora `costo_referencia_fijado`, con el monto solo para quien ve costos; el acuse no lleva el monto;
+  - en la web: Inventarios › Compras › «Costos de referencia», y «Cambiar» en el catálogo y en el detalle del artículo;
+  - pruebas: `costo-referencia.test.js` (3 de AUD-35), con la pedida: con solo «Pagos y costos» se fija la referencia y
+    la carga inicial de Almacén la toma; `tests/erp-compras-costos.e2e.mjs` («AUD-35…»).
 
 **AUD-36 [M] · Costo de referencia en cero**
 - **Antes:** la carga inicial dejaba «desconocido» el lote de un artículo con referencia cero, pero la valuación lo valía
@@ -3154,6 +3215,15 @@ en una tanda propia.
 - **Decidida por David (2026-10-07):** una referencia cero cuenta como «sin referencia» también en la valuación: el lote
   sale «sin costo», nunca en cero.
 - **Toca:** AUD-22.
+- **Construida (2026-10-07, rama `aud2/compras2`, migración 067):**
+  - el costo congelado de cada movimiento y el costo de cada lote toman la referencia cero como ausente, con los tres
+    métodos;
+  - el lote sale «Sin costo» en Inventarios, Finanzas, Inteligencia y la exportación del valor, con aviso en su detalle, y
+    no suma: se cuenta aparte;
+  - el diálogo del costo de referencia y el formulario del artículo dicen que vacío o en cero es «sin referencia»;
+  - lo congelado antes de la 067 no se reescribe;
+  - pruebas: `costo-referencia.test.js` (2 de AUD-36), `carga-inicial.test.js` y `lecturas-historia.test.js` ajustadas,
+    y `tests/erp-compras-costos.e2e.mjs` («AUD-36…»).
 
 **AUD-37 [M] · Orden cancelada en producción y el ingreso**
 - **Antes:** con AUD-25, toda orden cancelada salía de ventas, también la cancelada en producción (D27), cuyo cargo sigue
@@ -3163,23 +3233,64 @@ en una tanda propia.
   - la cancelada en producción cuenta como venta por lo que no se acredite y se muestra aparte como «cancelada en
     producción».
 - **Toca:** AUD-25, D27, D28 y R-194.
+- **Construida (2026-10-07, rama `aud2/ingreso2`, sin migración):**
+  - antes o en producción lo distingue el mismo dato con que la cancelación decide la nota de D28: si la orden tiene
+    unidades de producción, dato que ya no cambia después de cancelar;
+  - la cancelada antes de producción sigue fuera de ventas, rentabilidad e indicadores en todos los periodos. La cancelada
+    en producción cuenta como venta: su cargo en su fecha y cada nota de crédito en la suya. Ventas, saldo y DSO cuentan
+    el mismo cargo;
+  - en Finanzas › Rentabilidad es una fila con la marca «cancelada en producción el …», y su desglose responde;
+  - además se muestra aparte como «canceladas en producción» (cuántas, cargos, notas a la fecha y neto) en Inteligencia ›
+    Rentabilidad, Finanzas › Rentabilidad y Dentistas; «canceladas» pasa a «canceladas antes de producción». El panel
+    lateral de Dentistas nombra las dos (5c175de);
+  - pruebas: `ingreso-canceladas.test.js`, `ingreso-neto-periodos.test.js` (la de D27, reescrita),
+    `inteligencia-ingreso-neto.test.js`, `inteligencia-concentracion.test.js` y `tests/erp-ingreso-neto.e2e.mjs`.
 
 **AUD-38 [O] · Costo de las órdenes canceladas**
 - **Antes:** el material consumido y el destajo pagado de una orden cancelada salían de Rentabilidad con la orden.
 - **Decidida por David (2026-10-07):** Rentabilidad los muestra aparte, en el periodo de la cancelación, como «costo de
   órdenes canceladas».
 - **Toca:** AUD-25.
+- **Construida (2026-10-07, rama `aud2/ingreso2`, sin migración):**
+  - Finanzas › Rentabilidad (recuadro con lista y la misma búsqueda) e Inteligencia › Rentabilidad (bajo «Costo directo y
+    margen por orden») muestran aparte, en el periodo de la cancelación, el «costo de órdenes canceladas»;
+  - suma el material cargado (consumido, perdido o dado de baja, con el método de costeo) y el destajo (la corrida que
+    cuenta, como en la columna Mano de obra). Avisa el material aún en custodia, los movimientos sin costo y el destajo sin
+    cálculo;
+  - entran las canceladas que no son filas: las de antes de producción y las que no tienen cargo. La cancelada en
+    producción con cargo lleva su costo en su fila;
+  - cada parte se ve con su permiso (DEC-5), y no entra al costo directo ni al margen;
+  - pruebas: `ingreso-canceladas.test.js` (3) y `tests/erp-ingreso-neto.e2e.mjs`;
+  - preguntas abiertas: «destajo pagado» y el costo registrado después del periodo de la cancelación (`ERP-PENDIENTES.md`
+    §13.6.4).
 
 **AUD-39 [O] · Órdenes canceladas en el portal de la clínica**
 - **Antes:** «Tipos de trabajo» de la vista previa del portal sumaba también órdenes canceladas y no aprobadas.
 - **Decidida por David (2026-10-07):** deja fuera las órdenes canceladas.
 - **Toca:** AUD-25.
+- **Construida (2026-10-07, rama `aud2/ingreso2`, sin migración):**
+  - «Tipos de trabajo» de la vista previa del portal deja fuera toda orden cancelada, antes o en producción: sus trabajos,
+    sus órdenes y su importe de lista. Las no aprobadas vigentes siguen contando, y la pestaña lo dice;
+  - pruebas: `dentistas-portal-tipos.test.js` y `tests/erp-ingreso-neto.e2e.mjs` («Dentistas › portal de la clínica…»).
 
 **AUD-40 [M] · Precios de compra en Cuentas por pagar (R18)**
 - **Antes:** Finanzas › Compras y CxP mostraba precios de compra a quien lee Finanzas; la bitácora los ocultaba.
 - **Decidida por David (2026-10-07):** quien tiene el permiso de cuentas por pagar ve el precio de lo que paga, en CxP y en
   la bitácora (excepción acotada de DEC-5, como AUD-21); quien solo lee Finanzas, no.
 - **Toca:** AUD-03, AUD-21 y DEC-5.
+- **Construida (2026-10-07, rama `aud2/compras2` e Inteligencia › Finanzas en 5c175de, sin migración):**
+  - Finanzas › Compras y CxP da los precios de compra solo con `finanzas.cxp` o `inventario.costos`, y también lo que sale
+    de ellos: valor pedido y recibido, comprometido, recibido sin factura y conciliación. A quien solo lee Finanzas le
+    llegan `null` y la pantalla lo explica;
+  - Inteligencia › Finanzas hace lo mismo con comprometido, recibido sin factura y por conciliar (5c175de);
+  - facturas, pagos, saldos y antigüedad siguen con `finanzas.leer`;
+  - la bitácora muestra los precios de compra de solicitudes y OC también con `finanzas.cxp`. La referencia, la carga
+    inicial, los lotes, la valuación y el kardex siguen solo con `inventario.costos`;
+  - pruebas: `cxp-precios.test.js` (4), `inteligencia-finanzas.test.js` («cuentas por pagar…», con un lector de
+    Finanzas), `compras-costos.test.js` y `auditoria-importes.test.js` ajustadas, y `tests/erp-compras-costos.e2e.mjs`
+    («AUD-34 y AUD-40…»);
+  - pregunta abierta: si el importe de la factura del proveedor cuenta como precio de compra (`ERP-PENDIENTES.md`
+    §13.6.4).
 
 **AUD-41 [M] · Importe manual en la captura nueva (F3)**
 - **Antes:** AUD-27 y AUD-28 conservaban el importe manual de toda la orden en el tablero actual, y la SPEC lo retira.
@@ -3199,6 +3310,102 @@ en una tanda propia.
 - **Antes:** el clic en un aviso solo lo marcaba leído.
 - **Decidida por David (2026-10-07):** cada aviso que tiene una pantalla la abre al hacer clic.
 - **Construir:** etapa 6.
+
+
+**Al construir AUD-29 a AUD-40 (2026-10-07, tarde).** Las tandas AUD-21 a AUD-28 y AUD-29 a AUD-40 dejaron 16 preguntas
+más (`ERP-PENDIENTES.md` §13.5.5 y §13.6.4). David aceptó las 16 sugerencias el mismo día. AUD-45, AUD-49, AUD-52, AUD-58 y
+AUD-60 no cambian nada: confirman lo que hay. Las demás se construyen en una tanda propia.
+
+**AUD-45 [O] · «Quien calcula no aprueba» sin valor de fábrica**
+- **Decidida por David (2026-10-07):** sigue sin valor de fábrica, como en DES-13: el laboratorio la elige al configurar.
+  Una vez encendida, apagarla exige «Política de nómina» (AUD-32).
+
+**AUD-46 [M] · Rastro con «Quien calcula no aprueba» apagada**
+- **Antes:** si la misma persona calculaba y aprobaba con la regla apagada, la auditoría no dejaba la excepción y Nómina
+  productiva no la listaba entre las reglas apagadas.
+- **Decidida por David (2026-10-07):** como las otras cinco reglas de cuatro ojos: la auditoría deja la excepción y Nómina
+  productiva la lista, con quién, cuándo y por qué.
+- **Toca:** AUD-09, AUD-32 y DES-13.
+
+**AUD-47 [M] · Reglas de avisos en una instalación real**
+- **Antes:** solo la semilla de desarrollo creaba las reglas de avisos (`notification_rules`); en una instalación real los
+  avisos salían igual, pero Configuración › Avisos no podía ajustar ninguno.
+- **Decidida por David (2026-10-07):** `npm run instalar` crea las reglas de todos los avisos que emite el código, con el
+  comportamiento actual (panel encendido, correo apagado y su audiencia de fábrica). No es un dato del laboratorio: hace
+  visible y ajustable lo que ya pasa.
+
+**AUD-48 [O] · Aviso de una solicitud de cancelación ya resuelta**
+- **Antes:** el aviso «Cancelación de la nómina … solicitada» seguía en los paneles después de resolverse.
+- **Decidida por David (2026-10-07):** al autorizar, rechazar o retirar la solicitud, ese aviso queda como leído y sale un
+  aviso a la misma audiencia con la resolución (autorizada, rechazada o retirada).
+- **Toca:** AUD-29 y AUD-31.
+
+**AUD-49 [O] · Lecturas de valuación para «Pagos y costos»**
+- **Decidida por David (2026-10-07):** sin cambios. DEC-5 le da los costos a ese rol, y la valuación ya la ve en Finanzas ›
+  Inventario.
+
+**AUD-50 [O] · Aviso de una solicitud de compra por cotizar**
+- **Antes:** crear una solicitud de compra no avisaba a nadie.
+- **Decidida por David (2026-10-07):** aviso en el panel a quien tiene el permiso de costos: «SOL-… espera cotizaciones»,
+  configurable en Configuración › Avisos.
+- **Toca:** AUD-21.
+
+**AUD-51 [O] · Aviso «por aprobar» con «aprobador distinto»**
+- **Antes:** el aviso «Solicitud … por aprobar» también le llegaba a quien la pidió y a quien eligió la cotización, que no
+  pueden aprobarla.
+- **Decidida por David (2026-10-07):** con «aprobador distinto» encendido, el aviso deja fuera a esas dos personas, con el
+  mismo mecanismo de AUD-31.
+- **Toca:** AUD-33.
+
+**AUD-52 [O] · Importe de la factura del proveedor**
+- **Decidida por David (2026-10-07):** importe, saldos, pagos y antigüedad de las facturas de proveedor siguen visibles con
+  `finanzas.leer`, porque son la deuda del laboratorio. AUD-40 restringe el precio unitario de compra.
+
+**AUD-53 [O] · Dónde entra «Pagos y costos»**
+- **Antes:** quien solo tenía ese rol entraba por Inventarios › Compras, el primer módulo de la barra.
+- **Decidida por David (2026-10-07):** abre en Finanzas › Nómina productiva. La barra no cambia de orden para nadie.
+
+**AUD-54 [O] · Enlaces hacia pestañas de Inventarios**
+- **Antes:** algunos botones de otros módulos llevaban a pestañas de Inventarios que «Pagos y costos» no ve, y caía en
+  Compras sin explicación.
+- **Decidida por David (2026-10-07):** esos botones se ocultan a quien no tiene «consultar inventario».
+
+**AUD-55 [O] · «Aprobar orden» con un precio faltante, sin la economía**
+- **Antes:** el botón estaba habilitado y el rechazo sugería un importe manual que esa persona no puede capturar (AUD-28).
+- **Decidida por David (2026-10-07):** el botón se deshabilita con la explicación «Falta el precio de <concepto>: lo aprueba
+  quien ve la economía (importe manual) o se agrega a la lista». El rechazo del servidor dice lo mismo.
+- **Toca:** AUD-28.
+
+**AUD-56 [M] · «Cargos del mes» en el portal de la clínica**
+- **Antes:** desde AUD-25 era el ingreso neto del mes y podía salir negativo.
+- **Decidida por David (2026-10-07):** la clínica ve su cuenta, no el ingreso del laboratorio: los cargos del mes, las notas
+  de crédito del mes aparte y el saldo. Nunca un neto negativo.
+- **Toca:** AUD-25 y AUD-39.
+
+**AUD-57 [M] · Costo de una orden cancelada registrado después**
+- **Antes:** se sumaba al periodo de la cancelación (AUD-38) y cambiaba una cifra ya informada.
+- **Decidida por David (2026-10-07):** cuenta en la fecha en que se registra, en el «costo de órdenes canceladas» de ese
+  periodo, como las notas de crédito (AUD-25).
+- **Toca:** AUD-38.
+
+**AUD-58 [O] · Destajo en el costo de órdenes canceladas**
+- **Decidida por David (2026-10-07):** sin cambios: la misma regla de mano de obra que Rentabilidad, para que las cifras
+  cuadren.
+
+**AUD-59 [M] · Cancelada antes de producción con un pago aplicado por una persona**
+- **Antes:** D28 no pone la nota y cobranza decide (FIN-04). La orden salía de ventas, pero su saldo contaba en la
+  antigüedad y en el DSO como cualquier otro.
+- **Decidida por David (2026-10-07):** sigue fuera de ventas. En la antigüedad de saldos aparece aparte, como «orden
+  cancelada · por decidir», y no entra al DSO hasta que cobranza resuelva.
+- **Toca:** AUD-25, AUD-37, D28 y FIN-04.
+
+**AUD-60 [O] · Confirmaciones de AUD-21, AUD-22 y AUD-25**
+- **Decidida por David (2026-10-07):** se confirman tal cual:
+  - las lecturas de Compras no se abrieron a quien solo consulta el inventario;
+  - en la carga inicial, una línea sin costo toma la referencia también si la carga quien tiene costos;
+  - en el comparador de Inteligencia, las notas cuentan por día completo, como los cargos;
+  - «canceladas» va en el periodo de la cancelación y solo cuenta órdenes con cargo;
+  - el promedio por orden de Dentistas usa las órdenes del periodo.
 
 ---
 

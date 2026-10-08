@@ -51,11 +51,18 @@ Detalles:
   Errores de negocio con `fail(status, CODIGO, detalle)`; restricciones de BD conocidas con `guarded(map, fn)`.
 - Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso), o a una
   sola persona con `audienceUserId` (065, AUD-23), sin montos. Un aviso va a un permiso o a una persona, nunca a los dos.
+  Un aviso por permiso puede dejar fuera a una persona con `exceptUserId` (066, AUD-31; p. ej., quien originó el hecho):
+  no lo ve, no lo cuenta ni lo marca, aunque la regla del aviso cambie el destinatario.
 - Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
   y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
 - Configuración: lectura/escritura genérica en `/api/v1/configuracion/ajustes/:scope` (validada con tu esquema zod).
+  Un ámbito puede declarar `apagarExige` (`{permiso, etiqueta, reglas, sinValorDeFabrica}`, ver `nomina.politica` en
+  `ajustes/destajo.js`): apagar una de esas reglas booleanas exige además ese permiso (403
+  `APAGAR_REGLA_NO_AUTORIZADO`); encenderla o editar otro campo, no. Una regla ausente en la versión guardada cuenta como
+  encendida, salvo las de `sinValorDeFabrica`, que cuentan como apagadas (065, AUD-23; AUD-32). La lectura del ámbito lo
+  informa en `apagar_exige`, y Configuración pone el candado (`bloqueosDeApagado`, `Ambitos.jsx`).
 
 Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configuracion.leer|gestionar|usuarios`,
 `auditoria.leer`, `ordenes.leer|crear|revisar|gestionar|economia`, `produccion.leer|operar|supervisar|configurar`,
@@ -101,6 +108,10 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   sin permiso (403). Quita los datos mock del módulo (`@/data/*.js`) de tus componentes; no borres archivos de
   `@/data` que usen otros módulos.
 - Conserva el diseño y los flujos del prototipo; cambia solo lo necesario y explica los ajustes en tu informe.
+- Si una regla del servidor impide una acción a quien consulta, la lectura dice por qué (p. ej., `approval_blocked` en
+  Compras, AUD-33; `cancelacion.autorizacion_bloqueada` en Nómina, AUD-30) y la interfaz no repite la regla. El control
+  queda deshabilitado con la explicación a la vista, junto a él, no solo en `title`: en Firefox, un botón deshabilitado
+  puede no mostrar su título. Si se puede, se liga con `aria-describedby`.
 - Props que `DashboardPage` entrega a cada módulo (no cambian): `onBack`, `quickNav`, `onNavigateModule`,
   `flowModel`, `orders` (según el módulo). En el modelo real:
   - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;
