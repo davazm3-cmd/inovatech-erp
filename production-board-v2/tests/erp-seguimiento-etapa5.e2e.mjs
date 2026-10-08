@@ -185,7 +185,7 @@ test('AUD-103 (negativo): sin no conformidad, «Crear retrabajo» sobre una unid
   await dialogo.getByPlaceholder('Qué se debe corregir').fill('Rehacer sin no conformidad (recorrido)');
   const aviso = dialogo.getByTestId('retrabajo-lista-sin-nc');
   await aviso.waitFor({timeout: 10000});
-  assert.match(await aviso.innerText(), /se rehace desde su no conformidad/);
+  assert.match(await aviso.innerText(), /se rehace desde su no conformidad \(Producción › No conformidades › Acciones › Crear retrabajo…/);
   assert.equal(await dialogo.getByRole('button', {name: 'Crear retrabajo'}).isDisabled(), true);
   await captura(cal.page, 'aud103-sin-nc-aviso');
   assert.equal((await unidad(u.id)).status, 'lista');
