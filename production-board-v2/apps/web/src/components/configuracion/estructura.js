@@ -991,6 +991,7 @@ export const AVISOS = {
   'orden.aprobada': 'Orden aprobada',
   'orden.requiere_correccion': 'Orden requiere corrección',
   'orden.corregida': 'Orden corregida, lista para revisión',
+  'orden.regresada_revision': 'Orden regresada a revisión',
   'orden.entregada': 'Orden entregada',
   'calidad.rechazo': 'Rechazo en Calidad',
   'calidad.retrabajo': 'Retrabajo abierto',

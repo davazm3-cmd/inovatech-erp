@@ -68,3 +68,15 @@ test('AUD-111: sumar por otro rol la política de conteos a quien ajusta inventa
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(personasConDosLados((await rolesApi()).items).some(p => p.user_id === id), false);
 });
+
+test('AUD-111: una concesión directa de la política de conteos a quien ajusta por Almacén también se avisa', async () => {
+  const id = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, id, `Almacenista directo · SINTÉTICO ${sufijo()}`]);
+  await owner.query("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Almacén'", [lab, id]);
+  assert.equal(personasConDosLados((await rolesApi()).items, (await rolesApi()).directos).some(p => p.user_id === id), false, 'solo ajustar: sin aviso');
+  await owner.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), lab, id, POLITICA_CONTEOS]);
+  const data = await rolesApi();
+  assert.ok(data.directos.some(d => d.user_id === id && d.permisos.includes(POLITICA_CONTEOS)), 'el servidor informa la concesión directa');
+  const con = personasConDosLados(data.items, data.directos).find(p => p.user_id === id);
+  assert.deepEqual(con?.origen, {politica: ['concesión directa'], ajustar: ['Almacén']});
+});

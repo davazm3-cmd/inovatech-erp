@@ -6,7 +6,8 @@ import {ESTADO_EXTERNO} from './dominio/crm.js';
 
 // H-34 (auditoría del 2026-10-06): el estado de la orden en la captura y en el detalle que ve la clínica es el real, el mismo del
 // tablero (ESTADO_GENERAL_SQL, dominio/ordenes.js), con el nombre que ve la clínica (ESTADO_EXTERNO, como la vista previa del portal
-// en Dentistas): en_revision, en_produccion, terminada, entregada o cancelada. Antes era «en_revision» fijo para toda orden. Una
+// en Dentistas): en_revision, aceptada, en_produccion, terminada, entregada o cancelada; «devuelta» la separa estadoParaClinica con el
+// estado de la revisión (AUD-106, R-188). Antes era «en_revision» fijo para toda orden. Una
 // fila sin el estado calculado (una proyección que no lo leyó) sale sin `aggregate_state`, nunca con un estado supuesto.
 export function estadoExterno(estadoGeneral) {
  if (estadoGeneral === undefined) return undefined;

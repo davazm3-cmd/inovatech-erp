@@ -85,9 +85,10 @@ const DashboardPage = () => {
     reload, ok: (r) => `${r.unit_code} adelantada a ${stationLabel(r.station)}`,
   });
 
-  // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad.
+  // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad. AUD-104: si estaba en un envío abierto,
+  // el acuse dice de cuál salió.
   const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
-    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}`,
+    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}${r.shipments?.length ? ` · sale del envío ${r.shipments.map((x) => x.shipment).join(', ')}` : ''}`,
   });
 
   // Iniciar trabajo en la estación (mide espera vs proceso).

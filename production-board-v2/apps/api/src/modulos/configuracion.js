@@ -340,6 +340,10 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/configuracion/roles', ACCESOS_LEER, async (c, req, auth) => {
     const roles = await rolesDetalle(c);
     const permisos = (await c.query('SELECT code FROM permissions ORDER BY code')).rows.map(r => r.code);
+    // AUD-111: concesiones directas de alcance laboratorio por persona (aviso de «Política de conteos» y «Ajustar inventario»).
+    const directos = (await c.query(`SELECT g.user_id,u.display_name,array_agg(DISTINCT g.permission ORDER BY g.permission) AS permisos
+      FROM user_grants g JOIN users u ON (u.laboratory_id,u.id)=(g.laboratory_id,g.user_id)
+      WHERE g.laboratory_id=$1 AND g.scope='laboratorio' GROUP BY g.user_id,u.display_name ORDER BY u.display_name,g.user_id`, [lab])).rows;
     const items = roles.map(r => {
       const labPerms = r.permisos.filter(p => p.scope === 'laboratorio').map(p => p.permission);
       const otros = r.permisos.length - labPerms.length;
@@ -349,7 +353,7 @@ export async function registrar({app, pool, config}) {
       return {id: r.id, label: r.label, permisos: labPerms, otros_alcances: String(otros), miembros: r.miembros,
         administrable: !motivo, motivo_no_administrable: motivo, asignable: !protegido && !otros, firma: firmaRol(r.label, r.permisos)};
     });
-    return {items, permisos: permisos.map(code => ({code, protegido: PROTEGIDOS.includes(code)})), actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
+    return {items, permisos: permisos.map(code => ({code, protegido: PROTEGIDOS.includes(code)})), directos, actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
   });
 
   // Serializa las definiciones de roles (operación poco frecuente) para que la firma y la etiqueta única se comprueben

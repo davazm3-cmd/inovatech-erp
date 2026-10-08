@@ -122,7 +122,7 @@ const EJEMPLOS = {
     rangos_inactividad: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-60', etiqueta: '31–60 días', min: 31, max: 60 }, { id: '61+', etiqueta: '61+ días', min: 61, max: null }],
     rangos_cartera: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-90', etiqueta: '31–90 días', min: 31, max: 90 }, { id: '91+', etiqueta: '91+ días', min: 91, max: null }],
   },
-  'finanzas.cxp': { dias_credito_default: 30, dias_por_proveedor: { 'PRV-A': 15, 'PRV-C': 21 }, tolerancia_factura_pct: null },
+  'finanzas.cxp': { dias_credito_default: 30, dias_por_proveedor: { 'PRV-A': 15, 'PRV-C': 21 }, tolerancia_factura_pct: null, excedente_autoriza_otra_persona: true },
   'finanzas.depreciacion': { metodo: 'linea_recta', valor_residual_pct: 5, factor_saldos_decrecientes: 2, fecha_base: 'compra' },
   'inteligencia.metas': { metas: { 'produccion.entregas_por_dia': 12, 'rentabilidad.margen_pct': 35, 'operacional.precision_pronostico': 92.5 } },
 };
