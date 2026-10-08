@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {almacenPredeterminado} from '../../almacen.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
   ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
@@ -78,9 +78,15 @@ const AVISO_OC_APROBADA = 'inventario.oc_aprobada';
 // quien creó la orden de compra y a quien hizo su último cambio relevante (edited_by), que no pueden aprobarla (aprobarOrdenCompra
 // lo vuelve a comprobar). Son dos personas como máximo, las que admite notify() (068). Con la política apagada llega, como antes, a
 // todos los que aprueban compras.
-const avisarOcPorAprobar = (c, config, politica, {id, title, body, creo, edito = null}) => notify(c, config, {kind: AVISO_POR_APROBAR,
-  severity: 'info', module: MODULO, title, body, entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras',
-  exceptUserIds: politica.aprobador_distinto ? [creo, edito] : []});
+// AUD-77 (David, 2026-10-08): cada «OC-… por aprobar» nuevo deja leídos, para todos sus destinatarios, los anteriores de la misma
+// OC, con el mecanismo de AUD-48 (marcarLeidoParaTodos, antes de registrar el nuevo, que así nace sin leer). Nadie ve sin leer un
+// aviso viejo de algo que ya no puede aprobar, como quien recibió el anterior y ahora hizo el último cambio. Como en AUD-48, los
+// anteriores quedan leídos aunque la regla de «Compra por aprobar» no registre el nuevo; cada quien puede volver a dejarlos «no leído».
+const avisarOcPorAprobar = async (c, config, politica, {id, title, body, creo, edito = null}) => {
+  await marcarLeidoParaTodos(c, config, {kind: AVISO_POR_APROBAR, entity: 'orden_compra', entityId: id});
+  return notify(c, config, {kind: AVISO_POR_APROBAR, severity: 'info', module: MODULO, title, body, entity: 'orden_compra', entityId: id,
+    audience: 'inventario.aprobar_compras', exceptUserIds: politica.aprobador_distinto ? [creo, edito] : []});
+};
 const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
 const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
 const MAX_ON_HAND = '9999999999.9999';
