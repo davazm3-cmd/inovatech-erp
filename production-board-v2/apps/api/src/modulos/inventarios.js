@@ -21,7 +21,9 @@ const ENTIDADES = {
   merma: {leer: ['inventario.leer'], subir: ['inventario.ajustar'], retirar: ['inventario.ajustar'], existe: existe('inventory_losses')},
   conteo: {leer: ['inventario.leer'], subir: ['inventario.ajustar'], retirar: ['inventario.ajustar'], existe: existe('inventory_counts')},
   recall: {leer: ['inventario.leer'], subir: ['inventario.ajustar', 'calidad.gestionar'], retirar: ['inventario.ajustar', 'calidad.gestionar'], existe: existe('inventory_recalls')},
-  orden_compra: {leer: ['inventario.comprar', 'inventario.costos', 'inventario.recibir'], subir: ['inventario.comprar', 'inventario.recibir'], retirar: ['inventario.comprar'],
+  // AUD-86 (David, 2026-10-08): quien solo aprueba compras ve y descarga las evidencias de la OC que aprueba; subir y retirar
+  // siguen con comprar o recibir.
+  orden_compra: {leer: ['inventario.comprar', 'inventario.costos', 'inventario.recibir', 'inventario.aprobar_compras'], subir: ['inventario.comprar', 'inventario.recibir'], retirar: ['inventario.comprar'],
     existe: existe('inventory_purchase_orders')},
   // Ficha técnica del artículo (hojas de seguridad, instructivos) y evidencia de la recepción general (remisión, fotos de la
   // llegada); seguimiento de la auditoría C1.12 y C3.09.
