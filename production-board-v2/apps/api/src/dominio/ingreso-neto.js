@@ -15,7 +15,8 @@
 //    una orden cancelada no incorpora unidades (incorporar cambia order_admin y guard_order_admin cierra la orden cancelada).
 //  · Las notas de cargo (cargos sin orden) cuentan como cualquier cargo, con sus notas de crédito.
 //  · Saldos por cobrar, antigüedad de saldos y estados de cuenta NO usan este cálculo: siguen contando todos los cargos y todas
-//    las notas, porque son la cuenta del cliente, no la venta.
+//    las notas, porque son la cuenta del cliente, no la venta. AUD-56: los «cargos del mes» del portal y del estado de cuenta de
+//    Dentistas también son la cuenta (cargos emitidos y, aparte, notas de crédito del mes), no este cálculo.
 // Las funciones devuelven SQL; sus argumentos son marcadores de parámetro ($n) o expresiones del código, nunca texto de la
 // petición. `desde` y `hasta` son fechas del laboratorio (inclusive); 'NULL' deja ese lado sin límite. Dinero en numeric.
 

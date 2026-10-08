@@ -168,12 +168,16 @@ const DashboardTab = ({ d, perms, onTab, onNavigateModule }) => {
       </section>
 
       {d.cuenta && (
-        <section className="mt-5">
+        <section className="mt-5" data-testid="portal-cuenta-resumen">
           <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Estado de cuenta (resumen)</h3>
             <button type="button" onClick={() => onTab('cuenta')} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver detalle <ArrowRight className="h-3 w-3" /></button></div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <CuentaCard label="Saldo pendiente con el laboratorio" value={money(d.cuenta.saldo)} tone={vencido ? 'red' : 'blue'} />
-            <CuentaCard label="Cargos del mes" value={money(d.cuenta.cargos_mes)} tone="slate" />
+          {/* AUD-56: la cuenta de la clínica, no el ingreso del laboratorio. Cargos emitidos en el mes y notas de crédito del mes, cada
+              uno con su importe y por separado (nunca un neto que pueda salir negativo), y el saldo. */}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <CuentaCard label="Cargos del mes" value={money(d.cuenta.cargos_mes)} tone="slate" sub="Cargos que el laboratorio le emitió este mes" testId="portal-cargos-mes" />
+            <CuentaCard label="Notas de crédito del mes" value={money(d.cuenta.notas_credito_mes)} tone="emerald" sub="Registradas este mes; se descuentan del saldo"
+              testId="portal-notas-mes" />
+            <CuentaCard label="Saldo pendiente con el laboratorio" value={money(d.cuenta.saldo)} tone={vencido ? 'red' : 'blue'} testId="portal-saldo" />
             <CuentaCard label="Límite de crédito" value={d.cuenta.limite_credito ? money(d.cuenta.limite_credito) : 'Sin límite registrado'} tone="slate" />
           </div>
         </section>
@@ -532,8 +536,11 @@ const Avance = ({ valor }) => (
   </div>
 );
 
-const CuentaCard = ({ label, value, tone }) => (
-  <div className="rounded-xl border bg-card p-4"><p className="text-[11px] text-muted-foreground">{label}</p><p className={cn('mt-2 font-mono text-lg font-bold tabular-nums', toneText(tone))}>{value}</p></div>
+const CuentaCard = ({ label, value, tone, sub, testId }) => (
+  <div className="rounded-xl border bg-card p-4" data-testid={testId}>
+    <p className="text-[11px] text-muted-foreground">{label}</p><p className={cn('mt-2 font-mono text-lg font-bold tabular-nums', toneText(tone))}>{value}</p>
+    {sub && <p className="mt-1 text-[10px] text-muted-foreground">{sub}</p>}
+  </div>
 );
 const PermRow = ({ label, value }) => (
   <div className="flex items-start justify-between gap-3"><dt className="text-[11px] text-muted-foreground">{label}</dt><dd className="max-w-[60%] text-right text-[12px] text-foreground">{value || '—'}</dd></div>

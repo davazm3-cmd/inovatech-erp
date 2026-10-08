@@ -7,7 +7,7 @@ import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, sh
 import {MONEY2} from './finanzas.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
-import {movimientosIngreso, resumenCanceladas} from '../dominio/ingreso-neto.js';
+import {movimientosIngreso, resumenCanceladas, fechaNota} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
   ESTADO_EXTERNO, sql, transicionPermitida} from '../dominio/crm.js';
@@ -46,8 +46,9 @@ export async function registrar({app, pool, config}) {
   // Rentabilidad: cada cargo en su fecha de emisión, cada nota de crédito en su propia fecha (no reexpresa periodos ya
   // informados) y sin las órdenes canceladas antes de producción, que se informan aparte («canceladas», R-194). La cancelada en
   // producción cuenta por lo que no se acredite y también se informa aparte («canceladas en producción», AUD-37). Saldos,
-  // vencido y estado de cuenta siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas. `tzp` es el marcador
-  // ($n) de la zona del laboratorio.
+  // vencido y estado de cuenta siguen siendo los de CxC (CARGOS_SQL): cuentan todos los cargos y notas; también los «cargos del
+  // mes» y las «notas de crédito del mes» de la cuenta del cliente (AUD-56, cuentaDeCliente). `tzp` es el marcador ($n) de la
+  // zona del laboratorio.
   const tz = config.laboratoryTimezone;
   const ingreso = (tzp, desde = 'NULL', hasta = 'NULL') => movimientosIngreso({lab: '$1', tz: tzp, desde, hasta});
   // Movimientos de ingreso de órdenes atribuidos al doctor solicitante de la orden (una nota de cargo no tiene doctor).
@@ -120,15 +121,23 @@ export async function registrar({app, pool, config}) {
     await sql(c, 'SELECT changed FROM public.crm_set_dentist_link($1,$2,$3,$4,true)', [auth.user_id, key, cid, dentistId]);
     return cid;
   }
-  // Resumen económico de un cliente (solo se llama con permiso de economía). Saldos de CxC; facturado del año, histórico y
-  // cargos del mes con el cálculo único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37).
+  // Resumen económico de un cliente (solo se llama con permiso de economía). Saldos de CxC; facturado del año e histórico con el
+  // cálculo único de ingreso (AUD-25) y las canceladas del año aparte (antes y en producción, AUD-37).
+  // AUD-56 (David, 2026-10-07): «cargos del mes» y «notas de crédito del mes» son la cuenta del cliente, no el ingreso del
+  // laboratorio: los cargos que se le emitieron en el mes (fecha de emisión; sin restar notas ni excluir canceladas) y, aparte,
+  // las notas de crédito registradas en el mes sobre sus cargos (fecha del laboratorio, fechaNota), cada uno con su importe. Nunca
+  // un neto que pueda salir negativo. Los usan la vista previa del portal y el estado de cuenta de Dentistas.
   async function cuentaDeCliente(c, customerId, today, {movimientos = 100} = {}) {
     const r = (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2)
       SELECT count(*)::int AS cargos,${dinero('sum(balance)')} AS saldo,${dinero('sum(balance) FILTER (WHERE due_date<$3::date AND balance>0)')} AS vencido,
         count(*) FILTER (WHERE due_date<$3::date AND balance>0)::int AS cargos_vencidos FROM x`, [lab, customerId, today])).rows[0];
-    Object.assign(r, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(m.importe)')} AS facturado_total,
-        ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=date_trunc('month',$3::date)::date)`)} AS cargos_mes
+    Object.assign(r, (await c.query(`SELECT ${dinero(`sum(m.importe) FILTER (WHERE m.fecha>=${inicioAnio('$3')})`)} AS facturado_anio,${dinero('sum(m.importe)')} AS facturado_total
       FROM (${ingreso('$4', 'NULL', '$3')}) m WHERE m.customer_id=$2`, [lab, customerId, today, tz])).rows[0]);
+    Object.assign(r, (await c.query(`SELECT ${dinero(`(SELECT sum(ch.amount) FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2
+          AND ch.issued_on BETWEEN date_trunc('month',$3::date)::date AND $3::date)`)} AS cargos_mes,
+        ${dinero(`(SELECT sum(x.amount) FROM charge_credits x JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
+          WHERE x.laboratory_id=$1 AND ch.customer_id=$2 AND ${fechaNota('x', '$4')} BETWEEN date_trunc('month',$3::date)::date AND $3::date)`)} AS notas_credito_mes`,
+    [lab, customerId, today, tz])).rows[0]);
     Object.assign(r, await canceladasAnio(c, today, 'k.customer_id=$5', [customerId]));
     const pago = (await c.query(`SELECT folio,received_on::text AS fecha,amount::text AS monto,method AS metodo FROM payments
       WHERE laboratory_id=$1 AND customer_id=$2 AND reversed_at IS NULL ORDER BY received_on DESC,payment_number DESC LIMIT 1`, [lab, customerId])).rows[0] ?? null;
