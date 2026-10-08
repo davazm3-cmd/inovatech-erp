@@ -399,7 +399,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
       reservations_cancelled: z.array(z.object({sku_code: z.string(), quantity: z.string(), unit: z.string(), status: z.string(), position: z.number()})),
       material_to_resolve: z.array(z.object({position: z.number(), sku_code: z.string(), quantity: z.string(), unit: z.string()})),
-      charge_folio: z.string().nullable(), credit_note: z.object({folio: z.string(), amount: z.string()}).nullable(),
+      charge_folio: z.string().nullable(), credit_note: z.object({folio: z.string(), amount: z.string().nullable()}).nullable(),
       units_cancelled: z.array(z.object({code: z.string(), status: z.string(), station: z.string(), station_kind: z.string()})),
       reworks_cancelled: z.array(z.string()), shipments: z.array(z.object({unit: z.string(), shipment: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
@@ -495,7 +495,10 @@ export async function registrar({app, pool, config}) {
           entity: 'orden', entityId: params.id, audience: 'calidad.gestionar'});
       }
       return {status: 200, result: {operation_id: key, order_id: params.id, folio: order.folio, status: 'cancelada', revision: rev,
-        reservations_cancelled: inv.reservas, material_to_resolve: inv.material, charge_folio: cargo?.folio ?? null, credit_note: nota,
+        // DEC-5 (revisión de aud8/dinero5): el importe de la nota solo a quien ve la economía de las órdenes, como el acuse de la
+        // aprobación; Coordinación cancela sin verlo (el folio sí). La bitácora y el aviso a Finanzas ya lo filtran por permiso.
+        reservations_cancelled: inv.reservas, material_to_resolve: inv.material, charge_folio: cargo?.folio ?? null,
+        credit_note: nota && {folio: nota.folio, amount: verEconomia(auth) ? nota.amount : null},
         units_cancelled: up.units, reworks_cancelled: up.reworks, shipments: up.shipments}};
     },
   });

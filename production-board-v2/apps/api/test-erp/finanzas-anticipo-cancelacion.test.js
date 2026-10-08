@@ -174,3 +174,26 @@ test('AUD-07: si la orden llegó a producción, el anticipo aplicado no se toca:
   ok(await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: cargo.id, amount: saldo, reason: 'Cierre de la prueba AUD-07 · SINTÉTICO',
     expected_account_revision: await revisionCuenta()}), 201);
 });
+
+test('DEC-5: Coordinación cancela sin ver el importe de la nota automática (folio sí); quien ve la economía lo recibe', async () => {
+  await datos();
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-008', patient: 'Paciente DEC-5 cancelación · SINTÉTICO'});
+  await aprobarOrden(http, S.coordinador, orderId);
+  const cargo = await cargoDe(orderId);
+  // Sin aplicaciones (lo que otras pruebas pudieran haber dejado como anticipo se reversa) sale la nota de D28.
+  for (const a of await automaticas(cargo)) {
+    if ((await uno('SELECT reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [lab, a.payment_id])).reversed_at === null) await reversar(a.payment_id);
+  }
+  const d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
+  const r = ok(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
+    reason: 'Prueba DEC-5: Coordinación cancela sin ver importes · SINTÉTICO'}));
+  assert.match(r.credit_note?.folio ?? '', /^NCR-\d{5}$/);
+  assert.equal(r.credit_note.amount, null, 'sin ordenes.economia ni finanzas.leer, el acuse no trae el importe');
+  assert.equal((await uno('SELECT amount::text AS a FROM charge_credits WHERE laboratory_id=$1 AND folio=$2', [lab, r.credit_note.folio])).a, cargo.amount,
+    'la nota sí es por el total del cargo');
+  // La repetición idempotente del mismo acuse a la misma persona tampoco lo trae (se guarda ya proyectado).
+  const otra = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision,
+    reason: 'Prueba DEC-5: Coordinación cancela sin ver importes · SINTÉTICO'}, {key: r.operation_id});
+  assert.equal(otra.status, 200, JSON.stringify(otra.body));
+  assert.equal(otra.body.credit_note.amount, null);
+});

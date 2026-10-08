@@ -35,7 +35,7 @@ function ReglaAutoconcesion({ onChange }) {
   return <div className="space-y-2 rounded border p-3" data-testid="regla-autoconcesion">
     <p><span className="font-medium">Regla:</span> {regla.regla}. <span className={regla.activa ? 'text-emerald-700' : 'text-amber-700'}>{regla.activa ? 'Encendida' : 'Apagada'}</span> · revisión {regla.revision}</p>
     {!regla.activa && <p className="text-amber-800">Con la regla apagada, quien administra puede cambiar su propia facultad; cada cambio así queda en la bitácora como excepción.</p>}
-    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {regla.versiones[0].created_at} · {regla.versiones[0].reason}</p>}
+    {regla.versiones?.[0] && <p className="text-muted-foreground">Último cambio: {regla.versiones[0].actor} · {new Date(regla.versiones[0].created_at).toLocaleString('es-MX')} · {regla.versiones[0].reason}</p>}
     {regla.puede_editar && !editando && <Button variant="outline" disabled={busy} onClick={() => setEditando(true)}>{regla.activa ? 'Apagar regla' : 'Encender regla'}</Button>}
     {editando && <div className="space-y-2">
       <label className="block">Motivo (obligatorio{regla.activa ? '; p. ej., el laboratorio no tiene otra persona que administre la concesión' : ''})
