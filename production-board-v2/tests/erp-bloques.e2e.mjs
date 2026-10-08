@@ -481,6 +481,9 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     await dlg.getByLabel(/^Nombre( \*)?$/).fill(nombre);
     await dlg.getByTestId('doctor-exige-clinica').waitFor();
     const registrar = dlg.getByRole('button', {name: 'Registrar doctor'});
+    // El estado del botón se lee después de que la pantalla lo calcula: con la máquina cargada, la lectura inmediata llegaba
+    // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 409).
+    await rec.page.waitForFunction(b => b.disabled, await registrar.elementHandle(), {timeout: 5000}).catch(() => {});
     assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
     await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
     assert.equal(await registrar.isDisabled(), false, 'con una clínica sí');
