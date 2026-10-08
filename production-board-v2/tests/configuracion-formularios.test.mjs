@@ -311,7 +311,7 @@ test('avisos: las reglas configurables que ningún código de la API emite son e
 
 // AUD-47 (David, 2026-10-07): la instalación y las semillas crean una regla por cada tipo del catálogo de avisos de la API; cada una
 // tiene su etiqueta en Configuración › Avisos. Un aviso dirigido o el que emite la base muestra su destinatario fijo (la regla no lo
-// redirige) y un tipo con varias audiencias de fábrica explica a quién llega cada aviso.
+// redirige) y un tipo con varias audiencias de fábrica explica a quién llega cada aviso (desde AUD-61 no queda ninguno).
 test('AUD-47: una etiqueta por cada tipo del catálogo de avisos; destinatario fijo de los dirigidos y del de la base; nota de los de varias audiencias', () => {
   assert.deepEqual(Object.keys(AVISOS).sort(), Object.keys(CATALOGO_AVISOS).sort(), 'AVISOS (estructura.js) = catálogo de la API');
   for (const [k, etiqueta] of Object.entries(AVISOS)) assert.ok(etiqueta.trim() && etiqueta !== k, `${k}: etiqueta legible`);
@@ -326,9 +326,12 @@ test('AUD-47: una etiqueta por cada tipo del catálogo de avisos; destinatario f
   for (const k of fijos.filter((x) => CATALOGO_AVISOS[x].dirigido)) assert.match(AVISOS_DESTINATARIO_FIJO[k], /aviso dirigido/, k);
   const varias = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.audiencias).map(([k]) => k).sort();
   assert.deepEqual(Object.keys(AVISOS_NOTA).sort(), varias);
-  // Revisión de aud3/avisos: la nota dice a quién va cada aviso de fábrica y qué pasa al elegir un destinatario (los dos van a ese
-  // permiso), y nombra la orden de compra para no confundirla con «Orden aprobada» (orden.aprobada), que está en la misma tabla.
-  assert.match(AVISOS_NOTA['inventario.compra'], /quien aprueba compras y «orden de compra aprobada», a quien compra\. Si eliges un destinatario, los dos avisos van a ese permiso\./);
+  // AUD-61 (David, 2026-10-07): «Compra por aprobar» y «OC aprobada» son dos tipos, cada uno con su etiqueta y su regla, así que ya no
+  // queda ningún tipo de varias audiencias ni la nota de «inventario.compra». La etiqueta de «OC aprobada» nombra la orden de compra
+  // para no confundirla con «Orden aprobada» (orden.aprobada), que está en la misma tabla.
+  assert.deepEqual(varias, []);
+  assert.equal(AVISOS['inventario.compra'], 'Compra por aprobar (solicitud u orden de compra)');
+  assert.equal(AVISOS['inventario.oc_aprobada'], 'OC aprobada, lista para enviarse al proveedor');
   // Los avisos nuevos de AUD-48 y AUD-50.
   assert.equal(AVISOS['nomina.cancelacion_resuelta'], 'Cancelación de nómina autorizada, rechazada o retirada');
   assert.equal(AVISOS['inventario.solicitud_por_cotizar'], 'Solicitud de compra que espera cotizaciones');
