@@ -556,5 +556,17 @@ export async function articuloBase(c, config, auth, id) {
     LEFT JOIN inventory_suppliers sup ON (sup.laboratory_id,sup.id)=(sp.laboratory_id,sp.default_supplier_id)
     WHERE s.laboratory_id=$1 AND s.id=$2`, [config.labId, id])).rows[0];
   if (r) r.costs_visible = costos;
+  // AUD-16 (David, 2026-10-06; H-91): en el rendimiento manda la receta (D7); el del artículo es un valor sugerido al crear recetas.
+  // Aviso sin bloqueo: recetas vigentes (versión vigente del producto habilitado) cuya línea de este artículo declara un rendimiento
+  // distinto del de su ficha. Sin rendimiento en la ficha no hay con qué comparar.
+  if (r) {
+    r.yield_mismatches = r.yield_per_unit === null ? [] : (await c.query(`SELECT ci.id AS catalog_item_id,cv.display_name AS product,l.yield_pieces::text AS yield_pieces,
+        rc.current_recipe_version::text AS recipe_version
+      FROM catalog_items ci JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
+      JOIN recipes rc ON (rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version)=(ci.laboratory_id,ci.id,ci.current_version)
+      JOIN recipe_lines l ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)=(rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version,rc.current_recipe_version)
+      WHERE ci.laboratory_id=$1 AND cv.enabled AND l.sku_id=$2 AND l.yield_pieces IS NOT NULL AND l.yield_pieces<>$3::numeric
+      ORDER BY cv.display_name,l.line`, [config.labId, id, r.yield_per_unit])).rows;
+  }
   return r ?? null;
 }

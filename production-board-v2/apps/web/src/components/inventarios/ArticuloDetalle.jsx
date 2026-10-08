@@ -117,6 +117,23 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                         <Field label="Proveedor habitual" value={sku.default_supplier} />
                         <Field label="Lotes con existencia" value={d.totals.lots} />
                       </dl>
+                      {/* AUD-16 (H-91): en el rendimiento manda la receta; el de la ficha es solo el valor sugerido al crear recetas.
+                          Aviso sin bloqueo cuando una receta vigente declara otro rendimiento para este artículo. */}
+                      {sku.yield_mismatches?.length > 0 && (
+                        <div role="note" data-testid="inv-art-rendimiento-difiere"
+                          className="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <div>
+                            <p className="font-medium">El rendimiento de la ficha ({fmtQty(sku.yield_per_unit)} {sku.yield_label} por {sku.unit}) difiere del de {sku.yield_mismatches.length === 1 ? 'una receta vigente' : `${sku.yield_mismatches.length} recetas vigentes`}.</p>
+                            <ul className="mt-1 list-disc pl-4">
+                              {sku.yield_mismatches.map((m) => (
+                                <li key={`${m.catalog_item_id}-${m.yield_pieces}`}>{m.product}: {fmtQty(m.yield_pieces)} por {sku.unit}</li>
+                              ))}
+                            </ul>
+                            <p className="mt-1">Para apartar material manda la receta; el de la ficha solo se sugiere al crear recetas. Revise cuál es el correcto en Producción › Recetas.</p>
+                          </div>
+                        </div>
+                      )}
                       {/* Hojas de seguridad, instructivos y otros documentos del artículo */}
                       <div className="mt-3"><Evidencias entidad="articulo" id={sku.id} puedeSubir={permisos.configurar} /></div>
                     </div>
