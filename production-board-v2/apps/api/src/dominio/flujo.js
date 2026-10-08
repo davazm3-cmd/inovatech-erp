@@ -166,17 +166,49 @@ export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
   if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}`).join(', ')}: ${sellado}`);
 }
 
+// Saca del envío abierto las partidas dadas (ya validadas con rechazarSiLogistica: ninguna en ruta ni en un bulto sellado), con su
+// motivo, y deja en la custodia del bulto abierto el evento «unidad_retirada» (Logística la ve salir en la historia del bulto, como
+// cuando la retira ella). Sube la revisión de cada envío tocado. Lo usan la cancelación (D27) y el regreso de una unidad (AUD-104).
+// `detalle`: el texto de la custodia (por omisión «unidad · motivo»), acotado a los 500 caracteres del registro como eventoCustodia.
+async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p => `${p.code} · ${motivo}`, actor, operation}) {
+  const retiradas = [];
+  for (const p of partidas) {
+    await c.query('UPDATE logistics_shipment_units SET removed_at=clock_timestamp(),removed_by=$3,remove_reason=$4 WHERE laboratory_id=$1 AND id=$2',
+      [config.labId, p.id, actor, motivo]);
+    if (p.package_id) {
+      const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2', [config.labId, p.package_id])).rows[0].s;
+      await c.query(`INSERT INTO logistics_custody_events(laboratory_id,id,package_id,seq,type,custodian_kind,detail,actor_id,operation_id,data)
+        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, detalle(p).slice(0, 500),
+        actor, operation, {unit_id: p.unit_id}]);
+    }
+    retiradas.push({unit: p.code, shipment: p.shipment_code, package: p.package_code ?? null});
+  }
+  for (const id of new Set(partidas.map(p => p.shipment_id))) {
+    await c.query('UPDATE logistics_shipments SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, id]);
+  }
+  return retiradas;
+}
+
 // Regreso a un nodo anterior con tipo y causa. El tipo «retrabajo» abre un retrabajo en la estación destino.
 // AUD-04 (David, 2026-10-06): regresar una unidad lista exige supervisión de producción (`produccion.supervisar`) y motivo (la
 // causa, obligatoria en los dos comandos que regresan: el tablero y el retrabajo de Calidad). Su orden, si llegó a Terminada, ya no
 // se cancela aunque vuelva a producción (marca de la 072).
+// AUD-103 (David, 2026-10-08): el retrabajo de Calidad con su no conformidad y su motivo no pide supervisión para rehacer una
+// unidad lista: la NC y el motivo son el control. El regreso desde el tablero de Producción sigue exigiéndola, y el retrabajo de
+// Calidad sin no conformidad también (como hoy). La marca de Terminada no cambia: la orden sigue sin cancelarse.
 // AUD-05 (David, 2026-10-06): mientras la unidad esté en un bulto sellado o en un envío en ruta, manda Logística: el regreso se
 // rechaza, como la cancelación. Quien llama bloquea antes los envíos de la unidad (bloquearEnviosDe) y después la unidad.
+// AUD-104 (David, 2026-10-08): si está en un envío abierto (en un bulto abierto o aún sin bulto), al regresarla sale del bulto y del
+// envío con el motivo del regreso, como en la cancelación; Logística la ve salir (custodia del bulto). Ya no está liberada en
+// Entrega, así que no se queda en un envío que podría sellarse o cargarse mientras vuelve a producción.
 export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set()}) {
-  if (unit.status === 'lista' && !labScope(auth, 'produccion.supervisar')) {
-    fail(403, 'NO_AUTORIZADO', `${unit.code} está lista (liberada en Entrega): regresarla exige supervisión de producción (produccion.supervisar)`);
+  if (unit.status === 'lista' && !(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
+    fail(403, 'NO_AUTORIZADO', retrabajo
+      ? `${unit.code} está lista (liberada en Entrega): rehacerla desde Calidad exige su no conformidad o supervisión de producción (produccion.supervisar)`
+      : `${unit.code} está lista (liberada en Entrega): regresarla exige supervisión de producción (produccion.supervisar)`);
   }
-  rechazarSiLogistica(await partidasConBloqueo(c, config, {unitIds: [unit.id], bloqueados: enviosBloqueados}), {
+  const partidas = await partidasConBloqueo(c, config, {unitIds: [unit.id], bloqueados: enviosBloqueados});
+  rechazarSiLogistica(partidas, {
     enRuta: 'Logística la entrega o recibe la devolución antes de regresarla', sellado: 'Logística abre el bulto o retira la unidad antes de regresarla'});
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const current = nodes.find(n => n.ordinal === unit.node_ordinal), to = nodes.find(n => n.ordinal === toNode);
@@ -194,9 +226,17 @@ export async function regresarUnidad(c, config, {unit, auth, operation, toNode, 
       data: {rework_id: rework.id, code: rework.code}});
   }
   await colocar(c, config, unit, to, {actor: auth.user_id, operation, quality: 'pendiente'});
+  // AUD-104: las partidas que quedaban (solo de envíos abiertos: rechazarSiLogistica ya descartó las demás) salen con el motivo del
+  // regreso, entero (la causa cabe en los 500 caracteres de la partida); la custodia del bulto dice además a dónde regresó.
+  const retiradas = await retirarDeEnvios(c, config, partidas, {motivo: causa, detalle: p => `${p.code} · regresada a ${to.station_label}: ${causa}`,
+    actor: auth.user_id, operation});
   await eventoOrden(c, config, {orderId: unit.order_id, actor: auth.user_id, type: 'up_regresada', title: `${unit.code} regresada a ${to.station_label}`,
     detail: causa, stationId: to.station_id, unitId: unit.id, data: {tipo}});
-  return {from: current, to, rework};
+  if (retiradas.length) {
+    await eventoOrden(c, config, {orderId: unit.order_id, actor: auth.user_id, type: 'logistica_retirada',
+      title: `${unit.code} retirada de ${retiradas.map(r => r.shipment).join(', ')}`.slice(0, 200), detail: causa, unitId: unit.id});
+  }
+  return {from: current, to, rework, shipments: retiradas};
 }
 
 export async function iniciarUnidad(c, config, {unit, auth, operation}) {
@@ -305,26 +345,14 @@ export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason
     fail(409, 'ORDEN_TERMINADA', `la orden ${folio} está terminada (sus unidades están listas o entregadas): ya no se cancela`);
   }
   const partidas = await partidasConBloqueo(c, config, {orderId, bloqueados: enviosBloqueados});
-  const envios = [...new Set(partidas.map(p => p.shipment_id))];
   rechazarSiLogistica(partidas, {enRuta: 'Logística la entrega o la regresa antes de cancelar la orden',
     sellado: 'Logística lo reabre o retira la unidad antes de cancelar'});
   // H-105 (auditoría del 2026-10-06): el motivo de la cancelación llega acotado (MOTIVO_CANCELACION_MAX, dominio/ordenes.js) para que
   // con su prefijo quepa entero en cada registro de 500 caracteres (causa del evento de la unidad, retiro de la partida, custodia del
   // bulto y acción de la reserva): nada se recorta en silencio.
   const motivo = `Orden ${folio} cancelada: ${reason}`;
-  const retiradas = [];
-  for (const p of partidas) {
-    await c.query('UPDATE logistics_shipment_units SET removed_at=clock_timestamp(),removed_by=$3,remove_reason=$4 WHERE laboratory_id=$1 AND id=$2',
-      [config.labId, p.id, auth.user_id, motivo]);
-    if (p.package_id) {
-      const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2', [config.labId, p.package_id])).rows[0].s;
-      await c.query(`INSERT INTO logistics_custody_events(laboratory_id,id,package_id,seq,type,custodian_kind,detail,actor_id,operation_id,data)
-        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, `${p.code} · ${motivo}`,
-        auth.user_id, key, {unit_id: p.unit_id}]);
-    }
-    retiradas.push({unit: p.code, shipment: p.shipment_code});
-  }
-  for (const id of envios) await c.query('UPDATE logistics_shipments SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, id]);
+  const retiradas = (await retirarDeEnvios(c, config, partidas, {motivo, actor: auth.user_id, operation: key}))
+    .map(({unit, shipment}) => ({unit, shipment}));
   for (const u of unidades) {
     await c.query(`UPDATE production_units SET status='cancelada',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1
       WHERE laboratory_id=$1 AND id=$2`, [config.labId, u.id, auth.user_id, reason, key]);

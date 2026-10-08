@@ -22,6 +22,7 @@ import {
 import { describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
+import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
 
 // Selector de UP activas (en flujo) del modelo real.
@@ -99,8 +100,12 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
 }
 
 // Crear un retrabajo explícito: la UP regresa a un paso anterior de SU ruta y su inspección se reinicia.
+// AUD-103 (David, 2026-10-08): rehacer una unidad lista desde Calidad con su no conformidad no pide supervisión; sin no conformidad
+// la pide (produccion.supervisar), y el diálogo lo avisa antes de enviar (el servidor lo vuelve a comprobar). AUD-104: si la unidad
+// estaba en un envío abierto, el acuse dice de cuál salió.
 export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone, staff = [] }) {
   const { enviarComando } = useCommand();
+  const { can } = useSession();
   const [unitId, setUnitId] = useState('');
   const [origin, setOrigin] = useState('no-conformidad');
   const [reason, setReason] = useState('');
@@ -117,6 +122,8 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
   }, [open, preset]);
   const unit = units.find((u) => u.uuid === unitId);
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
+  const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
+  const listaSinNc = unit?.estadoCodigo === 'COMPLETADA' && !conNc && !can('produccion.supervisar');
   const enviar = async () => {
     setBusy(true);
     try {
@@ -125,7 +132,8 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
         ...(preset?.ncId && origin === 'no-conformidad' ? { nonconformity_id: preset.ncId } : {}),
         ...(assigned ? { assigned_staff_id: assigned } : {}),
       });
-      toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}` });
+      const salida = (r.shipments || []).map((x) => `${x.shipment}${x.package ? ` (bulto ${x.package})` : ''}`).join(', ');
+      toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}${salida ? ` · sale del envío ${salida}` : ''}` });
       onOpenChange(false);
       onDone?.();
     } catch (e) {
@@ -174,10 +182,15 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
           )}
           <div className="grid gap-1.5"><Label className="text-xs">Motivo</Label>
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
+          {listaSinNc && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
+              {unit.id} está lista para entrega: se rehace desde su no conformidad (Calidad › No conformidades › Crear retrabajo). Sin no conformidad, la regresa quien supervisa producción.
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !unit || !toNode || !reason.trim()} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
+          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Crear retrabajo
           </Button>
         </DialogFooter>
