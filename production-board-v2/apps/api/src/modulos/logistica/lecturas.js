@@ -583,13 +583,21 @@ export function registrarLecturas({read, config}) {
   });
 
   // Caja: custodia de efectivo (no son pagos). Totales en numeric de PostgreSQL, como texto.
+  // AUD-02 (David, 2026-10-06): cada registro trae su última reapertura de la conciliación (`reapertura`: pago desvinculado, si
+  // ese pago ya está reversado, motivo, quién y cuándo), para que Caja muestre por qué el efectivo volvió a «recibido» y que el
+  // pago se reversó después; `payment_reversed` dice si el pago vinculado está reversado (con 073 no puede estarlo mientras el
+  // efectivo esté conciliado).
   read('/api/v1/logistica/caja', CAJA_LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['en_custodia', 'entregado', 'recibido', 'diferencia', 'conciliado']).optional()}), req.query ?? {});
     const items = (await c.query(`SELECT x.id,x.folio,x.customer_id,cu.display_name AS customer_name,oa.folio AS order_folio,s.code AS shipment_code,d.code AS dispatch_code,
       x.courier_staff_id,sm.display_name AS courier,x.amount::text AS amount,x.method,x.receipt_reference,x.note,${isoText('x.collected_at')} AS collected_at,
       rb.display_name AS recorded_by,x.status,${isoText('x.handed_over_at')} AS handed_over_at,hb.display_name AS handed_over_by,x.handed_over_by AS handed_over_by_id,
       x.handover_note,${isoText('x.received_at')} AS received_at,vb.display_name AS received_by,x.counted_amount::text AS counted_amount,
-      (x.counted_amount-x.amount)::text AS difference,x.difference_reason,pg.folio AS payment_folio,${isoText('x.reconciled_at')} AS reconciled_at,x.revision::text AS revision
+      (x.counted_amount-x.amount)::text AS difference,x.difference_reason,pg.folio AS payment_folio,(pg.reversed_at IS NOT NULL) AS payment_reversed,
+      ${isoText('x.reconciled_at')} AS reconciled_at,x.revision::text AS revision,
+      (SELECT json_build_object('payment_folio',rp.folio,'payment_reversed',rp.reversed_at IS NOT NULL,'reason',e.note,'by',eu.display_name,'at',${isoText('e.at')})
+        FROM logistics_cash_events e JOIN payments rp ON (rp.laboratory_id,rp.id)=(e.laboratory_id,e.payment_id) JOIN users eu ON (eu.laboratory_id,eu.id)=(e.laboratory_id,e.actor_id)
+        WHERE e.laboratory_id=x.laboratory_id AND e.custody_id=x.id AND e.type='conciliacion_reabierta' ORDER BY e.seq DESC LIMIT 1) AS reapertura
       FROM logistics_cash_custody x JOIN customers cu ON (cu.laboratory_id,cu.id)=(x.laboratory_id,x.customer_id)
       JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(x.laboratory_id,x.courier_staff_id) JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.recorded_by)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) LEFT JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.shipment_id)
@@ -603,7 +611,7 @@ export function registrarLecturas({read, config}) {
       count(*) FILTER (WHERE status='diferencia')::int AS con_diferencia
       FROM logistics_cash_custody WHERE laboratory_id=$1`, [config.labId])).rows[0];
     for (const it of items) it.es_mio = it.handed_over_by_id === auth.user_id;
-    return {items, totales: tot, permisos: {registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS)}};
+    return {items, totales: tot, permisos: {registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS), reabrir: puede(auth, FINANZAS)}};
   });
 
   // Pagos en efectivo ya registrados por Finanzas (contexto payments.manual.record) que pueden vincularse al registro.

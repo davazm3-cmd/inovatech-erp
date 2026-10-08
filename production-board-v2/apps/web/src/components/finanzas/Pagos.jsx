@@ -321,6 +321,8 @@ function AplicarPagoSheet({ pago, onClose }) {
 }
 
 // Reversar un pago con motivo (finanzas.reversar): contramovimiento; el pago no se borra.
+// AUD-02 (David, 2026-10-06): un pago que concilia efectivo de Caja (`efectivo_conciliado`) no se reversa hasta reabrir esa
+// conciliación en Logística › Caja; el diálogo lo dice y no envía (el servidor lo rechaza igual con EFECTIVO_CONCILIADO).
 function ReversarPagoDialog({ pago, onClose }) {
   const [motivo, setMotivo] = useState('');
   const { run, busy } = useComando();
@@ -342,13 +344,18 @@ function ReversarPagoDialog({ pago, onClose }) {
             {money(pago?.amount)} de {pago?.customer_name}. El reverso restituye el saldo de los cargos a los que se aplicó y deja constancia; el pago no se borra ni se puede reversar dos veces.
           </DialogDescription>
         </DialogHeader>
+        {pago?.efectivo_conciliado && (
+          <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900" role="alert" data-testid="rev-efectivo-conciliado">
+            Este pago concilia el efectivo {pago.efectivo_conciliado} de Caja. Primero reabre esa conciliación en Logística › Caja («Reabrir conciliación», con motivo) y después reversa el pago.
+          </p>
+        )}
         <div className="grid gap-1.5">
           <Label className="text-xs" htmlFor="rev-motivo">Motivo (obligatorio)</Label>
           <Textarea id="rev-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} placeholder="Ej.: transferencia devuelta por el banco" className="min-h-[70px] text-xs" />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button variant="destructive" onClick={confirmar} disabled={!motivo.trim() || busy}>Reversar pago</Button>
+          <Button variant="destructive" onClick={confirmar} disabled={!motivo.trim() || busy || Boolean(pago?.efectivo_conciliado)}>Reversar pago</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -395,6 +402,7 @@ function DetallePagoSheet({ pago, onClose, puede }) {
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Aplicado neto</dt><dd className="font-mono">{money(p.applied)}</dd></div>
                   <div><dt className="text-[10px] uppercase text-muted-foreground">Remanente</dt><dd className="font-mono">{money(p.unapplied)}</dd></div>
                   <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Registró</dt><dd>{p.recorded_by} · {new Date(p.created_at).toLocaleString('es-MX')}</dd></div>
+                  {p.efectivo_conciliado && <div className="col-span-2 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-emerald-900">Concilia el efectivo {p.efectivo_conciliado} de Caja: para reversarlo, primero se reabre la conciliación en Logística › Caja.</div>}
                   {p.reversed_at && <div className="col-span-2 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-red-800">Reversado por {p.reversed_by} el {new Date(p.reversed_at).toLocaleString('es-MX')}: {p.reversal_reason}</div>}
                 </dl>
                 <div>
