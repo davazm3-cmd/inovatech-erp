@@ -109,7 +109,16 @@ test('AUD-14 (b): el excedente lo autoriza otra persona con cuentas por pagar y 
   const v = await factura(S.finanzas, id);
   assert.deepEqual([v.requiere_autorizacion, v.excess_authorized, v.excess_reason, v.pagable], [false, true, motivo, '9999.00']);
   const bitacora = await uno(`SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='excedente_factura_autorizado'`, [lab, id]);
-  assert.deepEqual([bitacora.data.excess, bitacora.data.reason], ['9999.00', motivo]);
+  assert.equal(bitacora.data.reason, motivo);
+  // AUD-40 / AUD-03: la bitácora no guarda lo que sale de los precios de compra (total de la OC, lo recibido, lo facturado antes ni
+  // el excedente): Dirección (auditoria.leer y finanzas.leer, sin cuentas por pagar ni costos) la lee y en CxP no los ve.
+  const registro = await uno(`SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='factura_proveedor_registrada'`, [lab, id]);
+  assert.deepEqual([registro.data.requires_authorization, registro.data.tolerance_pct], [true, null]);
+  const vistaDireccion = ok(await http.get(S.direccion, `/api/v1/configuracion/auditoria?entidad_id=${id}`)).items;
+  assert.deepEqual(vistaDireccion.map(e => e.action).sort(), ['excedente_factura_autorizado', 'factura_proveedor_registrada']);
+  for (const e of vistaDireccion) {
+    for (const k of ['order_total', 'received_value', 'invoiced_before', 'excess']) assert.equal(k in e.data, false, `${e.action} no lleva ${k}`);
+  }
   ok(await pagar(S.finanzas, id, '9999.00'), 201);
   assert.equal((await factura(S.finanzas, id)).balance, '0.00');
 });

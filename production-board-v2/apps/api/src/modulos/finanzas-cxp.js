@@ -341,10 +341,12 @@ export async function registrar({app, pool, config}) {
           () => c.query('SET CONSTRAINTS public.check_supplier_invoice_receipt IMMEDIATE'));
       }
       const rev = await avanzarProveedor(c, config, sup.id);
+      // AUD-14 (b) con AUD-40 y AUD-03: el total de la OC, lo recibido, lo ya facturado y el excedente salen de los precios de compra.
+      // La bitácora los mostraría a quien solo lee Finanzas (Dirección), que no los ve en CxP: quedan en la factura (lectura con
+      // permiso) y aquí solo se anota si pide autorización y la tolerancia aplicada.
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: invoiceId, action: 'factura_proveedor_registrada',
         data: {folio: f.folio, supplier_id: sup.id, supplier_folio: body.supplier_folio, purchase_order: o.folio, amount: body.amount, receipts: String(body.receipt_ids.length),
-          order_total: tres.order_total, received_value: recibido, invoiced_before: tres.invoiced_before, tolerance_pct: tolerancia === null ? null : String(tolerancia),
-          excess: excedente}});
+          tolerance_pct: tolerancia === null ? null : String(tolerancia), requires_authorization: /[1-9]/.test(excedente)}});
       return {status: 201, result: {operation_id: key, invoice_id: invoiceId, folio: f.folio, supplier_id: sup.id, amount: body.amount, credit_days: String(dias),
         due_date: f.due_date, received_value: conc, difference: diferencia, supplier_revision: rev, order_total: tres.order_total, invoiced_before: tres.invoiced_before,
         tolerance_pct: tolerancia === null ? null : String(tolerancia), excess: excedente, requires_authorization: /[1-9]/.test(excedente)}};
@@ -373,7 +375,8 @@ export async function registrar({app, pool, config}) {
           [config.labId, params.id, body.reason, auth.user_id, key]));
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id, action: 'excedente_factura_autorizado',
-        data: {folio: f.folio, excess: f.excess, reason: body.reason}});
+        // Sin el excedente (sale de los precios de compra, AUD-40): la bitácora la lee también quien solo ve Finanzas.
+        data: {folio: f.folio, reason: body.reason}});
       return {status: 200, result: {operation_id: key, invoice_id: params.id, folio: f.folio, excess: f.excess, supplier_revision: rev}};
     },
   });
