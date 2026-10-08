@@ -102,10 +102,11 @@ async function alInstante(sentencias) {
   } finally {c.release();}
 }
 const instante = local => [local, tz];
-// La cancelación (orden, sus unidades y la nota automática de D28, si la hubo) en un instante del pasado.
+// La cancelación de la orden (y la nota automática de D28, si la hubo) en un instante del pasado: es la fecha que usa el costo de
+// canceladas. Las unidades conservan la suya: el historial de Producción las cuenta por su propia creación y cancelación
+// (lecturas-historia.test.js), y una unidad no se cancela antes de crearse.
 const cancelacionAl = (orderId, local) => alInstante([
   ['UPDATE order_admin SET cancelled_at=$3::timestamp AT TIME ZONE $4 WHERE laboratory_id=$1 AND order_id=$2 AND cancelled_at IS NOT NULL', [lab, orderId, ...instante(local)]],
-  ['UPDATE production_units SET cancelled_at=$3::timestamp AT TIME ZONE $4 WHERE laboratory_id=$1 AND order_id=$2 AND cancelled_at IS NOT NULL', [lab, orderId, ...instante(local)], 0],
   [`UPDATE charge_credits x SET created_at=$3::timestamp AT TIME ZONE $4 FROM charges ch WHERE (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id)
     AND ch.laboratory_id=$1 AND ch.order_id=$2`, [lab, orderId, ...instante(local)], 0],
 ]);
