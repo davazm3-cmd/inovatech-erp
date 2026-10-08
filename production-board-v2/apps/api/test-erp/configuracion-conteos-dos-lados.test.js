@@ -2,6 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, USERS} from './helpers.js';
+import {ROLES} from '../src/roles-propuestos.js';
 import {personasConDosLados, POLITICA_CONTEOS, AJUSTAR_INVENTARIO} from '../../web/src/components/configuracion/conteosDosLados.js';
 
 // AUD-111 (David, 2026-10-08; H-42) sobre PostgreSQL real con los roles de fábrica sembrados: Configuración › Roles avisa, sin
@@ -24,7 +25,10 @@ const rolesApi = async () => {
 };
 
 test('AUD-111: matriz de fábrica de compras y conteos (quién compra, aprueba, recibe, ajusta y cambia la política de conteos)', async () => {
-  const {items} = await rolesApi();
+  // Solo los roles de fábrica (otras pruebas de la suite crean roles propios con estos permisos).
+  const fabrica = new Set(Object.values(ROLES).map(r => r.label));
+  const items = (await rolesApi()).items.filter(r => fabrica.has(r.label));
+  assert.equal(items.length, fabrica.size);
   const ACCIONES = ['inventario.comprar', 'inventario.aprobar_compras', 'inventario.recibir', AJUSTAR_INVENTARIO, POLITICA_CONTEOS, 'inventario.costos'];
   const matriz = Object.fromEntries(ACCIONES.map(p => [p, items.filter(r => r.permisos.includes(p)).map(r => r.label).sort()]));
   assert.deepEqual(matriz, {
