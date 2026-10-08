@@ -175,9 +175,10 @@ test('AUD-95: con la política encendida no cambia nada: sin aprobar no se enví
 });
 
 // ── AUD-96 · Compras ─────────────────────────────────────────────────────────────────────────────────────────────────────
-test('AUD-96: quien recibe el permiso de aprobar compras después ve leídos los «OC-… por aprobar» resueltos (aprobada, cancelada, enviada, reemplazado) y sin leer el pendiente, en la lista y en los contadores', async () => {
+test('AUD-96: quien recibe el permiso de aprobar compras después ve leídos los «OC-… por aprobar» resueltos (aprobada, cancelada, enviada, en precios por capturar, reemplazado) y sin leer el pendiente, en la lista y en los contadores', async () => {
   await politica({requiere_aprobacion: true, aprobador_distinto: false});
   const aprobada = await ocNueva(), cancelada = await ocNueva(), enviada = await ocNueva(), pendiente = await ocNueva();
+  const sinPrecios = await ocNueva(), enviadaApagada = await ocNueva();
   assert.equal((await aprobar(aprobada.purchase_order_id)).status, 200);
   let r = await http.post(S.comprador, `${OC(cancelada.purchase_order_id)}/cancelacion`, {expected_revision: await revisionOc(cancelada.purchase_order_id), reason: 'AUD-96 (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -185,25 +186,36 @@ test('AUD-96: quien recibe el permiso de aprobar compras después ve leídos los
   assert.equal((await enviar(enviada.purchase_order_id)).status, 200);
   // La pendiente recibe un «por aprobar» nuevo (AUD-77): el primero queda resuelto y el segundo no.
   await cantidad(pendiente.purchase_order_id, '6');
+  // Precios por capturar (AUD-85): al cambiar el proveedor los precios quedan pendientes, sin «por aprobar» nuevo.
+  const otro = await http.post(S.admin, '/api/v1/inventario/proveedores', {code: `PRV96B-${sufijo}`, name: `Proveedor AUD-96 B ${sufijo} · EJEMPLO`});
+  assert.equal(otro.status, 201, JSON.stringify(otro.body));
+  r = await http.post(S.comprador, OC(sinPrecios.purchase_order_id), {expected_revision: await revisionOc(sinPrecios.purchase_order_id), supplier_id: otro.body.supplier_id});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // Enviada sin aprobar con la política apagada (AUD-95).
+  await politica({requiere_aprobacion: false});
+  r = await enviar(enviadaApagada.purchase_order_id);
+  assert.deepEqual([r.status, r.body.approval_status], [200, 'no_requerida'], JSON.stringify(r.body));
+  await politica({requiere_aprobacion: true});
   const [p1, p2] = await avisos(pendiente.purchase_order_id);
   const [ap] = await avisos(aprobada.purchase_order_id), [ca] = await avisos(cancelada.purchase_order_id), [en] = await avisos(enviada.purchase_order_id);
-  for (const a of [ap, ca, en, p1]) assert.ok(await resuelto(a.id), a.title);
+  const [sp] = await avisos(sinPrecios.purchase_order_id), [ea] = await avisos(enviadaApagada.purchase_order_id);
+  assert.equal((await avisos(sinPrecios.purchase_order_id)).length, 1, 'sin «por aprobar» nuevo');
+  for (const a of [ap, ca, en, p1, sp, ea]) assert.ok(await resuelto(a.id), a.title);
   assert.equal(await resuelto(p2.id), null);
 
   // Una persona sin el permiso de aprobar compras no los ve; Administración se lo da después.
   S.nuevo = await usuarioCon('Recibe aprobar después AUD-96', ['inventario.leer']);
-  for (const o of [aprobada, cancelada, enviada, pendiente]) assert.deepEqual(await panel(S.nuevo, o.purchase_order_id), {});
+  const resueltas = [[aprobada, ap], [cancelada, ca], [enviada, en], [sinPrecios, sp], [enviadaApagada, ea]];
+  for (const [o] of [...resueltas, [pendiente]]) assert.deepEqual(await panel(S.nuevo, o.purchase_order_id), {});
   const antes = await contadores(S.nuevo);
   await darPermiso(S.nuevo, 'inventario.aprobar_compras');
   // Sin marcas de lectura suyas: los resueltos se ven leídos por estar resueltos; el pendiente, sin leer.
-  for (const a of [ap, ca, en, p1, p2]) assert.ok(!(await lecturasDe(a.id)).includes(S.nuevo.user), a.title);
-  assert.deepEqual(await panel(S.nuevo, aprobada.purchase_order_id), {[ap.id]: true});
-  assert.deepEqual(await panel(S.nuevo, cancelada.purchase_order_id), {[ca.id]: true});
-  assert.deepEqual(await panel(S.nuevo, enviada.purchase_order_id), {[en.id]: true});
+  for (const a of [ap, ca, en, sp, ea, p1, p2]) assert.ok(!(await lecturasDe(a.id)).includes(S.nuevo.user), a.title);
+  for (const [o, a] of resueltas) assert.deepEqual(await panel(S.nuevo, o.purchase_order_id), {[a.id]: true}, a.title);
   assert.deepEqual(await panel(S.nuevo, pendiente.purchase_order_id), {[p1.id]: true, [p2.id]: false});
   // «Solo no leídos» trae el pendiente y ninguno resuelto.
   assert.deepEqual(await panel(S.nuevo, pendiente.purchase_order_id, 'inventarios', '&solo_no_leidos=1'), {[p2.id]: false});
-  for (const o of [aprobada, cancelada, enviada]) assert.deepEqual(await panel(S.nuevo, o.purchase_order_id, 'inventarios', '&solo_no_leidos=1'), {});
+  for (const [o] of resueltas) assert.deepEqual(await panel(S.nuevo, o.purchase_order_id, 'inventarios', '&solo_no_leidos=1'), {});
   // Contadores: ve todos los «por aprobar» de su nueva audiencia; sin leer, solo los que siguen sin resolver (como el pendiente).
   const nuevos = (await owner.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE s.notification_id IS NULL)::int AS sin_resolver,
       count(*) FILTER (WHERE s.notification_id IS NULL AND n.severity='critica')::int AS criticos
