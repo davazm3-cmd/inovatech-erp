@@ -73,6 +73,9 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
 
 const unitReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(), unit_code: z.string(), station: z.string(), status: z.string(), revision: z.string(),
   rework_code: z.string().nullable()});
+// AUD-104: el regreso dice además de qué envío abierto (y bulto) salió la unidad.
+const regresoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(), unit_code: z.string(), station: z.string(), status: z.string(), revision: z.string(),
+  rework_code: z.string().nullable(), shipments: z.array(z.object({unit: z.string(), shipment: z.string(), package: z.string().nullable()}))});
 
 async function receiptOf(c, config, unitId, key, extra = {}) {
   const u = (await c.query(`SELECT pu.code,s.code AS station,pu.status,pu.revision::text AS revision FROM production_units pu
@@ -378,7 +381,7 @@ export async function registrar({app, pool, config}) {
     name: 'regresarUnidad', params: idParam, permissions: OPERAR,
     schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200),
       tipo: z.enum(['retorno-operativo', 'retrabajo', 'correccion-ubicacion', 'movimiento-excepcional']), causa: shortText(500), nota: optionalText(2000)}),
-    receipt: unitReceipt,
+    receipt: regresoReceipt,
     authorize: async ({auth, body}) => {
       if (body.tipo === 'movimiento-excepcional' && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
     },
@@ -386,14 +389,15 @@ export async function registrar({app, pool, config}) {
       const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
       if (tablero && tablero.permitir_devolucion === false && !labScope(auth, 'produccion.supervisar')) fail(409, 'DEVOLUCION_DESHABILITADA', 'la configuración del tablero no permite devoluciones');
       // AUD-05: los envíos de la unidad antes que la unidad (orden de bloqueo de Logística); regresarUnidad decide con ellos bloqueados.
-      // AUD-04: una unidad lista solo la regresa quien tiene produccion.supervisar (regresarUnidad).
+      // AUD-104: de un envío abierto la unidad sale con la causa del regreso. AUD-04 y AUD-103: desde el tablero, una unidad lista solo
+      // la regresa quien tiene produccion.supervisar (regresarUnidad).
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [params.id]});
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota,
         enviosBloqueados});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_regresada',
-        data: {from: r.from.station_code, to: r.to.station_code, tipo: body.tipo, causa: body.causa}});
-      return {status: 200, result: await receiptOf(c, config, params.id, key, {rework_code: r.rework?.code ?? null})};
+        data: {from: r.from.station_code, to: r.to.station_code, tipo: body.tipo, causa: body.causa, shipments: r.shipments.map(x => x.shipment)}});
+      return {status: 200, result: await receiptOf(c, config, params.id, key, {rework_code: r.rework?.code ?? null, shipments: r.shipments})};
     },
   });
 

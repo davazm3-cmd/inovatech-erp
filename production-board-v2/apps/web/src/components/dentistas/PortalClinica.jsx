@@ -22,7 +22,8 @@ const TABS = [
   { id: 'permisos', label: 'Permisos', icon: ShieldCheck },
   { id: 'alertas', label: 'Alertas', icon: Bell },
 ];
-const ACTIVAS = ['en_revision', 'en_produccion', 'terminada'];
+// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» son estados propios de la clínica, separados de «En revisión»; siguen activas.
+const ACTIVAS = ['en_revision', 'devuelta', 'aceptada', 'en_produccion', 'terminada'];
 
 // Vista previa INTERNA del portal de la clínica: muestra lo que vería la clínica según su configuración
 // (customer_portal_settings). No hay acceso externo ni cuentas de clínica: la abre personal del laboratorio con
@@ -143,7 +144,7 @@ const DashboardTab = ({ d, perms, onTab, onNavigateModule }) => {
             const meta = PORTAL_ORDEN_ESTADO[k];
             const visible = k === 'entregada' ? d.ve.historial : d.ve.ordenes;
             return (
-              <button key={k} type="button" disabled={!visible} onClick={() => onTab(k === 'entregada' ? 'historial' : 'doctores')} className="rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/40 disabled:cursor-default disabled:opacity-60">
+              <button key={k} type="button" data-testid={`portal-estado-${k}`} disabled={!visible} onClick={() => onTab(k === 'entregada' ? 'historial' : 'doctores')} className="rounded-lg border bg-card p-3 text-left transition-colors hover:border-primary/40 disabled:cursor-default disabled:opacity-60">
                 <DotBadge tone={meta.tone}>{meta.label}</DotBadge>
                 <p className="mt-2 font-mono text-lg font-bold tabular-nums">{visible ? d.ordenes.filter((o) => o.estado_externo === k).length : '—'}</p>
               </button>

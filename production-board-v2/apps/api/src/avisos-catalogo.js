@@ -19,6 +19,8 @@
 //  · base: lo emite la base de datos y no notify(); la regla lo enciende o lo apaga, y la audiencia es la que fija la base.
 export const CATALOGO_AVISOS = Object.freeze({
   // Órdenes (tablero-ordenes.js, correccion-ordenes.js y la entrega de logistica/comandos-salida.js)
+  // AUD-105 (David, 2026-10-08): «Regresar a revisión» (T19) avisa a quien revisa órdenes, con el motivo.
+  'orden.regresada_revision': {audiencia: 'ordenes.revisar'},
   'orden.aprobada': {audiencia: 'produccion.leer'},
   'orden.requiere_correccion': {audiencia: 'ordenes.leer'},
   'orden.corregida': {audiencia: 'ordenes.revisar'},

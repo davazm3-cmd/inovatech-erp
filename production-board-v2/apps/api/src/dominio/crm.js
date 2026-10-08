@@ -82,9 +82,20 @@ export function estadoCobro({cargos, saldo, vencido}) {
   return Number(saldo) > 0 ? 'pendiente' : 'al-corriente';
 }
 
-// Estado que vería la clínica (vista previa del portal) a partir del estado general derivado.
-export const ESTADO_EXTERNO = {'en-revision': 'en_revision', aprobada: 'en_revision', 'en-proceso': 'en_produccion', terminada: 'terminada', entregada: 'entregada',
+// Estado que vería la clínica (vista previa del portal, captura y Dentistas) a partir del estado general derivado del tablero.
+// AUD-106 (David, 2026-10-08; R-188 y §9.6 de la SPEC): «Aceptada» (aprobada, sin producción) ya no sale como «En revisión», y la
+// orden devuelta con observaciones sale «Devuelta» (estadoParaClinica): «En revisión» solo mientras el laboratorio la revisa.
+export const ESTADO_EXTERNO = {'en-revision': 'en_revision', aprobada: 'aceptada', 'en-proceso': 'en_produccion', terminada: 'terminada', entregada: 'entregada',
   cancelada: 'cancelada'};
+export const ESTADOS_CLINICA = ['en_revision', 'devuelta', 'aceptada', 'en_produccion', 'terminada', 'entregada', 'cancelada'];
+// El tablero agrupa en «en-revision» la orden en revisión y la devuelta (review_status «requiere_correccion»); para la clínica se
+// separan con el estado de la revisión. Un estado general desconocido es un error del código, nunca un estado supuesto.
+export function estadoParaClinica(estadoGeneral, reviewStatus) {
+  if (estadoGeneral === 'en-revision' && reviewStatus === 'requiere_correccion') return 'devuelta';
+  const estado = ESTADO_EXTERNO[estadoGeneral];
+  if (!estado) throw new Error(`estado general desconocido: ${estadoGeneral}`);
+  return estado;
+}
 
 // ── Rechazos de la base ───────────────────────────────────────────────────────────────────────────────────────
 // Las funciones crm_* y el disparador de transición levantan 'CODIGO: detalle'; se convierten en rechazos terminales.

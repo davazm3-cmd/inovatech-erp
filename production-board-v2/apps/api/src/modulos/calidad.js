@@ -245,10 +245,13 @@ export async function registrar({app, pool, config}) {
     name: 'crearRetrabajo', permissions: ['calidad.gestionar', 'calidad.inspeccionar'],
     schema: z.strictObject({unit_id: uuid, expected_revision: revision, nonconformity_id: uuid.optional(), origin: z.enum(['no-conformidad', 'inspeccion', 'solicitud-clinica']),
       reason: shortText(2000), to_node: z.number().int().min(1).max(200), assigned_staff_id: uuid.optional()}),
-    receipt: receiptFrom({operation_id: z.string(), unit_id: z.string(), rework_code: z.string().nullable(), station: z.string()}),
+    receipt: receiptFrom({operation_id: z.string(), unit_id: z.string(), rework_code: z.string().nullable(), station: z.string(),
+      shipments: z.array(z.object({unit: z.string(), shipment: z.string(), package: z.string().nullable()}))}),
     execute: async ({client: c, auth, key, body}) => {
       // AUD-05: el retrabajo regresa la unidad; sus envíos se bloquean antes que la unidad y regresarUnidad rechaza la que está en un
-      // bulto sellado o en ruta. AUD-04: si la unidad está lista, regresarla exige produccion.supervisar (regresarUnidad).
+      // bulto sellado o en ruta; de un envío abierto la saca con el motivo del retrabajo (AUD-104). AUD-103 (David, 2026-10-08): rehacer
+      // una unidad lista con su no conformidad y su motivo no pide supervisión; sin no conformidad sigue exigiendo produccion.supervisar
+      // (AUD-04, regresarUnidad). La no conformidad se valida antes: debe ser de la misma unidad.
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [body.unit_id]});
       const unit = await unidadParaActualizar(c, config, body.unit_id, body.expected_revision);
       if (body.nonconformity_id && !(await c.query('SELECT 1 FROM nonconformities WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3', [config.labId, body.nonconformity_id, unit.id])).rowCount) {
@@ -261,8 +264,9 @@ export async function registrar({app, pool, config}) {
         retrabajo: {origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, assigned_staff_id: body.assigned_staff_id ?? null}, enviosBloqueados});
       await notify(c, config, {kind: 'calidad.retrabajo', severity: 'advertencia', module: 'calidad', title: `Retrabajo ${r.rework.code} · ${unit.code}`,
         body: body.reason.slice(0, 200), entity: 'unidad', entityId: unit.id, audience: 'produccion.leer'});
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'retrabajo', entityId: r.rework.id, action: 'retrabajo_creado', data: {code: r.rework.code, origin: body.origin}});
-      return {status: 201, result: {operation_id: key, unit_id: unit.id, rework_code: r.rework.code, station: r.to.station_code}};
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'retrabajo', entityId: r.rework.id, action: 'retrabajo_creado',
+        data: {code: r.rework.code, origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, shipments: r.shipments.map(x => x.shipment)}});
+      return {status: 201, result: {operation_id: key, unit_id: unit.id, rework_code: r.rework.code, station: r.to.station_code, shipments: r.shipments}};
     },
   });
 

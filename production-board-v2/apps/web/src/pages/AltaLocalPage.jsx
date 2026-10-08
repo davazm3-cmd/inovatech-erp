@@ -16,8 +16,9 @@ const control = 'w-full rounded-md border border-input bg-background px-3 py-2 t
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
 const categoryOrder = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
 const newWork = () => ({ key: crypto.randomUUID(), item: '', quantity: '1', description: '', instructions: '', dental: null });
-// H-34: el servidor manda el estado real de la orden con el nombre que ve la clínica (en_revision, en_produccion, terminada, entregada,
-// cancelada); en pantalla, su etiqueta, la misma de la vista previa del portal en Dentistas.
+// H-34: el servidor manda el estado real de la orden con el nombre que ve la clínica (en_revision, devuelta, aceptada, en_produccion,
+// terminada, entregada, cancelada; «Devuelta» y «Aceptada» por AUD-106, R-188); en pantalla, su etiqueta, la misma de la vista previa
+// del portal en Dentistas.
 const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
 // H-92 (V-050): la fecha deseada no puede ser anterior a hoy. El servidor decide con el día del laboratorio; aquí se sugiere el
 // mínimo con el día del navegador.

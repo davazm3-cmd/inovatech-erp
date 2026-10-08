@@ -421,6 +421,9 @@ export async function registrar({app, pool, config}) {
 
   // AUD-06 (David, 2026-10-06; T19 de la SPEC): si el laboratorio devolvió una orden por error, Administración la regresa a revisión
   // (`ordenes.administrar`, 072) con motivo; queda en la actividad (evento estado_corregido) y en la bitácora. Solo desde «Devuelta».
+  // AUD-105 (David, 2026-10-08): además, aviso interno «Orden … regresada a revisión» con el motivo para quien revisa órdenes
+  // (ordenes.revisar), con su regla propia en el catálogo de avisos (orden.regresada_revision). Nada a la clínica ni fuera del
+  // laboratorio: es un aviso del panel interno.
   command('/api/v1/tablero/ordenes/:id/regreso-revision', {
     name: 'regresarRevisionOrden', params: idParam, permissions: ['ordenes.administrar'],
     schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
@@ -437,6 +440,8 @@ export async function registrar({app, pool, config}) {
         detail: body.reason, data: {from: 'requiere_correccion', to: 'en_revision'}});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'orden_regresada_a_revision',
         data: {folio: order.folio, reason: body.reason}});
+      await notify(c, config, {kind: 'orden.regresada_revision', module: 'orden', title: `Orden ${order.folio} regresada a revisión`, body: body.reason,
+        entity: 'orden', entityId: params.id, audience: 'ordenes.revisar'});
       return {status: 200, result: {operation_id: key, order_id: params.id, review_status: 'en_revision', revision: rev}};
     },
   });
