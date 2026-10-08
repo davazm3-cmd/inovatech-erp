@@ -82,8 +82,19 @@ const AVISO_OC_APROBADA = 'inventario.oc_aprobada';
 // OC, con el mecanismo de AUD-48 (marcarLeidoParaTodos, antes de registrar el nuevo, que así nace sin leer). Nadie ve sin leer un
 // aviso viejo de algo que ya no puede aprobar, como quien recibió el anterior y ahora hizo el último cambio. Como en AUD-48, los
 // anteriores quedan leídos aunque la regla de «Compra por aprobar» no registre el nuevo; cada quien puede volver a dejarlos «no leído».
+// AUD-85 (David, 2026-10-08): también quedan leídos para todos, sin aviso nuevo, cuando una edición deja la OC en «precios por
+// capturar» y cuando la OC se aprueba o se cancela: nadie ve un aviso viejo de algo que ya no puede aprobar.
+const leidosPorAprobarOc = (c, config, id) => marcarLeidoParaTodos(c, config, {kind: AVISO_POR_APROBAR, entity: 'orden_compra', entityId: id});
+// AUD-92 (David, 2026-10-08): con «Aprobar solicitudes de compra» apagada, ni la edición ni completar precios mandan «OC-… por
+// aprobar» (al crearla ya se revisaba). Los anteriores de esa OC igual quedan leídos (AUD-77/AUD-85): describen un contenido que
+// cambió. Encendida, todo sigue como antes.
+const avisarOcPorAprobarSiExige = async (c, config, datos) => {
+  const politica = await politicaCompras(c, config);
+  if (!politica.requiere_aprobacion) return leidosPorAprobarOc(c, config, datos.id);
+  return avisarOcPorAprobar(c, config, politica, datos);
+};
 const avisarOcPorAprobar = async (c, config, politica, {id, title, body, creo, edito = null}) => {
-  await marcarLeidoParaTodos(c, config, {kind: AVISO_POR_APROBAR, entity: 'orden_compra', entityId: id});
+  await leidosPorAprobarOc(c, config, id);
   return notify(c, config, {kind: AVISO_POR_APROBAR, severity: 'info', module: MODULO, title, body, entity: 'orden_compra', entityId: id,
     audience: 'inventario.aprobar_compras', exceptUserIds: politica.aprobador_distinto ? [creo, edito] : []});
 };
@@ -625,11 +636,14 @@ export function registrarAbastecimiento({read, command, config}) {
       const pendientes = await preciosPendientes(c, config, o.id);
       // R14: si quedan precios pendientes avisa a quien los captura; si no, a quien aprueba. AUD-62: sin quien la creó ni quien
       // hizo este cambio (edited_by).
+      // AUD-85: si quedan precios por capturar, los «por aprobar» anteriores quedan leídos para todos (ya no puede aprobarse).
+      // AUD-92: el «por aprobar» solo sale si la política exige aprobar.
       if (relevante && pendientes.length) {
+        await leidosPorAprobarOc(c, config, o.id);
         await avisarPreciosPendientes(c, config, {id: o.id, folioOc: o.folio, lineas: pendientes.length,
           motivo: cambiaProveedor ? 'Cambió el proveedor: los precios capturados para el anterior dejaron de valer.' : null});
       } else if (relevante) {
-        await avisarOcPorAprobar(c, config, await politicaCompras(c, config), {id: o.id, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
+        await avisarOcPorAprobarSiExige(c, config, {id: o.id, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambió proveedor, almacén o líneas: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador modificada.',
           creo: o.created_by, edito: r.edited_by});
       }
@@ -671,9 +685,9 @@ export function registrarAbastecimiento({read, command, config}) {
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status,edited_by`, [config.labId, o.id, relevante, auth.user_id])).rows[0];
       const invalidada = relevante && o.approval_status === 'aprobada';
       const pendientes = await preciosPendientes(c, config, o.id);
-      // AUD-62: sin quien la creó ni quien capturó los precios (edited_by).
+      // AUD-62: sin quien la creó ni quien capturó los precios (edited_by). AUD-92: solo si la política exige aprobar.
       if (relevante && !pendientes.length) {
-        await avisarOcPorAprobar(c, config, await politicaCompras(c, config), {id: o.id, title: `${o.folio} con precios: por aprobar${invalidada ? ' de nuevo' : ''}`,
+        await avisarOcPorAprobarSiExige(c, config, {id: o.id, title: `${o.folio} con precios: por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambiaron los precios: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador con todos sus precios.',
           creo: o.created_by, edito: r.edited_by});
       }
@@ -711,6 +725,8 @@ export function registrarAbastecimiento({read, command, config}) {
       // guardada en la OC (approval_fingerprint), que ninguna lectura proyecta.
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_aprobada',
         data: {folio: o.folio, note: body.note}});
+      // AUD-85: aprobada, sus «OC-… por aprobar» quedan leídos para todos sus destinatarios.
+      await leidosPorAprobarOc(c, config, o.id);
       // AUD-61: «OC aprobada», con su propia regla, a quien compra.
       await notify(c, config, {kind: AVISO_OC_APROBADA, severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
         entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
@@ -755,6 +771,8 @@ export function registrarAbastecimiento({read, command, config}) {
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cancelada',cancelled_by=$3,cancelled_at=clock_timestamp(),cancel_reason=$4,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cancelada', data: {folio: o.folio, reason: body.reason}});
+      // AUD-85: cancelada, sus «OC-… por aprobar» quedan leídos para todos sus destinatarios.
+      await leidosPorAprobarOc(c, config, o.id);
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'cancelada', revision: rev}};
     },
   });
