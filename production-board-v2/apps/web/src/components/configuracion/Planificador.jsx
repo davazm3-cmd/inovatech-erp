@@ -23,10 +23,14 @@ const RESULTADO = {
   completa: ['Completa', 'text-emerald-700'], con_omisiones: ['Con omisiones', 'text-amber-700'], con_errores: ['Con errores', 'text-red-700'],
 };
 const ESTADO_TAREA = { ok: 'ok', omitida: 'omitida', error: 'error' };
+// Motivo de una omisión en palabras de quien usa la pantalla; el código técnico queda en el título (al pasar el puntero).
+const MOTIVO_OMISION = {
+  CONFIGURACION_PENDIENTE: 'falta su configuración en este módulo',
+};
 // Resumen de una tarea registrada: cuántos evaluó y cuántos avisos nuevos, o por qué se omitió (sin importes: son conteos).
 function resumenTarea(t, etiquetas) {
   const nombre = etiquetas[t.tarea] ?? t.tarea;
-  if (t.estado !== 'ok') return `${nombre}: ${ESTADO_TAREA[t.estado] ?? t.estado}${t.codigo ? ` (${t.codigo})` : ''}`;
+  if (t.estado !== 'ok') return `${nombre}: ${ESTADO_TAREA[t.estado] ?? t.estado}${t.codigo ? ` (${MOTIVO_OMISION[t.codigo] ?? t.codigo})` : ''}`;
   const r = t.resultado ?? {};
   const evaluados = r.evaluados ?? r.evaluadas ?? '0';
   const avisos = r.notificados ?? r.notificadas ?? r.nuevas ?? '0';
@@ -67,7 +71,9 @@ export function PlanificadorView() {
         const [etiqueta, clase, explicacion] = ESTADOS_PLANIFICADOR[data.estado] ?? [data.estado, '', ''];
         const etiquetas = Object.fromEntries(data.tareas.map((t) => [t.id, t.etiqueta]));
         const valida = frecuenciaValida(f.frecuencia, data.frecuencia.min, data.frecuencia.max);
-        const cambio = f.encendido !== data.encendido || f.frecuencia !== (data.frecuencia_minutos == null ? '' : String(data.frecuencia_minutos));
+        // Revisión de aud10/plandatos: con quien lo encendió inactivo, volver a guardarlo sin cambios es justo lo que pide la pantalla.
+        const cambio = data.estado === 'actor_inactivo' || f.encendido !== data.encendido
+          || f.frecuencia !== (data.frecuencia_minutos == null ? '' : String(data.frecuencia_minutos));
         const puedeGuardar = data.puede_gestionar && cambio && valida && f.motivo.trim().length > 0 && !ocupado;
         return (
           <div className="grid gap-3 pb-3 pt-2" data-testid="planificador">
@@ -83,7 +89,7 @@ export function PlanificadorView() {
               <span className="text-muted-foreground">{explicacion}</span>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Corre dentro de la API (sin servicios externos): {data.tareas.map((t) => t.etiqueta).join(', ')}. Los avisos y su auditoría son los mismos de
+              Corre dentro del propio sistema, sin servicios externos: {data.tareas.map((t) => t.etiqueta).join(', ')}. Los avisos y su auditoría son los mismos de
               «Evaluar y avisar»; un aviso del mismo día no se repite.
               {data.actualizado_por && ` Última revisión (${data.revision}): ${data.actualizado_por}, ${fechaHora(data.actualizado_at, session?.laboratory_timezone)}.`}
             </p>
@@ -128,7 +134,7 @@ export function PlanificadorView() {
                     </span>
                   ) },
                   { key: 'tareas', label: 'Tareas', render: (r) => (
-                    <ul className="space-y-0.5">{r.tareas.map((t) => <li key={t.tarea}>{resumenTarea(t, etiquetas)}</li>)}</ul>
+                    <ul className="space-y-0.5">{r.tareas.map((t) => <li key={t.tarea} title={t.codigo || undefined}>{resumenTarea(t, etiquetas)}</li>)}</ul>
                   ) },
                   { key: 'frecuencia', label: 'Frecuencia', render: (r) => `${r.frecuencia_minutos} min · rev. ${r.revision}` },
                   { key: 'actor', label: 'A nombre de', render: (r) => r.actor },

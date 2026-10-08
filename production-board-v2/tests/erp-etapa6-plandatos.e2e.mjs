@@ -172,7 +172,15 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
   const {page} = fin;
   try {
     await modulo(page, 'Finanzas');
-    await page.locator('[data-tab="cxc"]').click();
+    // Revisión de aud10/plandatos: en Firefox el clic podía llegar antes de que la página de Finanzas terminara de cargar y la
+    // pestaña no cambiaba (falla intermitente). Se espera el resumen y se repite el clic hasta que la pestaña quede elegida.
+    await page.getByTestId('fin-resumen-vencido').waitFor({timeout: 20000});
+    const pestana = page.locator('[data-tab="cxc"]');
+    for (let i = 0; i < 10 && (await pestana.getAttribute('aria-selected')) !== 'true'; i++) {
+      await pestana.click();
+      await page.waitForTimeout(300);
+    }
+    assert.equal(await pestana.getAttribute('aria-selected'), 'true', 'pestaña Cuentas por cobrar elegida');
     const fila = page.locator('[data-testid^="fin-cuenta-"]').first();
     await fila.waitFor({timeout: 20000});
     await page.setViewportSize(TELEFONO);

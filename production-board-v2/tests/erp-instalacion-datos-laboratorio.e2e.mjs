@@ -139,7 +139,7 @@ test('AUD-100: apagado de fábrica; encendido corre sus tareas y las que piden a
     const fila = sec.getByTestId('planificador-ejecucion').first();
     await fila.waitFor();
     assert.equal(await fila.getAttribute('data-estado'), 'con_omisiones');
-    assert.match(await sec.locator('tbody').innerText(), /Alertas de Equipos: omitida \(CONFIGURACION_PENDIENTE\)/);
+    assert.match(await sec.locator('tbody').innerText(), /Alertas de Equipos: omitida \(falta su configuración en este módulo\)/);
     assert.deepEqual(errores, []);
   } finally {
     await context.close();

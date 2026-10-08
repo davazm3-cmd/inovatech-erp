@@ -97,6 +97,12 @@ test('encendido con frecuencia: dos ejecuciones a la vez corren una sola vez y n
 
   // Avisos: exactamente los que la ejecución dice haber emitido, sin repetir tipo, entidad y día.
   const nuevos = await avisosDesde(t0);
+  // Revisión de aud10/plandatos: sin avisos emitidos la prueba de «no duplica» pasaría en vacío; la semilla tiene saldos vencidos
+  // y alertas de Equipos y Logística, y cada tarea debe avisar algo en su primera ejecución.
+  for (const t of run.tareas) {
+    const n = Number(t.resultado.notificados ?? t.resultado.nuevas ?? t.resultado.notificadas);
+    assert.ok(n > 0, `${t.tarea}: la primera ejecución emite avisos (${JSON.stringify(t.resultado)})`);
+  }
   assert.equal(nuevos.length, sumaAvisos(run));
   assert.equal(new Set(nuevos.map(a => `${a.kind}|${a.entity_id}|${a.dia}`)).size, nuevos.length, 'sin avisos duplicados');
 
@@ -142,6 +148,18 @@ test('una vez por ventana: la misma ventana no repite; la siguiente corre y no r
   const [aud] = (await owner.query("SELECT actor_id,data FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2", [lab, b.key])).rows;
   assert.equal(aud.actor_id, USERS.finanzas);
   assert.equal(aud.data.origen, undefined);
+});
+
+test('quien lo encendió ya no está activo: no corre ni registra, aunque la ventana sea nueva', async () => {
+  // Revisión de aud10/plandatos: el caso negativo del actor de la ejecución (estado actor_inactivo), sobre la base real.
+  await owner.query('UPDATE users SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, USERS.admin]);
+  try {
+    assert.deepEqual(await app.planificador.tick({ahora: '2026-10-08T17:10:00Z'}), {estado: 'actor_inactivo'});
+    assert.equal((await ejecuciones()).length, 2);
+  } finally {
+    await owner.query('UPDATE users SET active=true WHERE laboratory_id=$1 AND id=$2', [lab, USERS.admin]);
+  }
+  assert.equal((await leer()).estado, 'encendido');
 });
 
 test('se puede apagar: apagado no corre aunque la ventana sea nueva', async () => {
