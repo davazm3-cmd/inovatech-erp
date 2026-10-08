@@ -74,6 +74,8 @@ export const CATALOGO_AVISOS = Object.freeze({
   'logistica.efectivo_sin_entregar': {audiencia: 'logistica.caja'},
   'logistica.caja_diferencia': {audiencia: 'logistica.caja'},
   'logistica.efectivo_por_recibir': {audiencia: 'finanzas.cobranza'},
+  // AUD-108 (David, 2026-10-08): reabrir una conciliación de efectivo avisa a quien concilia en Caja, sin montos.
+  'logistica.conciliacion_reabierta': {audiencia: 'finanzas.cobranza'},
   'logistica.ruta_publicada': {audiencia: 'logistica.operar'},
   'logistica.orden_cancelada': {audiencia: 'logistica.operar'},
   // Finanzas y Dentistas

@@ -26,6 +26,8 @@ const ACCESOS_LEER = ['configuracion.leer', 'configuracion.usuarios'];
 const ACCESOS = ['configuracion.usuarios'];
 const AUDITORIA = ['auditoria.leer'];
 const ECONOMIA = ['finanzas.leer', 'ordenes.economia'];
+// AUD-107 (David, 2026-10-08; migración 075): permiso propio para apagar la regla de autoconcesión de la facultad de pago manual.
+const POLITICA_PAGOS_MANUALES = 'finanzas.politica_pagos_manuales';
 const COMERCIAL_LEER = ['configuracion.leer', 'finanzas.leer', 'dentistas.leer', 'ordenes.revisar'];
 // Copia de public.protected_permissions() (020), que el runtime no puede ejecutar. Solo se usa para PRESENTAR; la base
 // vuelve a imponerlo en cada función controlada.
@@ -818,14 +820,20 @@ export async function registrar({app, pool, config}) {
 
   // AUD-09 (David, 2026-10-06), facultades: regla «nadie se concede ni se retira a sí mismo la facultad de pago manual»
   // (manual-payment-grants.js). Viene encendida (sin versión guardada cuenta como encendida); si el laboratorio no tiene dos
-  // personas, Administración (configuracion.gestionar) la apaga, y la vuelve a encender, con motivo obligatorio: cada cambio es
-  // una versión inmutable de «facultades.pago_manual» (settings_versions, con su motivo) y una entrada de la bitácora.
+  // personas, se apaga, y se vuelve a encender, con motivo obligatorio: cada cambio es una versión inmutable de
+  // «facultades.pago_manual» (settings_versions, con su motivo) y una entrada de la bitácora.
+  // AUD-107 (David, 2026-10-08): apagarla exige además el permiso propio «Política de pagos manuales» (POLITICA_PAGOS_MANUALES,
+  // migración 075), como «Política de nómina» (AUD-23): quien solo gestiona la configuración puede ser la persona sujeta a la
+  // regla. Encenderla sigue con configuracion.gestionar. De fábrica lo tiene solo Administración. Dar a una segunda persona la
+  // facultad de delegar (payments.manual.delegate) sigue siendo del propietario: aquí no se toca.
   read('/api/v1/configuracion/facultades/pago-manual', [...LEER, ...GESTIONAR], async (c, req, auth) => {
     const regla = await reglaAutoconcesion(c, config);
     const versiones = (await c.query(`SELECT v.revision::text AS revision,(v.payload->>$3)<>'false' AS activa,v.reason,${isoText('v.created_at')} AS created_at,
       u.display_name AS actor FROM settings_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id)
       WHERE v.laboratory_id=$1 AND v.scope=$2 ORDER BY v.revision DESC LIMIT 20`, [lab, REGLA_AUTOCONCESION.scope, REGLA_AUTOCONCESION.clave])).rows;
-    return {regla: REGLA_AUTOCONCESION.texto, activa: regla.activa, revision: regla.revision, versiones, puede_editar: puede(auth, GESTIONAR)};
+    return {regla: REGLA_AUTOCONCESION.texto, activa: regla.activa, revision: regla.revision, versiones, puede_editar: puede(auth, GESTIONAR),
+      // AUD-107: apagarla exige además «Política de pagos manuales»; la interfaz no ofrece apagarla sin él (el servidor lo rechaza).
+      apagar_exige: {permiso: POLITICA_PAGOS_MANUALES, etiqueta: 'Política de pagos manuales', puede: labScope(auth, POLITICA_PAGOS_MANUALES)}};
   });
   command('/api/v1/configuracion/facultades/pago-manual', {
     name: 'guardarReglaAutoconcesionPago', permissions: GESTIONAR,
@@ -836,6 +844,11 @@ export async function registrar({app, pool, config}) {
         [lab, REGLA_AUTOCONCESION.scope])).rows[0];
       const actual = cur?.revision ?? '0';
       if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recargue`);
+      // AUD-107: pasar de encendida (la vigente, leída bajo el mismo bloqueo) a apagada exige «Política de pagos manuales».
+      if (!body.activa && (await reglaAutoconcesion(c, config)).activa && !labScope(auth, POLITICA_PAGOS_MANUALES)) {
+        fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar «${REGLA_AUTOCONCESION.texto}» exige el permiso «Política de pagos manuales» (${POLITICA_PAGOS_MANUALES}), `
+          + 'que asigna Administración en Configuración › Roles y permisos; encender la regla no lo exige');
+      }
       const next = String(Number(actual) + 1);
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]);

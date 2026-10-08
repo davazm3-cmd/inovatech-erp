@@ -123,6 +123,9 @@ export function registrarComandosCaja({command, config}) {
   // «conciliacion_reabierta» guarda el pago desvinculado y el motivo; la bitácora lo registra. Después Finanzas reversa el pago
   // y, si corresponde, concilia el efectivo con otro. Es de Finanzas (cobranza), como conciliar. Bloquea la cuenta del cliente
   // en el mismo orden que conciliar y reversar; la cuenta no avanza. La base lo repite (073: guard_logistics_cash).
+  // AUD-108 (David, 2026-10-08): además de la bitácora, aviso «Conciliación de CJ-… reabierta» a quien concilia efectivo en Caja
+  // (finanzas.cobranza, regla propia en el catálogo de avisos), con el motivo, quién la reabrió y el pago desvinculado; sin montos
+  // (lo leen también quienes no ven importes). A quien la reabrió no se le avisa: ya lo sabe.
   command('/api/v1/logistica/caja/:id/reapertura', {
     name: 'reabrirConciliacionEfectivo', params: idParam, permissions: FINANZAS,
     schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
@@ -139,6 +142,10 @@ export function registrarComandosCaja({command, config}) {
         reconciled_at=NULL,reconciled_by=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING status,revision::text`, [config.labId, x.id])).rows[0];
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'conciliacion_reabierta',
         data: {folio: x.folio, pago: p.folio, motivo: body.reason, estado: rev.status}});
+      const quien = (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, auth.user_id])).rows[0].display_name;
+      await notify(c, config, {kind: 'logistica.conciliacion_reabierta', severity: 'advertencia', module: 'finanzas', title: `Conciliación de ${x.folio} reabierta`,
+        body: `Reabrió: ${quien}. Motivo: ${body.reason}. Pago desvinculado: ${p.folio}; el efectivo volvió a «${rev.status}».`.slice(0, 2000),
+        entity: 'efectivo', entityId: x.id, audience: 'finanzas.cobranza', exceptUserId: auth.user_id});
       return {status: 200, result: {operation_id: key, custody_id: x.id, status: rev.status, payment_folio: p.folio, revision: rev.revision}};
     },
   });

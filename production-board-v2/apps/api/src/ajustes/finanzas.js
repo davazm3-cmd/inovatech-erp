@@ -28,9 +28,14 @@ export const AMBITOS = {
   // catálogo de proveedores de Inventarios: aquí se fija por código de proveedor y, si no, el valor por defecto.
   // AUD-14 (b) (David, 2026-10-06): tolerancia (%) con la que la factura del proveedor se compara con lo recibido y con la OC. Viene
   // vacía: mientras el laboratorio no la fije, toda diferencia pide la autorización de otra persona (modulos/finanzas-cxp.js).
+  // AUD-110 (David, 2026-10-08): la tolerancia sigue vacía de fábrica. «Lo autoriza otra persona» (excedente_autoriza_otra_persona)
+  // viene encendida: una versión sin la clave cuenta como encendida y se guarda encendida. Se apaga aquí, con el motivo del cambio
+  // (el de toda versión) y la bitácora, como AUD-09; cada excedente que autoriza quien registró la factura con la regla apagada queda
+  // escrito como excepción. La base lo repite (075).
   'finanzas.cxp': {modulo: 'finanzas', titulo: 'Cuentas por pagar a proveedores', leer: [...LEER, 'finanzas.cxp'], escribir: ESCRIBIR,
     esquema: z.strictObject({dias_credito_default: dias, dias_por_proveedor: z.record(codigoProveedor, dias),
-      tolerancia_factura_pct: z.number().min(0).max(100).nullable().optional().default(null)})},
+      tolerancia_factura_pct: z.number().min(0).max(100).nullable().optional().default(null),
+      excedente_autoriza_otra_persona: z.boolean().default(true)})},
   // Depreciación contable de los equipos (decisión PENDIENTE del negocio: el método, el valor residual y la fecha base son
   // valores de EJEMPLO). Línea recta: (costo − residual) ÷ meses de vida. Saldos decrecientes: valor en libros =
   // costo × (1 − factor ÷ vida)^(años transcurridos), sin bajar del residual; al terminar la vida queda en el residual.

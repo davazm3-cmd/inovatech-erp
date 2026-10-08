@@ -26,6 +26,7 @@ const ETIQUETAS = {
   mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
   margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora de la restricción',
   'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
+  tolerancia_factura_pct: 'Tolerancia de la factura de proveedor (%)', excedente_autoriza_otra_persona: 'El excedente de una factura lo autoriza otra persona',
   metodo: 'Método', valor_residual_pct: 'Valor residual (% del costo)', factor_saldos_decrecientes: 'Factor de saldos decrecientes',
   fecha_base: 'Fecha base (compra o instalación)', vida_util_default_anios: 'Vida útil por defecto (años)', umbral_evaluar_pct: 'Umbral para evaluar reposición (% de vida)',
   evaluar_con_desgaste_alto: 'Evaluar con desgaste alto', estimacion_reposicion: 'Estimación operativa de reposición', moneda: 'Moneda',
@@ -154,8 +155,11 @@ function payloadFinal(scope, p) {
     return { material_pct_por_linea: Object.fromEntries(Object.entries(p.material_pct_por_linea || {}).filter(([, x]) => x !== '')), mano_obra_por_minuto: p.mano_obra_por_minuto };
   }
   if (scope === 'finanzas.cxp') {
-    const filas = p._filas ?? Object.entries(p.dias_por_proveedor || {}).map(([code, dias]) => ({ code, dias }));
-    return { dias_credito_default: p.dias_credito_default,
+    // AUD-110: la tolerancia y «lo autoriza otra persona» se editan en Configuración › Finanzas; aquí se conservan como están
+    // (antes se perdían al guardar desde esta pestaña y la regla volvía a encendida).
+    const { _filas, ...resto } = p;
+    const filas = _filas ?? Object.entries(p.dias_por_proveedor || {}).map(([code, dias]) => ({ code, dias }));
+    return { ...resto, dias_credito_default: p.dias_credito_default,
       dias_por_proveedor: Object.fromEntries(filas.filter((f) => String(f.code).trim() && f.dias !== '').map((f) => [String(f.code).trim(), f.dias])) };
   }
   return p;
