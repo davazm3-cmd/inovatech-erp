@@ -96,6 +96,13 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
                   <span className="font-mono"><span className="font-semibold">{b.clientes}</span> <span className="text-muted-foreground">· {dinero(b.monto)}</span></span>
                 </li>
               ))}
+              {/* AUD-59: la orden cancelada antes de producción con saldo va aparte de los tramos. */}
+              {m.aging_por_decidir?.cargos > 0 && (
+                <li className="flex items-center justify-between border-t pt-1.5 text-[11px]">
+                  <span className="text-amber-800">{m.aging_por_decidir.etiqueta}</span>
+                  <span className="font-mono"><span className="font-semibold">{m.aging_por_decidir.clientes}</span> <span className="text-muted-foreground">· {dinero(m.aging_por_decidir.monto)}</span></span>
+                </li>
+              )}
             </ul>
           ) : (
             <p className="mt-2 text-[11px] text-muted-foreground">{m ? 'Tramos sin configurar (finanzas.aging).' : '—'}</p>

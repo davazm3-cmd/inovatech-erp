@@ -111,6 +111,13 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                         </div>
                       );
                     })}
+                    {/* AUD-59: aparte de los tramos; tramos + por decidir = saldo total por cobrar. */}
+                    {r.aging_por_decidir?.cargos > 0 && (
+                      <div className="flex items-center justify-between gap-2 border-t pt-2 text-[11px]" data-testid="fin-resumen-por-decidir">
+                        <span className="text-amber-800">{r.aging_por_decidir.etiqueta} · {r.aging_por_decidir.cargos} cargo(s), aparte de los tramos</span>
+                        <span className="shrink-0 font-mono tabular-nums text-foreground">{money(r.aging_por_decidir.monto)}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">

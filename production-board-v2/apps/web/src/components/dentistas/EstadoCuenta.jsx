@@ -169,8 +169,11 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                   </div>
                   <p className="mt-1.5 text-[11px] text-muted-foreground">Vencido {money(d.resumen.vencido)} · {d.resumen.cargos} cargo(s){d.resumen.ultimo_pago ? ` · último pago ${d.resumen.ultimo_pago.fecha} (${money(d.resumen.ultimo_pago.monto)})` : ' · sin pagos'}</p>
                 </div>
+                {/* AUD-56: «Cargos del mes» y «Notas de crédito del mes» son la cuenta del cliente (cargos emitidos y notas aparte), como en el
+                    portal; la facturación sigue siendo el ingreso (cargos − notas, sin canceladas antes de producción). */}
                 <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
                   {[['Facturación año', money(d.resumen.facturado_anio)], ['Facturación histórica', money(d.resumen.facturado_total)], ['Cargos del mes', money(d.resumen.cargos_mes)],
+                    ['Notas de crédito del mes', money(d.resumen.notas_credito_mes)],
                     ['Canceladas antes de producción (año)', `${d.resumen.canceladas_anio.ordenes} · ${money(d.resumen.canceladas_anio.importe)} fuera`],
                     ['Canceladas en producción (año)', `${d.resumen.canceladas_en_produccion_anio.ordenes} · ${money(d.resumen.canceladas_en_produccion_anio.neto)} neto dentro`],
                     ['Límite de crédito', d.cliente.limite_credito ? money(d.cliente.limite_credito) : 'Sin límite registrado'], ['Días de crédito', d.cliente.dias_credito ?? 'Valor por defecto']].map(([k, v]) => (

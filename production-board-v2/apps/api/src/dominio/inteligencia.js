@@ -1,6 +1,6 @@
 import {fail, labScope, currentSettings, isoText} from '../comun.js';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
-import {movimientosIngreso, netoPorCliente, resumenCanceladas} from './ingreso-neto.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, canceladaAntesDeProduccion, ETIQUETA_POR_DECIDIR} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
@@ -798,12 +798,16 @@ export async function topClientes(c, ctx, w) {
 
 // ── Finanzas (económico) ──────────────────────────────────────────────────────────────────────────
 // Saldo por cobrar y vencido a un instante: cargos creados hasta ese instante menos aplicaciones y notas de crédito
-// registradas hasta ese instante (el libro es solo de alta, así que el saldo pasado se reconstruye exactamente).
+// registradas hasta ese instante (el libro es solo de alta, así que el saldo pasado se reconstruye exactamente). AUD-59: también
+// lo «por decidir» a ese instante (saldo de los cargos de órdenes ya canceladas antes de producción, canceladaAntesDeProduccion),
+// que el DSO no cuenta; el saldo por cobrar y el vencido sí lo cuentan, como hasta ahora.
 async function saldoAl(c, ctx, instante, fecha) {
   return fila(c, `SELECT coalesce(sum(s.saldo),0)::numeric(14,2)::text AS saldo,coalesce(sum(s.saldo) FILTER (WHERE s.due_date<$3::date),0)::numeric(14,2)::text AS vencido,
-    count(*)::int AS cargos FROM (SELECT ch.due_date,ch.amount
+    count(*)::int AS cargos,coalesce(sum(s.saldo) FILTER (WHERE s.por_decidir),0)::numeric(14,2)::text AS por_decidir,
+    count(*) FILTER (WHERE s.por_decidir)::int AS cargos_por_decidir FROM (SELECT ch.due_date,ch.amount
       -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id AND a.created_at<=$2::timestamptz),0)
-      -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id AND x.created_at<=$2::timestamptz),0) AS saldo
+      -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id AND x.created_at<=$2::timestamptz),0) AS saldo,
+      ${canceladaAntesDeProduccion('ch.laboratory_id', 'ch.order_id', '$2::timestamptz')} AS por_decidir
     FROM charges ch WHERE ch.laboratory_id=$1 AND ch.created_at<=$2::timestamptz) s WHERE s.saldo>0`, [ctx.lab, instante, fecha]);
 }
 export async function kpisFinanzas(c, ctx, w) {
@@ -814,30 +818,53 @@ export async function kpisFinanzas(c, ctx, w) {
     count(*) FILTER (WHERE received_on BETWEEN $2::date AND $3::date)::int AS n
     FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL AND received_on BETWEEN $4::date AND $3::date`, [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta]);
   // Denominador: ingreso cargado neto del periodo (cálculo único, como el KPI; AUD-25). El numerador es saldo por cobrar: cuenta
-  // todas las notas y no usa ese cálculo.
+  // todas las notas y no usa ese cálculo. AUD-59 (David, 2026-10-07): el numerador deja fuera lo «por decidir» (cancelada antes de
+  // producción con saldo, cada corte a su instante), que tampoco está en el denominador (fuera de ventas): no entra al DSO
+  // mientras cobranza no resuelva, y ventas, saldo y DSO cuadran.
   const dso = await fila(c, `WITH g AS (SELECT coalesce((SELECT sum(importe) FROM (${ingresoEn('$2', '$3', '$9')}) m),0) AS v,
       coalesce((SELECT sum(importe) FROM (${ingresoEn('$4', '$5', '$9')}) m),0) AS p)
-    SELECT CASE WHEN g.v>0 THEN round($6::numeric/g.v*$8::numeric,1)::text END AS v,CASE WHEN g.p>0 THEN round($7::numeric/g.p*$8::numeric,1)::text END AS p,
-      g.v::numeric(14,2)::text AS cargos FROM g`, [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz]);
+    SELECT CASE WHEN g.v>0 THEN round(($6::numeric-$10::numeric)/g.v*$8::numeric,1)::text END AS v,
+      CASE WHEN g.p>0 THEN round(($7::numeric-$11::numeric)/g.p*$8::numeric,1)::text END AS p,
+      g.v::numeric(14,2)::text AS cargos,($6::numeric-$10::numeric)::numeric(14,2)::text AS saldo FROM g`,
+  [ctx.lab, w.desde, w.hasta, w.pdesde, w.phasta, ahora.saldo, antes.saldo, w.dias, ctx.tz, ahora.por_decidir, antes.por_decidir]);
   const cmpCorte = `vs. corte del ${w.phasta}`;
+  const porDecidir = ahora.cargos_por_decidir ? `$${ahora.por_decidir} de ${ahora.cargos_por_decidir} orden(es) cancelada(s) · por decidir` : null;
   return [
-    r('finanzas.saldo_por_cobrar', ahora.saldo, antes.saldo, {periodo: 'Al corte', comparador: cmpCorte, cobertura: `${ahora.cargos} cargo(s) con saldo`}),
+    r('finanzas.saldo_por_cobrar', ahora.saldo, antes.saldo, {periodo: 'Al corte', comparador: cmpCorte,
+      cobertura: `${ahora.cargos} cargo(s) con saldo${porDecidir ? `; incluye ${porDecidir} (aparte en la antigüedad)` : ''}`}),
     r('finanzas.vencido', ahora.vencido, antes.vencido, {periodo: 'Al corte', comparador: cmpCorte, cobertura: 'Vencimiento = fecha del cargo + días de crédito'}),
     r('finanzas.cobrado', cob.v, cob.p, {cobertura: `${cob.n} pago(s) recibidos en el periodo`, nota: 'Por fecha de recepción; incluye anticipos sin aplicar.'}),
-    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ÷ ingreso cargado del periodo ($${dso.cargos}, cargos menos notas de crédito, sin canceladas antes de producción) × ${w.dias} día(s)`,
-      sin_datos: 'Sin ingreso cargado en el periodo.'}),
+    r('finanzas.dso', dso.v, dso.p, {cobertura: `Saldo al corte ($${dso.saldo}${porDecidir ? `, sin ${porDecidir}` : ''}) ÷ ingreso cargado del periodo ($${dso.cargos}, `
+      + `cargos menos notas de crédito, sin canceladas antes de producción) × ${w.dias} día(s)`, sin_datos: 'Sin ingreso cargado en el periodo.'}),
   ];
 }
+// Antigüedad de la cartera al corte, por los rangos de inteligencia.alertas. AUD-59 (David, 2026-10-07): el saldo de los cargos
+// de órdenes canceladas antes de producción (cobranza aún no decide; FIN-04) va aparte, como «orden cancelada · por decidir», y no
+// en los rangos. Saldo al corte = Σ rangos + por decidir; cada porcentaje es sobre ese saldo. {tramos, por_decidir}.
 export async function agingCartera(c, ctx) {
   const cfg = ctx.alertasCfg;
   if (!cfg) return null;
   const rangos = [{id: 'corriente', etiqueta: 'Corriente', min: null, max: 0}, ...cfg.rangos_cartera];
-  return filas(c, `WITH s AS (${SALDOS_SQL}), b AS (SELECT saldo,($2::date-due_date) AS dias FROM s WHERE saldo>0),
-    r AS (SELECT * FROM json_to_recordset($3::json) AS r(id text,etiqueta text,min int,max int,orden int))
-    SELECT r.id,r.etiqueta,coalesce(sum(b.saldo),0)::numeric(14,2)::text AS monto,count(b.dias)::int AS cargos,
-      CASE WHEN (SELECT sum(saldo) FROM b)>0 THEN round(100*coalesce(sum(b.saldo),0)/(SELECT sum(saldo) FROM b),1)::text ELSE '0.0' END AS pct
-    FROM r LEFT JOIN b ON (r.min IS NULL OR b.dias>=r.min) AND (r.max IS NULL OR b.dias<=r.max) AND (r.id<>'corriente' OR b.dias<=0)
-    GROUP BY r.id,r.etiqueta,r.orden ORDER BY r.orden`, [ctx.lab, ctx.hoy, JSON.stringify(rangos.map((x, i) => ({...x, orden: i})))]);
+  // Una sola lectura de los saldos (b), de la que salen los rangos, lo por decidir y su lista.
+  const x = await fila(c, `WITH s AS (${SALDOS_SQL}), b AS (SELECT s.folio,s.customer_id,s.order_id,s.saldo,($2::date-s.due_date) AS dias,
+      ${canceladaAntesDeProduccion('$1', 's.order_id')} AS por_decidir FROM s WHERE s.saldo>0),
+    tot AS (SELECT sum(saldo) AS t FROM b),
+    r AS (SELECT * FROM json_to_recordset($3::json) AS r(id text,etiqueta text,min int,max int,orden int)),
+    t AS (SELECT r.id,r.etiqueta,r.orden,coalesce(sum(b.saldo),0)::numeric(14,2)::text AS monto,count(b.dias)::int AS cargos,
+        CASE WHEN (SELECT t FROM tot)>0 THEN round(100*coalesce(sum(b.saldo),0)/(SELECT t FROM tot),1)::text ELSE '0.0' END AS pct
+      FROM r LEFT JOIN b ON NOT b.por_decidir AND (r.min IS NULL OR b.dias>=r.min) AND (r.max IS NULL OR b.dias<=r.max) AND (r.id<>'corriente' OR b.dias<=0)
+      GROUP BY r.id,r.etiqueta,r.orden),
+    i AS (SELECT oa.folio AS orden,b.folio AS cargo,cu.display_name AS cliente,b.saldo::numeric(14,2)::text AS saldo,
+        (oa.cancelled_at AT TIME ZONE $4)::date::text AS cancelada_el,row_number() OVER (ORDER BY oa.cancelled_at,oa.folio) AS n
+      FROM b JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,b.order_id) JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,b.customer_id) WHERE b.por_decidir)
+    SELECT (SELECT json_agg(json_build_object('id',t.id,'etiqueta',t.etiqueta,'monto',t.monto,'cargos',t.cargos,'pct',t.pct) ORDER BY t.orden) FROM t) AS tramos,
+      (SELECT coalesce(sum(saldo),0)::numeric(14,2)::text FROM b WHERE por_decidir) AS monto,(SELECT count(*)::int FROM b WHERE por_decidir) AS cargos,
+      (SELECT CASE WHEN (SELECT t FROM tot)>0 THEN round(100*coalesce(sum(saldo),0)/(SELECT t FROM tot),1)::text ELSE '0.0' END FROM b WHERE por_decidir) AS pct,
+      coalesce((SELECT json_agg(json_build_object('orden',i.orden,'cargo',i.cargo,'cliente',i.cliente,'saldo',i.saldo,'cancelada_el',i.cancelada_el) ORDER BY i.n)
+        FROM i WHERE i.n<=${TOPE_FILAS}),'[]') AS items,(SELECT count(*)>${TOPE_FILAS} FROM i) AS truncado`,
+  [ctx.lab, ctx.hoy, JSON.stringify(rangos.map((v, n) => ({...v, orden: n}))), ctx.tz]);
+  return {tramos: x.tramos, por_decidir: {id: 'por_decidir', etiqueta: ETIQUETA_POR_DECIDIR, monto: x.monto, cargos: x.cargos, pct: x.pct, items: x.items,
+    truncado: x.truncado}};
 }
 // Cargado del mes = cargos emitidos en el mes menos notas de crédito registradas en el mes (fecha del laboratorio), sin órdenes
 // canceladas antes de producción: el cálculo único del KPI «ingreso cargado» (AUD-25, AUD-37).

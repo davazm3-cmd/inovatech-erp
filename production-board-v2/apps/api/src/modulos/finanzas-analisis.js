@@ -68,7 +68,7 @@ export async function registrar({app, pool, config}) {
   // ingreso neto del periodo, el mismo de Inteligencia y Dentistas. Las órdenes canceladas antes de producción no cuentan en
   // ningún periodo (R-194) y se informan aparte, en el periodo de su cancelación; las canceladas en producción cuentan como
   // venta (son filas) y también se informan aparte (AUD-37). `costo_canceladas` (AUD-38): el costo de las canceladas que no son
-  // filas, en el periodo de su cancelación.
+  // filas; cada costo en la fecha en que se registra, y lo registrado hasta la cancelación, en la de la cancelación (AUD-57).
   read('/api/v1/finanzas/rentabilidad/ordenes', LEER, async (c, req, auth) => {
     const q = parse(rango, req.query ?? {});
     const p = await periodo(c, config, q);
@@ -97,7 +97,7 @@ export async function registrar({app, pool, config}) {
     const oa = (await c.query(`SELECT oa.folio,oa.cancelled_at IS NOT NULL AND NOT ${llegoAProduccion('oa.laboratory_id', 'oa.order_id')} AS fuera FROM order_admin oa
       WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [config.labId, orderId])).rows[0];
     if (oa?.fuera) {
-      fail(409, 'ORDEN_CANCELADA', `la orden ${oa.folio} se canceló antes de producción: no cuenta para la rentabilidad en ningún periodo; su costo está en «costo de órdenes canceladas» del periodo de su cancelación`);
+      fail(409, 'ORDEN_CANCELADA', `la orden ${oa.folio} se canceló antes de producción: no cuenta para la rentabilidad en ningún periodo; su costo está en «costo de órdenes canceladas»: lo registrado hasta su cancelación, en el periodo de la cancelación, y lo registrado después, en el de su registro`);
     }
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
     const r = await rentabilidadOrdenes(c, {lab: config.labId, tz: config.laboratoryTimezone, desde, hasta, orderIds: [orderId], vis, limite: 1});

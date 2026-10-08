@@ -15,7 +15,11 @@
 //    una orden cancelada no incorpora unidades (incorporar cambia order_admin y guard_order_admin cierra la orden cancelada).
 //  · Las notas de cargo (cargos sin orden) cuentan como cualquier cargo, con sus notas de crédito.
 //  · Saldos por cobrar, antigüedad de saldos y estados de cuenta NO usan este cálculo: siguen contando todos los cargos y todas
-//    las notas, porque son la cuenta del cliente, no la venta.
+//    las notas, porque son la cuenta del cliente, no la venta. AUD-56: los «cargos del mes» del portal y del estado de cuenta de
+//    Dentistas también son la cuenta (cargos emitidos y, aparte, notas de crédito del mes), no este cálculo.
+//  · AUD-59 (David, 2026-10-07): la cancelada antes de producción cuyo cargo conserva saldo (D28 no puso la nota porque había un
+//    pago aplicado; cobranza decide, FIN-04) sigue fuera de ventas; en la antigüedad de saldos va aparte, como «orden cancelada ·
+//    por decidir», y no entra al DSO mientras tenga saldo (canceladaAntesDeProduccion).
 // Las funciones devuelven SQL; sus argumentos son marcadores de parámetro ($n) o expresiones del código, nunca texto de la
 // petición. `desde` y `hasta` son fechas del laboratorio (inclusive); 'NULL' deja ese lado sin límite. Dinero en numeric.
 
@@ -29,6 +33,17 @@ export const llegoAProduccion = (lab, orderId) => `EXISTS(SELECT 1 FROM producti
 // (R-194). La cancelada en producción sí cuenta (AUD-37).
 export const cuentaEnVentas = (lab, orderId) => `NOT EXISTS(SELECT 1 FROM order_admin oa_c WHERE oa_c.laboratory_id=${lab} AND oa_c.order_id=${orderId}
   AND oa_c.cancelled_at IS NOT NULL AND NOT ${llegoAProduccion('oa_c.laboratory_id', 'oa_c.order_id')})`;
+
+// AUD-59 (David, 2026-10-07): la orden del cargo (expresión con su id; NULL en una nota de cargo, que nunca lo cumple) es una
+// cancelada antes de producción, la que sale de ventas (lo contrario de cuentaEnVentas para un cargo de orden). Un cargo así con
+// saldo pendiente es «orden cancelada · por decidir»: D28 no puso la nota porque había un pago aplicado y cobranza decide
+// (FIN-04). La antigüedad de saldos lo muestra aparte, no en sus tramos, y el DSO no lo cuenta (ni en el numerador ni en el
+// denominador) mientras tenga saldo; con saldo cero (nota de crédito o pago) ya no está en la cuenta por cobrar. El saldo > 0 lo
+// exige quien la usa. `al` (opcional): instante en que se evalúa (la orden ya estaba cancelada entonces), para el saldo al corte
+// de un periodo pasado.
+export const canceladaAntesDeProduccion = (lab, orderId, al = null) => `EXISTS(SELECT 1 FROM order_admin oa_d WHERE oa_d.laboratory_id=${lab} AND oa_d.order_id=${orderId}
+  AND oa_d.cancelled_at IS NOT NULL${al ? ` AND oa_d.cancelled_at<=${al}` : ''} AND NOT ${llegoAProduccion('oa_d.laboratory_id', 'oa_d.order_id')})`;
+export const ETIQUETA_POR_DECIDIR = 'Orden cancelada · por decidir';
 
 // Movimientos de ingreso de la ventana: cada cargo en su fecha (+) y cada nota de crédito en la suya (−), sin las órdenes
 // canceladas antes de producción. Columnas: customer_id, order_id (NULL en notas de cargo), charge_id, kind ('orden' |

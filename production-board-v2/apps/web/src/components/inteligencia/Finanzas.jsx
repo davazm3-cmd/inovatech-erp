@@ -31,7 +31,9 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
       </div>
       <VistaConsulta consulta={consulta} restringido="Las finanzas son información económica: requieren permiso de economía de órdenes o de lectura de finanzas.">
         {(data) => {
-          const aging = data.aging || [];
+          // AUD-59: {tramos, por_decidir}; lo «por decidir» (cancelada antes de producción con saldo) va aparte de los rangos.
+          const aging = data.aging?.tramos || [];
+          const porDecidir = data.aging?.por_decidir ?? null;
           const maxAging = Math.max(...aging.map((b) => Number(b.monto)), 1);
           const ultimo = aging.at(-1)?.id;
           const mensual = data.mensual.map((m) => ({ mes: `${mesCorto(m.mes)}${m.en_curso ? '*' : ''}`, cargado: Number(m.cargado), cobrado: Number(m.cobrado) }));
@@ -58,6 +60,18 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                           </div>
                         </div>
                       ))}
+                      {porDecidir?.cargos > 0 && (
+                        <div className="border-t pt-2 text-[12px]" data-aging="por_decidir">
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-amber-800">{porDecidir.etiqueta}</span>
+                            <span className="tabular-nums text-muted-foreground">{money(porDecidir.monto)} · {pct(porDecidir.pct)} · {porDecidir.cargos} cargo(s)</span>
+                          </div>
+                          <p className="mt-0.5 text-[10px] text-muted-foreground">
+                            Canceladas antes de producción con saldo: cobranza aún decide. Aparte de los rangos, fuera de ventas y del DSO
+                            {porDecidir.items.length ? ` · ${porDecidir.items.map((x) => `${x.orden} (${x.cliente})`).join(', ')}${porDecidir.truncado ? '…' : ''}` : ''}.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </Section>

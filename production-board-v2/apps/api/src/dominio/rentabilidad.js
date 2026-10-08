@@ -11,8 +11,8 @@ import {movimientosIngreso, ordenesCanceladas, resumenCanceladas, llegoAProducci
 //    periodo de su cargo y cada nota en el suyo. Una nota de un periodo posterior no reexpresa el periodo de la orden: cuenta
 //    en su periodo como ajuste aparte («notas de crédito de órdenes de periodos anteriores»). La orden cancelada antes de
 //    producción no está en ningún periodo (R-194): se informa aparte como «canceladas», y su costo, en «costo de órdenes
-//    canceladas» (AUD-38). La cancelada en producción es una fila como cualquier otra, con su costo (AUD-37), y además se
-//    informa aparte como «cancelada en producción»;
+//    canceladas» (AUD-38; cada costo en la fecha en que se registra, AUD-57). La cancelada en producción es una fila como
+//    cualquier otra, con su costo (AUD-37), y además se informa aparte como «cancelada en producción»;
 //    ingreso de una UP = importe congelado de su trabajo (order_price_lines.line_amount; NULL si el importe se capturó a
 //    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP.
 //  · material = Σ cargos de material de la orden (o del trabajo de la UP) de inventory_material_charges (042), valorados con
@@ -42,20 +42,23 @@ export function visibilidad(auth, metodo) {
   };
 }
 
-// Material: `col` es la columna de stock_movements que agrupa (order_id o work_id); `filtro` un SELECT de esas claves.
-const materialCte = (col, filtro, metodo) => `mov AS (SELECT ch.${col} AS k,ch.quantity,ch.unit_cost FROM inventory_material_charges($1,${metodo}::text) ch
-    WHERE ch.${col} IN (${filtro})),
+// Material: `col` es la columna de stock_movements que agrupa (order_id o work_id); `filtro` un SELECT de esas claves. `donde`
+// (opcional): condición extra sobre cada cargo de material (`ch`) y sobre cada entrega en custodia (`k`), como la ventana del
+// costo de canceladas (AUD-57).
+const materialCte = (col, filtro, metodo, donde = {}) => `mov AS (SELECT ch.${col} AS k,ch.quantity,ch.unit_cost FROM inventory_material_charges($1,${metodo}::text) ch
+    WHERE ch.${col} IN (${filtro})${donde.mov ? ` AND ${donde.mov}` : ''}),
   custodia AS (SELECT k.${col} AS k,count(*)::int AS n FROM inventory_delivery_custody k WHERE k.laboratory_id=$1
-    AND k.assigned+k.pending+k.in_return+k.rejected>0 AND k.${col} IN (${filtro}) GROUP BY k.${col}),
+    AND k.assigned+k.pending+k.in_return+k.rejected>0 AND k.${col} IN (${filtro})${donde.custodia ? ` AND ${donde.custodia}` : ''} GROUP BY k.${col}),
   mat AS (SELECT coalesce(m.k,cu.k) AS k,count(m.k)::int AS movimientos,count(m.k) FILTER (WHERE m.unit_cost IS NULL)::int AS sin_costo,
       round(sum(m.quantity*m.unit_cost),2) AS material,coalesce(max(cu.n),0)::int AS en_custodia
     FROM mov m FULL JOIN custodia cu ON cu.k=m.k GROUP BY coalesce(m.k,cu.k))`;
 const sinMaterial = metodo => `mat AS (SELECT NULL::uuid AS k,0 AS movimientos,0 AS sin_costo,NULL::numeric AS material,0 AS en_custodia WHERE ${metodo}::text IS NULL AND false)`;
 
-// Participaciones con la corrida que cuenta y su monto (ver arriba). `col`: order_id o unit_id de la participación.
-const participacionesCte = (col, filtro) => `part AS (SELECT p.id,p.${col} AS k,p.unit_id,p.station_id,p.work_at,p.code,v.voided
+// Participaciones con la corrida que cuenta y su monto (ver arriba). `col`: order_id o unit_id de la participación. `donde`
+// (opcional): condición extra sobre cada participación (`p`), como la ventana del costo de canceladas (AUD-57).
+const participacionesCte = (col, filtro, donde = null) => `part AS (SELECT p.id,p.${col} AS k,p.unit_id,p.station_id,p.work_at,p.code,v.voided
     FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
-    WHERE p.laboratory_id=$1 AND p.${col} IN (${filtro})),
+    WHERE p.laboratory_id=$1 AND p.${col} IN (${filtro})${donde ? ` AND ${donde}` : ''}),
   corrida AS (SELECT DISTINCT ON (i.participation_id) i.participation_id,i.period_id,i.run,i.outcome,per.status AS period_status,per.code AS period_code
     FROM payroll_run_items i JOIN payroll_periods per ON (per.laboratory_id,per.id,per.current_run)=(i.laboratory_id,i.period_id,i.run)
     WHERE i.laboratory_id=$1 AND i.participation_id IN (SELECT id FROM part) AND per.status<>'cancelado'
@@ -68,7 +71,7 @@ const participacionesCte = (col, filtro) => `part AS (SELECT p.id,p.${col} AS k,
         WHEN cr.outcome='excluida' OR (cr.participation_id IS NULL AND p.voided) THEN 'excluida' WHEN cr.outcome='incidencia' THEN 'incidencia'
         ELSE 'sin_calculo' END AS estado
     FROM part p LEFT JOIN corrida cr ON cr.participation_id=p.id)`;
-const manoObraCte = (col, filtro) => `${participacionesCte(col, filtro)},
+const manoObraCte = (col, filtro, donde = null) => `${participacionesCte(col, filtro, donde)},
   mo AS (SELECT k,count(*)::int AS participaciones,count(*) FILTER (WHERE estado IN ('incidencia','sin_calculo'))::int AS pendientes,
     count(*) FILTER (WHERE estado='calculada')::int AS calculadas,round(sum(monto),2) AS mano_obra FROM pmo GROUP BY k)`;
 const sinManoObra = `mo AS (SELECT NULL::uuid AS k,0 AS participaciones,0 AS pendientes,0 AS calculadas,NULL::numeric AS mano_obra WHERE false)`;
@@ -180,48 +183,65 @@ export async function canceladasDelPeriodo(c, {lab, tz, desde, hasta, busqueda =
   return {canceladas: {...r.canceladas, ...grupo(false)}, en_produccion: {...r.en_produccion, ...grupo(true)}};
 }
 
-// AUD-38 (David, 2026-10-07): «costo de órdenes canceladas», aparte, en el periodo de la FECHA DE SU CANCELACIÓN (zona del
-// laboratorio) y con la misma búsqueda que las filas. Son las órdenes canceladas que no son filas de la rentabilidad: las
-// canceladas antes de producción, que salen de ventas (R-194), y las que no tienen cargo de orden (aprobadas sin cargo con
-// importe manual 0, AUD-27). La cancelada en producción con cargo cuenta como venta y lleva su costo en su fila, en el periodo
-// de su cargo (AUD-37). Así ningún costo de una orden cancelada desaparece.
+// AUD-38 (David, 2026-10-07): «costo de órdenes canceladas», aparte y con la misma búsqueda que las filas. Son las órdenes
+// canceladas que no son filas de la rentabilidad: las canceladas antes de producción, que salen de ventas (R-194), y las que no
+// tienen cargo de orden (aprobadas sin cargo con importe manual 0, AUD-27). La cancelada en producción con cargo cuenta como
+// venta y lleva su costo en su fila, en el periodo de su cargo (AUD-37). Así ningún costo de una orden cancelada desaparece.
 // Costo = material cargado a la orden (consumido, perdido o dado de baja, valorado con el método vigente: la columna Material de
-// las filas) + mano de obra de destajo (la corrida que cuenta: la columna Mano de obra). Lo entregado que sigue en custodia aún
-// no es costo: se dice cuántas órdenes lo tienen, porque el costo puede crecer al resolverlo. Solo entran las órdenes con algún
-// costo visible registrado (cargos de material, entregas en custodia o participaciones de destajo). Misma visibilidad que las
-// filas (DEC-5): material con costos de inventario y método de costeo; mano de obra con nómina; sin ninguno, nada se calcula.
-// `total` = material + mano de obra, solo si se ven los dos. $1 lab, $2 desde, $3 hasta, $4 método, $5 búsqueda (patrón ILIKE o
-// NULL), $6 zona del laboratorio.
+// las filas) + mano de obra de destajo (la corrida que cuenta: la columna Mano de obra, que AUD-58 confirma).
+// AUD-57 (David, 2026-10-07): cada costo cuenta en la fecha en que se registra (zona del laboratorio), como las notas de crédito
+// (AUD-25): el cargo de material en la de su registro (consumo, corrección, pérdida o baja: inventory_material_charges.at) y la
+// participación de destajo en la de su registro (created_at). Lo registrado antes de la cancelación cuenta en la fecha de la
+// cancelación, porque hasta entonces no era costo de una cancelada: fecha efectiva = la mayor de las dos. Así un periodo ya
+// informado no cambia: lo registrado después va al periodo de su registro y la cancelación no lleva costos a un periodo anterior.
+// Una orden cancelada en un periodo anterior entra a la ventana con lo que se le registró en ella (`cancelada_antes_del_periodo`;
+// sus importes, en `canceladas_antes_del_periodo`). Lo entregado que sigue en custodia aún no es costo: se dice, en el periodo de
+// la cancelación, cuántas órdenes lo tienen (estado vigente); al resolverlo, su costo cuenta en el periodo en que se registre.
+// Entran las órdenes con algún costo visible en la ventana (cargos de material o participaciones de destajo) y las canceladas en
+// ella con material en custodia. Misma visibilidad que las filas (DEC-5): material con costos de inventario y método de costeo;
+// mano de obra con nómina; sin ninguno, nada se calcula. `total` = material + mano de obra, solo si se ven los dos. $1 lab,
+// $2 desde, $3 hasta, $4 método, $5 búsqueda (patrón ILIKE o NULL), $6 zona del laboratorio.
 export async function costoCanceladas(c, {lab, tz, desde, hasta, busqueda = null, vis, limite = 50}) {
   const material = vis.material, manoObra = vis.mano_obra;
   if (!material && !manoObra) return {visible: false, material_motivo: vis.material_motivo, mano_obra_motivo: vis.mano_obra_motivo};
-  const cte = `WITH b AS (SELECT oa.order_id AS k,oa.folio,cu.display_name AS customer_name,ch.folio AS charge_folio,oa.cancelled_at,
+  // Fecha efectiva de un costo de la orden `orden`, registrado en el instante `registro`, dentro de la ventana (AUD-57).
+  const enVentana = (orden, registro) => `greatest((SELECT u.cancelada_el FROM u WHERE u.k=${orden}),(${registro} AT TIME ZONE $6)::date) BETWEEN $2::date AND $3::date`;
+  // u: las canceladas que no son filas, canceladas hasta el fin de la ventana (lo que se les registre después de su cancelación
+  // puede caer en esta ventana).
+  const cte = `WITH u AS (SELECT oa.order_id AS k,oa.folio,cu.display_name AS customer_name,ch.folio AS charge_folio,oa.cancelled_at,
         (oa.cancelled_at AT TIME ZONE $6)::date AS cancelada_el,${llegoAProduccion('oa.laboratory_id', 'oa.order_id')} AS en_produccion
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id)
       LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
       LEFT JOIN charges ch ON ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden'
-      WHERE oa.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND (oa.cancelled_at AT TIME ZONE $6)::date BETWEEN $2::date AND $3::date
+      WHERE oa.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND (oa.cancelled_at AT TIME ZONE $6)::date<=$3::date
         AND (ch.id IS NULL OR NOT ${llegoAProduccion('oa.laboratory_id', 'oa.order_id')})
         AND ($5::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $5)),
-    ${material ? materialCte('order_id', 'SELECT k FROM b', '$4') : sinMaterial('$4')},
-    ${manoObra ? manoObraCte('order_id', 'SELECT k FROM b') : sinManoObra},
-    x AS (SELECT b.*,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,coalesce(mat.en_custodia,0) AS en_custodia,
-        coalesce(mo.participaciones,0) AS participaciones,coalesce(mo.pendientes,0) AS pendientes,mo.mano_obra
-      FROM b LEFT JOIN mat ON mat.k=b.k LEFT JOIN mo ON mo.k=b.k
+    ${material ? materialCte('order_id', 'SELECT k FROM u', '$4', {mov: enVentana('ch.order_id', 'ch.at'),
+    custodia: 'k.order_id IN (SELECT u.k FROM u WHERE u.cancelada_el BETWEEN $2::date AND $3::date)'}) : sinMaterial('$4')},
+    ${manoObra ? manoObraCte('order_id', 'SELECT k FROM u', enVentana('p.order_id', 'p.created_at')) : sinManoObra},
+    x AS (SELECT u.*,u.cancelada_el<$2::date AS antes,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,
+        coalesce(mat.en_custodia,0) AS en_custodia,coalesce(mo.participaciones,0) AS participaciones,coalesce(mo.pendientes,0) AS pendientes,mo.mano_obra
+      FROM u LEFT JOIN mat ON mat.k=u.k LEFT JOIN mo ON mo.k=u.k
       WHERE coalesce(mat.movimientos,0)>0 OR coalesce(mat.en_custodia,0)>0 OR coalesce(mo.participaciones,0)>0)`;
   const args = [lab, desde, hasta, material ? vis.metodo : null, busqueda, tz];
   const dinero = (visible, expr) => (visible ? `coalesce(${expr},0.00)::numeric(14,2)::text` : 'NULL::text');
-  const t = (await c.query(`${cte} SELECT count(*)::int AS ordenes,count(*) FILTER (WHERE x.en_produccion)::int AS en_produccion_sin_cargo,
+  const antes = expr => `${expr} FILTER (WHERE x.antes)`;
+  const {antes_ordenes: ordenesAntes, antes_material: materialAntes, antes_mano_obra: manoObraAntes, antes_total: totalAntes, ...t} = (await c.query(`${cte}
+    SELECT count(*)::int AS ordenes,count(*) FILTER (WHERE x.en_produccion)::int AS en_produccion_sin_cargo,
       ${dinero(material, 'sum(x.material)')} AS material,coalesce(sum(x.movimientos),0)::int AS movimientos,coalesce(sum(x.sin_costo),0)::int AS movimientos_sin_costo,
       count(*) FILTER (WHERE x.en_custodia>0)::int AS ordenes_con_material_en_custodia,
       ${dinero(manoObra, 'sum(x.mano_obra)')} AS mano_obra,coalesce(sum(x.participaciones),0)::int AS participaciones,
-      coalesce(sum(x.pendientes),0)::int AS participaciones_pendientes,${dinero(material && manoObra, 'coalesce(sum(x.material),0)+coalesce(sum(x.mano_obra),0)')} AS total
+      coalesce(sum(x.pendientes),0)::int AS participaciones_pendientes,${dinero(material && manoObra, 'coalesce(sum(x.material),0)+coalesce(sum(x.mano_obra),0)')} AS total,
+      count(*) FILTER (WHERE x.antes)::int AS antes_ordenes,${dinero(material, antes('sum(x.material)'))} AS antes_material,
+      ${dinero(manoObra, antes('sum(x.mano_obra)'))} AS antes_mano_obra,
+      ${dinero(material && manoObra, `coalesce(${antes('sum(x.material)')},0)+coalesce(${antes('sum(x.mano_obra)')},0)`)} AS antes_total
     FROM x`, args)).rows[0];
   const filas = (await c.query(`${cte} SELECT x.k AS order_id,x.folio,x.customer_name,x.charge_folio,x.cancelada_el::text AS cancelada_el,x.en_produccion,
-      ${material ? 'x.material::text' : 'NULL::text'} AS material,x.movimientos,x.sin_costo AS movimientos_sin_costo,x.en_custodia AS material_en_custodia,
-      ${manoObra ? 'x.mano_obra::text' : 'NULL::text'} AS mano_obra,x.participaciones,x.pendientes AS participaciones_pendientes
+      x.antes AS cancelada_antes_del_periodo,${material ? 'x.material::text' : 'NULL::text'} AS material,x.movimientos,x.sin_costo AS movimientos_sin_costo,
+      x.en_custodia AS material_en_custodia,${manoObra ? 'x.mano_obra::text' : 'NULL::text'} AS mano_obra,x.participaciones,x.pendientes AS participaciones_pendientes
     FROM x ORDER BY x.cancelled_at DESC,x.folio LIMIT ${Number(limite) + 1}`, args)).rows;
   return {visible: true, visibilidad: {material, mano_obra: manoObra}, material_motivo: vis.material_motivo, mano_obra_motivo: vis.mano_obra_motivo, ...t,
+    canceladas_antes_del_periodo: {ordenes: ordenesAntes, material: materialAntes, mano_obra: manoObraAntes, total: totalAntes},
     items: filas.slice(0, limite), truncado: filas.length > limite};
 }
 

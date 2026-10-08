@@ -7,7 +7,8 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} f
 // no reexpresa un periodo ya informado. Excepción R-194: la orden cancelada antes de producción sale de ventas, rentabilidad e
 // indicadores en todos los periodos y se muestra aparte como «canceladas» (en el periodo de su cancelación). AUD-37 (David,
 // 2026-10-07): la cancelada en producción (D27) cuenta como venta por lo que Finanzas no acredite y se muestra aparte como
-// «cancelada en producción»; ventas, saldo y DSO cuadran.
+// «cancelada en producción»; ventas, saldo y DSO cuadran. AUD-56 (David, 2026-10-07): los «cargos del mes» del estado de cuenta
+// de Dentistas ya no usan este cálculo: son la cuenta del cliente, con las notas de crédito del mes aparte.
 // Periodos: P2 = «Últimos 30 días» de Inteligencia (el de Dentistas «30 días») y P1 = su comparador, los 30 días previos. Para
 // que una orden se apruebe en P1 se aprueba con el comando real y después se lleva la fecha de su cargo (el hecho que cuenta
 // para el ingreso) a P1 con SQL de dueño en la base del arnés; la cancelación y las notas se registran con los comandos
@@ -71,13 +72,13 @@ async function leer(per, cli) {
     ...(fin => ({mensual: fin.mensual, fin}))(ok(await http.get(S.admin, '/api/v1/inteligencia/finanzas?periodo=30d'))), dent12: await est('12m'),
   };
 }
-// Ventas, saldo y DSO cuadran (AUD-37): el DSO del periodo es el saldo por cobrar al corte ÷ el ingreso cargado del periodo × sus
-// días, con las cifras que muestra Inteligencia (oráculo en numeric).
+// Ventas, saldo y DSO cuadran (AUD-37): el DSO del periodo es el saldo por cobrar al corte, sin lo «por decidir» de la antigüedad
+// (AUD-59), ÷ el ingreso cargado del periodo × sus días, con las cifras que muestra Inteligencia (oráculo en numeric).
 async function dsoCuadra(x, per) {
-  const saldo = kpi(x.fin, 'finanzas.saldo_por_cobrar').valor, dso = kpi(x.fin, 'finanzas.dso').valor;
-  const esperado = (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*($4::date-$3::date+1),1)::text END AS v',
-    [saldo, x.kpi.valor, per.p2.desde, per.p2.hasta])).v;
-  assert.equal(dso, esperado, `DSO = saldo ${saldo} ÷ ingreso ${x.kpi.valor} × días del periodo`);
+  const saldo = kpi(x.fin, 'finanzas.saldo_por_cobrar').valor, dso = kpi(x.fin, 'finanzas.dso').valor, porDecidir = x.fin.aging.por_decidir.monto;
+  const esperado = (await uno('SELECT CASE WHEN $2::numeric>0 THEN round(($1::numeric-$5::numeric)/$2::numeric*($4::date-$3::date+1),1)::text END AS v',
+    [saldo, x.kpi.valor, per.p2.desde, per.p2.hasta, porDecidir])).v;
+  assert.equal(dso, esperado, `DSO = (saldo ${saldo} − por decidir ${porDecidir}) ÷ ingreso ${x.kpi.valor} × días del periodo`);
 }
 // Valor de un mes (AAAA-MM) en una serie mensual; un mes sin movimientos no aparece en la de Dentistas: vale 0.
 const delMes = (serie, mes, campo) => serie.find(m => m.mes === mes)?.[campo] ?? '0.00';
@@ -179,7 +180,10 @@ test('aprobada en un periodo y cancelada en el siguiente: el primero no la cuent
   assert.deepEqual(x.rentP2.ajustes, base.rentP2.ajustes, 'la nota automática no es un ajuste de periodos anteriores');
   assert.equal(x.dent30.facturado, base.dent30.facturado, 'Dentistas (30 días): no la resta');
   assert.equal(x.cuenta.facturado_total, base.cuenta.facturado_total, 'Dentistas: facturación histórica del cliente sin la cancelada');
-  assert.equal(x.cuenta.cargos_mes, base.cuenta.cargos_mes, 'Dentistas: cargos del mes sin la cancelada');
+  // AUD-56: «cargos del mes» y «notas de crédito del mes» son la cuenta del cliente, no el ingreso: el cargo de la cancelada es de
+  // P1 (otro mes) y su nota automática, de hoy, que la cuenta muestra aparte aunque la orden salga del ingreso.
+  assert.equal(x.cuenta.cargos_mes, base.cuenta.cargos_mes, 'Dentistas: el cargo de la cancelada es de otro mes');
+  assert.equal(x.cuenta.notas_credito_mes, await mas(base.cuenta.notas_credito_mes, a.importe), 'Dentistas: la nota automática es de este mes (AUD-56)');
   assert.equal(x.estadoCuenta.facturado_anio, base.estadoCuenta.facturado_anio, 'Dentistas: facturación del año sin la cancelada');
   assert.ok(!x.hechos.filas.some(f => f.orden === a.folio), 'hechos del ingreso cargado: ni el cargo ni la nota de la cancelada');
   assert.deepEqual(meses(x, p1Dia, per.hoy), m0, 'series por mes: ni el mes de P1 cuenta el cargo ni el mes en curso resta la nota automática');
@@ -399,7 +403,9 @@ test('cancelada en producción (D27, AUD-37): cuenta como venta en el periodo de
     [await mas(x.rentP2.ajustes.notas_ordenes_anteriores.importe, `-${NOTA}`), x.rentP2.ajustes.notas_ordenes_anteriores.notas + 1], 'como nota sobre una orden de un periodo anterior');
   assert.equal(y.dent30.facturado, await mas(base.dent30.facturado, `-${NOTA}`), 'Dentistas (30 días): P2 la resta');
   assert.equal(y.dent90.facturado, await mas(x.dent90.facturado, `-${NOTA}`), 'Dentistas (90 días): una vez');
-  assert.equal(y.cuenta.cargos_mes, await mas(x.cuenta.cargos_mes, `-${NOTA}`), 'Dentistas: cargos del mes (la nota es de este mes y el cargo, de otro)');
+  // AUD-56: en la cuenta del cliente, la nota va aparte, en «notas de crédito del mes»; «cargos del mes» no la resta.
+  assert.deepEqual([y.cuenta.cargos_mes, y.cuenta.notas_credito_mes], [x.cuenta.cargos_mes, await mas(x.cuenta.notas_credito_mes, NOTA)],
+    'Dentistas: la nota es de este mes y el cargo, de otro (AUD-56)');
   assert.ok(y.hechos.filas.some(f => f.tipo === 'Nota de crédito' && f.orden === folio && f.importe === `-${NOTA}` && f.fecha === per.hoy),
     'la nota está en los hechos del indicador, en su fecha');
   assert.deepEqual(y.intel.canceladas_en_produccion, {...x.intel.canceladas_en_produccion, notas_credito: await mas(x.intel.canceladas_en_produccion.notas_credito, NOTA),

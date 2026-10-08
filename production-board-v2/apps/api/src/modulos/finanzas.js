@@ -9,6 +9,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
   comprobarSaldos, clienteExiste, validarAplicaciones, insertarAplicaciones, estadoPago, tramosAging} from '../dominio/finanzas.js';
+import {canceladaAntesDeProduccion, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 
 // Finanzas (fase 1): resumen, cuentas por cobrar, antigüedad de saldos, estados de cuenta, pagos (registrar, aplicar,
 // reversar), notas de crédito y de cargo y cobranza. Reutiliza 024 (cargos, notas, pagos y aplicaciones) y 029 (casos y
@@ -58,17 +59,27 @@ async function limitesAging(c, config) {
 }
 
 // Antigüedad de saldos a la fecha del laboratorio: tramo por cargo según días vencidos; por cliente y por tramo.
+// AUD-59 (David, 2026-10-07): el saldo del cargo de una orden cancelada antes de producción (D28 no puso la nota porque había un
+// pago aplicado; cobranza decide, FIN-04) va aparte, como «orden cancelada · por decidir», y no en sus tramos, para que cobranza
+// lo vea. El total sigue siendo todo el saldo por cobrar: total = Σ tramos + por decidir, en el laboratorio y en cada cliente
+// (el vencido del cliente es el de sus tramos). En la CTE `t`, tramo NULL = por decidir.
 async function aging(c, config, today, limites) {
   const tramos = tramosAging(limites);
-  const cargos = (await c.query(`WITH ${SALDOS_CTE}
-    SELECT s.id,s.folio,s.kind,s.concept,s.customer_id,s.balance::text AS balance,s.due_date::text AS due_date,
-      ${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo,oa.folio AS order_folio
-    FROM saldos s LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.balance>0 ORDER BY s.due_date,s.charge_number`,
-  [config.labId, today, limites])).rows;
-  const porTramo = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
+  const T = `WITH ${SALDOS_CTE}, t AS (SELECT s.*,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,
+      CASE WHEN ${canceladaAntesDeProduccion('$1', 's.order_id')} THEN NULL ELSE ${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} END AS tramo
+    FROM saldos s WHERE s.balance>0)`;
+  const cargos = (await c.query(`${T}
+    SELECT t.id,t.folio,t.kind,t.concept,t.customer_id,t.balance::text AS balance,t.due_date::text AS due_date,t.dias,t.tramo,t.tramo IS NULL AS por_decidir,
+      oa.folio AS order_folio,CASE WHEN t.tramo IS NULL THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el
+    FROM t LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,t.order_id) ORDER BY t.due_date,t.charge_number`,
+  [config.labId, today, limites, config.laboratoryTimezone])).rows;
+  // Por tramo; el grupo sin tramo es lo por decidir.
+  const porTramo = (await c.query(`${T}
     SELECT tramo,sum(balance)::text AS monto,count(*)::int AS cargos,count(DISTINCT customer_id)::int AS clientes FROM t GROUP BY tramo`,
   [config.labId, today, limites])).rows;
-  const porCliente = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
+  const pd = porTramo.find(r => r.tramo === null);
+  const porDecidir = {monto: pd?.monto ?? '0.00', cargos: pd?.cargos ?? 0, clientes: pd?.clientes ?? 0};
+  const porCliente = (await c.query(`${T}
     SELECT t.customer_id,cu.display_name AS name,cu.kind,cp.code,t.tramo,sum(t.balance)::text AS monto,
       (SELECT sum(x.balance) FROM t x WHERE x.customer_id=t.customer_id)::text AS total,
       (SELECT coalesce(sum(x.balance),0) FROM t x WHERE x.customer_id=t.customer_id AND x.tramo>0)::text AS vencido
@@ -78,16 +89,21 @@ async function aging(c, config, today, limites) {
   const clientes = new Map();
   for (const r of porCliente) {
     if (!clientes.has(r.customer_id)) clientes.set(r.customer_id, {customer_id: r.customer_id, name: r.name, kind: r.kind, code: r.code, total: r.total,
-      vencido: r.vencido, por_tramo: tramos.map(() => '0.00'), cargos: []});
-    clientes.get(r.customer_id).por_tramo[r.tramo] = r.monto;
+      vencido: r.vencido, por_tramo: tramos.map(() => '0.00'), por_decidir: '0.00', cargos: []});
+    if (r.tramo === null) clientes.get(r.customer_id).por_decidir = r.monto;
+    else clientes.get(r.customer_id).por_tramo[r.tramo] = r.monto;
   }
   for (const x of cargos) clientes.get(x.customer_id)?.cargos.push({id: x.id, folio: x.folio, kind: x.kind, concept: x.concept, order_folio: x.order_folio,
-    balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo});
+    balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo, por_decidir: x.por_decidir, cancelada_el: x.cancelada_el});
   const agregados = new Map(porTramo.map(r => [r.tramo, r]));
   return {corte: today, limites_dias: limites, total, tramos: tramos.map(t => ({...t, monto: agregados.get(t.indice)?.monto ?? '0.00',
     cargos: agregados.get(t.indice)?.cargos ?? 0, clientes: agregados.get(t.indice)?.clientes ?? 0})),
+  por_decidir: {etiqueta: ETIQUETA_POR_DECIDIR, ...porDecidir, items: cargos.filter(x => x.por_decidir).map(x => ({id: x.id, folio: x.folio, order_folio: x.order_folio,
+    customer_id: x.customer_id, name: clientes.get(x.customer_id)?.name ?? null, balance: x.balance, due_date: x.due_date, dias: x.dias, cancelada_el: x.cancelada_el}))},
   clientes: [...clientes.values()].sort((a, b) => b.vencido.localeCompare(a.vencido, 'en', {numeric: true}) || a.name.localeCompare(b.name))};
 }
+// Resumen de «por decidir» para los resúmenes con la antigüedad (contadores del panel y Resumen de Finanzas), sin la lista.
+const resumenPorDecidir = ({items, ...r}) => r;
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
@@ -129,9 +145,14 @@ export async function registrar({app, pool, config}) {
     const efectivo = (await c.query(`SELECT coalesce(sum(amount),0.00)::text AS monto,count(*)::int AS registros FROM logistics_cash_custody
       WHERE laboratory_id=$1 AND status='entregado'`, [config.labId])).rows[0];
     const limites = await limitesAging(c, config);
-    let agingResumen = null;
-    if (limites) agingResumen = (await aging(c, config, today, limites)).tramos.map(t => ({indice: t.indice, etiqueta: t.etiqueta, monto: t.monto, clientes: t.clientes}));
-    return {hoy: today, ...r, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging'],
+    let agingResumen = null, porDecidir = null;
+    if (limites) {
+      const a = await aging(c, config, today, limites);
+      agingResumen = a.tramos.map(t => ({indice: t.indice, etiqueta: t.etiqueta, monto: t.monto, clientes: t.clientes}));
+      // AUD-59: lo «por decidir» va aparte de los tramos; tramos + por decidir = saldo total por cobrar.
+      porDecidir = resumenPorDecidir(a.por_decidir);
+    }
+    return {hoy: today, ...r, aging: agingResumen, aging_por_decidir: porDecidir, configuracion_pendiente: limites ? [] : ['finanzas.aging'],
       puede: puede(auth), contextos_pago: await contextosDePago(c, config, auth), cxp, efectivo_por_recibir: efectivo};
   });
 
@@ -167,8 +188,10 @@ export async function registrar({app, pool, config}) {
       p.amount::text AS amount,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id)
       ORDER BY p.created_at DESC,p.id DESC LIMIT 5`, [config.labId])).rows;
     const limites = await limitesAging(c, config);
-    const agingResumen = limites ? (await aging(c, config, today, limites)).tramos : null;
-    return {hoy: today, ...k, tendencia, recientes, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging']};
+    const a = limites ? await aging(c, config, today, limites) : null;
+    // AUD-59: lo «por decidir» va aparte de los tramos; tramos + por decidir = saldo total por cobrar.
+    return {hoy: today, ...k, tendencia, recientes, aging: a?.tramos ?? null, aging_por_decidir: a ? resumenPorDecidir(a.por_decidir) : null,
+      configuracion_pendiente: limites ? [] : ['finanzas.aging']};
   });
 
   // Cuentas (clientes responsables) con saldo por cobrar, vencido, anticipos y revisión de la cuenta.
@@ -247,7 +270,8 @@ export async function registrar({app, pool, config}) {
     return {hoy: today, items: rows.slice(0, 500), truncated: rows.length > 500};
   });
 
-  // Antigüedad de saldos (aging) por tramo y por cliente, a la fecha del laboratorio. Tramos configurados.
+  // Antigüedad de saldos (aging) por tramo y por cliente, a la fecha del laboratorio. Tramos configurados. AUD-59: las órdenes
+  // canceladas antes de producción con saldo van aparte, en `por_decidir` (con su lista), no en los tramos.
   read('/api/v1/finanzas/aging', LEER, async (c) => {
     const today = await labToday(c, config);
     const limites = (await requireSettings(c, config, 'finanzas.aging')).payload.limites_dias;

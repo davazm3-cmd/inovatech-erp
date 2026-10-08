@@ -103,15 +103,18 @@ async function cargoAlDia(orderId, dia) {
 // Totales comparables del costo de canceladas.
 const totalesCosto = c => ({ordenes: c.ordenes, material: c.material, movimientos: c.movimientos, custodia: c.ordenes_con_material_en_custodia, mano_obra: c.mano_obra,
   participaciones: c.participaciones, pendientes: c.participaciones_pendientes, total: c.total});
-// AUD-37: «así ventas, saldo y DSO cuadran». Ingreso cargado, saldo por cobrar y DSO que muestra Inteligencia (últimos 30 días).
+// AUD-37: «así ventas, saldo y DSO cuadran». Ingreso cargado, saldo por cobrar y DSO que muestra Inteligencia (últimos 30 días),
+// y lo «por decidir» de su antigüedad (AUD-59), que el DSO no cuenta.
 async function cuadre() {
   const rent = ok(await http.get(S.finanzas, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
   const fin = ok(await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d'));
   const valor = (d, id) => d.kpis.find(k => k.id === id).valor;
-  return {ingreso: valor(rent, 'rentabilidad.ingreso_cargado'), saldo: valor(fin, 'finanzas.saldo_por_cobrar'), dso: valor(fin, 'finanzas.dso'), dias: fin.periodo.dias};
+  return {ingreso: valor(rent, 'rentabilidad.ingreso_cargado'), saldo: valor(fin, 'finanzas.saldo_por_cobrar'), dso: valor(fin, 'finanzas.dso'), dias: fin.periodo.dias,
+    porDecidir: fin.aging.por_decidir.monto};
 }
-// DSO = saldo ÷ ingreso × días (oráculo en numeric, con las cifras que muestra Inteligencia).
-const dsoDe = async x => (await uno('SELECT CASE WHEN $2::numeric>0 THEN round($1::numeric/$2::numeric*$3::int,1)::text END AS v', [x.saldo, x.ingreso, x.dias])).v;
+// DSO = (saldo − por decidir) ÷ ingreso × días (oráculo en numeric, con las cifras que muestra Inteligencia; AUD-59).
+const dsoDe = async x => (await uno('SELECT CASE WHEN $2::numeric>0 THEN round(($1::numeric-$4::numeric)/$2::numeric*$3::int,1)::text END AS v',
+  [x.saldo, x.ingreso, x.dias, x.porDecidir])).v;
 // Saldo del cargo de la orden: importe − aplicaciones de pago − notas de crédito (la cuenta del cliente).
 const saldoCargo = async orderId => (await uno(`SELECT (ch.amount
     -coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
@@ -233,6 +236,14 @@ test('AUD-37 y AUD-38: la cancelada en producción con cargo es una fila con su 
   const c1 = await cuadre();
   assert.deepEqual([c1.ingreso, c1.saldo], [await mas(c0.ingreso, importe), await mas(c0.saldo, saldo)], 'la venta suma su cargo y el saldo, su saldo');
   assert.equal(c1.dso, await dsoDe(c1), 'DSO = saldo ÷ ingreso × días, los dos con la cancelada en producción');
+  // AUD-59: llegó a producción, así que no es «orden cancelada · por decidir»: su saldo sigue en su tramo y en el numerador del
+  // DSO. El oráculo del DSO resta lo por decidir que da el servidor; sin estas comprobaciones no vería el error de contarla ahí.
+  assert.equal(c1.porDecidir, c0.porDecidir, 'Inteligencia: lo por decidir no cambia');
+  const {folio: cargoFolio} = await cargoDe(o.orderId);
+  const ag = ok(await http.get(S.finanzas, '/api/v1/finanzas/aging'));
+  const cg = ag.clientes.flatMap(c => c.cargos).find(c => c.folio === cargoFolio);
+  assert.deepEqual(cg && [cg.por_decidir, Number.isInteger(cg.tramo), cg.balance], [false, true, saldo], 'Finanzas: su saldo, en su tramo');
+  assert.ok(!ag.por_decidir.items.some(i => i.folio === cargoFolio), 'Finanzas: no está aparte, como por decidir');
   // Su desglose responde como el de cualquier orden: el material suma lo de su fila.
   const det = ok(await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes/${o.orderId}`));
   assert.equal(await mas(...det.materiales.map(r => r.costo)), m.v);

@@ -135,8 +135,9 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal(kpi(fin, 'finanzas.saldo_por_cobrar').valor, f.saldo);
   assert.equal(kpi(fin, 'finanzas.vencido').valor, f.vencido);
   assert.equal(kpi(fin, 'finanzas.cobrado').valor, f.cobrado);
-  // El aging reparte exactamente el saldo al corte.
-  assert.equal((await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [fin.aging.map(b => b.monto)])).t, f.saldo);
+  // El aging reparte exactamente el saldo al corte: sus rangos más lo «por decidir», que va aparte (AUD-59).
+  assert.equal((await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [[...fin.aging.tramos.map(b => b.monto), fin.aging.por_decidir.monto]])).t,
+    f.saldo);
 
   const hoy = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
   const h = await uno("SELECT count(DISTINCT order_id)::text AS n FROM production_units WHERE laboratory_id=$1 AND status IN ('en_flujo','lista')", [lab]);
