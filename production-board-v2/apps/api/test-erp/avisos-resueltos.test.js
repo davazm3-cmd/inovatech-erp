@@ -274,9 +274,19 @@ const hoy = async () => (await owner.query('SELECT (now() AT TIME ZONE $1)::date
 const cancelar = async (who, periodId, motivo) => http.post(who, url(periodId, '/cancelacion'), {expected_revision: await revisionDe(periodId), motivo});
 const retirar = async (who, periodId) => http.post(who, url(periodId, '/cancelacion/retiro'), {expected_revision: await revisionDe(periodId)});
 const autorizar = async (who, periodId) => http.post(who, url(periodId, '/cancelacion/autorizacion'), {expected_revision: await revisionDe(periodId)});
-// Cancela el periodo en curso (como nomina-cuatro-ojos.test.js) y abre uno nuevo, sin ajustes ni solicitud.
-async function periodoNuevo(etiqueta) {
+// Periodo abierto donde pedir y retirar cancelaciones. Usa el que está en curso si está abierto y sin solicitud: la prueba no lo
+// cancela ni lo cierra (lo deja abierto, con un ajuste más), así no altera el cálculo sembrado que usan las pruebas que corren
+// después (una orden con líneas en un periodo cancelado y en otro descuadra, p. ej., finanzas-fase2.test.js). Si no lo hay, cancela
+// el que esté en curso (como nomina-cuatro-ojos.test.js) y abre uno nuevo.
+async function periodoAbierto(etiqueta) {
   const curso = (await http.get(S.recepcion, '/api/v1/nomina/periodos')).body.items.find(x => ['abierto', 'en_revision'].includes(x.estado));
+  if (curso) {
+    const det = await leerPeriodo(curso.id);
+    if (det.periodo.estado === 'abierto' && !det.cancelacion.solicitud) {
+      entidades.add(curso.id);
+      return {id: curso.id};
+    }
+  }
   if (curso) {
     let det = await leerPeriodo(curso.id);
     if (det.periodo.estado === 'en_revision') {
@@ -306,7 +316,7 @@ async function periodoNuevo(etiqueta) {
 }
 
 test('AUD-96: quien recibe el permiso de aprobar la nómina después ve leído el aviso de una solicitud de cancelación ya resuelta y sin leer el de la pendiente', async () => {
-  const p = await periodoNuevo('Avisos resueltos AUD-96');
+  const p = await periodoAbierto('Avisos resueltos AUD-96');
   const emp = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-05'", [lab])).rows[0].id;
   let r = await http.post(S.coordinador, url(p.id, '/ajustes'), {expected_revision: await revisionDe(p.id), staff_id: emp, monto: '15.00',
     motivo: 'Bono de otra persona · SINTÉTICO'});
@@ -337,9 +347,9 @@ test('AUD-96: quien recibe el permiso de aprobar la nómina después ve leído e
     WHERE n.laboratory_id=$1 AND n.audience_permission='nomina.aprobar'`, [lab])).rows[0];
   assert.deepEqual([despues.total, despues.no_leidos], [antes.total + deNomina.total, antes.no_leidos + deNomina.sin_resolver]);
 
-  // Al resolverse la pendiente (Recepción la autoriza), también la ve leída.
-  r = await autorizar(S.recepcion, p.id);
-  assert.deepEqual([r.status, r.body.status], [200, 'cancelado'], JSON.stringify(r.body));
+  // Al resolverse la pendiente (quien la pidió la retira; el periodo sigue abierto), también la ve leída.
+  r = await retirar(S.finanzas, p.id);
+  assert.deepEqual([r.status, r.body.status], [200, 'abierto'], JSON.stringify(r.body));
   const fin = await panel(S.nuevoNomina, p.id, 'nomina');
   assert.deepEqual([fin[s1.id], fin[s2.id]], [true, true]);
   assert.ok(await resuelto(s2.id));
