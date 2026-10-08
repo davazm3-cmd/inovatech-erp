@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
 import { useEntorno } from '@/lib/session';
 import { DotBadge, Badge, VistaApi, ReglasAviso, EmptyState, FormDialog, Campo, PrioridadBadge, useLogistica, useAccion } from './shared';
 import { CONTENIDO_MAX, errorContenido, errorPeso, cambiosBulto } from './datosBulto';
@@ -72,6 +73,8 @@ const Consolidador = () => {
   const { opciones, permisos, today } = useLogistica();
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
+  // H-116: descartar un bulto vacío pide confirmación (no se deshace).
+  const { pedir, confirmacion } = useConfirmar();
   const [search, setSearch] = useState('');
   const [expandido, setExpandido] = useState(null);
   const [dialog, setDialog] = useState(null); // {tipo, ...}
@@ -101,6 +104,7 @@ const Consolidador = () => {
   };
 
   return (
+    <>
     <VistaApi query={query} label="Cargando consolidaciones…" restrictedTitle="Consolidación restringida">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -228,7 +232,7 @@ const Consolidador = () => {
                                             const destino = c.packages.find((p) => p.id === pid);
                                             if (destino) ejecutar(`/logistica/bultos/${destino.id}/unidades`, { expected_revision: destino.revision, unit_ids: [u.unit_id] }, { success: `${u.unit_code} → ${destino.code}` });
                                           }}>
-                                            <SelectTrigger className="h-6 flex-1 text-[10px]"><SelectValue /></SelectTrigger>
+                                            <SelectTrigger aria-label={`Bulto de ${u.unit_code}`} className="h-6 flex-1 text-[10px]"><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                               {!u.package_id && <SelectItem value="ninguno">Sin bulto</SelectItem>}
                                               {abiertos.map((p) => <SelectItem key={p.id} value={p.id}>{p.code}</SelectItem>)}
@@ -265,7 +269,12 @@ const Consolidador = () => {
                                           <Pencil className="h-3 w-3" /> Editar contenido y peso
                                         </Button>
                                         {!c.units.some((u) => u.package_id === b.id) && (
-                                          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => ejecutar(`/logistica/bultos/${b.id}/descarte`, { expected_revision: b.revision }, { success: `${b.code} descartado` })}>Descartar bulto vacío</Button>
+                                          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => pedir({
+                                            titulo: `¿Descartar el bulto ${b.code}?`,
+                                            descripcion: 'El bulto vacío queda cancelado y ya no se puede usar; si hace falta otro, se crea uno nuevo.',
+                                            confirmar: 'Descartar bulto', destructiva: true,
+                                            accion: () => ejecutar(`/logistica/bultos/${b.id}/descarte`, { expected_revision: b.revision }, { success: `${b.code} descartado` }),
+                                          })}>Descartar bulto vacío</Button>
                                         )}
                                       </div>
                                     )}
@@ -426,6 +435,8 @@ const Consolidador = () => {
         </div>
       )}
     </VistaApi>
+    {confirmacion}
+    </>
   );
 };
 

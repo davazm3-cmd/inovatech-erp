@@ -33,6 +33,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useApiQuery } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
 import { cn } from '@/lib/utils';
 import { VistaApi, EntregaBadge, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
@@ -65,9 +66,9 @@ function Recolecciones() {
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" disabled={pendientes} data-testid="recolecciones-fecha" />
+            <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" disabled={pendientes} aria-label="Fecha de las recolecciones" data-testid="recolecciones-fecha" />
             <Select value={estado} onValueChange={setEstado}>
-              <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los estados</SelectItem>
                 {Object.entries(RECOLECCION_ESTADOS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
@@ -307,6 +308,8 @@ function Acuses() {
   const { permisos } = useLogistica();
   const query = useApiQuery('/logistica/acuses');
   const { ejecutar, busy } = useAccion(query.reload);
+  // H-116: cerrar un acuse pide confirmación (no se deshace); el servidor exige entregados + devueltos = cargados.
+  const { pedir, confirmacion } = useConfirmar();
   const [search, setSearch] = useState('');
   const [estadoFiltro, setEstadoFiltro] = useState('all');
   const [devolver, setDevolver] = useState(null);
@@ -326,6 +329,7 @@ function Acuses() {
   const clear = () => { setSearch(''); setEstadoFiltro('all'); };
 
   return (
+    <>
     <VistaApi query={query} label="Cargando acuses de entrega…" restrictedTitle="Recepción restringida">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -335,7 +339,7 @@ function Acuses() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar acuse, envío, folio o ruta…" className="h-8 pl-8 text-xs" />
             </div>
             <Select value={estadoFiltro} onValueChange={setEstadoFiltro}>
-              <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos los estados</SelectItem>
                 <SelectItem value="en_ruta">En ruta (pendiente)</SelectItem>
@@ -403,7 +407,12 @@ function Acuses() {
                           <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[10px] text-emerald-700 hover:bg-emerald-50" data-testid={`cerrar-${r.code}`}
                             disabled={r.cierre === 'cerrado' || r.pendientes > 0 || !operar || busy}
                             title={r.pendientes > 0 ? 'Quedan bultos con el mensajero' : undefined}
-                            onClick={() => ejecutar(`/logistica/acuses/${r.id}/cierre`, { expected_revision: r.revision }, { success: `${r.code} cerrado` })}>
+                            onClick={() => pedir({
+                              titulo: `¿Cerrar el acuse ${r.code}?`,
+                              descripcion: `Queda cerrado con ${r.delivered_count} de ${r.packages_count} bulto(s) entregado(s)${r.returned_count > 0 ? ` y ${r.returned_count} devuelto(s)` : ''}, y ya no admite cambios.`,
+                              confirmar: 'Cerrar acuse',
+                              accion: () => ejecutar(`/logistica/acuses/${r.id}/cierre`, { expected_revision: r.revision }, { success: `${r.code} cerrado` }),
+                            })}>
                             <CheckCircle2 className="h-3 w-3" /> Cerrar
                           </Button>
                         </div>
@@ -430,6 +439,8 @@ function Acuses() {
         </div>
       )}
     </VistaApi>
+    {confirmacion}
+    </>
   );
 }
 

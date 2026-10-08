@@ -452,6 +452,7 @@ try {
   await tab(p, 'recepcion');
   await p.getByTestId('recepcion-salida').click();
   await p.getByTestId(`cerrar-${acuse1.code}`).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await esperarFila('SELECT 1 AS ok FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acuse1.id]);
   log('BD: acuse', acuse1.code, 'cerrado desde Recepción · salida');
   void R2;

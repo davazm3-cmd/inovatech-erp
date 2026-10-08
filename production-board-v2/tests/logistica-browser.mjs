@@ -121,6 +121,7 @@ try {
   await toast(p, `${env.code} → ${ruta.code}`);
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(ruta.code));
   await p.getByTestId('publicar-ruta').click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `Ruta ${ruta.code} publicada`);
   assert.equal((await q1('SELECT status FROM logistics_routes WHERE id=$1', [ruta.id])).status, 'publicada');
   assert.equal((await q1('SELECT route_id FROM logistics_shipments WHERE id=$1', [env.id])).route_id, ruta.id);
@@ -158,6 +159,7 @@ try {
   await p.getByTestId('recepcion-salida').click();
   const acuse = await q1('SELECT code FROM logistics_dispatches WHERE shipment_id=$1', [env.id]);
   await p.getByTestId(`cerrar-${acuse.code}`).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acuse.code} cerrado`);
   assert.ok((await q1('SELECT closed_at FROM logistics_dispatches WHERE code=$1', [acuse.code])).closed_at);
   log('BD: acuse', acuse.code, 'cerrado');
