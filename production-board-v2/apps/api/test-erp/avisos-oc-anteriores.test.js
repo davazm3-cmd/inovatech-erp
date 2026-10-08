@@ -11,6 +11,8 @@ import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './hel
 //  · «aprobador distinto»: quien recibió el anterior y hizo el último cambio ya no puede aprobarla, y no le queda ese aviso sin leer;
 //  · lo que no cambia: una edición sin cambio relevante (sin aviso nuevo), los avisos de otra OC, los «precios por capturar» y las
 //    solicitudes; la marca es de cada persona (puede volver a «no leído») y repetir el comando no emite ni marca otra vez;
+//  · AUD-85 (2026-10-08) cambió una expectativa de aquí: la edición que deja la OC en «precios por capturar» ya no deja intacto el
+//    «por aprobar» anterior, lo deja leído para todos (sus demás casos, en avisos-oc-por-aprobar.test.js);
 //  · como en AUD-48, con «Compra por aprobar» apagada en Configuración › Avisos el aviso nuevo no sale y el anterior igual queda leído.
 // Datos sintéticos; la política de compras y la regla de aviso quedan como estaban.
 let app, http;
@@ -180,7 +182,7 @@ test('AUD-77: con «aprobador distinto», quien recibió el aviso y luego hizo e
 test('AUD-77: la captura de precios que emite «con precios: por aprobar» también deja leídos los anteriores de esa OC; los «precios por capturar» no cambian', async () => {
   await politica({requiere_aprobacion: true, aprobador_distinto: false});
   // Con precio: «por aprobar». Al cambiar el proveedor (R16/R25) los precios quedan pendientes: «precios por capturar», sin aviso
-  // «por aprobar» nuevo, así que el anterior sigue como estaba (sin leer).
+  // «por aprobar» nuevo. AUD-85: el anterior ya no puede aprobarse y queda leído para todos (antes de AUD-85 seguía sin leer).
   const o = await ocNueva(S.compraCostos);
   const id = o.purchase_order_id;
   const [a1] = await avisos(id);
@@ -191,7 +193,7 @@ test('AUD-77: la captura de precios que emite «con precios: por aprobar» tambi
   const [p1] = await avisos(id, 'inventario.compra_precios');
   assert.ok(p1, 'aviso de precios por capturar');
   assert.equal((await avisos(id)).length, 1, 'sin «por aprobar» nuevo');
-  assert.deepEqual(await lecturasDe(a1.id), [], 'sin aviso nuevo, el anterior no se toca');
+  assert.deepEqual(await lecturasDe(a1.id), await destinatarios(a1), 'AUD-85: con precios por capturar, el anterior queda leído para todos');
   // Quien tiene el permiso de costos captura el precio: sale «con precios: por aprobar» y el anterior queda leído para todos.
   r = await http.post(S.costosAprueba, `${OC(id)}/precios`, {expected_revision: await revisionOc(id), lines: [{line: 1, unit_cost: '11'}]});
   assert.equal(r.status, 200, JSON.stringify(r.body));
