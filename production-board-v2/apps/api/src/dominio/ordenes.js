@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {fail, currentSettings, requireSettings, labToday} from '../comun.js';
+import {porDecidir} from './ingreso-neto.js';
 
 // Estado general de la orden para el tablero, DERIVADO (SPEC-02:412-457): revisión → aprobación → UP en flujo →
 // todas listas (liberadas por Calidad y en Entrega) → entrega registrada. `u` es el agregado lateral de sus UP.
@@ -22,9 +23,17 @@ export const COBRO_LATERAL = `LEFT JOIN LATERAL (SELECT ch.id AS charge_id,ch.fo
   ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
    -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0) AS balance
  FROM charges ch WHERE ch.laboratory_id=o.laboratory_id AND ch.order_id=o.id AND ch.kind='orden') cx ON true`;
+// AUD-87 (David, 2026-10-08): el cargo de la orden (alias cx de COBRO_LATERAL, orden o) está «por decidir»: orden cancelada antes
+// de producción con saldo y sin decisión «se cobra» vigente (porDecidir, AUD-59, AUD-69 y AUD-81; la misma definición de Finanzas
+// y Dentistas). La lista de Órdenes lo usa para su estado administrativo propio y la vista previa del portal para «en revisión».
+export const POR_DECIDIR_SQL = `coalesce(cx.balance>0 AND ${porDecidir('o.laboratory_id', 'o.id', 'cx.charge_id')},false)`;
+// Estado administrativo de cobro de la orden: sin-cargo | pagado | por-decidir | vencido | pendiente. AUD-87: lo por decidir
+// (row.por_decidir, POR_DECIDIR_SQL) tiene su propio estado, nunca «vencido» ni «pendiente»; tras «se cobra» deja de estarlo y
+// vuelve a su estado normal (vencido si ya venció).
 export function estadoCobro(row, today) {
   if (!row.charge_id) return 'sin-cargo';
   if (Number(row.balance) <= 0) return 'pagado';
+  if (row.por_decidir) return 'por-decidir';
   return String(row.due_date) < today ? 'vencido' : 'pendiente';
 }
 

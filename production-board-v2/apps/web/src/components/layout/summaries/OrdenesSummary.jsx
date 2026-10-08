@@ -14,6 +14,8 @@ const OrdenesSummary = ({ orders, summaryFilter = 'all', onSummaryFilter }) => {
   }, {});
   const economia = orders.some((o) => o.economiaVisible);
   const saldo = orders.reduce((a, o) => a + (o.saldo || 0), 0);
+  // AUD-87 (David, 2026-10-08): lo por decidir (orden cancelada antes de producción con saldo sin decidir) tiene su propio estado,
+  // 'por-decidir', y no cuenta como vencida; sigue en el saldo por cobrar.
   const vencido = orders.filter((o) => o.estadoAdmin === 'vencido').length;
 
   const handle = (key) => {
@@ -39,7 +41,7 @@ const OrdenesSummary = ({ orders, summaryFilter = 'all', onSummaryFilter }) => {
         <div className="space-y-2.5">
           <InfoCard icon={Wallet} title="Saldo por cobrar (órdenes listadas)">
             <p className="font-mono text-sm font-semibold text-amber-700">{formatCurrency(saldo)}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground/80">
+            <p className="mt-1 text-[10px] text-muted-foreground/80" data-testid="ordenes-summary-vencidas">
               {vencido > 0 ? `${vencido} ${vencido === 1 ? 'orden vencida' : 'órdenes vencidas'}` : 'Sin saldos vencidos'}
             </p>
             <p className="mt-1 text-[10px] text-muted-foreground/60">Cuentas por cobrar · no es conciliación contable</p>

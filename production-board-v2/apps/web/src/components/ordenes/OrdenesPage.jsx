@@ -111,6 +111,9 @@ const stationLabel = (stationId) => {
   return s ? s.label : '—';
 };
 const adminDe = (o) => (o.economiaVisible ? ESTADOS_ADMIN[o.estadoAdmin] || ESTADOS_ADMIN['sin-cargo'] : ESTADO_ADMIN_OCULTO);
+// Color del saldo: rojo solo si está vencido. AUD-87 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de
+// producción, sin «se cobra») va en ámbar, no en rojo; el servidor ya no lo llama «vencido».
+const saldoClase = (o, vencido) => (o.estadoAdmin === 'vencido' ? vencido : ESTADOS_ADMIN[o.estadoAdmin]?.saldo);
 
 const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits }) => {
   const { can } = useSession();
@@ -306,7 +309,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
       {economia && <div className="space-y-1.5">
         <p className="text-[11px] text-muted-foreground">Cobranza</p>
         <Select value={admin} onValueChange={setAdmin}>
-          <SelectTrigger className="h-9 bg-card">
+          <SelectTrigger className="h-9 bg-card" aria-label="Cobranza">
             <SelectValue placeholder="Cobranza" />
           </SelectTrigger>
           <SelectContent>
@@ -434,6 +437,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label="Filtros adicionales"
                   className={cn(
                     'h-9 shrink-0 gap-1.5 rounded-full bg-card px-3 text-xs',
                     extraFiltersCount > 0 && 'border-primary/40 text-primary',
@@ -698,7 +702,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             </TableCell>
                             {economia && (
                               <TableCell className="hidden md:table-cell">
-                                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)}>
+                                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)} data-testid="orden-cobranza">
                                   <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />
                                   {ad.label}
                                 </span>
@@ -715,7 +719,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             {economia && (
                               <TableCell className="text-right font-mono">
                                 {o.saldo > 0 ? (
-                                  <span className={o.estadoAdmin === 'vencido' ? 'font-semibold text-red-600' : 'text-foreground'}>
+                                  <span className={saldoClase(o, 'font-semibold text-red-600') || 'text-foreground'}>
                                     {formatCurrency(o.saldo)}
                                   </span>
                                 ) : (
@@ -838,7 +842,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <div className="text-right">
                           <p className="text-[10px] text-muted-foreground">Saldo</p>
                           {o.saldo > 0 ? (
-                            <p className={cn('font-mono text-xs font-medium', o.estadoAdmin === 'vencido' && 'text-red-600')}>
+                            <p className={cn('font-mono text-xs font-medium', saldoClase(o, 'text-red-600'))}>
                               {formatCurrency(o.saldo)}
                             </p>
                           ) : (
@@ -1072,7 +1076,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <dl className="mt-3 divide-y rounded-xl border">
             <Fila icon={Wallet} label="Monto" value={order.monto != null ? formatCurrency(order.monto) : 'Se congela al aprobar'} mono />
             <Fila icon={Wallet} label="Saldo por cobrar" value={order.saldo > 0 ? formatCurrency(order.saldo) : 'Sin saldo'} mono
-              valueClass={order.saldo > 0 && order.estadoAdmin === 'vencido' ? 'text-red-600 font-semibold' : undefined} />
+              valueClass={order.saldo > 0 ? saldoClase(order, 'text-red-600 font-semibold') : undefined} />
             <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${order.dueDate}` : ''}`} />
           </dl>
         )}

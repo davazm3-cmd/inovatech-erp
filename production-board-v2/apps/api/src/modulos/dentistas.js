@@ -5,9 +5,9 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, fail, audit, notify, currentSettings, requireSettings,
   labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID, KEY} from '../comun.js';
 import {MONEY2} from './finanzas.js';
-import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL} from '../dominio/ordenes.js';
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
-import {movimientosIngreso, resumenCanceladas, fechaNota, porDecidir, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
+import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
   ESTADO_EXTERNO, sql, transicionPermitida} from '../dominio/crm.js';
@@ -366,11 +366,11 @@ export async function registrar({app, pool, config}) {
       JOIN dentists d ON (d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
       WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 ORDER BY cd.active DESC,lower(d.display_name)`, [lab, id])).rows;
     // «Órdenes» = trabajos en curso; «Historial» = trabajos entregados. Lo no habilitado no sale del servidor.
-    // AUD-73: `saldo_en_revision` marca la orden cuyo saldo está por decidir (cancelada antes de producción, sin «se cobra»).
+    // AUD-73: `saldo_en_revision` marca la orden cuyo saldo está por decidir (cancelada antes de producción, sin «se cobra»; POR_DECIDIR_SQL).
     const filas = (ve.ordenes || ve.historial) ? (await c.query(`SELECT o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
         ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,${fecha('o.submitted_at')}::text AS ingreso,${fecha('oa.delivered_at')}::text AS entrega,
         ${CATEGORIAS_SQL} AS categorias,${TRABAJO_SQL} AS trabajo,${AVANCE_SQL} AS avance,oa.amount::text AS monto,cx.balance::text AS saldo,cx.due_date::text AS vence,
-        coalesce(cx.balance>0 AND ${porDecidir('o.laboratory_id', 'o.id', 'cx.charge_id')},false) AS saldo_en_revision
+        ${POR_DECIDIR_SQL} AS saldo_en_revision
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
@@ -400,11 +400,15 @@ export async function registrar({app, pool, config}) {
       const {por_decidir: enRevision, cargos_por_decidir: cargosEnRevision, ...resto} = await cuentaDeCliente(c, id, today, {movimientos: 50});
       cuenta = {...resto, saldo_en_revision: enRevision, cargos_en_revision: cargosEnRevision, limite_credito: cli.limite_credito, dias_credito: cli.dias_credito};
     }
-    // Saldo por doctor solicitante (numeric en PostgreSQL), solo si la economía es visible.
-    const saldosDoctor = verCuenta ? Object.fromEntries((await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2 AND ch.kind='orden')
-      SELECT h.requesting_dentist_id AS dentist_id,${dinero('sum(x.balance)')} AS saldo FROM x JOIN orders o ON o.laboratory_id=$1 AND o.id=x.order_id
-      JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) GROUP BY 1`, [lab, id])).rows
-      .map(r => [r.dentist_id, r.saldo])) : null;
+    // Saldo por doctor solicitante (numeric en PostgreSQL), solo si la economía es visible. AUD-89 (David, 2026-10-08): además,
+    // la parte de ese saldo que está en revisión (por decidir, CARGOS_SQL.por_decidir), solo de los doctores que la tienen:
+    // `saldos_en_revision_por_doctor`, para decir «incluye $Y de saldo en revisión» junto al saldo del doctor.
+    const porDoctor = verCuenta ? (await c.query(`WITH x AS (${CARGOS_SQL} AND ch.customer_id=$2 AND ch.kind='orden')
+      SELECT h.requesting_dentist_id AS dentist_id,${dinero('sum(x.balance)')} AS saldo,${dinero('sum(x.balance) FILTER (WHERE x.por_decidir)')} AS en_revision
+      FROM x JOIN orders o ON o.laboratory_id=$1 AND o.id=x.order_id
+      JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) GROUP BY 1`, [lab, id])).rows : null;
+    const saldosDoctor = porDoctor ? Object.fromEntries(porDoctor.map(r => [r.dentist_id, r.saldo])) : null;
+    const enRevisionDoctor = porDoctor ? Object.fromEntries(porDoctor.filter(r => Number(r.en_revision) > 0).map(r => [r.dentist_id, r.en_revision])) : null;
     const alertas = [];
     if (ve.alertas) {
       for (const o of ordenes) {
@@ -424,7 +428,8 @@ export async function registrar({app, pool, config}) {
     }
     return {today, cliente: {id: cli.id, codigo: cli.codigo, nombre: cli.nombre, estado: cli.estado}, configurado: !!cfg,
       configuracion: cfg ? {...cfg, responsable} : null, ve, economia_interna: eco, pacientes_visibles: pacientes, cuenta_visible: verCuenta,
-      doctores, ordenes, tipos, cuenta, saldos_por_doctor: saldosDoctor, alertas, puede: {gestionar: labScope(auth, 'dentistas.gestionar')}};
+      doctores, ordenes, tipos, cuenta, saldos_por_doctor: saldosDoctor, saldos_en_revision_por_doctor: enRevisionDoctor, alertas,
+      puede: {gestionar: labScope(auth, 'dentistas.gestionar')}};
   });
 
   // ── Directorio de doctores ──────────────────────────────────────────────────────────────────────────────

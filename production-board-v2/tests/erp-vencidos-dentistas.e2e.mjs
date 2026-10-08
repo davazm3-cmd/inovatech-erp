@@ -1,8 +1,9 @@
 // AUD-73 en el navegador (perfil erp), con las cifras del servidor: Dentistas igual que Finanzas (AUD-68). Lo «por decidir»
 // (orden cancelada antes de producción con saldo y sin decisión «se cobra», AUD-59 y AUD-69) sale de los vencidos de Dentistas
 // —Resumen, panel lateral, directorio de clínicas, ficha y estado de cuenta— y se muestra aparte. En la vista previa del portal,
-// la clínica lo ve dentro de su saldo como «en revisión», sin la alerta «Saldo vencido con el laboratorio». Quien no tiene permiso
-// de economía no ve ni lo uno ni lo otro.
+// la clínica lo ve dentro de su saldo como «en revisión», sin la alerta «Saldo vencido con el laboratorio»; AUD-89 (David,
+// 2026-10-08): con los textos «incluye $Y de saldo en revisión» y, en la orden, «saldo en revisión». Quien no tiene permiso de
+// economía no ve ni lo uno ni lo otro. El saldo por doctor está en tests/erp-por-decidir-ordenes.e2e.mjs.
 // Inicia sesión real en Keycloak. MODIFICA datos: da de alta una clínica SINTÉTICA con todas las vistas del portal, le crea una
 // orden, la aprueba, registra un pago y la cancela con los comandos reales (app en proceso sobre la misma base); su cargo se lleva
 // 100 días atrás con SQL de dueño (apps/api/test-erp/vencidos-comun.js). Solo corre con el arnés aislado. Uso (desde
@@ -122,18 +123,18 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
   const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   const kpi = vista.getByTestId('portal-kpi-saldo');
   await kpi.waitFor({timeout: 20000});
-  assert.ok((await texto(kpi)).includes(`${dinero(portal.cuenta.saldo)} Cargos autorizados por pagar · incluye ${dinero(pd.saldo)} en revisión`), await texto(kpi));
-  assert.ok((await texto(vista.getByTestId('portal-saldo'))).includes(`Incluye ${dinero(pd.saldo)} en revisión`));
+  assert.ok((await texto(kpi)).includes(`${dinero(portal.cuenta.saldo)} Cargos autorizados por pagar · incluye ${dinero(pd.saldo)} de saldo en revisión`), await texto(kpi));
+  assert.ok((await texto(vista.getByTestId('portal-saldo'))).includes(`Incluye ${dinero(pd.saldo)} de saldo en revisión`));
   await captura(page, '4-portal-dashboard');
   await vista.getByRole('tab', {name: /Estado de cuenta/}).click();
-  assert.ok((await texto(vista.getByTestId('portal-cuenta-saldo'))).includes(`${dinero(portal.cuenta.saldo)} Incluye ${dinero(pd.saldo)} en revisión`));
+  assert.ok((await texto(vista.getByTestId('portal-cuenta-saldo'))).includes(`${dinero(portal.cuenta.saldo)} Incluye ${dinero(pd.saldo)} de saldo en revisión`));
   assert.ok((await texto(vista.getByTestId('portal-cuenta-vencido'))).includes(dinero('0')), 'el vencido no lo cuenta');
-  assert.ok((await texto(vista)).includes('En revisión: saldo de una orden cancelada que el laboratorio está revisando; no cuenta como vencido.'));
+  assert.ok((await texto(vista)).includes('Saldo en revisión: saldo de una orden cancelada que el laboratorio está revisando; no cuenta como vencido.'));
   await captura(page, '5-portal-estado-cuenta');
   await vista.getByRole('tab', {name: /Alertas/}).click();
   const alerta = vista.getByTestId('portal-alerta-saldo');
   await alerta.waitFor({timeout: 20000});
-  assert.ok((await texto(alerta)).includes(`Saldo pendiente con el laboratorio Cargos autorizados por pagar · ${dinero(portal.cuenta.saldo)} (incluye ${dinero(pd.saldo)} en revisión)`),
+  assert.ok((await texto(alerta)).includes(`Saldo pendiente con el laboratorio Cargos autorizados por pagar · ${dinero(portal.cuenta.saldo)} (incluye ${dinero(pd.saldo)} de saldo en revisión)`),
     await texto(alerta));
   assert.equal(await vista.getByTestId('portal-alerta-vencido').count(), 0, 'sin «Saldo vencido con el laboratorio»');
   await captura(page, '6-portal-alertas');
@@ -141,7 +142,7 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
   const orden = vista.getByTestId(`portal-orden-${pd.orden}`);
   await orden.waitFor({timeout: 20000});
   const o = await texto(orden);
-  assert.ok(o.includes('Cancelada') && o.includes(`${dinero(pd.saldo)} en revisión`), o);
+  assert.ok(o.includes('Cancelada') && o.includes(`${dinero(pd.saldo)} saldo en revisión`), o);
   await captura(page, '7-portal-historial');
   await vista.getByRole('button', {name: 'Cerrar portal'}).click();
 
