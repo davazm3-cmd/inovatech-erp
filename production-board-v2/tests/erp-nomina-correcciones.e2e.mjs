@@ -276,7 +276,10 @@ test('R21 en Nómina productiva: el aviso de cuatro ojos cita la versión que ap
     const aviso = rec.page.getByText(/Reglas de cuatro ojos apagadas/);
     await aviso.waitFor({timeout: 15000});
     const texto = await aviso.innerText();
-    assert.match(texto, new RegExp(`El reverso de un pago lo autoriza otra persona\\. Las apagó .+ política\\s+rev\\. ${apagada}\\) con el motivo «${M1.replace(/[()]/g, '\\$&')}»`));
+    // AUD-46: la semilla trae «Quien calcula no aprueba» apagada (en su primera versión) y la franja también la nombra, así que las
+    // reglas apagadas vienen de versiones distintas y cada una dice quién la apagó, cuándo y por qué.
+    assert.match(texto, new RegExp(`El reverso de un pago lo autoriza otra persona: la apagó .+ política rev\\. ${apagada}\\) con el motivo «${M1.replace(/[()]/g, '\\$&')}»`));
+    assert.match(texto, /Quien calcula no aprueba: la apagó .+ política rev\. 1\) con el motivo «Valores de EJEMPLO SINTÉTICOS/);
     assert.doesNotMatch(texto, /Ya no se paga en efectivo/, 'la edición posterior de otro campo no se atribuye el apagado');
     await captura(rec.page, '10-aviso-cuatro-ojos');
     // Una segunda regla apagada en otra versión, por otro motivo: el aviso dice de cada una quién, cuándo y por qué (R28).

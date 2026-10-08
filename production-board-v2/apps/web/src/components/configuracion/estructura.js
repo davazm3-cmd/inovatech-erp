@@ -478,10 +478,13 @@ export const CATEGORIAS = [
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
         // AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos exige el permiso propio «Política de nómina»; el servidor dice en
         // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx). AUD-32 (2026-10-07):
-        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige).
-        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora y cada operación que se apoye en una regla de cuatro ojos apagada lo deja escrito. Encenderlas no exige ese permiso.',
+        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige). AUD-46 (2026-10-07):
+        // apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría y Nómina productiva la lista con las demás.
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora, Nómina productiva muestra las apagadas (quién, cuándo y por qué) y cada operación que se apoye en una de ellas apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
-          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
+          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas',
+            microcopy: 'Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción.',
+            aplica: 'Lo aplica el servidor al aprobar un periodo.' },
           { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
           { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
           { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },

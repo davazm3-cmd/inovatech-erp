@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {fail, guarded, isoText} from '../comun.js';
-import {CUATRO_OJOS} from '../ajustes/destajo.js';
+import {CUATRO_OJOS, PROTEGIDAS_AL_APAGAR, AMBITOS as AMBITOS_AJUSTES} from '../ajustes/destajo.js';
 
 // Destajo y nómina productiva: motor de cálculo y ciclo del periodo. Lo usan el módulo HTTP (modulos/destajo.js) y la
 // semilla sintética (semillas/050_destajo.js), así la historia sembrada sigue exactamente las reglas de los comandos.
@@ -17,6 +17,8 @@ import {CUATRO_OJOS} from '../ajustes/destajo.js';
 //    cancela, lo pide una persona y lo autoriza otra; mientras la solicitud está pendiente el periodo queda en pausa.
 //  - AUD-29 y AUD-30 (David, 2026-10-07; migración 066): otra persona con permiso de aprobar nómina rechaza la solicitud con motivo
 //    (el periodo sale de la pausa), y no la autoriza quien tiene ajustes en su propia ficha en ese periodo.
+//  - AUD-46 (David, 2026-10-07): con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la
+//    auditoría, y la regla se lista entre las de cuatro ojos apagadas.
 
 export const AMBITOS_CALCULO = ['destajo.tarifas', 'destajo.reglas_especialidad', 'destajo.ajustes', 'destajo.reglas_estacion'];
 const CLAVE_AMBITO = {'destajo.tarifas': 'tarifas', 'destajo.reglas_especialidad': 'reglas_especialidad', 'destajo.ajustes': 'ajustes', 'destajo.reglas_estacion': 'reglas_estacion'};
@@ -210,15 +212,22 @@ async function avanzarRevision(c, config, id, sets = '', params = []) {
 // Si el laboratorio no tiene dos personas, apagarlas es un cambio de nomina.politica con motivo (queda en la bitácora de
 // Configuración) y cada operación que se apoya en una regla apagada lo deja escrito en su propia entrada de auditoría. Las
 // reglas y su texto están en src/ajustes/destajo.js; apagarlas exige además «Política de nómina» (AUD-23).
+// AUD-46 (David, 2026-10-07): «Quien calcula no aprueba» (AUD-32: PROTEGIDAS_AL_APAGAR) también: con la regla apagada, aprobar lo
+// que uno mismo calculó deja la excepción en la auditoría y Nómina productiva la muestra entre las reglas de cuatro ojos apagadas
+// (quién, cuándo, por qué y en qué versión). No tiene valor de fábrica (`sinValorDeFabrica`): solo cuenta como encendida si la
+// versión la trae en true; las de cuatro ojos, salvo que la traigan en false.
 export {CUATRO_OJOS};
-export const reglaActiva = (politica, clave) => politica?.[clave] !== false;
+const REGLAS = PROTEGIDAS_AL_APAGAR;
+const SIN_VALOR_DE_FABRICA = AMBITOS_AJUSTES['nomina.politica'].apagarExige.sinValorDeFabrica;
+export const reglaActiva = (politica, clave) => (SIN_VALOR_DE_FABRICA.includes(clave) ? politica?.[clave] === true : politica?.[clave] !== false);
 // R21/R28 (revisión de la etapa 3): para cada regla apagada en la última de `versiones` (en orden de revisión, la última es la
 // vigente), la versión en la que pasó a false: el inicio del tramo en que sigue apagada, con su revisión, fecha, autor y motivo.
 // Una edición posterior de otro campo (p. ej., los métodos de pago) no cambia a quién ni a qué motivo se atribuye el apagado.
+// AUD-46: también «Quien calcula no aprueba»; sin valor de fábrica, una versión que no la trae en true la tiene apagada.
 export function apagadasDesde(versiones) {
   const desde = {};
   for (const v of versiones) {
-    for (const k of Object.keys(CUATRO_OJOS)) {
+    for (const k of Object.keys(REGLAS)) {
       if (reglaActiva(v.payload, k)) delete desde[k];
       else desde[k] ??= {revision: v.revision, en: v.en, actor: v.actor, reason: v.reason};
     }
@@ -237,11 +246,12 @@ export async function politicaNomina(c, config, {requerida = false} = {}) {
 }
 // Estado de las reglas para mostrarlo: cuáles están apagadas y, de cada una, la versión que la apagó (revisión, fecha, autor y
 // motivo). Los campos de primer nivel (motivo, revision, desde, por) son los de la última versión que apagó una de ellas, para el
-// aviso de una sola línea; sin reglas apagadas, revision es la vigente.
+// aviso de una sola línea; sin reglas apagadas, revision es la vigente. AUD-46: con «Quien calcula no aprueba». Sin política
+// guardada no hay versión a quién atribuirla (y aprobar exige la política): no se lista ninguna.
 export function estadoCuatroOjos(pol) {
-  const apagadas = Object.keys(CUATRO_OJOS).filter(k => !reglaActiva(pol?.payload, k)).map(k => {
+  const apagadas = !pol ? [] : Object.keys(REGLAS).filter(k => !reglaActiva(pol.payload, k)).map(k => {
     const o = pol.apagadas_desde[k];
-    return {regla: k, etiqueta: CUATRO_OJOS[k], revision: o.revision, desde: o.en, por: o.actor, motivo: o.reason};
+    return {regla: k, etiqueta: REGLAS[k], revision: o.revision, desde: o.en, por: o.actor, motivo: o.reason};
   });
   const ultima = apagadas.reduce((a, x) => (!a || Number(x.revision) > Number(a.revision) ? x : a), null);
   return {configurada: !!pol, apagadas, motivo: ultima?.motivo ?? null, revision: ultima?.revision ?? pol?.revision ?? null, desde: ultima?.desde ?? null,
@@ -517,10 +527,15 @@ export async function aprobarPeriodo(c, config, {periodo: p, actor}) {
   const pol = await politicaNomina(c, config, {requerida: true});
   const politica = pol.payload;
   const run = (await c.query('SELECT incidents,calculated_by FROM payroll_runs WHERE laboratory_id=$1 AND period_id=$2 AND run=$3', [config.labId, p.id, p.current_run])).rows[0];
-  if (politica.separar_calculo_y_aprobacion === true && (run.calculated_by === actor || p.review_by === actor)) {
-    fail(409, 'SEGREGACION_FUNCIONES', 'la política exige que apruebe una persona distinta de quien calculó y envió a revisión');
-  }
   const excepciones = [];
+  // AUD-46: con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó (o envió a revisión, que la regla encendida
+  // también impide) deja la excepción en la auditoría, con la versión de la política que la apagó.
+  if (run.calculated_by === actor || p.review_by === actor) {
+    if (reglaActiva(politica, 'separar_calculo_y_aprobacion')) {
+      fail(409, 'SEGREGACION_FUNCIONES', 'la política exige que apruebe una persona distinta de quien calculó y envió a revisión');
+    }
+    excepciones.push(excepcion(pol, 'separar_calculo_y_aprobacion'));
+  }
   const propios = (await c.query('SELECT count(*)::int AS n FROM payroll_adjustments WHERE laboratory_id=$1 AND period_id=$2 AND created_by=$3',
     [config.labId, p.id, actor])).rows[0].n;
   if (propios) {

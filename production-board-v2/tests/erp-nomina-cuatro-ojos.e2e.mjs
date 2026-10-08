@@ -7,7 +7,10 @@
 //  · con un ajuste solo en la ficha propia, el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide
 //    recalcular (Recalcular no aparece) y, retirada la solicitud, vuelve a pedirlo.
 // Decisiones de David del 2026-10-07 por la tarde:
+//  · AUD-46: con «Quien calcula no aprueba» apagada, la franja de reglas de cuatro ojos apagadas la nombra (quién, cuándo, por qué y
+//    en qué versión); encendida, no;
 //  · AUD-48: rechazada la solicitud, su aviso queda leído y Recepción recibe «La cancelación de … se rechazó»;
+//  · en pausa, tampoco la franja de incidencias pide recalcular (corrección de redacción).
 // Decisiones de David del 2026-10-07 (migración 066):
 //  · AUD-32: «Quien calcula no aprueba» la enciende Finanzas sin «Política de nómina»; ya encendida queda fija, con la explicación;
 //  · AUD-31: la regla del aviso nuevo está en Configuración › Avisos; al pedir una cancelación, Recepción (aprobar nómina) recibe el
@@ -326,9 +329,17 @@ test('AUD-23 en Nómina productiva: con ajustes de otra persona se solicita la c
   }
 });
 
-test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el diálogo lo nombra; en pausa, el aviso de cálculo desactualizado no pide recalcular', async () => {
+test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el diálogo lo nombra; en pausa, ni el aviso de cálculo desactualizado ni la franja de incidencias piden recalcular', async () => {
   const fin = await login('finanzas');
   const emp06 = (await q("SELECT id,user_id FROM staff_members WHERE employee_code='EMP-06'"))[0];
+  // Redacción sin decisión (2026-10-07): para tener incidencias, Administración guarda una versión de las tarifas sin ninguna tarifa
+  // (misma vigencia, así corrige a la anterior) antes del cálculo; al terminar, guarda otra con las tarifas de antes.
+  const tarifas = (await lectura(adm.page, '/configuracion/ajustes/destajo.tarifas')).body;
+  const guardarTarifas = async (payload, reason) => {
+    const cur = (await lectura(adm.page, '/configuracion/ajustes/destajo.tarifas')).body;
+    const r = await comando(adm.page, '/configuracion/ajustes/destajo.tarifas', {expected_revision: cur.revision, payload, reason});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  };
   try {
     // Un periodo nuevo y calculado (el de la prueba anterior quedó cancelado): lo abre y lo calcula Finanzas, con «Pagos y costos».
     const lista = (await lectura(fin.page, '/nomina/periodos')).body;
@@ -339,8 +350,10 @@ test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el di�
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const {period_id: id, period_code: code} = r.body;
     const rev = async () => (await lectura(fin.page, `/nomina/periodos/${id}`)).body.periodo.revision;
+    await guardarTarifas({...tarifas.payload, tarifas: []}, 'Sin tarifas, para tener incidencias (recorrido AUD-23)');
     r = await comando(fin.page, `/nomina/periodos/${id}/calculo`, {expected_revision: await rev()});
     assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.incidents > 0, `el cálculo deja incidencias (${r.body.incidents})`);
     // Finanzas registra un descuento a EMP-06 y después esa ficha queda vinculada a su cuenta: el ajuste está en su propia ficha.
     r = await comando(fin.page, `/nomina/periodos/${id}/ajustes`, {expected_revision: await rev(), staff_id: emp06.id, monto: '-15.00',
       motivo: 'Descuento del recorrido AUD-23 · SINTÉTICO'});
@@ -358,6 +371,9 @@ test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el di�
     const desactualizado = fin.page.getByRole('status').filter({hasText: 'El cálculo está desactualizado'});
     await desactualizado.waitFor({timeout: 15000});
     assert.match(await desactualizado.innerText(), /configuración de destajo modificada\. Recalcula antes de aprobar\./);
+    // Fuera de la pausa, la franja de incidencias pide configurar la tarifa y recalcular.
+    const incidencias = fin.page.getByTestId('incidencias-periodo');
+    assert.match(await incidencias.innerText(), /incidencia\(s\): el periodo no se aprueba hasta resolverlas \(configura la tarifa faltante y recalcula, o anula la participación\)\./);
     await fin.page.getByRole('button', {name: 'Solicitar cancelación'}).click();
     await fin.page.getByRole('dialog').getByText(/El periodo tiene 1 ajuste\(s\) en tu ficha: la cancelación la autoriza otra persona/).waitFor();
     await captura(fin.page, '08-solicitar-ficha-propia');
@@ -371,16 +387,23 @@ test('AUD-23 en Nómina productiva: con un ajuste solo en la ficha propia el di�
       .test(await desactualizado.innerText()), 'en pausa, el aviso explica que no se recalcula');
     assert.doesNotMatch(await desactualizado.innerText(), /recalcula antes de aprobar/i);
     assert.equal(await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).count(), 0);
+    // Redacción sin decisión: la franja de incidencias tampoco pide recalcular en pausa; dice qué se puede hacer y cuándo recalcular.
+    const textoIncidencias = await incidencias.innerText();
+    assert.match(textoIncidencias, /el periodo no se aprueba hasta resolverlas \(configura la tarifa faltante o anula la participación\)\. Mientras la cancelación está pendiente no se recalcula\. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar\./);
+    assert.doesNotMatch(textoIncidencias, /y recalcula/);
     await captura(fin.page, '09-desactualizado-en-pausa');
 
-    // 3. Retirada la solicitud, el aviso vuelve a pedir recalcular. El periodo queda abierto.
+    // 3. Retirada la solicitud, el aviso y la franja de incidencias vuelven a pedir recalcular. El periodo queda abierto.
     await fin.page.getByRole('button', {name: 'Retirar solicitud'}).click();
     await confirmar(fin.page, 'Retirar solicitud');
     await fin.page.getByTestId('cancelacion-pendiente').waitFor({state: 'detached', timeout: 15000});
     await hasta(async () => /Recalcula antes de aprobar\./.test(await desactualizado.innerText()), 'fuera de la pausa, el aviso pide recalcular');
+    await hasta(async () => /configura la tarifa faltante y recalcula, o anula la participación/.test(await incidencias.innerText()),
+      'fuera de la pausa, la franja de incidencias pide recalcular');
     await fin.page.getByRole('button', {name: 'Recalcular', exact: true}).waitFor();
     assert.deepEqual(fin.errores, [], 'sin errores de la página');
   } finally {
+    await guardarTarifas(tarifas.payload, 'Tarifas de antes (recorrido AUD-23)');
     await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [emp06.user_id, emp06.id]);
     await fin.context.close();
   }
@@ -515,6 +538,47 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
     await q('UPDATE staff_members SET user_id=$1,revision=revision+1 WHERE id=$2', [emp06.user_id, emp06.id]);
     await coord.context.close();
     await fin.context.close();
+    await rec.context.close();
+  }
+});
+
+test('AUD-46 en Nómina productiva: con «Quien calcula no aprueba» apagada, la franja de reglas de cuatro ojos apagadas la nombra con quién, cuándo, por qué y en qué versión; encendida, no', async () => {
+  const rec = await login('recepcion');
+  const M = 'Una sola persona calcula y aprueba (recorrido AUD-46)';
+  const guardar = async (valor, reason) => {
+    const cur = (await lectura(adm.page, '/configuracion/ajustes/nomina.politica')).body;
+    const r = await comando(adm.page, '/configuracion/ajustes/nomina.politica', {expected_revision: cur.revision, payload: {...cur.payload, separar_calculo_y_aprobacion: valor},
+      reason});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body.revision;
+  };
+  try {
+    // Administración la enciende y la vuelve a apagar con su motivo: el tramo apagado empieza en esa versión. Las demás reglas siguen
+    // encendidas (las pruebas anteriores las dejaron así), así que la franja nombra solo esta, en una línea.
+    assert.equal((await politicaBD()).separar_cancelacion_con_ajustes, true);
+    await guardar(true, 'Encendida (recorrido AUD-46)');
+    const apagada = await guardar(false, M);
+    const nombreAdm = (await q("SELECT display_name FROM users WHERE id=(SELECT actor_id FROM settings_versions WHERE scope='nomina.politica' AND revision=$1)",
+      [apagada]))[0].display_name;
+    await abrirNomina(rec.page);
+    const franja = rec.page.getByText(/Reglas de cuatro ojos apagadas/);
+    await franja.waitFor({timeout: 15000});
+    const texto = await franja.innerText();
+    assert.match(texto, new RegExp(`Reglas de cuatro ojos apagadas: Quien calcula no aprueba\\. Las apagó ${nombreAdm} \\(.+, política\\s+rev\\. ${apagada}\\) con el motivo `
+      + `«${M.replace(/[()]/g, '\\$&')}»\\. Cada operación que las usa queda en la bitácora\\.`));
+    await franja.scrollIntoViewIfNeeded();
+    await captura(rec.page, '16-quien-calcula-apagada');
+    // Encendida, la franja ya no aparece (ninguna regla apagada).
+    await guardar(true, 'Encendida otra vez (recorrido AUD-46)');
+    await rec.page.reload();
+    await rec.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+    await abrirNomina(rec.page);
+    await rec.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
+    await rec.page.getByText(/Empleados/).first().waitFor({timeout: 15000});
+    assert.equal(await rec.page.getByText(/Reglas de cuatro ojos apagadas/).count(), 0, 'encendida: no se lista');
+    assert.deepEqual(rec.errores, [], 'sin errores de la página');
+  } finally {
+    await guardar(false, 'Como estaba (recorrido AUD-46)');
     await rec.context.close();
   }
 });

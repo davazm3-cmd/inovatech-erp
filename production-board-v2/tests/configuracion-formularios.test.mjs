@@ -434,6 +434,15 @@ test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de c
   assert.match(s.nota, /Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina»/);
 });
 
+// AUD-46 (David, 2026-10-07): con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría
+// y Nómina productiva la muestra con las reglas de cuatro ojos apagadas; Configuración lo explica.
+test('AUD-46: la explicación de «Quien calcula no aprueba» y la nota de la política dicen que, apagada, la aprobación queda como excepción y se muestra', () => {
+  const s = seccion('nomina.politica');
+  const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
+  assert.match(f.microcopy, /Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción/);
+  assert.match(s.nota, /Nómina productiva muestra las apagadas \(quién, cuándo y por qué\) y cada operación que se apoye en una de ellas apagada lo deja escrito/);
+});
+
 // AUD-29 y AUD-31 (David, 2026-10-07): los avisos nuevos tienen su etiqueta en Configuración › Avisos.
 test('AUD-29 y AUD-31: etiquetas de los avisos de la solicitud de cancelación de nómina', () => {
   assert.equal(AVISOS['nomina.cancelacion_solicitada'], 'Cancelación de nómina por autorizar');

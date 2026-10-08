@@ -27,6 +27,8 @@ import {operacion} from '../src/semillas/_util.js';
 //  · AUD-31: al pedirla, aviso en el panel a quienes tienen aprobar nómina (no a quien la pidió), configurable en Avisos;
 //  · AUD-32: apagar «Quien calcula no aprueba» exige «Política de nómina»; encenderla, no.
 // Decisiones de David del 2026-10-07 por la tarde:
+//  · AUD-46: con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría (la versión
+//    que la apagó) y Nómina productiva la lista entre las reglas de cuatro ojos apagadas (quién, cuándo, por qué y en qué versión);
 //  · AUD-48: al autorizar, rechazar o retirar la solicitud, su aviso queda leído para todos sus destinatarios y sale otro a la misma
 //    audiencia, sin quien la resolvió, que dice cómo se resolvió (068: dos personas fuera, quien la pidió y quien la resolvió).
 // Datos sintéticos. Cada prueba trabaja en un periodo nuevo (cancela el que esté en curso) y deja la política como estaba.
@@ -1050,5 +1052,74 @@ test('AUD-48: el aviso de la resolución se configura en Configuración › Avis
     assert.deepEqual(await panelDe(S.finanzas, p.id, RESUELTA), [], 'quien la pidió y la retiró, no');
   } finally {
     await guardarRegla({panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});
+  }
+});
+
+// ── 12. AUD-46 · Rastro con «Quien calcula no aprueba» apagada ─────────────────────────────────────────────────────────
+// Calcula con `calcula` y envía a revisión con `envia` (sin incidencias); devuelve la revisión del periodo en revisión.
+async function calcularYEnviar(p, calcula, envia = calcula) {
+  let r = await http.post(calcula, url(p.id, '/calculo'), {expected_revision: await revisionDe(p.id)});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.incidents, 0, 'sin incidencias');
+  r = await http.post(envia, url(p.id, '/revision'), {expected_revision: await revisionDe(p.id)});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.revision;
+}
+const REGLA_CALCULO = 'separar_calculo_y_aprobacion';
+
+test('AUD-46: con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría (la versión que la apagó) y el periodo la lista con quién, cuándo y por qué', async () => {
+  const original = (await politica()).payload;
+  const M = 'Prueba AUD-46: una sola persona calcula y aprueba';
+  try {
+    // Encendida (Finanzas la enciende sin «Política de nómina») y apagada por Administración con motivo: el tramo apagado empieza en
+    // esa versión. Una edición posterior de otro campo no cambia a quién ni a qué motivo se atribuye (R21).
+    await politicaOk(S.finanzas, x => ({...x, [REGLA_CALCULO]: true}), 'Encender (prueba AUD-46)');
+    const apagada = await politicaOk(S.admin, x => ({...x, [REGLA_CALCULO]: false}), M);
+    const fecha = (await politica()).versiones.find(v => v.revision === apagada.revision).created_at;
+    await politicaOk(S.finanzas, x => ({...x, metodos_pago: ['transferencia']}), 'Solo métodos de pago (prueba AUD-46)');
+    const p = await periodoNuevo('Cuatro ojos W');
+    const esperada = {regla: REGLA_CALCULO, etiqueta: 'Quien calcula no aprueba', revision: apagada.revision, desde: fecha, por: N.admin, motivo: M};
+    let det = await leerPeriodo(p.id);
+    assert.deepEqual(det.cuatro_ojos.apagadas.filter(x => x.regla === REGLA_CALCULO), [esperada], 'la lista de reglas apagadas la nombra');
+    assert.equal(det.cuatro_ojos.configurada, true);
+    // Recepción calcula, envía a revisión y aprueba: se aprueba y la auditoría deja la excepción con la versión que la apagó.
+    const rev = await calcularYEnviar(p, S.recepcion);
+    const r = await http.post(S.recepcion, url(p.id, '/aprobacion'), {expected_revision: rev});
+    assert.deepEqual([r.status, r.body.status], [200, 'aprobado'], JSON.stringify(r.body));
+    const datos = await auditoria(r.key, 'periodo_aprobado');
+    assert.deepEqual(datos, {code: p.code, excepciones_cuatro_ojos: `${REGLA_CALCULO} (política rev. ${apagada.revision}, apagada por ${N.admin} el ${fecha}: ${M})`});
+    // También en el periodo ya aprobado la lista sigue diciendo quién la apagó, cuándo y por qué.
+    det = await leerPeriodo(p.id);
+    assert.deepEqual(det.cuatro_ojos.apagadas.filter(x => x.regla === REGLA_CALCULO), [esperada]);
+  } finally {
+    await politicaOk(S.admin, () => structuredClone(original), 'Fin de la prueba AUD-46 (política original)');
+  }
+});
+
+test('AUD-46: si aprueba otra persona no hay excepción; con la regla encendida no aprueba quien calculó ni quien envió a revisión (409) y la regla no se lista', async () => {
+  const original = (await politica()).payload;
+  try {
+    // Apagada, aprueba otra persona que no calculó ni envió a revisión: sin excepción.
+    await politicaOk(S.admin, x => ({...x, [REGLA_CALCULO]: false}), 'Apagada (prueba AUD-46)');
+    let p = await periodoNuevo('Cuatro ojos X');
+    let rev = await calcularYEnviar(p, S.finanzas);
+    let r = await http.post(S.recepcion, url(p.id, '/aprobacion'), {expected_revision: rev});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(await auditoria(r.key, 'periodo_aprobado'), {code: p.code}, 'aprobó otra persona: la auditoría no deja excepción');
+    // Encendida: no se lista; ni quien calculó (Finanzas) ni quien solo envió a revisión (Recepción) aprueban; Coordinación sí, sin excepción.
+    await politicaOk(S.finanzas, x => ({...x, [REGLA_CALCULO]: true}), 'Encendida (prueba AUD-46)');
+    p = await periodoNuevo('Cuatro ojos Y');
+    rev = await calcularYEnviar(p, S.finanzas, S.recepcion);
+    assert.ok(!(await leerPeriodo(p.id)).cuatro_ojos.apagadas.some(x => x.regla === REGLA_CALCULO), 'encendida: no aparece entre las apagadas');
+    for (const who of [S.finanzas, S.recepcion]) {
+      r = await http.post(who, url(p.id, '/aprobacion'), {expected_revision: rev});
+      assert.deepEqual([r.status, r.body.code], [409, 'SEGREGACION_FUNCIONES'], JSON.stringify(r.body));
+      assert.match(r.body.message, /apruebe una persona distinta de quien calculó y envió a revisión/);
+    }
+    r = await http.post(S.coordinador, url(p.id, '/aprobacion'), {expected_revision: rev});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(await auditoria(r.key, 'periodo_aprobado'), {code: p.code});
+  } finally {
+    await politicaOk(S.admin, () => structuredClone(original), 'Fin de la prueba AUD-46 (política original)');
   }
 });
