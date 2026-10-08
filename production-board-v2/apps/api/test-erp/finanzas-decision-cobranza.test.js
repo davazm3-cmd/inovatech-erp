@@ -161,7 +161,7 @@ test('AUD-69: «se acredita» emite la nota de crédito por todo el saldo; la de
   const motivo = 'Prueba AUD-69: se acredita el saldo de la cancelación · SINTÉTICO';
   const key = randomUUID();
   const r = ok(await decidir(S.finanzas, o.cargo.id, {decision: 'se_acredita', reason: motivo, expected_account_revision: cuenta.revision}, {key}), 201);
-  assert.ok(/^NC-\d+$/.test(r.credit_folio), `folio de nota de crédito: ${r.credit_folio}`);
+  assert.ok(/^NCR-\d+$/.test(r.credit_folio), `folio de nota de crédito: ${r.credit_folio}`);
   assert.deepEqual([r.decision, r.amount, r.charge_balance], ['se_acredita', o.saldo, '0.00']);
   // La nota: el mecanismo de las notas de crédito (charge_credits, su folio y su entrada de bitácora), por todo el saldo.
   const nota = await uno('SELECT amount::text AS amount,reason,created_by,operation_id FROM charge_credits WHERE laboratory_id=$1 AND id=$2', [lab, r.credit_id]);

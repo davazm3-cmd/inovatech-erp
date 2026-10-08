@@ -220,7 +220,7 @@ test('notas de crédito y de cargo: permiso, límites y efecto en el saldo', asy
   assert.equal(r.status, 422); assert.equal(r.body.code, 'NOTA_EXCEDE_SALDO');
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, amount: '80.00'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.match(r.body.folio, /^NC-\d{5}$/);
+  assert.match(r.body.folio, /^NCR-\d{5}$/); // AUD-15: prefijo propio (073)
   assert.equal(r.body.charge_balance, '400.00');
   assert.equal(await saldoCargo(cargoId), '400.00');
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, amount: '1.00'});
