@@ -326,6 +326,12 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
     const textoAviso = await aviso.innerText();
     assert.ok(textoAviso.includes(`PRECIOS_PENDIENTES: ${esperado}`), textoAviso);
     assert.ok(!textoAviso.includes('indica un importe manual con motivo'), textoAviso);
+    //    Sin cerrar el diálogo, la revisión vuelve a leer la cotización: «Aprobar orden» queda deshabilitado con la explicación a la
+    //    vista, sin que haga falta cerrarla y abrirla de nuevo (revisión de aud3/pantallas).
+    const notaTrasRechazo = dialogo.getByTestId('aprobacion-sin-precio');
+    await notaTrasRechazo.waitFor({timeout: 15000});
+    assert.equal((await notaTrasRechazo.innerText()).trim(), esperado);
+    assert.equal(await aprobar.isDisabled(), true, 'tras el rechazo, «Aprobar orden» queda deshabilitado en el mismo diálogo');
     await coord.page.keyboard.press('Escape');
     await dialogo.waitFor({state: 'detached'});
 

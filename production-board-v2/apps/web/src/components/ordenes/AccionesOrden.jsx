@@ -130,6 +130,9 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
     } catch (e) {
       mensajeRechazo(e, { economia });
       if (e.code === 'REVISION_CAMBIO') { cot.reload(); onDone?.(); }
+      // AUD-55: sin la economía, si al aprobar falta un precio (p. ej., se retiró mientras se revisaba), se vuelve a leer la
+      // cotización para que «Aprobar orden» quede deshabilitado con su explicación sin cerrar el diálogo.
+      else if (e.code === 'PRECIOS_PENDIENTES' && !economia) cot.reload();
     } finally {
       setBusy(false);
     }
