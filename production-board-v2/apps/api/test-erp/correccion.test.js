@@ -351,7 +351,11 @@ test('agregar y retirar trabajos al corregir: el retiro conserva la historia y c
   r = await corregir(S.recepcion, orderId, {...otro, works: [{...corregido, work_id: w2.id}]});
   assert.equal(r.body.code, 'TRABAJO_RETIRADO');
 
-  // Aprobada e incorporada: UP solo para los vigentes; la base no incorpora un retirado.
+  // Aprobada e incorporada: UP solo para los vigentes; la base no incorpora un retirado. AUD-06 (David, 2026-10-06): una orden
+  // devuelta no se aprueba sin corregir; esta segunda devolución no pedía nada, así que Administración la regresa a revisión (T19).
+  d = await detalle(orderId);
+  r = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/regreso-revision`, {expected_revision: d.revision, reason: 'Devuelta solo para la prueba de retirados'});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   d = await detalle(orderId);
   const q = (await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
   const ap = await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',

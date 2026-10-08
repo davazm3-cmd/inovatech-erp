@@ -98,6 +98,17 @@ export async function registrar({app, pool, config}) {
       fail(422, 'DATOS_INVALIDOS', 'variante, unidad o esquema incompatible');
     }
   }
+  // H-93 (SPEC R-59: las líneas existentes no se revalidan contra el catálogo activo): un trabajo corregido que conserva su variante
+  // y la versión del catálogo con que se capturó se compara con ESA versión (inmutable), no con la vigente; tampoco se le exige que
+  // la variante siga activa. Cambiar de variante o de versión sí pasa por el catálogo vigente (variante).
+  async function varianteConservada(c, w) {
+    const item = (await c.query(`SELECT i.category,v.* FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id)=(i.laboratory_id,i.id)
+      WHERE i.laboratory_id=$1 AND i.id=$2 AND v.version=$3`, [config.labId, w.catalog_item_id, w.catalog_item_version])).rows[0];
+    if (!item) fail(422, 'DATOS_INVALIDOS', 'variante inexistente');
+    if (item.category !== w.category || item.unit !== w.unit || item.details_schema_version !== w.details_schema_version) {
+      fail(422, 'DATOS_INVALIDOS', 'variante, unidad o esquema incompatible');
+    }
+  }
 
   // Material ya entregado a los trabajos que cambian de demanda o se retiran (política del 2026-10-04, migración 040):
   // todo lo que sigue con el trabajo pasa a «por resolver» (conservar, consumido, perdido o devolución lo decide después
@@ -180,7 +191,8 @@ export async function registrar({app, pool, config}) {
     const cambios = [];
     for (const nw of body.works) {
       const cur = vigente(nw.work_id, 'corrige');
-      await variante(c, nw);
+      if (nw.catalog_item_id === cur.catalog_item_id && nw.catalog_item_version === cur.catalog_item_version) await varianteConservada(c, nw);
+      else await variante(c, nw);
       if (nw.details === undefined && nw.details_schema_version !== cur.details_schema_version) {
         fail(422, 'DATOS_INVALIDOS', `el trabajo ${cur.position} cambia de esquema de datos: capture de nuevo sus datos`);
       }

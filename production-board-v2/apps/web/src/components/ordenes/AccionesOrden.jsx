@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { AlertTriangle, Ban, CalendarClock, CheckCircle2, Factory, Loader2, PencilLine, Undo2, XCircle } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarClock, CheckCircle2, Factory, Loader2, PencilLine, RotateCcw, Undo2, XCircle } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -62,7 +62,12 @@ const mensajeRechazo = (e, { economia = true } = {}) => {
     SIN_CAMBIOS: 'Las fechas no cambian.',
     ORDEN_ENTREGADA: 'La orden ya fue entregada.',
     ORDEN_CANCELADA: 'La orden está cancelada: ya no admite cambios.',
-    ORDEN_TERMINADA: 'Una orden terminada (todas sus unidades listas o entregadas) ya no se cancela.',
+    ORDEN_TERMINADA: 'Una orden que llegó a terminada ya no se cancela, aunque una unidad haya vuelto a producción.',
+    // AUD-06: aprobar y devolver solo desde «En revisión».
+    TRANSICION_INVALIDA: 'La orden ya no está en revisión: se recargó con su estado actual.',
+    // H-92 (V-050 y V-051).
+    FECHA_DESEADA_PASADA: 'La fecha deseada no puede ser anterior a hoy.',
+    FECHA_FUTURA: 'La fecha de recepción no puede ser posterior a hoy.',
   }[e.code];
   toast.error(describeError(e), extra ? { description: extra } : undefined);
 };
@@ -130,6 +135,8 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
     } catch (e) {
       mensajeRechazo(e, { economia });
       if (e.code === 'REVISION_CAMBIO') { cot.reload(); onDone?.(); }
+      // AUD-06: la orden dejó de estar en revisión (otra persona la devolvió): se cierra y la lista se recarga.
+      else if (e.code === 'TRANSICION_INVALIDA') { onOpenChange(false); onDone?.(); }
       // AUD-55: sin la economía, si al aprobar falta un precio (p. ej., se retiró mientras se revisaba), se vuelve a leer la
       // cotización para que «Aprobar orden» quede deshabilitado con su explicación sin cerrar el diálogo.
       else if (e.code === 'PRECIOS_PENDIENTES' && !economia) cot.reload();
@@ -407,6 +414,58 @@ export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
   );
 }
 
+// AUD-06 (David, 2026-10-06; T19 de la SPEC): si el laboratorio devolvió una orden por error, Administración (`ordenes.administrar`)
+// la regresa a revisión con motivo. Queda en la actividad de la orden.
+export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
+  const { enviarComando } = useCommand();
+  const [motivo, setMotivo] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) setMotivo(''); }, [open]);
+  const enviar = async () => {
+    setBusy(true);
+    try {
+      await enviarComando(`/tablero/ordenes/${order.id}/regreso-revision`, { expected_revision: order.revision, reason: motivo.trim() });
+      toast.success(`${order.code} regresó a revisión`);
+      onOpenChange(false);
+      onDone?.();
+    } catch (e) {
+      // Aquí TRANSICION_INVALIDA significa que la orden ya no está devuelta (otra persona la regresó, o la clínica la corrigió):
+      // no se usa el texto general, que habla de una orden que dejó de estar en revisión.
+      if (e.code === 'TRANSICION_INVALIDA') toast.error(describeError(e), { description: 'La orden ya no está devuelta: se recargó con su estado actual.' });
+      else mensajeRechazo(e);
+      if (e.code === 'TRANSICION_INVALIDA') { onOpenChange(false); onDone?.(); }
+      else if (e.code === 'REVISION_CAMBIO') onDone?.();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md" data-testid="regresar-revision-dialogo">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><RotateCcw className="h-4 w-4" /> Regresar {order.code} a revisión</DialogTitle>
+          <DialogDescription>
+            Anula la devolución: la orden vuelve a «En revisión» sin que la clínica la corrija, y se puede aprobar o devolver otra vez. Úselo solo
+            si el laboratorio la devolvió por error. Queda en la actividad de la orden con su motivo.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-1.5">
+          <Label htmlFor="motivo-regreso-revision">Motivo</Label>
+          <Textarea id="motivo-regreso-revision" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Por qué se anula la devolución (p. ej., se devolvió la orden equivocada)" />
+          <span className="text-[11px] text-muted-foreground">{motivo.length}/500</span>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
+          <Button disabled={busy || !motivo.trim()} onClick={enviar} data-testid="regresar-revision-confirmar">
+            {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Regresar a revisión
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // Fecha y hora local del navegador (valor de <input type="datetime-local">) ⇄ instante ISO.
 const aLocal = (iso) => {
   if (!iso) return '';
@@ -507,6 +566,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
 // material entregado y avisa en el momento a Almacén; si hay cargo, avisa a Finanzas, que decide la nota de crédito. Nada se
 // libera solo. D27, opción 1 (David, 2026-10-05): también una orden en producción; sus unidades pasan a «cancelada» y salen del
 // tablero, de Calidad y de Logística, y el destajo de lo hecho se paga normal.
+const MOTIVO_CANCELACION_MAX = 400;
 export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
   const enProduccion = (order.unitsInFlow ?? 0) + (order.unitsReady ?? 0);
@@ -559,7 +619,10 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="motivo-cancelacion">Motivo</Label>
-          <Textarea id="motivo-cancelacion" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Por qué se cancela (p. ej., el dentista no volvió con el caso)" />
+          {/* H-105: el servidor acepta hasta 400 caracteres y los guarda completos; antes aceptaba 1000 y recortaba en silencio. */}
+          <Textarea id="motivo-cancelacion" value={motivo} maxLength={MOTIVO_CANCELACION_MAX} onChange={(e) => setMotivo(e.target.value)}
+            placeholder="Por qué se cancela (p. ej., el dentista no volvió con el caso)" />
+          <span className="text-[11px] text-muted-foreground" data-testid="motivo-cancelacion-contador">{motivo.length}/{MOTIVO_CANCELACION_MAX}</span>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
@@ -580,16 +643,21 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
   const [datos, setDatos] = useState(false);
   const [fechas, setFechas] = useState(false);
   const [cancelar, setCancelar] = useState(false);
+  const [regresarRevision, setRegresarRevision] = useState(false);
   const [incorporando, setIncorporando] = useState(false);
   const [busy, setBusy] = useState(false);
   const revisor = can('ordenes.revisar');
   const viva = !order.cancelledAt;
-  const enRevision = order.estadoGeneral === 'en-revision';
+  // AUD-06 (David, 2026-10-06): aprobar y devolver solo desde «En revisión»; una orden devuelta espera su corrección.
+  const enRevision = viva && order.reviewStatus === 'en_revision';
   const porIncorporar = viva && order.reviewStatus === 'revisada_conforme' && order.incorporationStatus !== 'incorporada' && !order.deliveredAt;
   const editable = viva && order.reviewStatus === 'revisada_conforme' && !order.deliveredAt && can('ordenes.gestionar', 'ordenes.revisar');
   const entregable = viva && (order.unitsReady ?? 0) > 0 && can('ordenes.gestionar', 'logistica.operar');
-  // R-192 (DEC-CAP-37): una orden terminada (todas sus unidades listas o entregadas) o entregada ya no se cancela.
-  const cancelable = viva && !order.deliveredAt && order.estadoGeneral !== 'terminada' && can('ordenes.cancelar');
+  // R-192 (DEC-CAP-37): una orden terminada (todas sus unidades listas o entregadas) o entregada ya no se cancela. AUD-04: tampoco
+  // la que llegó alguna vez a terminada (terminatedAt), aunque una unidad haya vuelto a producción.
+  const cancelable = viva && !order.deliveredAt && order.estadoGeneral !== 'terminada' && !order.terminatedAt && can('ordenes.cancelar');
+  // AUD-06 (T19): una orden devuelta por error la regresa a revisión Administración.
+  const regresable = viva && order.reviewStatus === 'requiere_correccion' && can('ordenes.administrar');
   // Orden devuelta: la corrige y la reenvía quien captura para su cliente (ACC-01: Recepción o el dentista, con contexto de
   // captura con alta y lectura). El permiso de laboratorio `ordenes.crear` sin contexto no basta: la acción no se ofrece.
   const corregible = viva && order.reviewStatus === 'requiere_correccion' && captura.puedeCapturarPara(order.customerId);
@@ -600,6 +668,11 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
       <div className="flex flex-wrap items-center gap-2">
         {enRevision && revisor && (
           <Button size={size} className="gap-1.5" onClick={() => setRevisar(true)}><CheckCircle2 className="h-4 w-4" /> Revisar</Button>
+        )}
+        {regresable && (
+          <Button size={size} variant="outline" className="gap-1.5" onClick={() => setRegresarRevision(true)} data-testid="regresar-revision">
+            <RotateCcw className="h-4 w-4" /> Regresar a revisión
+          </Button>
         )}
         {corregible && (
           <Button size={size} variant="outline" className="gap-1.5" data-testid="corregir-reenviar"
@@ -637,6 +710,7 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
       {datos && <CambiarDatosDialog order={order} open={datos} onOpenChange={setDatos} onDone={onChanged} />}
       {fechas && <CambiarFechasDialog order={order} open={fechas} onOpenChange={setFechas} onDone={onChanged} />}
       {cancelar && <CancelarOrdenDialog order={order} open={cancelar} onOpenChange={setCancelar} onDone={onChanged} />}
+      {regresarRevision && <RegresarRevisionDialog order={order} open={regresarRevision} onOpenChange={setRegresarRevision} onDone={onChanged} />}
       {incorporando && <IncorporarOrdenDialog order={order} open={incorporando} onOpenChange={setIncorporando} onDone={onChanged} />}
     </>
   );

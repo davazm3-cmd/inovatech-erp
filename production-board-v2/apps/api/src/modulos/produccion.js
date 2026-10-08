@@ -3,7 +3,7 @@ import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
-import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad} from '../dominio/flujo.js';
+import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {aEscala} from '../dominio/destajo.js';
@@ -385,8 +385,12 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
       if (tablero && tablero.permitir_devolucion === false && !labScope(auth, 'produccion.supervisar')) fail(409, 'DEVOLUCION_DESHABILITADA', 'la configuración del tablero no permite devoluciones');
+      // AUD-05: los envíos de la unidad antes que la unidad (orden de bloqueo de Logística); regresarUnidad decide con ellos bloqueados.
+      // AUD-04: una unidad lista solo la regresa quien tiene produccion.supervisar (regresarUnidad).
+      const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [params.id]});
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
-      const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota});
+      const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota,
+        enviosBloqueados});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_regresada',
         data: {from: r.from.station_code, to: r.to.station_code, tipo: body.tipo, causa: body.causa}});
       return {status: 200, result: await receiptOf(c, config, params.id, key, {rework_code: r.rework?.code ?? null})};

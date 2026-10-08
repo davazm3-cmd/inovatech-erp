@@ -2,6 +2,18 @@ import {operationalOrder} from './order-access.js';
 import {dentalVariant} from '../../../shared/dental-model.mjs';
 import {projectDentalRead} from './dental-contract.js';
 import {requireCustomerRead} from './customer-access.js';
+import {ESTADO_EXTERNO} from './dominio/crm.js';
+
+// H-34 (auditoría del 2026-10-06): el estado de la orden en la captura y en el detalle que ve la clínica es el real, el mismo del
+// tablero (ESTADO_GENERAL_SQL, dominio/ordenes.js), con el nombre que ve la clínica (ESTADO_EXTERNO, como la vista previa del portal
+// en Dentistas): en_revision, en_produccion, terminada, entregada o cancelada. Antes era «en_revision» fijo para toda orden. Una
+// fila sin el estado calculado (una proyección que no lo leyó) sale sin `aggregate_state`, nunca con un estado supuesto.
+export function estadoExterno(estadoGeneral) {
+ if (estadoGeneral === undefined) return undefined;
+ const estado = ESTADO_EXTERNO[estadoGeneral];
+ if (!estado) throw new Error(`estado general desconocido: ${estadoGeneral}`);
+ return estado;
+}
 
 // Proyección cerrada de la orden capturada (contrato 2). No proyecta economía.
 // O-2: estado clínico por trabajo dental: solo la decisión autorizada del contexto obtiene datos (proyección cerrada de la
@@ -15,7 +27,7 @@ function clinicalProjection(work, clinical) {
 export function storedOrderProjection(auth, order, works, resolved, clinical=null) {
  requireCustomerRead(resolved,order);
  const projected = operationalOrder({
-  ...order, order_id: order.id, works, aggregate_state: 'en_revision',
+  ...order, order_id: order.id, works, aggregate_state: estadoExterno(order.estado_general),
   customer: {id: order.customer_id, kind: order.customer_kind},
  });
  return {...projected, pending_changes: [],
