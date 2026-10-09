@@ -265,10 +265,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     });
   }, [lista, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
 
-  // Estado de materiales por orden (reservas reales de la demanda congelada).
+  // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
+  // entregada o cancelada (`materials_status: null`, «no aplica»); el detalle de la orden sí.
   const materialMap = useMemo(() => {
     const m = {};
-    for (const o of lista) m[o.code] = { estado: o.materialsStatus || 'sin-demanda', tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
+    for (const o of lista) m[o.code] = { estado: o.materialsStatus ?? null, tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
     return m;
   }, [lista]);
 
@@ -853,7 +854,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                               </TableCell>
                             )}
                             <TableCell className={col('materiales')}>
-                              <MaterialStatusChip estado={materialMap[o.code]?.estado || 'sin-demanda'} />
+                              {materialMap[o.code]?.estado
+                                ? <MaterialStatusChip estado={materialMap[o.code].estado} />
+                                : <span className="text-muted-foreground" title="No aplica: la orden está entregada o cancelada (su detalle muestra el estado de materiales)" data-testid="orden-materiales-no-aplica">—</span>}
                             </TableCell>
                             {economia && (
                               <TableCell className={col('monto', 'text-right font-mono font-medium')}>

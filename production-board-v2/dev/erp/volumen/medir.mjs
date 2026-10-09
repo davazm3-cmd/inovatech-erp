@@ -9,7 +9,7 @@
 // para el ejecutor de CI con unas 2 000 órdenes repartidas en 1 año; --factor los multiplica (p. ej. para otro volumen).
 //
 // Uso: node dev/erp/volumen/medir.mjs [--repeticiones 3] [--factor 1] [--usuarios 20] [--filtro <regex>] [--salida <json>]
-//                                     [--sin-presupuesto] [--sin-carga] [--sin-meta-salud]
+//                                     [--sin-presupuesto] [--sin-carga] [--sin-meta-salud] [--sin-calentar]
 import {writeFileSync} from 'node:fs';
 import {owner, sesion, nuevaApp, cliente, config} from '../../../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from './comun.mjs';
@@ -59,7 +59,8 @@ const TABLERO = ['/api/v1/tablero/ordenes?dias_historial=60', '/api/v1/produccio
 const PRESUPUESTO_RONDA = Math.round(8000 * FACTOR);
 const BI_CONCURRENTE = {url: '/api/v1/inteligencia/inventario?periodo=30d', n: 16};
 
-const app = await nuevaApp();
+// Como server.js: las conexiones del pool se calientan al arrancar y se conservan (§13.17; --sin-calentar para comparar).
+const app = await nuevaApp({calentarConexiones: !args.includes('--sin-calentar')});
 const http = cliente(app);
 const S = {};
 for (const u of ['admin', 'direccion', 'coordinador', 'calidad', 'tecnico']) S[u] = await sesion(u);

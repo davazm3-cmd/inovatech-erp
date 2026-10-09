@@ -7,7 +7,8 @@ let app;
 try {
   const config = cargarConfig();
   // AUD-100: el planificador arranca con el despachador; apagado de fábrica, no corre hasta encenderlo en Configuración.
-  app = await createApp(config, {dispatcher: true, planificador: true, registro: true});
+  // §13.17: las conexiones del pool se calientan al arrancar y se conservan (conexiones.js, calentarConexiones).
+  app = await createApp(config, {dispatcher: true, planificador: true, registro: true, calentarConexiones: true});
   await app.listen({host: config.apiHost, port: config.apiPort});
   console.log(`Innovatech API (${config.environment}): http://${config.apiHost}:${config.apiPort}`);
 } catch (e) {

@@ -13,6 +13,35 @@ export function vigilarConexiones(pool, registrar = registrarError) {
   return pool;
 }
 
+// Conexiones calientes (ajuste técnico de §13.17, sin cambiar pool.max ni connectionTimeoutMillis): una conexión nueva de
+// PostgreSQL carga en frío sus cachés de catálogo y los planes de las funciones SQL (PostgreSQL 18 los guarda por conexión), y
+// eso encarece las primeras lecturas pesadas que pasan por ella (unos 130 ms en las listas del tablero). Al arrancar, el
+// proceso que lo pide (server.js y la prueba de volumen) abre las `max` conexiones del pool a la vez y ejecuta en cada una,
+// dentro de una transacción de solo lectura, las lecturas que registraron los módulos (app.calentarConexion). El pool se
+// crea con `min` = `max`, así que no las cierra por inactividad. Es de mejor esfuerzo: si algo falla se registra y la API
+// arranca igual; nunca deja una conexión tomada.
+export async function calentarConexiones(pool, tareas, registrar = registrarError) {
+  const tomas = await Promise.allSettled(Array.from({length: pool.options.max}, () => pool.connect()));
+  const clientes = tomas.filter(t => t.status === 'fulfilled').map(t => t.value);
+  for (const t of tomas) if (t.status === 'rejected') registrar('pg-calentar', t.reason);
+  await Promise.all(clientes.map(async c => {
+    let error = null;
+    try {
+      await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      for (const tarea of tareas) await tarea(c);
+      await c.query('COMMIT');
+    } catch (e) {
+      error = e;
+      registrar('pg-calentar', e);
+      await c.query('ROLLBACK').catch(() => {});
+    } finally {
+      // Una conexión que falló al calentarse se descarta (release con error) y el pool abre otra cuando haga falta.
+      c.release(error ?? undefined);
+    }
+  }));
+  return clientes.length;
+}
+
 function registrarError(where, e) {
   console.error(JSON.stringify({level: 'error', where, code: e?.code ?? null, message: String(e?.message ?? e).slice(0, 300)}));
 }

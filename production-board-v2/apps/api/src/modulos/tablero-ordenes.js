@@ -50,6 +50,9 @@ const idParam = z.strictObject({id: uuid});
 const prioridad = z.enum(['normal', 'alta', 'urgente']);
 
 // `materiales`: el estado de materiales de cada orden (una evaluación por reserva); la exportación no lo usa y lo omite (H-12).
+// AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
+// entregada o cancelada no calcula su estado de materiales: sale `materials_status: null` («no aplica»; la lista ya la muestra
+// entregada o cancelada). El detalle (`materiales: true`) lo sigue calculando, con las correcciones posteriores incluidas.
 const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
   oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
   ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
@@ -68,7 +71,8 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
   -- D1: antes de aprobar, la demanda congelada aún no compromete existencia («por reservar»).
   -- La demanda se busca solo para las órdenes sin aprobar ni cancelar, por su índice por orden: escrita como EXISTS, el
   -- planificador la volvía un conjunto con hash que leía el JSON de TODOS los eventos en cada lectura.
-  ${materiales ? `CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND (SELECT true FROM business_events e WHERE e.laboratory_id=o.laboratory_id
+  ${materiales ? `CASE ${materiales === 'abiertas' ? 'WHEN oa.delivered_at IS NOT NULL OR oa.cancelled_at IS NOT NULL THEN NULL' : ''}
+    WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND (SELECT true FROM business_events e WHERE e.laboratory_id=o.laboratory_id
     AND e.order_id=o.id AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]') LIMIT 1) THEN 'por-reservar'
     ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,` : ''}
   oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date,
@@ -82,6 +86,7 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
  ${UNIDADES_LATERAL}
  ${COBRO_LATERAL}`;
 const BASE_SQL = baseSql();
+const LISTA_SQL = baseSql({materiales: 'abiertas'});
 
 // AUD-87 (David, 2026-10-08): `por_decidir` (orden cancelada antes de producción con saldo y sin «se cobra») solo sirve al estado
 // de cobro: es información económica y nunca sale del servidor por sí sola; sin economía tampoco el estado (como hoy).
@@ -119,8 +124,15 @@ async function ordenAbierta(c, config, orderId) {
   return row;
 }
 
+// Conjunto operativo de la lista: lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias` días.
+const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
+  OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
+  ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, dias]);
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  // §13.17: la lista de órdenes (la del tablero, 60 días de historial) calienta cada conexión del pool al arrancar.
+  app.calentarConexion?.(c => listaOrdenes(c, config, 60));
 
   // H-55 (R-185): en una orden cerrada no se sube ni se retira ningún archivo. La subida lo comprueba al buscar la orden (`existe`);
   // el retiro, al registrar su evento en la orden (`alCambiar`), dentro de la misma transacción: el 409 la deshace.
@@ -149,11 +161,9 @@ export async function registrar({app, pool, config}) {
     const today = await labToday(c, config);
     // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
     const rows = (q.cobranza
-      ? await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
+      ? await c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
         ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId])
-      : await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
-        OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
-        ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, q.dias_historial])).rows;
+      : await listaOrdenes(c, config, q.dias_historial)).rows;
     // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
     // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
     const hayOrdenes = rows.length > 0

@@ -19,7 +19,7 @@ import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
-import {vigilarConexiones} from './conexiones.js';
+import {vigilarConexiones,calentarConexiones} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
@@ -51,7 +51,10 @@ const conTiempo=(promesa,ms)=>{
  return Promise.race([promesa,new Promise((_,no)=>{t=setTimeout(()=>no(new Error('TIEMPO_AGOTADO')),ms);})]).finally(()=>clearTimeout(t));
 };
 export async function createApp(config,options={}) {
- const pool=vigilarConexiones(new pg.Pool(config.db));
+ // calentarConexiones (server.js y la prueba de volumen): el pool conserva sus `max` conexiones (min = max) y al arrancar se
+ // calientan con las lecturas que registran los módulos (conexiones.js). Ni pool.max ni connectionTimeoutMillis cambian.
+ const calentar=Boolean(options.calentarConexiones);
+ const pool=vigilarConexiones(new pg.Pool(calentar?{...config.db,min:config.db.max,keepAlive:true}:config.db));
  try {
   config=await resolverLaboratorio(pool,config);
   // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
@@ -61,6 +64,14 @@ export async function createApp(config,options={}) {
  const registrar=linea=>{if(registro) registro({momento:new Date().toISOString(),...linea});};
  // OPE-08: identificador de petición único entre reinicios y réplicas (Fastify numera req-1, req-2… por proceso).
  const app=Fastify({logger:false,bodyLimit:256*1024,genReqId:()=>randomUUID()});
+ // Lecturas con las que se calientan las conexiones (cada módulo registra las suyas: fn(c), dentro de una transacción de solo
+ // lectura). Se ejecutan antes de arrancar el despachador y el planificador, que también toman conexiones.
+ const calentamientos=[];
+ app.decorate('calentarConexion',tarea=>{calentamientos.push(tarea);});
+ if(calentar) app.addHook('onReady',async()=>{
+  const t0=performance.now(),n=await calentarConexiones(pool,calentamientos);
+  registrar({nivel:'info',evento:'conexiones_calientes',conexiones:n,lecturas:calentamientos.length,duracion_ms:Math.round(performance.now()-t0)});
+ });
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
  // Proveedor OIDC con descubrimiento diferido (H-17); options.oidc es una costura de pruebas con el mismo contrato.

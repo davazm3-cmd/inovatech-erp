@@ -45,7 +45,8 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
   (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id AND x.status<>'cerrada')::int AS ncs_open,
   (SELECT json_build_object('attempt',qi.attempt,'outcome',qi.outcome,'at',${isoText('qi.at')}) FROM quality_inspections qi
     WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id ORDER BY qi.attempt DESC LIMIT 1) AS last_inspection,
-  ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status,
+  -- AUD-131: una UP entregada o cancelada no calcula su estado de materiales en la lista (null, «no aplica»).
+  CASE WHEN pu.status IN ('entregada','cancelada') THEN NULL ELSE ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} END AS materials_status,
   (SELECT count(*) FROM attachments a WHERE a.laboratory_id=pu.laboratory_id AND a.entity='unidad' AND a.entity_id=pu.id AND a.withdrawn_at IS NULL)::int AS evidence_count,
   (SELECT json_build_object('type',e.type,'at',${isoText('e.at')},'actor',eu.display_name,'station',coalesce(ets.code,efs.code),'cause',e.cause)
     FROM production_unit_events e JOIN users eu ON (eu.laboratory_id,eu.id)=(e.laboratory_id,e.actor_id)
@@ -83,8 +84,14 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
   return {operation_id: key, unit_id: unitId, unit_code: u.code, station: u.station, status: u.status, revision: u.revision, rework_code: null, ...extra};
 }
 
+// La lista de Producción › Unidades: las UP en flujo o listas y las entregadas en los últimos `dias` días.
+const listaUnidades = (c, config, dias) => c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
+  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2))) ORDER BY pu.unit_number`, [config.labId, dias, config.laboratoryTimezone]);
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  // §13.17: la lista de unidades (la del tablero, 30 días) calienta cada conexión del pool al arrancar.
+  app.calentarConexion?.(c => listaUnidades(c, config, 30));
 
   read('/api/v1/produccion/estructura', LEER, async (c, req, auth) => {
     const stations = (await c.query(`SELECT s.id,s.code,s.label,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,u.display_name AS responsible,s.responsible_user_id
@@ -118,8 +125,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/produccion/unidades', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
     const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
-    const items = (await c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista') OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2)))
-      ORDER BY pu.unit_number`, [config.labId, q.dias_entregadas, config.laboratoryTimezone])).rows;
+    const items = (await listaUnidades(c, config, q.dias_entregadas)).rows;
     const economia = ECONOMIA.some(p => labScope(auth, p));
     if (!economia) for (const it of items) delete it.amount_share;
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.

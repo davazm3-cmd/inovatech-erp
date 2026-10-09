@@ -26,4 +26,4 @@ if (!args.includes('--solo-medir')) {
   paso(`Repartir en ${dias} días`, 'repartir.mjs', ['--dias', String(dias)]);
 }
 const pasan = ['--factor', '--usuarios', '--repeticiones', '--filtro', '--salida'].flatMap(o => (opcion(o, null) === null ? [] : [o, opcion(o)]));
-paso('Medir las lecturas principales', 'medir.mjs', [...pasan, ...args.filter(a => ['--sin-presupuesto', '--sin-carga', '--sin-meta-salud'].includes(a))]);
+paso('Medir las lecturas principales', 'medir.mjs', [...pasan, ...args.filter(a => ['--sin-presupuesto', '--sin-carga', '--sin-meta-salud', '--sin-calentar'].includes(a))]);
