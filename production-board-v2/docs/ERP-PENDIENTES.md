@@ -6689,3 +6689,9 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
     conteos). El estado de materiales ya pesa poco: unos 4 ms de los 35-45 ms de la consulta (315 UP abiertas).
 - **Pendiente:** bajar la CPU de la lista de unidades (las subconsultas por UP sobre `production_unit_events`) y de
   `tablero/ordenes`. Esto ya no es la demanda. Después, volver a correr el job manual de volumen en CI sobre `dev`.
+
+#### Conexiones del pool (AUD-132, 2026-10-09)
+
+Con la 081, el job de volumen de GitHub sobre b25f397 todavía dio 5 respuestas 503 (ronda de 5 665 ms). En la rama temporal
+`exp/pool20`, con 20 conexiones, pasó completo: 112/112 sin error, ronda de 5 616 ms y todas las lecturas dentro de su
+presupuesto. David decidió 20 conexiones por defecto (AUD-132); la espera máxima por conexión sigue en 5 s.

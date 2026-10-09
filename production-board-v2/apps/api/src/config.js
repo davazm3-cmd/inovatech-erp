@@ -73,7 +73,7 @@ function desarrollo() {
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
     segundoFactor: segundoFactor('desarrollo'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
-    db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: 10,
+    db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: Number(process.env.ERP_DB_POOL_MAX || 20),
       connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
   });
@@ -93,7 +93,7 @@ function produccion() {
     redirectUri: `${origin.origin}/auth/callback`,
     segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
-      user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 10),
+      user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
       connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.

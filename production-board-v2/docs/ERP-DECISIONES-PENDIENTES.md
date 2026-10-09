@@ -4915,6 +4915,16 @@ necesitaba la confirmación de David. Se aceptó por su autorización previa; Da
   plan genérico forzado solo para ella (se ahorra unos 15 ms de planificación por petición). Con él, 30 rondas entre 2 314
   y 3 438 ms, mediana 2 755 ms, sin 503 (§13.17).
 
+**AUD-132 [O] · Conexiones de la API a la base**
+- **Antes:** la API abría como máximo 10 conexiones a PostgreSQL. En la prueba de volumen de GitHub (20 personas, 112
+  lecturas en el mismo instante), 5 peticiones esperaban más de 5 s por una conexión libre y recibían 503, aun después de
+  optimizar las lecturas (§13.17: de 21 a 5).
+- **Decidida por David (2026-10-09):** 20 conexiones por defecto en desarrollo, pruebas, CI y producción, configurable por
+  instalación con `DB_POOL_MAX` (en desarrollo, `ERP_DB_POOL_MAX`). La espera máxima por conexión sigue en 5 s y los
+  presupuestos no cambian.
+- **Construida (2026-10-09):** `apps/api/src/config.js`. En una rama de prueba con 20 conexiones, el job de volumen de
+  GitHub pasó: 112/112 sin error, ronda de 5,6 s (presupuesto 8 s).
+
 ---
 
 ## 5. Alcance excluido
