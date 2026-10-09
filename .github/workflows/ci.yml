@@ -184,6 +184,8 @@ jobs:
           cache-dependency-path: production-board-v2/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
+      # erp-cabeceras prueba la web compilada (CSP, Referrer-Policy y X-Frame-Options): necesita dist/apps/web.
+      - run: npm run build
       - run: npm run erp:up
       - name: Cada suite con su propia base de prueba y su propia API y web
         run: |
