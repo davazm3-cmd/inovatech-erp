@@ -115,7 +115,7 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   // Panel lateral: el vencido de los contadores; insignia de Aging: las cuentas vencidas sin la por decidir.
   const panel = await texto(page.getByTestId('fin-summary'));
   assert.ok(panel.includes(`Vencido: ${dinero(k.vencido_total)}`), panel);
-  const insignia = await texto(page.getByRole('tab', {name: /Aging por vencimiento/}).first());
+  const insignia = await texto(page.getByRole('tab', {name: /Antigüedad de saldos/}).first());
   if (k.cuentas_vencidas > 0) assert.ok(insignia.endsWith(String(k.cuentas_vencidas)), `insignia: ${insignia}`);
   // Cuentas por cobrar: su propio filtro y el cliente con lo por decidir aparte del vencido.
   await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
@@ -157,7 +157,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
   const a = await api(page, '/finanzas/aging');
   assert.equal(a.puede_decidir, false);
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   const linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});
   assert.equal(await linea.getByRole('button', {name: /Decidir/}).count(), 0, 'sin finanzas.cobranza no hay acción');
@@ -168,7 +168,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
 test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por decidir, con motivo obligatorio (AUD-69)', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Aging por vencimiento/}).first().click();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
   // «Se cobra» sobre la vencida: el botón espera la decisión y el motivo.
   let linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});

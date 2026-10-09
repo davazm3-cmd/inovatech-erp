@@ -75,7 +75,7 @@ const FlujoLogistico = () => {
               description="Entrada → Recolección → Entrega → Seguimiento · Unidades de Producción y envíos registrados en el servidor" />
             <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
               <CalendarDays className="h-3.5 w-3.5" /> Recolecciones del
-              <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" data-testid="flujo-fecha" />
+              <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha" data-testid="flujo-fecha" />
             </label>
           </div>
 

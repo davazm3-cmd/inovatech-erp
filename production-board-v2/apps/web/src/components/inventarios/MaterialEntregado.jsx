@@ -81,7 +81,7 @@ export default function MaterialEntregado({ onSelectLot }) {
         <span className="text-[11px] text-muted-foreground">· custodia de producción, trabajos corregidos o retirados, devoluciones y cuarentena</span>
         <div className="ml-auto w-[160px]">
           <Select value={estado} onValueChange={setEstado}>
-            <SelectTrigger className="h-8 text-xs" data-testid="mat-estado"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filtrar por estado" className="h-8 text-xs" data-testid="mat-estado"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="abiertos">Pendientes</SelectItem>
               <SelectItem value="en_custodia">En custodia de producción</SelectItem>

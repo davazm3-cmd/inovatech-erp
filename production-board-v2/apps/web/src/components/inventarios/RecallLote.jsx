@@ -82,7 +82,7 @@ const RecallLote = ({ onSelectLot }) => {
             className="h-8 w-full rounded-md border border-input bg-transparent pl-8 pr-2 text-xs outline-none focus:border-primary" />
         </div>
         <Select value={lotId || ''} onValueChange={setLotId}>
-          <SelectTrigger className="h-8 w-[260px] text-xs" data-testid="inv-recall-lote"><SelectValue placeholder="Selecciona un lote" /></SelectTrigger>
+          <SelectTrigger aria-label="Lote a rastrear" className="h-8 w-[260px] text-xs" data-testid="inv-recall-lote"><SelectValue placeholder="Selecciona un lote" /></SelectTrigger>
           <SelectContent>
             {lotId && !seleccionado && d && <SelectItem value={lotId}>{d.lot.code} · {d.lot.sku_code}</SelectItem>}
             {opcionesLote.map((l) => <SelectItem key={l.id} value={l.id}>{l.code} · {l.sku_code}{l.recall_open ? ' · recall' : l.held ? ' · retenido' : ''}</SelectItem>)}

@@ -16,6 +16,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Cajon } from '@/components/ui/cajon';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
@@ -340,12 +341,12 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
   const local = kpi.filasLocales;
   const data = local ? { columnas: local.columnas, filas: local.filas, total: local.filas.length, truncado: false, modulo: local.modulo } : hechos.data;
   return (
-    <div className={cn('fixed inset-0 z-50 flex justify-end transition-opacity', open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0')} onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div className="relative flex h-full w-full max-w-2xl flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Hechos de ${kpi.label}`}>
+    // H-52: cajón de Radix (components/ui/cajon.jsx): Escape lo cierra, el foco entra y vuelve al indicador, y cerrado se
+    // desmonta (antes seguía montado, transparente, y su botón «Cerrar» recibía el foco).
+    <Cajon open={open} onClose={onClose} etiqueta={`Hechos de ${kpi.label}`} className="max-w-2xl">
         <div className="flex items-start justify-between gap-3 border-b p-4">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Drill-down · hechos autorizados</p>
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Detalle · hechos autorizados</p>
             <h3 className="mt-1 text-sm font-semibold text-foreground">{kpi.label}</h3>
           </div>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>Cerrar</Button>
@@ -422,7 +423,6 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
             No se captura, corrige ni modifica operación desde aquí.
           </div>
         </div>
-      </div>
-    </div>
+    </Cajon>
   );
 };

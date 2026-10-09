@@ -65,14 +65,14 @@ const Reservas = ({ onSelectSku }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, UP o dentista…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(RESERVATION_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}

@@ -21,7 +21,8 @@ export function useComando() {
       return { ok: true, r };
     } catch (e) {
       const incierto = esIncierto(e);
-      if (!silencioso) toast.error(incierto ? describeError(e) : mensajeServidor(e), { description: e.code && !incierto ? e.code : undefined });
+      // H-110: el aviso no muestra el código interno del rechazo; el mensaje del servidor ya lo explica.
+      if (!silencioso) toast.error(incierto ? describeError(e) : mensajeServidor(e));
       onError?.(e);
       return { ok: false, e, incierto };
     } finally {

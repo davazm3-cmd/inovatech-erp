@@ -119,14 +119,14 @@ const Proveedores = () => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar proveedor o contacto…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {(catalogos.data?.categorias ?? []).map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={active} onValueChange={setActive}>
-          <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="todos">Todos</SelectItem>
             <SelectItem value="activos">Activos</SelectItem>

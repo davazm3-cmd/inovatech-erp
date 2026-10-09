@@ -43,9 +43,48 @@ export const orderBody=z.strictObject({
   details:z.record(z.string(),z.unknown()),
  }).superRefine(validateWorkDetails)).min(1).refine(v=>new Set(v.map(w=>w.client_work_key)).size===v.length),
 });
+// H-51 (auditoría 2026-10-06, etapa 6): el 400 dice qué campo falla y por qué, en vez de solo «Formato de solicitud inválido».
+// Del primer problema que encuentra Zod se toma la ruta (solo nombres de campo con forma de identificador e índices; un
+// segmento que no la tenga, p. ej. la clave libre de un registro, se escribe «…») y un motivo propio en español según el tipo
+// de problema. Nunca se copia el valor recibido ni el mensaje de Zod (que puede citar valores o claves enviadas).
+const SEGMENTO=/^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+function rutaCampo(path) {
+ let ruta='';
+ for(const p of path??[]) {
+  if(typeof p==='number') ruta+=`[${p}]`;
+  else if(typeof p==='string'&&SEGMENTO.test(p)) ruta+=ruta?`.${p}`:p;
+  else ruta+=ruta?'.…':'…';
+ }
+ return ruta;
+}
+// Valor recibido en la ruta del problema: solo para distinguir «falta» de «tipo inválido»; nunca se muestra.
+function valorEn(value,path) {
+ let v=value;
+ for(const p of path??[]) { if(v===null||typeof v!=='object') return undefined; v=v[p]; }
+ return v;
+}
+function motivoCampo(issue,value) {
+ switch(issue?.code) {
+  case 'invalid_type': return valorEn(value,issue.path)===undefined?'es obligatorio':'tiene un tipo de dato inválido';
+  case 'too_small': return issue.origin==='string'?(Number(issue.minimum)<=1?'no puede ir vacío':'es demasiado corto'):issue.origin==='array'?'tiene muy pocos elementos':'es demasiado pequeño';
+  case 'too_big': return issue.origin==='string'?'es demasiado largo':issue.origin==='array'?'tiene demasiados elementos':'es demasiado grande';
+  case 'invalid_format': return 'no tiene el formato esperado';
+  case 'invalid_value': return 'no es una opción válida';
+  case 'unrecognized_keys': return 'trae campos que no se admiten';
+  case 'invalid_union': return 'no tiene una forma válida';
+  case 'not_multiple_of': return 'tiene más decimales de los admitidos';
+  default: return 'no es válido';
+ }
+}
+export function mensajeDatosInvalidos(error,value) {
+ const issue=error?.issues?.[0];
+ if(!issue) return 'Formato de solicitud inválido.';
+ const ruta=rutaCampo(issue.path), motivo=motivoCampo(issue,value);
+ return ruta?`Formato de solicitud inválido: el campo «${ruta}» ${motivo}.`:`Formato de solicitud inválido: la solicitud ${motivo}.`;
+}
 export function parse(schema,value) {
  const result=schema.safeParse(value);
- if(!result.success) throw new ApiError(400,'DATOS_INVALIDOS','Formato de solicitud inválido.');
+ if(!result.success) throw new ApiError(400,'DATOS_INVALIDOS',mensajeDatosInvalidos(result.error,value));
  return result.data;
 }
 export function canonical(value) {

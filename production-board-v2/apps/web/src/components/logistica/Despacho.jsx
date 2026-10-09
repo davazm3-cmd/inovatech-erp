@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
 import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, EmptyState, useLogistica, useAccion } from './shared';
@@ -57,6 +58,8 @@ const Despacho = () => {
   const [fecha, setFecha] = useState(today ?? '');
   const query = useApiQuery(`/logistica/rutas${fecha ? `?fecha=${fecha}` : ''}`);
   const { ejecutar, busy } = useAccion(query.reload);
+  // H-116: publicar y cerrar una ruta piden confirmación (no se deshacen); el servidor vuelve a revisar sus condiciones.
+  const { pedir, confirmacion } = useConfirmar();
   const [search, setSearch] = useState('');
   const [selRuta, setSelRuta] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -93,6 +96,7 @@ const Despacho = () => {
   };
 
   return (
+    <>
     <VistaApi query={query} label="Cargando despacho…" restrictedTitle="Despacho restringido">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -106,7 +110,7 @@ const Despacho = () => {
             )}
             <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <CalendarDays className="h-3.5 w-3.5" />
-              <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" data-testid="despacho-fecha" />
+              <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
           </div>
 
@@ -140,7 +144,7 @@ const Despacho = () => {
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
                           onValueChange={(v) => ejecutar(`/logistica/envios/${s.shipment_id}/ruta`, { expected_revision: s.revision, route_id: v === 'none' ? null : v },
                             { success: (x) => (x.route_code ? `${s.code} → ${x.route_code}${x.capacity_warning ? ' (capacidad excedida)' : ''}` : `${s.code} sin ruta`) })}>
-                          <SelectTrigger className="h-7 flex-1 text-[11px]" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`Ruta de ${s.code}`} className="h-7 flex-1 text-[11px]" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Sin asignar</SelectItem>
                             {asignables.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {r.courier_name} ({r.carga_bultos}/{r.capacity_bultos})</SelectItem>)}
@@ -159,7 +163,7 @@ const Despacho = () => {
                 <RouteIcon className="h-4 w-4 text-primary" />
                 <span className="text-[12px] font-semibold">Rutas del {d.fecha}</span>
                 <Select value={selRuta ?? ''} onValueChange={setSelRuta} disabled={!rutas.length}>
-                  <SelectTrigger className="h-7 w-[180px] text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
+                  <SelectTrigger aria-label="Ruta seleccionada" className="h-7 w-[180px] text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
                   <SelectContent>{rutas.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {RUTA_ESTADOS[r.status]?.label}</SelectItem>)}</SelectContent>
                 </Select>
                 <Button size="sm" variant="outline" className="ml-auto h-7 gap-1 bg-card text-[11px]" disabled={!operar} data-testid="nueva-ruta"
@@ -222,13 +226,23 @@ const Despacho = () => {
                     <div className="mt-3 grid gap-2">
                       {rutaSel.status === 'borrador' && (
                         <Button size="sm" className="w-full gap-1.5" disabled={!rutaSel.paradas.length || !operar || busy} data-testid="publicar-ruta"
-                          onClick={() => ejecutar(`/logistica/rutas/${rutaSel.id}/publicacion`, { expected_revision: rutaSel.revision }, { success: `Ruta ${rutaSel.code} publicada a ${rutaSel.courier_name}` })}>
+                          onClick={() => pedir({
+                            titulo: `¿Publicar la ruta ${rutaSel.code} a ${rutaSel.courier_name}?`,
+                            descripcion: `La ruta pasa a «Publicada» con ${rutaSel.paradas.length} parada(s): ${rutaSel.courier_name} la verá en su app para cargar los bultos y se avisa a Logística. Ya no vuelve a borrador; mientras no salga a reparto se puede editar o cancelar.`,
+                            confirmar: 'Publicar ruta',
+                            accion: () => ejecutar(`/logistica/rutas/${rutaSel.id}/publicacion`, { expected_revision: rutaSel.revision }, { success: `Ruta ${rutaSel.code} publicada a ${rutaSel.courier_name}` }),
+                          })}>
                           <Send className="h-3.5 w-3.5" /> Publicar ruta al mensajero
                         </Button>
                       )}
                       {rutaSel.status === 'en_ruta' && (
                         <Button size="sm" variant="outline" className="w-full gap-1.5 bg-card" disabled={!operar || busy}
-                          onClick={() => ejecutar(`/logistica/rutas/${rutaSel.id}/cierre`, { expected_revision: rutaSel.revision }, { success: `Ruta ${rutaSel.code} cerrada` })}>
+                          onClick={() => pedir({
+                            titulo: `¿Cerrar la ruta ${rutaSel.code}?`,
+                            descripcion: 'La ruta queda cerrada y ya no admite cambios. Solo se cierra si cada parada ya se entregó, se devolvió o se retiró; si queda alguna, el servidor la rechaza y dice cuál.',
+                            confirmar: 'Cerrar ruta',
+                            accion: () => ejecutar(`/logistica/rutas/${rutaSel.id}/cierre`, { expected_revision: rutaSel.revision }, { success: `Ruta ${rutaSel.code} cerrada` }),
+                          })}>
                           <CheckCircle2 className="h-3.5 w-3.5" /> Cerrar ruta
                         </Button>
                       )}
@@ -308,6 +322,8 @@ const Despacho = () => {
         </div>
       )}
     </VistaApi>
+    {confirmacion}
+    </>
   );
 };
 

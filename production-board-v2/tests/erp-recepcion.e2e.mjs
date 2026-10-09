@@ -266,7 +266,7 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
 
   // La ruta /inventario/recepcion monta el mismo panel.
   await abrirPagina(page);
-  await page.getByRole('heading', {name: 'Innovatech · Recepción de materiales'}).waitFor();
+  await page.getByRole('heading', {name: 'INOVATECH · Recepción de materiales'}).waitFor();
   await page.getByRole('button', {name: 'Ver recepción REMISIÓN N01 ERP', exact: true}).first().waitFor();
   assert.deepEqual(alm.errores, []);
   await alm.context.close();

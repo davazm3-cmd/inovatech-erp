@@ -245,14 +245,14 @@ const Conteos = () => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar conteo, artículo, lote o almacén…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(COUNT_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={scope} onValueChange={setScope}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por alcance" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los alcances</SelectItem>
             {Object.entries(COUNT_SCOPES).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}

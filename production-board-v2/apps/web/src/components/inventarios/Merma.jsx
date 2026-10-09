@@ -74,28 +74,28 @@ const Merma = ({ onSelectLot, onNavigate }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <Filter className="h-3.5 w-3.5 text-muted-foreground" />
         <Select value={motivo} onValueChange={setMotivo}>
-          <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por motivo" className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los motivos</SelectItem>
             {(cat?.motivos_merma ?? []).map((m) => <SelectItem key={m.code} value={m.code}>{m.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={etapa} onValueChange={setEtapa}>
-          <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por etapa" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las etapas</SelectItem>
             {(cat?.estaciones ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={tecnico} onValueChange={setTecnico}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por responsable" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los responsables</SelectItem>
             {(cat?.personal ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar merma o baja" className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Merma y baja</SelectItem>
             <SelectItem value="merma">Merma</SelectItem>

@@ -71,7 +71,7 @@ const avisos = (page, texto) => page.locator('[data-sonner-toast]').filter({hasT
 async function reintentarSinDuplicar({page, dialogo, boton, perdida, registros, exito}) {
   await boton.click();
   await avisos(page, AVISO_INCIERTO).first().waitFor();
-  assert.equal(await avisos(page, 'No se pudo conectar con el servidor local').count(), 0, 'el aviso no dice «sin conexión»');
+  assert.equal(await avisos(page, 'No se pudo conectar con el servidor').count(), 0, 'el aviso no dice «sin conexión»');
   assert.equal(perdida.estadoServidor, 201, 'el servidor confirmó el primer envío');
   assert.equal(await registros(), 1, 'el servidor registró el alta aunque la respuesta se perdió');
   assert.ok(await dialogo.isVisible(), 'el formulario sigue abierto con los mismos datos');

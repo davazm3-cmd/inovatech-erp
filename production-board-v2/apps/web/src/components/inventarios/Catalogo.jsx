@@ -45,14 +45,14 @@ const Catalogo = ({ onSelectSku }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar código, artículo o presentación…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {categorias.map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[130px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[130px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="activos">Activos</SelectItem>
             <SelectItem value="inactivos">Inactivos</SelectItem>

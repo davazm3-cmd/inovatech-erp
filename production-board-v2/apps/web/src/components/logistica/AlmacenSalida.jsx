@@ -89,7 +89,7 @@ const AlmacenSalida = () => {
             <div className="grid gap-1.5">
               <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Bulto pendiente de ubicar</span>
               <Select value={bultoSel?.id ?? ''} onValueChange={setSelBulto} disabled={!data.pendientes.length}>
-                <SelectTrigger className="h-8 w-[280px] text-xs" data-testid="almacen-bulto"><SelectValue placeholder="Sin bultos pendientes" /></SelectTrigger>
+                <SelectTrigger aria-label="Bulto pendiente de ubicar" className="h-8 w-[280px] text-xs" data-testid="almacen-bulto"><SelectValue placeholder="Sin bultos pendientes" /></SelectTrigger>
                 <SelectContent>
                   {data.pendientes.map((b) => <SelectItem key={b.id} value={b.id}>{b.code} · {b.destino} · {(b.folios ?? []).join(', ')}</SelectItem>)}
                 </SelectContent>
@@ -99,7 +99,7 @@ const AlmacenSalida = () => {
             <div className="grid gap-1.5">
               <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Celda libre</span>
               <Select value={selCelda} onValueChange={setSelCelda}>
-                <SelectTrigger className="h-8 w-[160px] text-xs" data-testid="almacen-celda"><SelectValue placeholder="Selecciona celda" /></SelectTrigger>
+                <SelectTrigger aria-label="Celda libre" className="h-8 w-[160px] text-xs" data-testid="almacen-celda"><SelectValue placeholder="Selecciona celda" /></SelectTrigger>
                 <SelectContent>{libres.map((c) => <SelectItem key={c.id} value={c.id}>Celda {c.code}</SelectItem>)}</SelectContent>
               </Select>
             </div>

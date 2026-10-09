@@ -228,7 +228,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
       silencioso: true,
       onError: (e) => {
         if (e.code === 'SALDO_CAMBIO') { setStep('conflicto'); return; }
-        toast.error(mensajeServidor(e), { description: e.code });
+        toast.error(mensajeServidor(e));
       },
     });
     if (!res.ok) return;
@@ -279,7 +279,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
           <div className="flex h-full flex-col">
             <SheetHeader>
               <SheetTitle className="text-base">La cuenta del proveedor cambió</SheetTitle>
-              <SheetDescription className="text-xs">El servidor rechazó la captura (409 SALDO_CAMBIO): otro movimiento modificó la cuenta del proveedor.</SheetDescription>
+              <SheetDescription className="text-xs">El servidor no registró la factura: otro movimiento modificó la cuenta del proveedor.</SheetDescription>
             </SheetHeader>
             <ConflictState title="Vuelve a revisar la OC" description="Se volverán a consultar la orden de compra y sus recepciones; confirma de nuevo."
               action={<Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={() => { det.reload(); setStep('form'); }}><RotateCcw className="h-3.5 w-3.5" /> Volver a la captura</Button>} />
@@ -662,7 +662,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
       files.reload();
       avisarCambioFinanzas();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
     }

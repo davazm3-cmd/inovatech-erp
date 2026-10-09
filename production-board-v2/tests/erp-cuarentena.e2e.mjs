@@ -553,7 +553,7 @@ test('B02/V05 · sin sesión, sin permiso (Dirección) por la navegación, la ru
   const dir = await login('direccion');
   assert.equal(dir.id, U.direccion);
   await dir.page.goto(`${BASE}/ordenes`);
-  await dir.page.getByRole('heading', {name: 'Innovatech · Órdenes'}).waitFor();
+  await dir.page.getByRole('heading', {name: 'INOVATECH · Órdenes'}).waitFor();
   await dir.page.getByRole('button', {name: 'Cerrar sesión'}).waitFor();
   assert.equal(await dir.page.getByRole('link', {name: 'Cuarentena de inventario'}).count(), 0, 'sin la capacidad no hay acceso en la navegación');
   await dir.page.goto(`${BASE}/inventario/cuarentena/${ev.id}`);

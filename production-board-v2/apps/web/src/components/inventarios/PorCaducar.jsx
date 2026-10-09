@@ -93,7 +93,7 @@ const PorCaducar = ({ onSelectLot }) => {
         <h2 className="text-sm font-semibold">Materiales por caducar</h2>
         <span className="text-[11px] text-muted-foreground">· horizonte</span>
         <Select value={rango} onValueChange={setRango}>
-          <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Horizonte de caducidad" className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             {RANGOS.map((r) => <SelectItem key={r.id} value={r.id}>{r.label}</SelectItem>)}
           </SelectContent>

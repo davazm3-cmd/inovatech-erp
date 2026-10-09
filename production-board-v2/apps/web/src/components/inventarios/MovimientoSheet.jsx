@@ -7,6 +7,7 @@ import {
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
 import { CampoSelect, CampoTexto, CampoNota } from './ui';
+import { Faltan } from '@/components/ui/campo';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import PosicionSelect from './PosicionSelect';
 import { HOLD_KINDS, isQty, fmtQty, enRevisionTecnica } from './meta';
@@ -111,6 +112,18 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
     if (tipo === 'liberacion') return hold && nota.trim();
     return false;
   })();
+  // H-51: qué falta para registrar, dicho junto al botón apagado; la cantidad explica su formato junto al campo.
+  const motivoCantidad = cantidad?.trim() && !isQty(cantidad) ? 'Escribe una cantidad mayor que cero con punto decimal (hasta 4 decimales, sin separadores de miles).' : null;
+  const falta = (() => {
+    const q = !cantidad?.trim() ? 'la cantidad' : motivoCantidad && 'una cantidad válida';
+    const art = !meta?.ir && tipo !== 'consumo' && tipo !== 'liberacion' && !sku && 'el artículo';
+    if (tipo === 'transferencia') return [art, sku && !lotId && 'el lote y almacén de origen', q, !destino && 'el almacén destino', destino && destino === whId && 'un almacén destino distinto del de origen'];
+    if (tipo === 'merma' || tipo === 'baja') return [art, sku && !lotId && 'el lote y almacén', q, !motivo && 'el motivo'];
+    if (tipo === 'devolucion') return [art, !unitId && 'la unidad de producción', sku && unitId && !lote && 'el lote entregado sin consumir', q, !destino && 'el almacén que recibe'];
+    if (['cuarentena', 'bloqueo', 'danado'].includes(tipo)) return [art, sku && !lote && 'el lote', !nota.trim() && 'el motivo'];
+    if (tipo === 'liberacion') return [!hold && 'la retención activa', !nota.trim() && 'el motivo'];
+    return [];
+  })();
 
   return (
     <Sheet open={open} onOpenChange={(o) => (o ? onOpenChange(o) : cerrar())}>
@@ -136,22 +149,22 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
           )}
 
           {!meta?.ir && tipo !== 'consumo' && tipo !== 'liberacion' && (
-            <CampoSelect label="Artículo" value={sku} onChange={setSku} options={articulos.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} testId="inv-mov-sku" />
+            <CampoSelect label="Artículo" required value={sku} onChange={setSku} options={articulos.map((a) => ({ value: a.id, label: `${a.code} · ${a.name}` }))} testId="inv-mov-sku" />
           )}
 
           {['transferencia', 'merma', 'baja'].includes(tipo) && (
-            <PosicionSelect skuId={sku} value={pos} fefo={tipo === 'transferencia'} onChange={(v, info) => { setPos(v); setPosInfo(info); }} label={tipo === 'transferencia' ? 'Lote y almacén de origen' : 'Lote y almacén'} testId="inv-mov-posicion" />
+            <PosicionSelect skuId={sku} value={pos} fefo={tipo === 'transferencia'} onChange={(v, info) => { setPos(v); setPosInfo(info); }} label={tipo === 'transferencia' ? 'Lote y almacén de origen' : 'Lote y almacén'} testId="inv-mov-posicion" required />
           )}
           {['cuarentena', 'bloqueo', 'danado'].includes(tipo) && (
-            <CampoSelect label="Lote" value={lote} onChange={setLote} disabled={!sku} testId="inv-mov-lote"
+            <CampoSelect label="Lote" required value={lote} onChange={setLote} disabled={!sku} testId="inv-mov-lote"
               options={(lotes.data?.items ?? []).map((l) => ({ value: l.id, label: `${l.code} · ${fmtQty(l.on_hand, l.unit)}${l.held ? ' · retenido' : ''}` }))} />
           )}
 
           {tipo === 'devolucion' && (
             <>
-              <CampoSelect label="Unidad de producción" value={unitId} onChange={setUnitId} testId="inv-mov-up"
+              <CampoSelect label="Unidad de producción" required value={unitId} onChange={setUnitId} testId="inv-mov-up"
                 options={(ups.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name}` }))} />
-              <CampoSelect label="Lote entregado sin consumir" value={lote} onChange={setLote} disabled={!sku || !unitId} testId="inv-mov-lote"
+              <CampoSelect label="Lote entregado sin consumir" required value={lote} onChange={setLote} disabled={!sku || !unitId} testId="inv-mov-lote"
                 options={enCustodia.map((k) => ({ value: k.lot_id, label: `${k.lot_code} · ${fmtQty(k.assigned, k.unit)} sin consumir` }))} />
               {sku && unitId && custodiaUp.data && enCustodia.length === 0 && (
                 <p className="text-[11px] text-muted-foreground" data-testid="inv-mov-sin-custodia">Esta UP no tiene material de este artículo entregado y sin consumir: no hay nada que devolver.</p>
@@ -161,12 +174,12 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
 
           {['transferencia', 'merma', 'baja', 'devolucion'].includes(tipo) && (
             <CampoTexto label={`Cantidad${posInfo ? ` (${posInfo.sku.unit}) · existencia ${fmtQty(posInfo.on_hand)}` : ''}${tipo === 'devolucion' && loteDevuelto ? ` (${loteDevuelto.unit}) · hasta ${fmtQty(loteDevuelto.assigned)}` : ''}`}
-              value={cantidad} onChange={setCantidad} placeholder="0" data-testid="inv-mov-cantidad" />
+              value={cantidad} onChange={setCantidad} placeholder="0" data-testid="inv-mov-cantidad" required error={motivoCantidad} errorTestId="inv-mov-cantidad-error" />
           )}
 
           {tipo === 'transferencia' && (
             <>
-              <CampoSelect label="Almacén destino" value={destino} onChange={(v) => { setDestino(v); setUbicacion(''); }} testId="inv-mov-destino"
+              <CampoSelect label="Almacén destino" required value={destino} onChange={(v) => { setDestino(v); setUbicacion(''); }} testId="inv-mov-destino"
                 options={almacenesActivos.filter((w) => w.id !== whId).map((w) => ({ value: w.id, label: w.name }))} />
               <CampoSelect label="Ubicación en destino (opcional)" value={ubicacion} onChange={setUbicacion} ninguno="Sin ubicación"
                 options={(cat?.ubicaciones ?? []).filter((u) => u.warehouse_id === destino).map((u) => ({ value: u.id, label: `${u.code} · ${u.label}` }))} />
@@ -181,7 +194,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
 
           {(tipo === 'merma' || tipo === 'baja') && (
             <>
-              <CampoSelect label="Motivo (catálogo técnico de merma)" value={motivo} onChange={setMotivo} testId="inv-mov-motivo"
+              <CampoSelect label="Motivo (catálogo técnico de merma)" required value={motivo} onChange={setMotivo} testId="inv-mov-motivo"
                 options={motivosMerma.map((m) => ({ value: m.code, label: m.label }))} />
               <div className="grid grid-cols-2 gap-3">
                 <CampoSelect label="Etapa (estación)" value={station} onChange={setStation} ninguno="Sin etapa" options={(cat?.estaciones ?? []).map((s) => ({ value: s.id, label: s.label }))} />
@@ -195,7 +208,7 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
 
           {tipo === 'devolucion' && (
             <>
-              <CampoSelect label="Almacén que recibe" value={destino} onChange={setDestino} testId="inv-mov-recibe" options={almacenesActivos.map((w) => ({ value: w.id, label: w.name }))} />
+              <CampoSelect label="Almacén que recibe" required value={destino} onChange={setDestino} testId="inv-mov-recibe" options={almacenesActivos.map((w) => ({ value: w.id, label: w.name }))} />
               <CampoSelect label="Motivo de la devolución" value={motivoDev} onChange={setMotivoDev} testId="inv-mov-devolucion-motivo"
                 options={[{ value: 'excedente', label: 'Excedente: el trabajo ya no lo necesita' }, { value: 'sustitucion', label: 'Sustitución: el trabajo lo sigue necesitando' }]} />
               <p className="text-[10px] text-muted-foreground">Solo vuelve lo entregado y aún sin consumir, al costo de su entrega; lo consumido no se devuelve. Una devolución nunca reabre demanda por sí sola: solo la sustitución deja pendiente lo que el trabajo necesita. Material dañado no se devuelve: decláralo perdido o no apto en Material entregado.</p>
@@ -208,16 +221,17 @@ export default function MovimientoSheet({ open, onOpenChange, onNavigate, onCons
           )}
 
           {tipo === 'liberacion' && (
-            <CampoSelect label="Retención activa" value={hold} onChange={setHold}
+            <CampoSelect label="Retención activa" required value={hold} onChange={setHold}
               options={(retenciones.data?.items ?? []).filter((h) => !h.recall_id).map((h) => ({ value: h.id, label: `${h.folio} · ${HOLD_KINDS[h.kind]?.label} · ${h.sku_code} · ${h.lot_code} · ${h.warehouse_code ?? 'todos'}` }))} />
           )}
 
           {!meta?.ir && tipo !== 'consumo' && (
-            <CampoNota label={['cuarentena', 'bloqueo', 'danado', 'liberacion'].includes(tipo) ? 'Motivo' : 'Nota / motivo'} value={nota} onChange={setNota} placeholder="Detalle del movimiento…" />
+            <CampoNota label={['cuarentena', 'bloqueo', 'danado', 'liberacion'].includes(tipo) ? 'Motivo' : 'Nota / motivo'} required={['cuarentena', 'bloqueo', 'danado', 'liberacion'].includes(tipo)} value={nota} onChange={setNota} placeholder="Detalle del movimiento…" />
           )}
         </div>
         {!meta?.ir && tipo !== 'consumo' && (
-          <SheetFooter className="px-4 pb-6">
+          <SheetFooter className="flex-col gap-2 px-4 pb-6 sm:flex-col sm:space-x-0">
+            {!valido && !busy && <Faltan lista={falta} />}
             <Button className="gap-1.5" disabled={!valido || busy} onClick={enviar} data-testid="inv-mov-registrar">
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Registrar
             </Button>

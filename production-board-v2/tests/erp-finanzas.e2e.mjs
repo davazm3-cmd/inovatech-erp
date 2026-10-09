@@ -195,7 +195,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
 
   // 8. Antigüedad de saldos: el saldo del cliente está en «Corriente» (vence en 30 días).
-  await pestana(page, 'Aging por vencimiento');
+  await pestana(page, 'Antigüedad de saldos');
   await page.waitForSelector('[data-testid="fin-aging-clientes"]');
   assert.match(await page.getByTestId('fin-aging-clientes').innerText(), new RegExp(`${cliente.nombre.slice(0, 20)}[\\s\\S]*\\$1,400\\.10`));
   assert.deepEqual(errores, []);
@@ -298,7 +298,7 @@ test('dirección: lee Finanzas sin facultades de escritura; el servidor responde
   const tile = page.getByTestId('fin-summary').getByRole('button', {name: /Cuentas vencidas/});
   await page.getByTestId('fin-summary').getByText(String(vencidas), {exact: true}).first().waitFor();
   await tile.click();
-  await page.getByRole('tab', {name: /Aging por vencimiento/, selected: true}).waitFor();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/, selected: true}).waitFor();
   await pestana(page, 'Pagos y aplicaciones');
   await page.waitForSelector('table');
   assert.equal(await page.getByRole('button', {name: 'Registrar pago'}).isDisabled(), true);

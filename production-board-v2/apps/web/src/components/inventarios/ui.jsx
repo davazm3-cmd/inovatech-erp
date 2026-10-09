@@ -5,6 +5,7 @@ import { download } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useControlAsociado, CLASE_OBLIGATORIO, ErrorCampo } from '@/components/ui/campo';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -59,24 +60,30 @@ export const Kpi = ({ label, value, tone = 'slate', sub }) => (
   </div>
 );
 
-export const Campo = ({ label, hint, children, className }) => (
-  <div className={cn('grid gap-1.5', className)}>
-    <Label className="text-xs">{label}</Label>
-    {children}
-    {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
-  </div>
-);
+// H-50 y H-51: la etiqueta queda conectada al control (htmlFor e id, components/ui/campo.jsx). `required` marca el campo
+// obligatorio (asterisco y aria-required); `error` muestra debajo del control por qué el formulario no se puede enviar.
+export const Campo = ({ label, hint, children, className, required, error, errorTestId }) => {
+  const { hijos, idControl, idAyuda, idError } = useControlAsociado(children, { required, error, hint });
+  return (
+    <div className={cn('grid gap-1.5', className)}>
+      <Label className={cn('text-xs', required && CLASE_OBLIGATORIO)} htmlFor={idControl ?? undefined}>{label}</Label>
+      {hijos}
+      <ErrorCampo id={idError} testId={errorTestId}>{error}</ErrorCampo>
+      {hint && <p id={idAyuda} className="text-[10px] text-muted-foreground">{hint}</p>}
+    </div>
+  );
+};
 
-export const CampoTexto = ({ label, hint, value, onChange, placeholder, type = 'text', className, ...rest }) => (
-  <Campo label={label} hint={hint} className={className}>
+export const CampoTexto = ({ label, hint, value, onChange, placeholder, type = 'text', className, required, error, errorTestId, ...rest }) => (
+  <Campo label={label} hint={hint} className={className} required={required} error={error} errorTestId={errorTestId}>
     <Input value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} type={type} className="h-9 text-xs" {...rest} />
   </Campo>
 );
 
 // Caducidad de un lote nuevo (D18). Si la categoría del artículo está configurada como «no caduca», se puede marcar así en
 // lugar de capturar una fecha; si no, la fecha es obligatoria.
-export const CampoCaducidad = ({ value, onChange, noCaduca, onNoCaduca, permitido, testId = 'inv-caducidad', label = 'Vence' }) => (
-  <Campo label={label}>
+export const CampoCaducidad = ({ value, onChange, noCaduca, onNoCaduca, permitido, testId = 'inv-caducidad', label = 'Vence', required, error }) => (
+  <Campo label={label} required={required && !noCaduca} error={error}>
     <Input type="date" value={noCaduca ? '' : value ?? ''} onChange={(e) => onChange(e.target.value)} disabled={noCaduca} className="h-9 text-xs" data-testid={testId} />
     {permitido && (
       <label className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -89,8 +96,8 @@ export const CampoCaducidad = ({ value, onChange, noCaduca, onNoCaduca, permitid
 
 // `ninguno`: etiqueta de una opción que deja el campo vacío (campos opcionales).
 const NINGUNO = '__ninguno__';
-export const CampoSelect = ({ label, hint, value, onChange, options, placeholder = 'Selecciona…', className, disabled, testId, ninguno }) => (
-  <Campo label={label} hint={hint} className={className}>
+export const CampoSelect = ({ label, hint, value, onChange, options, placeholder = 'Selecciona…', className, disabled, testId, ninguno, required, error, errorTestId }) => (
+  <Campo label={label} hint={hint} className={className} required={required} error={error} errorTestId={errorTestId}>
     <Select value={value || ''} onValueChange={(v) => onChange(v === NINGUNO ? '' : v)} disabled={disabled}>
       {/* min-w-0: una etiqueta larga (lote, almacén) se recorta en el selector en lugar de ensanchar el formulario. */}
       <SelectTrigger className="h-9 min-w-0 text-xs" data-testid={testId}><SelectValue placeholder={placeholder} /></SelectTrigger>
@@ -116,8 +123,8 @@ export function ExportarCsv({ path, nombre, testId, label = 'Exportar CSV' }) {
   );
 }
 
-export const CampoNota = ({ label = 'Nota', value, onChange, placeholder }) => (
-  <Campo label={label}>
+export const CampoNota = ({ label = 'Nota', value, onChange, placeholder, required, error }) => (
+  <Campo label={label} required={required} error={error}>
     <Textarea value={value ?? ''} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="min-h-[56px] text-xs" />
   </Campo>
 );
@@ -136,7 +143,7 @@ export function MotivoDialog({ open, onOpenChange, title, description, label = '
         <div className="grid gap-3">
           {children}
           {!sinMotivo && (
-            <Campo label={label}>
+            <Campo label={label} required>
               <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-xs" placeholder="Describe el motivo…" />
             </Campo>
           )}

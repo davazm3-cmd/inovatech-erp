@@ -12,6 +12,18 @@ export class ApiError extends Error {
   }
 }
 
+// H-112 (auditoría 2026-10-06, etapa 6): una respuesta 401 a mitad del trabajo (la sesión venció) avisa a la sesión de la web
+// (lib/session.jsx), que ofrece volver a entrar en otra pestaña sin salir de la pantalla: lo capturado sigue en el formulario.
+// La consulta de la propia sesión (/session, /entorno) no avisa: un 401 ahí es «sin sesión», no «sesión vencida».
+const avisosSesion = new Set();
+export function alVencerSesion(fn) { avisosSesion.add(fn); return () => avisosSesion.delete(fn); }
+let sesionPorRenovar = false;
+function revisar401(status, path) {
+  if (status !== 401 || path === '/session' || path === '/entorno') return;
+  sesionPorRenovar = true;
+  for (const fn of avisosSesion) fn();
+}
+
 async function parse(response) {
   const type = response.headers.get('content-type') || '';
   if (response.status === 204) return null;
@@ -26,17 +38,33 @@ export async function api(path, options = {}) {
     headers: { Accept: 'application/json', ...options.headers },
   });
   const body = await parse(response);
+  revisar401(response.status, path);
   if (!response.ok) throw new ApiError(response.status, typeof body === 'object' ? body : { message: String(body).slice(0, 200) });
   return body;
 }
 
 // Token CSRF de la sesión vigente (lo entrega GET /api/v1/session). Se actualiza al cargar la sesión.
 let csrfToken = null;
-export function setCsrfToken(token) { csrfToken = token; }
+export function setCsrfToken(token) { csrfToken = token; sesionPorRenovar = false; }
+
+// Tras volver a iniciar sesión en otra pestaña, la sesión (y su token CSRF) es otra: antes del siguiente comando se lee de
+// nuevo. Devuelve la sesión vigente o null si aún no hay (H-112).
+export async function renovarSesion() {
+  try {
+    const session = await api('/session');
+    setCsrfToken(session.csrf_token);
+    return session;
+  } catch { return null; }
+}
+const tokenVigente = async () => { if (sesionPorRenovar) await renovarSesion(); return csrfToken ?? ''; };
+// Token para las pantallas que guardan su propia copia de la sesión (Recepción y Surtido): tras volver a entrar en otra pestaña
+// esa copia trae el token de la sesión vencida y el servidor rechazaría el reintento (403 CSRF_INVALIDO). Se usa el token
+// vigente de la web (releído si hubo un 401) y, si esta pantalla aún no tiene ninguno, el propio (H-112).
+export async function csrfVigente(propio) { if (sesionPorRenovar) await renovarSesion(); return csrfToken ?? propio ?? ''; }
 
 // POST sin efectos (p. ej., la validación previa de una carga): lleva el token CSRF de la sesión y ninguna clave de operación.
 export async function consultaPost(path, body) {
-  return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken ?? '' }, body: JSON.stringify(body) });
+  return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await tokenVigente() }, body: JSON.stringify(body) });
 }
 
 export function newKey() {
@@ -46,15 +74,17 @@ export function newKey() {
 // Comando idempotente. Las pantallas lo envían por `useCommand` (lib/useApi.js), que elige la clave: la conserva mientras
 // el resultado sea incierto (lib/intentos.js). La clave por omisión solo sirve a una llamada aislada.
 export async function command(path, body, { key = newKey(), headers = {} } = {}) {
+  const token = await tokenVigente();
   const response = await fetch(`/api/v1${path}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: {
-      Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken ?? '', 'Idempotency-Key': key, ...headers,
+      Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': token, 'Idempotency-Key': key, ...headers,
     },
     body: JSON.stringify(body ?? {}),
   });
   const parsed = await parse(response);
+  revisar401(response.status, path);
   if (!response.ok) {
     const error = new ApiError(response.status, typeof parsed === 'object' ? parsed : { message: String(parsed).slice(0, 200) });
     error.key = key;
@@ -67,13 +97,15 @@ export async function command(path, body, { key = newKey(), headers = {} } = {})
 // `useCommand().subirArchivo`, con la misma retención de clave que los comandos.
 export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, key = newKey() }) {
   const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}) });
+  const token = await tokenVigente();
   const response = await fetch(`/api/v1/archivos?${params}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrfToken ?? '', 'Idempotency-Key': key },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': token, 'Idempotency-Key': key },
     body: file,
   });
   const parsed = await parse(response);
+  revisar401(response.status, '/archivos');
   if (!response.ok) throw new ApiError(response.status, parsed);
   return parsed;
 }
@@ -81,6 +113,7 @@ export async function upload({ entidad, id, file, visibilidad = 'interna', categ
 // Descarga autenticada (CSV, archivos). Abre el diálogo de guardado del navegador.
 export async function download(path, fallbackName = 'descarga') {
   const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin' });
+  revisar401(response.status, path);
   if (!response.ok) throw new ApiError(response.status, await parse(response));
   const blob = await response.blob();
   const disposition = response.headers.get('content-disposition') || '';
@@ -101,8 +134,9 @@ export async function download(path, fallbackName = 'descarga') {
 // lo duplica (la clave se conservó).
 export function describeError(error) {
   if (error?.incierto) return error.requestId ? `${MENSAJE_INCIERTO} Ref. ${error.requestId}.` : MENSAJE_INCIERTO;
-  if (!(error instanceof ApiError)) return 'No se pudo conectar con el servidor local.';
-  if (error.status === 401) return 'La sesión expiró. Vuelva a iniciar sesión.';
+  // H-110: «el servidor», sin «local»; H-112: el aviso de sesión vencida ofrece volver a entrar sin perder lo capturado.
+  if (!(error instanceof ApiError)) return 'No se pudo conectar con el servidor.';
+  if (error.status === 401) return 'La sesión expiró. Vuelva a iniciar sesión con «Iniciar sesión» (se abre en otra pestaña); lo capturado en esta pantalla se conserva.';
   if (error.status === 403) return 'No tiene permiso para esta acción.';
   if (error.status === 503) return `Servicio no disponible${error.requestId ? ` (ref. ${error.requestId})` : ''}.`;
   return error.message || `Error ${error.status}`;

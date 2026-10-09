@@ -39,7 +39,7 @@ export default function SaldosFecha() {
         <div className="flex flex-wrap items-center gap-2">
           <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Saldo al cierre del día" data-testid="inv-saldos-fecha-dia" />
           <Select value={warehouse} onValueChange={setWarehouse}>
-            <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos los almacenes</SelectItem>
               {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}

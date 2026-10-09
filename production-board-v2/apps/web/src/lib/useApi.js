@@ -46,7 +46,9 @@ export function useCommand() {
       return result;
     } catch (error) {
       if (onError) onError(error);
-      else toast.error(describeError(error), { description: error.code && error.code !== 'DATOS_INVALIDOS' ? error.code : undefined });
+      // H-110: el aviso no muestra el código interno del rechazo (p. ej. SESION_REQUERIDA o TRANSICION_INVALIDA); el mensaje
+      // del servidor ya lo explica.
+      else toast.error(describeError(error));
       return null;
     } finally {
       setBusy(false);

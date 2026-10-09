@@ -83,7 +83,7 @@ const Alertas = () => {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar alerta…" className="h-8 pl-8 text-xs" />
             </div>
             <Select value={sevFiltro} onValueChange={setSevFiltro}>
-              <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por severidad" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Toda severidad</SelectItem>
                 <SelectItem value="critica">Crítica</SelectItem>

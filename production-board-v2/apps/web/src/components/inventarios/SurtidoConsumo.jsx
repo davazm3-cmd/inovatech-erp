@@ -67,7 +67,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por orden, UP, artículo, lote o responsable…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Surtido, consumo y devolución</SelectItem>
             <SelectItem value="surtido">Surtido</SelectItem>
@@ -76,7 +76,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           </SelectContent>
         </Select>
         <Select value={station} onValueChange={setStation}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estación" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las estaciones</SelectItem>
             {(catalogos.data?.estaciones ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}

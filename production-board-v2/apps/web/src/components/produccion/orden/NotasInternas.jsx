@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
 import { describeError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { TONE_BADGE, fmtFecha, fmtFechaHora } from '@/lib/calidad';
@@ -88,6 +89,8 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
 
 const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
   const { enviarComando } = useCommand();
+  // H-116: cancelar o archivar una nota pide confirmación (no se deshace).
+  const { pedir, confirmacion } = useConfirmar();
   const { can } = useSession();
   const puedeEscribir = !cerrada && can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
   const notas = useApiQuery(`/tablero/ordenes/${ordenId}/notas`);
@@ -165,8 +168,16 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
                       <div className="ml-auto flex items-center gap-1">
                         {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setEditando(n.id)}><Pencil className="h-3 w-3" /></Button>}
                         {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'resuelta' }), 'Nota resuelta')}>Resolver</Button>}
-                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'cancelada' }), 'Nota cancelada')}>Cancelar</Button>}
-                        {n.status !== 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'archivada' }), 'Nota archivada')}>Archivar</Button>}
+                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => pedir({
+                          titulo: '¿Cancelar esta nota?', confirmar: 'Cancelar nota', destructiva: true,
+                          descripcion: 'La nota queda «Cancelada»: ya no se puede editar ni resolver, solo archivar. Sigue visible en la orden.',
+                          accion: () => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'cancelada' }), 'Nota cancelada'),
+                        })}>Cancelar</Button>}
+                        {n.status !== 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => pedir({
+                          titulo: '¿Archivar esta nota?', confirmar: 'Archivar nota',
+                          descripcion: 'La nota queda «Archivada» y ya no admite cambios de estado.',
+                          accion: () => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'archivada' }), 'Nota archivada'),
+                        })}>Archivar</Button>}
                       </div>
                     )}
                   </div>
@@ -182,6 +193,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
           ))}
         </ul>
       )}
+      {confirmacion}
     </div>
   );
 };

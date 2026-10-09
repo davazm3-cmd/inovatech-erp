@@ -144,7 +144,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
       silencioso: true,
       onError: (e) => {
         if (e.code === 'SALDO_CAMBIO') { setStep('conflicto'); return; }
-        toast.error(mensajeServidor(e), { description: e.code });
+        toast.error(mensajeServidor(e));
       },
     });
     if (!res.ok) return;
@@ -188,7 +188,7 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
           <div className="flex h-full flex-col">
             <SheetHeader>
               <SheetTitle className="text-base">Conflicto al aplicar el pago</SheetTitle>
-              <SheetDescription className="text-xs">El servidor rechazó la operación (409 SALDO_CAMBIO): la cuenta cambió mientras capturabas.</SheetDescription>
+              <SheetDescription className="text-xs">El servidor no aplicó el pago: la cuenta cambió mientras capturabas.</SheetDescription>
             </SheetHeader>
             <ConflictState
               title="El saldo ya no coincide"
@@ -378,7 +378,7 @@ function DetallePagoSheet({ pago, onClose, puede }) {
       files.reload();
       avisarCambioFinanzas();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
     }
