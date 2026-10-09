@@ -4903,12 +4903,17 @@ necesitaba la confirmación de David. Se aceptó por su autorización previa; Da
   - el detalle de la orden (GET /tablero/ordenes/:id) y Consumo por UP de Inventarios (lista y detalle) lo siguen
     calculando con la misma definición (`estadoMaterialesSql`);
   - web: la columna Materiales de Órdenes muestra «—», con «No aplica: la orden está entregada o cancelada» en el `title`,
-    en lugar de «Sin material». Las tarjetas, Calidad y los bloqueos por material de Producción no cambian, porque ya
-    dejaban fuera lo entregado o no muestran un estado vacío. No hay filtros ni contadores por estado de materiales que
-    cambien para lo abierto;
+    en lugar de «Sin material». Las tarjetas de Órdenes y la tarjeta de la UP entregada dejan de mostrar el chip de
+    materiales (sin estado no pintan nada). Calidad y los bloqueos por material de Producción no cambian, porque ya dejaban
+    fuera lo entregado. No hay filtros ni contadores por estado de materiales que cambien para lo abierto;
   - junto con las conexiones calientes del pool (ajuste técnico, sin decisión), la ronda emulada bajó a entre 2,3 y 3,9 s,
     sin respuestas 503 (`ERP-PENDIENTES.md` §13.17);
   - pruebas: `materiales-listas.test.js`, y las suites de navegador de Órdenes y Producción en verde.
+- **Revisión (2026-10-09):** el diff no cambia nada de lo abierto, el detalle sigue calculando y no se pierde ningún filtro
+  por `laboratory_id` ni sale información económica. Repetida la emulación, 4 de 30 rondas pasaron de 4 s (hasta 4 972 ms,
+  sin 503). Se agregó un ajuste técnico sin decisión: la lista de Producción › Unidades usa una sentencia preparada con el
+  plan genérico forzado solo para ella (se ahorra unos 15 ms de planificación por petición). Con él, 30 rondas entre 2 314
+  y 3 438 ms, mediana 2 755 ms, sin 503 (§13.17).
 
 ---
 

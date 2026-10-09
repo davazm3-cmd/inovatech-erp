@@ -6466,8 +6466,8 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
     - el detalle de la orden (GET /tablero/ordenes/:id) lo sigue calculando, con las correcciones posteriores. Lo mismo
       Inventarios › Consumo por UP (lista y detalle). Lo abierto no cambia;
     - en la web, la columna Materiales de Órdenes muestra «—», con la explicación en el `title`, en lugar de «Sin
-      material». Las tarjetas ya no mostraban nada. En Producción, Calidad y los bloqueos por material ya dejaban fuera
-      las UP entregadas, y la tarjeta de la UP no muestra chip sin estado. No hay filtros por estado de materiales en
+      material». Las tarjetas de Órdenes y la tarjeta de la UP entregada dejan de mostrar el chip de materiales (sin
+      estado no pintan nada). En Producción, Calidad y los bloqueos por material ya dejaban fuera las UP entregadas. No hay filtros por estado de materiales en
       Órdenes ni en Producción, así que ningún contador cambia para lo abierto;
     - pruebas: `materiales-listas.test.js` (abierta con estado en la lista igual al del detalle; entregada y cancelada
       con `null` en la lista y, en el detalle, el mismo estado que da `estadoMaterialesSql`).
@@ -6499,4 +6499,33 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
     erp-material 4/4, erp-surtido 14/14, erp-ordenes-estados 3/3 y erp-por-decidir-ordenes 5/5. La primera corrida de
     erp-material falló 1 prueba: la pila Docker se detuvo unos 15 minutos y la corrección (PATCH) tardó 917 s. En esos
     minutos tampoco avanzó la generación de volumen, que corría en paralelo. Repetida, pasó 1/1 sola y 4/4 completa.
+- **Revisión de AUD-131 (2026-10-09, verificación adversarial):**
+  - diff: lo abierto no cambia (la lista y el detalle calculan lo mismo); el detalle de la orden y Consumo por UP siguen
+    calculando; los filtros por `laboratory_id` siguen en todas las consultas y `materials_status` no es dato económico
+    (DEC-5). En la web no hay filtros ni contadores por estado de materiales; la tarjeta de Órdenes y la de la UP
+    entregada dejan de mostrar el chip (corregido arriba: el informe decía que ya no lo mostraban);
+  - `calentarConexiones` contaba como calientes también las conexiones cuyo calentamiento falló: ahora devuelve solo las
+    que quedaron calientes, y la prueba exige las `max` (un fallo silencioso ya no pasa);
+  - medida repetida (base de volumen propia, caso v131_vol, con `--conservar`; `medir.mjs --filtro carga
+    --sin-meta-salud` directo sobre ella, PostgreSQL limitado a 1,5 CPU): con el código revisado (41df8ef), 30 rondas
+    entre 3 100 y 4 972 ms, mediana 3 620 ms; **4 por encima de 4 s**, ninguna con 503. La meta no se cumplía con margen;
+  - dónde estaba el costo: en la ronda, PostgreSQL gasta unos 5,3 s de CPU (el doble que las mismas lecturas en serie:
+    reparto en los núcleos de la Mac) y es el cuello de botella. Por petición en serie, `produccion/unidades` cuesta unos
+    63 ms y `tablero/ordenes` unos 28 ms. De los 63 ms, unos 15 ms son planificación en cada petición (40 ms en frío): en
+    modo `auto` PostgreSQL elige siempre un plan a la medida;
+  - ajuste técnico sin decisión (`produccion.js`, `listaUnidades`): sentencia preparada con nombre y `SET LOCAL
+    plan_cache_mode = force_generic_plan` solo para ella, devuelto a su valor enseguida. Cada conexión la planifica una vez
+    (al calentarse) y la reutiliza; el plan genérico ejecuta en el mismo tiempo (38 ms) y da las mismas filas. Prueba en
+    `conexiones-calientes.test.js` (plan genérico reutilizado, mismas filas que la consulta sin preparar y
+    `plan_cache_mode` de vuelta en `auto`). Nada cambia en presupuestos, `pool.max` ni `connectionTimeoutMillis`;
+  - medidas con el ajuste: `produccion/unidades` baja a 53 ms de CPU por petición. Seis pares alternados con el código
+    anterior: 3 332 a 3 937 ms antes, 2 629 a 3 438 ms después. En total, 30 rondas con el ajuste entre 2 314 y 3 438 ms,
+    mediana 2 755 ms, todas 200: **meta cumplida** en la emulación. Sin límite de CPU: la prueba completa (`correr.mjs`,
+    caso v131_vol, con el código revisado) pasó con todas las lecturas en presupuesto (ronda de 2 049 ms con las suites de
+    navegador corriendo a la vez); `medir.mjs` completo sobre esa base con el ajuste, todo en presupuesto, ronda de 702 ms,
+    `tablero/ordenes?dias_historial=60` 44 ms y `produccion/unidades?dias_entregadas=30` 58 ms. Límite de CPU restaurado
+    (NanoCpus 10000000000, comprobado con `docker inspect`); base v131_vol eliminada;
+  - verificación: lint; `npm test` 181/181; build; API completa 876/876 (en el caso v131_api, antes del ajuste 875/875);
+    navegador, cada suite en su caso con `--web 3021 --api 3121`, antes y después del ajuste: erp-browser 13/13,
+    erp-bloques 11/11, erp-material 4/4, erp-surtido 14/14, erp-ordenes-estados 3/3 y erp-por-decidir-ordenes 5/5.
   - **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
