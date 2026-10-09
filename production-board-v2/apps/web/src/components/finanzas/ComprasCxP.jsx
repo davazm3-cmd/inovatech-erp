@@ -511,7 +511,16 @@ function AplicarPagoProveedorSheet({ pago, onClose }) {
 }
 
 // AUD-110: amparar en la factura recepciones de su OC que llegaron después de registrarla. Se proponen todas las que no están en
-// otra factura vigente; el servidor recalcula el excedente (nunca lo sube) y dice si todavía pide autorización.
+// otra factura vigente; el servidor recalcula el excedente y dice si todavía pide autorización. AUD-117 (David, 2026-10-08): se
+// recalcula con lo vigente y puede bajar o subir; lo que suba por encima de lo autorizado vuelve a pedir autorización.
+function textoAmparo(r) {
+  if (r.excess === null) return ' La factura es anterior a la conciliación a tres vías: no tiene excedente que recalcular.';
+  const antes = Number(r.excess_before ?? 0), ahora = Number(r.excess ?? 0);
+  const pide = r.requires_authorization ? 'pide autorización' : 'ya no pide autorización';
+  if (ahora < antes) return ` El excedente bajó de ${money(r.excess_before)} a ${money(r.excess)}: ${r.requires_authorization ? 'todavía pide autorización' : pide}.`;
+  if (ahora > antes) return ` El excedente subió de ${money(r.excess_before)} a ${money(r.excess)}: ${r.requires_authorization ? 'lo nuevo pide autorización' : 'queda cubierto por lo autorizado'}.`;
+  return ` Excedente: ${money(r.excess)}${r.requires_authorization ? ' (pide autorización)' : ''}.`;
+}
 function AmpararRecepcionesSheet({ factura, onClose }) {
   const open = Boolean(factura);
   const det = useApiQuery(open ? `/finanzas/cxp/compras/${factura.purchase_order_id}` : null, { keepPrevious: false });
@@ -532,18 +541,13 @@ function AmpararRecepcionesSheet({ factura, onClose }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="text-base">Amparar recepciones en {factura?.folio}</SheetTitle>
-          <SheetDescription className="text-xs">Recepciones de {factura?.purchase_order_folio} que llegaron después de registrar la factura. Al ampararlas, el excedente se recalcula con lo recibido y puede dejar de pedir autorización; nunca sube.</SheetDescription>
+          <SheetDescription className="text-xs">Recepciones de {factura?.purchase_order_folio} que llegaron después de registrar la factura; tú eliges cuáles ampara. Al ampararlas, el excedente se recalcula con lo vigente (lo recibido que ampara y las facturas vigentes de la orden de compra), con la tolerancia guardada al registrarla: puede bajar o subir.</SheetDescription>
         </SheetHeader>
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4 text-[12px]">
           {resultado ? (
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-900" data-testid="cxp-amparo-resultado">
               {resultado.receipts} recepción(es) amparadas en {resultado.folio}.
-              {resultado.excess === null ? ' La factura es anterior a la conciliación a tres vías: no tiene excedente que recalcular.'
-                : resultado.requires_authorization
-                  ? ` El excedente bajó de ${money(resultado.excess_before)} a ${money(resultado.excess)}: todavía pide autorización.`
-                  : /[1-9]/.test(resultado.excess_before || '') && resultado.excess === '0.00'
-                    ? ` El excedente bajó de ${money(resultado.excess_before)} a ${money(resultado.excess)}: ya no pide autorización.`
-                    : ` Excedente: ${money(resultado.excess)}.`}
+              {textoAmparo(resultado)}
             </div>
           ) : (
             <ApiEstado query={det} loadingLabel="Cargando recepciones…">
@@ -859,12 +863,16 @@ function Facturas({ puede, onPagar }) {
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
                       {f.requiere_autorizacion && (
                         <span className="mt-0.5 block text-[10px] font-medium text-amber-800" data-testid={`cxp-excedente-${f.folio}`}>
-                          {f.excess === null ? 'Excede lo recibido o la OC: pide autorización' : `Excede ${money(f.excess)}: se pagan hasta ${money(f.pagable)} sin autorización`}
+                          {f.excess === null ? (f.excess_authorized ? 'El excedente subió por encima de lo autorizado: lo nuevo pide autorización' : 'Excede lo recibido o la OC: pide autorización')
+                            : f.excess_authorized ? `El excedente subió a ${money(f.excess)}: ${money(f.excess_pending)} por encima de lo autorizado pide autorización; se pagan hasta ${money(f.pagable)}`
+                              : `Excede ${money(f.excess)}: se pagan hasta ${money(f.pagable)} sin autorización`}
                         </span>
                       )}
                       {f.excess_authorized && (
                         <span className="mt-0.5 block text-[10px] text-emerald-700" data-testid={`cxp-excedente-autorizado-${f.folio}`}
-                          title={f.excess_reason || undefined}>Excedente autorizado por {f.excess_authorized_by}</span>
+                          title={f.excess_reason || undefined}>
+                          {f.excess_authorized_amount ? `Excedente de ${money(f.excess_authorized_amount)} autorizado por ${f.excess_authorized_by}` : `Excedente autorizado por ${f.excess_authorized_by}`}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(f.amount)}</TableCell>
@@ -907,7 +915,9 @@ function Facturas({ puede, onPagar }) {
         descripcion={`${money(anular?.amount)} de ${anular?.supplier_name || ''}. La anulación libera sus recepciones y queda registrada; no se puede deshacer.`} />
       <MotivoDialog abierto={Boolean(autorizar)} onClose={() => setAutorizar(null)} busy={busy} onConfirmar={confirmarAutorizacion} etiqueta="Autorizar excedente"
         titulo={`Autorizar el excedente de ${autorizar?.folio || ''}`} placeholder="Ej.: el proveedor cobró el flete acordado por teléfono"
-        descripcion={`${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra. Con tu autorización la factura se paga completa; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
+        descripcion={`${autorizar?.excess_authorized
+          ? `El excedente subió${autorizar?.excess ? ` a ${money(autorizar.excess)}` : ''} después de autorizarse${autorizar?.excess_pending ? `: autorizas los ${money(autorizar.excess_pending)} nuevos` : ''}.`
+          : `${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra.`} Con tu autorización la factura se paga completa mientras su excedente no vuelva a subir; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
       <AmpararRecepcionesSheet factura={amparar} onClose={() => setAmparar(null)} />
       <DocumentosFacturaSheet factura={docs} puede={puede} onClose={() => setDocs(null)} />
     </div>
