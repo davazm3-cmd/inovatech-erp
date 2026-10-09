@@ -823,6 +823,16 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Configuración:** la categoría «Identidad y contacto» pasa a «Identidad visual» (colores y tipografía); avisa si el
     color de la marca no llega a 4.5:1, sin impedir guardar.
 
+### 4.25 Migrar una instalación existente a la 080
+
+- **080 (`080_linea_material_en_linea.sql`; volumen en CI, 2026-10-09):** reescribe `inventory_material_line` con los
+  mismos cuerpos de sus tres componentes en línea, en lugar de llamar a las funciones. Devuelve lo mismo
+  (`test-erp/linea-material.test.js`). No trae tablas, privilegios ni datos de ejemplo, y no cambia datos anteriores. Va
+  después de la 079.
+- **Qué cambia al desplegar el código:** nada visible. El tablero de órdenes y Producción › Unidades responden más rápido, y
+  cada petición con sesión toma dos conexiones del pool en lugar de siete: el refresco de la sesión se hace en una sola
+  sentencia.
+
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).

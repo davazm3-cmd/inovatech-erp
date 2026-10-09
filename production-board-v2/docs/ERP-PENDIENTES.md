@@ -6403,3 +6403,33 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
   - el pull request de `dev` a `main`, con el OK de David y los cinco jobs del CI en verde;
   - el despliegue, que requiere su autorización explícita (`ERP-PRODUCCION.md` §5).
 - **Por revisar David:** AUD-126 a AUD-130 (§13.15.7).
+
+### 13.17 Volumen en CI: pool lleno en la ronda del tablero (2026-10-09)
+
+- **Qué pasó:** la primera ejecución manual del job de volumen en CI (37910148226, sobre 06a87f8) falló: «tablero con 20
+  usuarios: estados {"200":91,"503":21}», ronda de 5 741 ms y p50 de 3 635 ms. Los 503 eran «timeout exceeded when trying
+  to connect»: la espera de una conexión del pool (10 conexiones, 5 s de espera) pasó de 5 s. **Corrección del
+  seguimiento:** no es cierto que «el mismo job pasó el 2026-10-06 (ce4c257)». Esa ejecución (37464864910) no tenía job de
+  volumen, porque se agregó en 12bd567, que no es ancestro de ce4c257. Esta es la primera medición en CI.
+- **Causa (medida, no un retroceso de la última tanda):** la ronda dura más o menos lo que las peticiones retienen sus
+  conexiones, dividido entre 10. El 80 % lo ponían GET /tablero/ordenes y GET /produccion/unidades, por el estado de
+  materiales: `inventory_material_line` llamaba a tres funciones escalares por reserva surtida (1 793 y 885 líneas). Además,
+  el gancho onRequest autenticaba por el pool: siete tomas de conexión por petición. Se descartó con datos que la causa
+  fueran `hay_ordenes`, una conexión anidada (había una sola toma dentro de la transacción), el planificador, el trigger de
+  sesiones de la 078 o el tamaño del pool, que no cambió.
+- **Corrección (sin cambiar presupuestos, pool.max ni connectionTimeoutMillis):**
+  - 14324f3: el refresco de la sesión valida y mueve la inactividad en una sola sentencia (`refrescarSesion`, con la misma
+    condición que `authFor`). Cada lectura toma 2 conexiones y no 7. Lo fija `lectura-conexiones.test.js`;
+  - a819917: la **080** lleva en línea los componentes de la línea de material. Pasa de 0,043 a 0,020 ms por línea y
+    devuelve lo mismo (`linea-material.test.js`, comparada contra la definición de la 054);
+  - d15d2db: Producción › Unidades ya no calcula dos veces el inicio de cada visita.
+- **Medidas en la Mac (base de volumen de 2 036 órdenes):**
+  - ronda instrumentada con 20 usuarios: de 1 160-1 218 ms a 875-971 ms; retención total de 10,7 s a 7,6-9,0 s;
+  - con 100 usuarios: de 5 437 ms y 21 respuestas 503 a 4 352 ms, todas 200;
+  - `correr.mjs` completo: ronda de 1 296 ms con p50 de 741 ms, todas 200 (en vol11 fueron 3 011 ms y 1 355 ms);
+    `tablero/ordenes?dias_historial=60` 79 ms (antes 142) y `produccion/unidades` 97 ms (antes 134). Todas las lecturas
+    dentro de su presupuesto.
+- **Verificación:** lint; `npm test` 181/181; API completa 869/869, en la segunda corrida. En la primera fallaron H2c y H2d
+  de `nucleo-surtido-intenciones` (`next_attempt_at > new Date()`, que compara el reloj de la base con el de Node). Solas
+  pasaron 29/29 y en la segunda corrida completa pasaron todas. Volumen completo dentro de presupuesto.
+- **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
