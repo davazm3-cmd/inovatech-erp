@@ -2,6 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {operacion} from '../src/semillas/_util.js';
 
 // AUD-117 (decisión de David del 2026-10-08; AUD-110, H-96; migración 078) sobre PostgreSQL real con los comandos reales: «se confirma
 // "Amparar recepciones" (quien concilia elige) y la tolerancia guardada al registrar; el excedente se recalcula con lo vigente
@@ -105,6 +106,30 @@ test('AUD-117: corregir una recepción que ampara una factura recalcula su exced
   // Quien solo lee Finanzas ve que pide autorización, sin importes.
   const d = await factura(f.invoice_id, S.direccion);
   assert.deepEqual([d.requiere_autorizacion, d.excess, d.excess_pending, d.excess_authorized_amount], [true, null, null, null]);
+});
+
+// Revisión de aud11/avisoscxp: una factura anterior a la 074 (sin comparación guardada, como la de la semilla) no se recalcula; el
+// aviso a Finanzas no dice que su excedente se recalculó.
+test('AUD-117: corregir una recepción que ampara una factura sin comparación guardada (anterior a la 074) no la recalcula y el aviso dice que no cambia', async () => {
+  const oc = await comprar();
+  const rec = await recibir(oc, '10');
+  // Como la registraba el sistema antes de la 074 (la semilla lo hace igual): sin total de la OC, tolerancia ni excedente.
+  const op = await operacion(owner, config, {actor: S.finanzas.user, command: 'registrarFacturaProveedor'});
+  const id = randomUUID();
+  await owner.query(`INSERT INTO supplier_invoices(laboratory_id,id,supplier_id,purchase_order_id,supplier_folio,invoice_date,credit_days,due_date,amount,notes,created_by,operation_id)
+    VALUES($1,$2,$3,$4,$5,$6::date,30,$6::date+30,$7,$8,$9,$10)`, [lab, id, C.proveedor, oc.id, `FAV0-${sufijo}`, await hoyMas(0), TOTAL_OC,
+    'Factura anterior a la 074 (prueba) · SINTÉTICO', S.finanzas.user, op]);
+  await owner.query('INSERT INTO supplier_invoice_receipts(laboratory_id,invoice_id,purchase_order_id,receipt_id) VALUES($1,$2,$3,$4)', [lab, id, oc.id, rec.receipt_id]);
+  const antes = await fila(id);
+  assert.equal(antes.excess, null);
+  const c = ok(await corregir(rec.movement_id, '2'), 201);
+  const {folio} = await uno('SELECT folio FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [lab, id]);
+  assert.equal(c.purchase_order.invoice, folio);
+  assert.deepEqual(await fila(id), antes, 'sin comparación guardada no hay excedente que recalcular');
+  assert.deepEqual(await bitacora(id), []);
+  const aviso = await uno("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.recepcion_corregida' AND entity_id=$2 ORDER BY created_at DESC LIMIT 1", [lab, oc.id]);
+  assert.match(aviso.body, new RegExp(`La factura ${folio} no cambia: revise su conciliación`));
+  assert.doesNotMatch(aviso.body, /recalcul/);
 });
 
 test('AUD-117: si el excedente sube por encima de lo autorizado, lo nuevo vuelve a pedir autorización (otra autorización); lo ya autorizado se sigue pagando', async () => {

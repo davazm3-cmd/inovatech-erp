@@ -130,10 +130,15 @@ async function corregirOrdenCompra(c, config, {k, quantity, folio: f, reason, ac
     if (cambios.length) await avanzarProveedor(c, config, (await c.query('SELECT supplier_id FROM inventory_purchase_orders WHERE laboratory_id=$1 AND id=$2',
       [config.labId, po.purchase_order_id])).rows[0].supplier_id);
     // Sin importes (el aviso lo leen también quienes no ven precios de compra): solo si la factura pide autorización ahora.
-    const pide = cambios.some(x => x.pide && !x.pedia);
+    // Revisión de aud11/avisoscxp: una factura anterior a la 074 (sin comparación guardada) no se recalcula; el aviso dice entonces
+    // que no cambia, como antes de AUD-117.
+    const propia = cambios.find(x => x.folio === po.invoice);
+    const factura = propia
+      ? `El importe de la factura ${po.invoice} no cambia; su excedente se recalculó con lo recibido vigente${propia.pide && !propia.pedia ? ' y ahora pide autorización' : ''}`
+      : `La factura ${po.invoice} no cambia`;
     await notify(c, config, {kind: 'finanzas.recepcion_corregida', severity: 'advertencia', module: 'finanzas',
       title: `Recepción de ${po.folio} corregida: la ampara la factura ${po.invoice}`.slice(0, 200),
-      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. El importe de la factura ${po.invoice} no cambia; su excedente se recalculó con lo recibido vigente${pide ? ' y ahora pide autorización' : ''}: revise su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
+      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. ${factura}: revise su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
       entity: 'orden_compra', entityId: po.purchase_order_id, audience: 'finanzas.cxp'});
   }
   return {purchase_order_id: po.purchase_order_id, folio: po.folio, line: po.po_line, status, revision, received: o.received, pending: o.pending, invoice: po.invoice ?? null};
