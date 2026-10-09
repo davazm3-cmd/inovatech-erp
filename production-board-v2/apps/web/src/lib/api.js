@@ -1,10 +1,13 @@
 // Cliente HTTP del API local. La autoridad la decide siempre el servidor; aquí solo se transporta la sesión (cookie
 // HttpOnly), el token CSRF y la clave de idempotencia de cada comando.
 import { MENSAJE_INCIERTO } from '@/lib/intentos';
+import { mensajeVisible } from '@/lib/mensajesError';
 
+// AUD-123: `message` es el texto para la persona, sin el código técnico y con los campos con su nombre visible
+// (lib/mensajesError.js); el código queda en `code` y el texto tal como llegó, en `body.message` (soporte).
 export class ApiError extends Error {
   constructor(status, body) {
-    super(body?.message || `Error HTTP ${status}`);
+    super(body?.message || body?.code ? mensajeVisible(status, body) : `Error HTTP ${status}`);
     this.status = status;
     this.code = body?.code;
     this.body = body;
