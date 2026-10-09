@@ -275,6 +275,17 @@ test('H-45 · Producción restaura desde la dirección Inspección, No conformid
 });
 
 test('H-113 · Tablero de Flujo vacío: filtros sin resultado, laboratorio sin órdenes o sin unidades', async () => {
+  // Servidor real: hay_ordenes también con la lista vacía. «Por decidir» (solo con economía) suele venir vacío con la semilla: ahí
+  // responde la consulta EXISTS y debe decir que el laboratorio sí tiene órdenes.
+  const adm = await login('admin-lab');
+  const [{n}] = await q('SELECT count(*)::int AS n FROM orders');
+  assert.ok(n > 0, 'la semilla tiene órdenes');
+  const pd = await lectura(adm.page, '/tablero/ordenes?cobranza=por-decidir');
+  assert.equal(pd.status, 200);
+  assert.equal(pd.body.hay_ordenes, true, `hay_ordenes con ${pd.body.items.length} órdenes por decidir`);
+  const normal = await lectura(adm.page, '/tablero/ordenes');
+  assert.equal(normal.body.hay_ordenes, true);
+  await adm.context.close();
   const s = await login('coordinador', {ruta: '/?modulo=produccion&pestana=tablero'});
   const buscar = s.page.getByPlaceholder('Buscar orden, paciente o dentista…').first();
   await buscar.waitFor({timeout: 30000});
