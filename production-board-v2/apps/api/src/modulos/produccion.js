@@ -85,8 +85,19 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
 }
 
 // La lista de Producción › Unidades: las UP en flujo o listas y las entregadas en los últimos `dias` días.
-const listaUnidades = (c, config, dias) => c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
-  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2))) ORDER BY pu.unit_number`, [config.labId, dias, config.laboratoryTimezone]);
+// §13.17 (ajuste técnico, sin decisión): planificar esta consulta cuesta unos 15 ms en cada petición con una conexión caliente
+// (y unos 40 ms en frío), casi tanto como ejecutarla, y PostgreSQL elige siempre un plan a la medida en modo `auto`. Va como
+// sentencia preparada con nombre y con el plan genérico forzado SOLO para ella (SET LOCAL, que se devuelve a su valor
+// enseguida; si la consulta falla, la transacción se deshace y el ajuste con ella): cada conexión la planifica una vez (al
+// calentarse) y la reutiliza. El resultado no cambia; el plan genérico ejecuta en el mismo tiempo.
+const LISTA_UNIDADES_SQL = `${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
+  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2))) ORDER BY pu.unit_number`;
+export async function listaUnidades(c, config, dias) {
+  await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
+  const r = await c.query({name: 'produccion-lista-unidades', text: LISTA_UNIDADES_SQL, values: [config.labId, dias, config.laboratoryTimezone]});
+  await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
+  return r;
+}
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);

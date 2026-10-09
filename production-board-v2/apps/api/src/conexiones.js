@@ -24,7 +24,8 @@ export async function calentarConexiones(pool, tareas, registrar = registrarErro
   const tomas = await Promise.allSettled(Array.from({length: pool.options.max}, () => pool.connect()));
   const clientes = tomas.filter(t => t.status === 'fulfilled').map(t => t.value);
   for (const t of tomas) if (t.status === 'rejected') registrar('pg-calentar', t.reason);
-  await Promise.all(clientes.map(async c => {
+  // Devuelve cuántas conexiones quedaron calientes (las que fallaron no cuentan): el registro y la prueba lo comparan con `max`.
+  const calientes = await Promise.all(clientes.map(async c => {
     let error = null;
     try {
       await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -38,8 +39,9 @@ export async function calentarConexiones(pool, tareas, registrar = registrarErro
       // Una conexión que falló al calentarse se descarta (release con error) y el pool abre otra cuando haga falta.
       c.release(error ?? undefined);
     }
+    return error === null;
   }));
-  return clientes.length;
+  return calientes.filter(Boolean).length;
 }
 
 function registrarError(where, e) {
