@@ -6529,3 +6529,17 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
     navegador, cada suite en su caso con `--web 3021 --api 3121`, antes y después del ajuste: erp-browser 13/13,
     erp-bloques 11/11, erp-material 4/4, erp-surtido 14/14, erp-ordenes-estados 3/3 y erp-por-decidir-ordenes 5/5.
   - **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
+
+#### Verificación conjunta final (dev 214bcac, 2026-10-09)
+
+- lint; `npm test`, 181/181; build;
+- suite de API con el arnés: 876/876;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 080;
+- navegador, en tres carriles: 299 aprobadas y 1 fallida, en `erp-lectura-clinica` (prueba 13). Repetida cuatro veces sola,
+  dio 14/14, 4/14, 14/14 y 14/14. En la corrida de 4/14, el inicio de sesión del proveedor de identidad local no se
+  completó: la API solo rechazó sesiones (401) y ninguna petición falló por código. Se registra como intermitencia del
+  entorno;
+- volumen en la Mac: todas las lecturas dentro de su presupuesto, y la ronda del tablero con 20 usuarios bajó a 884 ms (antes
+  entre 1,6 y 3,0 s);
+- gitleaks sobre todo el historial: sin hallazgos.
