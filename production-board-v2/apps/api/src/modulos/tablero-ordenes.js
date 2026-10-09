@@ -151,7 +151,12 @@ export async function registrar({app, pool, config}) {
       : await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
         OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
         ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, q.dias_historial])).rows;
-    return {items: rows.slice(0, 3000).map(r => proyectar(r, auth, today)), truncated: rows.length > 3000, today, economy_visible: verEconomia(auth)};
+    // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
+    // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
+    const hayOrdenes = rows.length > 0
+      || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+    return {items: rows.slice(0, 3000).map(r => proyectar(r, auth, today)), truncated: rows.length > 3000, today, economy_visible: verEconomia(auth),
+      hay_ordenes: hayOrdenes};
   });
 
   read('/api/v1/tablero/ordenes/opciones', LEER, async (c) => {
