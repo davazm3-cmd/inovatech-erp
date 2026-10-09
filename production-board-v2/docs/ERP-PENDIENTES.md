@@ -6636,3 +6636,56 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
   - volver a ejecutar el job manual de volumen en CI sobre `dev` con la 081;
   - si sigue fallando, buscar el resto del costo de la ronda fuera de la demanda: planificación de `produccion/unidades`,
     las conexiones nuevas y las lecturas de Producción e Inteligencia de la ronda.
+
+#### Revisión de la demanda por trabajo (081): verificación independiente (2026-10-09)
+
+- **Equivalencia exacta** (estado de materiales de TODAS las órdenes y UP, como lo calculan `tablero-ordenes.js` y
+  `produccion.js` sin el corte de AUD-131; línea de material y estimado de todos los pares trabajo-artículo con reserva,
+  diferencia o consumo; `inventory_work_demand` de todos los trabajos). Se comparó con las lecturas de la 059 y la 080
+  puestas en una transacción que siempre termina en `ROLLBACK`:
+  - **actualización con datos:** base de volumen de 2 036 órdenes generada y repartida con el código de 559c23e (hasta la
+    080), foto con ese código, migración a la 081 (relleno en menos de 1 s, 10 086 trabajos) y foto con HEAD: 0 diferencias
+    en 2 036 órdenes, 9 734 UP, 10 672 líneas y 10 086 demandas;
+  - **eventos posteriores:** sobre esa base, 40 órdenes más con el generador y diez suites de la API de demanda
+    (corrección, captura, cuarentena, resoluciones, material adicional, diferencias, custodia, cancelación D27, línea de
+    material, listas): 53 órdenes corregidas, 16 eventos de material adicional, 19 trabajos con resolución que sustituye,
+    35 diferencias y cobertura. 0 diferencias en 2 197 órdenes, 9 942 UP, 10 959 líneas y 10 399 demandas. Las 22 pruebas
+    que fallan en esa base de volumen fallan igual con 559c23e sobre la copia de la 080 (existencias consumidas por el
+    volumen), no por la 081;
+  - **suite API completa:** al terminar sus 880 pruebas en la misma base, 0 diferencias (569 órdenes, 220 UP, 510 líneas,
+    875 trabajos, 69 órdenes corregidas, 237 con resolución que sustituye, 87 canceladas).
+- **Concurrencia** (dos conexiones del runtime insertando eventos `orden_enviada`): con dos eventos del mismo trabajo a la
+  vez, la segunda espera el candado de la fila y gana el de mayor secuencia; si la primera hace `ROLLBACK` queda la
+  segunda; un interbloqueo cruzado entre dos órdenes da 40P01 a una, que se reintenta, y la tabla queda bien; en
+  REPEATABLE READ con una instantánea anterior a un evento confirmado, el recálculo da 40001 en vez de escribir una
+  demanda vieja. Después de cada caso, la tabla es igual a la reconstrucción desde los eventos. El despachador no escribe
+  la demanda (solo `published`, intentos y cuarentena, que se leen del evento). Ningún comando escribe eventos
+  `orden_enviada` de dos órdenes en la misma transacción, así que el interbloqueo cruzado es solo de la prueba.
+- **Respaldo y restauración:** `pg_dump -Fc` y `pg_restore --single-transaction` en una base nueva restauran las dos
+  tablas: los disparadores y la guarda se crean después de los datos.
+- **Verificación:** lint; `npm test` 181/181; build; API 880/880 (mismo orden de archivos que `erp:test`, en tres tramos
+  sobre una base conservada); `test:db-isolation` 37/37, 4/4 y 30/30; `instalacion-aprobacion` 1/1 e
+  `instalacion-avisos` 3/3 con `--instalar`; `auditar-inventario` consistente sobre la semilla; navegador (web 3021, API
+  3121, Chromium): erp-browser 13/13, erp-bloques 11/11, erp-material 4/4, erp-surtido 14/14, erp-custodia 1/1,
+  erp-diferencias 1/1, erp-correcciones-d15 1/1, erp-ordenes-estados 3/3 y erp-por-decidir-ordenes 5/5.
+- **Medidas** (copias limpias de la base de volumen recién repartida: una en la 080 con el código de 559c23e y otra
+  migrada a la 081 con HEAD):
+  - **sin límite de CPU, volumen completo** (`correr.mjs --solo-medir`): todo dentro de presupuesto con las dos.
+    `inventario/diferencias` 748 → 497 ms, `inteligencia/salud` 610 → 503 ms, `inteligencia/inventario` 103 → 73 ms;
+    `tablero/ordenes?dias_historial=60` 42 → 44 ms y `produccion/unidades?dias_entregadas=30` 58 → 61 ms (ruido);
+  - **PostgreSQL limitado a 1 CPU, 15 rondas** (`medir.mjs --filtro carga --sin-meta-salud`):
+
+    | Código | Mínimo | Mediana | Máximo | Respuestas 503 | Rondas con 503 | Rondas bajo 4 s |
+    |---|---|---|---|---|---|---|
+    | 559c23e | 3 476 ms | 5 407 ms | 5 664 ms | 116 (máx. 22 en una ronda) | 10 | 1 |
+    | 081 | 3 940 ms | 4 862 ms | 5 200 ms | 0 | 0 | 1 |
+
+  - **La meta de la ronda a 1 CPU (menos de 4 s en todas) no se alcanza.** Diagnóstico con la CPU del contenedor (cgroup)
+    durante la ronda: las 112 peticiones gastan 1,8 s de CPU de PostgreSQL en serie y 4,0-5,2 s a la vez, con 1 CPU y
+    también sin límite (3,5-4,3 s). La ronda queda limitada por esa CPU. El mayor consumo es `produccion/unidades`: 20
+    peticiones gastan 0,9 s en serie y 3,1-4,0 s a la vez. El efecto se repite sin Node: la misma consulta (`listaUnidades`)
+    en 10 conexiones gasta de 2,5 a 3,7 veces la CPU que en serie. Unos 60 000 accesos a búfer por ejecución, repartidos
+    en las subconsultas por UP (750 filas: medición de flujo sobre `production_unit_events`, último evento, inspección,
+    conteos). El estado de materiales ya pesa poco: unos 4 ms de los 35-45 ms de la consulta (315 UP abiertas).
+- **Pendiente:** bajar la CPU de la lista de unidades (las subconsultas por UP sobre `production_unit_events`) y de
+  `tablero/ordenes`. Esto ya no es la demanda. Después, volver a correr el job manual de volumen en CI sobre `dev`.
