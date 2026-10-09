@@ -37,7 +37,8 @@ import { useComando } from './useComando';
 // también lo autoriza y la pantalla avisa que quedará como excepción en la bitácora.
 // AUD-127 (2026-10-08): una factura ya pagada cuyo excedente subió después lleva la marca «pagada por encima de lo autorizado»
 // (`pagada_sobre_autorizado`; no se revierte ningún pago) y, con la regla encendida, pide una autorización posterior
-// (`autorizacion_posterior`: pendiente o autorizada); con la regla apagada, solo la marca.
+// (`autorizacion_posterior`: pendiente, autorizada o ya_no_se_requiere si el excedente bajó sin autorizarse); con la regla apagada,
+// solo la marca.
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
@@ -870,6 +871,7 @@ function Facturas({ puede, onPagar }) {
                           Pagada por encima de lo autorizado
                           {f.autorizacion_posterior === 'pendiente' ? ': pide una autorización posterior de otra persona con cuentas por pagar.'
                             : f.autorizacion_posterior === 'autorizada' ? ': ya se autorizó después.'
+                              : f.autorizacion_posterior === 'ya_no_se_requiere' ? ': su excedente bajó después y ya no pide autorización posterior.'
                               : ': «El excedente lo autoriza otra persona» estaba apagada, solo queda la marca.'}
                           <span className="block font-normal text-muted-foreground">No se revirtió ningún pago.</span>
                         </span>

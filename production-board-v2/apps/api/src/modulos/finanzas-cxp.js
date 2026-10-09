@@ -260,7 +260,11 @@ export async function registrar({app, pool, config}) {
         (m.invoice_id IS NOT NULL) AS pagada_sobre_autorizado,${isoText('m.marked_at')} AS pagada_sobre_autorizado_at,
         m.rule_active AS pagada_sobre_autorizado_regla,
         (CASE WHEN m.invoice_id IS NULL OR NOT m.rule_active OR f.cancelled_at IS NOT NULL THEN NULL
-          WHEN coalesce(f.excess,0)>coalesce(z.authorized_excess,0) THEN 'pendiente' ELSE 'autorizada' END) AS autorizacion_posterior,
+          WHEN coalesce(f.excess,0)>coalesce(z.authorized_excess,0) THEN 'pendiente'
+          -- Revisión del cierre de la undécima tanda: «autorizada» solo si alguien autorizó después de la marca; si el excedente bajó
+          -- (p. ej. se ampararon más recepciones) y ya no pide autorización sin que nadie la diera, no se dice que se autorizó.
+          WHEN EXISTS(SELECT 1 FROM supplier_invoice_excess_authorizations z2 WHERE z2.laboratory_id=$1 AND z2.invoice_id=f.id
+            AND z2.authorized_at>=m.marked_at) THEN 'autorizada' ELSE 'ya_no_se_requiere' END) AS autorizacion_posterior,
         (f.created_by=$6::uuid) AS registrada_por_mi,
         (SELECT count(*) FROM inventory_purchase_receipts r WHERE r.laboratory_id=$1 AND r.purchase_order_id=f.purchase_order_id AND NOT EXISTS(
           SELECT 1 FROM supplier_invoice_receipts s2 JOIN supplier_invoices i2 ON (i2.laboratory_id,i2.id)=(s2.laboratory_id,s2.invoice_id)

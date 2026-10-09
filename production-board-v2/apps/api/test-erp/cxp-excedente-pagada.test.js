@@ -202,6 +202,27 @@ test('AUD-127: factura pagada cuyo excedente sube después → no se revierte na
   assert.deepEqual([r.status, r.body.code], [409, 'YA_AUTORIZADA']);
 });
 
+test('AUD-127 (revisión): si el excedente de una factura marcada baja sin que nadie autorice, no se dice «ya se autorizó después»', async () => {
+  const oc = await comprar();
+  const rec = await recibir(oc, '10');
+  const f = await facturar(oc, TOTAL_OC, [rec.receipt_id]);
+  ok(await pagar(f.invoice_id, TOTAL_OC), 201);
+  oc.revision = ok(await corregir(rec.movement_id, '4'), 201).purchase_order.revision;
+  let v = await factura(f.invoice_id);
+  assert.deepEqual([v.pagada_sobre_autorizado, v.autorizacion_posterior, v.requiere_autorizacion], [true, 'pendiente', true]);
+  // Llegan las 4 que faltaban y se amparan: el excedente vuelve a 0.00 sin autorización de nadie.
+  const r4 = await recibir(oc, '4');
+  const am = ok(await http.post(S.otraCxp, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/recepciones`,
+    {receipt_ids: [r4.receipt_id], expected_supplier_revision: await revProveedor()}));
+  assert.deepEqual([am.excess, am.requires_authorization], ['0.00', false]);
+  v = await factura(f.invoice_id);
+  assert.deepEqual([v.pagada_sobre_autorizado, v.autorizacion_posterior, v.requiere_autorizacion], [true, 'ya_no_se_requiere', false],
+    'la marca queda, pero nadie autorizó: no es «autorizada»');
+  assert.deepEqual(await bitacora(f.invoice_id, 'excedente_factura_autorizado'), []);
+  assert.deepEqual((await avisosDe(f.invoice_id)).map(a => a.resuelto), [true], 'el aviso ya no pide nada');
+  assert.equal(await aplicado(f.invoice_id), TOTAL_OC);
+});
+
 test('AUD-127: la base solo marca una factura pagada por encima de lo que se paga sin autorización, y la marca no se cambia ni se borra', async () => {
   const oc = await comprar();
   const rec = await recibir(oc, '10');
