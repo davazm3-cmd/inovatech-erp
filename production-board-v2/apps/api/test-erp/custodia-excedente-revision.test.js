@@ -11,6 +11,8 @@ import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 //  · con consumo cero y requisito técnico registrado o material no medible va a revisión técnica antes de cerrar (D20): la
 //    diferencia «no fue necesario» queda en revisión, con sus razones, requisitos y aviso a Calidad, y la revisión la confirma o no;
 //  · con consumo cero sin eso se acepta (como la 074).
+// AUD-118: la devolución parcial (menos que el pendiente) con requisito o no medible registra la diferencia por lo devuelto, ligada
+// a la devolución y en revisión (077). AUD-119: Calidad confirma debajo de un requisito «mínimo» solo con motivo, que queda como marca.
 // Los requisitos y criterios son SINTÉTICOS y se restauran al terminar.
 let app, http, runtime;
 const S = {};
@@ -171,15 +173,172 @@ test('AUD-109, negativo: con consumo cero sin requisito técnico ni material no 
   await sinFallasDeAuditoria();
 });
 
-test('AUD-109, límite: sin consumo, con requisito, devolver menos que el pendiente no registra diferencia ni cierra (la base solo liga aceptadas sin revisión)', async () => {
+// ── AUD-118 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// La devolución parcial por excedente sin consumo con requisito técnico o material no medible registra la diferencia por lo
+// devuelto, ligada a la devolución, en revisión técnica (D20); lo que sigue pendiente queda como hoy (migración 077).
+const reservaAbierta = async o => uno(`SELECT r.status,(r.quantity-r.fulfilled)::numeric(14,4)::text AS pendiente FROM stock_reservations r
+  JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) WHERE r.laboratory_id=$1 AND r.work_id=$2 AND s.code=$3 AND r.status IN ('reservada','faltante')`,
+[lab, o.workId, DISCO]);
+const resolverDevolucion = async (entrega, quantity) => http.post(S.almacen, `/api/v1/inventario/material-entregado/${entrega}/resolucion`,
+  {expected_revision: (await custodia(entrega)).revision, origen: 'asignado', motivo: 'excedente', lines: [{kind: 'devolucion', quantity}],
+    note: 'Sobró parte (prueba AUD-118 · SINTÉTICO)'});
+
+test('AUD-118: sin consumo y con requisito técnico, la devolución parcial (por UP) registra la diferencia por lo devuelto, ligada y en revisión; confirmada, cierra solo eso', async () => {
   await condiciones({requisito: true});
+  const lote = await recibirLote('3');
+  const o = await ordenEnProduccion('2');
+  const entrega = await surtir(o, lote, '2');
+  const r = ok(await devolverPorUp(o, lote, '1'), 201);
+  assert.deepEqual([r.difference.status, r.difference.quantity], ['en_revision', '1.0000'], JSON.stringify(r));
+  const [d] = await diferencias(o);
+  assert.deepEqual([d.cause, d.status, d.q, d.consumido, d.razones, d.requirements.map(x => x.codigo), d.entrada],
+    ['no_necesario', 'en_revision', '1.0000', '0.0000', ['consumo_cero', 'requisito_tecnico'], ['disco-cert-aud109'], 'devuelto_up']);
+  assert.match(d.reason, new RegExp(`Devolución parcial ${r.returns[0].folio} por excedente sin consumo registrado`));
+  assert.deepEqual(await linea(o), {e: '2.0000', c: '0.0000', a: '0.0000', p: '2.0000'}, 'no cierra antes de la revisión');
+  const bitacora = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND action='diferencia_en_revision' AND data->>'folio'=$2", [lab, r.difference.folio]);
+  assert.deepEqual([bitacora.data.origen, bitacora.data.return, bitacora.data.partial], ['devolucion_excedente', r.returns[0].folio, true]);
+  const aviso = await uno(`SELECT audience_permission,body FROM notifications WHERE laboratory_id=$1 AND kind='inventario.diferencia_revision' AND entity_id=$2
+    ORDER BY created_at DESC LIMIT 1`, [lab, o.orderId]);
+  assert.equal(aviso.audience_permission, 'calidad.revisar_diferencias');
+  assert.match(aviso.body, /devolución parcial/);
+  // La revisión la confirma aunque el trabajo conserve material asignado en su custodia (es el resto de la línea, que sigue
+  // pendiente): cierra solo lo devuelto.
+  assert.equal((await custodia(entrega)).assigned, '1.0000');
+  const c = ok(await revisar(d.id, {result: 'confirmada', note: 'Certificado revisado (prueba · SINTÉTICO)', requirements_confirmed: ['disco-cert-aud109']}));
+  assert.deepEqual([c.status, c.reservation_released], ['aceptada', null]);
+  assert.deepEqual(await linea(o), {e: '2.0000', c: '0.0000', a: '1.0000', p: '1.0000'});
+  await sinFallasDeAuditoria();
+});
+
+test('AUD-118: lo que sigue pendiente queda como hoy: con entrega parcial, la reserva de lo que falta entregar no se toca al registrar ni al confirmar', async () => {
+  await condiciones({requisito: true});
+  const lote = await recibirLote('4');
+  const o = await ordenEnProduccion('3');
+  await surtir(o, lote, '2');
+  const reserva = await reservaAbierta(o);
+  assert.ok(reserva, 'falta entregar parte de la línea');
+  const r = ok(await devolverPorUp(o, lote, '1'), 201);
+  assert.equal(r.difference.status, 'en_revision', JSON.stringify(r));
+  assert.deepEqual(await reservaAbierta(o), reserva);
+  const [d] = await diferencias(o);
+  ok(await revisar(d.id, {result: 'confirmada', note: 'Certificado revisado (prueba · SINTÉTICO)', requirements_confirmed: ['disco-cert-aud109']}));
+  assert.deepEqual(await linea(o), {e: '3.0000', c: '0.0000', a: '1.0000', p: '2.0000'});
+  assert.deepEqual(await reservaAbierta(o), reserva);
+  await sinFallasDeAuditoria();
+});
+
+test('AUD-118: con material no medible, dos devoluciones parciales al resolver lo asignado quedan cada una en revisión por lo suyo; no confirmada, la línea sigue pendiente', async () => {
+  await condiciones({noMedible: true});
+  const lote = await recibirLote('4');
+  const o = await ordenEnProduccion('3');
+  const entrega = await surtir(o, lote, '3');
+  const r1 = ok(await resolverDevolucion(entrega, '1'));
+  assert.equal(r1.difference.status, 'en_revision', JSON.stringify(r1));
+  const r2 = ok(await resolverDevolucion(entrega, '1'));
+  assert.deepEqual([r2.difference.status, r2.difference.quantity], ['en_revision', '1.0000'], 'la segunda no se pierde aunque la primera espere revisión');
+  const ds = await diferencias(o);
+  assert.deepEqual(ds.map(d => [d.status, d.q, d.razones, d.entrada]),
+    [['en_revision', '1.0000', ['consumo_cero', 'no_medible'], 'devolucion_registrada'], ['en_revision', '1.0000', ['consumo_cero', 'no_medible'], 'devolucion_registrada']]);
+  ok(await revisar(ds[0].id, {result: 'no_confirmada', reason_code: 'informacion_insuficiente', note: 'Falta evidencia (prueba · SINTÉTICO)'}));
+  assert.deepEqual(await linea(o), {e: '3.0000', c: '0.0000', a: '0.0000', p: '3.0000'}, 'sin confirmar, no cierra');
+  ok(await revisar(ds[1].id, {result: 'confirmada', note: 'Material no medible revisado (prueba · SINTÉTICO)'}));
+  assert.deepEqual(await linea(o), {e: '3.0000', c: '0.0000', a: '1.0000', p: '2.0000'});
+  await sinFallasDeAuditoria();
+});
+
+test('AUD-118, negativos: sin requisito ni material no medible la devolución parcial se acepta como hoy; la base no liga una diferencia en revisión sin esas razones', async () => {
+  await condiciones({});
   const lote = await recibirLote('3');
   const o = await ordenEnProduccion('2');
   await surtir(o, lote, '2');
   const r = ok(await devolverPorUp(o, lote, '1'), 201);
-  assert.equal(r.difference, null, JSON.stringify(r));
-  assert.deepEqual(await diferencias(o), []);
-  assert.deepEqual(await linea(o), {e: '2.0000', c: '0.0000', a: '0.0000', p: '2.0000'}, 'la línea sigue pendiente: se cierra solo por D20, con revisión');
+  assert.deepEqual([r.difference.status, r.difference.quantity], ['aceptada', '1.0000'], JSON.stringify(r));
+  assert.deepEqual((await diferencias(o)).map(d => [d.status, d.razones, d.entrada]), [['aceptada', [], 'devuelto_up']]);
+  assert.deepEqual(await linea(o), {e: '2.0000', c: '0.0000', a: '1.0000', p: '1.0000'});
+  // La restricción de la 077: una diferencia ligada a una devolución en revisión lleva «consumo cero» y requisito técnico o
+  // material no medible; con solo «consumo cero» se rechaza.
+  const [d] = await diferencias(o);
+  await assert.rejects(owner.query(`INSERT INTO inventory_demand_differences(laboratory_id,id,order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,
+      pending_before,reason,requested_by,request_operation_id,review_reasons,requirements,status,return_entry_id)
+    SELECT laboratory_id,gen_random_uuid(),order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,pending_before,reason,requested_by,request_operation_id,
+      '{consumo_cero}','[]','en_revision',return_entry_id FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2`, [lab, d.id]),
+  e => e.constraint === 'inventory_demand_differences_excedente');
+  await sinFallasDeAuditoria();
+});
+
+test('AUD-109, límite: sin consumo, con requisito, devolver todo el pendiente sigue sin ligarse a la devolución (solicitud de D20, como hoy)', async () => {
+  await condiciones({requisito: true});
+  const lote = await recibirLote('3');
+  const o = await ordenEnProduccion('2');
+  await surtir(o, lote, '2');
+  const r = ok(await devolverPorUp(o, lote, '2'), 201);
+  assert.deepEqual([r.difference.status, r.difference.quantity], ['en_revision', '2.0000'], JSON.stringify(r));
+  assert.deepEqual((await diferencias(o)).map(d => [d.status, d.q, d.entrada]), [['en_revision', '2.0000', null]]);
+  assert.deepEqual(await linea(o), {e: '2.0000', c: '0.0000', a: '0.0000', p: '2.0000'});
+  await condiciones({});
+  await sinFallasDeAuditoria();
+});
+
+// ── AUD-119 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Requisito técnico «mínimo» con consumo cero: Calidad confirma con motivo obligatorio aunque quede debajo del mínimo; la
+// diferencia y la bitácora guardan la marca «debajo del requisito técnico». Sin motivo, el rechazo de hoy.
+const MINIMO = {codigo: 'disco-min-aud119', categoria: null, articulo: DISCO, producto: null, tipo: 'minimo', minimo_por_unidad: '1',
+  descripcion: 'Al menos un disco por unidad · SINTÉTICO', referencia: null};
+
+test('AUD-119: debajo del requisito técnico mínimo, Calidad confirma con motivo; la diferencia y la bitácora llevan la marca', async () => {
+  await condiciones({});
+  const lote = await recibirLote('2');
+  const o = await ordenEnProduccion('1');
+  // Un mínimo se define para un producto: el del trabajo de la prueba.
+  const producto = (await uno(`SELECT v.catalog_item_id AS id FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.id=$2`, [lab, o.workId])).id;
+  await ajuste('calidad.requisitos_tecnicos', {requisitos: [{...MINIMO, producto}]});
+  await surtir(o, lote, '1');
+  const r = ok(await devolverPorUp(o, lote, '1'), 201);
+  assert.equal(r.difference.status, 'en_revision', JSON.stringify(r));
+  const [d] = await diferencias(o);
+  const base = {result: 'confirmada', note: 'Revisado con el técnico (prueba · SINTÉTICO)', requirements_confirmed: ['disco-min-aud119']};
+  // Sin motivo (o en blanco): el rechazo de hoy, que ahora dice qué falta; nada cambia.
+  for (const extra of [{}, {below_requirement_reason: '   '}]) {
+    const x = await revisar(d.id, {...base, ...extra});
+    assert.deepEqual([x.status, x.body.code], [409, 'REQUISITO_TECNICO'], JSON.stringify(x.body));
+    assert.match(x.body.message, /disco-min-aud119: exige al menos 1\.0000 .*; consumido 0\.0000\. Para confirmarla debajo del requisito técnico, escriba el motivo/);
+  }
+  assert.equal((await diferencias(o))[0].status, 'en_revision');
+  // No confirmar no lleva ese motivo.
+  const mal = await revisar(d.id, {result: 'no_confirmada', reason_code: 'otro', note: 'x (prueba)', below_requirement_reason: 'no aplica'});
+  assert.equal(mal.status, 400, JSON.stringify(mal.body));
+  // Con motivo: confirmada, con la marca en la diferencia, en la bitácora y en el detalle de la línea.
+  const motivo = 'El disco no se usó: la unidad se fresó de un bloque ya asignado (prueba · SINTÉTICO)';
+  const c = ok(await revisar(d.id, {...base, below_requirement_reason: motivo}));
+  assert.deepEqual([c.status, c.below_requirement], ['aceptada', ['disco-min-aud119']]);
+  assert.equal((await uno('SELECT below_requirement_reason AS m FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2', [lab, d.id])).m, motivo);
+  const bit = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND action='diferencia_confirmada' AND entity_id=$2", [lab, d.id]);
+  assert.deepEqual([bit.data.below_requirement, bit.data.below_requirement_codes, bit.data.below_requirement_reason], [true, ['disco-min-aud119'], motivo]);
+  assert.deepEqual(await linea(o), {e: '1.0000', c: '0.0000', a: '1.0000', p: '0.0000'});
+  const det = ok(await http.get(S.calidad, `/api/v1/inventario/diferencias/linea?work_id=${o.workId}&sku_id=${await skuDisco()}`));
+  assert.equal(det.differences.find(x => x.id === d.id).review.below_requirement_reason, motivo);
+  await ajuste('calidad.requisitos_tecnicos', {requisitos: []});
+  await sinFallasDeAuditoria();
+});
+
+test('AUD-119, negativos: el motivo no se acepta si el consumo no queda debajo de un mínimo; confirmar sin él deja la diferencia sin marca', async () => {
+  await condiciones({requisito: true});
+  const lote = await recibirLote('2');
+  const o = await ordenEnProduccion('1');
+  await surtir(o, lote, '1');
+  ok(await devolverPorUp(o, lote, '1'), 201);
+  const [d] = await diferencias(o);
+  const base = {result: 'confirmada', note: 'Certificado revisado (prueba · SINTÉTICO)', requirements_confirmed: ['disco-cert-aud109']};
+  const x = await revisar(d.id, {...base, below_requirement_reason: 'Sin mínimo (prueba)'});
+  assert.deepEqual([x.status, x.body.code], [422, 'DATOS_INVALIDOS'], JSON.stringify(x.body));
+  const c = ok(await revisar(d.id, base));
+  assert.deepEqual([c.status, c.below_requirement], ['aceptada', []]);
+  assert.equal((await uno('SELECT below_requirement_reason AS m FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2', [lab, d.id])).m, null);
+  const bit = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND action='diferencia_confirmada' AND entity_id=$2", [lab, d.id]);
+  assert.equal(bit.data.below_requirement, undefined);
+  // La base tampoco admite la marca en una diferencia confirmada cuyos requisitos no la amparan (ni fuera de la revisión).
+  await assert.rejects(owner.query(`UPDATE inventory_demand_differences SET below_requirement_reason='x' WHERE laboratory_id=$1 AND id=$2`, [lab, d.id]));
   await condiciones({});
   await sinFallasDeAuditoria();
 });

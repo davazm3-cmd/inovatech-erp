@@ -223,6 +223,11 @@ function LineaDetalle({ sel, onClose }) {
                             {x.review.result === 'confirmada' ? 'Confirmada' : `No confirmada (${x.review.reason_label})`} por {x.review.by}, {fmtDateTime(x.review.at)}: «{x.review.note}»
                           </p>
                         )}
+                        {x.review?.below_requirement_reason && (
+                          <p className="text-amber-700" data-testid={`dif-debajo-requisito-${x.folio}`}>
+                            Debajo del requisito técnico: «{x.review.below_requirement_reason}»
+                          </p>
+                        )}
                         <div className="mt-1.5 flex gap-2">
                           {x.status === 'en_revision' && d.permissions.revisar && (
                             <Button size="sm" variant="outline" className="h-7 gap-1 text-[11px]" onClick={() => setDialogo({ tipo: 'revisar', x })} data-testid={`dif-revisar-${x.folio}`}>
@@ -357,20 +362,25 @@ function AceptarDialog({ d, previa, onClose }) {
   );
 }
 
+// AUD-119 (David, 2026-10-08): si el consumo registrado queda debajo de un requisito técnico «mínimo», confirmar exige el motivo;
+// la diferencia y la bitácora quedan marcadas «debajo del requisito técnico». El servidor lo vuelve a comprobar con la línea vigente.
 function RevisarDialog({ d, x, onClose }) {
   const { run, busy } = useInvCommand();
-  const [v, setV] = useState({ result: 'confirmada', reason: '', note: '', reqs: [] });
+  const [v, setV] = useState({ result: 'confirmada', reason: '', note: '', reqs: [], debajo: '' });
   const set = (k, y) => setV((cur) => ({ ...cur, [k]: y }));
   const noConfirmar = v.result === 'no_confirmada';
   const faltan = x.requirements.filter((r) => !v.reqs.includes(r.codigo));
+  const debajo = x.cause === 'sustitucion' ? [] : x.requirements.filter((r) => r.tipo === 'minimo' && r.minimo && Number(x.consumed) < Number(r.minimo));
   const errores = [
     !v.note.trim() ? 'Escriba la nota de la revisión.' : null,
     noConfirmar && !v.reason ? 'Elija el motivo por el que no se confirma.' : null,
     !noConfirmar && !x.vigente ? 'Es de una versión anterior del trabajo: no la confirme y reevalúela en la vigente.' : null,
     !noConfirmar && faltan.length ? 'Confirme cada requisito técnico o no confirme la diferencia.' : null,
+    !noConfirmar && debajo.length && !v.debajo.trim() ? 'Escriba el motivo para confirmarla debajo del requisito técnico.' : null,
   ].filter(Boolean);
   const enviar = async () => {
-    const body = { result: v.result, note: v.note.trim(), ...(noConfirmar ? { reason_code: v.reason } : { requirements_confirmed: v.reqs }) };
+    const body = { result: v.result, note: v.note.trim(), ...(noConfirmar ? { reason_code: v.reason } : { requirements_confirmed: v.reqs }),
+      ...(!noConfirmar && debajo.length ? { below_requirement_reason: v.debajo.trim() } : {}) };
     const r = await run(`/inventario/diferencias/${x.id}/revision`, body, {
       success: (y) => (y.status === 'aceptada' ? `Diferencia ${y.folio} confirmada: la línea cierra lo aceptado`
         : `Diferencia ${y.folio} no confirmada: regresa a quien la registró y la línea sigue pendiente`),
@@ -410,6 +420,18 @@ function RevisarDialog({ d, x, onClose }) {
                   {r.codigo} · {r.descripcion}{r.minimo ? ` (mínimo ${fmtQty(r.minimo, x.unit)})` : ''}
                 </label>
               ))}
+            </div>
+          )}
+          {!noConfirmar && debajo.length > 0 && (
+            <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900" data-testid="dif-revision-debajo">
+              <p className="text-[11px]">
+                El consumo registrado ({fmtQty(x.consumed, x.unit)}) queda debajo del requisito técnico {debajo.map((r) => `${r.codigo} (mínimo ${fmtQty(r.minimo, x.unit)})`).join(', ')}.
+                Para confirmarla, escriba el motivo: la diferencia y la bitácora quedan marcadas «debajo del requisito técnico».
+              </p>
+              <Campo label="Motivo para confirmar debajo del requisito técnico">
+                <Textarea value={v.debajo} maxLength={1000} onChange={(y) => set('debajo', y.target.value)} className="min-h-[48px] bg-background text-xs"
+                  data-testid="dif-revision-debajo-motivo" />
+              </Campo>
             </div>
           )}
           <Campo label="Nota de la revisión"><Textarea value={v.note} onChange={(y) => set('note', y.target.value)} className="min-h-[56px] text-xs" data-testid="dif-revision-nota" /></Campo>

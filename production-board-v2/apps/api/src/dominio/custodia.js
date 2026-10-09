@@ -245,7 +245,7 @@ export async function diferenciaPorExcedente(c, config, {work, skuId, unit, cant
   if (!(await compara(c, cantidad, '>', '0'))) return null;
   if (!(await compara(c, l.consumed, '>', '0'))) {
     const razones = await razonesRevisionExcedente(c, config, work.id, skuId);
-    if (razones.length) return revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, folioDevolucion, auth, key});
+    if (razones.length) return revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, entryId, folioDevolucion, auth, key});
   }
   const id = randomUUID();
   const reason = `Devolución ${folioDevolucion} por excedente: lo devuelto no fue necesario (AUD-14 a)`.slice(0, 1000);
@@ -279,32 +279,35 @@ export async function razonesRevisionExcedente(c, config, workId, skuId) {
 // AUD-109: la devolución por excedente sin consumo registrado de un material con requisito técnico o no medible no cierra la línea:
 // registra la diferencia «no fue necesario» en revisión técnica (consumo cero más las razones que apliquen), con sus requisitos y el
 // aviso a Calidad, como una solicitud de D20; la revisión (revisarDiferencia) la confirma, y entonces cierra con los efectos de
-// siempre, o no la confirma y la línea sigue pendiente. La base (074) solo liga a la devolución una diferencia aceptada sin
-// revisión, así que esta no lleva return_entry_id (la devolución consta en el motivo y en la bitácora) y, como toda solicitud de
-// D20 sin vínculo, cubre todo el pendiente de la línea: si lo devuelto es menos que el pendiente, o si otra diferencia de la línea
-// ya espera revisión, no se registra nada y la línea sigue pendiente, sin cerrarse sin revisión (se solicita después por D20).
-async function revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, folioDevolucion, auth, key}) {
-  if (await compara(c, enRevision, '>', '0') || !(await compara(c, cantidad, '=', l.pending))) return null;
+// siempre, o no la confirma y la línea sigue pendiente. Si lo devuelto cubre todo el pendiente de la línea (y ninguna otra
+// diferencia espera revisión), es como toda solicitud de D20: sin vínculo a la devolución (consta en el motivo y en la bitácora).
+// AUD-118 (David, 2026-10-08; migración 077): si es parcial (lo devuelto es menos que el pendiente, o parte del pendiente ya espera
+// revisión en otra diferencia), registra la diferencia por lo devuelto (lo que cabe: `cantidad`), ligada a la entrada de custodia
+// de la devolución como la de AUD-14 (a), y también va a revisión técnica. Lo que sigue pendiente queda como hoy: se cierra por D20.
+async function revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, entryId, folioDevolucion, auth, key}) {
+  const parcial = await compara(c, enRevision, '>', '0') || !(await compara(c, cantidad, '=', l.pending));
   const requisitos = razones.find(r => r.razon === 'requisito_tecnico')?.requisitos ?? [];
   const motivos = ['consumo_cero', ...razones.map(r => r.razon)];
   const id = randomUUID();
-  const reason = `Devolución ${folioDevolucion} por excedente sin consumo registrado: revisión técnica antes de cerrar (AUD-109, D20)`.slice(0, 1000);
+  const reason = (parcial
+    ? `Devolución parcial ${folioDevolucion} por excedente sin consumo registrado: lo devuelto va a revisión técnica antes de cerrar (AUD-118, D20)`
+    : `Devolución ${folioDevolucion} por excedente sin consumo registrado: revisión técnica antes de cerrar (AUD-109, D20)`).slice(0, 1000);
   const fila = (await c.query(`INSERT INTO inventory_demand_differences(laboratory_id,id,order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,pending_before,
-      reason,requested_by,request_operation_id,review_reasons,requirements,status)
-    VALUES($1,$2,$3,$4,$5,$6,'no_necesario',$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11,$12,$13,$14::text[],$15::jsonb,'en_revision')
+      reason,requested_by,request_operation_id,review_reasons,requirements,status,return_entry_id)
+    VALUES($1,$2,$3,$4,$5,$6,'no_necesario',$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11,$12,$13,$14::text[],$15::jsonb,'en_revision',$16)
     RETURNING ${folio('DIF', 'number')} AS folio,work_revision::text AS work_revision`,
   [config.labId, id, work.order_id, work.id, skuId, unit, cantidad, l.estimated, l.consumed, l.pending, reason, auth.user_id, key, motivos,
-    JSON.stringify(requisitos)])).rows[0];
+    JSON.stringify(requisitos), parcial ? entryId : null])).rows[0];
   const oa = (await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, work.order_id])).rows[0];
   const sku = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
   await notify(c, config, {kind: 'inventario.diferencia_revision', severity: 'advertencia', module: MODULO,
     title: `Diferencia ${fila.folio} por revisar (${oa.folio}, trabajo ${work.position})`,
-    body: `${sku.code}: ${CAUSAS.no_necesario} · ${cantidad} ${unit} · devolución ${folioDevolucion} por excedente · revisión por ${motivos.map(r => RAZONES_REVISION[r]).join(', ')}`
+    body: `${sku.code}: ${CAUSAS.no_necesario} · ${cantidad} ${unit} · devolución${parcial ? ' parcial' : ''} ${folioDevolucion} por excedente · revisión por ${motivos.map(r => RAZONES_REVISION[r]).join(', ')}`
       .slice(0, 500),
     entity: 'orden', entityId: work.order_id, audience: 'calidad.revisar_diferencias'});
   await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: id, action: 'diferencia_en_revision',
     data: {folio: fila.folio, order: oa.folio, work_id: work.id, work_revision: fila.work_revision, sku: sku.code, cause: 'no_necesario', quantity: cantidad,
       estimated: l.estimated, consumed: l.consumed, review_reasons: motivos, requirements: requisitos.map(r => r.codigo), origen: 'devolucion_excedente',
-      return: folioDevolucion}});
+      return: folioDevolucion, partial: parcial}});
   return {difference_id: id, folio: fila.folio, quantity: cantidad, status: 'en_revision'};
 }
