@@ -64,7 +64,7 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><XCircle className="h-4 w-4 text-red-600" /> Registrar no conformidad</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><XCircle className="h-4 w-4 text-red-700" /> Registrar no conformidad</DialogTitle>
           <DialogDescription>Queda ligada a la UP y a su orden. No inicia retrabajo automáticamente.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -148,7 +148,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Wrench className="h-4 w-4 text-amber-600" /> Crear retrabajo</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Wrench className="h-4 w-4 text-amber-700" /> Crear retrabajo</DialogTitle>
           <DialogDescription>La UP vuelve al paso elegido de su ruta; al regresar a Calidad se inspecciona de nuevo.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">

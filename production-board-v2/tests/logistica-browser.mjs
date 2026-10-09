@@ -94,7 +94,7 @@ try {
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await card.getByTestId(`receta-${env.package_code}-${paso}`).click();
     await p.waitForTimeout(150);
-    await card.getByTestId(`receta-${env.package_code}-${paso}`).locator('svg.text-emerald-600').waitFor();
+    await card.getByTestId(`receta-${env.package_code}-${paso}`).locator('svg.text-emerald-700').waitFor();
   }
   await card.getByTestId(`sello-${env.package_code}`).fill('SEL-UI-1');
   await card.getByTestId(`sellar-${env.package_code}`).click();

@@ -45,7 +45,7 @@ export function useControlAsociado(children, { htmlFor, required, error, hint } 
 
 // Marca de obligatorio junto al nombre: un asterisco dibujado con CSS (::after), así el texto de la etiqueta no cambia (las
 // búsquedas por texto siguen encontrando «Cliente»); quien usa lector de pantalla lo oye por aria-required en el control.
-export const CLASE_OBLIGATORIO = "after:ml-0.5 after:text-red-600 after:content-['*']";
+export const CLASE_OBLIGATORIO = "after:ml-0.5 after:text-red-700 after:content-['*']";
 
 // «Para continuar falta …» (H-51): lo que impide enviar un formulario, dicho junto al botón apagado. `lista` admite valores
 // falsos (se ignoran) para escribir las condiciones en línea.

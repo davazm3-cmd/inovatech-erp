@@ -75,7 +75,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
           </div>
           <div className="flex shrink-0 flex-col items-end">
             <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(saldo)}</span>
-            {Number(vencido) > 0 && <span className="font-mono text-[10px] tabular-nums text-red-600">vencido {money(vencido)}</span>}
+            {Number(vencido) > 0 && <span className="font-mono text-[10px] tabular-nums text-red-700">vencido {money(vencido)}</span>}
             {Number(porDecidir) > 0 && <span className="font-mono text-[10px] tabular-nums text-amber-700">por decidir {money(porDecidir)}</span>}
           </div>
         </button>
@@ -165,7 +165,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                                   {o.estado === 'por_decidir'
                                     ? <Badge tone="amber">Orden cancelada · por decidir{o.cancelada_el ? ` (cancelada el ${o.cancelada_el})` : ''}</Badge>
                                     : <EstadoCargoBadge estado={o.estado} />}
-                                  {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-red-600">{o.dias_vencido} días vencido</span>}
+                                  {o.estado !== 'por_decidir' && o.dias_vencido > 0 && <span className="text-[10px] text-red-700">{o.dias_vencido} días vencido</span>}
                                   {o.decision_id && <Badge tone="sky">{ETIQUETA_SE_COBRA} · decidido el {o.cobro_decidido_el}</Badge>}
                                   {o.revertida_el && <span className="text-[10px] text-amber-700">«se cobra» revertida el {o.revertida_el}</span>}
                                 </div>

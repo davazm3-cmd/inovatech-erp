@@ -77,7 +77,7 @@ const PortalClinica = ({ clienteId, onClose, perms, onNavigateModule, onChanged 
                   <button key={t.id} type="button" role="tab" aria-selected={active} onClick={() => setTab(t.id)}
                     className={cn('relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors', active ? 'text-primary' : 'text-muted-foreground hover:text-foreground')}>
                     <Icon className="h-4 w-4" /> {t.label}
-                    {bloqueo(t.id) && <Lock className="h-3 w-3 text-muted-foreground/50" aria-label="No visible" />}
+                    {bloqueo(t.id) && <Lock className="h-3 w-3 text-muted-foreground" aria-label="No visible" />}
                     {active && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-t-full bg-primary" />}
                   </button>
                 );
@@ -345,7 +345,7 @@ const EstadoCuentaTab = ({ d, perms, onNavigateModule }) => {
                   <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{m.fecha}</td>
                   <td className="px-3 py-2"><span className="text-foreground">{m.concepto}</span>
                     <span className={cn('ml-2 rounded-full border px-1.5 py-0.5 text-[10px]', m.tipo === 'cargo' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700')}>{MOV[m.tipo] ?? m.tipo}</span></td>
-                  <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums', Number(m.monto) < 0 ? 'text-emerald-600' : 'text-foreground')}>{money(m.monto)}</td>
+                  <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums', Number(m.monto) < 0 ? 'text-emerald-700' : 'text-foreground')}>{money(m.monto)}</td>
                 </tr>
               ))}
             </tbody>
@@ -421,7 +421,7 @@ const PermisosTab = ({ d, perms, onEditar }) => {
                 const on = cfg.visibilidad.includes(o.key);
                 return (
                   <li key={o.key} className="flex items-center gap-2 text-[12px]">
-                    {on ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-muted-foreground" />}
+                    {on ? <Eye className="h-3.5 w-3.5 text-emerald-700" /> : <EyeOff className="h-3.5 w-3.5 text-muted-foreground" />}
                     <span className={on ? 'text-foreground' : 'text-muted-foreground line-through'}>{o.label}</span>
                   </li>
                 );
@@ -516,7 +516,7 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
                 <td className="px-3 py-2"><DotBadge tone={PORTAL_ORDEN_ESTADO[o.estado_externo]?.tone}>{PORTAL_ORDEN_ESTADO[o.estado_externo]?.label}</DotBadge></td>
                 <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{o.ingreso}</td>
                 {eco && <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{money(o.monto)}</td>}
-                {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-600' : 'text-emerald-600')}>{o.saldo === null ? '—' : money(o.saldo)}
+                {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-700' : 'text-emerald-700')}>{o.saldo === null ? '—' : money(o.saldo)}
                   {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. AUD-89: dice
                       «saldo en revisión» para no confundirlo con el estado de orden «En revisión», que no cambia. */}
                   {o.saldo_en_revision && <span className="block font-sans text-[10px] text-amber-700">saldo en revisión</span>}</td>}
@@ -572,6 +572,6 @@ const PermRow = ({ label, value }) => (
 // AUD-73: el texto de lo por decidir si la cuenta (o la alerta, o el saldo de un doctor) trae saldo en revisión; si no, null.
 // AUD-89 (David, 2026-10-08): «incluye $Y de saldo en revisión» (antes «incluye $Y en revisión»), distinto del estado de orden.
 const enRevisionTexto = (x, inicio = 'incluye') => (x && Number(x.saldo_en_revision) > 0 ? `${inicio} ${money(x.saldo_en_revision)} de saldo en revisión` : null);
-const toneText = (t) => ({ blue: 'text-blue-600', teal: 'text-teal-600', amber: 'text-amber-600', red: 'text-red-600', emerald: 'text-emerald-600', slate: 'text-foreground', violet: 'text-violet-600' }[t] || 'text-foreground');
+const toneText = (t) => ({ blue: 'text-blue-600', teal: 'text-teal-700', amber: 'text-amber-700', red: 'text-red-700', emerald: 'text-emerald-700', slate: 'text-foreground', violet: 'text-violet-600' }[t] || 'text-foreground');
 
 export default PortalClinica;

@@ -59,7 +59,7 @@ const ProduccionSummary = ({ activeKey, onNav, flowModel }) => {
           </button>
         )}
       </div>
-      <p className="-mt-3 text-[11px] capitalize text-muted-foreground/80">{todayLabel()}</p>
+      <p className="-mt-3 text-[11px] capitalize text-muted-foreground">{todayLabel()}</p>
 
       <div>
         <SectionLabel>Flujo</SectionLabel>

@@ -167,7 +167,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                               </button>
                             ) : <span className="shrink-0 text-[11px] text-muted-foreground">{d.casos_activos} {d.casos_activos === 1 ? 'caso' : 'casos'}</span>}
                             {perms.gestionar && d.vinculo_activo && (
-                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-600" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}
                           </div>
                         ))}
@@ -183,7 +183,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       <Separator className="my-4" />
                       <section>
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-sky-600" /><h4 className="text-sm font-semibold">Cuenta matriz</h4></div>
+                          <div className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-sky-700" /><h4 className="text-sm font-semibold">Cuenta matriz</h4></div>
                           <div className="flex items-center gap-2">
                             {perms.gestionar && <button type="button" onClick={() => setPortal(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><ShieldCheck className="h-3 w-3" /> Permisos</button>}
                             <button type="button" onClick={() => onOpenPortal?.(c.id)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Abrir portal <ExternalLink className="h-3 w-3" /></button>
@@ -218,7 +218,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                         <>
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] text-muted-foreground">Saldo por cobrar (CxC)</span>
-                            <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-red-600' : 'text-foreground')}>{money(c.economia.saldo)}</span>
+                            <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-red-700' : 'text-foreground')}>{money(c.economia.saldo)}</span>
                           </div>
                           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                             <Field label="Vencido" value={money(c.economia.vencido)} />

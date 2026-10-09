@@ -50,7 +50,7 @@ const SupervisionRutas = ({ model }) => {
       alertas.push({ id: `${f.id}-t`, estacion: f.label, severidad: 'info', mensaje: `Tiempo productivo promedio ${f.processMin} min, ${Math.round((f.processMin / f.estandar - 1) * 100)} % sobre el estándar configurado (${f.estandar} min).`, accion: 'Sin acción inmediata; observar tendencia.' });
     }
   }
-  const alertIcon = (sev) => (sev === 'crítica' ? <AlertTriangle className="h-4 w-4 text-red-600" /> : sev === 'advertencia' ? <AlertCircle className="h-4 w-4 text-amber-600" /> : <Info className="h-4 w-4 text-blue-600" />);
+  const alertIcon = (sev) => (sev === 'crítica' ? <AlertTriangle className="h-4 w-4 text-red-700" /> : sev === 'advertencia' ? <AlertCircle className="h-4 w-4 text-amber-700" /> : <Info className="h-4 w-4 text-blue-600" />);
   const alertTone = (sev) => (sev === 'crítica' ? 'border-red-200 bg-red-50' : sev === 'advertencia' ? 'border-amber-200 bg-amber-50' : 'border-blue-200 bg-blue-50');
 
   return (
@@ -104,7 +104,7 @@ const SupervisionRutas = ({ model }) => {
                       </div>
                     </td>
                     <td className={cn('px-3 py-2.5 font-mono', e.sobreTiempo ? 'text-red-700' : 'text-muted-foreground')}>{e.processMin} min</td>
-                    <td className="px-3 py-2.5 font-mono text-muted-foreground/70">{e.estandar !== null ? `${e.estandar} min` : 'sin configurar'}</td>
+                    <td className="px-3 py-2.5 font-mono text-muted-foreground">{e.estandar !== null ? `${e.estandar} min` : 'sin configurar'}</td>
                     <td className="px-3 py-2.5">
                       <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium', est.cls)}><EIcon className="h-3 w-3" /> {est.label}</span>
                     </td>

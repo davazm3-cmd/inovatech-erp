@@ -155,7 +155,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
                     <td className="px-3 py-2 font-medium">{c.category_label}<span className="block text-[10px] font-normal text-muted-foreground">{c.skus} artículo(s){c.sin_costo > 0 ? ` · ${c.sin_costo} posición(es) sin costo` : ''}</span></td>
                     {almacenes.map((w) => {
                       const x = celda.get(`${w.warehouse_id}|${c.category_code}`);
-                      return <td key={w.warehouse_id} className={cn('px-3 py-2 text-right font-mono tabular-nums', !x && 'text-muted-foreground/50')}>{x ? money(x.valor) : '—'}</td>;
+                      return <td key={w.warehouse_id} className={cn('px-3 py-2 text-right font-mono tabular-nums', !x && 'text-muted-foreground')}>{x ? money(x.valor) : '—'}</td>;
                     })}
                     <td className="px-3 py-2 text-right tabular-nums">{pct(c.valor, v.totals.total)}%</td>
                     <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(c.valor)}</td>
@@ -200,7 +200,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
             </tbody>
           </table>
         )}
-        {error && <p className="border-t px-4 py-2 text-[11px] text-red-600" role="alert">No se pudo consultar el periodo elegido ({mensajeServidor(error)}); se muestran los datos anteriores.</p>}
+        {error && <p className="border-t px-4 py-2 text-[11px] text-red-700" role="alert">No se pudo consultar el periodo elegido ({mensajeServidor(error)}); se muestran los datos anteriores.</p>}
         <p className="border-t px-4 py-2 text-[10px] text-muted-foreground">Periodo {v.movimientos.desde} a {v.movimientos.hasta} (fechas del laboratorio) · valorado con el mismo método de costeo.</p>
       </div>
     </div>

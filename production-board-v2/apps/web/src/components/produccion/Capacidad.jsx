@@ -43,6 +43,7 @@ import {
   SectionHeader,
   FlowNote,
   ChartTip,
+  LEYENDA,
 } from '@/components/flow/shared';
 
 // Escala secuencial de un solo tono (azul) para el mapa de calor; >100% pasa a rojo.
@@ -137,7 +138,7 @@ const Capacidad = ({ model }) => {
                 <ul className="space-y-0.5">
                   {reglas.map((r) => (
                     <li key={r.regla} className="flex items-start gap-1.5">
-                      {r.ok ? <CheckCircle2 className="mt-px h-3 w-3 shrink-0 text-emerald-600" /> : <XCircle className="mt-px h-3 w-3 shrink-0 text-red-600" />}
+                      {r.ok ? <CheckCircle2 className="mt-px h-3 w-3 shrink-0 text-emerald-700" /> : <XCircle className="mt-px h-3 w-3 shrink-0 text-red-700" />}
                       <span className="flex-1 text-foreground/90">{r.regla}</span>
                       <span className="shrink-0 font-mono text-muted-foreground">{r.detalle}</span>
                     </li>
@@ -209,7 +210,7 @@ const Capacidad = ({ model }) => {
                       )}
                     >
                       <div className="flex items-center gap-1.5">
-                        <Icon className={cn('h-3.5 w-3.5 shrink-0', f.activo ? 'text-amber-700' : 'text-muted-foreground/60')} />
+                        <Icon className={cn('h-3.5 w-3.5 shrink-0', f.activo ? 'text-amber-700' : 'text-muted-foreground')} />
                         <span className="flex-1 font-semibold">{f.label}</span>
                         <span className="font-mono font-semibold">{f.valor}</span>
                       </div>
@@ -238,7 +239,7 @@ const Capacidad = ({ model }) => {
                   <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: CHART.muted }} />
                   <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} tick={{ fontSize: 11, fill: CHART.muted }} />
                   <Tooltip cursor={{ fill: 'hsl(214 24% 93% / 0.6)' }} content={<ChartTip formatter={(v) => `${v} UP`} />} />
-                  <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                  <Legend iconType="circle" iconSize={8} {...LEYENDA} />
                   <Bar dataKey="demanda" name="Demanda prevista" fill={CHART.s1} radius={[4, 4, 0, 0]} />
                   <Bar dataKey="capacidad" name="Capacidad" fill={CHART.s3} radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -358,7 +359,7 @@ const Capacidad = ({ model }) => {
                 cursor={{ fill: 'hsl(214 24% 93% / 0.6)' }}
                 content={<ChartTip formatter={(v) => `${v} UP`} />}
               />
-              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+              <Legend iconType="circle" iconSize={8} {...LEYENDA} />
               <Bar dataKey="total" name="Capacidad" fill={CHART.grid} radius={[0, 4, 4, 0]} />
               <Bar dataKey="utilizada" name="Utilizada" radius={[0, 4, 4, 0]}>
                 {stationRows.map((r) => (
@@ -412,7 +413,7 @@ const Capacidad = ({ model }) => {
                       </span>
                       {s.label}
                       {isConstraint && (
-                        <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[9px] font-bold uppercase text-red-700">
+                        <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase text-red-700">
                           Restricción
                         </span>
                       )}
@@ -433,7 +434,7 @@ const Capacidad = ({ model }) => {
                         {s.utilization}%
                       </span>
                       {s.sobrecapacidad > 0 && (
-                        <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[9px] font-bold uppercase text-red-700" title={s.motivoSobrecapacidad}>
+                        <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase text-red-700" title={s.motivoSobrecapacidad}>
                           Sobrecapacidad +{s.sobrecapacidad}
                         </span>
                       )}

@@ -88,7 +88,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
           <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
             Unidad de Producción
             {unit.estadoCodigo && (
-              <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[9px] font-semibold normal-case tracking-normal', TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].border, TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].bg, TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].text)}>
+              <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[10px] font-semibold normal-case tracking-normal', TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].border, TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].bg, TONE[UP_ESTADOS[unit.estadoCodigo]?.tone || 'slate'].text)}>
                 {unit.estado}
               </span>
             )}

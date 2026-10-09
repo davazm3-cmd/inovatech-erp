@@ -135,13 +135,13 @@ const Reservas = ({ onSelectSku }) => {
                       <TableCell className="text-[11px] text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-[10px] text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
                       <TableCell>
                         <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
-                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[9px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
+                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[10px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
                       {permisos.ajustar && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           {['reservada', 'faltante'].includes(r.status) && (
-                            <Button variant="ghost" size="sm" className="h-7 px-2 text-red-600" title="Cancelar reserva" onClick={() => setCancelar(r)} data-testid="inv-reserva-cancelar"><XCircle className="h-3.5 w-3.5" /></Button>
+                            <Button variant="ghost" size="sm" className="h-7 px-2 text-red-700" title="Cancelar reserva" onClick={() => setCancelar(r)} data-testid="inv-reserva-cancelar"><XCircle className="h-3.5 w-3.5" /></Button>
                           )}
                         </TableCell>
                       )}

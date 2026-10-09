@@ -8,15 +8,15 @@ import { NOTA_GOBIERNO, TIPO_CLIENTE, POR_DECIDIR } from './catalogos';
 import { QueryState, RestrictedState, ClinicaEstadoBadge, Avatar, ClinicaIcon, money, EstadoCobroBadge, Badge } from './shared';
 
 const TONE_TILE = {
-  slate: 'border-slate-200 bg-slate-50 text-slate-600', blue: 'border-blue-200 bg-blue-50 text-blue-600', red: 'border-red-200 bg-red-50 text-red-600',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600', amber: 'border-amber-200 bg-amber-50 text-amber-600',
+  slate: 'border-slate-200 bg-slate-50 text-slate-600', blue: 'border-blue-200 bg-blue-50 text-blue-600', red: 'border-red-200 bg-red-50 text-red-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700', amber: 'border-amber-200 bg-amber-50 text-amber-700',
 };
 const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', testId }) => (
   <div className="flex flex-col rounded-xl border bg-card p-4" data-testid={testId}>
     <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', TONE_TILE[tone] || TONE_TILE.slate)}><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
     <p className="mt-3 text-xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
   </div>
 );
 const MOV = { cargo: { label: 'Cargo', tone: 'blue' }, pago: { label: 'Pago', tone: 'emerald' }, reverso: { label: 'Reverso', tone: 'red' }, nota_credito: { label: 'Nota de crédito', tone: 'violet' } };
@@ -88,11 +88,11 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
                           </td>
                           <td className="px-3 py-2.5"><ClinicaEstadoBadge estado={c.estado} /></td>
                           <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground sm:table-cell">{money(c.facturado_anio)}</td>
-                          <td className={cn('px-3 py-2.5 text-right font-mono font-medium tabular-nums', Number(c.vencido) > 0 && 'text-red-600')}>{money(c.saldo)}
+                          <td className={cn('px-3 py-2.5 text-right font-mono font-medium tabular-nums', Number(c.vencido) > 0 && 'text-red-700')}>{money(c.saldo)}
                             {/* AUD-73: lo por decidir sigue en el saldo y se dice aparte del vencido. */}
                             {Number(c.por_decidir) > 0 && <span className="block text-[10px] font-normal text-amber-700">por decidir {money(c.por_decidir)}</span>}</td>
                           <td className="hidden px-3 py-2.5 md:table-cell"><EstadoCobroBadge estado={c.estado_cobro} /></td>
-                          <td className="px-3 py-2.5 text-right"><ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/50" /></td>
+                          <td className="px-3 py-2.5 text-right"><ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground" /></td>
                         </tr>
                       ))}
                     </tbody>
@@ -171,7 +171,7 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                 <div className="rounded-xl border bg-card p-4">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Saldo por cobrar</span>
-                    <span className={cn('font-mono text-[15px] font-bold tabular-nums', Number(d.resumen.vencido) > 0 && 'text-red-600')}>{money(d.resumen.saldo)}</span>
+                    <span className={cn('font-mono text-[15px] font-bold tabular-nums', Number(d.resumen.vencido) > 0 && 'text-red-700')}>{money(d.resumen.saldo)}</span>
                   </div>
                   {/* AUD-73: el vencido sin lo por decidir, que sigue en el saldo y va aparte, como en Finanzas. */}
                   <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="dentistas-cuenta-detalle-vencido">Vencido {money(d.resumen.vencido)}
@@ -214,7 +214,7 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                       <div key={`${m.tipo}-${m.folio}-${i}`} className="flex items-center justify-between gap-3 px-4 py-2">
                         <div className="min-w-0"><p className="truncate text-[12px]">{m.concepto}</p><p className="text-[10px] text-muted-foreground">{m.fecha} · {m.folio}{m.orden_folio ? ` · ${m.orden_folio}` : ''}</p></div>
                         <div className="flex shrink-0 items-center gap-2"><Badge tone={MOV[m.tipo]?.tone}>{MOV[m.tipo]?.label ?? m.tipo}</Badge>
-                          <span className={cn('font-mono text-[12px] tabular-nums', Number(m.monto) < 0 ? 'text-emerald-600' : 'text-foreground')}>{money(m.monto)}</span></div>
+                          <span className={cn('font-mono text-[12px] tabular-nums', Number(m.monto) < 0 ? 'text-emerald-700' : 'text-foreground')}>{money(m.monto)}</span></div>
                       </div>
                     ))}
                   </div>

@@ -110,7 +110,7 @@ const DirectorioDoctores = ({ perms, opciones, version, onChanged, onOpenDoctor 
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{d.nombre}</p>
                     <p className="line-clamp-1 text-[11px] text-muted-foreground">{vinculoPrincipal(d.vinculos)}</p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <EspecialidadBadge especialidad={d.especialidad} />

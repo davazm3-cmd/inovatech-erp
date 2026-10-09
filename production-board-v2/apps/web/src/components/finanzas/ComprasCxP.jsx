@@ -100,7 +100,7 @@ const Kpi = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid })
   <button type="button" onClick={onClick} disabled={!onClick} data-testid={testid}
     className={cn('flex min-w-[150px] shrink-0 flex-col rounded-xl border bg-card p-3 text-left transition-colors lg:min-w-0', onClick && 'hover:border-primary/40')}>
     <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className={cn('h-3.5 w-3.5', {
-      red: 'text-red-600', amber: 'text-amber-600', blue: 'text-blue-600', emerald: 'text-emerald-600', violet: 'text-violet-600',
+      red: 'text-red-700', amber: 'text-amber-700', blue: 'text-blue-600', emerald: 'text-emerald-700', violet: 'text-violet-600',
     }[tone] || 'text-muted-foreground')} />{label}</span>
     <span className="mt-1 truncate font-mono text-lg font-bold tabular-nums text-foreground">{value}</span>
     {sub && <span className="truncate text-[10px] text-muted-foreground">{sub}</span>}
@@ -169,7 +169,7 @@ function TablaAplicacionFacturas({ facturas, a, montoTexto, loading, vacioTexto 
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] font-medium">{f.folio} · {f.supplier_folio}</p>
                   <p className="truncate text-[10px] text-muted-foreground">vence {f.due_date}{f.dias_vencida > 0 ? ` (${f.dias_vencida} d vencida)` : ''} · saldo {money(f.balance)}</p>
-                  {a.errores[f.id] && <p className="text-[10px] text-red-600">{a.errores[f.id]}</p>}
+                  {a.errores[f.id] && <p className="text-[10px] text-red-700">{a.errores[f.id]}</p>}
                 </div>
                 <Input value={a.apl[f.id] ?? ''} onChange={(e) => a.setApl((p) => ({ ...p, [f.id]: e.target.value }))} placeholder="0.00" inputMode="decimal"
                   className="h-7 w-28 text-right text-[11px]" aria-label={`Aplicar a ${f.folio}`} />
@@ -179,8 +179,8 @@ function TablaAplicacionFacturas({ facturas, a, montoTexto, loading, vacioTexto 
         )}
       <div className="grid grid-cols-3 divide-x border-t text-center">
         <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Monto</p><p className="font-mono text-[12px] font-semibold tabular-nums">{money(esMonto(montoTexto) ? montoTexto : 0)}</p></div>
-        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Aplicado</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.excedido ? 'text-red-600' : 'text-blue-600')}>{money(deCentavos(a.aplicado))}</p></div>
-        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Anticipo</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.remanente > 0 ? 'text-amber-600' : 'text-emerald-600')}>{money(deCentavos(Math.max(0, a.remanente)))}</p></div>
+        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Aplicado</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.excedido ? 'text-red-700' : 'text-blue-600')}>{money(deCentavos(a.aplicado))}</p></div>
+        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Anticipo</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.remanente > 0 ? 'text-amber-700' : 'text-emerald-700')}>{money(deCentavos(Math.max(0, a.remanente)))}</p></div>
       </div>
     </div>
   );
@@ -252,7 +252,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         {step === 'exito' && resultado ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center" data-testid="cxp-factura-exito">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600"><CheckCircle2 className="h-7 w-7" /></div>
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-7 w-7" /></div>
             <p className="mt-4 text-sm font-semibold">Factura {resultado.folio} registrada</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
               {money(resultado.amount)} · {resultado.credit_days} días de crédito · vence {resultado.due_date}.
@@ -269,7 +269,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
               </p>
             )}
             {subida && (
-              <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-600' : 'text-muted-foreground')}>
+              <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-700' : 'text-muted-foreground')}>
                 {subida.estado === 'subiendo' ? 'Subiendo documento…' : subida.estado === 'ok' ? 'Documento adjunto a la factura.' : `La factura quedó registrada, pero el documento no se subió: ${subida.mensaje}.`}
               </p>
             )}
@@ -339,14 +339,14 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="fp-fecha">Fecha de la factura</Label>
                   <Input id="fp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-                  {fechaFutura && <p className="text-[11px] text-red-600">No puede ser posterior a hoy ({hoy}).</p>}
+                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="fp-importe">Importe total del documento</Label>
                   <Input id="fp-importe" value={importe} onChange={(e) => { setTocado(true); setImporte(e.target.value); }} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-                  {importe && !esMonto(importe) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
+                  {importe && !esMonto(importe) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Vencimiento (vista previa)</Label>
@@ -435,12 +435,12 @@ function RegistrarPagoProveedorSheet({ open, inicial, onClose, hoy }) {
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="pp-monto">Monto pagado</Label>
               <Input id="pp-monto" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-              {monto && !esMonto(monto) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
+              {monto && !esMonto(monto) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="pp-fecha">Fecha del pago</Label>
               <Input id="pp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-              {fechaFutura && <p className="text-[11px] text-red-600">No puede ser posterior a hoy ({hoy}).</p>}
+              {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -465,7 +465,7 @@ function RegistrarPagoProveedorSheet({ open, inicial, onClose, hoy }) {
           </div>
           <TablaAplicacionFacturas facturas={cuenta.data?.facturas_abiertas} a={a} montoTexto={monto} loading={cuenta.loading}
             vacioTexto={supplierId ? 'El proveedor no tiene facturas con saldo: el pago quedará como anticipo.' : 'Selecciona el proveedor para ver sus facturas con saldo.'} />
-          {a.excedido && <p className="text-[11px] text-red-600">La suma aplicada excede el monto del pago.</p>}
+          {a.excedido && <p className="text-[11px] text-red-700">La suma aplicada excede el monto del pago.</p>}
           {faltaReferencia && <p className="text-[11px] text-amber-700">La transferencia requiere su referencia.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
@@ -500,7 +500,7 @@ function AplicarPagoProveedorSheet({ pago, onClose }) {
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
           {cuenta.data && !actual && <p className="text-[11px] text-amber-700">Este pago ya no tiene importe disponible.</p>}
           <TablaAplicacionFacturas facturas={cuenta.data?.facturas_abiertas} a={a} montoTexto={actual?.unapplied || '0'} loading={cuenta.loading} vacioTexto="El proveedor no tiene facturas con saldo." />
-          {a.excedido && <p className="text-[11px] text-red-600">La suma aplicada excede el disponible del pago.</p>}
+          {a.excedido && <p className="text-[11px] text-red-700">La suma aplicada excede el disponible del pago.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
           <Button onClick={confirmar} disabled={!actual || !a.lista.length || a.excedido || a.hayErrores || busy}>Confirmar aplicación</Button>
@@ -632,7 +632,7 @@ function DetallePagoProveedorSheet({ pago, onClose }) {
                         <div key={x.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[11px]">
                           <span className="font-mono">{x.invoice_folio}</span>
                           <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.supplier_folio} · {x.applied_by}</span>
-                          <span className={cn('font-mono tabular-nums', Number(x.amount) < 0 ? 'text-red-600' : 'text-foreground')}>{money(x.amount)}</span>
+                          <span className={cn('font-mono tabular-nums', Number(x.amount) < 0 ? 'text-red-700' : 'text-foreground')}>{money(x.amount)}</span>
                         </div>
                       ))}
                     </div>
@@ -972,7 +972,7 @@ function PagosProveedor({ puede, onRegistrar }) {
                     <TableCell className="text-[11px]">{METODO_PAGO[p.method] || p.method}{p.reference && <span className="block text-[10px] text-muted-foreground">{p.reference}</span>}</TableCell>
                     <TableCell><Meta meta={ESTADO_PAGO_PROV[p.status]} /></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(p.amount)}</TableCell>
-                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(p.unapplied) > 0 ? 'text-amber-600' : 'text-muted-foreground')}>{money(p.unapplied)}</TableCell>
+                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(p.unapplied) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{money(p.unapplied)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setDetalle(p)} aria-label={`Ver ${p.folio}`}><Eye className="h-3.5 w-3.5" /></Button>
@@ -1042,7 +1042,7 @@ function Antiguedad({ onConfigurar }) {
                         <Fragment key={p.supplier_id}>
                           <tr className="cursor-pointer hover:bg-muted/30" onClick={() => setAbierto(abierto === p.supplier_id ? null : p.supplier_id)}>
                             <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', abierto === p.supplier_id && 'rotate-90')} />{p.name}</span><span className="ms-5 block font-mono text-[10px] text-muted-foreground">{p.code}</span></td>
-                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : '') : 'text-muted-foreground/50')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : '') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(p.vencido) > 0 ? money(p.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(p.total)}</td>
                           </tr>

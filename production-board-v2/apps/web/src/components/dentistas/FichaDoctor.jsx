@@ -128,7 +128,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                             </button>
                             <ClinicaEstadoBadge estado={v.estado} />
                             {perms.gestionar && v.activo && v.tipo === 'clinic' && (
-                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-600" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}
                           </div>
                         ))}

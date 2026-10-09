@@ -153,7 +153,7 @@ test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), 
   await filaA.waitFor({timeout: 20000});
   assert.equal(await texto(filaA.getByTestId('orden-cobranza')), 'Por decidir');
   assert.match(await filaA.getByTestId('orden-cobranza').getAttribute('class'), /amber/, 'ámbar');
-  assert.doesNotMatch(await filaA.innerHTML(), /text-red-600|bg-red-50/, 'nada en rojo');
+  assert.doesNotMatch(await filaA.innerHTML(), /text-red-(600|700)|bg-red-50/, 'nada en rojo');
   assert.ok((await texto(filaA)).includes(dinero(O.saldoA)), 'el saldo sigue');
   assert.equal(await texto(fila(page, O.v.orden).getByTestId('orden-cobranza')), 'Vencido', 'control: V sigue vencida');
   assert.equal(await texto(page.getByTestId('ordenes-summary-vencidas')), vencidas === 1 ? '1 orden vencida' : `${vencidas} órdenes vencidas`,
@@ -175,7 +175,7 @@ test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), 
   await det.getByText('Progreso productivo').first().waitFor({timeout: 20000});
   const dt = await texto(det);
   assert.ok(dt.includes(`Por decidir · ${O.a.folio}`) && !dt.includes('Vencido'), dt);
-  assert.doesNotMatch(await det.locator('dl').last().innerHTML(), /text-red-600/);
+  assert.doesNotMatch(await det.locator('dl').last().innerHTML(), /text-red-(600|700)/);
   // La revisión se abre desde una página nueva (sin el panel del detalle anterior).
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});

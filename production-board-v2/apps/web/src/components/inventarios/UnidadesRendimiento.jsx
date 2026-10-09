@@ -317,12 +317,12 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
                           : 'sin estimar'}
                       </TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                        {Number(r.waste) > 0 ? <span className="text-red-600">{fmtQty(r.waste, r.unit)}</span> : <span className="text-muted-foreground">—</span>}
+                        {Number(r.waste) > 0 ? <span className="text-red-700">{fmtQty(r.waste, r.unit)}</span> : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       {d.costs.method && (
                         <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">
                           {fmtMoney(r.used_value ?? '0')}
-                          {r.waste_value && <div className="text-[10px] text-red-600">merma {fmtMoney(r.waste_value)}</div>}
+                          {r.waste_value && <div className="text-[10px] text-red-700">merma {fmtMoney(r.waste_value)}</div>}
                         </TableCell>
                       )}
                       <TableCell><span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span></TableCell>
@@ -353,7 +353,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
       </div>
 
       <div className="flex shrink-0 items-start gap-2 border-t bg-amber-50 px-4 py-2 sm:px-5">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
         <p className="text-[11px] text-amber-700">
           El costo atribuido es la fracción consumida por las UP (no la unidad completa), valorada con el método de costeo configurado. El rendimiento no sustituye al cálculo de destajo.
         </p>

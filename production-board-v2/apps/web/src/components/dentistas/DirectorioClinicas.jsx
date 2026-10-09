@@ -89,7 +89,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{c.nombre}</p>
                     <p className="line-clamp-1 text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
                 <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">

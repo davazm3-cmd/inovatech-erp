@@ -138,7 +138,7 @@ const MovilAlmacen = ({ onSelectLot }) => {
         {pos && (
           <div className="mx-auto mt-4 max-w-md rounded-2xl border bg-card p-4" data-testid="inv-movil-posicion">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2 className="h-4 w-4 text-emerald-700" />
               <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">Lote encontrado</span>
             </div>
             <div className="mt-3 flex gap-3">
@@ -207,7 +207,7 @@ const MovilAlmacen = ({ onSelectLot }) => {
                   </div>
                   <div className="text-right">
                     <div className="font-mono text-[11px] tabular-nums text-foreground">{fmtQty(h.first_line?.expected)} → {fmtQty(h.first_line?.counted)}</div>
-                    <div className={cn('text-[10px] font-semibold', h.differences === 0 ? 'text-emerald-600' : 'text-amber-700')}>
+                    <div className={cn('text-[10px] font-semibold', h.differences === 0 ? 'text-emerald-700' : 'text-amber-700')}>
                       {h.differences === 0 ? 'Conciliado' : COUNT_STATUS[h.status]?.label}
                     </div>
                   </div>

@@ -53,13 +53,13 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
           >
             <span className="truncate">{station.label}</span>
             {isConstraint && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-red-700" title="Restricción activa del sistema">
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700" title="Restricción activa del sistema">
                 <AlertTriangle className="h-2.5 w-2.5" /> Restricción
               </span>
             )}
           </button>
           {urgent > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600" title="Unidades con prioridad alta o urgente">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700" title="Unidades con prioridad alta o urgente">
               <Flame className="h-3 w-3" /> {urgent}
             </span>
           )}
@@ -88,7 +88,7 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
         <p className="flex items-center gap-1 truncate text-[11px] leading-tight text-muted-foreground">
           <UserRound className="h-3 w-3 shrink-0" strokeWidth={1.8} />
           {station.responsable || `Estación ${station.index}`}
-          <span className="text-muted-foreground/60">· {station.headcount ?? '—'} téc. · {station.turno ?? 'sin turno configurado'}</span>
+          <span className="text-muted-foreground">· {station.headcount ?? '—'} téc. · {station.turno ?? 'sin turno configurado'}</span>
         </p>
         <div className="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1.5">
           <Cell label="Espera" value={fmtHours(station.waitH)} tone={station.waitH >= 3 ? 'red' : station.waitH >= 1.5 ? 'amber' : undefined} title="Tiempo promedio de espera en cola" />
@@ -112,9 +112,9 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
       <div className="space-y-2.5 p-2.5">
         {units.length === 0 ? (
           <div className="flex min-h-[150px] flex-col items-center justify-center rounded-lg border border-dashed bg-card/60 px-4 py-8 text-center">
-            <Icon className="h-5 w-5 text-muted-foreground/40" strokeWidth={1.6} />
+            <Icon className="h-5 w-5 text-muted-foreground" strokeWidth={1.6} />
             <p className="mt-2.5 text-xs font-medium text-muted-foreground">Sin Unidades de Producción</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground/70">Capacidad libre: {station.capacityFree} UP hoy</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Capacidad libre: {station.capacityFree} UP hoy</p>
           </div>
         ) : (
           units.map((u) => (

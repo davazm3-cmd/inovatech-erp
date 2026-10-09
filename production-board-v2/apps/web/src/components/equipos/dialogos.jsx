@@ -27,7 +27,7 @@ export const Campo = ({ label, required, hint, children, className, error }) => 
   const { hijos, idAyuda, idError } = useControlAsociado(children, { required, error, hint });
   return (
     <label className={cn('grid gap-1.5', className)}>
-      <span className="text-[11px] font-medium text-foreground">{label}{required && <span aria-hidden="true" className="text-red-600"> *</span>}</span>
+      <span className="text-[11px] font-medium text-foreground">{label}{required && <span aria-hidden="true" className="text-red-700"> *</span>}</span>
       {hijos}
       <ErrorCampo id={idError}>{error}</ErrorCampo>
       {hint && <span id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{hint}</span>}

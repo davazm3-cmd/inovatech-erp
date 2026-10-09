@@ -29,7 +29,7 @@ const ESTILO_ESTACION = [
     index: '01',
     label: 'Escaneo',
     icon: ScanLine,
-    tile: 'border-sky-100 bg-sky-50 text-sky-600',
+    tile: 'border-sky-100 bg-sky-50 text-sky-700',
     bar: 'bg-sky-400',
   },
   {
@@ -53,7 +53,7 @@ const ESTILO_ESTACION = [
     index: '04',
     label: 'Producción',
     icon: Factory,
-    tile: 'border-amber-100 bg-amber-50 text-amber-600',
+    tile: 'border-amber-100 bg-amber-50 text-amber-700',
     bar: 'bg-amber-400',
   },
   {
@@ -61,7 +61,7 @@ const ESTILO_ESTACION = [
     index: '05',
     label: 'Acabado',
     icon: Sparkles,
-    tile: 'border-teal-100 bg-teal-50 text-teal-600',
+    tile: 'border-teal-100 bg-teal-50 text-teal-700',
     bar: 'bg-teal-400',
   },
   {
@@ -77,7 +77,7 @@ const ESTILO_ESTACION = [
     index: '07',
     label: 'Entrega',
     icon: Truck,
-    tile: 'border-emerald-100 bg-emerald-50 text-emerald-600',
+    tile: 'border-emerald-100 bg-emerald-50 text-emerald-700',
     bar: 'bg-emerald-500',
   },
 ];
@@ -194,7 +194,7 @@ export const ESTADOS_ADMIN = {
   'sin-cargo': { label: 'Sin cargo', chip: 'border-slate-200 bg-slate-50 text-slate-600', dot: 'bg-slate-400' },
 };
 // Sin permiso de economía: el estado de cobranza no se proyecta.
-export const ESTADO_ADMIN_OCULTO = { label: '—', chip: 'border-slate-200 bg-slate-50 text-slate-400', dot: 'bg-slate-300' };
+export const ESTADO_ADMIN_OCULTO = { label: '—', chip: 'border-slate-200 bg-slate-50 text-slate-600', dot: 'bg-slate-300' };
 
 // Especialidades / tipos de trabajo — sistema de badges consistente en toda la app.
 // Colores sutiles tipo SaaS premium, distintos entre sí para escaneo visual.

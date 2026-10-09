@@ -121,7 +121,7 @@ function NuevaOC({ open, onOpenChange, onCreada, orden = null }) {
               </div>
             ))}
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setLineas((ls) => [...ls, lineaVacia()])}><Plus className="h-3.5 w-3.5" /> Agregar línea</Button>
-            {repetidas && <p className="text-[11px] text-red-600">Un artículo solo puede aparecer una vez por OC.</p>}
+            {repetidas && <p className="text-[11px] text-red-700">Un artículo solo puede aparecer una vez por OC.</p>}
           </div>
           <CampoNota label="Notas" value={notas} onChange={setNotas} />
         </div>
@@ -386,7 +386,7 @@ function OCDetalle({ id }) {
                 <Button size="sm" className="gap-1.5" onClick={() => setRecibir(true)} data-testid="inv-oc-recibir"><PackageCheck className="h-3.5 w-3.5" /> Recibir</Button>
               )}
               {['borrador', 'enviada'].includes(o.status) && permisos.comprar && (
-                <Button variant="ghost" size="sm" className="gap-1.5 text-red-600" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar OC</Button>
+                <Button variant="ghost" size="sm" className="gap-1.5 text-red-700" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar OC</Button>
               )}
               {o.status === 'parcial' && permisos.comprar && (
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setDialogo('cerrar')}><Lock className="h-3.5 w-3.5" /> Cerrar con faltante</Button>

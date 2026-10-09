@@ -148,7 +148,7 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
                   <span>Estación {r.station_label}</span>
                   <span>· Asignado a {r.assigned_to || 'sin asignar'}</span>
                   <span>· Creado {fmtFechaHora(r.created_at)} por {r.created_by}</span>
-                  {r.nc_code && <span className="inline-flex items-center gap-1 text-red-600"><ArrowUpRight className="h-3 w-3" /> Desde {r.nc_code}</span>}
+                  {r.nc_code && <span className="inline-flex items-center gap-1 text-red-700"><ArrowUpRight className="h-3 w-3" /> Desde {r.nc_code}</span>}
                   {r.completed_at && <span>· Completado {fmtFechaHora(r.completed_at)}</span>}
                 </div>
               </div>

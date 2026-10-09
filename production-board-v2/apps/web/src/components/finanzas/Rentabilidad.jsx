@@ -495,7 +495,7 @@ function Contenido({ d, filtro, onDetalle }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={grafica} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                <XAxis dataKey="folio" tick={{ fontSize: 9 }} interval={0} angle={-35} textAnchor="end" height={42} />
+                <XAxis dataKey="folio" tick={{ fontSize: 10 }} interval={0} angle={-35} textAnchor="end" height={42} />
                 <YAxis tick={{ fontSize: 10 }} unit="%" />
                 <Tooltip formatter={(v) => [`${v}%`, 'Margen']} />
                 <Bar dataKey="pct" radius={[3, 3, 0, 0]}>

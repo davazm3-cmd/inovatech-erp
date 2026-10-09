@@ -6,10 +6,10 @@ import { money, ApiEstado, toneDot, TONE_BAR, toneTramo, EstadoPagoBadge, METODO
 const TONE_TILE = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600',
   blue: 'border-blue-200 bg-blue-50 text-blue-600',
-  red: 'border-red-200 bg-red-50 text-red-600',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600',
+  red: 'border-red-200 bg-red-50 text-red-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   violet: 'border-violet-200 bg-violet-50 text-violet-600',
-  amber: 'border-amber-200 bg-amber-50 text-amber-600',
+  amber: 'border-amber-200 bg-amber-50 text-amber-700',
 };
 
 const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
@@ -18,11 +18,11 @@ const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, test
       <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', TONE_TILE[tone] || TONE_TILE.slate)}>
         <Icon className="h-4 w-4" strokeWidth={1.8} />
       </span>
-      <ArrowRight className="h-4 w-4 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+      <ArrowRight className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
     </div>
     <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-1 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
   </button>
 );
 
@@ -79,7 +79,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                         <div className="w-3 rounded-t bg-emerald-500/80" style={{ height: `${(Math.max(0, Number(t.pagos)) / maxTend) * 100}%` }} title={`Pagos netos: ${money(t.pagos)}`} />
                       </div>
                       <span className="text-[10px] text-muted-foreground">{nombreMes(t.mes)}</span>
-                      <span className="font-mono text-[9px] text-muted-foreground" title="Saldo neto al cierre">{money(t.saldo_cierre)}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground" title="Saldo neto al cierre">{money(t.saldo_cierre)}</span>
                     </div>
                   ))}
                 </div>
@@ -149,7 +149,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                       <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{p.customer_name}</span>
                       <span className="hidden text-[11px] text-muted-foreground sm:inline">{METODO_PAGO[p.method] || p.method}</span>
                       <EstadoPagoBadge estado={p.status} />
-                      <span className="w-24 shrink-0 text-right font-mono text-[12px] tabular-nums text-emerald-600">{money(p.amount)}</span>
+                      <span className="w-24 shrink-0 text-right font-mono text-[12px] tabular-nums text-emerald-700">{money(p.amount)}</span>
                     </div>
                   ))}
                 </div>

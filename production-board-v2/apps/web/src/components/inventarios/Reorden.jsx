@@ -128,7 +128,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
 
       {d?.counts?.critico > 0 && (
         <div className="flex shrink-0 items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 sm:px-5">
-          <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+          <AlertTriangle className="h-3.5 w-3.5 text-red-700" />
           <p className="text-[11px] text-red-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
         </div>
       )}

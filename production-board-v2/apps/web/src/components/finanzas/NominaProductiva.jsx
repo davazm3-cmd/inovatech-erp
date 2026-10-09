@@ -83,7 +83,7 @@ const OwnershipBanner = () => (
   </div>
 );
 
-const montoClase = (texto) => (signo(texto) < 0 ? 'text-red-600' : signo(texto) > 0 ? 'text-emerald-600' : 'text-muted-foreground');
+const montoClase = (texto) => (signo(texto) < 0 ? 'text-red-700' : signo(texto) > 0 ? 'text-emerald-700' : 'text-muted-foreground');
 
 // ── Detalle de un corte (empleado × periodo) ──
 const SIN_CORRECCION = '__ninguno__';
@@ -155,7 +155,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
           </div>
           <div className="rounded-md border bg-primary/5 p-2">
             <p className="text-[10px] uppercase tracking-wide text-primary/70">Total a pagar</p>
-            <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-600' : 'text-primary')}>{dinero(data.total)}</p>
+            <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-700' : 'text-primary')}>{dinero(data.total)}</p>
           </div>
         </div>
         {signo(data.total) < 0 && (
@@ -193,7 +193,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
                     {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `${a.tipo === 'bono' ? '+' : '−'}${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
                   </p>
                 </div>
-                <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(l.monto)}</span>
+                <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-700' : 'text-foreground')}>{dinero(l.monto)}</span>
               </div>
             ))}
           </div>
@@ -243,7 +243,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
                   </Select>
                 </div>
               )}
-              {errorAjuste && <p className="text-[11px] text-red-600" role="alert">{errorAjuste}</p>}
+              {errorAjuste && <p className="text-[11px] text-red-700" role="alert">{errorAjuste}</p>}
             </div>
           )}
         </div>
@@ -582,7 +582,7 @@ const NominaProductiva = ({ canEdit }) => {
               <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
                 <TrendingUp className="h-3 w-3" /> Ajustes
               </p>
-              <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-600' : 'text-amber-600')}>{dinero(p.ajustes)}</p>
+              <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-700' : 'text-amber-700')}>{dinero(p.ajustes)}</p>
             </div>
             <div className="rounded-md border bg-primary/5 px-3 py-2">
               <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-primary/70">
@@ -742,7 +742,7 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <EstadoBadge meta={ESTADO_CORTE[c.estado]} />
-                      <span className={cn('font-mono text-[13px] font-semibold', signo(c.total) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(c.total)}</span>
+                      <span className={cn('font-mono text-[13px] font-semibold', signo(c.total) < 0 ? 'text-red-700' : 'text-foreground')}>{dinero(c.total)}</span>
                     </div>
                   </button>
                 ))}

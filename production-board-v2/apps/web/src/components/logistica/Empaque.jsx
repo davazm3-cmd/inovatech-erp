@@ -108,9 +108,9 @@ const Empaque = () => {
                               onClick={() => ejecutar(`/logistica/bultos/${emp.id}/receta`, { expected_revision: emp.revision, item_id: r.id, hecho: !r.done })}
                               className="flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-[12px] transition-colors hover:border-primary/40 disabled:cursor-not-allowed disabled:opacity-70"
                             >
-                              {r.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <Circle className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                              {r.done ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" /> : <Circle className="h-4 w-4 shrink-0 text-muted-foreground" />}
                               <span className={cn(r.done ? 'text-foreground' : 'text-foreground/80')}>{r.label}</span>
-                              {r.required && <span className="ml-auto text-[9px] uppercase tracking-wide text-muted-foreground">obligatorio</span>}
+                              {r.required && <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground">obligatorio</span>}
                             </button>
                           ))}
                         </div>

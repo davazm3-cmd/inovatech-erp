@@ -25,17 +25,17 @@ import { toast } from 'sonner';
 
 // Tipo visual por módulo emisor del aviso (los avisos los generan los comandos del servidor).
 const TYPES = {
-  ordenes: { label: 'Orden', Icon: ClipboardList, tone: 'border-sky-200 bg-sky-50 text-sky-600' },
-  orden: { label: 'Orden', Icon: ClipboardList, tone: 'border-sky-200 bg-sky-50 text-sky-600' },
+  ordenes: { label: 'Orden', Icon: ClipboardList, tone: 'border-sky-200 bg-sky-50 text-sky-700' },
+  orden: { label: 'Orden', Icon: ClipboardList, tone: 'border-sky-200 bg-sky-50 text-sky-700' },
   produccion: { label: 'Producción', Icon: Factory, tone: 'border-indigo-200 bg-indigo-50 text-indigo-600' },
   calidad: { label: 'Calidad', Icon: ShieldCheck, tone: 'border-violet-200 bg-violet-50 text-violet-600' },
-  logistica: { label: 'Logística', Icon: Truck, tone: 'border-emerald-200 bg-emerald-50 text-emerald-600' },
-  inventario: { label: 'Inventario', Icon: Boxes, tone: 'border-amber-200 bg-amber-50 text-amber-600' },
-  inventarios: { label: 'Inventario', Icon: Boxes, tone: 'border-amber-200 bg-amber-50 text-amber-600' },
-  finanzas: { label: 'Finanzas', Icon: CircleDollarSign, tone: 'border-teal-200 bg-teal-50 text-teal-600' },
-  equipos: { label: 'Equipos', Icon: Wrench, tone: 'border-orange-200 bg-orange-50 text-orange-600' },
+  logistica: { label: 'Logística', Icon: Truck, tone: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+  inventario: { label: 'Inventario', Icon: Boxes, tone: 'border-amber-200 bg-amber-50 text-amber-700' },
+  inventarios: { label: 'Inventario', Icon: Boxes, tone: 'border-amber-200 bg-amber-50 text-amber-700' },
+  finanzas: { label: 'Finanzas', Icon: CircleDollarSign, tone: 'border-teal-200 bg-teal-50 text-teal-700' },
+  equipos: { label: 'Equipos', Icon: Wrench, tone: 'border-orange-200 bg-orange-50 text-orange-700' },
   dentistas: { label: 'Dentistas', Icon: Stethoscope, tone: 'border-pink-200 bg-pink-50 text-pink-600' },
-  nomina: { label: 'Nómina', Icon: Wallet, tone: 'border-teal-200 bg-teal-50 text-teal-600' },
+  nomina: { label: 'Nómina', Icon: Wallet, tone: 'border-teal-200 bg-teal-50 text-teal-700' },
   sistema: { label: 'Sistema', Icon: Info, tone: 'border-slate-200 bg-slate-50 text-slate-600' },
 };
 const typeOf = (module) => TYPES[module] || TYPES.sistema;
@@ -49,9 +49,9 @@ const relTime = (iso) => {
 };
 
 const SEVERITY = {
-  critica: { label: 'Crítica', dot: 'bg-red-500', text: 'text-red-600' },
-  advertencia: { label: 'Advertencia', dot: 'bg-amber-500', text: 'text-amber-600' },
-  info: { label: 'Info', dot: 'bg-sky-500', text: 'text-sky-600' },
+  critica: { label: 'Crítica', dot: 'bg-red-500', text: 'text-red-700' },
+  advertencia: { label: 'Advertencia', dot: 'bg-amber-500', text: 'text-amber-700' },
+  info: { label: 'Info', dot: 'bg-sky-500', text: 'text-sky-700' },
 };
 
 const FILTERS = [

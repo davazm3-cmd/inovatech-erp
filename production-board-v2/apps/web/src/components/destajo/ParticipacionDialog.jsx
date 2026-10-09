@@ -168,13 +168,13 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                   <Input value={c.porcentaje} onChange={(e) => setColab(i, { porcentaje: e.target.value.trim() })} placeholder="% (vacío = por defecto)"
                     className="h-8 w-36 font-mono text-xs" aria-label={`Porcentaje del colaborador ${i + 1}`} inputMode="decimal" />
                   <button type="button" onClick={() => set({ colaboradores: form.colaboradores.filter((_, j) => j !== i) })}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600" aria-label={`Quitar colaborador ${i + 1}`}>
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700" aria-label={`Quitar colaborador ${i + 1}`}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
               {form.colaboradores.length > 0 && (
-                <p className={suma.excede ? 'text-[10px] text-red-600' : 'text-[10px] text-muted-foreground'}>
+                <p className={suma.excede ? 'text-[10px] text-red-700' : 'text-[10px] text-muted-foreground'}>
                   Suma capturada: {suma.texto}% · el responsable recibe el resto. Sin porcentaje se aplica el de la configuración vigente.
                 </p>
               )}

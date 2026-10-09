@@ -1,12 +1,12 @@
 import { ExternalLink, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CHART, ChartTip } from '@/components/flow/shared';
+import { CHART, ChartTip, LEYENDA } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, AvisoSinDatos, money, pct, periodoTexto, useConsultaEconomica } from './shared.jsx';
 
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const mesCorto = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('es-MX', { month: 'short', year: '2-digit' }).replace('.', '');
 const tonoAging = (id, ultimo) => (id === 'corriente' ? 'bg-emerald-500' : id === ultimo ? 'bg-red-500' : 'bg-amber-500');
 
@@ -92,7 +92,7 @@ const Finanzas = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
                           <XAxis dataKey="mes" tick={AXIS} tickLine={false} axisLine={false} />
                           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={64} tickFormatter={(v) => `$${(v / 1000).toLocaleString('es-MX', { maximumFractionDigits: 0 })}k`} />
                           <Tooltip content={<ChartTip formatter={(v) => money(v)} />} cursor={{ fill: 'hsl(214 24% 93% / 0.5)' }} />
-                          <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
+                          <Legend iconType="circle" {...LEYENDA} />
                           <Bar dataKey="cargado" name="Cargado" fill={CHART.s1} radius={[4, 4, 0, 0]} />
                           <Bar dataKey="cobrado" name="Cobrado" fill={CHART.s3} radius={[4, 4, 0, 0]} />
                         </BarChart>

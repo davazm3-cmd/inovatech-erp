@@ -66,7 +66,7 @@ export function EntregaDialog({ target, onOpenChange, onConfirm }) {
     <Dialog open={!!target} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-600" /> Entregar · {target.orderCode}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-700" /> Entregar · {target.orderCode}</DialogTitle>
           <DialogDescription>Registra la entrega al cliente. Solo se entregan UP liberadas por Calidad y en Entrega.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">

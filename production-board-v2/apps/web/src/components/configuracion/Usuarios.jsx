@@ -56,7 +56,7 @@ function RolesUsuarioDialog({ usuario, roles, directos = [], onClose, onDone }) 
                   <Checkbox checked={marcados.has(r.id)} disabled={bloqueado || ocupado} aria-label={r.label}
                     onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(r.id); else n.delete(r.id); return n; })} />
                   <span className="min-w-0">
-                    <span className="block font-medium text-foreground">{r.label}{bloqueado && <Lock className="ml-1 inline h-3 w-3 text-amber-600" />}</span>
+                    <span className="block font-medium text-foreground">{r.label}{bloqueado && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</span>
                     <span className="block text-[11px] text-muted-foreground">{r.permisos.length} permisos · {r.miembros.length} miembros</span>
                   </span>
                 </label>
@@ -275,7 +275,7 @@ function Invitaciones({ puedeGestionar, version }) {
                 <div className="flex gap-1">
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!puedeGestionar}
                     title={puedeGestionar ? 'El enlace anterior deja de servir' : 'Requiere administrar accesos'} onClick={() => setEnlace(r)}>Enlace nuevo</Button>
-                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar}
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar}
                     title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
                 </div>
               ) },
@@ -486,7 +486,7 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
                       <Checkbox checked={marcados.has(p.code)} disabled={p.protegido || soloLectura || ocupado} aria-label={p.code}
                         onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(p.code); else n.delete(p.code); return n; })} />
                       <span className="min-w-0">{etiquetaPermiso(p.code)} <span className="font-mono text-[10px] text-muted-foreground">{p.code}</span>
-                        {p.protegido && <Lock className="ml-1 inline h-2.5 w-2.5 text-amber-600" />}</span>
+                        {p.protegido && <Lock className="ml-1 inline h-2.5 w-2.5 text-amber-700" />}</span>
                     </label>
                   ))}
                 </div>
@@ -533,7 +533,7 @@ function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
           {rol.miembros.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs">
               <span>{m.display_name}{!m.active && <span className="ml-1.5"><EstadoPill estado="suspendido" /></span>}</span>
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
                 title={m.user_id === actorId ? 'No puedes cambiar tus propios roles' : undefined} onClick={() => cambiar(m.user_id, false, m.display_name)}>
                 Quitar
               </Button>
@@ -596,7 +596,7 @@ export function RolesView() {
               columns={[
                 { key: 'rol', label: 'Rol', render: (r) => (
                   <div>
-                    <p className="font-medium text-foreground">{r.label}{!r.administrable && <Lock className="ml-1 inline h-3 w-3 text-amber-600" />}</p>
+                    <p className="font-medium text-foreground">{r.label}{!r.administrable && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</p>
                     {!r.administrable && <p className="text-[10px] text-amber-700">{MOTIVOS[r.motivo_no_administrable]}</p>}
                   </div>
                 ) },

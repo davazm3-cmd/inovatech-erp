@@ -168,7 +168,7 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
                 <div className={cn('flex flex-1 flex-col rounded-lg border px-2.5 py-1.5', current ? 'border-primary bg-primary/5' : done ? 'border-emerald-200 bg-emerald-50' : 'border-border bg-muted/40')}>
                   <span className={cn('text-[10px] font-semibold uppercase tracking-wide', current ? 'text-primary' : done ? 'text-emerald-700' : 'text-muted-foreground')}>{meta.label}</span>
                 </div>
-                {i < STAGE_ORDER.length - 1 && <ChevronRight className="my-auto h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />}
+                {i < STAGE_ORDER.length - 1 && <ChevronRight className="my-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
               </div>
             );
           })}
@@ -249,14 +249,14 @@ const SolicitudDetalle = ({ s, settings, preciosVisibles, onVerOC }) => {
               <Button size="sm" className="gap-1.5" disabled={Boolean(s.approval_blocked)} title={BLOQUEO_APROBACION[s.approval_blocked]}
                 onClick={() => setDialogo('aprobar')} data-testid="inv-sol-aprobar"><CheckCircle2 className="h-3.5 w-3.5" /> Aprobar</Button>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setDialogo('devolver')}><Undo2 className="h-3.5 w-3.5" /> Devolver</Button>
-              <Button size="sm" variant="ghost" className="gap-1.5 text-red-600" onClick={() => setDialogo('rechazar')}><XCircle className="h-3.5 w-3.5" /> Rechazar</Button>
+              <Button size="sm" variant="ghost" className="gap-1.5 text-red-700" onClick={() => setDialogo('rechazar')}><XCircle className="h-3.5 w-3.5" /> Rechazar</Button>
             </>
           )}
           {s.status === 'aprobada' && permisos.comprar && (
             <Button size="sm" className="gap-1.5" disabled={busy} onClick={generarOC} data-testid="inv-sol-generar-oc"><FileText className="h-3.5 w-3.5" /> Generar OC</Button>
           )}
           {['abierta', 'en_aprobacion', 'aprobada'].includes(s.status) && permisos.comprar && (
-            <Button size="sm" variant="ghost" className="gap-1.5 text-red-600" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar solicitud</Button>
+            <Button size="sm" variant="ghost" className="gap-1.5 text-red-700" onClick={() => setDialogo('cancelar')}><XCircle className="h-3.5 w-3.5" /> Cancelar solicitud</Button>
           )}
           <span className="ml-auto text-[11px] text-muted-foreground" data-testid="inv-sol-precios-visibilidad">
             {!preciosVisibles ? 'Precios ocultos: requieren el permiso de costos o el de aprobar compras'

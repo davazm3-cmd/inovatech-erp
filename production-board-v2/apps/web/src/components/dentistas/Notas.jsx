@@ -55,7 +55,7 @@ const Notas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDocto
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <Lock className="h-3.5 w-3.5 text-amber-600" />
+        <Lock className="h-3.5 w-3.5 text-amber-700" />
         <p className="text-[11px] text-muted-foreground">Notas internas privadas del laboratorio · {meta ? `${meta.filtrados} de ${meta.total}` : '…'} · visibles solo para el personal interno; nunca en el portal de la clínica.</p>
       </div>
 

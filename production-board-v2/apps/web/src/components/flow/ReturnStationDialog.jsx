@@ -77,7 +77,7 @@ const ReturnStationDialog = ({ unit, open, onOpenChange, onConfirm }) => {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RotateCcw className="h-4 w-4 text-orange-600" />
+            <RotateCcw className="h-4 w-4 text-orange-700" />
             Regresar a estación
           </DialogTitle>
           <DialogDescription>

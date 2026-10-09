@@ -103,7 +103,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="flex items-center gap-2">
-          <XCircle className="h-4 w-4 text-red-500" />
+          <XCircle className="h-4 w-4 text-red-700" />
           <h2 className="text-sm font-semibold">No conformidades</h2>
           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{filtered.length}</span>
           {externalStatus === 'abierta' && (
@@ -195,7 +195,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
                     {nc.rework_code ? (
                       <span className="inline-flex items-center gap-1 text-blue-600"><ArrowUpRight className="h-3 w-3" /> Retrabajo {nc.rework_code}</span>
                     ) : (
-                      <span className="text-muted-foreground/70">Sin retrabajo asociado</span>
+                      <span className="text-muted-foreground">Sin retrabajo asociado</span>
                     )}
                     {nc.status === 'cerrada' && <span>· Cerrada por {nc.closed_by} el {fmtFecha(nc.closed_at)}</span>}
                     {nc.order_cancelled && <span className="font-medium text-slate-700" data-testid={`nc-orden-cancelada-${nc.code}`}>· Orden cancelada</span>}

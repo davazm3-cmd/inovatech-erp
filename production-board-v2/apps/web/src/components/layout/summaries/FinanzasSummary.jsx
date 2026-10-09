@@ -77,7 +77,7 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
       {can('finanzas.leer') && (<>
         <InfoCard icon={Wallet} title="Saldo por cobrar">
           <p className="font-mono text-sm font-semibold text-foreground">{dinero(m?.saldo_total)}</p>
-          <p className="mt-1 text-red-600">Vencido: {dinero(m?.vencido_total)}</p>
+          <p className="mt-1 text-red-700">Vencido: {dinero(m?.vencido_total)}</p>
           {/* AUD-68: lo por decidir (orden cancelada antes de producción con saldo) no es vencido: su parte vencida va aparte. */}
           {m?.vencido_por_decidir?.cargos > 0 && (
             <p className="mt-0.5 text-amber-800">Aparte, {m.vencido_por_decidir.etiqueta.toLowerCase()}: {dinero(m.vencido_por_decidir.monto)} vencido</p>
@@ -87,7 +87,7 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
 
         <InfoCard icon={ShoppingCart} title="Saldo por pagar a proveedores">
           <p className="font-mono text-sm font-semibold text-foreground">{dinero(m?.cxp?.saldo)}</p>
-          <p className="mt-1 text-red-600">Vencido: {dinero(m?.cxp?.vencido)}</p>
+          <p className="mt-1 text-red-700">Vencido: {dinero(m?.cxp?.vencido)}</p>
           {m?.cxp && <p className="mt-0.5 text-muted-foreground">{m.cxp.vencen_7_dias} vence(n) en 7 días · {m.cxp.recepciones_sin_factura} recepción(es) sin factura</p>}
         </InfoCard>
 
@@ -119,7 +119,7 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
         </InfoCard>
       </>)}
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor{m?.hoy ? ` · ${m.hoy}` : ''}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground">Datos del servidor{m?.hoy ? ` · ${m.hoy}` : ''}</p>
     </div>
   );
 };

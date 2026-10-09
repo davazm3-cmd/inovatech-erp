@@ -73,7 +73,7 @@ const RecallLote = ({ onSelectLot }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <ShieldAlert className="h-4 w-4 text-red-600" />
+        <ShieldAlert className="h-4 w-4 text-red-700" />
         <h2 className="text-sm font-semibold">Recall por lote</h2>
         <span className="text-[11px] text-muted-foreground">· rastrea dónde se usó un lote</span>
         <div className="relative min-w-[160px] flex-1">
@@ -120,7 +120,7 @@ const RecallLote = ({ onSelectLot }) => {
 
         {!lotId ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-            <ShieldAlert className="h-8 w-8 text-muted-foreground/40" />
+            <ShieldAlert className="h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-medium text-foreground">Selecciona un lote para rastrear su uso</p>
             <p className="text-[11px] text-muted-foreground">Busca por código de lote o de artículo.</p>
           </div>
@@ -173,7 +173,7 @@ const RecallLote = ({ onSelectLot }) => {
 
                   {x.uses.length === 0 ? (
                     <div className="mt-4 flex flex-col items-center justify-center gap-2 rounded-xl border bg-muted/20 px-6 py-12 text-center">
-                      <ShieldAlert className="h-7 w-7 text-muted-foreground/40" />
+                      <ShieldAlert className="h-7 w-7 text-muted-foreground" />
                       <p className="text-sm font-medium text-foreground">Este lote no tiene uso ligado a órdenes</p>
                       <p className="text-[11px] text-muted-foreground">No hay pacientes ni clientes que rastrear para este lote.</p>
                     </div>

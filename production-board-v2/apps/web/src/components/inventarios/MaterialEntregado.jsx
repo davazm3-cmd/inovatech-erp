@@ -283,7 +283,7 @@ function Evaluaciones({ evaluaciones, unit }) {
 }
 
 function FilaEntrega({ e, costos, abierta, onHistoria, onResolver, onEvaluar, onResolverAsignado, onNoApto, onSelectLot }) {
-  const q = (v) => (cero(v) ? <span className="text-muted-foreground/60">—</span> : fmtQty(v));
+  const q = (v) => (cero(v) ? <span className="text-muted-foreground">—</span> : fmtQty(v));
   return (
     <>
       <tr className={cn(!cero(e.pending) && 'bg-amber-50/40')} data-testid="mat-entrega" data-orden={e.order_folio} data-trabajo={e.position}>

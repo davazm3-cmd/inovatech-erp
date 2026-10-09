@@ -121,7 +121,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                       </span>
                     </div>
                     <p className="mt-1.5 text-[11px] text-muted-foreground">{v.notes || 'Sin notas.'}</p>
-                    <p className="mt-1 text-[10px] text-muted-foreground/70">
+                    <p className="mt-1 text-[10px] text-muted-foreground">
                       Creó {v.created_by}{v.published_by ? ` · publicó ${v.published_by}` : ''}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -131,7 +131,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                       {puedeEditar && v.status === 'borrador' && (
                         <>
                           <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px]" onClick={() => onEditar(data.route.id)}><Workflow className="h-3 w-3" /> Editar borrador</Button>
-                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px] text-red-600" disabled={busy} onClick={() => descartar(v)}><Trash2 className="h-3 w-3" /> Descartar</Button>
+                          <Button variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[10px] text-red-700" disabled={busy} onClick={() => descartar(v)}><Trash2 className="h-3 w-3" /> Descartar</Button>
                         </>
                       )}
                       {puedeEditar && v.status === 'publicada' && (
@@ -145,7 +145,7 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                             <span className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-[10px] text-muted-foreground" title={`${TIPOS_NODO[n.node_type]?.label} · ${n.station_label} · ${n.estimated_minutes ?? '—'} min`}>
                               {n.label}
                             </span>
-                            {i < v.nodes.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground/40" />}
+                            {i < v.nodes.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
                           </span>
                         ))}
                         {!v.nodes.length && <span className="text-[10px] text-muted-foreground">Sin nodos.</span>}
@@ -166,9 +166,9 @@ const VersionesRuta = ({ routes, routeId, onSelect, onEditar, onChanged }) => {
                   <ul className="mt-3 space-y-2">
                     {validacion.reglas.map((r) => (
                       <li key={r.id} data-regla={r.id} className="flex items-start gap-2 text-[12px]">
-                        {r.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                          : r.severidad === 'bloqueante' ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-                            : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />}
+                        {r.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                          : r.severidad === 'bloqueante' ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+                            : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />}
                         <span>
                           <span className={cn(r.ok ? 'text-foreground' : r.severidad === 'bloqueante' ? 'text-red-700' : 'text-amber-700')}>{r.label}</span>
                           {!r.ok && <span className="block text-[11px] text-muted-foreground">{r.detalle}</span>}

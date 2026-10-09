@@ -3,7 +3,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { CHART, ChartTip } from '@/components/flow/shared';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, pct, periodoTexto, fechaCorta } from './shared.jsx';
 
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const SEVERIDAD = { critica: 'Crítica', mayor: 'Mayor', menor: 'Menor' };
 const semana = (s) => `${new Date(`${s.inicio}T12:00:00`).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }).replace('.', '')}${s.en_curso ? '*' : ''}`;
 

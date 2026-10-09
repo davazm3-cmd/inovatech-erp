@@ -235,7 +235,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                               </div>
                               <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] tabular-nums">
                                 <span className="text-muted-foreground" title={`Saldo del lote en ${m.warehouse_code}`}>{fmtQty(m.saldo_anterior)}</span>
-                                <span className={cn('font-semibold', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                                <span className={cn('font-semibold', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                                 <span className="text-muted-foreground">→</span>
                                 <span className="font-semibold text-foreground">{fmtQty(m.saldo_posterior, m.unit)}</span>
                                 {conCostos && m.value && <span className="ml-auto text-[10px] text-muted-foreground">{fmtMoney(m.value)}</span>}

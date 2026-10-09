@@ -164,7 +164,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-muted-foreground">Contacto {i + 1}</span>
                       {form.contactos.length > 1 && (
-                        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-600" onClick={() => removeContacto(i)}><Trash2 className="h-3 w-3" /> Quitar</Button>
+                        <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => removeContacto(i)}><Trash2 className="h-3 w-3" /> Quitar</Button>
                       )}
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -315,7 +315,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               <ErrorEnvio error={envio.error} />
             </div>
           )}
-          {errores[step] && step !== STEPS.length - 1 && <p className="mt-4 text-[11px] text-red-600" role="alert">{errores[step]}</p>}
+          {errores[step] && step !== STEPS.length - 1 && <p className="mt-4 text-[11px] text-red-700" role="alert">{errores[step]}</p>}
         </div>
 
         <SheetFooter className="shrink-0 flex-row items-center justify-between border-t px-5 py-3">
@@ -343,7 +343,7 @@ const StepTitle = ({ icon: Icon, title, desc }) => (
 
 const FieldInput = ({ label, value, onChange, placeholder, required, type = 'text', maxLength }) => (
   <div className="space-y-1.5">
-    <Label className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-500" aria-hidden="true"> *</span>}</Label>
+    <Label className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
     <Input type={type} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={maxLength} className="h-9 text-xs" aria-label={label} />
   </div>
 );

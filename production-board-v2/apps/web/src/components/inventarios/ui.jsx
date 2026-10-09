@@ -56,7 +56,7 @@ export const Kpi = ({ label, value, tone = 'slate', sub }) => (
   <div className="rounded-lg border bg-card p-3">
     <p className={cn('text-lg font-bold tabular-nums', TONE_TEXT[tone] || 'text-foreground')}>{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[10px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-0.5 text-[10px] text-muted-foreground">{sub}</p>}
   </div>
 );
 
