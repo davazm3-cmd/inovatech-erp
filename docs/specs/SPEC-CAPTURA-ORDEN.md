@@ -3133,6 +3133,7 @@ opcional a ciertos dentistas o sucursales (vacía, toda la clínica). El adminis
 al laboratorio las altas de su personal. Hasta conectar la captura con TRV-04, ya creada en su módulo (§14.0), la cuenta
 en Keycloak se crea a mano, con un procedimiento documentado. Quien ve dinero (administrador de la clínica y dentista independiente) entra con segundo
 factor (R-17).
+*(Nota del 2026-10-09, H-40: TRV-04 no quedó «ya creada»: la resolvió AUD-18, con alta por invitación.)*
 
 - **Origen:** Inovatech: hoy los contextos solo los crean el propietario o la semilla, y el runtime no los modifica
   (`migrations/002_order_customers.sql:61-66`); Decisión de David ACC-04 («Administrador de clínica no administra facultades
@@ -6719,6 +6720,9 @@ las piezas y vive en el servidor. Tampoco se agregan notas internas en una orden
   `apps/api/src/modules/orders/files.service.ts:82` no revisa el estado) y RL-245 (una orden archivada sigue editable).
 - **Marca:** [O]; lo que sí se permite (leer, imprimir, archivar, agrupar, repetir) y que «cerrada» sea entregada o
   cancelada son [I] · **Cumple:** C16, C18, C19 · **Decisiones:** DP13, DP18, DP19, DP26.
+- *(Implementado en el ERP (2026-10-08, etapa 5 de la auditoría, H-55): en el tablero actual, crear, editar o cambiar de
+  estado una nota interna y subir o retirar un archivo de una orden entregada o cancelada da 409 `ORDEN_CERRADA`. Leer
+  sigue permitido. Esta regla no cambia.)*
 
 ##### R-186 · Transiciones permitidas
 
@@ -8380,6 +8384,10 @@ se retiró por DEC-CAP-78. V-327 a V-330 aplican DEC-CAP-78, DEC-CAP-87 y DEC-CA
 conserva el «Cambiar datos con motivo» ya verificado en Inovatech (`ERP-MATRIZ-COBERTURA.md`,
 fila «Cambiar datos con motivo»).
 
+*(Implementado en el ERP (2026-10-08, etapa 5 de la auditoría, H-92): V-050 y V-051 se validan en el tablero actual al
+capturar la orden y al cambiar la cabecera, con la fecha del laboratorio: 422 `FECHA_DESEADA_PASADA` y 422
+`FECHA_FUTURA`, con los mensajes de esta tabla. Las reglas no cambian.)*
+
 ### 8.6 Catálogo, tipo de trabajo y conceptos
 
 **Regla:** R-61 · Captura por tipo de trabajo: cada concepto en su tipo, activo y completo.
@@ -8924,6 +8932,11 @@ dice dónde las recoge §5.
 Ninguna fila lleva de Terminada a Cancelada: una orden terminada no se cancela por ningún camino, ni por el laboratorio,
 ni por la clínica, ni con una solicitud de cancelación, ni cancelando un trabajo suelto (Decisión de David, 2026-10-05;
 R-192; 409 `ORDEN_TERMINADA`, V-348).
+
+*(Implementado en el ERP (2026-10-08, AUD-06): T19 existe en el tablero actual como «Regresar a revisión», solo desde
+«Devuelta», con `ordenes.administrar` y motivo; queda en la actividad (`estado_corregido`) y en la bitácora. Desde AUD-105
+avisa a quien revisa órdenes, y desde AUD-115 ese aviso queda resuelto al aprobar o devolver otra vez. La tabla no
+cambia.)*
 
 ### 9.6 Qué se puede hacer en cada estado
 
@@ -10723,6 +10736,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 - **Dueño:** el módulo que hoy escribe esas tablas o archivos (ERP-GUIA-MODULOS §2 y §3; ERP-DISENO §4).
 - **Citas de Inovatech:** comprobadas el 2026-10-04; la mayoría lleva su texto, para encontrarla si la línea se mueve.
 - **Fichas ya creadas en sus módulos (2026-10-05).** Al construir el módulo de Órdenes, investigar en el código y la documentación de cada módulo cómo quedaron DEC-1 (rutas y ciclo de prueba en Producción), DEC-3 (destajo), TRV-04 (cuentas en Keycloak), D1 y D2 (reservas de Inventarios), para conectar la captura con ellos; no bloquean la SPEC. Ya no se presentan como decisiones abiertas.
+  *(Nota del 2026-10-09, H-40: por la corrección AUD-12, DEC-1 y DEC-3 siguen abiertas y se deciden antes de F4/F5; TRV-04 la resolvió AUD-18, con alta por invitación.)*
 
 ### 14.1 Mapa de dependencias
 
@@ -10911,6 +10925,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
   se bloquea: avisa a quien revisa y pide confirmar con motivo (R-142; V-337). Se pide a Producción que el comando que
   termina o entrega lo pida, con la lista de pruebas abiertas que le da la captura. La salida y el regreso físico de la
   prueba siguen en DEC-1 (RUT-04), ya creada en Producción: se investiga al construir el módulo de Órdenes (§14.0).
+  *(Nota del 2026-10-09, H-40: por la corrección AUD-12, DEC-1 y DEC-3 siguen abiertas y se deciden antes de F4/F5; TRV-04 la resolvió AUD-18, con alta por invitación.)*
 
 **Cambios a un trabajo que ya está en producción** · reglas R-172 y R-175
 
@@ -10933,6 +10948,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
   en producción cancela solo el laboratorio, con motivo y aviso; un trabajo suelto se cancela si la orden conserva otro
   vigente (R-192 y R-195). Una orden terminada no se cancela, ni completa ni por trabajos (Decisión de David,
   2026-10-05; V-348).
+  *(Nota del 2026-10-09, H-40: por la corrección AUD-12, DEC-1 y DEC-3 siguen abiertas y se deciden antes de F4/F5; TRV-04 la resolvió AUD-18, con alta por invitación.)*
 
 **Destajo: urgencia por trabajo y una palabra para cada cosa** · regla R-131
 
@@ -11765,6 +11781,7 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
 - **Relación:** R-17, R-25 y R-28; §3.6 (A1, A2 y A9); TRV-04 (ya creada en su módulo: se investiga al construir el
   módulo de Órdenes, §14.0), E-11; VEVI-21. Reúne PEND-ACT-6, PEND-ACT-7 y P-FLU-08 (sin la
   parte de la cédula: DEC-CAP-72, que David decidió el 2026-10-05 retirando la cédula).
+  *(Nota del 2026-10-09, H-40: TRV-04 no quedó «ya creada»: la resolvió AUD-18, con alta por invitación.)*
 
 #### Otras [O]
 
@@ -11818,6 +11835,7 @@ que es detalle de diseño va [I]:
 6. **ORD-02:** un cambio a un trabajo en producción se aplica desde el siguiente paso no iniciado, con revisión del
    laboratorio y aviso a la estación (DEC-CAP-67; R-172, R-175; §14.12).
 7. **DEC-1, DEC-3, TRV-04, D1 y D2 ya están creadas en sus módulos.** Al construir el módulo de Órdenes, investigar en el código y la documentación de cada módulo cómo quedaron DEC-1 (rutas y ciclo de prueba en Producción), DEC-3 (destajo), TRV-04 (cuentas en Keycloak), D1 y D2 (reservas de Inventarios), para conectar la captura con ellos; no bloquean la SPEC (§14.0).
+   *(Nota del 2026-10-09, H-40: por la corrección AUD-12, DEC-1 y DEC-3 siguen abiertas y se deciden antes de F4/F5; TRV-04 la resolvió AUD-18, con alta por invitación.)*
 
 **Dependencias que siguen abiertas fuera de la captura.** No son fichas de la captura y esta SPEC no las decide: las
 decide el dueño de cada una. La regla que toca cada una dice qué hace la captura mientras tanto (§14 y §15.4).

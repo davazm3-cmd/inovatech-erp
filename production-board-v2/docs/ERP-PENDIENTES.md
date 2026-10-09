@@ -12,7 +12,10 @@
   - las dos decisiones de esta conversación (cargo de CxC al aprobar; portal solo interno);
   - las reglas de `AGENTS.md`.
 
-**Ninguna decisión queda aprobada aquí.** Las recomendaciones son propuestas del análisis.
+**Ninguna decisión queda aprobada aquí.** Las recomendaciones son propuestas del análisis. *(Aclaración del 2026-10-09,
+H-57: esa frase vale para la fase 4. Lo que David decidió después lo registra `ERP-DECISIONES-PENDIENTES.md` con «Decidida
+por David» y su fecha; lo aceptado por su autorización previa lleva «Aceptada por autorización previa de David». §11 y
+§13 de este documento resumen lo construido.)*
 
 ## 0. Cómo se clasificó
 
@@ -1715,6 +1718,10 @@ intermitente del mapa de calor (§11.12.6).
   - ajustadas: `inventarios.test.js` (motivo del exceso), `consistencia-inventario.test.js` (comandos y semilla D20) y
     `tests/configuracion-formularios.test.mjs` (ejemplo del ámbito nuevo);
   - espera de guardado en `tests/erp-bloques.e2e.mjs` y en cinco recorridos de `tests/configuracion-browser/`.
+- **Después (2026-10-08, AUD-119, migración 077):** con el consumo debajo de un requisito técnico mínimo, Calidad confirma
+  la diferencia solo con un motivo aparte (`below_requirement_reason`). Ese motivo es la marca «debajo del requisito
+  técnico» y queda en la diferencia, en la bitácora (`below_requirement`), en el detalle de la línea y en el CSV. Sin
+  motivo, 409 `REQUISITO_TECNICO` como antes; con motivo y sin quedar debajo de un mínimo, 422 (§13.15.1).
 
 ### 11.13 Fase 15 · D20 completada en siete puntos y concurrencia en Producción (2026-10-04)
 
@@ -5559,7 +5566,8 @@ Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada ra
   siguientes, 129/129.
 - **Notas para la SPEC y el plan de la captura** (fuera de este árbol de documentos): R-185 ya rige para notas y archivos
   (409 `ORDEN_CERRADA`); T19 existe con `ordenes.administrar`; V-050 y V-051 se validan en el alta y en la cabecera;
-  H-100 para F3 y F10 (§13.12.2).
+  H-100 para F3 y F10 (§13.12.2). *(Agregadas el 2026-10-09 en la SPEC (R-185, T19, V-050 y V-051) y en el plan (F3 y
+  F10).)*
 - **La 073 y la 074** definen las dos `credit_folio` con el mismo «NCR-». No cambia nada.
 
 #### 13.12.7 Preguntas para David
@@ -5813,6 +5821,7 @@ Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada ra
 #### 13.13.6 Lo que quedó abierto
 
 - **Decidido y por construir:** AUD-114 a AUD-119 (§13.13.7). AUD-120 confirma lo construido.
+  *(Construidas el 2026-10-08: §13.15.)*
 - **Instalación real:** `instalacion-aprobacion` e `instalacion-avisos` fallan si corren juntas en el mismo caso
   `--instalar`: la segunda exige un laboratorio recién instalado. Por separado pasan las dos. No lo causa esta tanda.
 - **Suites de inventarios en Firefox:** `erp-custodia`, `erp-material`, `erp-diferencias` y `erp-pagos-costos-dec5` no
@@ -6106,7 +6115,8 @@ Se descartó el cambio opcional de las pestañas de Producción (H-45): va a la 
 #### 13.14.6 Lo que quedó abierto
 
 - **Decidido y por construir:** AUD-121, AUD-122, AUD-123 y AUD-125 (§13.14.7). AUD-124 confirma lo construido.
-- **Para la undécima tanda:**
+  *(Construidas el 2026-10-08: §13.15.)*
+- **Para la undécima tanda:** *(construido el 2026-10-08, con el clic en Firefox y el aviso doble: §13.15)*
   - **H-111 en Configuración:** Almacenes, Precios y Estaciones siguen pidiendo «Cierra y vuelve a abrir» tras un 409. Se
     puede aplicar el patrón de la ficha de Equipos;
   - **H-51 en tres formularios:** Nota de crédito, Nuevo doctor y Nuevo segmento siguen con el botón apagado sin decir qué
@@ -6173,3 +6183,223 @@ Sobre `dev` 14ecafd, con las tres ramas fusionadas y la integración:
   antes de subir.
 - **Para los documentos:** no escribir abreviaturas nuevas de ese tipo. Se cita el archivo de prueba por su nombre (p.
   ej., `planificador.test.js`).
+
+### 13.15 Undécima tanda y cierre de la auditoría (2026-10-08/09)
+
+La undécima y última tanda construyó AUD-114 a AUD-125, H-109 (contraste) y lo que la etapa 6 dejó a medias (§13.14.6).
+Se hizo en tres ramas con archivos separados, cada una con su revisión adversarial. Las tres están fusionadas en `dev`,
+en este orden:
+- `aud11/calidad7` (626cd6b), migración 077;
+- `aud11/avisoscxp` (11bd50c), migración 078;
+- `aud11/uxresto` (8cc0486), sin migración.
+
+La 077 entró antes que la 078, como exige el migrador posicional. El cierre, en `dev`, aplicó lo que las ramas dejaron
+fuera de su lista y construyó AUD-126 a AUD-130 (§13.15.5). La instalación existente migra a la 079 sin pasos a mano
+(`ERP-PRODUCCION.md` §4.24).
+
+#### 13.15.1 Calidad e Inventarios (AUD-114, AUD-118 y AUD-119; migración 077)
+
+Rama `aud11/calidad7`: 4a0fa9b (AUD-114) y aa681a9 (AUD-118 y AUD-119); su revisión, en 156cdf9. Fusionada en 626cd6b.
+
+- **Qué no conformidad exime de supervisar (AUD-114):**
+  - `crearRetrabajo` (`modulos/calidad.js`) bloquea la no conformidad (`FOR UPDATE`) y exige que sea de la misma unidad
+    (422), no cerrada (409 `NC_CERRADA`) y sin retrabajo (409 `NC_CON_RETRABAJO`);
+  - cada 409 dice qué hacer: reabrirla (AUD-10), registrar una nueva o crear el retrabajo sin ella, con supervisión;
+  - el 409 vale también para quien supervisa producción. Sin no conformidad, sigue el 403 (AUD-120, sin código).
+- **Devolución parcial sin consumo (AUD-118):**
+  - la 077 cambia `inventory_demand_differences_excedente`: una diferencia ligada a una devolución puede ir a revisión
+    técnica, siempre con consumo cero, `consumo_cero` y `requisito_tecnico` o `no_medible`;
+  - `revisionPorExcedente` (`dominio/custodia.js`): si lo devuelto no cubre todo el pendiente, registra la diferencia «no
+    fue necesario» por lo devuelto, ligada a la devolución (`return_entry_id`), en revisión, con aviso a Calidad y
+    `partial: true` en la bitácora. La devolución total sigue como en AUD-109;
+  - al confirmarla, `revisarDiferencia` no exige el resto de la custodia y solo libera la reserva si cubre todo el
+    pendiente. Lo pendiente se cierra por D20.
+- **Confirmar debajo del mínimo (AUD-119):**
+  - columna `below_requirement_reason`, que es la marca. Su restricción `inventory_demand_differences_debajo_requisito`
+    exige de 1 a 1000 caracteres, confirmada, causa distinta de sustitución y requisitos. `GRANT UPDATE` de la columna,
+    con su contrato de privilegios;
+  - sin motivo, 409 `REQUISITO_TECNICO`; con motivo y sin quedar debajo de un mínimo, 422. La bitácora lleva
+    `below_requirement`, `below_requirement_codes` y `below_requirement_reason`;
+  - el detalle de la línea expone la marca y `from_return`; el CSV agrega «Debajo del requisito técnico (motivo)»;
+  - pantalla: recuadro ámbar en Inventarios › Diferencias › Revisión técnica; «Confirmar» espera el motivo.
+- **Pruebas:** `ordenes-seguimiento-etapa5.test.js` (11, dos de AUD-114); `custodia-excedente-revision.test.js` (11: cuatro
+  de AUD-118, dos de AUD-119 y el límite de AUD-109 reescrito); `diferencias-consumo.test.js` (cabecera del CSV);
+  `tests/erp-excedente-conteos-aud109-111.e2e.mjs` (3, en Chromium y Firefox).
+- **Verificación de la rama (con la revisión):** lint sin avisos; build; `npm test` 166/166; API completa 840/840;
+  navegador del área 8/8 en Chromium y en Firefox; `erp-diferencias` 1/1 en Chromium (no tiene Firefox); instalación
+  real con `--instalar`, `instalacion-aprobacion` 1/1; no se corrió el clúster desechable.
+
+#### 13.15.2 Avisos, CxP y planificador (AUD-115, AUD-116, AUD-117, AUD-121 y AUD-122; migración 078)
+
+Rama `aud11/avisoscxp`: a64c8e5 (API), 79ec6a1 (web) y fced664 (pruebas); su revisión, en a1a5ab4 y 947538e. Fusionada en
+11bd50c.
+
+- **Avisos que quedan resueltos (AUD-115):** «Orden … regresada a revisión» al aprobar o devolver otra vez, y «Conciliación
+  de CJ-… reabierta» al volver a conciliar ese efectivo, con `marcarLeidoParaTodos`. No se borra nada.
+- **Quién apaga la regla del excedente (AUD-116):** `apagarExige` con «Política de pagos manuales»; sin el permiso, 403
+  `APAGAR_REGLA_NO_AUTORIZADO`. Encenderla, con el permiso de escritura de CxP (AUD-129 lo confirma).
+- **Recálculo con lo vigente (AUD-117):**
+  - `recalcularExcedentes` (`finanzas-cxp.js`), al amparar, al anular otra factura de la OC y al corregir una recepción;
+    sube o baja; bitácora `excedente_factura_recalculado` sin importes;
+  - cada autorización guarda `authorized_excess`; lo nuevo por encima vuelve a pedir autorización;
+  - la 078 reescribe las tres guardas de CxP, cambia la llave de las autorizaciones y rellena las anteriores con el
+    excedente que tenía la factura.
+- **Cuenta «Sistema (planificador)» (AUD-121):** `users.system_kind`, inactiva, con las guardas de la 078. La crean
+  `npm run instalar`, la semilla 010 y el migrador (`completarUsuarioSistema`). Fuera de Usuarios y de Personal; 409
+  `USUARIO_SISTEMA`. El planificador corre a su nombre; se quitó `actor_inactivo` y existe `sin_usuario_sistema`.
+- **Tareas del planificador (AUD-122):** «Órdenes sin avance» y «Pronóstico semanal» se suman; cinco tareas, cada una con
+  su interruptor apagado de fábrica (`scheduler_settings_versions.tasks`). Encendido sin tareas: `sin_tareas`.
+- **Etapa 6, aviso doble:** «Evaluar y avisar» de Finanzas, Logística, Órdenes sin avance y el pronóstico toman
+  `pg_advisory_xact_lock`, como Equipos.
+- **Pruebas:** `avisos-resueltos-etapa6.test.js` (3), `cxp-excedente-vigente.test.js` (5), `cxp-excedente-recalculo.test.js`
+  (5), `cuenta-sistema-planificador.test.js` (4), `planificador.test.js` (11); navegador `tests/erp-avisos-cxp-planificador.e2e.mjs`
+  (3) y `tests/instalacion-usuario-sistema.e2e.mjs` (2, con `--instalar`); se ajustaron cinco suites de instalación que
+  contaban todos los usuarios.
+- **Verificación de la rama (con la revisión):** lint; build; `npm test` 166/166; API completa 848/848; instalación real
+  con `--instalar` en verde (aprobación, usuario del sistema, avisos, instalación, navegación y datos del laboratorio);
+  navegador del área en Chromium y Firefox, cada suite en su base; no se corrió el clúster desechable.
+
+#### 13.15.3 Pantallas y restos de la etapa 6 (AUD-123, AUD-125, H-109, H-45, H-51, H-104, H-111, H-113, H-114 y el clic en Firefox; sin migración)
+
+Rama `aud11/uxresto`: a2faccd (H-113), 91270d2 (H-109), 8f8b0f5 (AUD-123), 48fde22 (H-111, H-51 y H-104), 04f19fe
+(AUD-125, H-45, H-113, H-114 y el clic) y c700360 (prueba de AUD-98); su revisión, en 43c4377 y 0cadf3a. Fusionada en
+8cc0486.
+
+- **Errores sin códigos (AUD-123):** `lib/mensajesError.js`; el código sigue en `ApiError.code`; el 400 `DATOS_INVALIDOS`
+  nombra el campo con `NOMBRES_CAMPO` o dice «un dato del formulario».
+- **Columnas de Órdenes (AUD-125):** debajo de 1440 px, siempre Folio, Trabajo, Clínica, Estado, Compromiso (nueva),
+  Ingreso y, con economía, Cobranza; las demás con «Columnas», recordado por persona (`components/ordenes/columnas.js`).
+- **Contraste (H-109):** `--muted-foreground` al 38 % y 66 %; letra mínima de 10 px; colores de bajo contraste subidos de
+  tono; Identidad visual avisa si el color de la marca no llega a 4.5:1, sin impedir guardar.
+- **Restos de la etapa 6:**
+  - H-111: 409 sin perder lo escrito en Almacenes, ubicaciones, segmentos, precios, estaciones y líneas;
+  - H-51: Nota de crédito y de cargo, Nuevo doctor y Nuevo segmento dicen qué falta;
+  - H-104: se retiraron `ModulePlaceholder` y `DefaultSummary` (y en el cierre, `identidad.contacto`);
+  - H-45: Producción restaura sus 13 pestañas desde la dirección;
+  - H-113: el servidor devuelve `hay_ordenes`; Órdenes y el Tablero de Flujo distinguen sus casos vacíos;
+  - H-114: barra plegable oculta por debajo de 640 px fuera de Producción y Órdenes; Mensajero y Despacho caben;
+  - clic en Firefox: `BarraDesplazable` abre la pestaña que se apretó.
+- **Pruebas:** `tests/ux-resto-etapa6.test.mjs` (13, en `npm test`) y `tests/erp-uxresto-etapa6.e2e.mjs` (10, a 1366×768 y
+  390×844, en Chromium y Firefox); ajustadas `navegacion-etapa6`, `marca`, `erp-pantallas-aud53-55` y
+  `logistica-cierre-browser`.
+- **Verificación de la rama (con la revisión):** lint; build; `npm test` 180/180; API completa 832/832; nueve suites de
+  navegador juntas 54/54 en Chromium; `erp-uxresto-etapa6` y `erp-navegacion-etapa6` 27/27 en Firefox; instalación real
+  1/1; no se corrieron el clúster desechable ni las suites viejas `logistica-*-browser`.
+
+#### 13.15.4 Corregido por las revisiones
+
+- **Prueba débil de AUD-119 (156cdf9):** la aserción final chocaba con la guarda de la 045 y nunca ejercía la restricción
+  nueva. Ahora un `UPDATE` como dueño sobre una diferencia en revisión choca con
+  `inventory_demand_differences_debajo_requisito`, que la prueba identifica por su nombre.
+- **Aviso de recepción corregida (a1a5ab4):** decía que una factura anterior a la 074 «se recalculó». Ahora solo lo dice
+  si se recalculó; si no, «La factura … no cambia». Prueba en `cxp-excedente-vigente.test.js`, que falla sin el cambio.
+- **Prueba del migrador de AUD-121 (947538e):** dependía del orden de la suite; ahora comprueba que la bitácora queda a
+  nombre de una persona activa con la concesión de administrar accesos.
+- **Clic en las pestañas (43c4377):** el navegador manda el clic a la barra, no a la otra pestaña; la corrección no
+  actuaba. Ahora sí, y la prueba usa el ratón real (falla sin la corrección).
+- **«+N» de «Columnas» (43c4377):** contaba Monto y Saldo sin economía. Ahora cuenta solo lo visible; prueba negativa.
+- **H-113 contra el servidor real (0cadf3a):** la consulta `EXISTS` solo se probaba con respuestas simuladas.
+- **AUD-127 (c8e43b2):** la lista decía «ya se autorizó después» aunque nadie hubiera autorizado. Ahora exige una
+  autorización posterior a la marca; si no, `ya_no_se_requiere`.
+
+#### 13.15.5 Integración y cierre (e728c5c a d53f047)
+
+- **e728c5c:** la bitácora de Equipos lleva `encendido_por`, `encendido_por_id` y `revision_planificador` (AUD-121); H-113
+  con `hay_ordenes` positivo en `flujo.test.js` y negativo en `tests/instalacion-navegacion.e2e.mjs`.
+- **7585d54:** AUD-126 (aviso `finanzas.excedente_subio`), AUD-127 (migración 079, `supplier_invoice_overpayment_marks`) y
+  la guarda AUD-40 en `ampararRecepcionesFactura`.
+- **da830e2 y dd9153d:** AUD-128 (barra compacta por debajo de 768 px en todos los módulos; la barra sigue el ancho por sí
+  misma) y la suite `tests/erp-cierre-tanda11.e2e.mjs`; la instalación real comprueba la regla del aviso nuevo
+  (`tests/instalacion-avisos.e2e.mjs`).
+- **5210271:** se retiró `identidad.contacto` (H-104); la categoría se llama «Identidad visual».
+- **c8e43b2:** revisión del cierre (§13.15.4).
+- **d53f047:** AUD-130 (sin aviso para una factura pagada y sin saldo con la regla apagada) y la guarda AUD-40 en
+  `registrarFacturaProveedor`, que también vacía la diferencia.
+- **Pruebas nuevas del cierre:** `cxp-excedente-pagada.test.js` (10: AUD-126, AUD-127, AUD-130 y AUD-40),
+  `tests/erp-cierre-tanda11.e2e.mjs` (2, en Chromium y Firefox), AUD-128 en `tests/navegacion-etapa6.test.mjs` y H-104 en
+  `tests/ux-resto-etapa6.test.mjs`.
+- **Documentos (2026-10-09):** H-20 (leyenda de «E2E:tN» y dos citas sin archivo en la matriz), H-40 (notas en la SPEC),
+  H-57 (fila P7, §0 de este documento e identificadores repetidos) y H-106 (los cuatro contratos de
+  `apps/api/src/contracts/`); notas de §13.12.6 en la SPEC y el plan de la captura.
+
+#### 13.15.6 Lo que quedó abierto
+
+- **Pendientes técnicos (severidad baja):**
+  - AUD-118: si la diferencia ligada a una devolución parcial cubre al confirmarse todo el pendiente, se aplica el cierre
+    sin exigir la custodia. No se encontró una ruta real para llegar ahí; mismo criterio que AUD-14 (a);
+  - H-111: el diálogo de activar o desactivar un almacén calcula la acción con el estado al abrir; tras un 409, el
+    servidor decide. No se pierde nada;
+  - AUD-40: en `ampararRecepcionesFactura` y `registrarFacturaProveedor`, la rama sin precios no se alcanza hoy (el
+    comando exige `finanzas.cxp`); la prueba no cubre el vaciado;
+  - H-104: una versión vieja de `identidad.contacto` quedaría sin lector en `settings_versions`. No hay instalaciones
+    reales;
+  - AUD-128: `modoBarra({telefono})` solo lo usa la prueba unitaria;
+  - P7 en el código (H-57): el 409 `CAMBIO_PRODUCTIVO_PENDIENTE` y su comentario (`modulos/tablero-ordenes.js`) aún dicen
+    «pendiente de decisión: P7 y DEC-2». P7 está decidida; corregir el texto es un cambio de código.
+- **Pruebas:**
+  - `erp-por-decidir-ordenes`: la prueba de AUD-87 falló una vez en una corrida combinada, sin diagnóstico; no se repitió;
+  - `erp-etapa6-plandatos` supone una base propia y tuvo una falla intermitente de H-114 en Firefox;
+  - `erp-diferencias` no tiene variante de Firefox;
+  - no se corrieron en Firefox después del cierre `erp-avisos-cxp-planificador` y `erp-compras-calidad-etapa5` (sí en su
+    rama); no se corrieron las suites viejas `logistica-*-browser` ni el clúster desechable en las ramas.
+- **Documentos y CI:**
+  - H-20: los recorridos de navegador del CI siguen solo a mano (`workflow_dispatch`); correrlos en cada pull request a
+    `main` es un cambio de CI. Las citas «E2E:tN» quedan, con su correspondencia en la leyenda;
+  - H-40: la SPEC conserva los párrafos que dicen «ya creadas»; llevan una nota. Reescribirlos lo decide David;
+  - H-106: de los contratos no se comprobaron, en surtido, §2, §4, §5 y §6; en cuarentena, las cotas de bytes, los
+    cursores, el token y los campos de cada ruta; en recepción, la recepción contra OC y la carga inicial con D18; en
+    nómina, los cuerpos de cada ruta, la fórmula de `calcularPeriodo` y los avisos.
+- **Laboratorio:** el color de la marca de las semillas (#1a73e8) no llega a 4.5:1 como enlace sobre gris; Identidad
+  visual lo avisa y el laboratorio decide.
+
+#### 13.15.7 Decisiones aceptadas por autorización previa (David debe revisarlas)
+
+> David no respondió estas cinco. Antes de dormir autorizó aceptar todas las recomendaciones que surgieran. Se aceptó la
+> sugerencia recomendada; él debe revisarlas y revertir lo que no le guste (fichas en `ERP-DECISIONES-PENDIENTES.md`
+> §4.13).
+
+- **AUD-126:** aviso propio «Excedente de FP-… subió» a quien autoriza excedentes, sin importes. Construida.
+- **AUD-127:** no se revierte ningún pago; marca «pagada por encima de lo autorizado» y autorización posterior de otra
+  persona de CxP (con la regla apagada, solo la marca). Construida (079). Interpretación: «otra persona» es distinta de
+  quien registró la factura; no se excluye a quien aplicó el pago.
+- **AUD-128:** en el teléfono (menos de 768 px), barra compacta en todos los módulos. Construida.
+- **AUD-129:** encender la regla del excedente no pide «Política de pagos manuales»; apagarla sí. Sin código.
+- **AUD-130:** sin aviso para una factura pagada y sin saldo con la regla apagada; la marca queda. Construida.
+- **Por confirmar también:** en AUD-125 se leyó «Ingreso» como la fecha de ingreso. Si quería decir un importe, sobra como
+  columna fija.
+
+#### 13.15.8 Verificación conjunta
+
+*Sobre `dev` d53f047 y 95886c8:
+- lint; `npm test`, 181/181; build;
+- suite de API con el arnés: 866/866;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 077, la 078 y la 079;
+- navegador, en tres carriles sobre 95886c8: 64 corridas, 297/297 pruebas, sin fallas;
+- volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 298 ms, Inteligencia ›
+  Rentabilidad 237 ms, Inteligencia › Hoy 277 ms y la ronda del tablero con 20 usuarios 3,0 s;
+- gitleaks sobre todo el historial: sin hallazgos.
+
+La primera corrida de navegador (sobre d53f047) tuvo 23 fallas: la Mac entró en sueño varias veces esa noche por
+«emergencia térmica» y por mantenimiento, aunque estaba conectada. Al repetirlas solas pasaron 11 de las 14 suites. Las otras
+tres, y la instalación del clúster desechable, eran pruebas desactualizadas, no defectos del código:
+- AUD-123: los mensajes ya no llevan el código técnico (`erp-cierre`, `erp-surtido` y `erp-nombre-visible`);
+- AUD-121: la instalación crea la cuenta «Sistema (planificador)» (`test-aislado/instalar.test.js`).
+
+Se corrigieron en 95886c8 sin rebajar ninguna comprobación.*
+
+Última referencia antes de d53f047, sobre `dev` c8e43b2: lint; `npm test` 181/181; build; API completa 863/863;
+instalación real con `--instalar` (aprobación 1/1, avisos 3/3, usuario del sistema 2/2 y navegación 1/1); navegador en
+Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp-excedente-pagada.test.js`.
+
+### 13.16 Estado final de la auditoría
+
+- **Construido y fusionado en `dev`:** las etapas 0 a 6 de la hoja de ruta, con lo que quedó abierto en cada una (§13.2 a
+  §13.15), y las decisiones AUD-01 a AUD-130 que piden código. Las demás confirman lo que hay. Migraciones hasta la 079.
+- **Fuera de la auditoría:**
+  - AUD-11 y AUD-41, que siguen con la captura de orden (F4 y F3);
+  - lo que depende del laboratorio: las preguntas del cuestionario de levantamiento (datos, políticas y los ajustes sin
+    valor de fábrica);
+  - el pull request de `dev` a `main`, con el OK de David y los cinco jobs del CI en verde;
+  - el despliegue, que requiere su autorización explícita (`ERP-PRODUCCION.md` §5).
+- **Por revisar David:** AUD-126 a AUD-130 (§13.15.7).

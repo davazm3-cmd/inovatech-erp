@@ -185,6 +185,10 @@ Pasos:
   - Cotización inicial frente a la nueva antes de producción.
   - Congelamiento completo al primer paso a producción.
   - Un solo cargo por orden (DEC-CAP-36).
+  - *(Implementado en el ERP (2026-10-08, AUD-07; nota de H-100): mientras el cargo nazca al aprobar, el anticipo que el
+    sistema aplicó a una orden que se cancela antes de producción se desaplica y vuelve a saldo a favor. Con DEC-CAP-36
+    (cargo al pasar a producción), esa desaplicación y la rama automática de D28 dejan de tener caso antes de producción:
+    la aplicación de anticipos pasa al comando que congela y crea el cargo. Revisarlo aquí y en F10.)*
 - **Pruebas:**
   - CA-090 a CA-120, CA-233 y CA-235;
   - **paridad con `calc-spec.mjs` en los 70 casos y las 44 sondas**, que no se negocia.
@@ -251,6 +255,8 @@ Pasos:
   - Los eventos hacia Producción (UP por trabajo, urgentes primero), Inventarios (demanda al aceptar, liberar al
     cancelar o reabrir) y Cobranza (un cargo al pasar a producción) se conectan como dice la investigación de F0.
   - Lo que esos módulos deben construir se pide a su dueño (§14.12).
+  - *(Nota de H-100 (2026-10-08, AUD-07): al conectar Cobranza, la aplicación de anticipos va con el cargo que nace al
+    pasar a producción; ver la nota de F3.)*
 - **Pruebas:**
   - §14.13;
   - el recorrido de los 70 casos hasta su estado final (CA-180, AC-FLU-01);

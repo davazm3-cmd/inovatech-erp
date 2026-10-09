@@ -704,12 +704,12 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
     permisos avisa, sin bloquear, a quien reúne «Política de conteos» y «Ajustar inventario» (de fábrica, Administración);
   - **Inventarios:** devolver como excedente un material sin consumo registrado, con requisito técnico o que no se puede
     medir, deja la diferencia «no fue necesario» en revisión técnica: la cierra Calidad al confirmarla. Si lo devuelto es
-    menos que el pendiente, no se registra diferencia y la línea sigue pendiente;
+    menos que el pendiente, no se registra diferencia y la línea sigue pendiente (desde la 077, sí: §4.24);
   - **CxP:** las recepciones que llegan después se amparan en la factura con «Amparar recepciones» (Finanzas › Compras y
     CxP › Facturas de proveedor), y el excedente baja. «El excedente lo autoriza otra persona» viene encendida; apagarla
     (Configuración › Finanzas y cobranza › Cuentas por pagar) pide motivo, y entonces quien registró la factura autoriza
     su excedente como excepción. Hoy la apaga quien escribe `finanzas.cxp`; AUD-116 decidió que exija «Política de pagos
-    manuales» (por construir).
+    manuales» (construida con la 078: §4.24).
 
 ### 4.23 Migrar una instalación existente a la 076 (planificador)
 
@@ -737,7 +737,7 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   configuración queda «omitido» en esa ejecución, sin avisos.
 - **A nombre de quién:** de quien guardó la revisión vigente del ajuste. Si esa persona se desactiva, el planificador se
   detiene (estado «Detenido») hasta que alguien activo lo vuelva a guardar. AUD-121 decidió un usuario «Sistema
-  (planificador)» (por construir).
+  (planificador)», construido con la 078 (§4.24): desde entonces corre a su nombre y ya no se detiene.
 - **Varias instancias de la API:** solo una ejecuta cada ventana (bloqueo consultivo y clave única en `scheduler_runs`).
 - **Dónde se ve:** en la misma sección, el estado y las últimas 20 ejecuciones, con el resultado de cada tarea.
 - **Qué cambia para quien opera, al desplegar el código (etapa 6, sin migración aparte):**
@@ -755,6 +755,73 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Formularios:** dicen qué falta junto al botón apagado; la sesión vencida a mitad de un formulario se recupera en
     otra pestaña sin perder lo capturado; publicar o cerrar una ruta, cerrar un acuse, descartar un bulto y cancelar o
     archivar una nota piden confirmación.
+
+### 4.24 Migrar una instalación existente a la 077, la 078 y la 079
+
+- **Orden:** la 077, la 078 y la 079, en ese orden y después de la 076, como exige el migrador posicional. No migrar una
+  base con la 078 sin la 077. No traen extensiones ni datos de ejemplo. Cada una tiene su contrato de privilegios en
+  `src/privilegios/`.
+- **077 (`077_excedente_parcial_debajo_requisito.sql`; AUD-118 y AUD-119):**
+  - cambia la restricción `inventory_demand_differences_excedente`: una diferencia ligada a una devolución también puede
+    ir a revisión técnica, siempre sin consumo y con requisito técnico o material no medible;
+  - agrega `below_requirement_reason` (la marca «debajo del requisito técnico»), con su restricción
+    `inventory_demand_differences_debajo_requisito`, y da al runtime `UPDATE` solo de esa columna;
+  - **datos anteriores:** ninguno cambia; las diferencias guardadas quedan sin marca.
+- **078 (`078_usuario_sistema_tareas_excedente_cxp.sql`; AUD-117, AUD-121 y AUD-122):**
+  - agrega `users.system_kind` con su índice único por laboratorio, exige que la cuenta del sistema esté inactiva y pone
+    guardas que le impiden identidades, sesiones, roles, concesiones, vínculos con dentistas y cambiar su nombre o estado;
+  - agrega `scheduler_settings_versions.tasks`, el interruptor de cada tarea;
+  - reescribe `guard_supplier_invoice`, `guard_supplier_invoice_excess_authorization` y
+    `check_supplier_application_excess`; agrega `authorized_excess` a las autorizaciones (y lo pone en su llave) y da al
+    runtime `UPDATE(invoiced_before)` sobre `supplier_invoices`;
+  - **datos anteriores:** las autorizaciones existentes se rellenan con el excedente que tenía la factura. Una revisión del
+    planificador guardada antes de la 078 no tiene interruptores y sigue corriendo las tres tareas de entonces.
+- **079 (`079_factura_pagada_sobre_autorizado.sql`; AUD-127):** crea la tabla de marcas (abajo). Sin datos anteriores.
+- **Lo que crea el migrador en una instalación existente:** `npm run migrar`, en la misma transacción y después de las
+  migraciones:
+  - la cuenta **«Sistema (planificador)»**, si falta (`completarUsuarioSistema`). Lo dice en su salida y deja
+    `usuario_sistema_creado` en la bitácora, atribuido al primer administrador (el de `laboratorio_instalado`), como las
+    reglas de aviso (§4.14). Si no hay a quién atribuirlo, no actualiza. Es idempotente. Una instalación nueva la trae de
+    `npm run instalar` (la bitácora `laboratorio_instalado` lleva `usuario_sistema`);
+  - la regla de aviso nueva «Excedente de una factura de proveedor subió (quien autoriza excedentes)»
+    (`finanzas.excedente_subio`, AUD-126), con el comportamiento de fábrica y `reglas_aviso_creadas` en la bitácora
+    (AUD-64).
+- **La cuenta «Sistema (planificador)»:** nace inactiva, no inicia sesión y no tiene roles; no aparece en Usuarios ni en
+  Personal. Reactivarla o darle un rol responde 409 `USUARIO_SISTEMA`. El planificador corre a su nombre y la bitácora de
+  cada tarea dice quién lo encendió (`encendido_por`). Ya no se detiene si esa persona se desactiva.
+- **Tareas del planificador:** cinco (Alertas de Equipos, Saldos vencidos, Pronóstico semanal, Alertas de Logística y
+  Órdenes sin avance). Con la 078, cada una se enciende por separado en Configuración › Notificaciones › Planificador de
+  avisos y viene apagada. Encendido sin ninguna tarea, no corre.
+- **Tabla de marcas de AUD-127 (`supplier_invoice_overpayment_marks`, 079):**
+
+  | Columna | Qué guarda |
+  |---|---|
+  | `invoice_id` | La factura de proveedor marcada |
+  | `excess` | El excedente al marcarse (lo fija la base; una marca por excedente) |
+  | `covered` | Lo cubierto por sus autorizaciones al marcarse (lo fija la base) |
+  | `applied` | Lo aplicado a la factura al marcarse (lo fija la base) |
+  | `rule_active` | Si «El excedente lo autoriza otra persona» estaba encendida (lo fija la base) |
+  | `reason` | Por qué se recalculó el excedente |
+  | `marked_by`, `operation_id`, `marked_at` | Quién, en qué operación y cuándo |
+
+  - solo de alta (`immutable_record`); su guarda solo marca una factura vigente cuyo aplicado pasa de lo que se paga sin
+    autorización; el runtime tiene `SELECT` e `INSERT`;
+  - la bitácora registra `factura_pagada_por_encima_de_lo_autorizado`, sin importes. Ningún pago se revierte.
+- **Qué cambia para quien opera, al desplegar el código:**
+  - **Calidad:** rehacer desde una no conformidad cerrada o que ya tiene retrabajo da 409 con qué hacer. Confirmar una
+    diferencia con el consumo debajo del requisito técnico mínimo pide un motivo, que queda como marca;
+  - **Inventarios:** la devolución parcial por excedente sin consumo, con requisito técnico o no medible, registra la
+    diferencia por lo devuelto en revisión técnica;
+  - **CxP:** apagar «El excedente lo autoriza otra persona» exige «Política de pagos manuales» (encenderla, no). El
+    excedente se recalcula con lo vigente y puede subir: lo nuevo pide autorización y quien la autoriza recibe «Excedente
+    de FP-… subió», sin importes. Una factura ya pagada cuyo excedente sube queda marcada «pagada por encima de lo
+    autorizado» y pide una autorización posterior; con la regla apagada y sin saldo, solo la marca y sin aviso;
+  - **Avisos:** «Orden … regresada a revisión» y «Conciliación de CJ-… reabierta» quedan leídos al resolverse;
+  - **Pantallas:** los avisos de error ya no muestran códigos técnicos; textos grises más oscuros y letra mínima de 10 px;
+    la tabla de Órdenes, debajo de 1440 px, con columnas fijas y el botón «Columnas»; en el teléfono, la barra
+    ejecutiva va compacta en todos los módulos; Producción restaura sus 13 pestañas al recargar;
+  - **Configuración:** la categoría «Identidad y contacto» pasa a «Identidad visual» (colores y tipografía); avisa si el
+    color de la marca no llega a 4.5:1, sin impedir guardar.
 
 ## 5. Pendiente antes de salir a producción
 
@@ -796,3 +863,4 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - `tests/instalacion-avisos.e2e.mjs` (las reglas de aviso de fábrica y su ajuste, AUD-47; actualizar crea las que
     falten sin tocar las ajustadas, AUD-64);
   - `tests/erp-invitacion.e2e.mjs`.
+  - `tests/instalacion-usuario-sistema.e2e.mjs` (la cuenta «Sistema (planificador)» en la instalación nueva, AUD-121).

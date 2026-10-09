@@ -1,10 +1,18 @@
 # Contrato: módulo Inventario · reserva y surtido
 
-Estado: reserva **implementada** (`inventory_reservation_consumer`); surtido **pendiente** (comando `surtirMaterial`). Este documento fija qué recibe cada pieza del dispatcher y qué produce. Todo dato es sintético hasta que exista información confirmada del laboratorio.
+**Estado (2026-10-09, H-106):** al día con el código de `dev` en §1 (emisores del evento), §3 (reserva al aprobar, índice de la migración 040 y resultado de la entrega) y en el estado de cada pieza. Lo que no se comprobó línea a línea: §2 (resoluciones), §4 y §5 (surtido y sus consultas) y el anexo §6; se conservan como estaban.
+
+Estado: reserva **implementada** (`inventory_reservation_consumer` en `src/inventory.js` y `reservarAlAprobar` en `src/dominio/reservas.js`); surtido **implementado** (comando `surtirMaterial`, `src/surtido.js`). Este documento fija qué recibe cada pieza del dispatcher y qué produce. Los datos de desarrollo son de ejemplo (`src/semillas`).
 
 ## 1. Evento consumido: `orden_enviada` (schema 2)
 
-Emitido por `enviarOrden` (`orders.js`) en la misma transacción que la orden. Fila de `business_events`:
+Lo emiten tres comandos, siempre en su misma transacción y con `schema_version` `'2'`:
+
+- **`enviarOrden`** (`src/orders.js`): al capturar la orden, con la demanda de todos sus trabajos.
+- **Corrección de la orden** (`src/modulos/correccion-ordenes.js`): un evento nuevo con la demanda corregida de los trabajos que cambian de producto o de cantidad y la de los agregados. Si la orden tiene un `orden_enviada` sin procesar para esos trabajos, responde `409 DEMANDA_PENDIENTE`. Puede traer `demand[i].material_coverage` (material entregado por resolver; informativo, el consumidor no lo reserva).
+- **Material adicional** (`reservarAdicional`, `src/dominio/custodia.js`, llamado desde `src/modulos/inventarios/custodia.js`): un evento de un solo trabajo con `content.origin = 'material_adicional'` y `demand[0].material_adicional`. Antes cancela la reserva pendiente de ese artículo y la suma a lo adicional. También responde `409 DEMANDA_PENDIENTE` si hay un evento sin procesar del trabajo.
+
+El almacén de `content.warehouse_id` sale de `almacenPredeterminado` al emitir el evento. Fila de `business_events`:
 
 | Campo | Tipo | Significado |
 |---|---|---|
@@ -13,6 +21,7 @@ Emitido por `enviarOrden` (`orders.js`) en la misma transacción que la orden. F
 | `schema_version` | `'2'` | Cualquier otro valor hace fallar el evento |
 | `sequence` | bigint | Orden de procesamiento |
 | `content.warehouse_id` | uuid | Almacén fijado al crear la orden. Inmutable; el consumidor **no** lee configuración |
+| `content.work_ids` | lista de uuid | Trabajos del evento; mismo conjunto que `demand` |
 | `content.demand[]` | lista | Instantánea de demanda por trabajo, ver abajo |
 
 `content.demand[i]`:
@@ -55,10 +64,21 @@ Prohibido en el consumidor: consultar `recipes` o `recipe_lines`, invocar `deman
 ## 3. Efectos, garantías y fallos
 
 - Bloqueo: **siempre** por `lockStockKeys(client, config, warehouse_id, sku_ids)`, único punto de entrada. Ordena SKUs alfabéticamente, toma `stock_key_lock` por cada uno y luego bloquea filas de `stock_balances` por `(sku_id, lot_id, warehouse_id)`. Los triggers repiten el advisory lock como última defensa y no ordenan.
+- **Cuándo se reserva (D1, migración 048).** En el perfil ERP la reserva nace al aprobar la orden:
+  - El consumidor toma `order_admin` con `FOR SHARE`. Si la orden no está aprobada, o está cancelada, valida y publica el evento sin reservar (`pendiente_aprobacion` u `orden_cancelada`). La demanda queda congelada.
+  - Al aprobar (`src/modulos/tablero-ordenes.js`), `reservarAlAprobar` reserva la demanda vigente de cada trabajo no retirado (`inventory_work_demand`, migración 055): la del último `orden_enviada` completo, con su resolución seleccionada. El evento de material adicional no cuenta como demanda vigente.
+  - **D20:** a cada línea se le resta lo aceptado (`inventory_demand_differences` con `status = 'aceptada'`) en la versión vigente del trabajo. Una línea que ya tiene reserva no cancelada no se repite. Lo que queda en cero no se reserva.
+  - Si el evento aún no se procesó al aprobar, lo reserva el consumidor al procesarlo. La aprobación toma el candado exclusivo: reserva el último en llegar.
+  - Rechazos de la aprobación: `409 DEMANDA_INVALIDA`, `409 ALMACEN_INACTIVO`, `409 ARTICULO_INACTIVO`.
+  - `config.reservarAlCapturar` es solo una costura de prueba que recrea la reserva al capturar.
+- **Trabajos cerrados (H-13).** Un trabajo entregado, cancelado o retirado no reserva; queda en `omitted_works` (`trabajosCerrados`, `src/inventory.js`).
 - Escritura: una fila en `stock_reservations` por `(work_id, sku_id)` con `status` `reservada` si disponible ≥ cantidad, si no `faltante`. Disponible = Σ `on_hand` del SKU en el almacén − Σ `(quantity − fulfilled)` de reservas abiertas, en SQL. Sin `ON CONFLICT`: un duplicado inesperado revierte. Nunca se rechaza la orden.
 - Postcondición exacta antes de la entrega: las reservas del evento coinciden fila a fila con la demanda efectiva por `(laboratory_id, source_event_id, order_id, work_id, sku_id, warehouse_id, unit, quantity numérica)`; sin faltantes ni extras (`POSTCONDICION_RESERVAS`).
-- Idempotencia: `event_deliveries (event_id, consumer)` y `UNIQUE (work_id, sku_id)` en reservas.
-- Entrega registrada (`outcome`): `{status:'reserved', warehouse_id, lines, reserved, shortages, resolution_version|null, resolution|null}`.
+- Idempotencia: `event_deliveries (event_id, consumer)` y el índice único parcial `stock_reservations_work_sku_pendiente` sobre `(laboratory_id, work_id, sku_id)` con `status IN ('reservada','faltante')` (migración 040). Hay a lo sumo una reserva pendiente por trabajo y artículo; las `surtida` y `cancelada` quedan como historia. (Reemplazó al índice `status <> 'cancelada'` de la 035, que a su vez reemplazó la restricción `UNIQUE` original de la 006.)
+- Entrega registrada (`outcome`): `{status, warehouse_id, lines, reserved, shortages, resolution_version|null, resolution|null}`, con `lines`, `reserved` y `shortages` como conteos. `status`:
+  - `reserved`: reservó; además trae `lab_date` y, si hubo, `omitted_works`.
+  - `pendiente_aprobacion` u `orden_cancelada`: no reservó (D1, D2).
+  - `trabajos_cerrados`: todos los trabajos estaban cerrados; trae `omitted_works`.
 - Fallo (lanza error, el dispatcher cuenta intento, backoff 2^n × 10 s desde `clock_timestamp()`, cuarentena al 5.º): schema distinto de 2, snapshot inconsistente, `warehouse_id` ausente o inexistente, trabajo crítico sin demanda efectiva, resolución seleccionada inexistente o inválida, discrepancia de postcondición, cualquier error de PostgreSQL. Límite: si la conexión cae antes del `COMMIT`, el intento no queda registrado; el evento vuelve a quedar libre e intacto.
 
 ## 4. Comando `surtirMaterial` (almacenista) · Fase 3.1
@@ -93,7 +113,7 @@ Para cada clave K = (laboratory_id, warehouse_id, sku_id) y fecha del laboratori
 - **C** = Σ `quantity − fulfilled` de reservas `reservada`. Una `reservada` protege su pendiente frente a otras órdenes, sin asignar lote. `faltante`, `surtida` y `cancelada` no cuentan.
 - **L** = max(0, E − C), existencia utilizable libre.
 
-**Creación de reservas** (consumidor): `reservada` si la cantidad completa ≤ L, si no `faltante`; sin protección parcial; los compromisos creados antes en la misma transacción cuentan en C; orden de procesamiento existente, sin prioridades.
+**Creación de reservas** (consumidor y `reservarAlAprobar`, mismo criterio): `reservada` si la cantidad completa ≤ L, si no `faltante`; sin protección parcial; los compromisos creados antes en la misma transacción cuentan en C; orden de procesamiento existente, sin prioridades.
 
 **Precisión de agregados**: cada cantidad individual y cada columna es `numeric(14,4)`; los agregados R y F entre reservas se conservan como `numeric` sin precisión restringida, de modo que una suma como 12000000000.0000 se compara exacta sin desbordar.
 

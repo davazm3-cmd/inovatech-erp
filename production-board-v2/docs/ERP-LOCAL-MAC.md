@@ -178,6 +178,9 @@ prueba --caso instalacion_aprobacion --sin-servidores --instalar -- node --test 
 # que también la corre en el job de la suite de API. No la junte con instalacion-aprobacion en el mismo caso: esa la
 # modifica antes y esta falla con «Esta suite exige un laboratorio recién instalado».
 prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test tests/instalacion-avisos.e2e.mjs
+# AUD-121 sobre una instalación real: `npm run instalar` crea la cuenta «Sistema (planificador)» y el migrador la crea en
+# una instalación sin ella. Base propia, como las dos de arriba.
+prueba --caso instalacion_usuario_sistema --sin-servidores --instalar -- node --test tests/instalacion-usuario-sistema.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do
@@ -294,8 +297,26 @@ Notas de la etapa 6 para quien escribe pruebas y revisa en Firefox:
   ``page.goto(`${BASE}/`)``;
 - en Firefox, el primer clic en una pestaña puede caer en otra mientras la barra se reacomoda al llegar sus contadores.
   Las suites nuevas repiten el clic hasta ver la pestaña elegida (`irAPestana`);
+  desde la undécima tanda, `BarraDesplazable` abre la pestaña que se apretó (prueba con el ratón real en
+  `erp-uxresto-etapa6`);
 - el portal usa `:has()` en `components/ui/table.jsx`: pide Firefox 121 o posterior. En uno anterior solo se pierde el
   ajuste de relleno de las celdas con casilla.
+
+Las suites de la undécima tanda y su cierre (`ERP-PENDIENTES.md` §13.15) corren igual, también en Firefox con
+`NAVEGADOR=firefox`, sobre la semilla. Escriben datos y exigen una web del arnés (3021–3029); si no, se niegan a correr:
+- `tests/erp-avisos-cxp-planificador.e2e.mjs` (AUD-115, AUD-117, AUD-121 y AUD-122): web 3024 y API 3124;
+- `tests/erp-uxresto-etapa6.e2e.mjs` (AUD-123, AUD-125, H-109, H-45, H-51, H-111, H-113, H-114 y el clic en las
+  pestañas; a 1366×768 y 390×844): web 3026 y API 3126. Con `FOTOS=<carpeta>` guarda capturas;
+- `tests/erp-cierre-tanda11.e2e.mjs` (AUD-126, AUD-127 y AUD-128): web 3021 y API 3121.
+
+`tests/erp-etapa6-plandatos.e2e.mjs` supone una base propia: no la corra en la misma base después de otra suite. La
+cuenta del sistema se prueba con `--instalar` en `tests/instalacion-usuario-sistema.e2e.mjs` (arriba).
+
+```sh
+NAVEGADOR=firefox prueba --caso avisos_cxp_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-avisos-cxp-planificador.e2e.mjs
+NAVEGADOR=firefox prueba --caso uxresto_e6_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-uxresto-etapa6.e2e.mjs
+NAVEGADOR=firefox prueba --caso cierre_t11_ff --web 3021 --api 3121 -- node --test --test-concurrency=1 tests/erp-cierre-tanda11.e2e.mjs
+```
 
 `tests/erp-concesiones-pago.e2e.mjs` (la concesión de pagos manuales, con la regla de AUD-09) solo corre en Chromium:
 importa solo `chromium` y no lee `NAVEGADOR`. Su cabecera usa la web 3029 y la API 3129.

@@ -104,11 +104,19 @@ Detalles:
 - **Tareas periódicas** (076, AUD-100): no se crea otro temporizador ni un cron. Un módulo que necesita una evaluación
   periódica registra su tarea en el planificador con `registrarTareaPlanificador(app, {id, etiqueta, comando, ejecutar})`
   (`src/planificador.js`), con la **misma** función que ejecuta su comando (ver `finanzas.vencidos` en
-  `modulos/finanzas.js`). El planificador le da `{client, actor, key, origen: 'planificador'}` y crea su operación en
-  `operations`; la auditoría debe ser la del comando, con ese `origen`. Un rechazo del comando (`fail`, p. ej.
-  `CONFIGURACION_PENDIENTE`) deja la tarea «omitida»; un error inesperado revierte solo esa tarea. El planificador viene
-  apagado y la frecuencia la pone el laboratorio; las pruebas lo exponen sin arrancarlo con
-  `{planificador: {iniciar: false}}` y llaman a `app.planificador.tick({ahora})` (`test-erp/planificador.test.js`).
+  `modulos/finanzas.js`). El planificador le da `{client, actor, key, bitacora}` y crea su operación en `operations`.
+  Desde la 078 (AUD-121), `actor` es la cuenta «Sistema (planificador)» (`src/usuario-sistema.js`) y `bitacora` trae
+  `origen: 'planificador'`, `encendido_por`, `encendido_por_id` y `revision_planificador`: la auditoría debe ser la del
+  comando, con esos datos agregados. Un rechazo del comando (`fail`, p. ej. `CONFIGURACION_PENDIENTE`) deja la tarea
+  «omitida»; un error inesperado revierte solo esa tarea. Cada tarea tiene su interruptor, apagado de fábrica
+  (`scheduler_settings_versions.tasks`, AUD-122): una tarea nueva no corre hasta que el laboratorio la encienda. Si el
+  comando también se puede pulsar a mano, toma `pg_advisory_xact_lock(hashtext('<id de la tarea>'))` antes de buscar los
+  avisos del día, para no duplicarlos (ver `finanzas.vencidos`). El planificador viene apagado y la frecuencia la pone el
+  laboratorio; las pruebas lo exponen sin arrancarlo con `{planificador: {iniciar: false}}` y llaman a
+  `app.planificador.tick({ahora})` (`test-erp/planificador.test.js`).
+- **Cuentas del sistema** (078, AUD-121): `users.system_kind` no nulo marca una cuenta que no es una persona. Una lista
+  de personas (Usuarios, Personal) filtra `system_kind IS NULL`; los selectores que filtran por activos o por permiso ya
+  la dejan fuera, porque nace inactiva y sin permisos.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
   y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
@@ -225,6 +233,19 @@ revisión». El tablero no la usa.
   `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
   (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
   `useConfirmar` (`@/components/ui/confirmar`).
+- **Mensajes de error** (AUD-123): el texto que se muestra sale de `ApiError.message` (`@/lib/mensajesError`), que ya
+  llega sin el código técnico. No se pinta `error.code` en un aviso: queda en `ApiError.code` para soporte (o en un
+  `data-code`). Un campo nuevo que el servidor pueda nombrar en un 400 `DATOS_INVALIDOS` se agrega a `NOMBRES_CAMPO`.
+- **Conflictos de revisión** (H-111): un formulario de edición que recibe 409 `REVISION_CAMBIO` usa `useVersionVigente`
+  y `AvisoVersionVigente`: relee el registro, adopta su revisión, conserva lo escrito y dice qué cambió. No pide «Cierra
+  y vuelve a abrir».
+- **Contraste y tamaño** (H-109): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
+  `text-[9px]` (mínimo 10 px) y sin los tonos 400–600 de bajo contraste; `tests/ux-resto-etapa6.test.mjs` lo impide.
+- **Teléfono** (AUD-128, H-114): por debajo de 768 px la barra ejecutiva va compacta y fija (`usePantallaTelefono`,
+  `components/layout/ExecutiveBar.jsx`); por debajo de 640 px, la barra plegable no se muestra fuera de Producción y
+  Órdenes. Revisa tu módulo a 390×844.
+- **Preferencias por persona** (AUD-125): lo que se recuerda en el navegador (columnas, barra) se lee y escribe con
+  `try/catch` y la pantalla funciona sin almacenamiento (ver `components/ordenes/columnas.js`).
 - **Sesión propia** (H-112): una pantalla que guarda su propia copia de la sesión (p. ej., Recepción y Surtido) manda la
   cabecera CSRF con `await csrfVigente(session.csrf_token)` (`@/lib/api`), nunca con la copia directa: tras volver a
   entrar en otra pestaña, la copia trae el valor de la sesión vencida.

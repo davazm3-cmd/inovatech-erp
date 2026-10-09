@@ -17,7 +17,8 @@ pruebas para este documento; las pruebas se citan por nombre.
 > auditoría, las 8 de la revisión de la etapa 3, las 16 que dejó su construcción, las 16 que dejaron las dos tandas
 > siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta, las 5 que dejó la sexta,
 > las 3 del triage de las etapas 5 y 6, las 11 que dejó la construcción de la etapa 5, las 7 que dejó la de AUD-103 a
-> AUD-111 y las 5 que dejó la de la etapa 6 (§4.13, AUD-01 a AUD-125). Tocan
+> AUD-111 y las 5 que dejó la de la etapa 6 (§4.13, AUD-01 a AUD-125). Las 5 que dejó la undécima tanda (AUD-126 a
+> AUD-130) no las respondió David: se aceptaron por su autorización previa (2026-10-08, noche) y él debe revisarlas. Tocan
 > DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05, FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y
 > DEC-CAP-86.
 
@@ -189,7 +190,7 @@ Pendientes de los informes que **ya no son decisiones** (se verificó en el cód
 | P3, P4 | Resueltos por SPEC-02 v0.5 (una UP por trabajo) | — |
 | P5 · Usuarios facultados y alcance por objeto | Parcialmente resuelto por ACC-01…07; «costes/remuneración/precios/reembolsos/borrado» pendientes | TRV-01, DES-01, CLI-01, FIN-04, INT-03 |
 | P6 · Backend propio | Implementado con la elección técnica propuesta en SPEC-03 §2 (Fastify + PostgreSQL + Keycloak); SPEC-03 deja pendiente «quién operará» Keycloak | TRV-04 |
-| P7 · Punto de aplicación de cambios que alteran fabricación en curso | Abierto | ORD-02 |
+| P7 · Punto de aplicación de cambios que alteran fabricación en curso | **Decidida por David (2026-10-05):** producción aplica el cambio desde el siguiente paso no iniciado (propuesta P7, DEC-CAP-67). Se construye con la captura nueva; hoy el cambio productivo sigue pendiente de DEC-2 (H-57, 2026-10-09) | ORD-02, DEC-CAP-67 |
 
 ---
 
@@ -521,7 +522,7 @@ minimizar el nombre del paciente (CLI-05).
   exclusión E-14.
 
 - **Resuelta por AUD-100 (2026-10-08):** planificador interno, apagado de fábrica, construido en la etapa 6 (migración
-  076). El pronóstico semanal entra por AUD-122; la retención de datos sigue en TRV-05.
+  076). El pronóstico semanal entra por AUD-122 (construida el 2026-10-08, 078); la retención de datos sigue en TRV-05.
 
 **TRV-04 [M] · Identidad: operación de Keycloak, alta de cuentas y segundo factor**
 - **Pregunta:** ¿Quién opera Keycloak? ¿Las cuentas se siguen creando a mano (hoy) o las debe crear la invitación? ¿Se
@@ -1325,7 +1326,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 |---|---|---|---|---|---|---|
 | FIN-06 [O] | ¿El comprobante de pago es obligatorio? | Opcional; archivo de la entidad «pago» (`modulos/finanzas.js:95`) | Control interno | Obligatorio para transferencias | Código | :313 |
 | FIN-07 [O] | ¿Qué fórmula usa el DSO? | (saldo al cierre ÷ cargos del periodo) × días del periodo (`apps/api/src/dominio/inteligencia-kpis.js:108-109`) | Indicador | Confirmarla, o usar saldo promedio | Código | «Producción, Calidad, Clientes, Finanzas» (:374) |
-| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? **Decidida por David (2026-10-06), AUD-14 (b):** conciliación a tres vías con tolerancia configurable sin valor de fábrica. Construida el 2026-10-08 (074); la tolerancia la da el laboratorio (FIN-22). AUD-110 construida el 2026-10-08 (075): «Amparar recepciones» recalcula el excedente y «lo autoriza otra persona» se puede apagar; AUD-116 y AUD-117 la ajustan. | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
+| FIN-12 [O] | ¿Qué diferencia entre factura y lo recibido se acepta? ¿Una diferencia impide pagar? **Decidida por David (2026-10-06), AUD-14 (b):** conciliación a tres vías con tolerancia configurable sin valor de fábrica. Construida el 2026-10-08 (074); la tolerancia la da el laboratorio (FIN-22). AUD-110 construida el 2026-10-08 (075): «Amparar recepciones» recalcula el excedente y «lo autoriza otra persona» se puede apagar; AUD-116 y AUD-117 la ajustan (construidas el 2026-10-08, 078); AUD-126, AUD-127 y AUD-130 cubren el excedente que sube después (079). | Igualdad exacta, solo informativa: «cuadra» o «diferencia» (`apps/api/src/modulos/finanzas-cxp.js:108`; prueba `finanzas-fase2.test.js` «CxP · factura de proveedor contra OC y recepciones…») | Control de pagos; material si se decide bloquear | Tolerancia configurable y aviso, sin bloquear | Código + configuración | :321 |
 
 ### 4.8 Logística
 
@@ -2727,7 +2728,8 @@ La auditoría técnica independiente del 2026-10-06 dejó 20 preguntas para Davi
 Cada ficha dice qué pasaba antes, qué se decidió, qué hallazgo cierra y qué fichas de este registro toca. Lo decidido se
 construye por etapas, según la hoja de ruta de la auditoría, que está fuera del repositorio, en
 `../lab-inovatech-archivo/_analisis/auditoria-senior-20261006/`. La línea «Construir» de cada ficha dice la etapa que se
-le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §13. Al 2026-10-08:
+le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §13. Al 2026-10-09, con la undécima y
+última tanda fusionada en `dev`:
 - las etapas 0 a 4 están construidas, con lo que quedó pendiente de cada una (§13.2 a §13.4);
 - AUD-21 a AUD-28 están construidas y fusionadas en `dev` (§13.5);
 - AUD-29 a AUD-40 están construidas y fusionadas en `dev` (§13.6);
@@ -2745,11 +2747,17 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   `dev` (§13.12, migraciones 072, 073 y 074); AUD-11 sigue con la captura (F4);
 - de AUD-103 a AUD-113, decididas al construir la etapa 5, las nueve que piden código (AUD-103 a AUD-111) están
   construidas y fusionadas en `dev` (§13.13, migración 075); AUD-112 y AUD-113 confirman lo que hay;
-- AUD-114 a AUD-120, decididas al construir AUD-103 a AUD-111, esperan su construcción; AUD-120 confirma lo construido;
-- de la etapa 6, lo que piden AUD-19, AUD-100 y AUD-101 está construido y fusionado en `dev` (§13.14, migración 076),
-  con lo que quedó abierto para la undécima tanda;
-- AUD-121 a AUD-125, decididas al construir la etapa 6, esperan su construcción; AUD-124 confirma lo construido;
-- lo demás espera su etapa, y AUD-41, la F3 de la captura.
+- de AUD-114 a AUD-120, decididas al construir AUD-103 a AUD-111, las seis que piden código (AUD-114 a AUD-119) están construidas y fusionadas en `dev` (§13.15, migraciones 077 y 078); AUD-120
+  confirma lo construido;
+- de la etapa 6, lo que piden AUD-19, AUD-100 y AUD-101 está construido y fusionado en `dev` (§13.14, migración 076);
+  lo que quedó abierto entró en la undécima tanda (§13.15);
+- de AUD-121 a AUD-125, decididas al construir la etapa 6, AUD-121, AUD-122, AUD-123 y AUD-125 están construidas y
+  fusionadas en `dev` (§13.15, migración 078); AUD-124 confirma lo construido;
+- AUD-126 a AUD-130, aceptadas por autorización previa de David al construir la undécima tanda: AUD-126, AUD-127, AUD-128 y
+  AUD-130 están construidas y fusionadas en `dev` (§13.15, migración 079); AUD-129 confirma lo construido. David debe
+  revisarlas;
+- queda fuera de la auditoría: AUD-11 y AUD-41, con la captura (F3 y F4); lo que depende del laboratorio (cuestionario);
+  el pull request a `main`, con el OK de David; y el despliegue (`ERP-PENDIENTES.md` §13.16).
 
 **AUD-01 [M] · Cantidad de un trabajo**
 - **Antes:**
@@ -3011,7 +3019,8 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - pruebas: `custodia-excedente.test.js` (3), `cxp-tres-vias.test.js` (5) y `tests/erp-compras-calidad-etapa5.e2e.mjs`
     (AUD-14 b).
   - **Hecho después (2026-10-08):** AUD-109 (consumo cero frente a D20) y AUD-110 (recalcular el excedente y apagar «lo
-    autoriza otra persona», 075) (`ERP-PENDIENTES.md` §13.13). AUD-117 a AUD-119 los ajustan y esperan su construcción.
+    autoriza otra persona», 075) (`ERP-PENDIENTES.md` §13.13). AUD-117 a AUD-119 los ajustan, construidas el 2026-10-08
+    (077 y 078); AUD-126, AUD-127 y AUD-130, el excedente que sube (079) (`ERP-PENDIENTES.md` §13.15).
 
 **AUD-15 [O] · Folios**
 - **Antes:**
@@ -4291,7 +4300,8 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las otra
   - una ejecución por ventana (bloqueo consultivo sin espera y clave única `(laboratory_id, window_start)`), registrada en
     `scheduler_runs` y visible en Configuración;
   - corre a nombre de quien guardó la revisión vigente; si esa persona se desactiva, se detiene (estado «Detenido»).
-    AUD-121 decide un usuario «Sistema (planificador)»; AUD-122 suma «Órdenes sin avance» y el pronóstico semanal;
+    AUD-121 decide un usuario «Sistema (planificador)»; AUD-122 suma «Órdenes sin avance» y el pronóstico semanal (las
+    dos construidas en la undécima tanda, 078);
   - pruebas: `apps/api/test-erp/planificador.test.js` (7) y `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (pantalla y
     tareas omitidas en una instalación nueva).
 
@@ -4546,7 +4556,7 @@ su construcción. AUD-112 y AUD-113 confirman lo que hay y solo piden documentar
 
 **Al construir AUD-103 a AUD-111 (2026-10-08).** La construcción y la revisión de las tres ramas de la novena tanda
 (`ERP-PENDIENTES.md` §13.13) dejaron 7 preguntas. En las 7 David aceptó la sugerencia. AUD-114 a AUD-119 piden código y
-esperan su construcción. AUD-120 confirma lo construido.
+se construyeron en la undécima tanda (`ERP-PENDIENTES.md` §13.15). AUD-120 confirma lo construido.
 
 **AUD-114 [M] · Qué no conformidad exime de supervisión**
 - **Antes:** desde AUD-103, por API sirve cualquier no conformidad de la misma unidad, aunque esté cerrada o ya tenga
@@ -4556,6 +4566,15 @@ esperan su construcción. AUD-120 confirma lo construido.
   - reusar una no conformidad cerrada o ya usada da 409, con explicación;
   - sin no conformidad (inspección o solicitud de la clínica), sigue pidiendo `produccion.supervisar`.
 - **Toca:** AUD-103, AUD-04.
+- **Construida (2026-10-08, rama `aud11/calidad7`, sin migración):**
+  - `crearRetrabajo` (`modulos/calidad.js`) bloquea la no conformidad (`FOR UPDATE`) y exige que sea de la misma unidad
+    (422, como antes), no cerrada (409 `NC_CERRADA`) y sin retrabajo (409 `NC_CON_RETRABAJO`);
+  - «abierta» se tomó como «no cerrada» (abierta o en revisión), igual que la pantalla. Cuenta como usada cualquier
+    retrabajo ligado, sin importar su estado. El 409 vale también para quien supervisa producción;
+  - cada 409 dice qué hacer: reabrir la no conformidad, registrar una nueva o crear el retrabajo sin ella, con
+    supervisión. Sin no conformidad, sigue el 403 sin `produccion.supervisar` (AUD-120);
+  - no hay índice único en la base: el bloqueo de la fila evita que dos retrabajos simultáneos usen la misma;
+  - pruebas: `ordenes-seguimiento-etapa5.test.js` (dos casos nuevos).
 
 **AUD-115 [O] · Avisos que quedan resueltos**
 - **Antes:** «Orden … regresada a revisión» (AUD-105) y «Conciliación de CJ-… reabierta» (AUD-108) quedan sin leer hasta
@@ -4566,6 +4585,13 @@ esperan su construcción. AUD-120 confirma lo construido.
   - se ven leídos para todos, también para quien llegue después;
   - no se borra nada.
 - **Toca:** AUD-105, AUD-108, AUD-96.
+- **Construida (2026-10-08, rama `aud11/avisoscxp`, sin migración propia):**
+  - «Orden … regresada a revisión» queda leída para todos (`marcarLeidoParaTodos`) al aprobar la orden o devolverla otra
+    vez (`tablero-ordenes.js`);
+  - «Conciliación de CJ-… reabierta» queda leída para todos al volver a conciliar ese efectivo
+    (`logistica/comandos-caja.js`);
+  - los avisos de otra orden u otro efectivo no cambian; un comando rechazado no resuelve nada; no se borra nada;
+  - pruebas: `avisos-resueltos-etapa6.test.js` (3) y `tests/erp-avisos-cxp-planificador.e2e.mjs`.
 
 **AUD-116 [M] · Quién apaga «El excedente lo autoriza otra persona»**
 - **Antes:** desde AUD-110, lo apaga quien escribe `finanzas.cxp` (`configuracion.gestionar` o `finanzas.configurar`). El
@@ -4576,6 +4602,13 @@ esperan su construcción. AUD-120 confirma lo construido.
   - sin permiso nuevo;
   - el resto de la configuración de CxP, como hoy.
 - **Toca:** AUD-110, AUD-107, AUD-23.
+- **Construida (2026-10-08, rama `aud11/avisoscxp`, sin migración propia):**
+  - `finanzas.cxp` declara `apagarExige` con «Política de pagos manuales» (`ajustes/finanzas.js`). Apagar la regla sin el
+    permiso responde 403 `APAGAR_REGLA_NO_AUTORIZADO`. Pide motivo y queda en la bitácora (`configuracion_guardada`);
+  - encenderla y el resto de CxP siguen con el permiso de escritura de siempre (AUD-129 lo confirma);
+  - en Configuración, a quien no tiene el permiso el interruptor le aparece encendido y deshabilitado, con «Apagarla exige
+    el permiso «Política de pagos manuales», que asigna Administración. Encenderla no lo exige.» (`Ambitos.jsx`);
+  - pruebas: `cxp-excedente-recalculo.test.js` y `tests/erp-compras-calidad-etapa5.e2e.mjs`.
 
 **AUD-117 [M] · Recálculo del excedente de una factura**
 - **Antes:** desde AUD-110, el recálculo pasa por «Amparar recepciones», usa la tolerancia y lo facturado antes que se
@@ -4586,6 +4619,22 @@ esperan su construcción. AUD-120 confirma lo construido.
   - el excedente se recalcula con lo vigente (recepciones y facturas vigentes) y puede subir o bajar;
   - si sube por encima de lo autorizado, lo nuevo vuelve a pedir autorización.
 - **Toca:** AUD-110, AUD-14 (b), FIN-12. La guarda de la 075 exige hoy que no suba: cambiarla pide una migración nueva.
+- **Construida (2026-10-08, rama `aud11/avisoscxp`, migración 078):**
+  - `recalcularExcedentes` (`finanzas-cxp.js`) recalcula con lo recibido que ampara la factura, neto de correcciones, y
+    lo facturado antes de ella en facturas vigentes de su OC (número de factura menor). Usa el total de la OC y la
+    tolerancia guardados al registrar. Puede subir o bajar;
+  - se llama al amparar recepciones, al anular otra factura de la misma OC y al corregir una recepción contra OC
+    (`inventarios/correcciones.js`). Cada recálculo deja `excedente_factura_recalculado` en la bitácora, sin importes;
+  - cada autorización guarda `authorized_excess`, que fija la base: el excedente al autorizar. Lo cubierto es el mayor.
+    Si el excedente sube por encima, lo nuevo vuelve a pedir autorización con las mismas reglas;
+  - la 078 reescribe `guard_supplier_invoice`, `guard_supplier_invoice_excess_authorization` y
+    `check_supplier_application_excess`, cambia la llave de las autorizaciones y da `UPDATE(invoiced_before)` al runtime;
+  - las autorizaciones anteriores a la 078 se rellenan con el excedente que tenía la factura;
+  - la lista de facturas devuelve `excess_authorized_amount` y `excess_pending` (vacíos sin precios de compra, AUD-40);
+  - revisión: una factura anterior a la 074 (sin comparación) no se recalcula, y el aviso «Recepción … corregida» dice que
+    no cambia;
+  - pruebas: `cxp-excedente-vigente.test.js` y `tests/erp-avisos-cxp-planificador.e2e.mjs`. AUD-126, AUD-127 y AUD-130
+    cubren lo que dejó abierto.
 
 **AUD-118 [M] · Devolución parcial sin consumo con requisito técnico o no medible**
 - **Antes:** desde AUD-109, si lo devuelto sin consumo es menor que el pendiente, no se registra nada. La línea sigue
@@ -4595,6 +4644,18 @@ esperan su construcción. AUD-120 confirma lo construido.
   - lo que sigue pendiente queda como hoy;
   - requiere una migración nueva: cambia la restricción `inventory_demand_differences_excedente` de la 074.
 - **Toca:** AUD-109, AUD-14 (a), D20 de Inventarios.
+- **Construida (2026-10-08, rama `aud11/calidad7`, migración 077):**
+  - la 077 cambia `inventory_demand_differences_excedente`: una diferencia ligada a una devolución también puede ir a
+    revisión técnica (y quedar confirmada o no), siempre con consumo cero, la razón `consumo_cero` y `requisito_tecnico`
+    o `no_medible`;
+  - `revisionPorExcedente` (`dominio/custodia.js`): si lo devuelto no cubre todo el pendiente (o parte del pendiente ya
+    espera revisión), registra la diferencia «no fue necesario» por lo devuelto, ligada a la devolución
+    (`return_entry_id`), en revisión, con aviso a Calidad y `partial: true` en la bitácora. La devolución total sigue sin
+    ligar (AUD-109);
+  - al confirmarla, `revisarDiferencia` no exige resolver el resto de la custodia, y solo libera la reserva si cubre todo
+    el pendiente. Lo que sigue pendiente se cierra por D20;
+  - el detalle de la línea expone `from_return`;
+  - pruebas: `custodia-excedente-revision.test.js` (4 casos de AUD-118).
 
 **AUD-119 [M] · Requisito técnico «mínimo» con consumo cero**
 - **Antes:** desde AUD-109, la diferencia queda en revisión, pero Calidad no puede confirmarla: `revisarDiferencia`
@@ -4604,6 +4665,18 @@ esperan su construcción. AUD-120 confirma lo construido.
   - la bitácora y la diferencia guardan la marca «debajo del requisito técnico»;
   - sin motivo, el rechazo de hoy.
 - **Toca:** AUD-109, D20 de Inventarios.
+- **Construida (2026-10-08, rama `aud11/calidad7`, migración 077):**
+  - columna nueva `below_requirement_reason`: es la marca «debajo del requisito técnico» (nula, sin marca). Su
+    restricción `inventory_demand_differences_debajo_requisito` exige de 1 a 1000 caracteres, resultado confirmada, causa
+    distinta de sustitución y que haya requisitos;
+  - `revisarDiferencia` acepta el motivo solo al confirmar. Con el consumo debajo de un mínimo y sin motivo (o en blanco),
+    409 `REQUISITO_TECNICO`, como antes. Con motivo, confirma y la bitácora lleva `below_requirement`,
+    `below_requirement_codes` y `below_requirement_reason`. Con motivo y sin quedar debajo de ningún mínimo, 422;
+  - el detalle de la línea y el CSV de diferencias («Debajo del requisito técnico (motivo)») muestran la marca;
+  - pantalla: Inventarios › Diferencias › Revisión técnica muestra un recuadro ámbar y pide «Motivo para confirmar debajo
+    del requisito técnico»; «Confirmar» queda deshabilitado hasta escribirlo;
+  - pruebas: `custodia-excedente-revision.test.js` (dos casos, y la restricción de la base por su nombre) y
+    `tests/erp-excedente-conteos-aud109-111.e2e.mjs` (Chromium y Firefox).
 
 **AUD-120 [O] · Retrabajo de Calidad sin no conformidad**
 - **Antes:** AUD-103 se construyó leyendo «con su no conformidad» como condición: sin ella, el retrabajo de Calidad sigue
@@ -4616,7 +4689,8 @@ esperan su construcción. AUD-120 confirma lo construido.
 
 **Al construir la etapa 6 (2026-10-08).** La construcción y la revisión de las tres ramas de la etapa 6
 (`ERP-PENDIENTES.md` §13.14) dejaron 5 preguntas. En las 5 David aceptó la sugerencia. AUD-121, AUD-122, AUD-123 y
-AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido.
+AUD-125 piden código y se construyeron en la undécima tanda (`ERP-PENDIENTES.md` §13.15). AUD-124 confirma lo
+construido.
 
 **AUD-121 [O] · A nombre de quién corre el planificador**
 - **Antes:** desde AUD-100, cada ejecución corre a nombre de quien guardó la revisión vigente del ajuste (quien lo
@@ -4628,6 +4702,20 @@ AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido
   - la bitácora dice «Sistema» y quién encendió el planificador;
   - ya no se detiene si esa persona se va.
 - **Toca:** AUD-100, TRV-03. Crearlo pide tocar la instalación (`npm run instalar`) o una migración nueva.
+- **Construida (2026-10-08, rama `aud11/avisoscxp`, migración 078):**
+  - cuenta «Sistema (planificador)» con `users.system_kind = 'planificador'`. Nace inactiva. La 078 pone un índice único
+    por laboratorio, exige que esté inactiva y, con guardas, impide identidades, sesiones, roles, concesiones y vínculos con
+    dentistas, y cambiar su nombre o su estado;
+  - la crean `npm run instalar` (la bitácora `laboratorio_instalado` lleva `usuario_sistema`), la semilla 010 y el
+    migrador en una instalación existente (`completarUsuarioSistema`, `src/migrate.js`), que deja `usuario_sistema_creado`
+    atribuido al primer administrador (como AUD-64);
+  - no aparece en Usuarios, en su resumen ni en las cuentas de Personal (`configuracion.js`, `system_kind IS NULL`);
+    reactivarla o darle un rol responde 409 `USUARIO_SISTEMA`;
+  - el planificador corre a su nombre. La bitácora de cada tarea lleva `origen`, `encendido_por`, `encendido_por_id` y
+    `revision_planificador`, también la de Equipos desde el cierre (e728c5c). Ya no se detiene si quien lo encendió se va:
+    el estado `actor_inactivo` se quitó y existe `sin_usuario_sistema`. La lectura muestra `corre_como`;
+  - pruebas: `cuenta-sistema-planificador.test.js` (4), `planificador.test.js` y `tests/instalacion-usuario-sistema.e2e.mjs`
+    (con `--instalar`).
 
 **AUD-122 [O] · Qué más corre el planificador**
 - **Antes:** desde AUD-100 corre saldos vencidos y alertas de Equipos y Logística. «Órdenes sin avance», que también
@@ -4637,6 +4725,17 @@ AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido
   - cada tarea lleva su propio interruptor, apagado de fábrica;
   - cada ejecución queda registrada igual que hoy.
 - **Toca:** AUD-100, TRV-03, INT-11.
+- **Construida (2026-10-08, rama `aud11/avisoscxp`, migración 078):**
+  - tareas nuevas: «Órdenes sin avance» (`ordenes.sin_avance`) y «Pronóstico semanal» (`inteligencia.pronostico`). Con las
+    tres de antes son cinco;
+  - cada tarea con su interruptor, apagado de fábrica (`scheduler_settings_versions.tasks`, 078). Una tarea que no existe
+    da 422. Encendido sin tareas, el estado es `sin_tareas` y no corre. Una revisión anterior a la 078 sigue corriendo las
+    tres tareas de entonces;
+  - el pronóstico registra la próxima semana si falta; si ya existe, termina «ok» sin registrar;
+  - etapa 6: «Evaluar y avisar» de Finanzas, Logística, Órdenes sin avance y el pronóstico toman un bloqueo consultivo,
+    como Equipos: el botón y el planificador ya no duplican el aviso del día;
+  - pantalla: un interruptor por tarea y columnas «A nombre de» y «Lo encendió» en «Últimas ejecuciones»;
+  - pruebas: `planificador.test.js` y `tests/erp-avisos-cxp-planificador.e2e.mjs`.
 
 **AUD-123 [O] · Códigos técnicos en los mensajes de error**
 - **Antes:**
@@ -4650,6 +4749,15 @@ AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido
     del formulario»;
   - se ajustan las pruebas que miran el prefijo.
 - **Toca:** H-110, H-51.
+- **Construida (2026-10-08, rama `aud11/uxresto`, sin migración):**
+  - `lib/mensajesError.js`: `ApiError.message` llega sin el código. Un rechazo que solo trae el código recibe un texto. El
+    código sigue en `ApiError.code` y el texto original en `ApiError.body`;
+  - el 400 `DATOS_INVALIDOS` nombra el campo con `NOMBRES_CAMPO` («Referencia del paciente», «Cantidad» (renglón 2)); si no
+    está, «un dato del formulario»;
+  - dejaron de mostrar el código los avisos de Configuración, Rutas, Inventarios, Finanzas, Dentistas, Recepción y Surtido.
+    Los mensajes de soporte de la cuarentena sí lo muestran: son la proyección técnica del despachador;
+  - pruebas: `tests/ux-resto-etapa6.test.mjs` y `tests/erp-uxresto-etapa6.e2e.mjs`; se ajustaron
+    `erp-pantallas-aud53-55` y `logistica-cierre-browser`.
 
 **AUD-124 [O] · Barra ejecutiva en Producción al desplazarse**
 - **Antes:** AUD-101 se construyó con la barra completa en Producción y Órdenes, pero en Producción se sigue compactando
@@ -4670,6 +4778,106 @@ AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido
   - las demás, ocultas, con un botón «Columnas» para mostrarlas, que recuerda la elección de cada persona;
   - a 1440 px o más, todas, como hoy.
 - **Toca:** H-115, AUD-101.
+- **Construida (2026-10-08, rama `aud11/uxresto`, sin migración):**
+  - debajo de 1440 px, la tabla de Órdenes muestra siempre Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso y, con
+    economía, Cobranza (DEC-5). Compromiso no existía: es una columna nueva con la fecha compromiso. Ingreso es la fecha de
+    ingreso;
+  - las demás se ocultan con CSS (`min-[1440px]`) y el botón «Columnas» las muestra. La elección se guarda por persona en
+    su navegador, con `try/catch` (`components/ordenes/columnas.js`);
+  - sin economía no aparecen Cobranza, Monto ni Saldo, tampoco como opción; el «+N» del botón cuenta solo las columnas que
+    la sesión puede ver (revisión, 43c4377);
+  - a 1440 px o más se ven todas y el botón no aparece;
+  - por confirmar con David: se leyó «Ingreso/Cobranza» como dos columnas. Si «Ingreso» quería decir un importe, sobra
+    como columna fija;
+  - pruebas: `tests/erp-uxresto-etapa6.e2e.mjs` (Chromium y Firefox).
+
+
+**Al construir la undécima tanda (2026-10-08/09).** La construcción y la revisión de la undécima tanda y de su cierre
+(`ERP-PENDIENTES.md` §13.15) dejaron 5 preguntas. David no las respondió: antes de dormir autorizó aceptar todas las
+recomendaciones que surgieran. Se aceptó la sugerencia recomendada en las 5 y se le informa para que revierta lo que no le
+guste. AUD-126, AUD-127, AUD-128 y AUD-130 piden código y están construidas en `dev` (migración 079 para AUD-127).
+AUD-129 confirma lo construido.
+
+**AUD-126 [O] · Aviso cuando sube el excedente de una factura**
+- **Antes:** desde AUD-117, cuando el excedente sube, solo lo dicen el aviso «Recepción corregida» a CxP y la bitácora.
+- **Aceptada por autorización previa de David (2026-10-08, noche):**
+  - aviso propio «Excedente de FP-… subió» a quien autoriza excedentes, con su regla en el catálogo de avisos;
+  - sin importes para quien no ve precios de compra (AUD-40).
+- **Toca:** AUD-117, AUD-40.
+- **Construida (2026-10-08/09, cierre en `dev`, 7585d54, sin migración):**
+  - tipo de aviso nuevo `finanzas.excedente_subio`, con audiencia `finanzas.cxp` (`avisos-catalogo.js`). En Configuración
+    › Notificaciones: «Excedente de una factura de proveedor subió (quien autoriza excedentes)»;
+  - `recalcularExcedentes` lo emite solo cuando el excedente sube y lo nuevo pide autorización; no cuando sube dentro de lo
+    ya autorizado;
+  - ningún aviso lleva importes, porque la audiencia de la regla se puede cambiar en Configuración;
+  - con «lo autoriza otra persona» encendida, no le llega a quien registró la factura;
+  - queda leído para todos al autorizar, cuando deja de pedir autorización o al anular la factura;
+  - la regla nueva la crea el migrador en una instalación existente (AUD-64); `tests/instalacion-avisos.e2e.mjs` la
+    comprueba en la instalación real;
+  - pruebas: `cxp-excedente-pagada.test.js` y `tests/erp-cierre-tanda11.e2e.mjs`.
+
+**AUD-127 [M] · Factura ya pagada cuyo excedente subió después**
+- **Antes:** desde AUD-117, el recálculo no revierte nada; solo bloquea los pagos nuevos hasta autorizar.
+- **Aceptada por autorización previa de David (2026-10-08, noche):**
+  - no se revierte ningún pago;
+  - la factura queda marcada «pagada por encima de lo autorizado», visible en Facturas de proveedor y en la bitácora;
+  - pide una autorización posterior de otra persona de CxP. Con la regla apagada, solo queda la marca.
+- **Toca:** AUD-117, AUD-110, AUD-40.
+- **Construida (2026-10-08/09, cierre en `dev`, 7585d54 y c8e43b2, migración 079):**
+  - tabla nueva `supplier_invoice_overpayment_marks`, solo de alta. Una marca por excedente. La base fija el excedente, lo
+    cubierto, lo aplicado y la regla vigente, y solo marca una factura vigente cuyo aplicado pasa de lo que se paga sin
+    autorización;
+  - bitácora `factura_pagada_por_encima_de_lo_autorizado`, sin importes;
+  - la lista de facturas expone `pagada_sobre_autorizado`, `pagada_sobre_autorizado_at`, `pagada_sobre_autorizado_regla` y
+    `autorizacion_posterior` (`pendiente`, `autorizada` o `ya_no_se_requiere`; nulo con la regla apagada);
+  - «autorizada» exige una autorización registrada después de la marca. Si el excedente bajó sin que nadie autorizara, dice
+    `ya_no_se_requiere` (revisión, c8e43b2);
+  - la autorización posterior usa el comando de siempre; su bitácora agrega `autorizacion_posterior: true`;
+  - con la regla apagada, una factura sin saldo deja de pedir autorización; con saldo, la sigue necesitando para pagar el
+    resto, porque la base lo exige;
+  - interpretación: la «otra persona» es distinta de quien registró la factura, con la regla vigente de siempre. No se
+    excluye a quien aplicó el pago, porque no estaba decidido;
+  - pantalla: `ComprasCxP.jsx` muestra la marca y el diálogo lo explica. Dirección ve la marca sin importes;
+  - pruebas: `cxp-excedente-pagada.test.js` y `tests/erp-cierre-tanda11.e2e.mjs`.
+
+**AUD-128 [O] · Barra ejecutiva en el teléfono**
+- **Antes:** desde AUD-101 y AUD-124, en Órdenes la barra sigue completa en el teléfono y ocupa el inicio de la pantalla.
+- **Aceptada por autorización previa de David (2026-10-08, noche):**
+  - en pantallas de teléfono (menos de 768 px de ancho), la barra va compacta en todos los módulos, también Órdenes y
+    Producción;
+  - en escritorio, como decidieron AUD-101 y AUD-124.
+- **Toca:** AUD-101, AUD-124, H-114.
+- **Construida (2026-10-08/09, cierre en `dev`, da830e2 y dd9153d, sin migración):**
+  - por debajo de 768 px (`CONSULTA_TELEFONO`, `ExecutiveBar.jsx`), la barra va compacta y sin botón de desplegar en todos
+    los módulos;
+  - la barra sigue el ancho por sí misma (`usePantallaTelefono`, con `matchMedia`); así no se vuelve a dibujar el módulo
+    abierto (dd9153d);
+  - en escritorio no cambia nada. H-114 sigue ocultando la barra plegable por debajo de 640 px;
+  - pruebas: `tests/navegacion-etapa6.test.mjs` y `tests/erp-cierre-tanda11.e2e.mjs` (Chromium y Firefox).
+
+**AUD-129 [M] · Encender la regla «el excedente lo autoriza otra persona»**
+- **Antes:** desde AUD-116, solo apagarla pide «Política de pagos manuales».
+- **Aceptada por autorización previa de David (2026-10-08, noche):** se confirma:
+  - encenderla no pide ese permiso: endurecer el control no es una excepción;
+  - apagarla, sí.
+- **Toca:** AUD-116, AUD-107.
+- Sin código nuevo.
+
+**AUD-130 [O] · Aviso de excedente en una factura ya pagada con la regla apagada**
+- **Antes:** una factura ya pagada y sin saldo, con «el excedente lo autoriza otra persona» apagada, recibía igual el
+  aviso «Excedente de FP-… subió», aunque no había nada que autorizar. Nadie podía resolverlo.
+- **Aceptada por autorización previa de David (2026-10-08, noche):**
+  - en ese caso no se emite el aviso;
+  - la marca de AUD-127 queda;
+  - con la regla encendida o con saldo pendiente, como antes.
+- **Toca:** AUD-126, AUD-127.
+- **Construida (2026-10-09, `dev`, d53f047, sin migración):**
+  - `recalcularExcedentes` no emite el aviso si la regla está apagada y la factura no tiene saldo;
+  - en el mismo commit, `registrarFacturaProveedor` vacía lo recibido, la diferencia, el total de la OC, lo ya facturado y
+    el excedente cuando la sesión no ve precios de compra (AUD-40), como «Amparar recepciones» y la lista. Hoy esa rama no
+    se alcanza: el comando exige `finanzas.cxp`, que ya ve esos precios;
+  - pruebas: `cxp-excedente-pagada.test.js` (sin aviso con la regla apagada y sin saldo; con aviso con saldo o con la regla
+    encendida; y la rama con precios de «Registrar factura»).
 
 ---
 
@@ -4743,6 +4951,18 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   cuenta entre las 6 pendientes. Aquí se separaron la parte de decisión (sección 2.1) y la de exclusión (E-12, E-13).
   *Fase 3:* la matriz usa ya esa misma separación y rotula «alcance por confirmar» las exclusiones sin acuerdo
   documentado (E-01, E-03 a E-07, E-12, E-13).
+- **Identificadores repetidos entre registros (H-57, 2026-10-09):** el mismo nombre se usa en registros distintos para
+  temas distintos. Se cita siempre con su registro:
+  - `D5`, `D6` y `D7` de Inventarios (`ERP-INVENTARIOS-DECISIONES-ABIERTAS.md`) no son las decisiones D5 a D7 del plan de
+    Git, que está fuera de este repositorio;
+  - `INV-11` (este documento, conteo ciego en el móvil) no es `DEC-INV-11` (extensiones de Inventarios, en
+    `ERP-AUDITORIA-INVENTARIOS-SEGUIMIENTO.md`);
+  - `FIN-13` (este documento, mermas atribuibles a una orden) y `D13` de Inventarios (a quién se imputan la merma y el
+    remanente de disco) tratan temas vecinos: se leen juntas;
+  - no se renombraron: cambiar los nombres rompería las citas de los demás documentos y de la SPEC.
+- **P7 en el código (H-57):** el 409 `CAMBIO_PRODUCTIVO_PENDIENTE` y su comentario (`modulos/tablero-ordenes.js`) aún
+  dicen «pendiente de decisión: P7 y DEC-2». P7 está decidida (§2.3, DEC-CAP-67); lo que falta es DEC-2. Corregir ese texto
+  es un cambio de código y queda anotado en `ERP-PENDIENTES.md` §13.15.
 - **Límites de este análisis:**
   - No se ejecutaron pruebas ni se levantaron servicios; las pruebas se citan por nombre, con su archivo.
   - Las líneas citadas corresponden al árbol `production-board-v2` del 2026-10-03.
