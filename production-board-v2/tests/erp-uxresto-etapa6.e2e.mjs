@@ -116,8 +116,16 @@ test('AUD-125 · 1366×768: columnas fijas, «Columnas» muestra las demás y la
 test('AUD-125 · negativo (DEC-5): sin economía no hay Cobranza, Monto ni Saldo, tampoco en «Columnas»', async () => {
   const s = await login('coordinador', {viewport: LAPTOP});
   await ordenesListas(s.page);
+  // Una elección de dinero recordada (p. ej. de cuando tenía el permiso) no aparece ni suma en el botón.
+  await s.page.evaluate(async () => {
+    const {user_id: id} = await (await fetch('/api/v1/session')).json();
+    localStorage.setItem(`labden.ordenes.columnas.${id}`, JSON.stringify(['monto', 'saldo']));
+  });
+  await s.page.reload();
+  await ordenesListas(s.page);
   await encabezado(s.page, 'folio').waitFor();
   for (const id of ['cobranza', 'monto', 'saldo']) assert.equal(await encabezado(s.page, id).count(), 0, `${id}: no existe sin economía`);
+  assert.doesNotMatch(await s.page.getByTestId('ordenes-columnas').innerText(), /\+\d/, 'las de dinero recordadas no cuentan');
   await s.page.getByTestId('ordenes-columnas').click();
   assert.equal(await s.page.getByTestId('ordenes-columna-paciente').count(), 1);
   assert.equal(await s.page.getByTestId('ordenes-columna-monto').count(), 0);
@@ -354,13 +362,24 @@ test('BarraDesplazable · si entre apretar y soltar cambia la pestaña bajo el p
   const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=resumen'});
   await s.page.getByTestId('inv-tab-existencias').waitFor({timeout: 30000});
   const activa = () => s.page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
-  // Positivo: se aprieta «Existencias» y el clic llega a «Catálogo» (la barra se movió): queda «Existencias».
+  // Positivo, con el ratón real: se aprieta «Existencias» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
+  // los contadores) y la deja bajo el puntero. Chromium y Firefox mandan entonces el clic a la barra (ancestro común), no a una
+  // pestaña: sin la corrección no se abría ninguna, o la de al lado.
+  const caja = await s.page.getByTestId('inv-tab-existencias').boundingBox();
+  await s.page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+  await s.page.mouse.down();
   await s.page.evaluate(() => {
-    const a = document.querySelector('[data-testid="inv-tab-existencias"]'), b = document.querySelector('[data-testid="inv-tab-catalogo"]');
-    a.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, pointerType: 'mouse'}));
-    b.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    const a = document.querySelector('[data-testid="inv-tab-existencias"]');
+    const previa = a.previousElementSibling;
+    previa.dataset.anchoPrueba = '1';
+    previa.style.minWidth = `${previa.getBoundingClientRect().width + a.getBoundingClientRect().width + 40}px`;
   });
+  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.dataset.testid ?? null,
+    {x: caja.x + caja.width / 2, y: caja.y + caja.height / 2});
+  assert.notEqual(bajoPuntero, 'inv-tab-existencias', 'al soltar, «Existencias» ya no está bajo el puntero');
+  await s.page.mouse.up();
   await esperar(async () => (await activa()) === 'inv-tab-existencias', 'vale la pestaña que se apretó');
+  await s.page.evaluate(() => { const p = document.querySelector('[data-ancho-prueba]'); p.style.minWidth = ''; delete p.dataset.anchoPrueba; });
   // Negativo: un clic normal en otra pestaña la abre.
   await s.page.getByTestId('inv-tab-catalogo').click();
   await esperar(async () => (await activa()) === 'inv-tab-catalogo', 'un clic normal abre su pestaña');

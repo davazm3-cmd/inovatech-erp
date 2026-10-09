@@ -151,6 +151,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     return siguiente;
   });
   const col = (id, clase = '') => cn(claseColumna(id, columnasElegidas), clase);
+  const elegidasVisibles = columnasOpcionales(economia).filter((c) => columnasElegidas.includes(c.id)).length;
   const doctores = useMemo(() => dentistasDe(orders), [orders]);
   const clinicasFiltro = useMemo(() => filtrosDeClinica(orders), [orders]);
   // Unidades de Producción por orden (contexto operacional derivado del comercial).
@@ -634,7 +635,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                     className="hidden h-7 gap-1.5 px-2 text-[11px] text-muted-foreground md:inline-flex min-[1440px]:hidden">
                     <Columns3 className="h-3.5 w-3.5" />
                     Columnas
-                    {columnasElegidas.length > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-foreground">+{columnasElegidas.length}</span>}
+                    {/* Solo cuenta las que esta sesión puede ver: una de dinero recordada de antes no suma sin economía (DEC-5). */}
+                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-foreground">+{elegidasVisibles}</span>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">

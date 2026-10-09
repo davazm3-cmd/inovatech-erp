@@ -82,7 +82,9 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
     const aMano = () => { seguir.current = false; };
     // Restos de la etapa 6 (Firefox): mientras el ratón está sobre la barra no se la desplaza sola (al llegar los contadores la
     // barra se reacomodaba bajo el puntero y el primer clic caía en otra pestaña). Y si entre apretar y soltar la pestaña bajo el
-    // puntero cambió (los contadores ensanchan las pestañas), vale la que se apretó.
+    // puntero cambió (los contadores ensanchan las pestañas), vale la que se apretó. Ojo: Chromium y Firefox mandan ese clic al
+    // ancestro común de las dos pestañas (la barra), no a la otra pestaña; por eso un clic que no cae en ninguna pestaña también
+    // abre la que se apretó.
     const alEntrar = (e) => { if (e.pointerType === 'mouse') aMano(); };
     let apretada = null;
     const alApretar = (e) => {
@@ -93,7 +95,7 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
       const previa = apretada;
       apretada = null;
       const tab = e.target instanceof Element ? e.target.closest('button,[role="tab"],a') : null;
-      if (!previa?.tab || !tab || tab === previa.tab || !el.contains(previa.tab) || Date.now() - previa.t > 1500) return;
+      if (!previa?.tab || tab === previa.tab || !el.contains(previa.tab) || Date.now() - previa.t > 1500) return;
       e.preventDefault();
       e.stopPropagation();
       previa.tab.click();
