@@ -333,7 +333,7 @@ test('consumo cero: «no fue necesario» pasa por revisión técnica; «pendient
   assert.deepEqual(cabecera.split(','), ['Folio', 'Orden', 'Trabajo', 'Versión', 'Vigente', 'Artículo', 'Unidad', 'Estimado', 'Consumido al solicitar',
     'Cantidad cerrada', 'Causa', 'Motivo', 'Solicitó', 'Fecha', 'Estado', 'Revisión requerida por', 'Revisó', 'Fecha de revisión', 'Resultado',
     'Motivo de no confirmación', 'Nota de revisión', 'Material utilizado', 'Consumos del material utilizado', 'Requisito sustituido', 'Requisitos técnicos',
-    'Reevalúa a', 'Cobertura duplicada de la línea (versión vigente)']);
+    'Reevalúa a', 'Cobertura duplicada de la línea (versión vigente)', 'Debajo del requisito técnico (motivo)']);
   const fila = filas.find(x => x.startsWith(`${folioO2},`));
   assert.ok(fila && fila.includes('No fue necesario') && fila.includes('confirmada'), fila);
   // Reportes: las dos solicitudes del periodo por causa y estado; el consumo que faltaba registrar no es consumo superior.

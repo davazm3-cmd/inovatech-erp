@@ -8,6 +8,7 @@ import {ESTADO_EXTERNO, estadoParaClinica} from '../src/dominio/crm.js';
 // Seguimiento de la etapa 5 (decisiones de David del 2026-10-08), sobre PostgreSQL real con los comandos reales y datos sintéticos:
 //  · AUD-103: el retrabajo de Calidad con su no conformidad y motivo rehace una unidad lista sin produccion.supervisar; sin no
 //    conformidad, y desde el tablero de Producción, sigue exigiéndola. La orden que llegó a Terminada sigue sin cancelarse.
+//  · AUD-114: solo exime una no conformidad de la misma unidad, abierta y sin retrabajo; la cerrada o la ya usada da 409.
 //  · AUD-104: regresar una unidad que está en un bulto abierto la saca del bulto y del envío con el motivo del regreso (custodia del
 //    bulto: Logística la ve salir); en un bulto sellado o en ruta sigue el 409 (lo prueba también ordenes-estados.test.js).
 //  · AUD-105: «Regresar a revisión» (T19) deja un aviso interno «Orden … regresada a revisión» con el motivo para quien revisa
@@ -140,6 +141,62 @@ test('AUD-103 (negativos): sin no conformidad Calidad no rehace una unidad lista
   ok(await regresar(S.coordinador, u.id, antes.revision));
   assert.equal((await unidad(u.id)).status, 'en_flujo');
   assert.equal((await uno('SELECT count(*)::int AS n FROM reworks WHERE laboratory_id=$1 AND unit_id=$2', [lab, u.id])).n, 0, 'los rechazos no abren retrabajos');
+});
+
+// ── AUD-114 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Solo exime de supervisión una no conformidad de la misma unidad, abierta (abierta o en revisión) y sin retrabajo; la cerrada o
+// la que ya tiene su retrabajo da 409 con la explicación, también a quien supervisa producción.
+const ncRevision = async id => (await uno('SELECT revision::text AS r FROM nonconformities WHERE laboratory_id=$1 AND id=$2', [lab, id])).r;
+const estadoNc = async (id, status, extra = {}) => ok(await http.post(S.calidad, `/api/v1/calidad/no-conformidades/${id}/estado`,
+  {expected_revision: await ncRevision(id), status, ...extra}));
+const retrabajosDe = async unitId => (await uno('SELECT count(*)::int AS n FROM reworks WHERE laboratory_id=$1 AND unit_id=$2', [lab, unitId])).n;
+
+test('AUD-114: una no conformidad en revisión (no cerrada) y sin retrabajo también exime de supervisión', async () => {
+  const o = await ordenEnProduccion({listas: 1});
+  const u = o.units[0];
+  const nc = await registrarNc(u.id);
+  await estadoNc(nc.nc_id, 'en_revision');
+  const r = ok(await retrabajo(S.calidad, u.id, {nonconformity_id: nc.nc_id}), 201);
+  assert.match(r.rework_code, /\S/);
+  assert.equal((await unidad(u.id)).status, 'en_flujo');
+});
+
+test('AUD-114 (negativos): reusar una no conformidad cerrada o que ya tiene retrabajo da 409 con la explicación y nada cambia', async () => {
+  assert.equal(await tiene(USERS.admin, 'produccion.supervisar'), true, 'Administración supervisa producción y crea retrabajos');
+  const o = await ordenEnProduccion({trabajos: 2, listas: 2});
+  const [u, v] = o.units;
+  // Cerrada: 409 NC_CERRADA, a Calidad y también a quien supervisa producción; la unidad no se mueve ni se abre retrabajo.
+  const cerrada = await registrarNc(u.id);
+  await estadoNc(cerrada.nc_id, 'cerrada', {resolution: 'Se ajustó en Calidad (prueba) · SINTÉTICO'});
+  const antes = await unidad(u.id);
+  for (const who of [S.calidad, S.admin]) {
+    const r = await retrabajo(who, u.id, {nonconformity_id: cerrada.nc_id});
+    assert.deepEqual([r.status, r.body.code], [409, 'NC_CERRADA'], JSON.stringify(r.body));
+    assert.match(r.body.message, new RegExp(`${cerrada.nc_code} está cerrada: no ampara un retrabajo nuevo`));
+  }
+  assert.deepEqual(await unidad(u.id), antes);
+  assert.equal(await retrabajosDe(u.id), 0);
+  // Ya usada: el primer retrabajo con la NC abierta pasa; la unidad vuelve a estar lista y la misma NC ya no sirve (409).
+  const usada = await registrarNc(v.id);
+  const primero = ok(await retrabajo(S.calidad, v.id, {nonconformity_id: usada.nc_id}), 201);
+  await llevarALista(v.id);
+  const lista = await unidad(v.id);
+  for (const who of [S.calidad, S.admin]) {
+    const r = await retrabajo(who, v.id, {nonconformity_id: usada.nc_id});
+    assert.deepEqual([r.status, r.body.code], [409, 'NC_CON_RETRABAJO'], JSON.stringify(r.body));
+    assert.match(r.body.message, new RegExp(`${usada.nc_code} ya tiene el retrabajo ${primero.rework_code}`));
+  }
+  assert.deepEqual(await unidad(v.id), lista);
+  assert.equal(await retrabajosDe(v.id), 1);
+  // Sin no conformidad sigue pidiendo supervisar producción (AUD-120): Calidad, 403; quien supervisa, pasa.
+  let r = await retrabajo(S.calidad, v.id, {origin: 'inspeccion'});
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
+  r = ok(await retrabajo(S.admin, v.id, {origin: 'solicitud-clinica'}), 201);
+  // Con una no conformidad nueva, abierta y sin retrabajo, Calidad vuelve a poder rehacerla sin supervisión.
+  await llevarALista(v.id);
+  const nueva = await registrarNc(v.id, 'Margen corto tras el retrabajo (prueba) · SINTÉTICO');
+  ok(await retrabajo(S.calidad, v.id, {nonconformity_id: nueva.nc_id}), 201);
+  assert.equal(await retrabajosDe(v.id), 3);
 });
 
 // ── AUD-104 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────

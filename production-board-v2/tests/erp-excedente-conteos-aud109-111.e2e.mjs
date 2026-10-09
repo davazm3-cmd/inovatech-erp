@@ -2,6 +2,8 @@
 //  · AUD-109: Almacén devuelve por excedente desde Movimientos el disco de un trabajo sin consumo. Si el artículo tiene un requisito
 //    técnico registrado, el acuse dice que la diferencia «no fue necesario» queda en revisión técnica antes de cerrar (D20); sin
 //    requisito ni material no medible, se acepta como hoy y el acuse no lo dice. Los requisitos son SINTÉTICOS y se restauran.
+//  · AUD-119: con un requisito técnico «mínimo» y consumo cero, el diálogo de revisión técnica de Calidad exige el motivo para
+//    confirmar debajo del mínimo; confirmada, el registro de la línea muestra la marca «debajo del requisito técnico».
 //  · AUD-111: en Configuración › Usuarios, roles y permisos, quien reúne «Política de conteos» y «Ajustar inventario» lleva un aviso
 //    en la lista de usuarios y en «Roles y permisos» (de fábrica, Administración). Al darle a Almacén un rol con la política de
 //    conteos, el diálogo de roles lo avisa sin bloquear: el cambio se aplica y la persona pasa a la lista. Al terminar, la persona
@@ -157,6 +159,59 @@ test('AUD-109 · devolución por excedente sin consumo: con requisito técnico, 
     const acuse2 = await devolverPorExcedente(t2);
     assert.doesNotMatch(acuse2, /revisión técnica/);
     assert.deepEqual(await diferencias(t2), [{status: 'aceptada', razones: []}]);
+  } finally {
+    await ajuste(adm.page, 'calidad.requisitos_tecnicos', previo ?? {requisitos: []});
+    assert.deepEqual(adm.errores, []);
+    await adm.context.close();
+  }
+});
+
+// ── AUD-119 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Con un requisito técnico «mínimo» y consumo cero, el diálogo de revisión técnica avisa que queda debajo del mínimo y no deja
+// confirmar sin el motivo; con él, la diferencia se confirma y el registro muestra la marca «debajo del requisito técnico».
+test('AUD-119 · revisión técnica debajo del requisito mínimo: el diálogo exige el motivo y el registro muestra la marca', async () => {
+  const adm = await login('admin-lab');
+  const previo = (await lectura(adm.page, '/configuracion/ajustes/calidad.requisitos_tecnicos')).body.payload;
+  const codigoReq = `min-${tag.toLowerCase()}`;
+  try {
+    const t = await trabajoConDiscoEntregado(3);
+    const [producto] = await q('SELECT v.catalog_item_id AS id FROM works w JOIN work_versions v ON (v.work_id,v.work_revision)=(w.id,w.work_revision) WHERE w.id=$1', [t.workId]);
+    await ajuste(adm.page, 'calidad.requisitos_tecnicos', {requisitos: [{codigo: codigoReq, categoria: null, articulo: 'SKU-ZIR-DISCO', producto: producto.id,
+      tipo: 'minimo', minimo_por_unidad: '1', descripcion: 'Al menos un disco por unidad · SINTÉTICO', referencia: null}]});
+    const alm = await login('almacen');
+    const [lote] = await q('SELECT id FROM stock_lots WHERE code=$1', [t.codigo]);
+    const [wh] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
+    const dev = ok(await comando(alm.page, '/inventario/devoluciones', {unit_id: t.up.id, lot_id: lote.id, warehouse_id: wh.id, quantity: '1', motivo: 'excedente',
+      note: 'Sobró el disco (prueba de navegador AUD-119 · SINTÉTICO)'}), 201);
+    await alm.context.close();
+    assert.equal(dev.difference.status, 'en_revision', JSON.stringify(dev));
+    const [ot] = await q('SELECT oa.folio FROM order_admin oa JOIN works w ON w.order_id=oa.order_id WHERE w.id=$1', [t.workId]);
+    const cal = await login('calidad');
+    await cal.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await cal.page.getByTestId('inv-tab-diferencias').click();
+    await cal.page.getByTestId('dif-filtro-en_revision').click();
+    await cal.page.locator(`[data-testid="dif-fila"][data-linea="${ot.folio}|SKU-ZIR-DISCO"]`).click();
+    await cal.page.getByTestId(`dif-revisar-${dev.difference.folio}`).click();
+    await cal.page.getByTestId(`dif-requisito-${codigoReq}`).click();
+    await cal.page.getByTestId('dif-revision-nota').fill('Revisado con el técnico (prueba de navegador · SINTÉTICO)');
+    const aviso = cal.page.getByTestId('dif-revision-debajo');
+    await aviso.waitFor();
+    assert.match(await aviso.innerText(), new RegExp(`El consumo registrado \\(0 disco.*\\) queda debajo del requisito técnico ${codigoReq} \\(mínimo 1 disco.*\\)`));
+    assert.match(await aviso.innerText(), /quedan marcadas «debajo del requisito técnico»/);
+    // Sin motivo, no se puede confirmar (el servidor también lo rechaza: prueba de API).
+    assert.equal(await cal.page.getByTestId('dif-revision-enviar').isDisabled(), true);
+    await cal.page.getByText('Escriba el motivo para confirmarla debajo del requisito técnico.').waitFor();
+    const motivo = 'La unidad se fresó de un bloque ya asignado (prueba de navegador · SINTÉTICO)';
+    await cal.page.getByTestId('dif-revision-debajo-motivo').fill(motivo);
+    await cal.page.getByTestId('dif-revision-enviar').click();
+    await cal.page.waitForSelector(`text=Diferencia ${dev.difference.folio} confirmada`, {timeout: 15000});
+    const marca = cal.page.getByTestId(`dif-debajo-requisito-${dev.difference.folio}`);
+    await marca.waitFor({timeout: 15000});
+    assert.equal((await marca.innerText()).trim(), `Debajo del requisito técnico: «${motivo}»`);
+    const [d] = await q('SELECT status,below_requirement_reason AS m FROM inventory_demand_differences WHERE work_id=$1 AND sku_id=$2', [t.workId, t.skuId]);
+    assert.deepEqual(d, {status: 'aceptada', m: motivo});
+    assert.deepEqual(cal.errores, []);
+    await cal.context.close();
   } finally {
     await ajuste(adm.page, 'calidad.requisitos_tecnicos', previo ?? {requisitos: []});
     assert.deepEqual(adm.errores, []);
