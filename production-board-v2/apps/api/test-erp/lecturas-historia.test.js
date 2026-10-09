@@ -2,6 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
+import {createApp} from '../src/app.js';
 
 // Etapa 1 de la auditoría técnica del 2026-10-06 («lecturas con historia»): lo que vuelve lentas las lecturas con la historia
 // acumulada no debe volver. Con la semilla (pocos datos) se comprueba la FORMA, que es lo que crece:
@@ -159,11 +160,14 @@ test('H-09: la cobertura «salidas con inicio» de Salud del dato da lo mismo qu
 });
 
 test('H-11: 16 lecturas de Inteligencia a la vez con un pool de 10 responden 200 y completas', async () => {
-  assert.equal(config.db.max, 10);
+  // AUD-132 subió el pool por defecto a 20; esta prueba fija 10 a propósito para seguir probando el caso exigente.
+  const chica = await createApp({...config, db: {...config.db, max: 10}});
+  const httpChica = cliente(chica);
+  try {
   const url = '/api/v1/inteligencia/inventario?periodo=30d';
   const sesiones = await Promise.all(Array.from({length: 16}, () => sesion('direccion')));
   const t0 = Date.now();
-  const rs = await Promise.all(sesiones.map(s => http.get(s, url)));
+  const rs = await Promise.all(sesiones.map(s => httpChica.get(s, url)));
   const ms = Date.now() - t0;
   assert.deepEqual(rs.map(r => r.status), Array(16).fill(200), `estados: ${rs.map(r => r.status)}`);
   for (const r of rs) {
@@ -173,6 +177,7 @@ test('H-11: 16 lecturas de Inteligencia a la vez con un pool de 10 responden 200
     assert.deepEqual({...r.body, corte: null}, {...rs[0].body, corte: null}, 'todas con los mismos datos');
   }
   assert.ok(ms < 15000, `16 lecturas simultáneas en ${ms} ms (antes: esperas de 5 s por conexión y 503)`);
+  } finally {await chica.close();}
 });
 
 test('H-09: Metas y la portada calculan la cobertura global sin correr la conciliación completa de Inventarios', async () => {
