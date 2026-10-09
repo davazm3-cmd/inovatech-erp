@@ -319,6 +319,8 @@ export function useOperacion(can) {
       orders, ordersById, flowModel, hoy, estructura,
       economyVisible: Boolean(raw.ordenes?.economy_visible), costsVisible: Boolean(estructura?.costs_visible),
       configPendiente: configuracionPendiente(estructura),
+      // H-113: ¿el laboratorio tiene alguna orden, aunque quede fuera de los 60 días del tablero? null si no se sabe.
+      hayOrdenes: typeof raw.ordenes?.hay_ordenes === 'boolean' ? raw.ordenes.hay_ordenes : null,
     };
   }, [state.raw]);
 

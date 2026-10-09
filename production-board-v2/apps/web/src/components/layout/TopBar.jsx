@@ -64,12 +64,14 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
         <Menu className="h-5 w-5" />
       </button>
 
+      {/* H-114 (restos de la etapa 6): las flechas tapan el texto con un fondo opaco que se desvanece (antes «E‹quipos» se
+          encimaba) y miden 36 px de alto para el dedo. */}
       <div className="relative flex h-full min-w-0 flex-1 items-center">
         {canLeft && (
           <button
             type="button"
             onClick={() => scrollBy(-1)}
-            className="absolute left-0 top-1/2 z-10 flex h-7 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-gradient-to-r from-card to-card/0 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute left-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-start bg-gradient-to-r from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
             aria-label="Desplazar módulos a la izquierda"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -110,7 +112,7 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
           <button
             type="button"
             onClick={() => scrollBy(1)}
-            className="absolute right-0 top-1/2 z-10 flex h-7 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-gradient-to-l from-card to-card/0 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute right-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-end bg-gradient-to-l from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
             aria-label="Desplazar módulos a la derecha"
           >
             <ChevronRight className="h-4 w-4" />

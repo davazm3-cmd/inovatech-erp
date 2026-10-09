@@ -74,9 +74,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     >
       <AlertTriangle className={cn('shrink-0', t.text, compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
       <span className="min-w-0 leading-tight">
-        {!compact && <span className={cn('block text-[9px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
         <span className={cn('font-semibold text-foreground', compact ? 'text-[11px]' : 'text-[13px]')}>
-          {compact && <span className={cn('mr-1 text-[9px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
           {constraint.label}
         </span>
       </span>
@@ -105,12 +105,15 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
 };
 
 // `plegable`: muestra el botón para desplegar o compactar (`onAlternar`); `compact` es el modo actual.
+// H-114 (restos de la etapa 6): en el teléfono (menos de 640 px) la barra plegable (los módulos que no son Producción ni Órdenes)
+// no se muestra: ocupaba el inicio de la pantalla, p. ej. en Almacén móvil, con indicadores de Producción que ahí no se usan.
 const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, plegable = false, onAlternar }) => {
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
   const Indicador = onNavigate ? 'button' : 'div';
 
   return (
-    <div className="flex shrink-0 items-stretch border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200" role="region" aria-label="Barra ejecutiva de flujo"
+    <div className={cn('shrink-0 items-stretch border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200', plegable ? 'hidden sm:flex' : 'flex')}
+      role="region" aria-label="Barra ejecutiva de flujo"
       data-testid="barra-ejecutiva" data-modo={compact ? 'compacta' : 'completa'}>
       <BarraDesplazable envoltura="min-w-0 flex-1" nombre="indicadores" testId="barra-ejecutiva-desplazable"
         className={cn('flex items-stretch px-3 sm:px-5', compact ? 'gap-0 py-0.5' : 'gap-1 py-1')}>
@@ -128,11 +131,11 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, pleg
                 compact ? 'flex items-center gap-1.5 px-2.5 py-0.5' : 'flex min-w-[118px] flex-col justify-center gap-0.5 px-3 py-0.5',
               )}
             >
-              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', compact ? 'text-[9px]' : 'text-[10px]')}>
+              <span className={cn('whitespace-nowrap font-medium uppercase tracking-[0.06em] text-muted-foreground', compact ? 'text-[10px]' : 'text-[10px]')}>
                 {k.label}
               </span>
               <span className="flex items-center gap-2">
-                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-red-600')}>
+                <span className={cn('whitespace-nowrap font-mono font-semibold leading-none tabular-nums tracking-tight', compact ? 'text-[13px]' : 'text-[16px]', danger && 'text-red-700')}>
                   {k.display}
                 </span>
                 {!compact && data && <Sparkline data={data} height={16} stroke={danger ? CHART.bad : CHART.s1} />}

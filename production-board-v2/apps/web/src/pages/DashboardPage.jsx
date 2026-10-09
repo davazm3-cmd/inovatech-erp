@@ -10,7 +10,6 @@ import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra 
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import OrdenesPage from '@/components/ordenes/OrdenesPage';
-import ModulePlaceholder from '@/components/ModulePlaceholder';
 import ProduccionPage from '@/components/produccion/ProduccionPage';
 import InventariosPage from '@/components/inventarios/InventariosPage';
 import FinanzasPage from '@/components/finanzas/FinanzasPage';
@@ -90,10 +89,11 @@ const DashboardPage = () => {
   const [summaryFilter, setSummaryFilter] = useState('all');
   // Navegación rápida desde el sidebar contextual hacia las vistas internas. Arranca con la pestaña de inicio, si la hay.
   // H-45: si la dirección pide una pestaña, se arranca en ella.
+  // `desdeDireccion`: la pestaña viene de la dirección (H-45); Producción la abre tal cual, sin el filtro de su navegación rápida.
   const [quickNav, setQuickNav] = useState(() => {
     const p = pantallaPedida(location.search, can);
-    return p.tab ? { module: p.module, key: p.tab, nonce: Date.now() } : null;
-  }); // { module, key, nonce }
+    return p.tab ? { module: p.module, key: p.tab, nonce: Date.now(), desdeDireccion: true } : null;
+  }); // { module, key, nonce, desdeDireccion? }
   // Filtro cruzado Dentistas → Órdenes / Producción (doctor o clínica matriz, por UUID).
   const [orderFilter, setOrderFilter] = useState(null); // { doctorId?, clinicaId?, nonce }
 
@@ -104,7 +104,7 @@ const DashboardPage = () => {
     if (primeraCarga.current) { primeraCarga.current = false; return; }
     if (tipoNavegacion !== 'POP') return;
     const p = pantallaPedida(location.search, can);
-    setQuickNav(p.tab ? { module: p.module, key: p.tab, nonce: Date.now() } : null);
+    setQuickNav(p.tab ? { module: p.module, key: p.tab, nonce: Date.now(), desdeDireccion: true } : null);
     setMobileNavOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
@@ -331,6 +331,7 @@ const DashboardPage = () => {
             refreshing={op.status === 'refreshing'}
             onDeliverUnits={deliverUnits}
             onOpenConfiguracion={puedeAbrir('configuracion', null, can) ? () => abrir({ module: 'configuracion', tab: null }) : undefined}
+            hayOrdenes={op.hayOrdenes}
           />
         ) : activeModule === 'produccion' ? (
           <ProduccionPage
@@ -350,6 +351,8 @@ const DashboardPage = () => {
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}
+            hayOrdenes={op.hayOrdenes}
+            onOpenOrdenes={verOrdenesFiltradas ? () => setActiveModule('ordenes') : undefined}
           />
         ) : activeModule === 'inventarios' ? (
           <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />
@@ -383,9 +386,7 @@ const DashboardPage = () => {
             onNavigateModule={navegarA}
             quickNav={quickNav}
           />
-        ) : (
-          <ModulePlaceholder module={activeModuleData} volver={volverDesde(activeModule)} />
-        )}
+        ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
         </Region>
       </div>
     </div>

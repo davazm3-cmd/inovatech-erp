@@ -101,7 +101,7 @@ const Despacho = () => {
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-            <div className="relative min-w-[200px] flex-1">
+            <div className="relative min-w-0 flex-1 basis-full sm:min-w-[200px] sm:basis-auto">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar envío, destino, folio o ruta…" className="h-8 pl-8 text-xs" />
             </div>
@@ -117,8 +117,8 @@ const Despacho = () => {
           <ReglasAviso reglas={[`Capacidad por ruta${despacho ? ` (${despacho.capacidad_bultos_ruta} bultos por defecto, ${despacho.exceder_capacidad})` : ''}`,
             'Solo envíos listos: sellados, ubicados y con ventana', 'Publicar ruta al mensajero']} />
 
-          <div className="grid min-h-0 flex-1 lg:grid-cols-2">
-            <div className="min-h-0 overflow-y-auto border-r px-4 py-4 sm:px-5">
+          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2">
+            <div className="min-h-0 min-w-0 overflow-y-auto border-b px-4 py-4 sm:px-5 lg:border-b-0 lg:border-r">
               <h2 className="flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-primary" /> Solicitudes de despacho</h2>
               {solicitudes.length === 0 && <p className="mt-3 text-xs text-muted-foreground">No hay envíos abiertos por despachar.</p>}
               <div className="mt-3 space-y-2">
@@ -139,12 +139,12 @@ const Despacho = () => {
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
                       {!listo && <p className="mt-1.5 text-[10px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
-                      <div className="mt-2.5 flex items-center gap-2">
-                        <span className="text-[10px] text-muted-foreground">Asignar a ruta:</span>
+                      <div className="mt-2.5 flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 text-[10px] text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
                           onValueChange={(v) => ejecutar(`/logistica/envios/${s.shipment_id}/ruta`, { expected_revision: s.revision, route_id: v === 'none' ? null : v },
                             { success: (x) => (x.route_code ? `${s.code} → ${x.route_code}${x.capacity_warning ? ' (capacidad excedida)' : ''}` : `${s.code} sin ruta`) })}>
-                          <SelectTrigger aria-label={`Ruta de ${s.code}`} className="h-7 flex-1 text-[11px]" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`Ruta de ${s.code}`} className="h-9 min-w-0 flex-1 text-[12px] sm:h-7 sm:text-[11px]" data-testid={`asignar-${s.code}`}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="none">Sin asignar</SelectItem>
                             {asignables.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {r.courier_name} ({r.carga_bultos}/{r.capacity_bultos})</SelectItem>)}
@@ -158,15 +158,15 @@ const Despacho = () => {
               </div>
             </div>
 
-            <div className="flex min-h-0 flex-col">
+            <div className="flex min-h-0 min-w-0 flex-col">
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
                 <RouteIcon className="h-4 w-4 text-primary" />
                 <span className="text-[12px] font-semibold">Rutas del {d.fecha}</span>
                 <Select value={selRuta ?? ''} onValueChange={setSelRuta} disabled={!rutas.length}>
-                  <SelectTrigger aria-label="Ruta seleccionada" className="h-7 w-[180px] text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
+                  <SelectTrigger aria-label="Ruta seleccionada" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[180px] sm:text-[11px]" data-testid="ruta-selector"><SelectValue placeholder="Sin rutas" /></SelectTrigger>
                   <SelectContent>{rutas.map((r) => <SelectItem key={r.id} value={r.id}>{r.code} · {RUTA_ESTADOS[r.status]?.label}</SelectItem>)}</SelectContent>
                 </Select>
-                <Button size="sm" variant="outline" className="ml-auto h-7 gap-1 bg-card text-[11px]" disabled={!operar} data-testid="nueva-ruta"
+                <Button size="sm" variant="outline" className="ml-auto h-9 gap-1 bg-card text-[12px] sm:h-7 sm:text-[11px]" disabled={!operar} data-testid="nueva-ruta"
                   onClick={() => abrir('nueva', { courier: opciones?.my_courier_id ?? opciones?.couriers?.[0]?.id ?? '', zona: 'ninguna', capacidad: String(despacho?.capacidad_bultos_ruta ?? ''), inicio: '', fin: '', notas: '' })}>
                   <Plus className="h-3 w-3" /> Nueva ruta
                 </Button>
@@ -209,11 +209,11 @@ const Despacho = () => {
                             {/* Ordenar paradas exige logistica.operar: sin el permiso, las flechas no se muestran. */}
                             {operar && (
                               <div className="flex shrink-0 items-center gap-0.5">
-                                <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => mover(idx, -1)} disabled={idx === 0 || busy || ['cerrada', 'cancelada'].includes(rutaSel.status)}
+                                <Button variant="ghost" size="sm" className="h-9 w-9 p-0 sm:h-6 sm:w-6" onClick={() => mover(idx, -1)} disabled={idx === 0 || busy || ['cerrada', 'cancelada'].includes(rutaSel.status)}
                                   aria-label={`Subir ${p.code}`} data-testid={`subir-${p.code}`}>
                                   <ArrowUp className="h-3.5 w-3.5" />
                                 </Button>
-                                <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={() => mover(idx, 1)} disabled={idx === rutaSel.paradas.length - 1 || busy || ['cerrada', 'cancelada'].includes(rutaSel.status)}
+                                <Button variant="ghost" size="sm" className="h-9 w-9 p-0 sm:h-6 sm:w-6" onClick={() => mover(idx, 1)} disabled={idx === rutaSel.paradas.length - 1 || busy || ['cerrada', 'cancelada'].includes(rutaSel.status)}
                                   aria-label={`Bajar ${p.code}`} data-testid={`bajar-${p.code}`}>
                                   <ArrowDown className="h-3.5 w-3.5" />
                                 </Button>
