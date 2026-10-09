@@ -30,16 +30,16 @@ const COL_TILE = {
   liberar: 'border-slate-200 bg-slate-50 text-slate-600',
   consolidar: 'border-blue-200 bg-blue-50 text-blue-600',
   empacar: 'border-violet-200 bg-violet-50 text-violet-600',
-  ubicar: 'border-amber-200 bg-amber-50 text-amber-600',
-  rutear: 'border-sky-200 bg-sky-50 text-sky-600',
-  entregar: 'border-emerald-200 bg-emerald-50 text-emerald-600',
-  resolver: 'border-red-200 bg-red-50 text-red-600',
+  ubicar: 'border-amber-200 bg-amber-50 text-amber-700',
+  rutear: 'border-sky-200 bg-sky-50 text-sky-700',
+  entregar: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  resolver: 'border-red-200 bg-red-50 text-red-700',
 };
 
 // Pestaña donde se resuelve la etapa (una incidencia en ruta se atiende desde el Mensajero).
 const destinoDe = (item) => (item.etapa === 'resolver' && item.status === 'en_ruta' ? 'mensajero' : ETAPAS[item.etapa]?.tab);
 
-const Indicador = ({ ok }) => (ok ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />);
+const Indicador = ({ ok }) => (ok ? <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" /> : <Lock className="h-3.5 w-3.5 text-amber-700" />);
 
 const WorkCard = ({ item, onClick }) => (
   <button
@@ -84,13 +84,13 @@ const WorkCard = ({ item, onClick }) => (
 const Requisito = ({ ok, label, detalle }) => (
   <div className="flex w-full items-center justify-between rounded-md border px-2.5 py-2 text-left text-[12px]">
     <span className="flex items-center gap-2">
-      {ok ? <ShieldCheck className="h-4 w-4 text-emerald-600" /> : <Lock className="h-4 w-4 text-amber-600" />}
+      {ok ? <ShieldCheck className="h-4 w-4 text-emerald-700" /> : <Lock className="h-4 w-4 text-amber-700" />}
       <span>
         {label}
         {detalle && <span className="block text-[10px] text-muted-foreground">{detalle}</span>}
       </span>
     </span>
-    <span className={cn('text-[10px] font-semibold', ok ? 'text-emerald-600' : 'text-amber-600')}>{ok ? 'Lista' : 'Pendiente'}</span>
+    <span className={cn('text-[10px] font-semibold', ok ? 'text-emerald-700' : 'text-amber-700')}>{ok ? 'Lista' : 'Pendiente'}</span>
   </div>
 );
 

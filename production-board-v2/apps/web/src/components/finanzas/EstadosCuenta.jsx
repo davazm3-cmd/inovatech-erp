@@ -147,7 +147,7 @@ const EstadosCuenta = ({ foco }) => {
                     <SummaryCell label="Saldo inicial" value={money(e.saldo_inicial)} />
                     <SummaryCell label="Cargos y notas de cargo" value={money(cargosTotal)} tone="text-blue-600" />
                     <SummaryCell label="Notas de crédito" value={money(e.notas_credito)} tone="text-violet-600" />
-                    <SummaryCell label="Pagos netos" value={money(pagosNetos)} tone="text-emerald-600" />
+                    <SummaryCell label="Pagos netos" value={money(pagosNetos)} tone="text-emerald-700" />
                     <SummaryCell label="Saldo final" value={money(e.saldo_final)} strong />
                   </div>
                   <div className="divide-y">
@@ -162,7 +162,7 @@ const EstadosCuenta = ({ foco }) => {
                         <span className="w-32"><MovTipoBadge tipo={m.tipo} /></span>
                         <span className="w-24 font-mono text-[11px]">{m.folio}</span>
                         <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={m.concepto}>{m.concepto}</span>
-                        <span className={cn('w-28 text-right font-mono text-[12px] tabular-nums', Number(m.importe) < 0 ? 'text-emerald-600' : 'text-blue-600')}>{money(m.importe)}</span>
+                        <span className={cn('w-28 text-right font-mono text-[12px] tabular-nums', Number(m.importe) < 0 ? 'text-emerald-700' : 'text-blue-600')}>{money(m.importe)}</span>
                         <span className="w-28 text-right font-mono text-[12px] tabular-nums text-foreground">{money(m.saldo)}</span>
                       </div>
                     ))}
@@ -172,7 +172,7 @@ const EstadosCuenta = ({ foco }) => {
                       <p className="text-[11px] font-semibold">Aplicaciones de pagos del periodo</p>
                       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
                         {e.aplicaciones.map((a, i) => (
-                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{a.fecha} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-red-600' : 'text-foreground'}>{money(a.importe)}</span></p>
+                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{a.fecha} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-red-700' : 'text-foreground'}>{money(a.importe)}</span></p>
                         ))}
                       </div>
                     </div>

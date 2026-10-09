@@ -256,7 +256,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
           </ul>
         ) : (
           <div className="px-3 py-8 text-center">
-            <Search className="mx-auto h-5 w-5 text-muted-foreground/60" />
+            <Search className="mx-auto h-5 w-5 text-muted-foreground" />
             <p className="mt-2 text-[11px] text-muted-foreground">
               Ninguna configuración coincide con «{search}».
             </p>
@@ -356,7 +356,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
                 ))}
               </div>
 
-              <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground/60">
+              <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground">
                 {PRODUCT.name}. Cada cambio se valida y autoriza en el servidor, crea una versión o una revisión nueva y queda en la auditoría.
               </p>
             </div>

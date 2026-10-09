@@ -10,7 +10,7 @@ import { LoadingState, ErrorState, EmptyState } from '../StateViews';
 const TONO = (type) => {
   if (/rechaz|regres|correccion|nc_|ajustad/.test(type)) return 'border-amber-300 bg-amber-50 text-amber-700';
   if (/aprobad|liberad|entregad|incorporad/.test(type)) return 'border-emerald-300 bg-emerald-50 text-emerald-700';
-  return 'border-slate-300 bg-card text-slate-500';
+  return 'border-slate-300 bg-card text-slate-600';
 };
 
 // Bitácora de la orden (append-only): captura, revisión, aprobación, incorporación, movimientos relevantes, calidad,
@@ -42,7 +42,7 @@ const Actividad = ({ ordenId }) => {
               <span className={cn('absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full border', TONO(e.type))}><CircleDot className="h-2.5 w-2.5" /></span>
               <p className="text-[13px] font-medium text-foreground">{e.title}</p>
               {e.detail && <p className="mt-0.5 text-xs text-muted-foreground">{e.detail}</p>}
-              <p className="mt-0.5 text-[10px] text-muted-foreground/80">{e.actor || 'Sistema'} · {fmtFechaHora(e.at)}{e.station ? ` · ${e.station}` : ''}</p>
+              <p className="mt-0.5 text-[10px] text-muted-foreground">{e.actor || 'Sistema'} · {fmtFechaHora(e.at)}{e.station ? ` · ${e.station}` : ''}</p>
             </li>
           ))}
         </ol>

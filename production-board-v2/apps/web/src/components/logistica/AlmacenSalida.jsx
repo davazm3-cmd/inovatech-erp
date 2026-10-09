@@ -25,9 +25,9 @@ import { cn } from '@/lib/utils';
 import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, useLogistica, useAccion } from './shared';
 
 const CELDA_TONE = {
-  libre: 'border-slate-200 bg-slate-50 text-slate-500',
+  libre: 'border-slate-200 bg-slate-50 text-slate-600',
   ocupada: 'border-blue-200 bg-blue-50 text-blue-700',
-  bloqueada: 'border-red-200 bg-red-50 text-red-600',
+  bloqueada: 'border-red-200 bg-red-50 text-red-700',
 };
 const estadoCelda = (c) => (c.blocked ? 'bloqueada' : c.packages.length ? 'ocupada' : 'libre');
 
@@ -127,16 +127,16 @@ const AlmacenSalida = () => {
                       <>
                         <Package className="mt-1 h-4 w-4" strokeWidth={1.7} />
                         {c.packages.map((p) => (
-                          <span key={p.package_id} className="mt-0.5 font-mono text-[9px] font-medium">{p.package_code}</span>
+                          <span key={p.package_id} className="mt-0.5 font-mono text-[10px] font-medium">{p.package_code}</span>
                         ))}
-                        <span className="mt-0.5 inline-flex items-center gap-0.5 font-mono text-[8px] text-foreground/60"><Link2 className="h-2.5 w-2.5" />{(c.packages[0].folios ?? [])[0]}</span>
+                        <span className="mt-0.5 inline-flex items-center gap-0.5 font-mono text-[10px] text-muted-foreground"><Link2 className="h-2.5 w-2.5" />{(c.packages[0].folios ?? [])[0]}</span>
                       </>
                     ) : estado === 'bloqueada' ? (
                       <Lock className="mt-1 h-4 w-4" strokeWidth={1.7} />
                     ) : (
-                      <span className="mt-1 text-[9px] uppercase tracking-wide">Libre</span>
+                      <span className="mt-1 text-[10px] uppercase tracking-wide">Libre</span>
                     )}
-                    {c.capacity > 1 && <span className="mt-0.5 text-[8px] text-muted-foreground">{c.packages.length}/{c.capacity}</span>}
+                    {c.capacity > 1 && <span className="mt-0.5 text-[10px] text-muted-foreground">{c.packages.length}/{c.capacity}</span>}
                   </button>
                 );
               })}

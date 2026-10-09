@@ -127,7 +127,7 @@ const Alertas = ({ onOpenFicha, onOpenMantenimiento }) => {
                         </div>
                         <p className="mt-1.5 text-[13px] font-medium text-foreground">{a.equipment_name}</p>
                         <p className="mt-1 flex items-center gap-1.5 text-[12px] text-foreground/80">
-                          <AlertTriangle className={cn('h-3.5 w-3.5 shrink-0', a.level === 'alta' ? 'text-red-600' : a.level === 'media' ? 'text-amber-600' : 'text-muted-foreground')} />
+                          <AlertTriangle className={cn('h-3.5 w-3.5 shrink-0', a.level === 'alta' ? 'text-red-700' : a.level === 'media' ? 'text-amber-700' : 'text-muted-foreground')} />
                           {a.text}
                         </p>
                         <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">

@@ -28,10 +28,11 @@ export function usePermisosRutas() {
   };
 }
 
-// Mensaje legible de un error del API: sin el prefijo «CODIGO: » que agrega el servidor a los rechazos de negocio.
+// Mensaje legible de un error del API: sin el prefijo «CODIGO: » que agrega el servidor a los rechazos de negocio (AUD-123: ya lo
+// quita ApiError, lib/mensajesError.js).
 export function mensajeError(error) {
   if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status)) {
-    return String(error.message || '').replace(/^[A-Z_]+: /, '') || describeError(error);
+    return error.message || describeError(error);
   }
   return describeError(error);
 }

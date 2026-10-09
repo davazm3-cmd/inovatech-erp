@@ -71,18 +71,18 @@ const Caja = () => {
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="grid shrink-0 grid-cols-2 gap-3 border-b bg-card px-4 py-3 sm:px-6 lg:grid-cols-4">
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><Banknote className="h-3.5 w-3.5 text-amber-600" /> Efectivo en custodia</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><Banknote className="h-3.5 w-3.5 text-amber-700" /> Efectivo en custodia</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-700" data-testid="caja-en-custodia">{money(d.totales.en_custodia)}</p>
               <p className="text-[10px] text-muted-foreground">Con mensajeros · sin entregar a Finanzas</p>
             </div>
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><HandCoins className="h-3.5 w-3.5 text-sky-600" /> Por confirmar</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><HandCoins className="h-3.5 w-3.5 text-sky-700" /> Por confirmar</p>
               <p className="mt-1 font-mono text-xl font-bold tabular-nums text-sky-700">{money(d.totales.por_recibir)}</p>
               <p className="text-[10px] text-muted-foreground">Entregado a Finanzas, sin conteo</p>
             </div>
             <div className="rounded-lg border bg-card p-3">
-              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-red-600" /> Diferencias</p>
-              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-red-600' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
+              <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><AlertTriangle className="h-3.5 w-3.5 text-red-700" /> Diferencias</p>
+              <p className={cn('mt-1 font-mono text-xl font-bold tabular-nums', Number(d.totales.diferencias) < 0 ? 'text-red-700' : 'text-foreground')}>{money(d.totales.diferencias)}</p>
               <p className="text-[10px] text-muted-foreground">Contado − declarado (registros con conteo)</p>
             </div>
             <div className="rounded-lg border bg-muted/30 p-3">
@@ -140,7 +140,7 @@ const Caja = () => {
                       <TableCell className="font-mono text-[11px] text-primary">{m.receipt_reference ?? '—'}</TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-amber-700">
                         {money(m.amount)}
-                        {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-600' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
+                        {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
                       </TableCell>
                       <TableCell>
                         <CobroBadge estado={m.status} />{m.payment_folio && <p className="mt-0.5 font-mono text-[10px] text-emerald-700">{m.payment_folio}</p>}
@@ -154,7 +154,7 @@ const Caja = () => {
                       <TableCell className="text-[11px] text-muted-foreground">
                         {m.handed_over_at ? `${fechaHora(m.handed_over_at)} · ${m.handed_over_by}` : '—'}
                         {m.received_at && <p>Recibió {m.received_by} · {fechaHora(m.received_at)}</p>}
-                        {m.difference_reason && <p className="text-red-600">{m.difference_reason}</p>}
+                        {m.difference_reason && <p className="text-red-700">{m.difference_reason}</p>}
                       </TableCell>
                       <TableCell className="text-right">
                         {m.status === 'en_custodia' && d.permisos.entregar ? (
@@ -178,7 +178,7 @@ const Caja = () => {
                             <Unlink className="h-3 w-3" /> Reabrir conciliación
                           </Button>
                         ) : m.status === 'diferencia' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-red-600"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-red-700"><AlertTriangle className="h-3 w-3" /> {money(m.difference)}</span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><ShieldCheck className="h-3 w-3" /> {m.status === 'conciliado' ? 'Conciliado' : 'Sin acción'}</span>
                         )}

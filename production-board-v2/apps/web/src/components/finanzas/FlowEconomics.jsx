@@ -17,10 +17,10 @@ import { filaEconomia } from './economiaFlujo';
 // calculadas, GET /finanzas/rentabilidad/unidades); si no, se estiman con finanzas.estimaciones_flujo y se rotulan
 // «est.». Sin permiso o sin configuración, el valor se muestra como «—» (nunca un supuesto).
 
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const v = (n) => (n === null || n === undefined || Number.isNaN(n) ? '—' : fmtMXN(n));
 const Origen = ({ real }) => (
-  <span className={cn('ms-1 rounded px-1 text-[9px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
+  <span className={cn('ms-1 rounded px-1 text-[10px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
     title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada (finanzas.estimaciones_flujo)'}>{real ? 'real' : 'est.'}</span>
 );
 

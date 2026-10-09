@@ -15,10 +15,10 @@ import { CATEGORIAS } from '@/components/configuracion/estructura';
 // Configuración usa sus categorías (estructura.js); su página resuelve una categoría que el perfil no ve como «Mi cuenta».
 // Órdenes no tiene pestañas en la dirección.
 export const PESTANAS = {
-  // Producción: solo las pestañas que su navegación rápida abre tal cual. Inspección, No conformidades, Historial y Detalle de
-  // orden no se restauran desde la dirección: su navegación rápida aplica un filtro o necesita una orden elegida (la página
-  // traduce esas claves; ver diffs_fuera del informe de H-45).
-  produccion: ['tablero', 'capacidad', 'restricciones', 'riesgo-sla', 'analitica', 'trazabilidad', 'rutas', 'destajo'],
+  // Producción: sus 13 pestañas (H-45, restos de la etapa 6). La pestaña que llega por la dirección se abre tal cual, sin el
+  // filtro de la navegación rápida (`desdeDireccion` en DashboardPage; ProduccionPage la distingue).
+  produccion: ['tablero', 'capacidad', 'restricciones', 'riesgo-sla', 'analitica', 'inspeccion', 'no-conformidades', 'retrabajos', 'trazabilidad',
+    'destajo', 'rutas', 'historial', 'orden'],
   equipos: ['catalogo', 'ficha', 'mantenimiento', 'uso', 'alertas', 'historial', 'bloqueos', 'vidautil', 'financiero'],
   logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
   inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'caducar', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',

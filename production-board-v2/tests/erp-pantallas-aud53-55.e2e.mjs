@@ -325,10 +325,12 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
     ok(await comando(adm.page, '/configuracion/precios/retiro', {reason: 'Faltante para probar AUD-55 (e2e)',
       retiros: [{price_list_id: cot.pricing.price_list_id, catalog_item_id: linea.catalog_item_id, expected_revision: antes.revision}]}));
     await aprobar.click();
-    const aviso = coord.page.locator('[data-sonner-toast]').filter({hasText: 'PRECIOS_PENDIENTES'}).first();
+    // AUD-123: el aviso muestra el texto sin el código técnico (el código sigue en la respuesta, abajo).
+    const aviso = coord.page.locator('[data-sonner-toast]').filter({hasText: esperado}).first();
     await aviso.waitFor({timeout: 15000});
     const textoAviso = await aviso.innerText();
-    assert.ok(textoAviso.includes(`PRECIOS_PENDIENTES: ${esperado}`), textoAviso);
+    assert.ok(textoAviso.includes(esperado), textoAviso);
+    assert.ok(!textoAviso.includes('PRECIOS_PENDIENTES'), `sin el código a la vista: ${textoAviso}`);
     assert.ok(!textoAviso.includes('indica un importe manual con motivo'), textoAviso);
     //    Sin cerrar el diálogo, la revisión vuelve a leer la cotización: «Aprobar orden» queda deshabilitado con la explicación a la
     //    vista, sin que haga falta cerrarla y abrirla de nuevo (revisión de aud3/pantallas).
@@ -373,10 +375,11 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
     const aprobarAdm = dialogo.getByRole('button', {name: 'Aprobar orden'});
     await hasta(() => aprobarAdm.isEnabled(), 'con la economía, «Aprobar orden» sigue habilitado aunque falte un precio');
     await aprobarAdm.click();
-    const avisoAdm = adm.page.locator('[data-sonner-toast]').filter({hasText: 'PRECIOS_PENDIENTES'}).first();
+    const avisoAdm = adm.page.locator('[data-sonner-toast]').filter({hasText: `Sin precio de lista para: ${concepto}`}).first();
     await avisoAdm.waitFor({timeout: 15000});
     const textoAdm = await avisoAdm.innerText();
-    assert.ok(textoAdm.includes(`PRECIOS_PENDIENTES: sin precio de lista para: ${concepto}`), textoAdm);
+    assert.ok(textoAdm.includes(`Sin precio de lista para: ${concepto}`), textoAdm);
+    assert.ok(!textoAdm.includes('PRECIOS_PENDIENTES'), `sin el código a la vista: ${textoAdm}`);
     assert.ok(textoAdm.includes('captúralos o indica un importe manual con motivo'), textoAdm);
     assert.deepEqual(adm.errores, []);
     const [despues] = await q('SELECT review_status FROM order_admin WHERE order_id=$1', [orden.id]);

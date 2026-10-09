@@ -21,7 +21,7 @@ const FilterSelect = ({ label, value, onChange, options, disabled, title }) => (
 
 const MuestraTag = ({ suficiente, minima }) => (
   suficiente == null ? <span className="text-[10px] text-muted-foreground" title="Muestra mínima no configurada">—</span> : (
-    <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium',
+    <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
       suficiente ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700')}
     title={suficiente ? 'Muestra suficiente para comparar' : 'Muestra insuficiente: referencia, no posición'}>
       {suficiente ? `Muestra OK (≥${minima})` : `Muestra baja (<${minima})`}
@@ -137,10 +137,10 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                         <td className="px-3 py-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-medium text-foreground">{e.label}</span>
-                            {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">+ pasos</span>}
-                            {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">− pasos</span>}
-                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[9px] font-medium text-red-700">+ retrabajos</span>}
-                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[9px] font-medium text-orange-700">+ NC detectadas</span>}
+                            {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">+ pasos</span>}
+                            {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">− pasos</span>}
+                            {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">+ retrabajos</span>}
+                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ NC detectadas</span>}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{e.pasos}</td>
@@ -287,7 +287,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                     <div className="flex items-center gap-2">
                       <f.icon className="h-4 w-4 text-primary" />
                       <span className="text-[12px] font-semibold text-foreground">{f.modulo}</span>
-                      <span className={cn('ml-auto rounded-full border px-1.5 py-0.5 text-[9px] font-medium',
+                      <span className={cn('ml-auto rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
                         f.estado === 'Conectado' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-sky-200 bg-sky-50 text-sky-700')}>{f.estado}</span>
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">{f.aporte}</p>

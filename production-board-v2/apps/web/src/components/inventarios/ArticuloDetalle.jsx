@@ -248,7 +248,7 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                               <span className="font-mono text-[10px] text-muted-foreground">{fmtDateTime(m.at)}</span>
                               <MovementBadge type={m.kind} />
                               <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{m.lot_code} · {m.warehouse_code}</span>
-                              <span className={cn('font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                              <span className={cn('font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                             </li>
                           ))}
                         </ul>

@@ -17,7 +17,7 @@ const Tile = ({ icon: Icon, label, value, sub }) => (
     <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600"><Icon className="h-4 w-4" strokeWidth={1.8} /></span>
     <p className="mt-3 text-xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
   </div>
 );
 

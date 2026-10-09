@@ -49,22 +49,30 @@ async function pestanasDe(ruta) {
   return [...bloque[1].matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]);
 }
 
-test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: solo las que se abren tal cual)', async () => {
+test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: las 13)', async () => {
+  // Restos de la etapa 6 (H-45): Producción restaura sus 13 pestañas; la que llega por la dirección se abre sin el filtro de la
+  // navegación rápida (ProduccionPage, `desdeDireccion`).
   const paginas = {
     equipos: 'components/equipos/EquiposPage.jsx', logistica: 'components/logistica/LogisticaPage.jsx',
     inventarios: 'components/inventarios/InventariosPage.jsx', finanzas: 'components/finanzas/FinanzasPage.jsx',
     'inteligencia-negocios': 'components/inteligencia/InteligenciaPage.jsx', dentistas: 'components/dentistas/DentistasPage.jsx',
+    produccion: 'components/produccion/ProduccionPage.jsx',
   };
   for (const [modulo, ruta] of Object.entries(paginas)) assert.deepEqual(nav.PESTANAS[modulo], await pestanasDe(ruta), `${modulo}: misma lista que TABS`);
-  const produccion = await pestanasDe('components/produccion/ProduccionPage.jsx');
-  for (const t of nav.PESTANAS.produccion) assert.ok(produccion.includes(t), `produccion: ${t} existe`);
-  for (const t of ['inspeccion', 'no-conformidades', 'historial', 'orden']) assert.ok(!nav.PESTANAS.produccion.includes(t), `produccion: ${t} no se restaura`);
+  assert.equal(nav.PESTANAS.produccion.length, 13);
+  const pagina = await readFile('apps/web/src/components/produccion/ProduccionPage.jsx', 'utf8');
+  assert.match(pagina, /quickNav\.desdeDireccion && TABS\.some/, 'la pestaña de la dirección se abre tal cual');
+  const tablero = await readFile('apps/web/src/pages/DashboardPage.jsx', 'utf8');
+  assert.equal((tablero.match(/desdeDireccion: true/g) ?? []).length, 2, 'primera carga y «Atrás»/«Adelante» marcan la pestaña de la dirección');
   assert.deepEqual(nav.PESTANAS.configuracion, estructura.CATEGORIAS.map((c) => c.id));
   assert.equal(nav.PESTANAS.ordenes, undefined, 'Órdenes no lleva pestaña en la dirección');
 });
 
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
+  for (const t of ['inspeccion', 'no-conformidades', 'historial', 'orden']) {
+    assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: t }, `restos de H-45: ${t} se restaura`);
+  }
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=existencias', ALMACEN), { module: 'inventarios', tab: 'existencias' });
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=nomina', PAGOS), { module: 'finanzas', tab: 'nomina' });
   assert.deepEqual(nav.leerDireccion('?modulo=ordenes', COORD), { module: 'ordenes', tab: null });
@@ -79,7 +87,7 @@ test('H-45 · negativo: módulo o pestaña que la sesión no puede abrir, inexis
   assert.equal(nav.leerDireccion('', COORD), null, 'sin módulo, nada que pedir');
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=valor', ALMACEN), { module: 'inventarios', tab: null }, 'AUD-03: Almacén no abre Valor');
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=cxc', PAGOS), { module: 'finanzas', tab: null }, 'DEC-5: «Pagos y costos» no abre CxC');
-  assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=no-conformidades', COORD), { module: 'produccion', tab: null });
+  assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=nc', COORD), { module: 'produccion', tab: null }, 'clave rápida que no es pestaña');
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=%3Cscript%3E', ALMACEN), { module: 'inventarios', tab: null });
   assert.deepEqual(nav.leerDireccion('?modulo=ordenes&pestana=historial', COORD), { module: 'ordenes', tab: null });
 });
@@ -112,10 +120,12 @@ test('H-45 · anotarPestana reemplaza la entrada actual, conserva el estado del 
     globalThis.window = ventana('http://x/?modulo=inventarios&pestana=existencias');
     nav.anotarPestana('inventarios', 'existencias', ALMACEN, 'ordenes');
     assert.equal(llamadas.length, 0);
-    // Una pestaña que no se restaura se quita de la dirección.
+    // Una clave que no es pestaña se quita de la dirección; Inspección ya se anota (restos de H-45).
     globalThis.window = ventana('http://x/?modulo=produccion&pestana=tablero');
-    nav.anotarPestana('produccion', 'inspeccion', COORD, 'ordenes');
+    nav.anotarPestana('produccion', 'nc', COORD, 'ordenes');
     assert.deepEqual(llamadas.pop()[2], '/?modulo=produccion');
+    nav.anotarPestana('produccion', 'inspeccion', COORD, 'ordenes');
+    assert.deepEqual(llamadas.pop()[2], '/?modulo=produccion&pestana=inspeccion');
   } finally {
     globalThis.window = previo;
   }
@@ -219,6 +229,18 @@ test('H-113 · estado vacío de Órdenes: sin órdenes, sin coincidencias o esta
   assert.equal(vacios.estadoVacioOrdenes({ total: 5, hayFiltros: true, pestana: 'all' }), 'sin-coincidencias');
   assert.equal(vacios.estadoVacioOrdenes({ total: 5, hayFiltros: true, pestana: 'devuelta' }), 'sin-coincidencias');
   assert.equal(vacios.estadoVacioOrdenes({ total: 5, hayFiltros: false, pestana: 'devuelta' }), 'estado-vacio');
+  // Restos de la etapa 6: «Todavía no hay órdenes» solo si el servidor dice que no hay ninguna (hay_ordenes).
+  assert.equal(vacios.estadoVacioOrdenes({ total: 0, hayFiltros: false, pestana: 'all', hayOrdenes: false }), 'sin-ordenes');
+  assert.equal(vacios.estadoVacioOrdenes({ total: 0, hayFiltros: false, pestana: 'all', hayOrdenes: true }), 'sin-recientes');
+  assert.equal(vacios.estadoVacioOrdenes({ total: 3, hayFiltros: true, pestana: 'all', hayOrdenes: true }), 'sin-coincidencias');
+});
+
+test('H-113 · estado vacío del Tablero de Flujo: filtros sin resultado, sin órdenes o sin unidades', () => {
+  assert.equal(vacios.estadoVacioTablero({ total: 4, hayFiltros: true, hayOrdenes: true }), 'sin-coincidencias');
+  assert.equal(vacios.estadoVacioTablero({ total: 4, hayFiltros: false, hayOrdenes: true }), null, 'con unidades y sin filtros no está vacío');
+  assert.equal(vacios.estadoVacioTablero({ total: 0, hayFiltros: true, hayOrdenes: false }), 'sin-ordenes');
+  assert.equal(vacios.estadoVacioTablero({ total: 0, hayFiltros: false, hayOrdenes: true }), 'sin-unidades');
+  assert.equal(vacios.estadoVacioTablero({ total: 0, hayFiltros: false, hayOrdenes: null }), 'sin-unidades', 'sin saberlo no dice que no hay órdenes');
 });
 
 // ── AUD-101 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────

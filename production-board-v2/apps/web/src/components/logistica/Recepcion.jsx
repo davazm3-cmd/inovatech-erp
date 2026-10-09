@@ -127,7 +127,7 @@ function Recolecciones() {
                       <TableCell className="text-[11px]">{rc.courier ?? <span className="text-amber-700">Por confirmar</span>}</TableCell>
                       <TableCell className="text-center font-mono text-[11px]">
                         {rc.received_cases ?? '—'} / {rc.collected_cases ?? '—'} / {rc.expected_cases ?? '—'}
-                        <p className="font-sans text-[9px] text-muted-foreground">recibidos / recogidos / esperados</p>
+                        <p className="font-sans text-[10px] text-muted-foreground">recibidos / recogidos / esperados</p>
                       </TableCell>
                       <TableCell><DotBadge tone={RECOLECCION_ESTADOS[rc.status]?.tone}>{RECOLECCION_ESTADOS[rc.status]?.label}</DotBadge></TableCell>
                       <TableCell className="text-[11px]">
@@ -135,7 +135,7 @@ function Recolecciones() {
                           <span key={o.link_id} className="mr-1 inline-flex items-center gap-1 rounded border bg-muted/30 px-1.5 py-0.5 font-mono text-[10px]">
                             {o.folio}
                             {operar && rc.status !== 'cancelada' && (
-                              <button type="button" title="Desvincular" onClick={() => abrir('desvincular', rc, { orden: o, motivo: '' })}><Unlink className="h-3 w-3 text-red-600" /></button>
+                              <button type="button" title="Desvincular" onClick={() => abrir('desvincular', rc, { orden: o, motivo: '' })}><Unlink className="h-3 w-3 text-red-700" /></button>
                             )}
                           </span>
                         ))}

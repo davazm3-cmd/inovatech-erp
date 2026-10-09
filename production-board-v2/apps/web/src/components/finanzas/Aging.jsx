@@ -358,8 +358,8 @@ const Aging = ({ onConfigurar }) => {
                               <span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', cliente === c.customer_id && 'rotate-90')} />{c.name}</span>
                               <span className="ms-5 block font-mono text-[10px] text-muted-foreground">{c.code}</span>
                             </td>
-                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : 'text-foreground') : 'text-muted-foreground/50')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
-                            {conPorDecidir && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(c.por_decidir) > 0 ? 'text-amber-700' : 'text-muted-foreground/50')}>{Number(c.por_decidir) > 0 ? money(c.por_decidir) : '—'}</td>}
+                            {c.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : 'text-foreground') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            {conPorDecidir && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(c.por_decidir) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{Number(c.por_decidir) > 0 ? money(c.por_decidir) : '—'}</td>}
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(c.vencido) > 0 ? money(c.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(c.total)}</td>
                           </tr>

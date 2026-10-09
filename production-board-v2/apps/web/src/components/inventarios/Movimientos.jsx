@@ -134,7 +134,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
                       {m.warehouse_name}
                       {m.origin?.transfer && <div className="text-[10px] text-muted-foreground">{m.origin.transfer.direction === 'salida' ? '→' : '←'} {m.origin.transfer.counterpart_name}</div>}
                     </TableCell>
-                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>
+                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                       {fmtSigned(m.quantity)} <span className="text-muted-foreground">{m.unit}</span>
                     </TableCell>
                     <TableCell className="text-[11px] text-foreground/80">{m.origin?.staff || m.actor}</TableCell>

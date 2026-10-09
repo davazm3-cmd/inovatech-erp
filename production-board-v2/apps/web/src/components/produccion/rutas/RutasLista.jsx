@@ -104,7 +104,7 @@ const RutasLista = ({ data, reload, puedeEditar, onEdit, onNueva }) => {
                   {nodos.slice(0, 5).map((n, i) => (
                     <span key={n.ordinal} className="inline-flex items-center gap-1" title={`${n.ordinal}. ${n.label} · ${TIPOS_NODO[n.node_type]?.label}`}>
                       <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(TIPOS_NODO[n.node_type]?.tone))} />
-                      {i < Math.min(nodos.length, 5) - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground/40" />}
+                      {i < Math.min(nodos.length, 5) - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
                     </span>
                   ))}
                   {nodos.length > 5 && <span className="text-[10px] text-muted-foreground">+{nodos.length - 5}</span>}

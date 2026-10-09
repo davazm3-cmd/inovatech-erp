@@ -235,7 +235,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                           <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" aria-label="Importe manual" className="h-8 bg-background text-xs text-foreground" inputMode="decimal" />
                             <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo del importe manual" className="h-8 bg-background text-xs text-foreground" />
-                            {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-600 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
+                            {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-700 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
                             {importeValido(monto.trim()) && Number(monto.trim()) === 0 && <span className="text-[10px] sm:col-span-2" data-testid="aprobacion-sin-cargo">Con importe 0 la orden se aprueba sin cargo.</span>}
                           </div>
                         )}
@@ -598,7 +598,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md" data-testid="cancelar-orden-dialogo">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Ban className="h-4 w-4 text-red-600" /> Cancelar {order.code}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Ban className="h-4 w-4 text-red-700" /> Cancelar {order.code}</DialogTitle>
           <DialogDescription>
             Libera sus reservas de material y deja por resolver lo ya entregado; Almacén recibe el aviso en el momento. Si la orden tiene cargo y no
             llegó a producción ni tiene pagos, una nota de crédito deja su saldo en cero; si no, Finanzas recibe el aviso y decide la nota de crédito.

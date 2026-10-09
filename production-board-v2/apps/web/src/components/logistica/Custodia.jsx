@@ -35,10 +35,10 @@ const TONE_TILE = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600',
   blue: 'border-blue-200 bg-blue-50 text-blue-600',
   violet: 'border-violet-200 bg-violet-50 text-violet-600',
-  amber: 'border-amber-200 bg-amber-50 text-amber-600',
-  sky: 'border-sky-200 bg-sky-50 text-sky-600',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600',
-  red: 'border-red-200 bg-red-50 text-red-600',
+  amber: 'border-amber-200 bg-amber-50 text-amber-700',
+  sky: 'border-sky-200 bg-sky-50 text-sky-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  red: 'border-red-200 bg-red-50 text-red-700',
   orange: 'border-orange-200 bg-orange-50 text-orange-700',
 };
 const ESTADO_STEP = {
@@ -58,7 +58,7 @@ const CUSTODIO = { laboratorio: 'Laboratorio (empaque)', almacen: 'Almacén de s
 function Linea({ bulto }) {
   const q = useApiQuery(`/logistica/custodia/bultos/${bulto.id}/eventos`);
   if (q.loading && !q.data) return <p className="text-[11px] text-muted-foreground">Cargando historial…</p>;
-  if (q.error) return <p className="text-[11px] text-red-600">No se pudo cargar el historial.</p>;
+  if (q.error) return <p className="text-[11px] text-red-700">No se pudo cargar el historial.</p>;
   return (
     <ol className="mt-2 space-y-1.5 border-l pl-3" data-testid={`historial-${bulto.code}`}>
       {(q.data?.items ?? []).map((e) => (
@@ -108,10 +108,10 @@ const CadenaCard = ({ cadena }) => {
             <div key={p.key} className="flex items-center gap-1.5">
               <div className={cn('flex min-w-[120px] max-w-[220px] flex-col gap-1 rounded-lg border p-2.5', TONE_TILE[meta.tone])}>
                 <div className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" /><span className="text-[10px] font-semibold uppercase tracking-wide">{meta.label}</span></div>
-                <span className={cn('w-fit rounded-full border px-1.5 py-0.5 text-[9px] font-medium', TONE_TILE[est.tone])}>{est.label}</span>
+                <span className={cn('w-fit rounded-full border px-1.5 py-0.5 text-[10px] font-medium', TONE_TILE[est.tone])}>{est.label}</span>
                 <span className="line-clamp-3 text-[10px] text-foreground/70" title={p.detalle}>{p.detalle}</span>
               </div>
-              {i < cadena.pasos.length - 1 && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />}
+              {i < cadena.pasos.length - 1 && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
             </div>
           );
         })}

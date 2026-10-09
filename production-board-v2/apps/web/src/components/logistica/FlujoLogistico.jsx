@@ -42,7 +42,7 @@ const Stage = ({ icon: Icon, label, count, sub, tone = 'sky', last }) => (
         <p className="truncate text-[10px] text-muted-foreground">{sub}</p>
       </div>
     </div>
-    {!last && <ArrowRight className="hidden h-4 w-4 shrink-0 text-muted-foreground/60 md:block" aria-hidden="true" />}
+    {!last && <ArrowRight className="hidden h-4 w-4 shrink-0 text-muted-foreground md:block" aria-hidden="true" />}
   </>
 );
 

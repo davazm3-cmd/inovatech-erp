@@ -180,7 +180,7 @@ const InventariosPage = ({ volver, quickNav }) => {
           </Button>
         )}
         <div className="flex items-center gap-2 text-[11px] text-muted-foreground" data-testid="inv-perfil">
-          {puedeMover ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />}
+          {puedeMover ? <ShieldCheck className="h-3.5 w-3.5 text-primary" /> : <Lock className="h-3.5 w-3.5 text-amber-700" />}
           <span>{permisos.listo && !permisos.leer ? soloCompras : permisos.ajustar || permisos.transferir ? 'Operación de almacén' : permisos.consumir ? 'Consulta y consumo por UP' : permisos.liberarMaterial ? 'Consulta y evaluación de material' : 'Solo lectura'}{roles ? ` · ${roles}` : ''}</span>
         </div>
       </div>

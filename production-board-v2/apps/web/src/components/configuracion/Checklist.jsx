@@ -86,7 +86,7 @@ export function ChecklistView() {
                 </NativeSelect>
                 <label className="flex items-center gap-1.5 text-[11px]"><Switch checked={nuevo.required} onCheckedChange={(v) => setNuevo((n) => ({ ...n, required: v }))} aria-label="Obligatorio" /> Obligatorio</label>
               </div>
-              {nuevo.id && borrador.some((i) => i.id === nuevo.id) && <p className="mt-1 text-[10px] text-red-600">Esa clave ya existe en el checklist.</p>}
+              {nuevo.id && borrador.some((i) => i.id === nuevo.id) && <p className="mt-1 text-[10px] text-red-700">Esa clave ya existe en el checklist.</p>}
               <div className="mt-2 flex gap-2">
                 <Button size="sm" className="h-7 gap-1.5 text-[11px]" disabled={!CLAVE.test(nuevo.id) || !nuevo.label.trim() || borrador.some((i) => i.id === nuevo.id)}
                   onClick={() => { setBorrador((b) => [...b, { ...nuevo, label: nuevo.label.trim() }]); setNuevo(null); }}>
@@ -128,7 +128,7 @@ export function ChecklistView() {
                         <div className="flex items-center gap-0.5">
                           <button type="button" disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${it.id}`} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowUp className="h-3.5 w-3.5" /></button>
                           <button type="button" disabled={i === borrador.length - 1} onClick={() => mover(i, 1)} aria-label={`Bajar ${it.id}`} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => setBorrador((b) => b.filter((_, j) => j !== i))} aria-label={`Quitar ${it.id}`} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" /></button>
+                          <button type="button" onClick={() => setBorrador((b) => b.filter((_, j) => j !== i))} aria-label={`Quitar ${it.id}`} className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button>
                         </div>
                       )}
                     </td>

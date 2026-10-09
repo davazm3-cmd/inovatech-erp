@@ -103,7 +103,7 @@ const ParticipanteLinea = ({ persona, rol, canEdit, onRemove }) => (
       <button
         type="button"
         onClick={onRemove}
-        className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600"
+        className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700"
         aria-label={`Quitar colaborador ${persona.nombre}`}
       >
         <XCircle className="h-3.5 w-3.5" />
@@ -179,7 +179,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
           <p className="flex items-center justify-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
             {p.evidencia || p.archivos > 0 ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />} Evidencia
           </p>
-          <p className={cn('text-[12px] font-semibold', p.evidencia || p.archivos > 0 ? 'text-emerald-600' : 'text-amber-600')}>
+          <p className={cn('text-[12px] font-semibold', p.evidencia || p.archivos > 0 ? 'text-emerald-700' : 'text-amber-700')}>
             {p.evidencia ? 'Sí' : 'No'}{p.archivos > 0 ? ` · ${p.archivos} archivo(s)` : ''}
           </p>
         </div>
@@ -227,7 +227,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
               <RotateCcw className="h-3.5 w-3.5" /> Restaurar
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-[11px] text-red-600 hover:text-red-700" onClick={() => onAccion('anular', p)}>
+            <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1 px-2 text-[11px] text-red-700 hover:text-red-700" onClick={() => onAccion('anular', p)}>
               <Ban className="h-3.5 w-3.5" /> Anular
             </Button>
           )
@@ -375,11 +375,11 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
             </div>
             <div className="rounded-md border bg-card p-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">No pagables · sin registro</p>
-              <p className="font-mono text-[15px] font-semibold text-amber-600">{d.no_pagables + d.incidencias} · {u.visitas_sin_registro}</p>
+              <p className="font-mono text-[15px] font-semibold text-amber-700">{d.no_pagables + d.incidencias} · {u.visitas_sin_registro}</p>
             </div>
             <div className="rounded-md border bg-card p-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Estimado</p>
-              <p className="font-mono text-[15px] font-semibold text-emerald-600">{dinero(d.estimado)}</p>
+              <p className="font-mono text-[15px] font-semibold text-emerald-700">{dinero(d.estimado)}</p>
             </div>
           </div>
           {d.por_persona.length > 0 && (
@@ -448,7 +448,7 @@ const UnidadCard = ({ unidad, flowUnit, active, onClick }) => {
           <span className="font-mono text-xs font-semibold text-foreground">{unidad.unit_code}</span>
           <EstadoChip unidad={unidad} flowUnit={flowUnit} />
         </span>
-        <span className="font-mono text-[11px] font-semibold text-emerald-600">{dinero(d.estimado)}</span>
+        <span className="font-mono text-[11px] font-semibold text-emerald-700">{dinero(d.estimado)}</span>
       </div>
       <p className="mt-1 truncate text-[11px] text-foreground/80">{unidad.trabajo} · <span className="font-mono">{unidad.folio}</span></p>
       <p className="mt-1 text-[11px] text-muted-foreground">
@@ -461,7 +461,7 @@ const UnidadCard = ({ unidad, flowUnit, active, onClick }) => {
         </p>
       )}
       {(d.no_pagables > 0 || d.incidencias > 0 || unidad.visitas_sin_registro > 0) && (
-        <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-amber-600">
+        <p className="mt-1 inline-flex items-center gap-1 text-[10px] text-amber-700">
           <AlertCircle className="h-3 w-3" /> {d.no_pagables} no pagable(s) · {unidad.visitas_sin_registro} sin registro
           {d.incidencias > 0 ? ` · ${d.incidencias} incidencia(s)` : ''}
         </p>
@@ -552,7 +552,7 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
           <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
             <Calculator className="h-3 w-3" /> Estimado total
           </p>
-          <p className="font-mono text-[15px] font-semibold text-emerald-600">{dinero(agg.estimado_total)}</p>
+          <p className="font-mono text-[15px] font-semibold text-emerald-700">{dinero(agg.estimado_total)}</p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2">
           <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -564,15 +564,15 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
           <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
             <AlertCircle className="h-3 w-3" /> Sin evidencia
           </p>
-          <p className="font-mono text-[15px] font-semibold text-amber-600">
-            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-[11px] font-normal text-red-600"> · {agg.incidencias} incidencia(s)</span>}
+          <p className="font-mono text-[15px] font-semibold text-amber-700">
+            {agg.no_pagables}{agg.incidencias > 0 && <span className="text-[11px] font-normal text-red-700"> · {agg.incidencias} incidencia(s)</span>}
           </p>
         </div>
         <div className="rounded-md border bg-card px-3 py-2">
           <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
             <ShieldAlert className="h-3 w-3" /> Estaciones sin registro
           </p>
-          <p className="font-mono text-[15px] font-semibold text-amber-600">{agg.visitas_sin_registro} <span className="text-[11px] font-normal text-muted-foreground">en {agg.unidades_sin_registro} UP sin ningún registro</span></p>
+          <p className="font-mono text-[15px] font-semibold text-amber-700">{agg.visitas_sin_registro} <span className="text-[11px] font-normal text-muted-foreground">en {agg.unidades_sin_registro} UP sin ningún registro</span></p>
         </div>
       </div>
 

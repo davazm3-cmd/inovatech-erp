@@ -82,7 +82,7 @@ const LogisticaSummary = ({ activeKey, onNav }) => {
         {m?.por_vincular > 0 && <p className="mt-1 text-amber-700">{m.por_vincular} recolección(es) recibida(s) sin orden vinculada.</p>}
       </InfoCard>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del laboratorio{m?.today ? ` · ${m.today}` : ''}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground">Datos del laboratorio{m?.today ? ` · ${m.today}` : ''}</p>
     </div>
   );
 };

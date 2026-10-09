@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { CONTRA, contrasteMinimo } from '@/lib/marca';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { Aviso, ConfigSection, Consulta, Fichas, SettingRow, NativeSelect, avisarCambio, fechaHora, mensajeError, useRecargaAlCambiar } from './shared';
 
@@ -211,7 +212,7 @@ export function erroresDeApagado(bloqueos, form, errores) {
   }
 }
 const tieneErrores = (errores, prefijo) => Object.keys(errores).some((k) => k === prefijo || k.startsWith(`${prefijo}.`) || k.startsWith(`${prefijo}[`));
-const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-600">{texto}</p> : null);
+const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-700">{texto}</p> : null);
 
 // ── Controles simples ───────────────────────────────────────────────────────────────────────────────────────────────
 function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
@@ -280,14 +281,25 @@ function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
         <Textarea value={valor} onChange={(e) => onChange(e.target.value)} rows={field.rows || 3} maxLength={field.max} disabled={disabled}
           aria-label={field.label} aria-invalid={invalid} className={cn('w-full max-w-xl text-xs disabled:opacity-50', invalid && 'border-red-400')} />
       );
-    case 'color':
+    case 'color': {
+      // H-109: aviso de contraste (no impide guardar): el color lo elige el laboratorio.
+      const ratio = field.contraste ? contrasteMinimo(valor, CONTRA[field.contraste]) : null;
       return (
-        <div className="flex items-center gap-2">
-          <span aria-hidden className="h-6 w-6 rounded border" style={{ background: /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : 'transparent' }} />
-          <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
-            maxLength={7} placeholder="#RRGGBB" className={cn('h-8 w-[110px] font-mono text-xs', invalid && 'border-red-400')} />
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="h-6 w-6 rounded border" style={{ background: /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : 'transparent' }} />
+            <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
+              maxLength={7} placeholder="#RRGGBB" className={cn('h-8 w-[110px] font-mono text-xs', invalid && 'border-red-400')} />
+          </div>
+          {ratio !== null && ratio < 4.5 && (
+            <p className="max-w-xl text-[11px] leading-snug text-amber-800" data-testid={`contraste-${field.id}`}>
+              {field.contraste === 'blanco' ? 'Con este color, el texto de los botones y los enlaces queda' : 'Con este color, los títulos quedan'} en{' '}
+              {ratio.toFixed(2)}:1 de contraste; para leerse bien hace falta 4.5:1 o más (un tono más oscuro). Se puede guardar igual.
+            </p>
+          )}
         </div>
       );
+    }
     case 'date':
       return (
         <Input type="date" value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
@@ -356,7 +368,7 @@ function EditorGrupo({ field, valor, onChange, disabled, errores, ruta, ctx, eti
 const BotonIcono = ({ label, onClick, disabled, children, peligro }) => (
   <button type="button" onClick={onClick} disabled={disabled} aria-label={label} title={label}
     className={cn('flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground disabled:opacity-30',
-      peligro ? 'hover:bg-red-50 hover:text-red-600' : 'hover:bg-muted hover:text-foreground')}>
+      peligro ? 'hover:bg-red-50 hover:text-red-700' : 'hover:bg-muted hover:text-foreground')}>
     {children}
   </button>
 );
@@ -636,7 +648,7 @@ function Tarjetas({ fields, form, setCampo, disabled, errores, ctx }) {
               </div>
             );
           })}
-          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700/90">{g.fields.find((f) => f.aplica).aplica}</p>}
+          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700">{g.fields.find((f) => f.aplica).aplica}</p>}
         </div>
       ))}
     </div>
@@ -837,7 +849,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
   const setCampo = (id, v) => setForm((prev) => ({ ...prev, [id]: v }));
   const meta = data && (
     <span className="hidden items-center gap-1.5 text-[10px] text-muted-foreground sm:inline-flex">
-      {!puedeEditar && <Lock className="h-3 w-3 text-amber-600" aria-label="Solo lectura" />}
+      {!puedeEditar && <Lock className="h-3 w-3 text-amber-700" aria-label="Solo lectura" />}
       {data.configurado ? `Revisión ${data.revision}` : 'Pendiente de configurar'}
       {dirty && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">modificado</span>}
     </span>

@@ -268,7 +268,7 @@ try {
   const tarjetaB3 = p.getByTestId(`bulto-${b3.code}`);
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).click();
-    await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).locator('svg.text-emerald-600').waitFor();
+    await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).locator('svg.text-emerald-700').waitFor();
   }
   await tarjetaB3.getByTestId(`sello-${b3.code}`).fill('SEL-UI-2');
   await tarjetaB3.getByTestId(`sellar-${b3.code}`).click();

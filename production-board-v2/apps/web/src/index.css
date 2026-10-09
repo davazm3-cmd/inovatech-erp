@@ -16,7 +16,9 @@
     --secondary: 214 26% 92%;
     --secondary-foreground: 220 30% 22%;
     --muted: 214 24% 93%;
-    --muted-foreground: 217 13% 45%;
+    /* H-109 (auditoría 2026-10-06): 38 % en lugar de 45 % para que el texto gris cumpla 4.5:1 (WCAG AA) también sobre
+       --muted, --secondary y --accent (con 45 % quedaba en 4.2–4.3:1); sobre la tarjeta blanca queda en 6.6:1. */
+    --muted-foreground: 217 13% 38%;
     --accent: 213 80% 94%;
     --accent-foreground: 213 88% 36%;
     --destructive: 4 74% 50%;
@@ -46,7 +48,8 @@
     --secondary: 220 18% 18%;
     --secondary-foreground: 210 30% 96%;
     --muted: 220 18% 16%;
-    --muted-foreground: 217 12% 62%;
+    /* H-109: 66 % (antes 62 %): 4.5:1 o más también sobre --muted y --secondary del modo oscuro. */
+    --muted-foreground: 217 12% 66%;
     --accent: 220 18% 18%;
     --accent-foreground: 210 30% 96%;
     --destructive: 0 62% 45%;

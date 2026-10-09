@@ -7,11 +7,11 @@ import { severidadMeta } from './Secciones';
 const TONE_TILE = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600',
   blue: 'border-blue-200 bg-blue-50 text-blue-600',
-  red: 'border-red-200 bg-red-50 text-red-600',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600',
+  red: 'border-red-200 bg-red-50 text-red-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   violet: 'border-violet-200 bg-violet-50 text-violet-600',
-  amber: 'border-amber-200 bg-amber-50 text-amber-600',
-  teal: 'border-teal-200 bg-teal-50 text-teal-600',
+  amber: 'border-amber-200 bg-amber-50 text-amber-700',
+  teal: 'border-teal-200 bg-teal-50 text-teal-700',
 };
 
 const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick }) => (
@@ -21,7 +21,7 @@ const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick }) =>
     </span>
     <p className="mt-3 text-xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-0.5 text-[11px] text-muted-foreground">{sub}</p>}
   </button>
 );
 
@@ -135,7 +135,7 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
                   <div className="flex items-center justify-between"><ClinicaEstadoBadge estado={key} /><span className="font-mono text-lg font-bold tabular-nums">{porEstado[key].n}</span></div>
                   <ul className="mt-3 space-y-1.5">
                     {porEstado[key].nombres.map((n) => <li key={n} className="truncate text-[11px] text-muted-foreground">{n}</li>)}
-                    {porEstado[key].n === 0 && <li className="text-[11px] text-muted-foreground/60">Sin clínicas</li>}
+                    {porEstado[key].n === 0 && <li className="text-[11px] text-muted-foreground">Sin clínicas</li>}
                   </ul>
                 </div>
               ))}
@@ -144,7 +144,7 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
 
           <div className="mt-4 rounded-xl border bg-card">
             <div className="flex items-center justify-between border-b px-4 py-3">
-              <div className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-600" /><h2 className="text-sm font-semibold">En riesgo o con alertas abiertas</h2></div>
+              <div className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-red-700" /><h2 className="text-sm font-semibold">En riesgo o con alertas abiertas</h2></div>
               <button type="button" onClick={() => onNavigateTab?.('notas')} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ver notas y alertas <ArrowRight className="h-3 w-3" /></button>
             </div>
             <div className="divide-y">
@@ -161,14 +161,14 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
                         <span className={cn('mt-1 h-1.5 w-1.5 shrink-0 rounded-full', severidadMeta(a.severidad).dot)} /><span>{a.texto}</span>
                       </li>
                     ))}
-                    {d.alertas.length === 0 && <li className="text-[11px] text-muted-foreground/60">Clasificado «en riesgo» (sin alertas abiertas).</li>}
+                    {d.alertas.length === 0 && <li className="text-[11px] text-muted-foreground">Clasificado «en riesgo» (sin alertas abiertas).</li>}
                   </ul>
                 </button>
               ))}
               {m.riesgo.clientes.map((c) => (
                 <button key={c.id} type="button" onClick={() => onOpenClinica?.(c.id)} className="block w-full px-4 py-3 text-left hover:bg-muted/20">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-[13px] font-medium text-foreground"><Building2 className="mr-1 inline h-3.5 w-3.5 text-sky-600" />{c.nombre}</p>
+                    <p className="truncate text-[13px] font-medium text-foreground"><Building2 className="mr-1 inline h-3.5 w-3.5 text-sky-700" />{c.nombre}</p>
                     <ClinicaEstadoBadge estado={c.estado} />
                   </div>
                   <ul className="mt-1.5 space-y-1">

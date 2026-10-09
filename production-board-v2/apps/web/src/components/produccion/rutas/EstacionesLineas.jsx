@@ -260,7 +260,7 @@ const EstacionesLineas = ({ onChanged }) => {
                   <button type="button" onClick={() => setEditEst({ estacion: s })} aria-label={`Editar ${s.label}`}
                     className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
                   <button type="button" disabled={busy} onClick={() => activarEstacion(s)} aria-label={`${s.active ? 'Desactivar' : 'Activar'} ${s.label}`}
-                    className={cn('flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted', s.active ? 'text-muted-foreground hover:text-red-600' : 'text-emerald-600')}><Power className="h-3.5 w-3.5" /></button>
+                    className={cn('flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-muted', s.active ? 'text-muted-foreground hover:text-red-700' : 'text-emerald-700')}><Power className="h-3.5 w-3.5" /></button>
                 </div>
               )}
             </li>
@@ -299,7 +299,7 @@ const EstacionesLineas = ({ onChanged }) => {
                         <button type="button" onClick={() => setEditLin({ linea: l })} aria-label={`Editar línea ${l.label}`}
                           className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button>
                         <button type="button" disabled={busy} onClick={() => activarLinea(l)} aria-label={`${l.active ? 'Desactivar' : 'Activar'} línea ${l.label}`}
-                          className={cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', l.active ? 'text-muted-foreground hover:text-red-600' : 'text-emerald-600')}><Power className="h-3.5 w-3.5" /></button>
+                          className={cn('flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted', l.active ? 'text-muted-foreground hover:text-red-700' : 'text-emerald-700')}><Power className="h-3.5 w-3.5" /></button>
                       </span>
                     </td>
                   )}

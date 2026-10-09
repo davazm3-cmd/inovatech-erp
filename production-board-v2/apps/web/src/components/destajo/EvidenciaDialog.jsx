@@ -52,7 +52,7 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
         </DialogHeader>
 
         {loading && !data && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando archivos…</p>}
-        {error && <p className="flex items-center gap-1.5 text-xs text-red-600"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
+        {error && <p className="flex items-center gap-1.5 text-xs text-red-700"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
         {data && (
           <ul className="divide-y rounded-lg border">
             {data.items.length === 0 && <li className="px-3 py-4 text-center text-[11px] text-muted-foreground">Sin archivos adjuntos.</li>}
@@ -67,7 +67,7 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
                   <Download className="h-3.5 w-3.5" />
                 </Button>
                 {editable && (
-                  <Button variant="ghost" size="sm" className="h-7 text-[11px] text-red-600" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
+                  <Button variant="ghost" size="sm" className="h-7 text-[11px] text-red-700" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}

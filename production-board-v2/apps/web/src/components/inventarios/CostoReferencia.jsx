@@ -46,7 +46,7 @@ function CostoReferenciaDialog({ articulo, onOpenChange, onGuardado }) {
           <CampoTexto label={`Costo de referencia (MXN por ${articulo?.unit ?? 'unidad'})`} value={costo} onChange={setCosto} placeholder="0.00"
             data-testid="inv-costo-ref-valor"
             hint="Lo toman la carga inicial de una línea sin costo y la valuación de un lote sin costo de compra. Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0)." />
-          {!valido && <p className="text-[11px] text-red-600">Un número mayor o igual a cero, con punto decimal y hasta 4 decimales.</p>}
+          {!valido && <p className="text-[11px] text-red-700">Un número mayor o igual a cero, con punto decimal y hasta 4 decimales.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Cancelar</Button>

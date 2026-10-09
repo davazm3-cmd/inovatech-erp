@@ -48,7 +48,7 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
         <div className="grid grid-cols-3 gap-2 rounded-md border bg-muted/30 p-2 font-mono text-[10px] tabular-nums text-foreground/80">
           <span>Física: <b className="text-foreground">{fmtQty(actual.on_hand)}</b></span>
           <span>Reservado: <b className="text-blue-700">{fmtQty(actual.reserved)}</b></span>
-          <span>Libre: <b className={actual.eligible ? 'text-emerald-700' : 'text-red-600'}>{actual.eligible ? fmtQty(actual.free) : 'no elegible'}</b></span>
+          <span>Libre: <b className={actual.eligible ? 'text-emerald-700' : 'text-red-700'}>{actual.eligible ? fmtQty(actual.free) : 'no elegible'}</b></span>
         </div>
       )}
     </div>

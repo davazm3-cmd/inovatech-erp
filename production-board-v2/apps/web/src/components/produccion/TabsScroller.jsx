@@ -119,7 +119,7 @@ const TabsScroller = ({ tabs, value, onChange, counts = {}, left, right, compact
         className={cn(
           'relative z-20 flex shrink-0 items-center gap-0.5 self-center rounded-full border px-1.5 text-[10px] font-semibold transition-colors',
           compact ? 'h-6' : 'h-7',
-          n > 0 ? 'border-primary/40 bg-primary/10 text-primary shadow-sm hover:bg-primary/15' : 'border-transparent text-muted-foreground/40',
+          n > 0 ? 'border-primary/40 bg-primary/10 text-primary shadow-sm hover:bg-primary/15' : 'border-transparent text-muted-foreground',
         )}
         aria-label={dir < 0 ? `Desplazar pestañas a la izquierda · ${n} oculta(s)` : `Desplazar pestañas a la derecha · ${n} oculta(s)`}
         title={n > 0 ? `${n} pestaña(s) más ${dir < 0 ? 'a la izquierda' : 'a la derecha'}` : 'No hay más pestañas en esta dirección'}
@@ -209,7 +209,7 @@ const TabsScroller = ({ tabs, value, onChange, counts = {}, left, right, compact
                 <DropdownMenuItem key={t.id} onSelect={() => onChange(t.id)} className="gap-2 text-[12px]">
                   {t.icon && <t.icon className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.9} />}
                   <span className={cn('flex-1', t.id === value && 'font-semibold text-primary')}>{t.label}</span>
-                  {offscreen && <span className="rounded-full bg-amber-50 px-1.5 text-[9px] font-medium text-amber-800">fuera de vista</span>}
+                  {offscreen && <span className="rounded-full bg-amber-50 px-1.5 text-[10px] font-medium text-amber-800">fuera de vista</span>}
                   {typeof count === 'number' && <span className="font-mono text-[10px] text-muted-foreground">{count}</span>}
                   {t.id === value && <Check className="h-3.5 w-3.5 text-primary" />}
                 </DropdownMenuItem>

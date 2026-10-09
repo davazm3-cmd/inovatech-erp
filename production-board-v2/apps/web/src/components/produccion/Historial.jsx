@@ -91,11 +91,11 @@ const Historial = () => {
                       <span className="font-mono text-[11px] font-semibold text-foreground">{h.unidad}</span>
                       <span className="font-mono text-[10px] text-muted-foreground">{h.folio}</span>
                       {h.station && <span className="text-[10px] text-muted-foreground">{h.station}</span>}
-                      <span className="ml-auto text-[10px] text-muted-foreground/70">{fmtFechaHora(h.at)}</span>
+                      <span className="ml-auto text-[10px] text-muted-foreground">{fmtFechaHora(h.at)}</span>
                     </div>
                     <p className="mt-1.5 text-[13px] font-medium text-foreground">{h.accion}</p>
                     {h.detalle && <p className="mt-0.5 text-xs text-muted-foreground">{h.detalle}</p>}
-                    <p className="mt-1 text-[10px] text-muted-foreground/70">{h.actor}</p>
+                    <p className="mt-1 text-[10px] text-muted-foreground">{h.actor}</p>
                   </div>
                 </li>
               );

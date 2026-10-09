@@ -4,7 +4,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { api, describeError, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useInventarios } from './InventariosContext';
-import { sinCodigo, fijarZonaHoraria } from './meta';
+import { fijarZonaHoraria } from './meta';
 
 // Consulta del inventario que se vuelve a pedir cuando otro comando del módulo cambia datos (versión del contexto).
 export function useInvQuery(path) {
@@ -22,7 +22,7 @@ export function useInvQuery(path) {
 // Mensaje para la interfaz a partir de un error del API (sin el prefijo técnico del código). Un resultado incierto (red o
 // 5xx en un comando) dice que pudo quedar hecho y que reintentar no lo duplica (describeError).
 export function mensajeError(error) {
-  if (!error?.incierto && error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return sinCodigo(error.message) || describeError(error);
+  if (!error?.incierto && error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return error.message || describeError(error);
   return describeError(error);
 }
 

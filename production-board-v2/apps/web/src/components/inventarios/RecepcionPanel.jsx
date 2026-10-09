@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api, csrfVigente } from '@/lib/api';
+import { mensajeVisible } from '@/lib/mensajesError';
 import { urlInicioSesion } from '@/lib/session';
 import Evidencias from './Evidencias';
 import { useInventarios } from './InventariosContext';
@@ -43,7 +44,8 @@ function explain(failure) {
   if (failure?.status === undefined) return { kind: 'conexion', text: 'No se pudo contactar al servidor. Revise la conexión e intente de nuevo.' };
   return {
     kind: failure.status === 403 ? 'permiso' : failure.code === 'LOTE_INCOMPATIBLE' ? 'lote' : failure.code === 'CAPACIDAD_EXCEDIDA' ? 'capacidad' : 'rechazo',
-    code: failure.code || null, text: REASONS[failure.code] || `El servidor respondió con el código ${failure.code || `HTTP ${failure.status}`}.`, detail: failure.message,
+    // AUD-123: el código queda en data-code (soporte y pruebas), no en el texto visible.
+    code: failure.code || null, text: REASONS[failure.code] || failure.message || 'El servidor rechazó la operación.', detail: REASONS[failure.code] ? failure.message : null,
   };
 }
 
@@ -285,7 +287,7 @@ function Reception({ session }) {
     try { value = await api(`/inventario/recepciones/intenciones/${intentRef.operation_id}`); } catch (failure) { setNotice({ ...explain(failure), kind: 'consulta' }); } finally { setBusy(false); }
     if (!value) return;
     if (value.status === 'confirmed') { invalidate(); setReceipt(value.receipt); close(); setStage('edit'); setLines([]); setReference(''); setNotice({ kind: 'exito', text: 'La recepción sí se registró. Se muestra el comprobante persistido; no se envió de nuevo.' }); await quiet(loadReceptions); }
-    else if (value.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || `El servidor rechazó la operación con el código ${value.code}.`, detail: value.message });
+    else if (value.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || mensajeVisible(422, value), detail: REASONS[value.code] ? mensajeVisible(422, value) : null });
     else if (value.status === 'closed') await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin recibir. Ninguna petición tardía con esa clave podrá ejecutarse.' });
     else if (thenRetry && intent.current) await transmit();
     else setNotice({ kind: 'incierto', text: 'El servidor todavía no tiene un resultado para esta operación. Eso no demuestra que no vaya a registrarse: la referencia se conserva.' });
@@ -338,7 +340,7 @@ function Reception({ session }) {
     <h2 className="text-xl font-semibold">Recepción de materiales</h2>
     <p className="text-sm">Entrada general al inventario: no se asigna a una orden ni cambia reservas. Solo se reciben lotes vigentes con vencimiento conocido; el servidor valida todo al confirmar.</p>
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
-      <p>{notice.text}{notice.code ? ` (${notice.code})` : ''}</p>
+      <p>{notice.text}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
       {notice.kept && lines.length > 0 && <p className="text-sm">Las líneas capturadas se conservan sin cambios para que las revise.</p>}
       {/* H-112: el reingreso se abre en otra pestaña y regresa a esta ruta; lo capturado aquí no se pierde. */}
@@ -362,7 +364,7 @@ function Reception({ session }) {
       <h3 className="font-semibold">Recepción confirmada</h3>
       <p role="status" data-kind="confirmado" data-reading={reading ? 'si' : 'no'}>{reading ? 'Recepción confirmada. Leyendo el comprobante…' : 'Recepción confirmada; comprobante no disponible por ahora.'} El material ya quedó registrado: no se reenvía.</p>
       <p className="text-sm break-all">Operación: {intentRef.operation_id}</p>
-      {readFailure && !reading && <p className="text-sm break-words">Motivo de la lectura fallida: {readFailure.text}{readFailure.code ? ` (${readFailure.code})` : ''}</p>}
+      {readFailure && !reading && <p className="text-sm break-words">Motivo de la lectura fallida: {readFailure.text}</p>}
       <Button disabled={busy} onClick={() => readReceipt(intentRef, 'Recepción confirmada. Se muestra el comprobante persistido.')}>Reintentar lectura del comprobante</Button>
     </section>}
 

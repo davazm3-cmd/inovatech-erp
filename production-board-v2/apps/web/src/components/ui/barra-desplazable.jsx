@@ -55,9 +55,11 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
     const el = ref.current;
     const activa = el?.querySelector(ACTIVA);
     if (!activa) return;
-    const caja = el.getBoundingClientRect(), r = activa.getBoundingClientRect();
-    if (r.left < caja.left) el.scrollLeft -= caja.left - r.left + 24;
-    else if (r.right > caja.right) el.scrollLeft += r.right - caja.right + 24;
+    // Restos de la etapa 6 (H-114): el margen deja la pestaña activa fuera de la flecha y su degradado (antes 24 px: en el teléfono
+    // la flecha la tapaba a medias).
+    const caja = el.getBoundingClientRect(), r = activa.getBoundingClientRect(), margen = 64;
+    if (r.left < caja.left + margen) el.scrollLeft -= caja.left + margen - r.left;
+    else if (r.right > caja.right - margen) el.scrollLeft += r.right - (caja.right - margen);
   }, []);
 
   useEffect(() => {
@@ -78,6 +80,26 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
     }) : null;
     mo?.observe(el, { childList: true });
     const aMano = () => { seguir.current = false; };
+    // Restos de la etapa 6 (Firefox): mientras el ratón está sobre la barra no se la desplaza sola (al llegar los contadores la
+    // barra se reacomodaba bajo el puntero y el primer clic caía en otra pestaña). Y si entre apretar y soltar la pestaña bajo el
+    // puntero cambió (los contadores ensanchan las pestañas), vale la que se apretó. Ojo: Chromium y Firefox mandan ese clic al
+    // ancestro común de las dos pestañas (la barra), no a la otra pestaña; por eso un clic que no cae en ninguna pestaña también
+    // abre la que se apretó.
+    const alEntrar = (e) => { if (e.pointerType === 'mouse') aMano(); };
+    let apretada = null;
+    const alApretar = (e) => {
+      aMano();
+      apretada = { tab: e.target instanceof Element ? e.target.closest('button,[role="tab"],a') : null, t: Date.now() };
+    };
+    const alClic = (e) => {
+      const previa = apretada;
+      apretada = null;
+      const tab = e.target instanceof Element ? e.target.closest('button,[role="tab"],a') : null;
+      if (!previa?.tab || tab === previa.tab || !el.contains(previa.tab) || Date.now() - previa.t > 1500) return;
+      e.preventDefault();
+      e.stopPropagation();
+      previa.tab.click();
+    };
     const onWheel = (e) => {
       aMano();
       if (el.scrollWidth <= el.clientWidth) return;
@@ -90,14 +112,18 @@ const BarraDesplazable = ({ className, children, nombre = 'pestañas', fondo = '
       e.preventDefault();
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('pointerdown', aMano);
+    el.addEventListener('pointerenter', alEntrar);
+    el.addEventListener('pointerdown', alApretar);
+    el.addEventListener('click', alClic, true);
     el.addEventListener('scroll', medir, { passive: true });
     window.addEventListener('resize', cambio);
     return () => {
       ro?.disconnect();
       mo?.disconnect();
       el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('pointerdown', aMano);
+      el.removeEventListener('pointerenter', alEntrar);
+      el.removeEventListener('pointerdown', alApretar);
+      el.removeEventListener('click', alClic, true);
       el.removeEventListener('scroll', medir);
       window.removeEventListener('resize', cambio);
     };

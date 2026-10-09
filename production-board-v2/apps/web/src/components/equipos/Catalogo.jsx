@@ -136,7 +136,7 @@ const Catalogo = ({ onSelect }) => {
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{e.name}</p>
                     <p className="text-[11px] text-muted-foreground">{[e.brand, e.model].filter(Boolean).join(' · ') || 'Sin marca/modelo'}</p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
                 <div className="mt-3 flex items-center justify-between">
                   <StatusBadge status={e.status} />

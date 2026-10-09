@@ -10,7 +10,6 @@ import FinanzasSummary from './summaries/FinanzasSummary';
 import InteligenciaSummary from './summaries/InteligenciaSummary';
 import DentistasSummary from './summaries/DentistasSummary';
 import ConfiguracionSummary from './summaries/ConfiguracionSummary';
-import DefaultSummary from './summaries/DefaultSummary';
 
 // Sidebar contextual global: mantiene cabecera (logo + nombre del laboratorio)
 // consistente y cambia solo el cuerpo del resumen según el módulo activo.
@@ -56,7 +55,8 @@ const ContextualSidebar = ({
       case 'configuracion':
         return <ConfiguracionSummary activeKey={navActiveKey} onNav={(key) => onQuickNav('configuracion', key)} />;
       default:
-        return <DefaultSummary moduleLabel={moduleLabel} />;
+        // H-104: «Mi cuenta» no tiene resumen; ya no se muestra el aviso del prototipo («Resumen no disponible» con datos de ejemplo).
+        return <div className="flex-1" />;
     }
   };
 
@@ -80,7 +80,7 @@ const ContextualSidebar = ({
 
       <div className="shrink-0 border-t px-5 py-3.5">
         <p className="text-[11px] text-muted-foreground">LABDEN 2.0 · Sistema Operativo de Flujo · v2.5.0</p>
-        <p className="text-[10px] text-muted-foreground/70">Sistema Operativo de Flujo para laboratorios dentales</p>
+        <p className="text-[10px] text-muted-foreground">Sistema Operativo de Flujo para laboratorios dentales</p>
       </div>
     </div>
   );

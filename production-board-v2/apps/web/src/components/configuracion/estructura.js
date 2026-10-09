@@ -175,8 +175,9 @@ export const CATEGORIAS = [
         description: 'Preferencias de marca del laboratorio.',
         fields: [
           { id: 'logo', type: 'info', label: 'Logotipo', valor: () => 'La carga del logotipo no está disponible en esta versión.', microcopy: 'Recomendado: SVG o PNG cuadrado, fondo transparente.' },
-          { id: 'color_primario', type: 'color', label: 'Color primario', microcopy: 'Color principal de botones y acentos.', aplica: 'Lo aplica la interfaz (tema claro) a botones, acentos y el menú lateral.' },
-          { id: 'color_secundario', type: 'color', label: 'Color secundario', microcopy: 'Color de apoyo para encabezados.', aplica: 'Lo aplica la interfaz (tema claro) a los encabezados de cada pantalla.' },
+          // H-109: `contraste` avisa (sin impedir guardar) si el color no llega a 4.5:1 contra el texto blanco o el fondo.
+          { id: 'color_primario', type: 'color', contraste: 'blanco', label: 'Color primario', microcopy: 'Color principal de botones y acentos.', aplica: 'Lo aplica la interfaz (tema claro) a botones, acentos y el menú lateral.' },
+          { id: 'color_secundario', type: 'color', contraste: 'fondo', label: 'Color secundario', microcopy: 'Color de apoyo para encabezados.', aplica: 'Lo aplica la interfaz (tema claro) a los encabezados de cada pantalla.' },
           { id: 'fuente', type: 'select', label: 'Tipografía', options: opciones([['inter', 'Inter'], ['plex', 'IBM Plex'], ['system', 'Del sistema']]), microcopy: 'Fuente tipográfica del panel.', aplica: 'La aplica la interfaz; si la fuente no está instalada en el equipo, se usa la del sistema.' },
         ],
       },
@@ -184,10 +185,12 @@ export const CATEGORIAS = [
         id: 'contacto', kind: 'ambito', scope: 'identidad.contacto', title: 'Datos de contacto',
         description: 'Contacto del laboratorio para clínicas y doctores (no hay portal externo en esta versión).',
         fields: [
-          { id: 'telefono', type: 'text', label: 'Teléfono principal', max: 40, nullable: true },
-          { id: 'correo', type: 'text', label: 'Correo de contacto', max: 200, nullable: true },
-          { id: 'direccion', type: 'textarea', label: 'Dirección', max: 500, nullable: true, rows: 2 },
-          { id: 'horario', type: 'text', label: 'Horario de atención', max: 200, nullable: true },
+          // H-104: el servidor guarda estos datos (ámbito identidad.contacto) pero ninguna pantalla ni documento los muestra todavía:
+          // se dice en pantalla con la marca «pendiente».
+          { id: 'telefono', type: 'text', label: 'Teléfono principal', max: 40, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
+          { id: 'correo', type: 'text', label: 'Correo de contacto', max: 200, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
+          { id: 'direccion', type: 'textarea', label: 'Dirección', max: 500, nullable: true, rows: 2, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
+          { id: 'horario', type: 'text', label: 'Horario de atención', max: 200, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
         ],
       },
     ],

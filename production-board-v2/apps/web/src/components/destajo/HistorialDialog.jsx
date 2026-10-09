@@ -20,7 +20,7 @@ export default function HistorialDialog({ open, onOpenChange, participacionId })
           </DialogDescription>
         </DialogHeader>
         {loading && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando…</p>}
-        {error && <p className="flex items-center gap-1.5 text-xs text-red-600"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
+        {error && <p className="flex items-center gap-1.5 text-xs text-red-700"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
         {data && (
           <>
             <ol className="space-y-2">

@@ -263,11 +263,25 @@ test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con
   await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('zzz-sin-coincidencias · SINTÉTICO');
   await s.page.getByTestId('ordenes-vacio-filtros').waitFor();
   assert.equal(await s.page.getByTestId('aviso-datos-ordenes').count(), 0);
-  // Laboratorio sin órdenes (respuesta simulada).
+  // Restos de la etapa 6: lista vacía pero el laboratorio sí tiene órdenes (todas cerradas antes de los 60 días; el servidor lo
+  // dice con hay_ordenes, que con la semilla es true): no se dice «Todavía no hay órdenes».
   await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
+    assert.equal(body.hay_ordenes, true, 'la semilla tiene órdenes');
     await route.fulfill({response: r, json: {...body, items: []}});
+  });
+  await s.page.reload();
+  await s.page.getByTestId('ordenes-vacio-sin-recientes').waitFor({timeout: 30000});
+  const reciente = await s.page.getByTestId('ordenes-vacio-sin-recientes').innerText();
+  assert.match(reciente, /60 días/);
+  assert.doesNotMatch(reciente, /Todavía no hay órdenes|Ninguna orden coincide/);
+  await s.page.unrouteAll({behavior: 'wait'});
+  // Laboratorio sin órdenes (respuesta simulada: lista vacía y hay_ordenes falso).
+  await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    await route.fulfill({response: r, json: {...body, items: [], hay_ordenes: false}});
   });
   await s.page.reload();
   await s.page.getByTestId('ordenes-vacio-sin-ordenes').waitFor({timeout: 30000});

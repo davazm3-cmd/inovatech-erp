@@ -154,7 +154,7 @@ const EquipoDetalle = ({ equipo }) => {
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-semibold">Bloqueo productivo activo · {equipo.active_block?.code}</p>
-              <p className="mt-0.5 text-red-700/80">{equipo.active_block?.reason} El equipo no debe usarse en producción hasta liberar el bloqueo.</p>
+              <p className="mt-0.5 text-red-700">{equipo.active_block?.reason} El equipo no debe usarse en producción hasta liberar el bloqueo.</p>
             </div>
           </div>
         )}

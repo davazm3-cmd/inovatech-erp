@@ -186,12 +186,12 @@ const Consolidador = () => {
                         <div className="flex shrink-0 items-center gap-3 text-center">
                           <div>
                             <p className="font-mono text-base font-bold tabular-nums text-foreground">{c.units.length}</p>
-                            <p className="text-[9px] uppercase tracking-wide text-muted-foreground">partidas</p>
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">partidas</p>
                           </div>
                           <div className="h-8 w-px bg-border" />
                           <div>
                             <p className="font-mono text-base font-bold tabular-nums text-foreground">{c.packages.length}</p>
-                            <p className="text-[9px] uppercase tracking-wide text-muted-foreground">bultos</p>
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">bultos</p>
                           </div>
                         </div>
                       </button>

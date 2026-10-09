@@ -24,11 +24,11 @@ const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, test
       <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', toneBadge(tone))}>
         <Icon className="h-4.5 w-4.5" strokeWidth={1.8} />
       </span>
-      <TrendingDown className="h-4 w-4 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+      <TrendingDown className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
     </div>
     <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-1 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
   </button>
 );
 
@@ -194,7 +194,7 @@ const Resumen = ({ query, onNavigate, puedeIr = () => false, onSelectLot }) => (
                   <button key={m.id} onClick={() => onSelectLot && onSelectLot(m.lot_id)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/40">
                     <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(MOVEMENT_KINDS[m.kind]?.tone))}>{MOVEMENT_KINDS[m.kind]?.label || m.kind}</span>
                     <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{m.sku_name} · <span className="font-mono">{m.lot_code}</span></span>
-                    <span className={cn('font-mono text-[11px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                    <span className={cn('font-mono text-[11px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">{fmtDateTime(m.at)}</span>
                   </button>
                 ))}

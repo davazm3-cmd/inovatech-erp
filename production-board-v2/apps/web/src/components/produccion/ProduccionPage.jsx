@@ -16,8 +16,10 @@ import {
   Activity,
   Timer,
   LineChart,
+  RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { estadoVacioTablero } from '@/lib/estadosVacios';
 import { cn } from '@/lib/utils';
 import { normalizarTexto } from '@/lib/texto';
 import { enrichOrden, filtrosDeClinica, dentistasDe } from '@/lib/clientesOrden';
@@ -86,6 +88,8 @@ const ProduccionPage = ({
   orderFilter,
   onClearOrderFilter,
   mostrarEntregadas = false,
+  hayOrdenes = null,
+  onOpenOrdenes,
 }) => {
   const { can } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
@@ -140,6 +144,13 @@ const ProduccionPage = ({
   useEffect(() => {
     if (!quickNav || quickNav.module !== 'produccion' || !quickNav.key) return;
     const key = quickNav.key;
+    // H-45: una pestaña pedida por la dirección (Recargar, Atrás, un enlace) se abre tal cual, sin el filtro de la navegación
+    // rápida del panel lateral; así se restauran las 13 pestañas (Detalle de orden abre la primera orden activa, como al entrar).
+    if (quickNav.desdeDireccion && TABS.some((t) => t.id === key)) {
+      setSummaryKey(null);
+      setTab(key === 'destajo' && !verDestajo ? 'tablero' : key);
+      return;
+    }
     const tabMap = {
       nc: 'no-conformidades', retrabajos: 'retrabajos', tablero: 'tablero', destajo: 'destajo',
       capacidad: 'capacidad', restricciones: 'restricciones', 'riesgo-sla': 'riesgo-sla', analitica: 'analitica',
@@ -205,6 +216,16 @@ const ProduccionPage = ({
       return true;
     });
   }, [flowModel, kbSearch, kbCategory, kbPriority, kbDoctor, kbClinica, kbSla, kbOnlyUrgent, kbOnlyToday, mostrarEntregadas]);
+
+  // H-113: UP del tablero antes de los filtros (solo la regla de entregadas) y por qué está vacío (lib/estadosVacios.js).
+  const unidadesTablero = useMemo(() => (flowModel?.units ?? []).filter((u) => !u.delivered || mostrarEntregadas), [flowModel, mostrarEntregadas]);
+  const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
+    || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
+  const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
+  const limpiarFiltrosTablero = () => {
+    setKbSearch(''); setKbPriority('all'); setKbCategory('all'); setKbDoctor('all'); setKbClinica('all'); setKbSla('all');
+    setKbOnlyUrgent(false); setKbOnlyToday(false); onClearOrderFilter?.();
+  };
 
   const clearKbAdvanced = () => {
     setKbDoctor('all');
@@ -328,12 +349,32 @@ const ProduccionPage = ({
                 </FilterBar>
               )}
               {boardUnits.length === 0 ? (
-                <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-10">
-                  <div className="text-center">
-                    <p className="text-sm font-semibold">Sin Unidades de Producción en el Tablero de Flujo</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Ajusta los filtros o aprueba e incorpora órdenes desde Órdenes de trabajo.
-                    </p>
+                // H-113 (restos de la etapa 6): el vacío dice por qué: filtros sin resultado, laboratorio sin órdenes o sin UP.
+                <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-10" data-testid={`tablero-vacio-${vacioTablero}`}>
+                  <div className="max-w-md text-center">
+                    {vacioTablero === 'sin-coincidencias' ? (
+                      <>
+                        <p className="text-sm font-semibold">Ninguna Unidad de Producción coincide con los filtros</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Hay {unidadesTablero.length} UP en el tablero; ajusta la búsqueda o limpia los filtros.</p>
+                        <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={limpiarFiltrosTablero}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button>
+                      </>
+                    ) : vacioTablero === 'sin-ordenes' ? (
+                      <>
+                        <p className="text-sm font-semibold">Todavía no hay órdenes</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Las Unidades de Producción aparecen aquí cuando una orden se aprueba y se incorpora a Producción.
+                        </p>
+                        {onOpenOrdenes && <Button variant="outline" size="sm" className="mt-4" onClick={onOpenOrdenes}>Ir a Órdenes de trabajo</Button>}
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold">Sin Unidades de Producción en el Tablero de Flujo</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Ninguna orden está aprobada e incorporada a Producción en este momento{mostrarEntregadas ? '' : ' (las UP entregadas no se muestran)'}.
+                        </p>
+                        {onOpenOrdenes && <Button variant="outline" size="sm" className="mt-4" onClick={onOpenOrdenes}>Ir a Órdenes de trabajo</Button>}
+                      </>
+                    )}
                   </div>
                 </div>
               ) : (
