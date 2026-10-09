@@ -6,6 +6,8 @@ import {receiptFrom, fail, audit, notify, isoText, positiveQuantity, shortText} 
 import {MODULO, folio, bloquearClaves, insertarMovimiento, compara, calcula, fechaLaboratorio, avisarReorden} from '../../dominio/inventarios.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {anotar, moverCustodia, reponerNecesidad} from '../../dominio/custodia.js';
+import {avanzarProveedor} from '../../dominio/finanzas-cxp.js';
+import {recalcularExcedentes} from '../finanzas-cxp.js';
 
 // D15 (David, 2026-10-04): «los errores de captura deben poder corregirse por alguien con privilegios después de que se han
 // capturado» (migraciones 046 y 051). Nada se borra: un registro ligado a la captura (inventory_capture_corrections) deshace la
@@ -104,8 +106,10 @@ async function maximo(c, config, k) {
 }
 
 // Recepción contra OC corregida: lo recibido de su línea baja exactamente lo corregido y el estado de la OC lo refleja (recibida
-// → parcial o enviada; una cerrada sigue cerrada). La factura vigente que ampara la recepción no cambia: Finanzas recibe el aviso.
-async function corregirOrdenCompra(c, config, {k, quantity, folio: f, reason}) {
+// → parcial o enviada; una cerrada sigue cerrada). La factura vigente que ampara la recepción no cambia su importe: Finanzas recibe
+// el aviso. AUD-117 (David, 2026-10-08): su excedente se recalcula con lo vigente (lo recibido que ampara baja; el excedente puede
+// subir y lo nuevo vuelve a pedir autorización), con la bitácora del recálculo (recalcularExcedentes, modulos/finanzas-cxp.js).
+async function corregirOrdenCompra(c, config, {k, quantity, folio: f, reason, actor, operation}) {
   const po = k.purchase_order;
   await c.query('UPDATE inventory_purchase_order_lines SET received_qty=received_qty-$4::numeric WHERE laboratory_id=$1 AND purchase_order_id=$2 AND line=$3',
     [config.labId, po.purchase_order_id, po.po_line, quantity]);
@@ -122,9 +126,14 @@ async function corregirOrdenCompra(c, config, {k, quantity, folio: f, reason}) {
       RETURNING status,revision::text AS revision`, [config.labId, po.purchase_order_id, ['recibida', 'parcial'].includes(o.status) ? o.derivado : o.status])).rows[0]);
   }
   if (po.invoice) {
+    const cambios = await recalcularExcedentes(c, config, {purchaseOrderId: po.purchase_order_id, actor, operation, motivo: `corrección de recepción ${f}`});
+    if (cambios.length) await avanzarProveedor(c, config, (await c.query('SELECT supplier_id FROM inventory_purchase_orders WHERE laboratory_id=$1 AND id=$2',
+      [config.labId, po.purchase_order_id])).rows[0].supplier_id);
+    // Sin importes (el aviso lo leen también quienes no ven precios de compra): solo si la factura pide autorización ahora.
+    const pide = cambios.some(x => x.pide && !x.pedia);
     await notify(c, config, {kind: 'finanzas.recepcion_corregida', severity: 'advertencia', module: 'finanzas',
       title: `Recepción de ${po.folio} corregida: la ampara la factura ${po.invoice}`.slice(0, 200),
-      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. La factura ${po.invoice} no cambia: revise su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
+      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. El importe de la factura ${po.invoice} no cambia; su excedente se recalculó con lo recibido vigente${pide ? ' y ahora pide autorización' : ''}: revise su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
       entity: 'orden_compra', entityId: po.purchase_order_id, audience: 'finanzas.cxp'});
   }
   return {purchase_order_id: po.purchase_order_id, folio: po.folio, line: po.po_line, status, revision, received: o.received, pending: o.pending, invoice: po.invoice ?? null};
@@ -226,7 +235,7 @@ export function registrarCorrecciones({config, read, command}) {
         VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11,$12,$13,$14) RETURNING ${folio('COR', 'number')} AS folio`,
       [config.labId, id, k.kind, k.original_movement_id, k.sku_id, k.lot_id, body.quantity, body.reason, k.entry_movement_id ?? null, salida?.id ?? null,
         k.exit_movement_id ?? null, entrada?.id ?? null, auth.user_id, key])).rows[0].folio;
-      const oc = k.kind === 'recepcion_oc' ? await corregirOrdenCompra(c, config, {k, quantity: body.quantity, folio: f, reason: body.reason}) : null;
+      const oc = k.kind === 'recepcion_oc' ? await corregirOrdenCompra(c, config, {k, quantity: body.quantity, folio: f, reason: body.reason, actor: auth.user_id, operation: key}) : null;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'correccion', entityId: id, action: 'captura_corregida',
         data: {folio: f, kind: k.kind, original_movement_id: k.original_movement_id, quantity: body.quantity, reason: body.reason,
           ...(oc ? {purchase_order: oc.folio, line: String(oc.line), status: oc.status, invoice: oc.invoice} : {})}});

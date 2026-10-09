@@ -76,6 +76,8 @@ before(async () => {
   http = cliente(app);
   for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar', ['finanzas.leer', 'finanzas.cxp']);
+  // AUD-116: quien configura Finanzas y tiene «Política de pagos manuales».
+  S.politica = await usuarioCon('Finanzas con política de pagos manuales', ['finanzas.leer', 'finanzas.cxp', 'finanzas.configurar', 'finanzas.politica_pagos_manuales']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRVAR-${sufijo}`, name: `Proveedor recálculo ${sufijo} · EJEMPLO`}), 201).supplier_id;
   sku = (await uno("SELECT id FROM skus WHERE laboratory_id=$1 AND code='SKU-TORNILLO'", [lab])).id;
   original = (await vigenteCxp()).payload;
@@ -144,7 +146,7 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
   assert.deepEqual([d.requiere_autorizacion, d.excess, d.recepciones_sin_factura], [false, null, 0]);
 });
 
-test('AUD-110: el recálculo puede bajar el excedente sin quitarlo (sigue pidiendo autorización); nunca lo sube', async () => {
+test('AUD-110: el recálculo puede bajar el excedente sin quitarlo (sigue pidiendo autorización); la base no deja fijarlo a mano', async () => {
   const oc = await comprar();
   await recibir(oc, '2');
   const f = await facturar(oc, '2200.00');
@@ -154,11 +156,13 @@ test('AUD-110: el recálculo puede bajar el excedente sin quitarlo (sigue pidien
   assert.deepEqual([a.excess_before, a.excess, a.requires_authorization], ['1777.26', '86.30', true], 'queda lo que excede la OC: 2200.00 − 2113.70');
   const v = await factura(f.invoice_id);
   assert.deepEqual([v.requiere_autorizacion, v.excess, v.pagable], [true, '86.30', TOTAL_OC]);
-  // La base: el excedente no se fija a mano, no sube y lo recibido es el de sus recepciones amparadas.
+  // La base (078): el excedente no se fija a mano (ni para arriba ni para abajo), lo recibido es el de sus recepciones amparadas y lo
+  // facturado antes, el de las facturas vigentes de su OC registradas antes.
   const intento = (sql, args) => assert.rejects(owner.query(sql, args), /EXCEDENTE_RECALCULO/);
   await intento('UPDATE supplier_invoices SET excess=0 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   await intento('UPDATE supplier_invoices SET excess=100 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   await intento('UPDATE supplier_invoices SET received_value=2200,excess=0 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
+  await intento('UPDATE supplier_invoices SET invoiced_before=5000,excess=2200 WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   // Anular no cambia la comparación.
   await assert.rejects(owner.query(`UPDATE supplier_invoices SET cancelled_at=clock_timestamp(),cancelled_by=created_by,cancel_reason='x',cancel_operation_id=operation_id,excess=0
     WHERE laboratory_id=$1 AND id=$2`, [lab, f.invoice_id]), /immutable/);
@@ -222,12 +226,14 @@ test('AUD-110: «lo autoriza otra persona» se apaga en Configuración con motiv
   const reg = await uno('SELECT created_by,operation_id FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [lab, f.invoice_id]);
   await assert.rejects(owner.query('INSERT INTO supplier_invoice_excess_authorizations(laboratory_id,invoice_id,reason,authorized_by,operation_id) VALUES($1,$2,$3,$4,$5)',
     [lab, f.invoice_id, 'x', reg.created_by, reg.operation_id]), /AUTORIZA_OTRA_PERSONA/);
-  // Apagarla exige escribir finanzas.cxp (Finanzas o Configuración) y motivo.
+  // Apagarla exige escribir finanzas.cxp (Finanzas o Configuración), motivo y, desde AUD-116, «Política de pagos manuales».
   assert.equal((await guardarCxp(S.otraCxp, {excedente_autoriza_otra_persona: false}, `Prueba AUD-110 ${sufijo}`)).status, 403, 'cuentas por pagar sin configurar Finanzas');
-  for (const reason of [undefined, '', '   ']) assert.equal((await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: false}, reason)).status, 400, String(reason));
+  for (const reason of [undefined, '', '   ']) assert.equal((await guardarCxp(S.politica, {excedente_autoriza_otra_persona: false}, reason)).status, 400, String(reason));
+  const sinPolitica = await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: false}, `Prueba AUD-116 ${sufijo}`);
+  assert.deepEqual([sinPolitica.status, sinPolitica.body.code], [403, 'APAGAR_REGLA_NO_AUTORIZADO'], 'AUD-116: Finanzas sin «Política de pagos manuales» no la apaga');
   assert.equal((await lista()).excedente_autoriza_otra_persona, true, 'nada cambió');
   const motivo = `Prueba AUD-110: una sola persona en cuentas por pagar ${sufijo} · SINTÉTICO`;
-  const g = ok(await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: false}, motivo));
+  const g = ok(await guardarCxp(S.politica, {excedente_autoriza_otra_persona: false}, motivo));
   try {
     const v = await vigenteCxp();
     assert.deepEqual([v.payload.excedente_autoriza_otra_persona, v.versiones[0].reason], [false, motivo]);
@@ -247,6 +253,7 @@ test('AUD-110: «lo autoriza otra persona» se apaga en Configuración con motiv
     assert.equal((await owner.query(`SELECT 1 FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='excedente_autorizado_con_regla_apagada'`,
       [lab, otraF.invoice_id])).rowCount, 0);
   } finally {
+    // Encenderla no exige «Política de pagos manuales» (AUD-116 solo cubre apagarla): Finanzas la vuelve a encender.
     ok(await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: true}, `Cierre de la prueba AUD-110: se vuelve a encender ${sufijo}`));
   }
   // Encendida otra vez: quien la registró ya no autoriza.

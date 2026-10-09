@@ -32,7 +32,12 @@ export const AMBITOS = {
   // viene encendida: una versión sin la clave cuenta como encendida y se guarda encendida. Se apaga aquí, con el motivo del cambio
   // (el de toda versión) y la bitácora, como AUD-09; cada excedente que autoriza quien registró la factura con la regla apagada queda
   // escrito como excepción. La base lo repite (075).
+  // AUD-116 (David, 2026-10-08): apagarla exige además el permiso «Política de pagos manuales» (AUD-107), con el motivo y la
+  // bitácora de toda versión, sin permiso nuevo (apagarExige, modulos/ajustes.js: 403 sin él; la sección lo impide en la web).
+  // Encenderla y el resto de la configuración de CxP siguen con el permiso de escritura, como hoy.
   'finanzas.cxp': {modulo: 'finanzas', titulo: 'Cuentas por pagar a proveedores', leer: [...LEER, 'finanzas.cxp'], escribir: ESCRIBIR,
+    apagarExige: {permiso: 'finanzas.politica_pagos_manuales', etiqueta: 'Política de pagos manuales',
+      reglas: {excedente_autoriza_otra_persona: 'El excedente lo autoriza otra persona'}},
     esquema: z.strictObject({dias_credito_default: dias, dias_por_proveedor: z.record(codigoProveedor, dias),
       tolerancia_factura_pct: z.number().min(0).max(100).nullable().optional().default(null),
       excedente_autoriza_otra_persona: z.boolean().default(true)})},

@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded} from '../../comun.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, marcarLeidoParaTodos} from '../../comun.js';
 import {OPERAR, CAJA, FINANZAS, idParam, ajuste, hoy, mensajeroValido, efectivoBloqueado, eventoEfectivo, efectivo, efectivoPositivo} from './base.js';
 import {calcularAlertas} from './lecturas.js';
 import {bloquearCuenta} from '../../dominio/finanzas.js';
@@ -113,6 +113,9 @@ export function registrarComandosCaja({command, config}) {
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, x.id, p.id, auth.user_id])).rows[0].revision;
       await eventoEfectivo(c, config, {custodyId: x.id, type: 'conciliado', note: `Pago ${p.folio}`, actor: auth.user_id, operation: key});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'efectivo_conciliado', data: {folio: x.folio, pago: p.folio}});
+      // AUD-115 (David, 2026-10-08): volver a conciliar este efectivo resuelve sus avisos «Conciliación de CJ-… reabierta» (AUD-108)
+      // con el mecanismo de AUD-96: quedan leídos para todos, también para quien reciba el permiso después; no se borra nada.
+      await marcarLeidoParaTodos(c, config, {kind: 'logistica.conciliacion_reabierta', entity: 'efectivo', entityId: x.id});
       return {status: 200, result: {operation_id: key, custody_id: x.id, status: 'conciliado', payment_folio: p.folio, revision: rev}};
     }),
   });
@@ -125,7 +128,8 @@ export function registrarComandosCaja({command, config}) {
   // en el mismo orden que conciliar y reversar; la cuenta no avanza. La base lo repite (073: guard_logistics_cash).
   // AUD-108 (David, 2026-10-08): además de la bitácora, aviso «Conciliación de CJ-… reabierta» a quien concilia efectivo en Caja
   // (finanzas.cobranza, regla propia en el catálogo de avisos), con el motivo, quién la reabrió y el pago desvinculado; sin montos
-  // (lo leen también quienes no ven importes). A quien la reabrió no se le avisa: ya lo sabe.
+  // (lo leen también quienes no ven importes). A quien la reabrió no se le avisa: ya lo sabe. AUD-115: el aviso queda resuelto
+  // (leído para todos) al volver a conciliar ese efectivo (conciliarEfectivo, arriba).
   command('/api/v1/logistica/caja/:id/reapertura', {
     name: 'reabrirConciliacionEfectivo', params: idParam, permissions: FINANZAS,
     schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
@@ -162,10 +166,13 @@ export function registrarComandosCaja({command, config}) {
 }
 
 // La evaluación de alertas de Logística, compartida por su comando y por el planificador (AUD-100, planificador.js). Con el
-// planificador, `auth` es la persona que lo encendió (sin sus permisos: la evaluación ve todas las alertas, como ve las de caja
-// quien la dispara) y la auditoría lleva además `origen: planificador`.
-export async function evaluarAlertasLogistica({client: c, config, auth, key, origen = null}) {
+// planificador, `auth` es la cuenta del sistema (AUD-121; sin permisos: la evaluación ve todas las alertas, como ve las de caja
+// quien la dispara) y la auditoría lleva además `bitacora` (origen planificador y quién lo encendió).
+// Verificador de la etapa 6: el botón y el planificador a la vez no repiten el aviso del día: la evaluación toma el mismo bloqueo
+// consultivo que usa Equipos (equipos.alertas) antes de buscar los avisos ya emitidos; la segunda espera y los ve.
+export async function evaluarAlertasLogistica({client: c, config, auth, key, bitacora = null}) {
   await ajuste(c, config, 'logistica.alertas');
+  await c.query("SELECT pg_advisory_xact_lock(hashtext('logistica.alertas'))");
   const today = await hoy(c, config);
   // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
   const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
@@ -180,6 +187,6 @@ export async function evaluarAlertasLogistica({client: c, config, auth, key, ori
     n += 1;
   }
   await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'alerta', action: 'alertas_evaluadas',
-    data: {evaluadas: String(candidatas.length), notificadas: String(n), ...(origen ? {origen} : {})}});
+    data: {evaluadas: String(candidatas.length), notificadas: String(n), ...(bitacora ?? {})}});
   return {evaluadas: String(candidatas.length), notificadas: String(n)};
 }

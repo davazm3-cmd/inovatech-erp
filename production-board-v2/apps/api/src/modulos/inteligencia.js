@@ -4,6 +4,7 @@ import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readOnly, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
@@ -564,26 +565,43 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Pronóstico semanal: instantánea inmutable para medir precisión cuando la semana cierre ──────
+  // AUD-122 (David, 2026-10-08): también es una tarea del planificador, con su interruptor apagado de fábrica: registra el
+  // pronóstico de la próxima semana con el mismo cálculo y la misma auditoría que el botón, a nombre de la cuenta del sistema
+  // (AUD-121), con `bitacora` (origen planificador y quién lo encendió). Si esa semana ya tiene pronóstico, no hace nada (el botón
+  // responde 409); sin configuración, el planificador la omite (CONFIGURACION_PENDIENTE), como el botón. Botón y planificador a la
+  // vez: toma un bloqueo consultivo antes de buscar el registrado, y la base repite «uno por semana».
+  async function registrarPronosticoSemanal(c, auth, key, {semana = null, bitacora = null} = {}) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('inteligencia.pronostico'))");
+    const ctx = await contexto(c, config, auth);
+    const p = await pronostico(c, ctx);
+    if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
+    if (semana !== null && p.proxima.inicio !== semana) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${p.proxima.inicio})`);
+    if ((await c.query('SELECT 1 FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND method=$2 AND week_start=$3::date', [config.labId, METODO_PRONOSTICO, p.proxima.inicio])).rowCount) {
+      if (semana === null) return {registrado: false, semana_inicio: p.proxima.inicio};
+      fail(409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado');
+    }
+    const id = randomUUID();
+    await guarded({bi_forecast_one_per_week: [409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado']}, () => c.query(
+      `INSERT INTO bi_forecast_snapshots(laboratory_id,id,method,week_start,week_end,registered_on,predicted_units,base_weeks,inputs,created_by,operation_id)
+       VALUES($1,$2,$3,$4::date,$5::date,$6::date,$7,$8,$9,$10,$11)`,
+      [config.labId, id, METODO_PRONOSTICO, p.proxima.inicio, p.proxima.fin, ctx.hoy, p.promedio, p.semanas_base, {semanas: p.base, formula: p.formula}, auth.user_id, key]));
+    await audit(c, config, {actor: auth.user_id, operation: key, module: 'inteligencia', entity: 'pronostico', entityId: id, action: 'pronostico_registrado',
+      data: {semana_inicio: p.proxima.inicio, pronostico: p.promedio, semanas_base: String(p.semanas_base), ...(bitacora ?? {})}});
+    return {registrado: true, pronostico_id: id, semana_inicio: p.proxima.inicio, semana_fin: p.proxima.fin, pronostico: p.promedio};
+  }
+  registrarTareaPlanificador(app, {id: 'inteligencia.pronostico', etiqueta: 'Pronóstico semanal', comando: 'registrarPronostico',
+    ejecutar: async ({client, actor, key, bitacora}) => {
+      const r = await registrarPronosticoSemanal(client, {user_id: actor, grants: []}, key, {bitacora});
+      // Resultado como textos (lo guarda el registro de la ejecución).
+      return r.registrado ? {registrado: 'si', semana_inicio: r.semana_inicio, pronostico: r.pronostico} : {registrado: 'no', semana_inicio: r.semana_inicio, motivo: 'ya registrado'};
+    }});
   command('/api/v1/inteligencia/pronosticos', {
     name: 'registrarPronostico', permissions: GESTIONAR,
     schema: z.strictObject({semana_inicio: isoDate}),
     receipt: receiptFrom({operation_id: z.string(), pronostico_id: z.string(), semana_inicio: z.string(), semana_fin: z.string(), pronostico: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
-      const ctx = await contexto(c, config, auth);
-      const p = await pronostico(c, ctx);
-      if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
-      if (p.proxima.inicio !== body.semana_inicio) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${p.proxima.inicio})`);
-      if ((await c.query('SELECT 1 FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND method=$2 AND week_start=$3::date', [config.labId, METODO_PRONOSTICO, body.semana_inicio])).rowCount) {
-        fail(409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado');
-      }
-      const id = randomUUID();
-      await guarded({bi_forecast_one_per_week: [409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado']}, () => c.query(
-        `INSERT INTO bi_forecast_snapshots(laboratory_id,id,method,week_start,week_end,registered_on,predicted_units,base_weeks,inputs,created_by,operation_id)
-         VALUES($1,$2,$3,$4::date,$5::date,$6::date,$7,$8,$9,$10,$11)`,
-        [config.labId, id, METODO_PRONOSTICO, p.proxima.inicio, p.proxima.fin, ctx.hoy, p.promedio, p.semanas_base, {semanas: p.base, formula: p.formula}, auth.user_id, key]));
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'inteligencia', entity: 'pronostico', entityId: id, action: 'pronostico_registrado',
-        data: {semana_inicio: p.proxima.inicio, pronostico: p.promedio, semanas_base: String(p.semanas_base)}});
-      return {status: 201, result: {operation_id: key, pronostico_id: id, semana_inicio: p.proxima.inicio, semana_fin: p.proxima.fin, pronostico: p.promedio}};
+      const r = await registrarPronosticoSemanal(c, auth, key, {semana: body.semana_inicio});
+      return {status: 201, result: {operation_id: key, pronostico_id: r.pronostico_id, semana_inicio: r.semana_inicio, semana_fin: r.semana_fin, pronostico: r.pronostico}};
     },
   });
 }

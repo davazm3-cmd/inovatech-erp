@@ -31,7 +31,7 @@ export async function registrar({app, pool, config}) {
   registrarComandosSalida({command, config});
   registrarComandosEntrada({command, config});
   registrarComandosCaja({command, config});
-  // AUD-100: el planificador corre la misma evaluación que «Evaluar y avisar» de Alertas, con la persona que lo encendió.
+  // AUD-100: el planificador corre la misma evaluación que «Evaluar y avisar» de Alertas; AUD-121: a nombre de la cuenta del sistema.
   registrarTareaPlanificador(app, {id: 'logistica.alertas', etiqueta: 'Alertas de Logística', comando: 'evaluarAlertasLogistica',
-    ejecutar: ({client, actor, key, origen}) => evaluarAlertasLogistica({client, config, auth: {user_id: actor, grants: []}, key, origen})});
+    ejecutar: ({client, actor, key, bitacora}) => evaluarAlertasLogistica({client, config, auth: {user_id: actor, grants: []}, key, bitacora})});
 }

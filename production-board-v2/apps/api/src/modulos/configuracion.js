@@ -147,7 +147,9 @@ const DB = {
 // Errores de las funciones controladas de 020 (RAISE EXCEPTION con el código al inicio del mensaje).
 const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERMISO_PROTEGIDO: 403, ROL_NO_ADMINISTRABLE: 403,
   USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422,
-  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409};
+  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409,
+  // AUD-121 (078): la cuenta del sistema no se reactiva ni recibe roles (guard_system_user, guard_system_user_link).
+  USUARIO_SISTEMA: 409};
 async function controlada(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' ? /^([A-Z_]+): ?([\s\S]*)$/.exec(String(e.message)) : null;
@@ -181,6 +183,9 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Usuarios ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)» (users.system_kind) no aparece en Usuarios, ni en su
+  // resumen, ni entre las cuentas que se vinculan a una ficha de Personal. Los demás selectores de personas ya la dejan fuera:
+  // está inactiva y no tiene roles ni permisos.
   const usuariosQuery = z.strictObject({q: z.string().trim().max(120).optional(), estado: z.enum(['activos', 'suspendidos', 'todos']).optional().default('todos'),
     rol: uuid.optional(), cursor: cursorParam, limit: limitParam(200, 100)});
   read('/api/v1/configuracion/usuarios', ACCESOS_LEER, async (c, req, auth) => {
@@ -199,7 +204,7 @@ export async function registrar({app, pool, config}) {
         sm.employee_code AS personal_codigo
       FROM users u LEFT JOIN user_profiles p ON (p.laboratory_id,p.user_id)=(u.laboratory_id,u.id)
       LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id)
-      WHERE u.laboratory_id=$1
+      WHERE u.laboratory_id=$1 AND u.system_kind IS NULL
         AND ($2::text IS NULL OR u.display_name ILIKE $2 OR p.contact_email ILIKE $2)
         AND ($3::text='todos' OR ($3='activos' AND u.active) OR ($3='suspendidos' AND NOT u.active))
         AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM user_roles x WHERE x.laboratory_id=u.laboratory_id AND x.user_id=u.id AND x.role_id=$4))
@@ -207,7 +212,7 @@ export async function registrar({app, pool, config}) {
       ORDER BY lower(u.display_name),u.id LIMIT $7`,
     [lab, like(q.q), q.estado, q.rol ?? null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1, PROTEGIDOS])).rows;
     const resumen = (await c.query(`SELECT count(*)::text AS total,count(*) FILTER (WHERE active)::text AS activos,count(*) FILTER (WHERE NOT active)::text AS suspendidos
-      FROM users WHERE laboratory_id=$1`, [lab])).rows[0];
+      FROM users WHERE laboratory_id=$1 AND system_kind IS NULL`, [lab])).rows[0];
     return {...page(rows, q.limit, codec, r => [r.k_name, r.id], ['k_name']), resumen, actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
   });
 
@@ -425,7 +430,8 @@ export async function registrar({app, pool, config}) {
       ORDER BY sm.active DESC,sm.employee_code`, [lab, q.estado, q.rol ?? null, like(q.q)])).rows;
     const sedes = (await c.query('SELECT id,code,display_name,active FROM sites WHERE laboratory_id=$1 ORDER BY active DESC,display_name', [lab])).rows;
     const usuarios = (await c.query(`SELECT u.id,u.display_name,u.active,sm.id AS staff_id FROM users u
-      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id) WHERE u.laboratory_id=$1 ORDER BY lower(u.display_name)`, [lab])).rows;
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id) WHERE u.laboratory_id=$1 AND u.system_kind IS NULL
+      ORDER BY lower(u.display_name)`, [lab])).rows;
     return {items, opciones: {roles_operativos: ROLES_OPERATIVOS, especialidades: ESPECIALIDADES, sedes, usuarios}, puede_gestionar: puede(auth, GESTIONAR)};
   });
 

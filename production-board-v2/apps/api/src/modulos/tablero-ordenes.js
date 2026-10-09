@@ -4,7 +4,8 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
-  isoDate, labToday, currentSettings, isoText} from '../comun.js';
+  isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos} from '../comun.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
@@ -302,6 +303,11 @@ export async function registrar({app, pool, config}) {
           adjustment: w.adjustment_reason === null ? null : {catalog_route_code: w.adjustment_catalog_route, reason: w.adjustment_reason}}}))};
   });
 
+  // AUD-115 (David, 2026-10-08): el aviso «Orden … regresada a revisión» (AUD-105, T19) queda resuelto cuando la orden se aprueba o
+  // se devuelve otra vez, con el mecanismo de AUD-96 (marcarLeidoParaTodos): leído para todos, también para quien reciba el
+  // permiso después; no se borra nada. Solo los avisos de esa orden.
+  const resolverRegresoARevision = (c, orderId) => marcarLeidoParaTodos(c, config, {kind: 'orden.regresada_revision', entity: 'orden', entityId: orderId});
+
   command('/api/v1/tablero/ordenes/:id/revision', {
     name: 'revisarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, observations: shortText(4000)}),
@@ -317,6 +323,7 @@ export async function registrar({app, pool, config}) {
       await c.query(`UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`, [config.labId, params.id]);
       await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'revision_con_observaciones', title: 'Revisión: requiere corrección', detail: body.observations});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'revision_requiere_correccion'});
+      await resolverRegresoARevision(c, params.id);
       await notify(c, config, {kind: 'orden.requiere_correccion', severity: 'advertencia', module: 'orden', title: `Orden ${order.folio} requiere corrección`,
         body: body.observations.slice(0, 200), entity: 'orden', entityId: params.id, audience: 'ordenes.leer'});
       return {status: 200, result: {operation_id: key, order_id: params.id, review_status: 'requiere_correccion'}};
@@ -410,6 +417,7 @@ export async function registrar({app, pool, config}) {
           reservas: {reservadas: String(reservas.reservadas), faltantes: String(reservas.faltantes), en_curso: String(reservas.en_curso)}}});
       await notify(c, config, {kind: 'orden.aprobada', module: 'orden', title: `Orden ${order.folio} aprobada`, body: `Compromiso ${body.committed_due_date}`,
         entity: 'orden', entityId: params.id, audience: 'produccion.leer'});
+      await resolverRegresoARevision(c, params.id);
       let units = [];
       if (body.incorporar) units = await incorporar(c, auth, key, params.id, body.rutas);
       // El importe congelado solo a quien ve la economía de las órdenes (SPEC §3.3.1; H-07): Coordinación aprueba sin verlo y
@@ -573,7 +581,8 @@ export async function registrar({app, pool, config}) {
 
   // D2 (b) (David, 2026-10-04): órdenes aprobadas con material reservado que llevan los días configurados sin avance
   // (inventario.reservas). Nada se libera solo: la lista y el aviso son para que quien puede cancelar decida. Sin plazo
-  // configurado la lista queda vacía y lo dice. No hay planificador en este entorno: el aviso lo dispara la evaluación.
+  // configurado la lista queda vacía y lo dice. El aviso lo dispara la evaluación: el botón o, si el laboratorio enciende su
+  // tarea, el planificador (AUD-122).
   const SIN_AVANCE = ['ordenes.revisar', 'ordenes.cancelar'];
   async function sinAvance(c) {
     const ajuste = (await currentSettings(c, config, 'inventario.reservas'))?.payload ?? null;
@@ -584,27 +593,36 @@ export async function registrar({app, pool, config}) {
   }
   read('/api/v1/tablero/ordenes/sin-avance', SIN_AVANCE, async (c, req, auth) => ({...await sinAvance(c), can_cancel: labScope(auth, 'ordenes.cancelar')}));
 
+  // La evaluación de «Órdenes sin avance», compartida por su comando y por el planificador. AUD-122 (David, 2026-10-08): es una
+  // tarea del planificador con su interruptor, apagado de fábrica; corre a nombre de la cuenta del sistema (AUD-121) y su
+  // auditoría lleva además `bitacora` (origen planificador y quién lo encendió). Sin días configurados, el planificador la omite
+  // (CONFIGURACION_PENDIENTE), como el botón. El botón y el planificador a la vez no repiten el aviso del día: toma un bloqueo
+  // consultivo como el de Equipos (equipos.alertas) antes de buscar los avisos ya emitidos.
+  async function evaluarOrdenesSinAvance({client: c, actor, key, bitacora = null}) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('ordenes.sin_avance'))");
+    const lectura = await sinAvance(c);
+    if (!lectura.configured) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado los días sin avance (inventario.reservas)');
+    let n = 0;
+    for (const o of lectura.items) {
+      const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='orden.sin_avance' AND entity_id=$2
+        AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, o.order_id, config.laboratoryTimezone, lectura.today])).rowCount;
+      if (ya) continue;
+      await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} días`.slice(0, 200),
+        body: `${o.abiertas} reserva(s) abierta(s) (${o.articulos}). Último avance: ${o.ultimo_evento ?? 'movimiento de material'}. Coordinación decide si la cancela.`.slice(0, 2000),
+        entity: 'orden', entityId: o.order_id, audience: 'ordenes.cancelar'});
+      n += 1;
+    }
+    await audit(c, config, {actor, operation: key, module: 'ordenes', entity: 'orden', action: 'ordenes_sin_avance_evaluadas',
+      data: {dias_sin_avance: String(lectura.dias_sin_avance), evaluadas: String(lectura.items.length), notificadas: String(n), ...(bitacora ?? {})}});
+    return {evaluadas: String(lectura.items.length), notificadas: String(n)};
+  }
+  registrarTareaPlanificador(app, {id: 'ordenes.sin_avance', etiqueta: 'Órdenes sin avance', comando: 'evaluarOrdenesSinAvance', ejecutar: evaluarOrdenesSinAvance});
+
   command('/api/v1/tablero/ordenes/sin-avance/evaluacion', {
     name: 'evaluarOrdenesSinAvance', permissions: SIN_AVANCE,
     schema: z.strictObject({}),
     receipt: receiptFrom({operation_id: z.string(), evaluadas: z.string(), notificadas: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      const lectura = await sinAvance(c);
-      if (!lectura.configured) fail(409, 'CONFIGURACION_PENDIENTE', 'el laboratorio no ha configurado los días sin avance (inventario.reservas)');
-      let n = 0;
-      for (const o of lectura.items) {
-        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='orden.sin_avance' AND entity_id=$2
-          AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, o.order_id, config.laboratoryTimezone, lectura.today])).rowCount;
-        if (ya) continue;
-        await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} días`.slice(0, 200),
-          body: `${o.abiertas} reserva(s) abierta(s) (${o.articulos}). Último avance: ${o.ultimo_evento ?? 'movimiento de material'}. Coordinación decide si la cancela.`.slice(0, 2000),
-          entity: 'orden', entityId: o.order_id, audience: 'ordenes.cancelar'});
-        n += 1;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', action: 'ordenes_sin_avance_evaluadas',
-        data: {dias_sin_avance: String(lectura.dias_sin_avance), evaluadas: String(lectura.items.length), notificadas: String(n)}});
-      return {status: 200, result: {operation_id: key, evaluadas: String(lectura.items.length), notificadas: String(n)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await evaluarOrdenesSinAvance({client, actor: auth.user_id, key}))}}),
   });
 
   // Incorporación: «Orden completa» exige todos los trabajos a la vez; «Por trabajos» admite un subconjunto.
