@@ -330,6 +330,10 @@ test('AUD-119, negativos: el motivo no se acepta si el consumo no queda debajo d
   ok(await devolverPorUp(o, lote, '1'), 201);
   const [d] = await diferencias(o);
   const base = {result: 'confirmada', note: 'Certificado revisado (prueba · SINTÉTICO)', requirements_confirmed: ['disco-cert-aud109']};
+  // La base no admite la marca en una revisión que no confirma (restricción de la 077), aunque la guarda deje revisarla.
+  await assert.rejects(owner.query(`UPDATE inventory_demand_differences SET status='no_confirmada',review_result='no_confirmada',review_reason='otro',
+      reviewed_by=requested_by,review_operation_id=request_operation_id,reviewed_at=clock_timestamp(),review_note='x (prueba)',below_requirement_reason='x'
+    WHERE laboratory_id=$1 AND id=$2`, [lab, d.id]), e => e.constraint === 'inventory_demand_differences_debajo_requisito');
   const x = await revisar(d.id, {...base, below_requirement_reason: 'Sin mínimo (prueba)'});
   assert.deepEqual([x.status, x.body.code], [422, 'DATOS_INVALIDOS'], JSON.stringify(x.body));
   const c = ok(await revisar(d.id, base));
