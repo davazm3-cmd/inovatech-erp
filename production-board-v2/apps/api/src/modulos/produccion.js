@@ -27,7 +27,7 @@ const MEDICION_FLUJO_SQL = `(SELECT json_build_object('visits',count(*)::int,'vi
   FROM (SELECT s.at,(SELECT i.at FROM production_unit_events i WHERE i.laboratory_id=s.laboratory_id AND i.unit_id=s.unit_id AND i.type='inicio'
       AND i.seq<s.seq AND i.seq>coalesce((SELECT max(e.seq) FROM production_unit_events e WHERE e.laboratory_id=s.laboratory_id AND e.unit_id=s.unit_id
         AND e.type='entrada' AND e.seq<s.seq),0) ORDER BY i.seq DESC LIMIT 1) AS inicio_at
-    FROM production_unit_events s WHERE s.laboratory_id=pu.laboratory_id AND s.unit_id=pu.id AND s.type='salida') v)`;
+    FROM production_unit_events s WHERE s.laboratory_id=pu.laboratory_id AND s.unit_id=pu.id AND s.type='salida' OFFSET 0) v)`;
 
 const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
   cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,oa.priority,si.code AS site_code,
@@ -52,7 +52,7 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
     LEFT JOIN stations ets ON (ets.laboratory_id,ets.id)=(e.laboratory_id,e.to_station_id) LEFT JOIN stations efs ON (efs.laboratory_id,efs.id)=(e.laboratory_id,e.from_station_id)
     WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1) AS last_event,
   (SELECT sm.display_name FROM production_unit_events e JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
-    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1) AS last_technician,
+    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1) AS last_technician,
   pli.line_amount::text AS amount_share
  FROM production_units pu
  JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
