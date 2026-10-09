@@ -6543,3 +6543,96 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
 - volumen en la Mac: todas las lecturas dentro de su presupuesto, y la ronda del tablero con 20 usuarios bajó a 884 ms (antes
   entre 1,6 y 3,0 s);
 - gitleaks sobre todo el historial: sin hallazgos.
+
+#### Demanda vigente guardada por trabajo: la 081 (2026-10-09)
+
+- **Por qué:** el job de volumen en CI siguió fallando sobre 559c23e. La ronda del tablero con 20 usuarios tardó 5 703 ms,
+  con `{"200":104,"503":8}`: el pool se llena y la espera pasa de 5 s. Era la primera de las tres opciones de la revisión
+  anterior: guardar la demanda por trabajo cuando cambia, en lugar de que cada línea de material busque el evento y lea su
+  JSON. Es un cambio técnico: las reglas no cambian y el resultado es el mismo.
+- **Qué se hizo** (`081_demanda_vigente_por_trabajo.sql`, contrato `src/privilegios/081_demanda_vigente_por_trabajo.js`):
+  - **Tablas:**
+    - `inventory_work_demand_current`: una fila por trabajo, con su evento vigente (o ninguno), la versión de la
+      resolución seleccionada y si la resolución sustituyó sus líneas;
+    - `inventory_work_demand_current_lines`: las líneas en orden, `linea` y `cobertura`, con los mismos textos validados
+      que la 059.
+    - Claves `(laboratory_id, work_id[, position])`, con llaves foráneas a `works`, `business_events` y la cabecera.
+  - **Quién escribe:** disparadores AFTER, en la misma transacción del cambio. Llaman a `inventory_work_demand_refresh`,
+    que reutiliza `inventory_work_demand_event` y el cuerpo de la 059:
+    - alta de trabajo;
+    - alta de evento `orden_enviada`: captura, corrección, material adicional y semilla;
+    - cambio de `selected_resolution_version`, que solo hace `authorize_and_resume`;
+    - alta de `event_resolutions`.
+    - Son los únicos cambios posibles: `business_events` no se borra y su contenido no cambia (`publish_event_only`), y
+      la orden de un trabajo tampoco (`protect_work_parent`).
+    - Publicar o poner en cuarentena un evento (el despachador) no cambia la demanda: `published` y `quarantined` se siguen
+      leyendo del evento.
+    - Con disparadores, ningún camino se salta la escritura: código, semilla y funciones de la base. Antes de leer los
+      eventos, el recálculo bloquea la fila del trabajo, así que dos transacciones sobre el mismo trabajo se ordenan.
+  - **Guardas:**
+    - el runtime solo tiene `SELECT`. Los disparadores escriben como dueño (`SECURITY DEFINER`);
+    - `guard_inventory_work_demand_current` rechaza cualquier otra escritura, también la del dueño y `TRUNCATE`. Solo deja
+      pasar la marca local de transacción que pone y quita el recálculo. El contrato la declara en `guardedBy`;
+    - las filas se reemplazan cuando cambia la demanda, así que no es `immutable_record`.
+  - **Lecturas:**
+    - `inventory_work_demand` lee la tabla, con el mismo resultado y en el orden de las líneas;
+    - `inventory_estimated_quantity` y el estimado de `inventory_material_line` suman las líneas del artículo;
+    - `inventory_work_demand_event` no cambia.
+    - Relleno inicial en la misma migración: en la base de volumen de 10 070 trabajos, 1,3 s con PostgreSQL limitado a
+      1 CPU.
+  - **Pruebas** (`test-erp/vigente-demanda-por-trabajo.test.js`, al final de la suite):
+    - **Equivalencia** con la definición de la 059 copiada en la prueba, sin pasar por las funciones, para todos los
+      trabajos de la base: filas, evento, versión y si se reemplazó. La prueba exige que la base tenga trabajos corregidos,
+      material adicional, resoluciones autorizadas y cobertura;
+    - **Estimado:** la línea de material e `inventory_estimated_quantity` dan la suma de la 059, por artículo;
+    - **Transacción:** el runtime inserta un evento nuevo sobre una orden recién capturada por la API. Dentro de la
+      transacción, la tabla ya tiene la demanda nueva, igual a la 059; otra conexión ve la anterior. Con `ROLLBACK`, o con
+      `ROLLBACK TO SAVEPOINT` y `COMMIT`, la tabla queda como estaba;
+    - **Privilegios:** el runtime no escribe (42501) ni ejecuta el recálculo; la guarda rechaza al dueño (UPDATE, DELETE,
+      TRUNCATE); el recálculo explícito deja lo mismo y quita su marca.
+    - **Mutación:** con una cantidad guardada alterada a mano, fallan la prueba de equivalencia y la del estimado.
+- **Medidas** (base de volumen propia, caso dm_vol, conservada con `--conservar`):
+  - **Prueba de volumen completa, sin límite de CPU** (`correr.mjs`): todas las lecturas dentro de su presupuesto. Ronda
+    del tablero de 887 ms, p50 de 502 ms, todas 200. `tablero/ordenes?dias_historial=60` 38 ms (antes 44);
+    `produccion/unidades?dias_entregadas=30` 56 ms (antes 58).
+  - **Costo de la línea de material en la base** (1 CPU, en caliente):
+    - el estimado de las 10 553 reservas pasa de 152 ms a 9 ms, unas 17 veces menos;
+    - la línea completa sobre todas las reservas (conciliación, Salud del dato, Diferencias) pasa de 452 ms a 71 ms;
+    - sobre las 389 reservas de órdenes abiertas, que desde AUD-131 son las únicas que calculan las listas, pasa de
+      8,5 ms a 2,7 ms.
+  - **Lecturas en serie, 1 CPU, mediana de 15:** `tablero/ordenes?dias_historial=60` de 35 a 31 ms y
+    `produccion/unidades?dias_entregadas=30` de 64 a 57 ms.
+  - **Ronda de `medir.mjs --filtro carga --sin-meta-salud`, 1 CPU, sobre la misma base.** Para medir el código de 559c23e,
+    la base se devolvió al esquema de la 080: funciones de la 059 y la 080, sin las tablas ni los disparadores, y sin la
+    081 en `schema_migrations`. Después se volvió a migrar.
+
+    | Código | Rondas | Mínimo | Mediana | Máximo | Respuestas 503 | Rondas con 503 |
+    |---|---|---|---|---|---|---|
+    | 081, primer bloque | 15 | 4 357 ms | 5 259 ms | 5 533 ms | 56 (máx. 25 en una ronda) | 7 |
+    | 559c23e | 15 | 4 633 ms | 5 448 ms | 5 833 ms | 181 (máx. 30 en una ronda) | 12 |
+    | 081, segundo bloque | 15 | 4 685 ms | 5 067 ms | 5 671 ms | 24 (máx. 8 en una ronda) | 4 |
+
+    En los dos bloques de la 081 juntos (30 rondas): mínimo 4 357 ms, mediana 5 144 ms, máximo 5 671 ms y 80 respuestas
+    503, en 11 rondas.
+  - **Lectura:** la 081 baja las respuestas 503 a un tercio y la mediana unos 200-400 ms, pero **no resuelve la emulación
+    con 1 CPU**. Ese límite es más duro que el de 1,5 CPU de las revisiones anteriores, que ya emulaba algo por encima del
+    ejecutor de CI. Desde AUD-131, el estado de materiales de las listas solo calcula lo abierto (389 reservas, unos 8 ms
+    antes y 3 ms ahora). El grueso del costo de la ronda ya no está en la demanda: el ahorro grande de la 081 está en las
+    lecturas que recorren toda la historia (conciliación, Salud del dato, Diferencias).
+  - **Equivalencia en volumen:** la comparación con la 059 no encontró ninguna diferencia en los 10 070 trabajos de la base
+    de volumen, ni en el estimado por artículo. Aquí, la tabla venía del relleno de la migración. Las aserciones de
+    cobertura de la prueba no aplican a esta base: el generador no corrige órdenes ni resuelve cuarentenas.
+  - El límite de CPU se restauró a su valor original (NanoCpus 10000000000, CpuQuota -1, CpuPeriod 0; comprobado con
+    `docker inspect`). La base conservada dm_vol se eliminó al terminar.
+- **Verificación:**
+  - lint; `npm test` 181/181; build;
+  - API completa (caso dm_api): 880/880, las 876 de antes y las 4 nuevas. La primera corrida falló 1, la prueba del
+    estimado de esta misma tanda: su consulta no protegía un evento con `demand` fuera de contrato. En la segunda, la
+    consulta pasó de los 10 s de `statement_timeout`; se reescribió por trabajo y la tercera corrida pasó completa;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+  - clúster desechable (`npm run test:db-isolation`): privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 081;
+  - **no ejecutadas en esta tanda:** las suites de navegador, porque no hay cambios de web ni de JS de la API.
+- **Pendiente:**
+  - volver a ejecutar el job manual de volumen en CI sobre `dev` con la 081;
+  - si sigue fallando, buscar el resto del costo de la ronda fuera de la demanda: planificación de `produccion/unidades`,
+    las conexiones nuevas y las lecturas de Producción e Inteligencia de la ronda.

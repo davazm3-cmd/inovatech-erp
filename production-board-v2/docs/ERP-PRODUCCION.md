@@ -833,6 +833,34 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   cada petición con sesión toma dos conexiones del pool en lugar de siete: el refresco de la sesión se hace en una sola
   sentencia.
 
+### 4.26 Migrar a la 081
+
+- **081 (`081_demanda_vigente_por_trabajo.sql`; volumen en CI, 2026-10-09):** guarda ya desplegada la demanda vigente de
+  cada trabajo. Antes, cada línea de material la reconstruía desde el evento `orden_enviada` y su JSON. Va después de la 080.
+  - **Tablas nuevas:**
+    - `inventory_work_demand_current`: una fila por trabajo, con su evento vigente (o ninguno), la versión de la
+      resolución autorizada y si esta sustituyó sus líneas;
+    - `inventory_work_demand_current_lines`: las líneas de esa demanda, en orden.
+  - **Quién escribe:** disparadores, en la misma transacción que cambia la demanda: alta de trabajo, alta de evento
+    `orden_enviada` (captura, corrección, material adicional), cambio de la resolución seleccionada y alta de resolución.
+    Escriben como dueño (`SECURITY DEFINER`), con la función `inventory_work_demand_refresh`. Una guarda rechaza
+    cualquier otra escritura, también la del dueño. El runtime solo tiene `SELECT` (contrato
+    `src/privilegios/081_demanda_vigente_por_trabajo.js`).
+  - **Funciones:** `inventory_work_demand`, `inventory_estimated_quantity` e `inventory_material_line` leen la tabla y
+    devuelven lo mismo que antes (`test-erp/vigente-demanda-por-trabajo.test.js`, contra la definición de la 059).
+    `inventory_work_demand_event` no cambia.
+  - **Al migrar:** la misma migración llena la tabla con la demanda de cada trabajo existente. El tiempo crece con el
+    número de trabajos. No trae datos de ejemplo ni cambia datos anteriores.
+- **Comprobar después de migrar** (como dueño, en solo lectura):
+  - `SELECT count(*) FROM works` y `SELECT count(*) FROM inventory_work_demand_current` dan lo mismo;
+  - el verificador de privilegios del migrador pasa (`SELECT` del runtime sobre las dos tablas y las dos guardas activas).
+- **Qué cambia al desplegar el código:** nada visible. El estado de materiales del tablero de órdenes y de Producción ›
+  Unidades cuesta menos en la base. Las mismas lecturas de Inventarios, Salud del dato y Diferencias de consumo también
+  usan la línea de material.
+- **Si hiciera falta recalcular** (por ejemplo, tras restaurar solo parte de las tablas): como dueño,
+  `SELECT inventory_work_demand_refresh(laboratory_id, id) FROM works`. Da el mismo resultado que el relleno de la
+  migración.
+
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).
