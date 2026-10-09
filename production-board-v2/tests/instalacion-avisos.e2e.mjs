@@ -58,6 +58,8 @@ test('instalación real: una regla por cada tipo de aviso del catálogo, con pan
   assert.equal(porTipo['nomina.cancelacion_solicitada'], 'nomina.aprobar');
   assert.equal(porTipo['nomina.cancelacion_resuelta'], 'nomina.aprobar');
   assert.equal(porTipo['inventario.solicitud_por_cotizar'], 'inventario.costos');
+  // AUD-126: «Excedente de una factura de proveedor subió» va a quien autoriza excedentes (cuentas por pagar).
+  assert.equal(porTipo['finanzas.excedente_subio'], 'finanzas.cxp');
   assert.equal(porTipo['destajo.cuarentena'], 'destajo.registrar');
   assert.deepEqual([porTipo['nomina.ajustes_descartados'], porTipo['nomina.cancelacion_rechazada']], [null, null]);
   assert.deepEqual([porTipo['inventario.compra'], porTipo['inventario.oc_aprobada']], ['inventario.aprobar_compras', 'inventario.comprar']);

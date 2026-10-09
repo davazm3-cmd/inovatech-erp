@@ -134,8 +134,12 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
 // `plegable`: muestra el botón para desplegar o compactar (`onAlternar`); `compact` es el modo actual.
 // H-114 (restos de la etapa 6): en el teléfono (menos de 640 px) la barra plegable (los módulos que no son Producción ni Órdenes)
 // no se muestra: ocupaba el inicio de la pantalla, p. ej. en Almacén móvil, con indicadores de Producción que ahí no se usan.
-// `fija` (AUD-128, teléfono): compacta sin el botón para desplegarla.
-const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, plegable = false, fija = false, onAlternar }) => {
+// `fija` (AUD-128, teléfono): compacta sin el botón para desplegarla. La barra sigue el ancho de la pantalla (usePantallaTelefono) y
+// en el teléfono va compacta y fija (lo mismo que modoBarra con `telefono`) en cualquier módulo: solo ella se vuelve a dibujar.
+const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedida = false, plegable = false, fija: fijaPedida = false, onAlternar }) => {
+  const telefono = usePantallaTelefono();
+  const compact = telefono || compactPedida;
+  const fija = telefono || fijaPedida;
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
   const Indicador = onNavigate ? 'button' : 'div';
 

@@ -6,7 +6,7 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
-import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra, usePantallaTelefono } from '@/components/layout/ExecutiveBar';
+import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import OrdenesPage from '@/components/ordenes/OrdenesPage';
@@ -232,9 +232,9 @@ const DashboardPage = () => {
 
   const activeModuleData = MODULES.find((m) => m.id === activeModule);
   const verFlujo = op.permisos.verProduccion;
-  // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos.
-  const telefono = usePantallaTelefono();
-  const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact, telefono });
+  // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos; lo aplica la propia barra (ExecutiveBar
+  // sigue el ancho de la pantalla), así cambiar de tamaño no vuelve a dibujar el módulo abierto.
+  const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact });
   // H-108: Órdenes y Producción no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
   const tituloOculto = ['ordenes', 'produccion'].includes(activeModule) ? activeModuleData?.label : null;
@@ -301,7 +301,7 @@ const DashboardPage = () => {
         {verFlujo && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
           <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
-            compact={barra.compacta} plegable={barra.plegable} fija={barra.fija} onAlternar={alternarBarra} />
+            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
         )}
         {op.status === 'error' && (
           <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
