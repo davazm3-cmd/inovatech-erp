@@ -6433,3 +6433,25 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
   de `nucleo-surtido-intenciones` (`next_attempt_at > new Date()`, que compara el reloj de la base con el de Node). Solas
   pasaron 29/29 y en la segunda corrida completa pasaron todas. Volumen completo dentro de presupuesto.
 - **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
+- **Revisión adversarial (2026-10-09): la corrección no basta para el ejecutor de CI.**
+  - **Cómo se acercó la Mac al ejecutor de CI:** PostgreSQL de prueba (`labden-erp-dev`) limitado a 1,5 CPU con
+    `docker update`, sobre una base de volumen de 2 036 órdenes. Con el código de 06a87f8 y la línea de material de la 054,
+    la ronda de `medir.mjs` midió entre 5 558 y 5 680 ms, con entre 32 y 33 respuestas 503 «timeout exceeded when trying to
+    connect». Es el mismo fallo de CI (5 741 ms y 21 respuestas 503), así que la emulación es representativa, algo más dura.
+  - **Con 14324f3, a819917 y d15d2db:** entre 4 938 y 5 411 ms en 7 rondas; una de ellas dio 4 respuestas 503.
+  - **Con 7338408 además** («por reservar» sin el conjunto con hash, que recorría todos los eventos en cada lectura; CPU de
+    PostgreSQL de GET /tablero/ordenes de 60 a 54 ms): la ronda de `medir.mjs` midió entre 4 922 y 5 223 ms, todas 200,
+    y la ronda repetida en caliente entre 4 289 y 5 052 ms. Queda pegada a los 5 s de espera del pool. Sin límite de CPU,
+    la prueba completa (`correr.mjs`, caso rv2_vol) pasa: ronda de 1 749 ms, todas 200.
+  - **Dónde está el costo:** por usuario de la ronda, PostgreSQL gasta unos 145 ms de CPU; 54 ms en `tablero/ordenes` y
+    unos 72 ms en `produccion/unidades`. El estado de materiales todavía cuesta unos 35 ms y 22 ms: es la búsqueda del
+    evento y del JSON de la demanda en cada línea (`inventory_work_demand_event`, 059). La planificación de unidades cuesta
+    unos 13,6 ms con la conexión caliente; una sentencia preparada no la baja. Una conexión nueva cuesta unos 130 ms más en
+    esas dos consultas, y la ronda abre 8 o 9 conexiones nuevas, porque la fase anterior usa una sola.
+  - **Por decidir:** cómo bajar de verdad ese costo, con el resultado del job en CI a la vista. Opciones sin tocar
+    presupuestos, `pool.max` ni `connectionTimeoutMillis`:
+    - guardar la demanda por trabajo cuando se procesa el evento, y no leer el JSON en cada lectura. Es un cambio de
+      diseño en D20;
+    - no calcular el estado de materiales de las órdenes y UP ya entregadas. Necesita la confirmación de David, porque las
+      correcciones de consumo posteriores a la entrega podrían cambiarlo;
+    - mantener calientes las conexiones del pool.
