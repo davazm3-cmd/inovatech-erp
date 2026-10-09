@@ -85,6 +85,9 @@ export const CATALOGO_AVISOS = Object.freeze({
   'finanzas.pago_reversado': {audiencia: 'finanzas.leer'},
   'finanzas.orden_cancelada': {audiencia: 'finanzas.cobranza'},
   'finanzas.recepcion_corregida': {audiencia: 'finanzas.cxp'},
+  // AUD-126 (2026-10-08): el excedente de una factura de proveedor subió al recalcularse (AUD-117) y lo nuevo pide autorización;
+  // va a quien autoriza excedentes (con «lo autoriza otra persona» encendida, menos quien registró la factura), sin importes.
+  'finanzas.excedente_subio': {audiencia: 'finanzas.cxp'},
   'dentistas.alerta': {audiencia: 'dentistas.leer'},
   'cliente.estado': {audiencia: 'dentistas.leer'},
 });

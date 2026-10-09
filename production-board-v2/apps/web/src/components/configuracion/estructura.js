@@ -1033,6 +1033,7 @@ export const AVISOS = {
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
   'finanzas.pago_reversado': 'Pago de cliente reversado',
   'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
+  'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
   'dentistas.alerta': 'Alerta de CRM de un cliente',
   'cliente.estado': 'Cambio de estado de un cliente',
   'equipos.falla': 'Equipo en falla',

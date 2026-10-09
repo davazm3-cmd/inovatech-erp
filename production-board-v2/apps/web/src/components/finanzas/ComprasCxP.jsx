@@ -35,6 +35,9 @@ import { useComando } from './useComando';
 // servidor recalcula su excedente, que puede dejar de pedir autorización. «El excedente lo autoriza otra persona» se apaga en
 // Configuración › Finanzas › Cuentas por pagar (`excedente_autoriza_otra_persona` de la lista); apagada, quien registró la factura
 // también lo autoriza y la pantalla avisa que quedará como excepción en la bitácora.
+// AUD-127 (2026-10-08): una factura ya pagada cuyo excedente subió después lleva la marca «pagada por encima de lo autorizado»
+// (`pagada_sobre_autorizado`; no se revierte ningún pago) y, con la regla encendida, pide una autorización posterior
+// (`autorizacion_posterior`: pendiente o autorizada); con la regla apagada, solo la marca.
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
@@ -857,7 +860,21 @@ function Facturas({ puede, onPagar }) {
                     <TableCell className="font-mono text-[11px]">{f.folio}<span className="block text-[10px] text-muted-foreground">{f.supplier_folio} · {f.purchase_order_folio}</span></TableCell>
                     <TableCell className="text-[12px] font-medium">{f.supplier_name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{f.supplier_code} · {f.credit_days} d crédito</span></TableCell>
                     <TableCell className="text-[11px]">{f.invoice_date}<span className={cn('block text-[10px]', f.dias_vencida > 0 ? 'text-red-700' : 'text-muted-foreground')}>vence {f.due_date}{f.dias_vencida > 0 ? ` · ${f.dias_vencida} d vencida` : ''}</span></TableCell>
-                    <TableCell><Meta meta={ESTADO_FACTURA[f.estado]} /></TableCell>
+                    <TableCell>
+                      <Meta meta={ESTADO_FACTURA[f.estado]} />
+                      {/* AUD-127: el excedente subió después de pagarla. No se revierte ningún pago; con «lo autoriza otra persona» encendida
+                          pide una autorización posterior; apagada, solo queda la marca. Sin importes: la ve quien lee Finanzas. */}
+                      {f.pagada_sobre_autorizado && (
+                        <span className="mt-0.5 block max-w-[220px] text-[10px] font-medium leading-snug text-red-800" data-testid={`cxp-pagada-sobre-autorizado-${f.folio}`}
+                          data-autorizacion={f.autorizacion_posterior || 'no_requerida'}>
+                          Pagada por encima de lo autorizado
+                          {f.autorizacion_posterior === 'pendiente' ? ': pide una autorización posterior de otra persona con cuentas por pagar.'
+                            : f.autorizacion_posterior === 'autorizada' ? ': ya se autorizó después.'
+                              : ': «El excedente lo autoriza otra persona» estaba apagada, solo queda la marca.'}
+                          <span className="block font-normal text-muted-foreground">No se revirtió ningún pago.</span>
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-[11px]">
                       {d.precios_visibles === false ? <span className="text-muted-foreground">Restringido</span> : <Meta meta={CONCILIACION[f.conciliacion]} />}
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
@@ -917,7 +934,7 @@ function Facturas({ puede, onPagar }) {
         titulo={`Autorizar el excedente de ${autorizar?.folio || ''}`} placeholder="Ej.: el proveedor cobró el flete acordado por teléfono"
         descripcion={`${autorizar?.excess_authorized
           ? `El excedente subió${autorizar?.excess ? ` a ${money(autorizar.excess)}` : ''} después de autorizarse${autorizar?.excess_pending ? `: autorizas los ${money(autorizar.excess_pending)} nuevos` : ''}.`
-          : `${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra.`} Con tu autorización la factura se paga completa mientras su excedente no vuelva a subir; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
+          : `${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra.`}${autorizar?.autorizacion_posterior === 'pendiente' ? ' La factura ya está pagada por encima de lo autorizado: esta es su autorización posterior (no revierte ni cambia ningún pago).' : ''} Con tu autorización la factura se paga completa mientras su excedente no vuelva a subir; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
       <AmpararRecepcionesSheet factura={amparar} onClose={() => setAmparar(null)} />
       <DocumentosFacturaSheet factura={docs} puede={puede} onClose={() => setDocs(null)} />
     </div>
