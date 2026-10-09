@@ -106,8 +106,13 @@ test('AUD-121: en una instalación existente, el migrador crea la cuenta que fal
   assert.deepEqual([s.display_name, s.active, s.identidad, s.roles, s.concesiones], [USUARIO_SISTEMA.nombre, false, false, false, false]);
   const nuevas = (await bitacora()).slice(previas);
   assert.equal(nuevas.length, 1);
-  // En una base sembrada no hay «laboratorio_instalado»: se atribuye a quien administra accesos, ejecutada por el dueño de la base.
-  assert.deepEqual([nuevas[0].actor_id, nuevas[0].module, nuevas[0].entity, nuevas[0].entity_id, nuevas[0].operation_id], [USERS.admin, 'configuracion', 'usuario', s.id, null]);
+  // En una base sembrada no hay «laboratorio_instalado»: se atribuye a quien administra accesos (concesión directa; en la suite
+  // completa otras pruebas crean más personas con ella, así que no se fija cuál), ejecutada por el dueño de la base.
+  assert.equal((await owner.query("SELECT 1 FROM audit_entries WHERE laboratory_id=$1 AND action='laboratorio_instalado'", [lab])).rowCount, 0);
+  assert.deepEqual([nuevas[0].module, nuevas[0].entity, nuevas[0].entity_id, nuevas[0].operation_id], ['configuracion', 'usuario', s.id, null]);
+  const atribuida = (await owner.query(`SELECT u.active FROM user_grants g JOIN users u ON (u.laboratory_id,u.id)=(g.laboratory_id,g.user_id)
+    WHERE g.laboratory_id=$1 AND g.user_id=$2 AND g.permission='configuracion.usuarios' AND g.scope='laboratorio'`, [lab, nuevas[0].actor_id])).rows;
+  assert.deepEqual(atribuida, [{active: true}], 'atribuida a una persona activa que administra accesos');
   assert.deepEqual(nuevas[0].data, {herramienta: 'migrar', ejecutada_por: 'innovatech_owner (dueño de la base)', entorno: 'desarrollo', usuario: USUARIO_SISTEMA.nombre});
   // Idempotente: otra actualización no crea otra ni escribe en la bitácora.
   await actualizar();
