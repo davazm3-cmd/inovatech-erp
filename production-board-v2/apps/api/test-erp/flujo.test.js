@@ -273,6 +273,11 @@ test('economía: solo con permiso; el CSV omite importes sin él', async () => {
   assert.ok(sin.body.items.length > 0 && sin.body.items.every(i => i.economy.visible === false && !('amount' in i.economy)));
   const con = await http.get(S.direccion, '/api/v1/tablero/ordenes');
   assert.equal(con.body.economy_visible, true);
+  // H-113: hay_ordenes dice si el laboratorio tiene alguna orden, aunque la lista venga vacía.
+  assert.equal(con.body.hay_ordenes, true, 'con órdenes en la semilla');
+  assert.equal(sin.body.hay_ordenes, true, 'también sin economía');
+  const pd = await http.get(S.direccion, '/api/v1/tablero/ordenes?cobranza=por-decidir');
+  if (pd.body.items.length === 0) assert.equal(pd.body.hay_ordenes, true, 'lista vacía, pero el laboratorio sí tiene órdenes (EXISTS)');
   const csvSin = await http.get(S.tecnico, '/api/v1/tablero/ordenes.csv');
   assert.ok(!String(csvSin.body).split('\n')[0].includes('Importe'));
   const csvCon = await http.get(S.finanzas, '/api/v1/tablero/ordenes.csv');

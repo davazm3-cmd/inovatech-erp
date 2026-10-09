@@ -1019,14 +1019,15 @@ export async function registrar({app, pool, config}) {
 
   // Evalúa las alertas de calendario y uso y emite los avisos pendientes (una vez por alerta). La interfaz lo invoca al abrir
   // Alertas (usuarios que gestionan) y el registro de uso evalúa su propio equipo. AUD-100: también lo corre el planificador
-  // (planificador.js) con la persona que lo encendió como actor; su auditoría lleva además `origen: planificador`.
-  const notificarAlertasEquipos = async ({client: c, actor, key, origen = null}) => {
+  // (planificador.js); AUD-121: a nombre de la cuenta del sistema, y su auditoría lleva además `bitacora` (origen planificador y
+  // quién lo encendió).
+  const notificarAlertasEquipos = async ({client: c, actor, key, bitacora = null}) => {
     const cfg = (await requireSettings(c, config, 'equipos.mantenimiento')).payload;
     const today = await labToday(c, config);
     const alertas = (await calcularAlertas(c, cfg, today)).filter(a => a.origin === 'calendario' || a.origin === 'uso');
     const nuevas = await emitirAvisos(c, alertas, actor, key);
     await audit(c, config, {actor, operation: key, module: 'equipos', entity: 'alertas_equipos', action: 'alertas_evaluadas',
-      data: {evaluadas: String(alertas.length), nuevas: String(nuevas), ...(origen ? {origen} : {})}});
+      data: {evaluadas: String(alertas.length), nuevas: String(nuevas), ...(bitacora ?? {})}});
     return {evaluadas: String(alertas.length), nuevas: String(nuevas)};
   };
   registrarTareaPlanificador(app, {id: 'equipos.alertas', etiqueta: 'Alertas de Equipos', comando: 'notificarAlertasEquipos', ejecutar: notificarAlertasEquipos});

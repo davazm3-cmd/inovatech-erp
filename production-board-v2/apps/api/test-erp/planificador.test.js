@@ -168,10 +168,8 @@ test('encendido con frecuencia: dos ejecuciones a la vez corren una sola vez y n
     assert.equal(aud[0].action, t.tarea === 'finanzas.vencidos' ? 'vencidos_evaluados' : 'alertas_evaluadas');
     assert.equal(aud[0].actor_id, SISTEMA);
     assert.equal(aud[0].data.origen, 'planificador');
-    // Equipos (fuera de este grupo) solo anota el origen; las demás, también quién encendió el planificador y con qué revisión.
-    if (t.tarea !== 'equipos.alertas') {
-      assert.deepEqual([aud[0].data.encendido_por, aud[0].data.encendido_por_id, aud[0].data.revision_planificador], [admin, USERS.admin, r.body.revision]);
-    }
+    // Todas las tareas (Equipos incluido, AUD-121) anotan quién encendió el planificador y con qué revisión.
+    assert.deepEqual([aud[0].data.encendido_por, aud[0].data.encendido_por_id, aud[0].data.revision_planificador], [admin, USERS.admin, r.body.revision], t.tarea);
     assert.deepEqual(sinBitacora(aud[0].data), t.resultado, `${t.tarea}: la auditoría lleva el mismo resultado`);
   }
 

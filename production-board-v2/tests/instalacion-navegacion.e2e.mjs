@@ -53,7 +53,10 @@ test('laboratorio nuevo: aviso de ajustes con nombres para personas y enlace; Ó
   assert.doesNotMatch(texto, /produccion\.|laboratorio\.operacion/, 'sin claves técnicas');
   assert.equal(await page.getByTestId('aviso-configuracion-ajeno').count(), 0, 'Administración puede guardarlos todos');
 
-  // H-113
+  // H-113: el servidor dice que no hay ninguna orden (caso negativo de hay_ordenes; el positivo está en flujo.test.js).
+  const tablero = await page.evaluate(async () => (await fetch('/api/v1/tablero/ordenes')).json());
+  assert.equal(tablero.hay_ordenes, false, 'recién instalado: ninguna orden');
+  assert.deepEqual(tablero.items, []);
   const vacio = page.getByTestId('ordenes-vacio-sin-ordenes');
   await vacio.waitFor({timeout: 30000});
   const t = await vacio.innerText();

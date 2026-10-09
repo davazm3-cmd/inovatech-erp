@@ -34,7 +34,7 @@ export const FRECUENCIA_MAX = 10080;
 
 // Tareas por instancia de la API (cada createApp registra las suyas al cargar los módulos).
 const tareasPorApp = new WeakMap();
-// tarea: {id, etiqueta, comando (nombre en `commands`), ejecutar({client, actor, key, bitacora, origen}) → resultado (objeto de textos)}.
+// tarea: {id, etiqueta, comando (nombre en `commands`), ejecutar({client, actor, key, bitacora}) → resultado (objeto de textos)}.
 // `bitacora` son los datos que la tarea agrega a su auditoría (origen y quién encendió el planificador, AUD-121).
 export function registrarTareaPlanificador(app, tarea) {
   if (!tareasPorApp.has(app)) tareasPorApp.set(app, []);
@@ -97,8 +97,7 @@ export async function ejecutarPlanificador(pool, config, tareas, {ahora = null, 
       try {
         await c.query('INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,$4,$5)',
           [config.labId, sistema, key, t.comando, digest(canonical({command: t.comando, body: {planificador: ventana}}))]);
-        // `origen` sigue para la tarea que aún no recibe `bitacora` (Equipos, que solo anota el origen).
-        const resultado = await t.ejecutar({client: c, actor: sistema, key, bitacora, origen: 'planificador'});
+        const resultado = await t.ejecutar({client: c, actor: sistema, key, bitacora});
         await c.query("UPDATE operations SET status='confirmed',http_status=200,result=$4 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",
           [config.labId, sistema, key, {operation_id: key, ...resultado}]);
         await c.query('RELEASE SAVEPOINT tarea');
