@@ -6706,3 +6706,28 @@ es idéntica a la de Docker Hub (comprobada con `docker buildx imagetools inspec
 - gitleaks v8.30.1: `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…` (`.github/workflows/ci.yml`).
 
 Keycloak ya venía de `quay.io`. Con las imágenes del espejo, `npm run test:db-isolation` pasa 37/37, 4/4 y 30/30.
+
+#### Intermitencia de `erp-lectura-clinica` al iniciar sesión: era la prueba (2026-10-09)
+
+La «intermitencia del entorno» de la verificación conjunta (y la corrida manual de navegador 37996409979, donde la suite
+falló completa) no venía de la API ni del proveedor de identidad: la sesión sí quedaba abierta. Los 401 del registro eran
+las lecturas de `/api/v1/session` previas al inicio de sesión; en la corrida fallida de la Mac (r12_lect2) la segunda
+cuenta, dentista-b, ya tenía `/api/v1/session` 200 y `/api/v1/order-contexts` 200, y después no hubo nada en 30 s.
+- **Causa:** el `login()` de la suite esperaba el aviso del tablero (`[data-testid="aviso-entorno"]`) también para los
+  dentistas. Desde la etapa 6 (H-47, 6574257) el dentista sin módulos del laboratorio sale del tablero a su captura
+  (`/ordenes`), que no tiene ese aviso. El aviso solo vivía mientras llegaban sus contextos: una sonda con
+  MutationObserver lo midió entre 13 y 34 ms antes de la redirección. La prueba pasaba solo si Playwright lo veía en esa
+  ventana. Con 14324f3 (el refresco de la sesión en una sola sentencia) y las conexiones calientes, la primera
+  `order-contexts` del dentista bajó de 30–117 ms a 5–15 ms. La ventana se achicó, y por eso la falla empezó a salir
+  más seguido, sin que hubiera un defecto en la API.
+- **Reproducción:** la prueba 1 original, con PostgreSQL limitado a 1,5 CPU, falló 2 de 6 veces con la misma traza.
+- **Corrección (solo en la prueba):** el dentista (dentista-a y dentista-b) debe llegar a `/ordenes` y ver el selector
+  «Cliente y contexto autorizado», que solo aparece con la sesión leída. Las demás cuentas siguen esperando el aviso del
+  tablero. Ninguna aserción se quitó; ahora se exige además el destino H-47. Las otras suites que inician sesión como
+  dentista no esperaban el aviso (`erp-navegacion-etapa6` ya esperaba `/ordenes`).
+- **Verificación:** lint; `npm test` 181/181; suite de API con el arnés 880/880; `erp-lectura-clinica` 10 veces seguidas,
+  14/14 en cada una (5 solas y 5 con PostgreSQL a 1,5 CPU y `erp-browser` en paralelo, este 13/13 en cada una);
+  `erp-cabeceras` 2/2 (con build), `erp-navegacion-etapa6` 17/17, `erp-nombre-visible` 1/1, `erp-browser` 13/13 e
+  `erp-invitacion` con `--instalar` 2/2.
+- **Observación sin decidir:** `/ordenes` no muestra el aviso «Entorno de desarrollo · datos de ejemplo» del tablero. Hoy el
+  dentista, en desarrollo, no ve ese aviso en su captura.
