@@ -25,7 +25,7 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const PESTANAS = '[role="tab"], [data-tab], [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button';
 let browser;
 before(async () => {
-  const [{usuarios, catalogo}] = await q('SELECT (SELECT count(*) FROM users)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
+  const [{usuarios, catalogo}] = await q('SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
   if (usuarios !== 1 || catalogo !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   browser = await (env.NAVEGADOR === 'firefox' ? firefox : chromium).launch();
 });

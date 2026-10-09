@@ -30,11 +30,11 @@ const q = async (sql, params = []) => (await owner.query(sql, params)).rows;
 let browser, app, sesion, vite, CATEGORIAS;
 
 before(async () => {
-  const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
+  const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
     (SELECT count(*) FROM settings_versions)::int AS ajustes`);
   if (usuarios !== 1 || catalogo !== 0 || ajustes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   const [{id: lab}] = await q('SELECT id FROM laboratory_context');
-  const [{id: admin}] = await q('SELECT id FROM users');
+  const [{id: admin}] = await q('SELECT id FROM users WHERE system_kind IS NULL');
   app = await createApp(config, {planificador: {iniciar: false}});
   const token = secret(), csrf = secret();
   await owner.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')", [digest(token), lab, admin, csrf]);
@@ -120,7 +120,10 @@ test('AUD-100: apagado de fábrica; encendido corre sus tareas y las que piden a
   assert.equal(d.status, 200, JSON.stringify(d.body));
   assert.deepEqual([d.body.revision, d.body.estado, d.body.frecuencia_minutos, d.body.ejecuciones.length], ['0', 'apagado', null, 0]);
   assert.deepEqual(await app.planificador.tick(), {estado: 'apagado'});
-  let r = await post('/api/v1/configuracion/planificador', {expected_revision: '0', encendido: true, frecuencia_minutos: 30, reason: 'Prueba de instalación · SINTÉTICO'});
+  // AUD-122 (2026-10-08): cada tarea con su interruptor, apagado de fábrica; se encienden las tres de «Evaluar y avisar».
+  const TRES = {'equipos.alertas': true, 'finanzas.vencidos': true, 'logistica.alertas': true};
+  let r = await post('/api/v1/configuracion/planificador', {expected_revision: '0', encendido: true, frecuencia_minutos: 30, tareas: TRES,
+    reason: 'Prueba de instalación · SINTÉTICO'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const run = await app.planificador.tick({ahora: '2026-10-08T12:10:00Z'});
   assert.equal(run.estado, 'ejecutada', JSON.stringify(run));
@@ -147,7 +150,8 @@ test('AUD-100: apagado de fábrica; encendido corre sus tareas y las que piden a
     await context.close();
   }
   d = await get('/api/v1/configuracion/planificador');
-  r = await post('/api/v1/configuracion/planificador', {expected_revision: d.body.revision, encendido: false, frecuencia_minutos: 30, reason: 'Fin de la prueba · SINTÉTICO'});
+  r = await post('/api/v1/configuracion/planificador', {expected_revision: d.body.revision, encendido: false, frecuencia_minutos: 30, tareas: TRES,
+    reason: 'Fin de la prueba · SINTÉTICO'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.deepEqual(await app.planificador.tick({ahora: '2026-10-08T13:10:00Z'}), {estado: 'apagado'});
 });
