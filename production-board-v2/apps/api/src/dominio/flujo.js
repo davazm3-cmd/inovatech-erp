@@ -196,6 +196,8 @@ async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p => `${p
 // AUD-103 (David, 2026-10-08): el retrabajo de Calidad con su no conformidad y su motivo no pide supervisión para rehacer una
 // unidad lista: la NC y el motivo son el control. El regreso desde el tablero de Producción sigue exigiéndola, y el retrabajo de
 // Calidad sin no conformidad también (como hoy). La marca de Terminada no cambia: la orden sigue sin cancelarse.
+// AUD-114 (David, 2026-10-08): solo exime una no conformidad de la misma unidad, abierta y sin retrabajo; crearRetrabajo
+// (modulos/calidad.js) la valida y la bloquea antes de llamar aquí, y rechaza con 409 la cerrada o ya usada.
 // AUD-05 (David, 2026-10-06): mientras la unidad esté en un bulto sellado o en un envío en ruta, manda Logística: el regreso se
 // rechaza, como la cancelación. Quien llama bloquea antes los envíos de la unidad (bloquearEnviosDe) y después la unidad.
 // AUD-104 (David, 2026-10-08): si está en un envío abierto (en un bulto abierto o aún sin bulto), al regresarla sale del bulto y del

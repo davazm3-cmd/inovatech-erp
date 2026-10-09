@@ -252,10 +252,25 @@ export async function registrar({app, pool, config}) {
       // bulto sellado o en ruta; de un envío abierto la saca con el motivo del retrabajo (AUD-104). AUD-103 (David, 2026-10-08): rehacer
       // una unidad lista con su no conformidad y su motivo no pide supervisión; sin no conformidad sigue exigiendo produccion.supervisar
       // (AUD-04, regresarUnidad). La no conformidad se valida antes: debe ser de la misma unidad.
+      // AUD-114 (David, 2026-10-08): y además abierta (abierta o en revisión: no cerrada) y sin retrabajo, como la pantalla. Reusar
+      // una no conformidad cerrada o que ya tiene su retrabajo da 409 con la explicación; la fila se bloquea para que dos retrabajos
+      // a la vez no usen la misma. Sin no conformidad (inspección o solicitud clínica) sigue pidiendo supervisar producción.
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [body.unit_id]});
       const unit = await unidadParaActualizar(c, config, body.unit_id, body.expected_revision);
-      if (body.nonconformity_id && !(await c.query('SELECT 1 FROM nonconformities WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3', [config.labId, body.nonconformity_id, unit.id])).rowCount) {
-        fail(422, 'DATOS_INVALIDOS', 'la no conformidad no corresponde a la unidad');
+      if (body.nonconformity_id) {
+        const nc = (await c.query('SELECT code,status FROM nonconformities WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3 FOR UPDATE',
+          [config.labId, body.nonconformity_id, unit.id])).rows[0];
+        if (!nc) fail(422, 'DATOS_INVALIDOS', 'la no conformidad no corresponde a la unidad');
+        if (nc.status === 'cerrada') {
+          fail(409, 'NC_CERRADA', `la no conformidad ${nc.code} está cerrada: no ampara un retrabajo nuevo. Reábrala con su motivo o cree el retrabajo sin ella `
+            + '(rehacer una unidad lista sin no conformidad exige supervisión de producción)');
+        }
+        const previo = (await c.query('SELECT code FROM reworks WHERE laboratory_id=$1 AND nonconformity_id=$2 ORDER BY created_at DESC LIMIT 1',
+          [config.labId, body.nonconformity_id])).rows[0];
+        if (previo) {
+          fail(409, 'NC_CON_RETRABAJO', `la no conformidad ${nc.code} ya tiene el retrabajo ${previo.code}: cada no conformidad ampara un solo retrabajo. Registre `
+            + 'una no conformidad nueva o cree el retrabajo sin ella (rehacer una unidad lista sin no conformidad exige supervisión de producción)');
+        }
       }
       if (body.assigned_staff_id && !(await c.query('SELECT 1 FROM staff_members WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.assigned_staff_id])).rowCount) {
         fail(422, 'DATOS_INVALIDOS', 'personal inexistente o inactivo');
