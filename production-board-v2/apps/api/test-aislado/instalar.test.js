@@ -10,6 +10,7 @@ import {seed} from '../src/seed.js';
 import {instalar} from '../src/instalar.js';
 import {vincularIdentidad} from '../src/vincular-identidad.js';
 import {ROLES} from '../src/roles-propuestos.js';
+import {USUARIO_SISTEMA} from '../src/usuario-sistema.js';
 
 // Instalación real sobre una base desechable recién migrada, en el clúster desechable (node dev/erp/pruebas-aisladas.mjs):
 // solo lo estructural, nada de datos de ejemplo; una sola vez; y la cuenta del administrador se puede volver a vincular.
@@ -55,7 +56,17 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'settings_versions', 'orders']) {
       assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
     }
-    assert.equal((await q('SELECT count(*)::int AS n FROM users'))[0].n, 1);
+    // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
+    // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
+    assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);
+    assert.deepEqual(await q(`SELECT u.id,u.display_name,u.active,u.system_kind,
+        EXISTS(SELECT 1 FROM user_identities i WHERE (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id)) AS identidad,
+        EXISTS(SELECT 1 FROM sessions s WHERE (s.laboratory_id,s.user_id)=(u.laboratory_id,u.id)) AS sesiones,
+        EXISTS(SELECT 1 FROM user_roles ur WHERE (ur.laboratory_id,ur.user_id)=(u.laboratory_id,u.id)) AS roles,
+        EXISTS(SELECT 1 FROM user_grants g WHERE (g.laboratory_id,g.user_id)=(u.laboratory_id,u.id)) AS concesiones,
+        EXISTS(SELECT 1 FROM user_dentist_links d WHERE (d.laboratory_id,d.user_id)=(u.laboratory_id,u.id)) AS dentistas
+      FROM users u WHERE u.system_kind IS NOT NULL`), [{id: r.usuario_sistema, display_name: USUARIO_SISTEMA.nombre, active: false,
+      system_kind: USUARIO_SISTEMA.kind, identidad: false, sesiones: false, roles: false, concesiones: false, dentistas: false}]);
     // El runtime arranca sobre esta base: resuelve el laboratorio con sus propias credenciales y la frontera se cumple.
     const runtime = new pg.Pool({...target.db, max: 1});
     try {assert.equal((await resolverLaboratorio(runtime, target)).labId, r.laboratory_id);} finally {await runtime.end();}

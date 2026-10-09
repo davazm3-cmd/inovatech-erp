@@ -378,7 +378,9 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   const rechazo = page.locator('[role="alert"][data-code="LOTE_NO_ELEGIBLE"]');
   await rechazo.waitFor({timeout: 15000});
   assert.match(await rechazo.innerText(), /tiene una retención activa/);
-  assert.match(await rechazo.innerText(), new RegExp(`Detalle del servidor: .*lote ${loteB} retenido`));
+  // AUD-123: el detalle del servidor se muestra sin su código técnico («LOTE_NO_ELEGIBLE: lote …» → «Lote …»); el código queda en data-code.
+  assert.match(await rechazo.innerText(), new RegExp(`Detalle del servidor: Lote ${loteB} retenido`));
+  assert.doesNotMatch(await rechazo.innerText(), /LOTE_NO_ELEGIBLE/);
   assert.match(await rechazo.innerText(), /Lo capturado se conserva sin cambios/);
   const [m] = await q(`SELECT count(*)::int AS n FROM stock_movements WHERE sku_id=$1 AND movement_type='surtido'`, [sku]);
   assert.equal(m.n, 0, 'ninguna salida registrada');

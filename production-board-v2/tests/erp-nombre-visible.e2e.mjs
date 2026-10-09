@@ -53,10 +53,12 @@ test('Mi cuenta: el nombre de otra persona escrito de otra forma que se ve igual
     ]);
     assert.equal(respuesta.status(), estado, texto);
     await page.getByText(esperado).waitFor({timeout: 15000});
+    // AUD-123: el aviso dice el motivo sin el código técnico del servidor (NOMBRE_EN_USO, DATOS_INVALIDOS).
+    assert.doesNotMatch(await page.locator('body').innerText(), /NOMBRE_EN_USO|DATOS_INVALIDOS/);
   };
-  await intentar(ajeno.replaceAll(' ', NBSP), 409, /otro usuario activo ya usa ese nombre visible o uno que se ve igual/);
-  await intentar(ajeno.normalize('NFD'), 409, /otro usuario activo ya usa ese nombre visible o uno que se ve igual/);
-  await intentar(ZWSP, 422, /el nombre visible no puede ser solo espacios o caracteres invisibles/);
+  await intentar(ajeno.replaceAll(' ', NBSP), 409, /^Otro usuario activo ya usa ese nombre visible o uno que se ve igual/);
+  await intentar(ajeno.normalize('NFD'), 409, /^Otro usuario activo ya usa ese nombre visible o uno que se ve igual/);
+  await intentar(ZWSP, 422, /^El nombre visible no puede ser solo espacios o caracteres invisibles/);
   assert.equal(await nombre(TECNICO), propio, 'el nombre de la cuenta no cambió');
   assert.deepEqual(errores, [], `errores de página: ${errores.join(' | ')}`);
   await context.close();
