@@ -66,8 +66,10 @@ const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,
    JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
    WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL) AS works,
   -- D1: antes de aprobar, la demanda congelada aún no compromete existencia («por reservar»).
-  ${materiales ? `CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND EXISTS(SELECT 1 FROM business_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id
-    AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]')) THEN 'por-reservar'
+  -- La demanda se busca solo para las órdenes sin aprobar ni cancelar, por su índice por orden: escrita como EXISTS, el
+  -- planificador la volvía un conjunto con hash que leía el JSON de TODOS los eventos en cada lectura.
+  ${materiales ? `CASE WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND (SELECT true FROM business_events e WHERE e.laboratory_id=o.laboratory_id
+    AND e.order_id=o.id AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]') LIMIT 1) THEN 'por-reservar'
     ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,` : ''}
   oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date,
   ${POR_DECIDIR_SQL} AS por_decidir
