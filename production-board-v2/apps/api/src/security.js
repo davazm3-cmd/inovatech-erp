@@ -35,13 +35,15 @@ export function segundoFactorPresente(claims,politica) {
 }
 export const requiereSegundoFactor=permisos=>permisos.some(p=>PERMISOS_SEGUNDO_FACTOR.includes(p));
 
+// Sesión vigente (s, de su usuario u): la misma condición para autenticar y para refrescar la inactividad.
+const SESION_VIGENTE=`s.token_hash=$1 AND s.laboratory_id=$2 AND NOT s.revoked AND u.active
+ AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes'`;
 export async function authFor(c, config, token, lock=false) {
  if(!token) throw new ApiError(401,'SESION_REQUERIDA');
  // Share locks on the actual authorization rows prevent revocation racing a write.
  const session=(await c.query(`SELECT s.*,u.display_name,u.auth_revision FROM sessions s JOIN users u
  ON (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id)
- WHERE s.token_hash=$1 AND s.laboratory_id=$2 AND NOT s.revoked AND u.active
- AND s.expires_at>now() AND s.last_seen_at>now()-interval '30 minutes' ${lock?'FOR SHARE OF s,u':''}`,[digest(token),config.labId])).rows[0];
+ WHERE ${SESION_VIGENTE} ${lock?'FOR SHARE OF s,u':''}`,[digest(token),config.labId])).rows[0];
  if(!session) throw new ApiError(401,'SESION_REQUERIDA');
  const args=[config.labId,session.user_id];
  let grants=(await c.query(`SELECT permission,scope,dentist_id FROM user_grants WHERE laboratory_id=$1 AND user_id=$2 ${lock?'FOR SHARE':''}`,args)).rows;
@@ -56,6 +58,16 @@ export async function authFor(c, config, token, lock=false) {
  }
  const links=(await c.query(`SELECT dentist_id FROM user_dentist_links WHERE laboratory_id=$1 AND user_id=$2 ${lock?'FOR SHARE':''}`,args)).rows.map(r=>r.dentist_id);
  return {...session,grants,links,permisos_retenidos:retenidos};
+}
+// Refresco de la inactividad de una sesión (gancho onRequest): en UNA sentencia valida la sesión con la misma condición que
+// authFor y solo entonces mueve last_seen_at; sin sesión vigente, 401. Antes el gancho llamaba a authFor por el pool (cinco
+// consultas, cada una con su propia toma de conexión) y después al UPDATE: siete tomas por petición, más la de la ruta. Con
+// el pool lleno (volumen en CI, 2026-10-09) cada toma vuelve a la cola; los permisos los calcula la ruta en su transacción.
+export async function refrescarSesion(c, config, token) {
+ if(!token) throw new ApiError(401,'SESION_REQUERIDA');
+ const r=await c.query(`UPDATE sessions s SET last_seen_at=now() FROM users u WHERE (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id)
+ AND ${SESION_VIGENTE}`,[digest(token),config.labId]);
+ if(!r.rowCount) throw new ApiError(401,'SESION_REQUERIDA');
 }
 export function has(auth, permission) {return auth.grants.some(g=>g.permission===permission);}
 export function allowed(auth,permission,dentist) {

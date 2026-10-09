@@ -11,7 +11,7 @@ import {registerSurtidoQueries} from './surtido-queries.js';
 import {registerRecepcion} from './recepcion.js';
 import {registerEventQueries} from './event-queries.js';
 import {assertLaboratoryTimezone} from './stock-availability.js';
-import {authFor,ApiError} from './security.js';
+import {authFor,refrescarSesion,ApiError} from './security.js';
 import {parse,pageQuery,uuid} from './contracts.js';
 import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
@@ -86,10 +86,8 @@ export async function createApp(config,options={}) {
     .header('X-Frame-Options','DENY').header('Referrer-Policy','no-referrer').header('Cross-Origin-Resource-Policy','same-origin');
    if(config.environment==='produccion') reply.header('Strict-Transport-Security','max-age=31536000');
    // Session inactivity is refreshed only after validating it, never from a browser identity.
-   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) {
-    const auth=await authFor(pool,config,req.cookies.innovatech_session);
-    await pool.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1',[auth.token_hash]);
-   }
+   // Una sola sentencia y una sola toma de conexión (refrescarSesion); la ruta autentica después en la suya.
+   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) await refrescarSesion(pool,config,req.cookies.innovatech_session);
   });
   if(registro) app.addHook('onResponse',async(req,reply)=>{
    registrar({nivel:reply.statusCode>=500?'error':reply.statusCode>=400?'aviso':'info',evento:'peticion',request_id:req.id,metodo:req.method,
