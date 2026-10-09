@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { puedeAbrir } from '@/lib/orderConfig';
@@ -124,7 +125,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
         </div>
       </div>
 
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Dentistas" testId="barra-pestanas-dentistas">
         {TABS.map((t) => {
           const active = t.id === tab;
           const count = conteos[t.id];
@@ -141,7 +142,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'resumen' && <Resumen query={resumen} {...comunes} />}

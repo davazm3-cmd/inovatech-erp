@@ -88,6 +88,8 @@ import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { estadoVacioOrdenes } from '@/lib/estadosVacios';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
@@ -128,7 +130,8 @@ const ChipCobranza = ({ ad, className, ...props }) => {
   );
 };
 
-const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits }) => {
+// `onOpenConfiguracion` (H-113): abre Configuración desde el estado vacío; sin él (la sesión no la ve) el botón no aparece.
+const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits, onOpenConfiguracion }) => {
   const { can } = useSession();
   // Acciones de captura (nueva orden, duplicar): solo con contexto de captura (ACC-01), como en la página de captura.
   const captura = useContextosCaptura();
@@ -262,6 +265,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     clinica !== 'all' ||
     onlyHighPriority ||
     onlyToday;
+
+  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes.
+  const vacio = estadoVacioOrdenes({ total: lista.length, hayFiltros: hasActiveFilters, pestana: tab });
 
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
@@ -663,19 +669,55 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            /* Estado vacío / sin resultados */
-            <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
-                <SearchX className="h-5 w-5" />
+            /* Estado vacío (H-113 y AUD-19): laboratorio sin órdenes, filtros sin coincidencias o estado general sin órdenes. */
+            vacio === 'sin-ordenes' ? (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-sin-ordenes">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">Todavía no hay órdenes</p>
+                <p className="mt-1 text-xs text-muted-foreground">No hay órdenes en curso ni entregadas o canceladas en los últimos 60 días.</p>
+                <AvisoDatosLaboratorio testId="aviso-datos-ordenes" className="mt-4 max-w-xl text-left"
+                  mientras="no hay para quién ni qué capturar, y esta lista sigue vacía.">
+                  Para recibir órdenes hacen falta los clientes del laboratorio (dentistas y clínicas) y su catálogo de trabajos; para
+                  incorporarlas a Producción, la ruta de cada trabajo.
+                </AvisoDatosLaboratorio>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {captura.puedeCapturar && (
+                    <Button size="sm" className="gap-1.5" onClick={handleNewOrder}><Plus className="h-3.5 w-3.5" /> Nueva orden</Button>
+                  )}
+                  {onOpenConfiguracion && (
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenConfiguracion} data-testid="ordenes-vacio-configuracion">
+                      Ir a Configuración <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
-              <p className="mt-4 text-sm font-semibold">Ninguna orden coincide con los filtros</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ajusta la búsqueda, cambia de estado general o limpia los filtros.
-              </p>
-              <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={clearFilters}>
-                <RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros
-              </Button>
-            </div>
+            ) : vacio === 'estado-vacio' ? (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-estado">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <SearchX className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">No hay órdenes en «{ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label ?? tab}»</p>
+                <p className="mt-1 text-xs text-muted-foreground">Ninguna orden de la lista está en ese estado general.</p>
+                <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={() => { setTab('all'); onClearSummaryFilter?.(); }}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Ver todas
+                </Button>
+              </div>
+            ) : (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-filtros">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <SearchX className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">Ninguna orden coincide con los filtros</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Ajusta la búsqueda, cambia de estado general o limpia los filtros.
+                </p>
+                <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={clearFilters}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros
+                </Button>
+              </div>
+            )
           ) : viewMode === 'cards' ? (
             <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} />
           ) : (

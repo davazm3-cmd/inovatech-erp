@@ -24,7 +24,8 @@ export function SidebarContent(props) {
 
 export default function Sidebar(props) {
   return (
-    <aside className="hidden w-64 shrink-0 border-r lg:block">
+    // H-108: región complementaria con nombre (el contenido principal es <main id="contenido"> en DashboardPage).
+    <aside className="hidden w-64 shrink-0 border-r lg:block" aria-label="Resumen del laboratorio">
       <ContextualSidebar {...props} />
     </aside>
   );

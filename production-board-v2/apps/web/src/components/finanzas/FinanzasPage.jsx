@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck, RefreshCw, Banknote, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useSession } from '@/lib/session';
 import { useApiQuery } from '@/lib/useApi';
 import { pestanaVisible, puedeAbrir } from '@/lib/orderConfig';
@@ -145,7 +146,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Finanzas">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Finanzas" testId="barra-pestanas-finanzas">
         {tabs.map((t) => {
           const active = t.id === tab;
           const count = c && t.count ? t.count(c) : null;
@@ -171,7 +172,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Efectivo cobrado por Logística y entregado por los mensajeros, pendiente de recibir en Caja (lo recibe Finanzas). */}
       {avisoCaja && (

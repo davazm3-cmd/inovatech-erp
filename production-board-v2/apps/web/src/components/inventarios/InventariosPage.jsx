@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, Lock, ShieldAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
 import Resumen from './Resumen';
@@ -185,7 +186,7 @@ const InventariosPage = ({ volver, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Inventarios">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Inventarios" testId="barra-pestanas-inventarios">
         {visibles.map((t) => {
           const active = t.id === actual;
           const count = counts[t.id];
@@ -214,7 +215,7 @@ const InventariosPage = ({ volver, quickNav }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col">

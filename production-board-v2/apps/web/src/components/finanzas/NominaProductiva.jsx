@@ -36,6 +36,7 @@ import {
   SheetFooter,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { api, describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
@@ -689,10 +690,10 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" aria-label="Vistas de Nómina productiva" testId="barra-pestanas-nomina">
         <TabBtn active={sub === 'cortes'} onClick={() => setSub('cortes')} icon={Users} label="Cortes por empleado" count={cortesFiltrados.length} />
         <TabBtn active={sub === 'historial'} onClick={() => setSub('historial')} icon={HistoryIcon} label="Historial de pagos" count={pagos.data ? historial.length : undefined} />
-      </div>
+      </BarraDesplazable>
 
       {sub === 'cortes' && (
         <>
@@ -802,6 +803,7 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
 const TabBtn = ({ active, onClick, icon: Icon, label, count }) => (
   <button
     onClick={onClick}
+    data-activa={active ? 'true' : undefined}
     className={cn(
       'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors',
       active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
