@@ -3,6 +3,7 @@ import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
 import {ROLES, permisosAdministracion} from '../roles-propuestos.js';
 import {crearReglasDeFabrica} from '../avisos-catalogo.js';
+import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
 // salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
@@ -29,6 +30,8 @@ export async function sembrar(c, config) {
     if (CON_PAGOS_Y_COSTOS.includes(u.rol)) await c.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, u.userId, sid('rol:pagos_costos')]);
     await c.query('INSERT INTO user_profiles(laboratory_id,user_id,position,contact_email) VALUES($1,$2,$3,$4)', [lab, u.userId, ROLES[u.rol].label, `${u.username}@example.invalid`]);
   }
+  // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)», como la crea la instalación real (no es un dato de ejemplo).
+  await asegurarUsuarioSistema(c, lab);
   // Administrar accesos es protegido: solo el propietario lo concede (directo, nunca por rol).
   await c.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope,dentist_id) VALUES($1,$2,$3,'configuracion.usuarios','laboratorio',NULL)", [randomUUID(), lab, ADMIN_ID]);
 

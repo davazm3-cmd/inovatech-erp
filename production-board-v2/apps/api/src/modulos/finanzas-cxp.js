@@ -6,7 +6,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
   currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo, entidadArchivo} from '../dominio/archivos.js';
 import {FACTURAS_CTE, PAGOS_PROVEEDOR_CTE, RECEPCIONES_CTE, ESTADO_FACTURA_SQL, ESTADO_PAGO_PROVEEDOR_SQL, DIAS_VENCIDA_SQL, OC_FACTURABLES,
-  revisionProveedor, avanzarProveedor, comprobarSaldosProveedor, proveedor, diasCredito, validarAplicacionesProveedor, insertarAplicacionesProveedor,
+  revisionProveedor, avanzarProveedor, bloquearProveedor, comprobarSaldosProveedor, proveedor, diasCredito, validarAplicacionesProveedor, insertarAplicacionesProveedor,
   estadoPagoProveedor, resumenCxp} from '../dominio/finanzas-cxp.js';
 import {patronBusqueda, tramosAging, TRAMO_SQL} from '../dominio/finanzas.js';
 import {folio} from '../dominio/inventarios.js';
@@ -43,28 +43,73 @@ const FOLIO_OC = col => folio('OC', col);
 // (check_supplier_application_excess). Una factura anterior a la 074 no tiene comparación guardada y se paga como antes.
 // AUD-110 (David, 2026-10-08; migración 075): la tolerancia sigue siendo un porcentaje vacío de fábrica. Si llegan recepciones de la
 // OC después de registrar la factura y se amparan en ella (ampararRecepcionesFactura), el excedente se recalcula con lo recibido que
-// ampara ahora y puede dejar de pedir autorización; el total de la OC, lo facturado antes y la tolerancia son los guardados al
-// registrar, y el recálculo nunca sube el excedente. «Lo autoriza otra persona» se puede apagar en Configuración (finanzas.cxp,
+// ampara ahora y puede dejar de pedir autorización. «Lo autoriza otra persona» se puede apagar en Configuración (finanzas.cxp,
 // excedente_autoriza_otra_persona) con motivo y bitácora, como AUD-09: apagada, quien registró la factura también autoriza su
-// excedente y queda escrito como excepción. La base repite las dos cosas (075).
+// excedente y queda escrito como excepción. La base repite las dos cosas (075). AUD-116: apagarla exige «Política de pagos manuales».
+// AUD-117 (David, 2026-10-08; migración 078): se confirma «Amparar recepciones» (quien concilia elige) y la tolerancia guardada al
+// registrar. El excedente se recalcula con lo vigente (recalcularExcedentes): lo recibido que ampara (sus recepciones, netas de
+// correcciones) y lo facturado antes de ella en facturas vigentes de su OC, con el total de la OC y la tolerancia guardados; puede
+// subir o bajar. Se recalcula al amparar recepciones, al anular otra factura de la misma OC y al corregir una recepción que ampara
+// (Inventarios). Cada autorización cubre el excedente que la factura tenía al autorizarse; si sube por encima de lo autorizado, lo
+// nuevo vuelve a pedir autorización (otra autorización, con las mismas reglas). La base lo repite (078).
 const EXCEDENTE_SQL = `round(greatest(0,$1::numeric-$2::numeric*(1+coalesce($5::numeric,0)/100),
   CASE WHEN $3::numeric IS NULL THEN $1::numeric ELSE least($1::numeric,$4::numeric+$1::numeric-$3::numeric*(1+coalesce($5::numeric,0)/100)) END),2)::numeric(14,2)::text`;
-// Lo aplicado a una factura que excede no pasa de su importe menos el excedente, salvo que el excedente esté autorizado.
+// AUD-117: lo cubierto por las autorizaciones de una factura (el mayor excedente autorizado; 0 sin autorización).
+const CUBIERTO_SQL = a => `coalesce((SELECT max(z.authorized_excess) FROM supplier_invoice_excess_authorizations z WHERE z.laboratory_id=${a}.laboratory_id
+  AND z.invoice_id=${a}.id),0)`;
+// Lo aplicado a una factura no pasa de su importe menos lo que excede sin autorizar (el excedente menos lo cubierto).
 async function exigirExcedenteAutorizado(c, config, aplicaciones) {
   const positivas = aplicaciones.filter(a => /[1-9]/.test(a.amount));
   if (!positivas.length) return;
-  const rows = (await c.query(`SELECT i.id,i.folio,i.amount::text AS amount,i.excess::text AS excess,(i.amount-i.excess)::numeric(14,2)::text AS pagable,
-      coalesce((SELECT sum(a.amount) FROM supplier_payment_applications a WHERE a.laboratory_id=i.laboratory_id AND a.invoice_id=i.id),0)::numeric(14,2)::text AS aplicado,
-      EXISTS(SELECT 1 FROM supplier_invoice_excess_authorizations z WHERE z.laboratory_id=i.laboratory_id AND z.invoice_id=i.id) AS autorizado
-    FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=ANY($2::uuid[]) AND i.excess>0`, [config.labId, positivas.map(a => a.invoice_id)])).rows;
-  for (const f of rows.filter(x => !x.autorizado)) {
+  const rows = (await c.query(`SELECT i.id,i.folio,(i.excess-${CUBIERTO_SQL('i')})::numeric(14,2)::text AS sin_autorizar,
+      (i.amount-(i.excess-${CUBIERTO_SQL('i')}))::numeric(14,2)::text AS pagable,
+      coalesce((SELECT sum(a.amount) FROM supplier_payment_applications a WHERE a.laboratory_id=i.laboratory_id AND a.invoice_id=i.id),0)::numeric(14,2)::text AS aplicado
+    FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=ANY($2::uuid[]) AND i.excess>${CUBIERTO_SQL('i')}`, [config.labId, positivas.map(a => a.invoice_id)])).rows;
+  for (const f of rows) {
     const a = positivas.find(x => x.invoice_id === f.id);
     const excede = (await c.query('SELECT $1::numeric+$2::numeric>$3::numeric AS x', [f.aplicado, a.amount, f.pagable])).rows[0].x;
     if (excede) {
-      fail(409, 'EXCEDENTE_SIN_AUTORIZACION', `${f.folio} excede lo recibido o la OC en ${f.excess}: sin la autorización de otra persona se pagan hasta ${f.pagable} `
+      fail(409, 'EXCEDENTE_SIN_AUTORIZACION', `${f.folio} excede lo recibido o la OC en ${f.sin_autorizar} sin autorizar: sin la autorización de otra persona se pagan hasta ${f.pagable} `
         + `(ya aplicado ${f.aplicado}). Pida que otra persona con cuentas por pagar autorice el excedente`);
     }
   }
+}
+
+// AUD-117: recalcula con lo vigente el excedente de facturas vigentes con comparación guardada (074) de UNA orden de compra; las
+// demás (anuladas o anteriores a la 074) no cambian. `invoiceIds` limita a esas facturas; sin él, todas las de la OC. Bloquea la
+// cuenta del proveedor antes que las facturas (el orden de los comandos de CxP) y las facturas por id. Si alguna cambia, deja en la
+// bitácora si pedía y si pide autorización, sin importes (AUD-40), con el motivo del recálculo, y devuelve las que cambiaron
+// [{invoice_id, folio, excess_before, excess, pedia, pide}]. Quien llama avanza la revisión del proveedor si cambió alguna.
+// Con `auditar: false`, la bitácora es la del comando que llama (p. ej. amparar, que ya anota si pedía y si pide).
+export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceIds = null, actor = null, operation = null, motivo = null, auditar = true}) {
+  const oc = (await c.query('SELECT supplier_id FROM inventory_purchase_orders WHERE laboratory_id=$1 AND id=$2', [config.labId, purchaseOrderId])).rows[0];
+  if (!oc) return [];
+  await bloquearProveedor(c, config, oc.supplier_id);
+  const facturas = (await c.query(`SELECT i.id,i.folio,i.amount::text AS amount,i.order_total::text AS order_total,i.tolerance_pct::text AS tolerance_pct,
+      i.received_value::text AS received_value,i.invoiced_before::text AS invoiced_before,i.excess::text AS excess,${CUBIERTO_SQL('i')}::text AS cubierto
+    FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.purchase_order_id=$2 AND i.cancelled_at IS NULL AND i.excess IS NOT NULL
+      AND ($3::uuid[] IS NULL OR i.id=ANY($3::uuid[])) ORDER BY i.id FOR UPDATE`, [config.labId, purchaseOrderId, invoiceIds])).rows;
+  const cambios = [];
+  for (const f of facturas) {
+    const v = (await c.query(`SELECT
+        (SELECT round(coalesce(sum(rl.quantity*rl.unit_cost),0),2) FROM supplier_invoice_receipts s
+          JOIN inventory_purchase_receipt_lines_net rl ON (rl.laboratory_id,rl.receipt_id)=(s.laboratory_id,s.receipt_id)
+          WHERE s.laboratory_id=$1 AND s.invoice_id=$2)::numeric(14,2)::text AS recibido,
+        (SELECT coalesce(sum(o.amount),0) FROM supplier_invoices o WHERE o.laboratory_id=$1 AND o.purchase_order_id=i.purchase_order_id
+          AND o.cancelled_at IS NULL AND o.invoice_number<i.invoice_number)::numeric(14,2)::text AS antes
+      FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=$2`, [config.labId, f.id])).rows[0];
+    const excedente = (await c.query(`SELECT ${EXCEDENTE_SQL} AS e`, [f.amount, v.recibido, f.order_total, v.antes, f.tolerance_pct])).rows[0].e;
+    if (v.recibido === f.received_value && v.antes === f.invoiced_before && excedente === f.excess) continue;
+    await guarded({P0001: [409, 'EXCEDENTE_RECALCULO', 'las recepciones o las facturas de la orden de compra cambiaron mientras se recalculaba; vuelva a intentarlo']},
+      () => c.query('UPDATE supplier_invoices SET received_value=$3::numeric,invoiced_before=$4::numeric,excess=$5::numeric WHERE laboratory_id=$1 AND id=$2',
+        [config.labId, f.id, v.recibido, v.antes, excedente]));
+    const pide = (await c.query('SELECT $1::numeric>$2::numeric AS p, $3::numeric>$2::numeric AS antes', [excedente, f.cubierto, f.excess])).rows[0];
+    cambios.push({invoice_id: f.id, folio: f.folio, excess_before: f.excess, excess: excedente, pedia: pide.antes, pide: pide.p});
+    if (auditar) await audit(c, config, {actor, operation, module: 'finanzas', entity: 'factura_proveedor', entityId: f.id, action: 'excedente_factura_recalculado',
+      data: {folio: f.folio, motivo, requires_authorization_before: pide.antes, requires_authorization: pide.p,
+        sube: (await c.query('SELECT $1::numeric>$2::numeric AS s', [excedente, f.excess])).rows[0].s}});
+  }
+  return cambios;
 }
 // AUD-110: «lo autoriza otra persona» de la versión vigente de finanzas.cxp (sin versión o sin la clave: encendida).
 async function reglaOtraPersona(c, config) {
@@ -171,26 +216,31 @@ export async function registrar({app, pool, config}) {
         f.notes,u.display_name AS created_by,${isoText('f.created_at')} AS created_at,${isoText('f.cancelled_at')} AS cancelled_at,f.cancel_reason,
         f.order_total::text AS order_total,f.invoiced_before::text AS invoiced_before,f.tolerance_pct::text AS tolerance_pct,f.excess::text AS excess,
         (z.invoice_id IS NOT NULL) AS excess_authorized,zu.display_name AS excess_authorized_by,${isoText('z.authorized_at')} AS excess_authorized_at,z.reason AS excess_reason,
-        (coalesce(f.excess,0)>0 AND z.invoice_id IS NULL AND f.cancelled_at IS NULL) AS requiere_autorizacion,
+        z.authorized_excess::text AS excess_authorized_amount,
+        (CASE WHEN f.excess IS NULL THEN NULL ELSE greatest(0,f.excess-coalesce(z.authorized_excess,0)) END)::numeric(14,2)::text AS excess_pending,
+        (coalesce(f.excess,0)>coalesce(z.authorized_excess,0) AND f.cancelled_at IS NULL) AS requiere_autorizacion,
         (f.created_by=$6::uuid) AS registrada_por_mi,
         (SELECT count(*) FROM inventory_purchase_receipts r WHERE r.laboratory_id=$1 AND r.purchase_order_id=f.purchase_order_id AND NOT EXISTS(
           SELECT 1 FROM supplier_invoice_receipts s2 JOIN supplier_invoices i2 ON (i2.laboratory_id,i2.id)=(s2.laboratory_id,s2.invoice_id)
           WHERE s2.laboratory_id=$1 AND s2.receipt_id=r.id AND i2.cancelled_at IS NULL))::int AS recepciones_sin_factura,
-        (CASE WHEN f.cancelled_at IS NOT NULL THEN 0 WHEN coalesce(f.excess,0)=0 OR z.invoice_id IS NOT NULL THEN f.balance
-          ELSE greatest(0,f.amount-f.excess-f.applied) END)::numeric(14,2)::text AS pagable,
+        (CASE WHEN f.cancelled_at IS NOT NULL THEN 0 WHEN coalesce(f.excess,0)<=coalesce(z.authorized_excess,0) THEN f.balance
+          ELSE greatest(0,f.amount-(f.excess-coalesce(z.authorized_excess,0))-f.applied) END)::numeric(14,2)::text AS pagable,
         (SELECT count(*) FROM attachments t WHERE t.laboratory_id=f.laboratory_id AND t.entity='factura_proveedor' AND t.entity_id=f.id AND t.withdrawn_at IS NULL)::int AS documentos
       FROM facturas f JOIN inventory_suppliers sup ON (sup.laboratory_id,sup.id)=($1,f.supplier_id)
       JOIN inventory_purchase_orders o ON (o.laboratory_id,o.id)=($1,f.purchase_order_id) JOIN users u ON (u.laboratory_id,u.id)=($1,f.created_by)
       LEFT JOIN amparo a ON a.invoice_id=f.id
-      LEFT JOIN supplier_invoice_excess_authorizations z ON (z.laboratory_id,z.invoice_id)=($1,f.id) LEFT JOIN users zu ON (zu.laboratory_id,zu.id)=($1,z.authorized_by)
+      LEFT JOIN LATERAL (SELECT z1.* FROM supplier_invoice_excess_authorizations z1 WHERE z1.laboratory_id=$1 AND z1.invoice_id=f.id
+        ORDER BY z1.authorized_excess DESC LIMIT 1) z ON true
+      LEFT JOIN users zu ON (zu.laboratory_id,zu.id)=($1,z.authorized_by)
       WHERE ($3='todas' OR ($3='con_saldo' AND f.balance>0) OR ${ESTADO_FACTURA_SQL('f', '$2::date')}=$3) AND ($4::uuid IS NULL OR f.supplier_id=$4)
         AND ($5::text IS NULL OR concat_ws(' ',f.folio,f.supplier_folio,sup.code,sup.name,${FOLIO_OC('o.number')}) ILIKE $5)
       ORDER BY f.due_date,f.invoice_number LIMIT 501`, [config.labId, today, q.estado, q.supplier_id ?? null, patronBusqueda(q.q), auth.user_id])).rows;
     const precios = verPreciosCompra(auth);
     // AUD-14 (b): el total de la OC, lo facturado antes, el excedente y lo que se paga sin autorización salen de los precios de
     // compra (AUD-40): sin el permiso llegan vacíos; que la factura pide autorización, sí se ve.
+    // AUD-117: también lo autorizado (el excedente que cubre la última autorización) y lo que falta por autorizar.
     const items = rows.slice(0, 500).map(f => (precios ? f : {...f, received_value: null, difference: null, conciliacion: null, order_total: null, invoiced_before: null,
-      excess: null, pagable: null}));
+      excess: null, pagable: null, excess_authorized_amount: null, excess_pending: null}));
     // AUD-110: si «lo autoriza otra persona» está encendida, quien registró la factura no autoriza su excedente.
     return {hoy: today, items, truncated: rows.length > 500, precios_visibles: precios, excedente_autoriza_otra_persona: (await reglaOtraPersona(c, config)).activa};
   });
@@ -379,8 +429,9 @@ export async function registrar({app, pool, config}) {
       const base = (await c.query('SELECT supplier_id FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!base) fail(404, 'NO_ENCONTRADO');
       await revisionProveedor(c, config, base.supplier_id, body.expected_supplier_revision);
-      const f = (await c.query(`SELECT i.folio,i.created_by,i.cancelled_at,i.excess::text AS excess,
-          EXISTS(SELECT 1 FROM supplier_invoice_excess_authorizations z WHERE z.laboratory_id=i.laboratory_id AND z.invoice_id=i.id) AS autorizada
+      // AUD-117: autorizada es que lo autorizado cubre el excedente vigente; si el excedente subió después, lo nuevo se autoriza otra vez.
+      const f = (await c.query(`SELECT i.folio,i.created_by,i.cancelled_at,i.excess::text AS excess,(i.excess<=${CUBIERTO_SQL('i')}) AS autorizada,
+          EXISTS(SELECT 1 FROM supplier_invoice_excess_authorizations z WHERE z.laboratory_id=i.laboratory_id AND z.invoice_id=i.id) AS con_autorizacion
         FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=$2`, [config.labId, params.id])).rows[0];
       if (f.cancelled_at) fail(409, 'YA_ANULADA', `la factura ${f.folio} está anulada`);
       if (f.excess === null || !/[1-9]/.test(f.excess)) fail(409, 'SIN_EXCEDENTE', `la factura ${f.folio} no excede lo recibido ni la OC: no hay nada que autorizar`);
@@ -388,13 +439,15 @@ export async function registrar({app, pool, config}) {
       const propia = f.created_by === auth.user_id;
       const regla = propia ? await reglaOtraPersona(c, config) : null;
       if (propia && regla.activa) fail(409, 'AUTORIZA_OTRA_PERSONA', `el excedente de ${f.folio} lo autoriza una persona distinta de quien registró la factura`);
+      // El excedente que cubre la autorización lo fija la base (078: el de la factura al autorizarse).
       await guarded({P0001: [409, 'AUTORIZA_OTRA_PERSONA', 'el excedente lo autoriza otra persona, sobre una factura vigente que excede']},
         () => c.query('INSERT INTO supplier_invoice_excess_authorizations(laboratory_id,invoice_id,reason,authorized_by,operation_id) VALUES($1,$2,$3,$4,$5)',
           [config.labId, params.id, body.reason, auth.user_id, key]));
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id, action: 'excedente_factura_autorizado',
-        // Sin el excedente (sale de los precios de compra, AUD-40): la bitácora la lee también quien solo ve Finanzas.
-        data: {folio: f.folio, reason: body.reason}});
+        // Sin el excedente (sale de los precios de compra, AUD-40): la bitácora la lee también quien solo ve Finanzas. AUD-117: si ya
+        // había una autorización, esta es la de lo que subió después.
+        data: {folio: f.folio, reason: body.reason, ...(f.con_autorizacion ? {autoriza_lo_nuevo: true} : {})}});
       // AUD-110: con la regla apagada, la autorización de quien registró la factura queda escrita como excepción (sin importes).
       if (propia) {
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id,
@@ -405,10 +458,11 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // AUD-110: amparar en una factura vigente recepciones de su OC que llegaron después de registrarla. Si la factura tiene comparación
-  // guardada (074), el excedente se recalcula con lo recibido que ampara ahora (todas sus recepciones, netas de correcciones), con el
-  // total de la OC, lo facturado antes y la tolerancia guardados al registrar, y nunca sube; puede dejar de pedir autorización. Una
-  // factura anterior a la 074 solo ampara. La base repite el recálculo (075: guard_supplier_invoice).
+  // AUD-110: amparar en una factura vigente recepciones de su OC que llegaron después de registrarla (AUD-117 lo confirma: quien
+  // concilia elige). Si la factura tiene comparación guardada (074), el excedente se recalcula con lo vigente (recalcularExcedentes:
+  // todas sus recepciones, netas de correcciones, y lo facturado antes en facturas vigentes de su OC) con el total de la OC y la
+  // tolerancia guardados al registrar; AUD-117: puede subir o bajar. Una factura anterior a la 074 solo ampara. La base repite el
+  // recálculo (078: guard_supplier_invoice).
   command('/api/v1/finanzas/cxp/facturas/:id/recepciones', {
     name: 'ampararRecepcionesFactura', params: idParam, permissions: CXP,
     schema: z.strictObject({receipt_ids: z.array(uuid).min(1).max(50), expected_supplier_revision: revision})
@@ -419,9 +473,8 @@ export async function registrar({app, pool, config}) {
       const base = (await c.query('SELECT supplier_id FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!base) fail(404, 'NO_ENCONTRADO');
       await revisionProveedor(c, config, base.supplier_id, body.expected_supplier_revision);
-      const f = (await c.query(`SELECT i.folio,i.purchase_order_id,i.cancelled_at,i.amount::text AS amount,i.order_total::text AS order_total,
-          i.invoiced_before::text AS invoiced_before,i.tolerance_pct::text AS tolerance_pct,i.excess::text AS excess,${FOLIO_OC('o.number')} AS oc_folio,
-          EXISTS(SELECT 1 FROM supplier_invoice_excess_authorizations z WHERE z.laboratory_id=i.laboratory_id AND z.invoice_id=i.id) AS autorizada
+      const f = (await c.query(`SELECT i.folio,i.purchase_order_id,i.cancelled_at,i.excess::text AS excess,${FOLIO_OC('o.number')} AS oc_folio,
+          (i.excess<=${CUBIERTO_SQL('i')}) AS autorizada
         FROM supplier_invoices i JOIN inventory_purchase_orders o ON (o.laboratory_id,o.id)=(i.laboratory_id,i.purchase_order_id)
         WHERE i.laboratory_id=$1 AND i.id=$2 FOR UPDATE OF i`, [config.labId, params.id])).rows[0];
       if (f.cancelled_at) fail(409, 'YA_ANULADA', `la factura ${f.folio} está anulada`);
@@ -439,16 +492,11 @@ export async function registrar({app, pool, config}) {
       const amparo = (await c.query(`SELECT count(DISTINCT s.receipt_id)::text AS n,round(coalesce(sum(rl.quantity*rl.unit_cost),0),2)::numeric(14,2)::text AS valor
         FROM supplier_invoice_receipts s LEFT JOIN inventory_purchase_receipt_lines_net rl ON (rl.laboratory_id,rl.receipt_id)=(s.laboratory_id,s.receipt_id)
         WHERE s.laboratory_id=$1 AND s.invoice_id=$2`, [config.labId, params.id])).rows[0];
-      let excedente = f.excess;
-      if (f.excess !== null) {
-        const calculado = (await c.query(`SELECT ${EXCEDENTE_SQL} AS e`, [f.amount, amparo.valor, f.order_total, f.invoiced_before, f.tolerance_pct])).rows[0].e;
-        excedente = (await c.query('SELECT least($1::numeric,$2::numeric)::numeric(14,2)::text AS e', [f.excess, calculado])).rows[0].e;
-        await guarded({P0001: [409, 'EXCEDENTE_RECALCULO', 'las recepciones de la factura cambiaron mientras se recalculaba; vuelva a intentarlo']},
-          () => c.query('UPDATE supplier_invoices SET received_value=$3::numeric,excess=$4::numeric WHERE laboratory_id=$1 AND id=$2',
-            [config.labId, params.id, amparo.valor, excedente]));
-      }
-      const pedia = f.excess !== null && /[1-9]/.test(f.excess) && !f.autorizada;
-      const pide = excedente !== null && /[1-9]/.test(excedente) && !f.autorizada;
+      // AUD-117: recálculo con lo vigente (puede subir o bajar); su bitácora es la de este comando.
+      const [cambio] = await recalcularExcedentes(c, config, {purchaseOrderId: f.purchase_order_id, invoiceIds: [params.id], auditar: false});
+      const excedente = cambio ? cambio.excess : f.excess;
+      const pedia = cambio ? cambio.pedia : f.excess !== null && /[1-9]/.test(f.excess) && !f.autorizada;
+      const pide = cambio ? cambio.pide : pedia;
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       // Como el registro (AUD-40): sin lo que sale de los precios de compra (lo recibido y el excedente); solo si pedía y si pide autorización.
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id,
@@ -459,7 +507,8 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // Anular una factura capturada por error (una vez, con motivo, sin pagos aplicados). Libera sus recepciones.
+  // Anular una factura capturada por error (una vez, con motivo, sin pagos aplicados). Libera sus recepciones. AUD-117: recalcula
+  // el excedente de las otras facturas vigentes de su OC.
   command('/api/v1/finanzas/cxp/facturas/:id/anulacion', {
     name: 'anularFacturaProveedor', params: idParam, permissions: CXP,
     schema: z.strictObject({reason: shortText(500), expected_supplier_revision: revision}),
@@ -468,11 +517,14 @@ export async function registrar({app, pool, config}) {
       const base = (await c.query('SELECT supplier_id FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!base) fail(404, 'NO_ENCONTRADO');
       await revisionProveedor(c, config, base.supplier_id, body.expected_supplier_revision);
-      const f = (await c.query(`WITH ${FACTURAS_CTE} SELECT folio,cancelled_at,applied::text AS applied FROM facturas WHERE id=$2`, [config.labId, params.id])).rows[0];
+      const f = (await c.query(`WITH ${FACTURAS_CTE} SELECT folio,purchase_order_id,cancelled_at,applied::text AS applied FROM facturas WHERE id=$2`, [config.labId, params.id])).rows[0];
       if (f.cancelled_at) fail(409, 'YA_ANULADA', `la factura ${f.folio} ya está anulada`);
       if (Number(f.applied) !== 0) fail(409, 'FACTURA_CON_PAGOS', `la factura ${f.folio} tiene ${f.applied} aplicado; reverse los pagos antes de anularla`);
       await guarded({P0001: [409, 'FACTURA_CON_PAGOS', 'la factura tiene pagos aplicados']}, () => c.query(`UPDATE supplier_invoices SET cancelled_at=clock_timestamp(),cancelled_by=$3,
         cancel_reason=$4,cancel_operation_id=$5 WHERE laboratory_id=$1 AND id=$2`, [config.labId, params.id, auth.user_id, body.reason, key]));
+      // AUD-117: las facturas vigentes de la misma OC registradas después ya no cuentan esta en lo facturado antes: su excedente se
+      // recalcula (puede bajar), con su bitácora.
+      await recalcularExcedentes(c, config, {purchaseOrderId: f.purchase_order_id, actor: auth.user_id, operation: key, motivo: `anulación de ${f.folio}`});
       const rev = await avanzarProveedor(c, config, base.supplier_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: params.id, action: 'factura_proveedor_anulada',
         data: {folio: f.folio, reason: body.reason}});

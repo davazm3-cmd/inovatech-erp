@@ -7,6 +7,7 @@ import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
 import {ROLES, permisosAdministracion} from './roles-propuestos.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
+import {asegurarUsuarioSistema} from './usuario-sistema.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
@@ -19,6 +20,8 @@ import {crearReglasDeFabrica} from './avisos-catalogo.js';
 //  · AUD-47 (David, 2026-10-07): una regla por cada tipo de aviso que emite el código (avisos-catalogo.js), con el comportamiento
 //    de hoy: panel encendido, correo apagado y la audiencia de fábrica. No es un dato del laboratorio: solo hace visible y
 //    ajustable en Configuración › Avisos lo que ya pasa;
+//  · AUD-121 (David, 2026-10-08): la cuenta «Sistema (planificador)», a cuyo nombre corre el planificador; no inicia sesión ni
+//    tiene roles, y no aparece en Usuarios ni en los selectores de personas (usuario-sistema.js, 078);
 //  · su entrada en la bitácora («laboratorio_instalado»).
 // El resto del personal se da de alta por invitación desde Configuración › Usuarios (AUD-18, 057): ninguna herramienta del
 // dueño crea usuarios.
@@ -73,6 +76,8 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa',$2)",
       [lab, 'Valor inicial de la instalación; el laboratorio lo cambia en Configuración']);
     await c.query('INSERT INTO incorporation_config VALUES($1,1)', [lab]);
+    // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)», sin inicio de sesión ni roles (usuario-sistema.js).
+    const sistema = (await asegurarUsuarioSistema(c, lab)).id;
     // AUD-47: reglas de aviso de fábrica (las mismas que crean las semillas de desarrollo, sin la preferencia de correo de ejemplo).
     // crearReglasDeFabrica devuelve los tipos creados (AUD-64 los anota al actualizar); aquí basta cuántas.
     const reglasAviso = (await crearReglasDeFabrica(c, lab)).length;
@@ -82,10 +87,10 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
       VALUES($1,$2,$3,NULL,'configuracion','laboratorio',$1,'laboratorio_instalado',$4)`, [lab, randomUUID(), admin, {
       herramienta: 'instalar', ejecutada_por: `${dueno} (dueño de la base)`, entorno: config.environment, issuer: config.issuer,
-      subject_administrador: adminSubject.trim(), roles: String(Object.keys(roles).length), reglas_aviso: String(reglasAviso)}]);
+      subject_administrador: adminSubject.trim(), roles: String(Object.keys(roles).length), reglas_aviso: String(reglasAviso), usuario_sistema: sistema}]);
     await checkRuntimePrivilegeBoundary(c);
     await c.query('COMMIT');
-    return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length, reglas_aviso: reglasAviso};
+    return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length, reglas_aviso: reglasAviso, usuario_sistema: sistema};
   } catch (e) {
     if (c) await c.query('ROLLBACK').catch(() => {});
     throw e;

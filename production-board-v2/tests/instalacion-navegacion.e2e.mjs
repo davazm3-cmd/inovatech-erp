@@ -24,7 +24,7 @@ const MOTOR = env.NAVEGADOR === 'firefox' ? firefox : chromium;
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 let browser;
 before(async () => {
-  const [{usuarios, ordenes}] = (await db.query('SELECT (SELECT count(*) FROM users)::int AS usuarios,(SELECT count(*) FROM orders)::int AS ordenes')).rows;
+  const [{usuarios, ordenes}] = (await db.query('SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM orders)::int AS ordenes')).rows;
   if (usuarios !== 1 || ordenes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   browser = await MOTOR.launch();
 });

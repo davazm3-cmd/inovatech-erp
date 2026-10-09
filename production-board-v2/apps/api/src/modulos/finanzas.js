@@ -545,9 +545,12 @@ export async function registrar({app, pool, config}) {
   // Vencido: cargo con saldo cuyo vencimiento (fecha del cargo + días de crédito, fijado al crearlo) es anterior a hoy. El
   // aviso no lleva importes: su audiencia es configurable y los importes solo se ven con economía (Cuentas por cobrar).
   // AUD-68: lo por decidir no es vencido; no avisa por él.
-  // AUD-100: la misma evaluación la corre el planificador (planificador.js) con la persona que lo encendió como actor; su
-  // auditoría lleva además `origen: planificador`.
-  const evaluarSaldosVencidos = async ({client: c, actor, key, origen = null}) => {
+  // AUD-100: la misma evaluación la corre el planificador (planificador.js); AUD-121: a nombre de la cuenta del sistema, y su
+  // auditoría lleva además `origen: planificador` y quién lo encendió (`bitacora`).
+  // Verificador de la etapa 6: el botón y el planificador a la vez no repiten el aviso del día: la evaluación toma el mismo bloqueo
+  // consultivo que usa Equipos (equipos.alertas) antes de buscar los avisos ya emitidos; la segunda espera y los ve.
+  const evaluarSaldosVencidos = async ({client: c, actor, key, bitacora = null}) => {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('finanzas.vencidos'))");
     const today = await labToday(c, config);
     const clientes = (await c.query(`WITH ${SD_CTE}
       SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
@@ -564,7 +567,7 @@ export async function registrar({app, pool, config}) {
       if (id) n += 1;
     }
     await audit(c, config, {actor, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
-      data: {evaluados: String(clientes.length), notificados: String(n), ...(origen ? {origen} : {})}});
+      data: {evaluados: String(clientes.length), notificados: String(n), ...(bitacora ?? {})}});
     return {evaluados: String(clientes.length), notificados: String(n)};
   };
   registrarTareaPlanificador(app, {id: 'finanzas.vencidos', etiqueta: 'Saldos vencidos (Finanzas)', comando: 'evaluarSaldosVencidos', ejecutar: evaluarSaldosVencidos});

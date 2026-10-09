@@ -5,6 +5,8 @@
 //  · AUD-110 (David, 2026-10-08; migración 075): las recepciones que llegan después se amparan desde Facturas de proveedor y el
 //    excedente se recalcula hasta dejar de pedir autorización; «El excedente lo autoriza otra persona» se apaga en Configuración ›
 //    Finanzas y cobranza › Cuentas por pagar con motivo, y entonces quien registró la factura la autoriza (aviso de excepción).
+//    AUD-116 (2026-10-08): apagarla exige «Política de pagos manuales» (Finanzas la ve bloqueada; Administración la apaga).
+//    AUD-117: la autorización dice cuánto cubre (el excedente que lo nuevo rebase vuelve a pedirla: erp-cxp-excedente-vigente).
 //  · AUD-10: al cancelar la orden, su no conformidad se cierra sola con «Orden cancelada»; Calidad la reabre con motivo.
 //  · AUD-16: la ficha del artículo avisa, sin bloquear, cuando una receta vigente declara otro rendimiento.
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
@@ -105,7 +107,8 @@ test('AUD-14 (b): la factura que excede lo recibido dice cuánto excede; quien l
   const [z] = await q('SELECT z.reason,u.display_name FROM supplier_invoice_excess_authorizations z JOIN users u ON u.id=z.authorized_by WHERE z.invoice_id=$1', [f.invoice_id]);
   assert.equal(z.reason, 'Flete pactado con el proveedor (e2e)');
   await abrirFacturas(fin.page);
-  assert.match(await fin.page.getByTestId(`cxp-excedente-autorizado-${f.folio}`).innerText(), new RegExp(`Excedente autorizado por ${z.display_name}`));
+  // AUD-117: dice también cuánto cubre la autorización (el excedente que tenía la factura al autorizarse).
+  assert.match(await fin.page.getByTestId(`cxp-excedente-autorizado-${f.folio}`).innerText(), new RegExp(`Excedente de \\$75\\.00 autorizado por ${z.display_name}`));
   assert.equal(await fin.page.getByTestId(`cxp-autorizar-${f.folio}`).count(), 0);
   assert.deepEqual([...fin.errores, ...adm.errores], []);
   await fin.context.close(); await adm.context.close();
@@ -181,7 +184,9 @@ test('AUD-110: las recepciones que llegan después se amparan desde Facturas; el
   await fin.context.close(); await adm.context.close();
 });
 
-test('AUD-110: «El excedente lo autoriza otra persona» se apaga en Configuración con motivo; apagada, quien registró la factura la autoriza con aviso de excepción', async () => {
+// AUD-116 (David, 2026-10-08): apagarla exige «Política de pagos manuales»: quien no lo tiene ve el interruptor bloqueado con la
+// explicación; Administración (lo tiene de fábrica) la apaga.
+test('AUD-110 y AUD-116: «El excedente lo autoriza otra persona» la apaga con motivo quien tiene «Política de pagos manuales»; apagada, quien registró la factura la autoriza con aviso de excepción', async () => {
   const politica = async () => (await q("SELECT v.payload FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='finanzas.cxp'"))[0].payload;
   const original = await politica();
   const adm = await login('admin-lab');
@@ -198,17 +203,23 @@ test('AUD-110: «El excedente lo autoriza otra persona» se apaga en Configuraci
     return sec;
   };
   try {
-    const sec = await abrirCxp(fin.page);
+    // AUD-116: Finanzas (sin «Política de pagos manuales») la ve encendida y sin poder apagarla, con la explicación.
+    const secFin = await abrirCxp(fin.page);
+    const reglaFin = secFin.getByRole('switch', {name: 'El excedente lo autoriza otra persona'});
+    assert.deepEqual([await reglaFin.getAttribute('aria-checked'), await reglaFin.isDisabled()], ['true', true], 'encendida de fábrica y bloqueada sin el permiso');
+    assert.match(await secFin.locator('[data-bloqueo="excedente_autoriza_otra_persona"]').innerText(), /Apagarla exige el permiso «Política de pagos manuales»/);
+    // Administración (con el permiso) la apaga con motivo.
+    const sec = await abrirCxp(adm.page);
     const regla = sec.getByRole('switch', {name: 'El excedente lo autoriza otra persona'});
-    assert.deepEqual([await regla.getAttribute('aria-checked'), await regla.isDisabled()], ['true', false], 'encendida de fábrica');
+    assert.deepEqual([await regla.getAttribute('aria-checked'), await regla.isDisabled()], ['true', false], 'con el permiso se puede apagar');
     await regla.click();
     // Sin motivo no se guarda.
-    await fin.page.getByRole('button', {name: 'Guardar cambios'}).waitFor();
-    assert.equal(await fin.page.getByRole('button', {name: 'Guardar cambios'}).isDisabled(), true, 'sin motivo no se guarda');
+    await adm.page.getByRole('button', {name: 'Guardar cambios'}).waitFor();
+    assert.equal(await adm.page.getByRole('button', {name: 'Guardar cambios'}).isDisabled(), true, 'sin motivo no se guarda');
     const motivo = `Una sola persona en cuentas por pagar (e2e AUD-110 ${sufijo})`;
-    await fin.page.getByLabel('Motivo del cambio').fill(motivo);
-    await fin.page.getByRole('button', {name: 'Guardar cambios'}).click();
-    await fin.page.getByText('Configuración guardada').first().waitFor();
+    await adm.page.getByLabel('Motivo del cambio').fill(motivo);
+    await adm.page.getByRole('button', {name: 'Guardar cambios'}).click();
+    await adm.page.getByText('Configuración guardada').first().waitFor();
     assert.equal((await politica()).excedente_autoriza_otra_persona, false);
     const [v] = await q("SELECT reason FROM settings_versions WHERE scope='finanzas.cxp' ORDER BY revision DESC LIMIT 1");
     assert.equal(v.reason, motivo);

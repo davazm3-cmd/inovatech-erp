@@ -806,13 +806,17 @@ export const CATEGORIAS = [
         // AUD-14 (b) (David, 2026-10-06): la tolerancia viene vacía; mientras no se fije, toda diferencia pide autorización de otra persona.
         // AUD-110 (David, 2026-10-08): «lo autoriza otra persona» viene encendida y se apaga aquí con el motivo del cambio (bitácora),
         // como AUD-09; si llegan recepciones después y se amparan en la factura, el excedente se recalcula (Finanzas › Facturas).
+        // AUD-116 (David, 2026-10-08): apagarla exige «Política de pagos manuales»; el servidor lo dice en `apagar_exige` y la sección
+        // deja el interruptor sin poder apagarse, con la explicación, a quien no lo tiene (Ambitos.jsx). Encenderla, no.
+        // AUD-117 (David, 2026-10-08): el excedente se recalcula con lo vigente y puede subir o bajar; lo que suba por encima de lo
+        // autorizado vuelve a pedir autorización.
         datosLaboratorio: { texto: 'La tolerancia con la que una factura de proveedor puede diferir de lo recibido y de la orden de compra la fija el laboratorio.', mientras: 'toda diferencia pide la autorización de otra persona con cuentas por pagar antes de pagarse.' },
-        nota: '«El excedente lo autoriza otra persona» viene encendida: apágala solo si el laboratorio no tiene otra persona en cuentas por pagar. El motivo del cambio queda en la bitácora y cada excedente que autorice quien registró la factura queda escrito como excepción. Si después llegan recepciones de la orden de compra, al ampararlas en la factura (Finanzas › Facturas de proveedor) el excedente se recalcula y puede dejar de pedir autorización.',
+        nota: '«El excedente lo autoriza otra persona» viene encendida: apágala solo si el laboratorio no tiene otra persona en cuentas por pagar. Apagarla exige el permiso «Política de pagos manuales» (lo asigna Administración); encenderla, no. El motivo del cambio queda en la bitácora y cada excedente que autorice quien registró la factura queda escrito como excepción. El excedente de cada factura se recalcula con lo vigente —al amparar recepciones en Finanzas › Facturas de proveedor, al anular otra factura de la misma orden de compra o cuando Inventarios corrige una recepción— y puede subir o bajar; si sube por encima de lo autorizado, lo nuevo vuelve a pedir autorización.',
         fields: [
           { id: 'tolerancia_factura_pct', type: 'decimal', label: 'Tolerancia de la factura (%)', min: 0, max: 100, step: 0.5, sufijo: '%', nullable: true, nullLabel: 'Sin tolerancia', afecta: 'finanzas',
             microcopy: 'Lo que la factura exceda de lo recibido o de la orden de compra, más este porcentaje, no se paga sin la autorización de otra persona.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
           { id: 'excedente_autoriza_otra_persona', type: 'toggle', label: 'El excedente lo autoriza otra persona', inicial: true, afecta: 'finanzas',
-            microcopy: 'Quien registró la factura no autoriza su excedente. Viene encendida; apagada, también lo autoriza quien la registró y queda como excepción en la bitácora.', aplica: 'Lo aplica el servidor al autorizar el excedente.' },
+            microcopy: 'Quien registró la factura no autoriza su excedente. Viene encendida; apagada, también lo autoriza quien la registró y queda como excepción en la bitácora. Apagarla exige «Política de pagos manuales».', aplica: 'Lo aplica el servidor al autorizar el excedente.' },
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Para los proveedores sin días propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento de cada factura de proveedor.' },
           {
             id: 'dias_por_proveedor', type: 'registro', label: 'Días de crédito por proveedor', keyLabel: 'Proveedor', keyPattern: PROVEEDOR, keyOptions: opcionesProveedores,
@@ -916,7 +920,9 @@ export const CATEGORIAS = [
       },
       { id: 'eventos', kind: 'vista', view: 'eventos-notif', leer: LEER_CFG, title: 'Eventos que generan aviso', description: 'Qué sucesos disparan un aviso, para quién y por qué canal.' },
       // AUD-100 (David, 2026-10-08): planificador de tareas periódicas dentro de la API; apagado de fábrica y frecuencia sin valor de fábrica.
-      { id: 'planificador', kind: 'vista', view: 'planificador', leer: LEER_CFG, title: 'Planificador de avisos', description: 'Revisa por su cuenta los saldos vencidos y las alertas de Equipos y Logística, cada cuántos minutos diga el laboratorio. Apagado de fábrica.' },
+      // AUD-122: también «Órdenes sin avance» y el pronóstico semanal, cada tarea con su interruptor apagado de fábrica. AUD-121: corre
+      // a nombre de «Sistema (planificador)».
+      { id: 'planificador', kind: 'vista', view: 'planificador', leer: LEER_CFG, title: 'Planificador de avisos', description: 'Revisa por su cuenta, cada cuántos minutos diga el laboratorio, las tareas que encienda: saldos vencidos, alertas de Equipos y Logística, órdenes sin avance y el pronóstico semanal. Apagado de fábrica.' },
     ],
   },
   {

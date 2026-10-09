@@ -24,10 +24,10 @@ const q1 = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 let app, lab, admin, sesion;
 
 before(async () => {
-  const {usuarios, catalogo} = await q1('SELECT (SELECT count(*) FROM users)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
+  const {usuarios, catalogo} = await q1('SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
   if (usuarios !== 1 || catalogo !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   ({id: lab} = await q1('SELECT id FROM laboratory_context'));
-  ({id: admin} = await q1('SELECT id FROM users'));
+  ({id: admin} = await q1('SELECT id FROM users WHERE system_kind IS NULL'));
   app = await createApp(config);
   const token = secret(), csrf = secret();
   await owner.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')", [digest(token), lab, admin, csrf]);

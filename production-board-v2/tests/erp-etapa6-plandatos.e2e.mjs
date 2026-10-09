@@ -71,6 +71,8 @@ test('AUD-100: el planificador se ve apagado con su recuadro, se enciende con fr
     await sec.getByTestId('planificador-motivo').fill('Prueba de etapa 6 · SINTÉTICO');
     assert.equal(await sec.getByTestId('planificador-guardar').isDisabled(), true, 'frecuencia menor a 5 minutos');
     await sec.getByTestId('planificador-frecuencia').fill('60');
+    // AUD-122 (2026-10-08): cada tarea con su interruptor, apagado de fábrica; se enciende la de saldos vencidos.
+    await sec.getByTestId('planificador-tarea-finanzas.vencidos').click();
     await sec.getByTestId('planificador-guardar').click();
     await page.locator('[data-sonner-toast]').getByText('Planificador guardado').first().waitFor();
     await sec.locator('[data-testid="planificador-estado"][data-estado="encendido"]').waitFor();
