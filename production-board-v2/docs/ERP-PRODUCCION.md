@@ -10,7 +10,7 @@ dominio y el proveedor de identidad aún no están elegidos (D9 y D10 en `docs/s
 |---|---|---|
 | PostgreSQL 18 | Una base para el laboratorio | Dos roles con nombre fijo: `innovatech_owner` (dueño: migra e instala) e `innovatech_api` (la API). TLS hacia la base por omisión (`DB_SSL=require`). La base va en UTF8 y PostgreSQL debe ser 17 o posterior: la migración 064 usa `normalize()` y la colación `pg_c_utf8`. Las migraciones las corre un solo migrador a la vez. |
 | Proveedor OIDC | Cuentas de las personas (Keycloak u otro compatible) | Un cliente confidencial con redirección a `https://<origen>/auth/callback`. Lo opera David hasta elegir la nube (AUD-18). Segundo factor y bloqueo por intentos: §4.4. |
-| API (Node 22) | `node apps/api/src/server.js` | Atiende `/api` y `/auth`; incluye el despachador de eventos. Escucha en `API_HOST:API_PORT` (por omisión `127.0.0.1:3120`), detrás de un proxy https. |
+| API (Node 22) | `node apps/api/src/server.js` | Atiende `/api` y `/auth`; incluye el despachador de eventos y, desde la 076, el planificador de avisos, apagado de fábrica (§4.23). Escucha en `API_HOST:API_PORT` (por omisión `127.0.0.1:3120`), detrás de un proxy https. |
 | Web | `npm run build` → `dist/apps/web` | Archivos estáticos. El mismo origen https sirve la web y reenvía `/api` y `/auth` a la API. Cabeceras y límites del proxy: §5. |
 
 ## 2. Variables de entorno de la API
@@ -226,7 +226,7 @@ dice qué hacer:
 El runtime solo puede leer esa lista (función `schema_migrations_applied`, migración 058).
 
 Procedimiento de despliegue:
-1. Detener la API (y el despachador, que corre en el mismo proceso).
+1. Detener la API (y el despachador y el planificador, que corren en el mismo proceso).
 2. Tomar una instantánea o un respaldo de la base, y anotar la versión del código que corría.
 3. Instalar la versión nueva (`npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`).
 4. `npm run migrar`: una sola transacción; si falla, no queda nada a medias. En ella, después de aplicar las migraciones,
@@ -711,6 +711,51 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
     su excedente como excepción. Hoy la apaga quien escribe `finanzas.cxp`; AUD-116 decidió que exija «Política de pagos
     manuales» (por construir).
 
+### 4.23 Migrar una instalación existente a la 076 (planificador)
+
+- **Orden:** la 076 después de la 075, como exige el migrador. No trae extensiones ni datos de ejemplo.
+- **076 (`076_planificador.sql`; AUD-100, TRV-03):**
+  - crea `scheduler_settings_versions` (el ajuste: encendido y frecuencia en minutos, versionado, con motivo, quién y su
+    operación) y `scheduler_runs` (una fila por ejecución, con el resultado de cada tarea). Las dos son solo de alta
+    (`immutable_record`);
+  - la ventana de cada ejecución es clave única por laboratorio: dos instancias de la API no la repiten;
+  - registra el comando `guardarPlanificador` y da al runtime solo `SELECT` e `INSERT` sobre las dos tablas (contrato en
+    `src/privilegios/076_planificador.js`);
+  - **datos anteriores:** ninguno. La base queda sin ajuste, es decir, con el planificador apagado.
+- **Apagado de fábrica:**
+  - sin ninguna versión del ajuste no corre. Encendido sin frecuencia, tampoco. Los avisos siguen saliendo solo con
+    «Evaluar y avisar» de cada módulo, como antes;
+  - la frecuencia no tiene valor de fábrica: la decide el laboratorio. Los límites, de 5 a 10080 minutos, son técnicos.
+- **Cómo se enciende:** en Configuración › Notificaciones › Planificador de avisos, alguien con
+  `configuracion.gestionar` activa «Encendido», escribe la frecuencia y un motivo, y guarda. Queda en la bitácora
+  (`planificador_guardado`). Quien solo tiene `configuracion.leer` la ve en solo lectura. Para apagarlo, lo mismo con
+  «Encendido» desactivado.
+- **Sin servicios externos:** corre dentro del proceso de la API, como el despachador. No hay cron del sistema, tarea
+  programada, cola ni servicio pagado que configurar o desplegar. Revisa cada minuto si toca una ejecución.
+- **Qué corre:** lo mismo que «Evaluar y avisar»: saldos vencidos (Finanzas), alertas de Equipos y alertas de Logística,
+  con los mismos comandos, la misma deduplicación y la misma auditoría, que lleva `origen: planificador`. Un módulo sin su
+  configuración queda «omitido» en esa ejecución, sin avisos.
+- **A nombre de quién:** de quien guardó la revisión vigente del ajuste. Si esa persona se desactiva, el planificador se
+  detiene (estado «Detenido») hasta que alguien activo lo vuelva a guardar. AUD-121 decidió un usuario «Sistema
+  (planificador)» (por construir).
+- **Varias instancias de la API:** solo una ejecuta cada ventana (bloqueo consultivo y clave única en `scheduler_runs`).
+- **Dónde se ve:** en la misma sección, el estado y las últimas 20 ejecuciones, con el resultado de cada tarea.
+- **Qué cambia para quien opera, al desplegar el código (etapa 6, sin migración aparte):**
+  - **Direcciones con el lugar:** el tablero anota el módulo y la pestaña en la dirección (`/?modulo=…&pestana=…`).
+    Recargar conserva la pantalla, Atrás vuelve al módulo anterior sin salir del sistema y una dirección copiada se puede
+    enviar a otra persona. La dirección es solo una petición: se valida con los permisos de quien la abre, y lo que no
+    puede abrir cae en su pantalla de inicio. El inicio de sesión regresa a la dirección con su consulta. El proxy debe
+    conservar la consulta al responder `index.html` (§5);
+  - **Configuración:** las secciones que piden datos del laboratorio muestran el recuadro «Datos que da el laboratorio»
+    en lugar del aviso «aún no ha configurado». El aviso de ajustes pendientes del tablero usa los nombres de
+    Configuración, con enlace solo para quien puede guardarlos;
+  - **Barra ejecutiva:** completa en Producción y Órdenes; compacta y plegable en los demás módulos, recordando la
+    preferencia de cada persona en su navegador;
+  - **Dentistas:** una cuenta de dentista que entra por la dirección principal llega a su captura de órdenes;
+  - **Formularios:** dicen qué falta junto al botón apagado; la sesión vencida a mitad de un formulario se recupera en
+    otra pestaña sin perder lo capturado; publicar o cerrar una ruta, cerrar un acuse, descartar un bulto y cancelar o
+    archivar una nota piden confirmación.
+
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).
@@ -719,7 +764,8 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   crear roles; si no, lo crea antes quien administra la base (§4.7). El migrador exige una base **vacía**, sin
   extensiones salvo `plpgsql` y sin privilegios por defecto.
 - Montar el proxy https que sirve la web y reenvía `/api` y `/auth`:
-  - **Rutas de la web:** las que no son archivos responden `index.html` (la web es de una sola página).
+  - **Rutas de la web:** las que no son archivos responden `index.html` (la web es de una sola página). La consulta se
+    conserva: el tablero guarda ahí el módulo y la pestaña (`/?modulo=…&pestana=…`, H-45; §4.23).
   - **Cabeceras de la web:** las que comprueba `tests/erp-cabeceras.e2e.mjs` sobre la web compilada (H-33):
     ```
     Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-fsTzI+NGZgNBdbYA141Kyco8/0ktywEpjs005bdTPEo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://<origen del proveedor OIDC>; frame-ancestors 'none'

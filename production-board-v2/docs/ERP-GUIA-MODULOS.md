@@ -101,6 +101,14 @@ Detalles:
   de la base y pueden tener huecos cuando una operación se rechaza o se reintenta. Se aceptan porque no son fiscales
   (AUD-15). Las notas de crédito de CxC usan «NCR-» desde la 073; «NC-» es de Calidad. Los de Calidad llevan el año del
   laboratorio y reinician cada año (`quality_folio_counters`, 074).
+- **Tareas periódicas** (076, AUD-100): no se crea otro temporizador ni un cron. Un módulo que necesita una evaluación
+  periódica registra su tarea en el planificador con `registrarTareaPlanificador(app, {id, etiqueta, comando, ejecutar})`
+  (`src/planificador.js`), con la **misma** función que ejecuta su comando (ver `finanzas.vencidos` en
+  `modulos/finanzas.js`). El planificador le da `{client, actor, key, origen: 'planificador'}` y crea su operación en
+  `operations`; la auditoría debe ser la del comando, con ese `origen`. Un rechazo del comando (`fail`, p. ej.
+  `CONFIGURACION_PENDIENTE`) deja la tarea «omitida»; un error inesperado revierte solo esa tarea. El planificador viene
+  apagado y la frecuencia la pone el laboratorio; las pruebas lo exponen sin arrancarlo con
+  `{planificador: {iniciar: false}}` y llaman a `app.planificador.tick({ahora})` (`test-erp/planificador.test.js`).
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
   y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
@@ -191,6 +199,35 @@ revisión». El tablero no la usa.
 - Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
   da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
   el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).
+- **El lugar en la dirección** (H-45): el módulo y la pestaña viven en `/?modulo=…&pestana=…` (`@/lib/navegacion`).
+  Cambiar de módulo agrega una entrada al historial y cambiar de pestaña reemplaza la actual. La página no escribe la
+  dirección: basta con que llame a `volver(pestaña)` al dibujarse (AUD-66). Una pestaña nueva se agrega a `TABS` de su
+  página y a `PESTANAS` de `navegacion.js`; `tests/navegacion-etapa6.test.mjs` exige que coincidan. La dirección se
+  valida con `canSeeModule`, `puedeAbrir` y esa lista; lo que no pasa cae en la pantalla de inicio. Para pruebas de
+  navegador: desde H-45, `page.reload()` conserva el módulo y la pestaña; para volver al inicio se usa
+  ``page.goto(`${BASE}/`)``.
+- **Barras que no caben** (H-44, AUD-101): una barra horizontal de pestañas o indicadores se envuelve en
+  `BarraDesplazable` (`@/components/ui/barra-desplazable`), sin cambiar sus pestañas. Pone flechas con «+N» y degradado
+  solo cuando hay más, convierte la rueda vertical (también la de Firefox, en líneas) y trae a la vista la pestaña activa
+  (`aria-selected`, `aria-current` o `data-activa`). No depende de `::-webkit-scrollbar`.
+- **Datos que da el laboratorio** (AUD-19): toda pantalla que en una instalación nueva aparezca vacía y pida datos que
+  solo da el laboratorio lleva `AvisoDatosLaboratorio` (`@/components/shared/AvisoDatosLaboratorio`). En Configuración,
+  la sección declara `datosLaboratorio: {texto, mientras}` en `estructura.js` y `ConfigSection` lo pinta.
+  `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (con `--instalar`) lo vigila.
+- **Ajustes pendientes** (H-49): el aviso del tablero lo dibuja `AvisoConfiguracion` (`components/layout/`) con
+  `configuracionPendiente()` (`@/lib/operacion`), con los nombres de Configuración y enlace solo para quien puede
+  guardar. Un ajuste nuevo del tablero lleva en `escribir` los mismos permisos que su ámbito en `AMBITOS` del servidor;
+  `tests/navegacion-etapa6.test.mjs` lo compara.
+- **Formularios** (H-50 y H-51): el nombre de cada campo se conecta con su control mediante `Campo` (Inventarios,
+  Logística, Equipos) o `useControlAsociado` (`@/components/ui/campo`), con `required` y `error` bajo el campo. Un botón
+  apagado dice qué falta con `<Faltan lista={…} />` junto a él. Un filtro sin etiqueta visible lleva `aria-label`.
+- **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
+  `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
+  (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
+  `useConfirmar` (`@/components/ui/confirmar`).
+- **Sesión propia** (H-112): una pantalla que guarda su propia copia de la sesión (p. ej., Recepción y Surtido) manda la
+  cabecera CSRF con `await csrfVigente(session.csrf_token)` (`@/lib/api`), nunca con la copia directa: tras volver a
+  entrar en otra pestaña, la copia trae el valor de la sesión vencida.
 - Props que `DashboardPage` entrega a cada módulo: `volver`, `quickNav`, `onNavigateModule`,
   `flowModel`, `orders` (según el módulo). En el modelo real:
   - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;

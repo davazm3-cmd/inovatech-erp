@@ -181,8 +181,9 @@ prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test test
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do
-  # erp-invitacion corre sobre un laboratorio recién instalado (--instalar); las demás, sobre la semilla.
-  extra=(); [ "$(basename "$t")" = erp-invitacion.e2e.mjs ] && extra=(--instalar)
+  # erp-invitacion y erp-instalacion-datos-laboratorio (H-48) corren sobre un laboratorio recién instalado (--instalar),
+  # como en el CI; las demás, sobre la semilla.
+  extra=(); case "$(basename "$t")" in erp-invitacion.e2e.mjs|erp-instalacion-datos-laboratorio.e2e.mjs) extra=(--instalar) ;; esac
   prueba --caso "$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)" --web 3022 --api 3122 "${extra[@]}" -- \
     node --test --test-concurrency=1 "$t" || break
 done
@@ -193,6 +194,9 @@ prueba --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-br
 # El portal sobre un laboratorio recién instalado (sin datos de ejemplo): todos los módulos y pestañas sin errores, y
 # Configuración › Notificaciones con una regla por cada tipo de aviso (AUD-47).
 prueba --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
+# Etapa 6 sobre un laboratorio recién instalado: Órdenes vacía con el recuadro y el camino a Configuración (H-113) y el
+# aviso de ajustes (H-49). Base propia, como en el CI; no la junte con otra de instalación.
+prueba --caso instalacion_navegacion --web 3022 --api 3122 --instalar -- node --test --test-concurrency=1 tests/instalacion-navegacion.e2e.mjs
 # Recorridos de módulo: cada uno con su propia base (algunos registran datos que otro espera crear, p. ej. el pronóstico
 # de la próxima semana en Inteligencia y en Estimaciones; compartir la base los haría depender del orden). La única
 # pareja es Logística: «acciones» continúa por diseño el envío que el primer recorrido deja en ruta, en la misma base.
@@ -261,6 +265,37 @@ Las dos suites de la novena tanda (AUD-103 a AUD-111, `ERP-PENDIENTES.md` §13.1
   capturas;
 - `tests/erp-excedente-conteos-aud109-111.e2e.mjs` (AUD-109 y AUD-111): web 3026 y API 3126. Exige además una base
   `innovatech_erp_local_test_*`.
+
+Las suites de la etapa 6 (`ERP-PENDIENTES.md` §13.14) corren igual, también en Firefox con `NAVEGADOR=firefox`, y exigen
+una web del arnés (3021–3029); si no, se niegan a correr:
+- `tests/erp-navegacion-etapa6.e2e.mjs` (H-44, H-45, H-47, H-49, H-108, H-113 y AUD-101, a 1366×768): web 3023 y API
+  3123, sobre la semilla;
+- `tests/erp-formularios-etapa6.e2e.mjs` (H-50 a H-52, H-103, H-107, H-111, H-112 y H-116): web 3024 y API 3124, sobre
+  la semilla;
+- `tests/erp-etapa6-plandatos.e2e.mjs` (H-114 y H-117: teléfono y la sombra de Firefox): web 3026 y API 3126, sobre la
+  semilla;
+- `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (H-48 y el planificador): web 3026 y API 3126. **Exige
+  `--instalar`**: sobre la semilla se niega a correr;
+- `tests/instalacion-navegacion.e2e.mjs` (arriba): **exige `--instalar`**.
+
+Además, `tests/erp-conteo-movil.e2e.mjs` e `instalacion.e2e.mjs` aceptan `NAVEGADOR=firefox` desde la etapa 6. Un
+script que reparta las suites en carriles debe dar `--instalar` a las dos que lo exigen (`ERP-PENDIENTES.md` §13.14.8).
+
+```sh
+NAVEGADOR=firefox prueba --caso navegacion_e6_ff --web 3023 --api 3123 -- node --test --test-concurrency=1 tests/erp-navegacion-etapa6.e2e.mjs
+NAVEGADOR=firefox prueba --caso formularios_e6_ff --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-formularios-etapa6.e2e.mjs
+NAVEGADOR=firefox prueba --caso plandatos_e6_ff --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-etapa6-plandatos.e2e.mjs
+NAVEGADOR=firefox prueba --caso datos_lab_ff --web 3026 --api 3126 --instalar -- node --test tests/erp-instalacion-datos-laboratorio.e2e.mjs
+NAVEGADOR=firefox prueba --caso instalacion_nav_ff --web 3022 --api 3122 --instalar -- node --test --test-concurrency=1 tests/instalacion-navegacion.e2e.mjs
+```
+
+Notas de la etapa 6 para quien escribe pruebas y revisa en Firefox:
+- desde H-45, `page.reload()` conserva el módulo y la pestaña. Para volver a la pantalla de inicio se usa
+  ``page.goto(`${BASE}/`)``;
+- en Firefox, el primer clic en una pestaña puede caer en otra mientras la barra se reacomoda al llegar sus contadores.
+  Las suites nuevas repiten el clic hasta ver la pestaña elegida (`irAPestana`);
+- el portal usa `:has()` en `components/ui/table.jsx`: pide Firefox 121 o posterior. En uno anterior solo se pierde el
+  ajuste de relleno de las celdas con casilla.
 
 `tests/erp-concesiones-pago.e2e.mjs` (la concesión de pagos manuales, con la regla de AUD-09) solo corre en Chromium:
 importa solo `chromium` y no lee `NAVEGADOR`. Su cabecera usa la web 3029 y la API 3129.

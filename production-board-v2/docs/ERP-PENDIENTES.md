@@ -93,7 +93,7 @@ Orden: defectos, después funcionalidad requerida y al final decisiones. La evid
 | TRV-05 | Decisión posterior | «Exportar» (retención y disociación) | Los ajustes de privacidad no se aplican (rotulados como pendientes) | Riesgo legal con datos reales | `apps/api/src/ajustes/base.js:80` | Criterio legal. La exportación con nombre de paciente entra en DEC-2 |
 | INV-02 | Decisión posterior | «Números de serie y artículos sin caducidad» (fila separada) | Todo lote exige vencimiento conocido (decisión confirmada 2026-09-27) | Si hay artículos no perecederos, habría que inventar fechas al recibirlos | `apps/api/migrations/016_material_reception.sql:2-5,36-43` | Preguntar si existen esos artículos; si existen, tipo «sin caducidad» explícito |
 | ORD-02 (P7) | Decisión posterior | Nueva fila de cambios controlados (parte productiva) | No hay cambios de instrucciones | Un cambio de indicaciones con la UP en curso no tiene camino | SPEC-02 §9.5.2 «Límite operativo pendiente P7» | Decidir P7 después de DEC-2 |
-| TRV-03 | Decisión posterior | Alertas de Logística y Equipos; aviso de saldo vencido | Todo se evalúa a mano o al abrir pantallas | Avisos que dependen de que alguien revise | `apps/api/src/dispatcher.js:78-81`; AGENTS.md | Autorizar o no un planificador interno |
+| TRV-03 | Decisión posterior | Alertas de Logística y Equipos; aviso de saldo vencido | Todo se evalúa a mano o al abrir pantallas | Avisos que dependen de que alguien revise | `apps/api/src/dispatcher.js:78-81`; AGENTS.md | Autorizar o no un planificador interno. **Construido por AUD-100 (2026-10-08, §13.14.1):** planificador interno apagado de fábrica; el laboratorio lo enciende y fija la frecuencia en Configuración |
 | TRV-04 | Decisión posterior | Nueva fila «Crear la cuenta del invitado en el proveedor de identidad» | La invitación registra la intención; la cuenta se crea a mano en Keycloak | Altas lentas; sin segundo factor | `apps/api/migrations/020_administracion_accesos.sql:10-11` | Quién opera Keycloak; 2FA por rol |
 | LOG-04 | Decisión posterior | «Recepción · salida: acuses» | Un bulto devuelto regresa el envío a «abierta»; no hay vínculo con Calidad | Un rechazo clínico no genera NC ni regreso de la UP | Informe Logística 2 §6 | Destino de cada motivo de devolución |
 | LOG-01 | Decisión posterior | «Mensajero…», «Caja» | El mensajero declara lo recibido; Finanzas confirma con segregación | Sin importe a cobrar fijado por Finanzas | Informe Logística §6 | Quién fija el cobro y qué ve el mensajero |
@@ -5853,16 +5853,323 @@ Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada ra
 
 #### 13.13.8 Verificación conjunta
 
-Sobre `dev` fadd5f6, con las tres ramas fusionadas y la integración *Sobre `dev` fadd5f6, con las tres ramas fusionadas y la integración:
+Sobre `dev` fadd5f6, con las tres ramas fusionadas y la integración:
 - lint; `npm test`, 134/134; build;
 - suite de API con el arnés: 825/825;
 - instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
 - clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 075;
 - navegador, en tres carriles: 251/251 pruebas, sin fallas;
 - volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 244 ms, Inteligencia ›
-  Rentabilidad 213 ms, Inteligencia › Hoy 268 ms y la ronda del tablero con 20 usuarios 1,6 s.*:
-- lint; `npm test`; build;
-- suite de API con el arnés;
-- instalación real con `--instalar`: `instalacion-aprobacion` e `instalacion-avisos`, cada una en su caso;
-- clúster desechable, con la 075;
-- navegador.
+  Rentabilidad 213 ms, Inteligencia › Hoy 268 ms y la ronda del tablero con 20 usuarios 1,6 s.
+
+### 13.14 Etapa 6 de la auditoría (2026-10-08)
+
+La etapa 6 de la hoja de ruta (navegación, formularios, recuadros de datos del laboratorio, teléfono, Firefox y el
+planificador de AUD-100) se construyó el 2026-10-08 en tres ramas con archivos separados. Cada rama tuvo su revisión
+adversarial. Las tres están fusionadas en `dev`, en este orden:
+- `aud10/plandatos` (2b49403), migración 076;
+- `aud10/uxnav` (2c52f90), sin migración;
+- `aud10/uxforms` (01e4bcc), sin migración.
+
+Los cambios que cada rama dejó fuera de su lista entraron juntos en 14ecafd (§13.14.5). Sin ellos, cuatro suites de
+navegador quedaban en rojo. La instalación existente migra a la 076 sin pasos a mano: el planificador queda apagado
+(`ERP-PRODUCCION.md` §4.23).
+
+#### 13.14.1 Planificador, recuadros, teléfono y Firefox (AUD-100, H-48, H-114 y H-117; migración 076)
+
+Rama `aud10/plandatos`: 7339fd6 (AUD-100), e9841d2 (AUD-100 y H-48) y 37ee531 (H-114 y H-117); su revisión, en a2f6f43
+y f05050c. Fusionada en 2b49403.
+
+- **Planificador de avisos (AUD-100, TRV-03):**
+  - corre dentro de la API, sin cron ni servicios externos: un temporizador del propio proceso (`createPlanificador`,
+    `apps/api/src/planificador.js`). `server.js` lo arranca junto al despachador y la API lo detiene al cerrar. Revisa
+    cada minuto si le toca correr;
+  - apagado de fábrica: sin ninguna versión en `scheduler_settings_versions` (076) no corre. Se enciende en
+    Configuración › Notificaciones › Planificador de avisos, con una frecuencia en minutos sin valor de fábrica. Los
+    límites, de 5 a 10080, son técnicos. Encendido sin frecuencia, tampoco corre;
+  - se guarda con `POST /api/v1/configuracion/planificador` (`guardarPlanificador`): exige `configuracion.gestionar`,
+    revisión esperada y motivo, y queda en la bitácora como `planificador_guardado`. La lectura del mismo camino
+    (`configuracion.leer`) devuelve el estado, las tareas y las últimas 20 ejecuciones;
+  - corre lo que hoy hace «Evaluar y avisar»: `evaluarSaldosVencidos`, `notificarAlertasEquipos` y
+    `evaluarAlertasLogistica`. Cada módulo registra su tarea con la misma función de su comando: mismo cálculo, misma
+    deduplicación y la misma auditoría, con `origen: planificador`. Cada tarea crea su operación en `operations`;
+  - cada ejecución queda en `scheduler_runs`, solo de alta: ventana, frecuencia, revisión del ajuste, actor, inicio, fin,
+    estado (`completa`, `con_omisiones` o `con_errores`) y el resultado de cada tarea. Una tarea que el comando rechaza
+    (p. ej., `CONFIGURACION_PENDIENTE`) queda «omitida», sin avisos ni auditoría. Un error inesperado revierte solo esa
+    tarea;
+  - una ejecución por ventana: cada intento toma un bloqueo consultivo sin esperar y la ventana es clave única
+    `(laboratory_id, window_start)`. La ventana se calcula con `date_bin` desde la medianoche del laboratorio;
+  - corre a nombre de quien guardó la revisión vigente: la bitácora exige un usuario real y el runtime no crea usuarios.
+    Si esa persona se desactiva, el planificador se detiene (estado «Detenido») hasta que alguien activo lo guarde. AUD-121
+    decide un usuario «Sistema (planificador)».
+- **Recuadros de datos del laboratorio (H-48, AUD-19):**
+  - el recuadro de siempre, `AvisoDatosLaboratorio`, en 19 secciones más de Configuración (`datosLaboratorio` en
+    `estructura.js`): sedes, personal, segmentos, listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
+  - en `Ambitos.jsx`, el aviso genérico «aún no ha configurado» se reemplazó por el recuadro en todo ámbito sin versión
+    guardada, sin repetirlo si la sección ya trae el suyo;
+  - recuadro en los directorios vacíos de Clínicas, Doctores, Catálogo de artículos y Proveedores, y en el planificador (la
+    frecuencia). El catálogo de Equipos lo recibió en la integración;
+  - el Catálogo de artículos vacío y sin filtros dice «Sin artículos en el catálogo», no «Ningún artículo coincide con los
+    filtros».
+- **Teléfono (H-114):**
+  - Almacén móvil: la captura del código va arriba. El marco de cámara se cambió por una línea compacta. Los campos usan
+    el tamaño de fábrica del `Input` (16 px en el teléfono, sin zoom al tocarlos) y los botones miden 40 px. Al encontrar
+    un lote, la pantalla baja sola al resultado;
+  - Cuentas por cobrar: «Excede límite» va bajo el nombre y las acciones en su propio renglón. Desde `sm`, una sola línea.
+- **Firefox (H-117):**
+  - `index.css` pinta una sombra de «hay más contenido» en los bordes, solo con fondos estándar. Va siempre en
+    `.no-scrollbar`, y en `.tabs-scroll` y en el contenedor de tablas solo donde no existe `::-webkit-scrollbar`, es decir,
+    en Firefox;
+  - `-moz-osx-font-smoothing` junto a `-webkit-font-smoothing`;
+  - las suites nuevas aceptan `NAVEGADOR=firefox`.
+- **Pruebas:**
+  - nueva, sobre PostgreSQL real: `planificador.test.js` (7: estado derivado, apagado de fábrica y permisos, sin
+    frecuencia y límites, dos ejecuciones a la vez sin duplicar avisos, una por ventana, quien lo encendió inactivo y
+    apagado);
+  - navegador: `tests/erp-etapa6-plandatos.e2e.mjs` (5: H-114 y H-117, base sembrada) y
+    `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (2, con `--instalar`: recuadros en cada sección y en los
+    directorios, y el planificador con sus tareas omitidas); las dos también con `NAVEGADOR=firefox`.
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 134/134;
+  - `planificador.test.js` 7/7; API completa 832/832;
+  - navegador: `erp-etapa6-plandatos` 5/5 en Chromium y en Firefox (tres corridas seguidas en Firefox tras el arreglo);
+    `erp-instalacion-datos-laboratorio` 2/2 en los dos; recorridos de Configuración 18/18; `erp-conteo-movil` y
+    `erp-inventarios-navegacion` 3/3;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1; en la construcción, además, `instalacion-avisos` e
+    `instalacion.e2e`;
+  - no se corrió el clúster desechable.
+
+#### 13.14.2 Navegación (H-44, H-45, H-47, H-49, H-108, H-113 y AUD-101; sin migración)
+
+Rama `aud10/uxnav`: b9a0a78 (H-44), 6574257 (lo demás) y 354f5eb (la prueba de instalación nueva); su revisión, en
+10d7cac. Fusionada en 2c52f90.
+
+- **Pestañas que no caben (H-44):**
+  - componente nuevo `BarraDesplazable` (`components/ui/barra-desplazable.jsx`). Envuelve la barra que ya existe sin tocar
+    sus pestañas;
+  - flechas con «+N» elementos fuera de vista y degradado en el borde, solo cuando hay más. Las flechas llevan
+    `aria-hidden` y quedan fuera del tabulador;
+  - la rueda vertical desplaza en horizontal, también en Firefox (convierte `deltaMode` 1 y 2 a píxeles). `TabsScroller`
+    de Producción también la convierte;
+  - la pestaña activa se trae a la vista y se mantiene ahí cuando los contadores ensanchan la barra;
+  - en Inventarios, Finanzas, Inteligencia, Dentistas, la sub-barra de Nómina productiva, los indicadores de Compras y
+    CxP y la barra ejecutiva; Equipos y Logística, desde la integración.
+- **El lugar en la dirección (H-45):**
+  - el módulo y la pestaña viven en la dirección: `/?modulo=…&pestana=…` (`lib/navegacion.js`);
+  - la dirección se valida con `canSeeModule`, `puedeAbrir` y una lista blanca de pestañas por módulo (`PESTANAS`). Lo que
+    no pasa cae en la pantalla de inicio, o en el módulo sin pestaña, y la dirección se corrige;
+  - cambiar de módulo agrega una entrada al historial; cambiar de pestaña reemplaza la actual. Las páginas no cambiaron:
+    la pestaña se anota desde `volver(pestaña)`, que cada una ya llama (AUD-66);
+  - Recargar conserva el lugar; Atrás regresa al módulo anterior sin salir del sistema; un enlace abre la pantalla también
+    después de entrar por OIDC;
+  - Producción restaura 8 de sus 13 pestañas (§13.14.6).
+- **Entrada del dentista (H-47):**
+  - una sesión sin módulos y con contexto de captura (`puedeCapturar`) va a `/ordenes`; sin contexto, su inicio sigue siendo
+    «Mi cuenta»;
+  - `/?modulo=cuenta` abre «Mi cuenta», y su «Volver» lleva a la captura (`destinoSinModulos`, corregido en la revisión);
+  - el panel de avisos solo se monta con permisos del laboratorio: ya no hay 403 de `/avisos`;
+  - el rótulo de la cuenta dice el puesto o los roles, «Dentista» o «Sin permisos del laboratorio».
+- **Aviso de ajustes pendientes (H-49):**
+  - `configuracionPendiente()` (`lib/operacion.js`) da el nombre de cada ajuste y su categoría como los dice
+    Configuración;
+  - `AvisoConfiguracion` (`components/layout/AvisoConfiguracion.jsx`) agrupa por categoría, con un enlace a la categoría
+    solo para lo que la sesión puede guardar;
+  - a los demás: «Faltan ajustes del laboratorio; pídalos a la administración…», sin nombres técnicos.
+- **Accesibilidad (H-108):**
+  - `<main id="contenido">` envuelve el módulo. El primer Tab es «Saltar al contenido», un botón visible al recibir el
+    foco;
+  - el módulo activo lleva `aria-current="page"` y el panel lateral, la etiqueta «Resumen del laboratorio»;
+  - Órdenes y Producción tienen un `h1` para lectores de pantalla.
+- **Órdenes vacía (H-113, AUD-19):** `estadoVacioOrdenes()` (`lib/estadosVacios.js`) distingue tres casos:
+  - sin órdenes: «Todavía no hay órdenes», el recuadro de datos del laboratorio, «Nueva orden» si hay contexto de captura
+    e «Ir a Configuración» si la sesión la ve;
+  - sin coincidencias: el aviso y «Limpiar filtros» de siempre;
+  - sin órdenes en un estado: «No hay órdenes en «…»» con «Ver todas».
+- **Barra ejecutiva (AUD-101):**
+  - completa en Producción y Órdenes; en Producción se compacta al bajar, como antes (AUD-124 lo confirma);
+  - en los demás módulos, compacta de fábrica con el botón «Desplegar/Compactar»;
+  - la preferencia se guarda por persona en su navegador, con `try/catch`: sin almacenamiento, compacta;
+  - flechas y degradado de `BarraDesplazable` cuando hay indicadores fuera de vista.
+- **Pruebas:**
+  - sin pilas: `tests/navegacion-etapa6.test.mjs` (17, en `npm test`; la lista de pestañas se compara con los `TABS` de
+    cada página);
+  - navegador: `tests/erp-navegacion-etapa6.e2e.mjs` (15 en la rama, 17 desde la integración; a 1366×768, también con
+    `NAVEGADOR=firefox`) y `tests/instalacion-navegacion.e2e.mjs` (1, con `--instalar`; también en Firefox).
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 151/151;
+  - API completa 825/825;
+  - navegador: `erp-navegacion-etapa6` 15/15 en Chromium y en Firefox; `erp-ordenes-estados`, `erp-lectura-clinica`,
+    `erp-seguimiento-etapa5`, `erp-pantallas-aud75-76` y `erp-pantallas-aud65-66` en verde con la corrección;
+  - instalación real con `--instalar`: `instalacion-navegacion` 1/1 en Chromium y en Firefox; `instalacion.e2e` 2/2;
+  - sin los cambios de la integración, `erp-compras`, `erp-compras-costos`, `erp-compras-calidad-etapa5` y `erp-bloques`
+    fallan; con ellos, 3/3, 7/7, 5/5 y 11/11;
+  - no se corrió el clúster desechable.
+
+#### 13.14.3 Formularios, diálogos y mensajes (H-50, H-51, H-52, H-103, H-104, H-107, H-110, H-111, H-112 y H-116; sin migración)
+
+Rama `aud10/uxforms`: bce3309 (H-107), d06ce80 (H-52), 08a3b55 (H-50, H-51 y H-111), 68a42aa (H-116), 6facf30 (H-112),
+d66db2d (H-103, H-104 y H-110), dcb0429 (pruebas) y 61f216d (pruebas de Finanzas); su revisión, en 2baf26b, dbd2ed0,
+59f06e6 y 66330c9. Fusionada en 01e4bcc.
+
+- **Etiquetas conectadas (H-50):**
+  - los `Campo` de Inventarios, Logística y Equipos usan `useControlAsociado` (`components/ui/campo.jsx`): la etiqueta se
+    conecta con el primer control, incluido el `SelectTrigger` de Radix;
+  - los filtros y selectores sueltos de Inventarios y Logística llevan `aria-label`;
+  - Registrar no conformidad, desde la integración.
+- **Formularios que dicen qué falta (H-51):**
+  - obligatorios con asterisco por CSS y `aria-required`; el error va bajo el control, con `aria-invalid` y
+    `aria-describedby`;
+  - Caja, Nuevo artículo, Registrar movimiento o merma y Solicitar repuesto dicen junto al botón apagado «Para continuar
+    falta …» (`Faltan`), en plural cuando son varios;
+  - un importe de Logística con comas se rechaza junto al campo;
+  - en Equipos, cada campo dice su error y el foco va al primero; ya no sale un aviso flotante;
+  - el 400 `DATOS_INVALIDOS` nombra el campo y un motivo en español (`contracts.js`), sin copiar valores ni el mensaje de
+    Zod.
+- **Cajones con teclado (H-52):** FichaDoctor, FichaClinica, el estado de cuenta, PortalClinica y el drill-down de
+  Inteligencia pasan a `Cajon` (`components/ui/cajon.jsx`): Escape los cierra, el foco entra y no se escapa, y al cerrar
+  vuelve al botón que los abrió. Cerrado, no queda montado.
+- **Foco al cerrar (H-107):** Dialog, Sheet y AlertDialog devuelven el foco al botón que los abrió (`useRetornoFoco`,
+  `components/ui/foco.js`). La X se anuncia «Cerrar».
+- **«Solicitar» refacción (H-103):** abre «Solicitar repuesto» con el mismo comando y el mismo permiso
+  (`inventario.comprar`) que la ficha técnica. Sin el permiso, el botón queda apagado y dice qué falta. Ya no dice «no
+  integrado».
+- **Restos del prototipo (H-104):** «Cancelada con su orden» en la línea de tiempo; `data/nomina.js` solo conserva lo que
+  se usa; Finanzas ya no pasa `sim`.
+- **Mensajes (H-110):** «Entrega a Finanzas», «Detalle», «Antigüedad de saldos», «servidor» e «INOVATECH». Sin «(409
+  SALDO_CAMBIO)» ni el código en la descripción de los avisos.
+- **409 de Equipos sin perder lo escrito (H-111):** la ficha conserva lo tecleado y toma la revisión vigente. Los campos
+  que la persona no tocó toman el valor nuevo y lo dicen; los que sí tocó se conservan.
+- **Sesión vencida (H-112):**
+  - un 401 abre «Tu sesión expiró». «Iniciar sesión» abre otra pestaña; la pantalla no se recarga y el formulario conserva
+    lo capturado;
+  - «Ya inicié sesión» relee la sesión; si aún no hay, lo dice;
+  - Recepción y Surtido reintentan con el token CSRF de la sesión nueva (`csrfVigente` de `lib/api.js`, corregido en la
+    revisión).
+- **Confirmaciones (H-116):** `useConfirmar` (`components/ui/confirmar.jsx`) antes de publicar o cerrar una ruta, cerrar
+  un acuse, descartar un bulto vacío y cancelar o archivar una nota interna. «Volver» no hace nada.
+- **Pruebas:**
+  - sin pilas: `tests/ux-etapa6.test.mjs` (15, en `npm test`);
+  - navegador: `tests/erp-formularios-etapa6.e2e.mjs` (9, también con `NAVEGADOR=firefox`) y `tests/logistica-browser.mjs`
+    («Volver» en Publicar ruta);
+  - al día: las pruebas que buscaban «Close», «Aging por vencimiento», «Innovatech» o «servidor local».
+- **Verificación de la rama (con la revisión):**
+  - lint sin avisos; build; `npm test` 149/149;
+  - API completa 825/825;
+  - navegador: `erp-formularios-etapa6` 9/9 en Chromium (dos corridas) y en Firefox (tres corridas seguidas); 14 suites
+    del área en verde en Chromium; recorridos de Logística, Inteligencia y Dentistas; en la construcción, las 55
+    `erp-*.e2e.mjs` en Chromium;
+  - instalación real con `--instalar`: `instalacion-aprobacion` 1/1;
+  - no se corrió el clúster desechable.
+
+#### 13.14.4 Corregido por las revisiones
+
+- **Prueba del planificador que pasaba en vacío (a2f6f43 y f05050c, `aud10/plandatos`):** en la suite completa, otros
+  archivos ya avisaban todo lo de la semilla, y «dos ejecuciones a la vez» comparaba 0 con 0. Ahora crea su propio equipo
+  con un plan vencido y exige un solo aviso tras dos ejecuciones simultáneas.
+- **Quien lo encendió, inactivo (a2f6f43):** caso nuevo sobre la base real: no corre ni registra; al reactivarlo, vuelve.
+  En ese estado, la pantalla deja guardar sin cambios.
+- **Textos del planificador (a2f6f43):** una tarea omitida dice «omitida (falta su configuración en este módulo)», con el
+  código en el título emergente. «Corre dentro de la API» pasó a «Corre dentro del propio sistema, sin servicios
+  externos».
+- **Cuentas por cobrar en Firefox (`aud10/plandatos`):** el clic en la pestaña llegaba antes de cargar Finanzas. La prueba
+  espera y repite el clic hasta ver la pestaña elegida.
+- **El dentista perdía «Mi cuenta» (10d7cac, `aud10/uxnav`):** toda sesión sin módulos y con captura se desviaba a
+  `/ordenes`, también con `/?modulo=cuenta`. Ahora la respeta; y un enlace a un módulo del laboratorio lo lleva a su
+  captura. Dos casos nuevos en `erp-navegacion-etapa6`.
+- **Reintento de Recepción y Surtido (2baf26b, `aud10/uxforms`):** tras volver a entrar, mandaban el token CSRF de la sesión
+  vencida y el servidor respondía 403. Ahora usan `csrfVigente`. Prueba en `ux-etapa6.test.mjs` y en
+  `erp-formularios-etapa6` («H-112 en Recepción»), que falla sin el cambio.
+- **«Volver» en Publicar ruta (dbd2ed0):** `logistica-browser.mjs` comprueba que la ruta sigue en borrador.
+- **H-103 con prueba de comportamiento (59f06e6):** Técnico ve el botón apagado; Almacén crea la solicitud real.
+- **Plural y suite inestable (66330c9):** «Para continuar faltan …» con varios datos. En Firefox, el clic en una pestaña
+  caía en otra mientras la barra se reacomodaba: la suite usa `irAPestana`, que repite el clic hasta ver el contenido.
+
+#### 13.14.5 Integración (14ecafd)
+
+Después de las tres fusiones entró en `dev`, en un solo commit, lo que cada rama dejó fuera de su lista:
+- `erp-compras`, `erp-compras-costos`, `erp-compras-calidad-etapa5` y `erp-bloques` vuelven a la raíz en lugar de recargar,
+  porque Recargar conserva el módulo (H-45). `erp-bloques` lee el aviso de ajustes con los nombres de Configuración (H-49);
+- `BarraDesplazable` en las pestañas de Equipos y Logística (H-44);
+- Registrar no conformidad, con cada etiqueta conectada (H-50);
+- «Antigüedad de saldos» en el resumen de Finanzas y en la nota de Inteligencia; «INOVATECH» en Concesión de pagos
+  manuales (H-110);
+- el recuadro de datos del laboratorio en el catálogo vacío de Equipos, con su paso en
+  `erp-instalacion-datos-laboratorio` (H-48);
+- `erp-conteo-movil` e `instalacion.e2e` aceptan `NAVEGADOR=firefox` (H-117);
+- en la captura, el dentista ve «Mi cuenta» en lugar de «Tablero del laboratorio» (H-47), con dos casos nuevos en
+  `erp-navegacion-etapa6`;
+- el job manual de navegador del CI suma el paso de `instalacion-navegacion` y corre `erp-instalacion-datos-laboratorio`
+  con `--instalar` dentro del bucle.
+
+Se descartó el cambio opcional de las pestañas de Producción (H-45): va a la undécima tanda.
+
+#### 13.14.6 Lo que quedó abierto
+
+- **Decidido y por construir:** AUD-121, AUD-122, AUD-123 y AUD-125 (§13.14.7). AUD-124 confirma lo construido.
+- **Para la undécima tanda:**
+  - **H-111 en Configuración:** Almacenes, Precios y Estaciones siguen pidiendo «Cierra y vuelve a abrir» tras un 409. Se
+    puede aplicar el patrón de la ficha de Equipos;
+  - **H-51 en tres formularios:** Nota de crédito, Nuevo doctor y Nuevo segmento siguen con el botón apagado sin decir qué
+    falta. Pueden usar `Faltan` y `useControlAsociado`;
+  - **H-104:** retirar `ModulePlaceholder`, `DefaultSummary` e `identidad.contacto`, después de confirmarlo con knip;
+  - **H-114 en el teléfono:** la barra ejecutiva sigue visible fuera de Producción, y Mensajero y Despacho siguen con partes
+    cortadas y botones pequeños;
+  - **H-45 en Producción:** Inspección, No conformidades, Retrabajos, Historial y Detalle de orden se recargan en el módulo
+    sin pestaña;
+  - **H-113 en el tablero:** el estado vacío del tablero de Producción no se revisó. Además, Órdenes muestra «Todavía no
+    hay órdenes» a un laboratorio con historial y sin movimiento en 60 días; distinguirlo pide un dato del servidor;
+  - **El clic en Firefox:** al entrar a un módulo, el primer clic en una pestaña a veces cae en otra mientras la barra se
+    reacomoda. Las suites lo compensan; una persona puede verlo con un clic rápido. Causa no confirmada.
+- **Otros:**
+  - **Aviso doble posible:** si alguien pulsa «Evaluar y avisar» de Finanzas o de Logística justo cuando corre el
+    planificador, el mismo aviso puede salir dos veces ese día. Esos dos comandos no toman bloqueo; Equipos sí. Ya pasaba
+    con dos personas;
+  - **Límites de la sombra de H-117:** se tapa con el color de tarjeta, así que en otro fondo se nota una franja en los
+    bordes, y no se ve detrás de celdas opacas. `components/ui/table.jsx` usa `:has()`: en Firefox anterior a 121 solo se
+    pierde el relleno de las celdas con casilla;
+  - **`erp-por-decidir-ordenes`:** la prueba 5 (Escape que no cierra el detalle) falló dos veces en la construcción de
+    `aud10/uxnav` y después pasó cinco;
+  - **Carriles de navegador:** el script que reparte las suites en tres carriles no da `--instalar` a
+    `erp-instalacion-datos-laboratorio` (§13.14.8).
+
+#### 13.14.7 Preguntas para David
+
+> **Decididas por David el 2026-10-08:** aceptó las 5 sugerencias (fichas AUD-121 a AUD-125 en
+> `ERP-DECISIONES-PENDIENTES.md` §4.13). Las preguntas quedan abajo como estaban.
+
+- **Planificador:**
+  - **A nombre de quién corre.** Hoy, de quien lo encendió; si esa persona se desactiva, se detiene. ¿Un usuario «Sistema»
+    dedicado? *(AUD-121)*
+  - **Qué más corre.** Hoy, saldos vencidos y alertas de Equipos y Logística. ¿Entran «Órdenes sin avance» y el pronóstico
+    semanal? *(AUD-122)*
+- **Mensajes:**
+  - **Códigos técnicos a la vista.** Hoy se ven «PRECIOS_PENDIENTES: …» y nombres de campo en inglés. ¿Se quitan de la
+    vista? *(AUD-123)*
+- **Barra ejecutiva:**
+  - **Producción al desplazarse.** Hoy se compacta al bajar. ¿Se confirma? *(AUD-124)*
+- **Órdenes:**
+  - **Columnas en laptops.** La tabla no prioriza columnas (segunda parte de H-115). ¿Cuáles quedan siempre a la vista?
+    *(AUD-125)*
+
+#### 13.14.8 Verificación conjunta
+
+Sobre `dev` 14ecafd, con las tres ramas fusionadas y la integración:
+- lint; `npm test`, 166/166; build;
+- suite de API con el arnés: 832/832;
+- instalación real con `--instalar`: `instalacion-aprobacion` 1/1 e `instalacion-avisos` 3/3;
+- clúster desechable: privilegios 37/37, instalación 4/4 y migrador 30/30, este con la 076;
+- navegador, en tres carriles: 282 aprobadas y 2 fallidas. Las dos son de `erp-instalacion-datos-laboratorio`, que exige
+  `--instalar`, y el script de carriles no se lo daba. Corrida aparte con `--instalar`: 2/2 en Chromium y 2/2 en Firefox;
+- volumen: todas las lecturas dentro de su presupuesto: Finanzas › Rentabilidad por orden 241 ms, Inteligencia ›
+  Rentabilidad 212 ms, Inteligencia › Hoy 264 ms y la ronda del tablero con 20 usuarios 1,8 s;
+- gitleaks sobre todo el historial: sin hallazgos (§13.14.9).
+
+#### 13.14.9 Incidente de gitleaks (2026-10-08)
+
+- **Qué pasó:** las abreviaturas de prueba de la matriz de cobertura que empiezan con «API:» seguidas de un nombre con
+  guiones (las de órdenes, del commit 14152b5) dieron 5 falsos positivos de la regla `generic-api-key`. Son nombres de
+  archivos de prueba, no claves.
+- **Qué se hizo:** se registraron por su huella en `.gitleaksignore` (5e7a171). La verificación local corre gitleaks
+  antes de subir.
+- **Para los documentos:** no escribir abreviaturas nuevas de ese tipo. Se cita el archivo de prueba por su nombre (p.
+  ej., `planificador.test.js`).

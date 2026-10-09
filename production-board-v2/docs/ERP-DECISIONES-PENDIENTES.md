@@ -16,8 +16,8 @@ pruebas para este documento; las pruebas se citan por nombre.
 > **Actualización del 2026-10-06 y del 2026-10-07 (auditoría técnica):** David decidió las 20 preguntas que dejó la
 > auditoría, las 8 de la revisión de la etapa 3, las 16 que dejó su construcción, las 16 que dejaron las dos tandas
 > siguientes, las 10 que dejó la tercera, las 12 que dejó la cuarta, las 12 que dejó la quinta, las 5 que dejó la sexta,
-> las 3 del triage de las etapas 5 y 6, las 11 que dejó la construcción de la etapa 5 y las 7 que dejó la de AUD-103 a
-> AUD-111 (§4.13, AUD-01 a AUD-120). Tocan
+> las 3 del triage de las etapas 5 y 6, las 11 que dejó la construcción de la etapa 5, las 7 que dejó la de AUD-103 a
+> AUD-111 y las 5 que dejó la de la etapa 6 (§4.13, AUD-01 a AUD-125). Tocan
 > DEC-1, DEC-3, DEC-5, TRV-04, TRV-05, CLI-05, FIN-04, FIN-12, FIN-16, DES-04, DES-13, INV-09, DEC-CAP-04, DEC-CAP-51 y
 > DEC-CAP-86.
 
@@ -121,7 +121,7 @@ Las decisiones posteriores, la configuración y los opcionales están en `docs/E
 | 5 | CFG-01 | Retirar un precio de una lista | Bloquea la fila de precios; cambia la cotización |
 | 6 | INV-02 | Artículos sin caducidad y números de serie | Bloquea la fila de Inventarios; reabre la decisión confirmada de 2026-09-27 |
 | 7 | TRV-02 | Mensajería externa (correo, WhatsApp, push) | Bloquea OC por correo y recall externo; define 4 exclusiones |
-| 8 | TRV-03 | Autorizar o no tareas programadas | AGENTS.md exige autorización explícita; condiciona avisos de 4 módulos |
+| 8 | TRV-03 | Autorizar o no tareas programadas | AGENTS.md exige autorización explícita; condiciona avisos de 4 módulos. Resuelta por AUD-100 (2026-10-08) |
 | 9 | TRV-05 | Retención y exportación de datos de pacientes | Hoy el CSV con nombre de paciente lo descarga cualquier usuario con `ordenes.leer` |
 | 10 | INV-01, FIN-09 | Método de costeo y depreciación | Cambian cifras de valuación, margen y activos (hoy de ejemplo) |
 | 11 | DES-08 | Quién declara la participación pagable al completar una estación | La API acepta la participación del avance de cualquier usuario con `produccion.operar`, sin `destajo.registrar` (la interfaz no la envía, pero el comando sí la admite): riesgo de declarar pagos sin el permiso de destajo |
@@ -519,6 +519,9 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código (+ migración si se registra cada ejecución).
 - **Filas:** «Alertas» de Logística (:295); «Bloqueos…; alertas» de Equipos (:190); «Pronóstico semanal» (:384);
   exclusión E-14.
+
+- **Resuelta por AUD-100 (2026-10-08):** planificador interno, apagado de fábrica, construido en la etapa 6 (migración
+  076). El pronóstico semanal entra por AUD-122; la retención de datos sigue en TRV-05.
 
 **TRV-04 [M] · Identidad: operación de Keycloak, alta de cuentas y segundo factor**
 - **Pregunta:** ¿Quién opera Keycloak? ¿Las cuentas se siguen creando a mano (hoy) o las debe crear la invitación? ¿Se
@@ -2743,6 +2746,9 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
 - de AUD-103 a AUD-113, decididas al construir la etapa 5, las nueve que piden código (AUD-103 a AUD-111) están
   construidas y fusionadas en `dev` (§13.13, migración 075); AUD-112 y AUD-113 confirman lo que hay;
 - AUD-114 a AUD-120, decididas al construir AUD-103 a AUD-111, esperan su construcción; AUD-120 confirma lo construido;
+- de la etapa 6, lo que piden AUD-19, AUD-100 y AUD-101 está construido y fusionado en `dev` (§13.14, migración 076),
+  con lo que quedó abierto para la undécima tanda;
+- AUD-121 a AUD-125, decididas al construir la etapa 6, esperan su construcción; AUD-124 confirma lo construido;
 - lo demás espera su etapa, y AUD-41, la F3 de la captura.
 
 **AUD-01 [M] · Cantidad de un trabajo**
@@ -3081,6 +3087,20 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   - el aviso genérico «aún no ha configurado» se reemplaza;
   - una prueba con instalación nueva lo vigila.
 - **Construir:** etapa 6.
+- **Construida (2026-10-08, etapa 6, ramas `aud10/plandatos` y `aud10/uxnav`, con la integración 14ecafd):**
+  - el recuadro de siempre, `AvisoDatosLaboratorio`, en 19 secciones más de Configuración (`datosLaboratorio` en
+    `estructura.js`): sedes, personal, segmentos, listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
+  - el aviso genérico «aún no ha configurado» de un ámbito sin versión se reemplazó por el recuadro (`Ambitos.jsx`), sin
+    repetirlo si la sección ya trae el suyo;
+  - recuadro en los directorios vacíos de Clínicas, Doctores, Catálogo de artículos, Proveedores y, desde 14ecafd, el
+    catálogo de Equipos. En el planificador, la frecuencia lo lleva (AUD-100);
+  - Órdenes vacía (H-113) distingue tres casos: sin órdenes («Todavía no hay órdenes», el recuadro y el camino a
+    Configuración), sin coincidencias con los filtros y sin órdenes en un estado (`lib/estadosVacios.js`);
+  - pruebas con instalación nueva (`--instalar`): `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (el recuadro en cada
+    sección y en los directorios) y `tests/instalacion-navegacion.e2e.mjs` (Órdenes vacía), en Chromium y en Firefox;
+  - abierto: la lista del tablero cubre lo abierto y lo cerrado en 60 días, así que un laboratorio con historial y sin
+    movimiento en ese plazo ve el mensaje de laboratorio nuevo; el estado vacío del tablero de Producción no se revisó
+    (`ERP-PENDIENTES.md` §13.14.6).
 
 **AUD-20 [O] · «Tiempo de ciclo» oficial**
 - **Antes:** el tablero lo calculaba por unidad, en el navegador; Inteligencia, por orden; mismo nombre y cifras
@@ -4256,6 +4276,24 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las otra
   - cada ejecución queda registrada;
   - no se despliega nada: queda en el código.
 - **Toca:** TRV-03, H-97.
+- **Construida (2026-10-08, etapa 6, rama `aud10/plandatos`, migración 076):**
+  - un temporizador del propio proceso (`createPlanificador`, `apps/api/src/planificador.js`), que `server.js` arranca
+    junto al despachador y la API detiene al cerrar. Revisa cada minuto si le toca correr;
+  - apagado de fábrica: sin ninguna versión en `scheduler_settings_versions` no corre. Se enciende en Configuración ›
+    Notificaciones › Planificador de avisos, con una frecuencia en minutos sin valor de fábrica (límites técnicos de 5 a
+    10080). Encendido sin frecuencia, tampoco corre;
+  - se guarda con `POST /api/v1/configuracion/planificador` (`guardarPlanificador`, `configuracion.gestionar`, revisión
+    esperada y motivo; bitácora `planificador_guardado`). Se lee con `configuracion.leer`: estado, tareas y las últimas 20
+    ejecuciones;
+  - corre `evaluarSaldosVencidos`, `notificarAlertasEquipos` y `evaluarAlertasLogistica` con la misma función de cada
+    comando: mismo cálculo, misma deduplicación y la misma auditoría, con `origen: planificador`. Una tarea rechazada (p.
+    ej., `CONFIGURACION_PENDIENTE`) queda omitida, sin avisos; un error inesperado revierte solo esa tarea;
+  - una ejecución por ventana (bloqueo consultivo sin espera y clave única `(laboratory_id, window_start)`), registrada en
+    `scheduler_runs` y visible en Configuración;
+  - corre a nombre de quien guardó la revisión vigente; si esa persona se desactiva, se detiene (estado «Detenido»).
+    AUD-121 decide un usuario «Sistema (planificador)»; AUD-122 suma «Órdenes sin avance» y el pronóstico semanal;
+  - pruebas: `apps/api/test-erp/planificador.test.js` (7) y `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (pantalla y
+    tareas omitidas en una instalación nueva).
 
 **AUD-101 [O] · Barra ejecutiva en pantallas de laptop**
 - **Antes:** la barra de indicadores salía completa en todos los módulos y, a 1366×768, se cortaba sin aviso.
@@ -4263,6 +4301,14 @@ aceptó las 5 sugerencias el mismo día. AUD-97 confirma lo construido; las otra
   recordando la preferencia de cada persona en su navegador. Siempre, flechas o degradado cuando hay más indicadores fuera
   de vista. Se revisa a 1366×768 y en Firefox.
 - **Toca:** H-115.
+- **Construida (2026-10-08, etapa 6, rama `aud10/uxnav`, sin migración):**
+  - `modoBarra()` deja la barra completa en Producción y Órdenes. En Producción se conserva el modo compacto al bajar, que
+    ya existía (AUD-124 lo confirma);
+  - en los demás módulos queda compacta de fábrica, con el botón «Desplegar/Compactar» (`aria-expanded`). La preferencia
+    se guarda por persona en su navegador, con `try/catch`: sin almacenamiento queda compacta;
+  - la barra usa `BarraDesplazable` (H-44): flechas con «+N» y degradado cuando hay indicadores fuera de vista;
+  - revisada a 1366×768 en Chromium y en Firefox (`tests/erp-navegacion-etapa6.e2e.mjs`);
+  - la segunda parte de H-115 (las columnas de Órdenes en laptops) la decide AUD-125.
 
 **AUD-102 [O] · Modo de incorporación «Por trabajos»**
 - **Antes:** la base guarda el modo y los documentos lo daban por configurable y probado, pero no hay pantalla y nunca se
@@ -4567,6 +4613,63 @@ esperan su construcción. AUD-120 confirma lo construido.
   - con una no conformidad abierta y sin retrabajo (AUD-114), no.
 - **Toca:** AUD-103, AUD-114.
 - Sin código nuevo.
+
+**Al construir la etapa 6 (2026-10-08).** La construcción y la revisión de las tres ramas de la etapa 6
+(`ERP-PENDIENTES.md` §13.14) dejaron 5 preguntas. En las 5 David aceptó la sugerencia. AUD-121, AUD-122, AUD-123 y
+AUD-125 piden código y esperan su construcción. AUD-124 confirma lo construido.
+
+**AUD-121 [O] · A nombre de quién corre el planificador**
+- **Antes:** desde AUD-100, cada ejecución corre a nombre de quien guardó la revisión vigente del ajuste (quien lo
+  encendió), porque la bitácora y `operations` exigen un usuario real del laboratorio. Si esa persona se desactiva, el
+  planificador se detiene («Detenido»). Si pierde `configuracion.gestionar` pero sigue activa, sigue corriendo a su nombre.
+- **Decidida por David (2026-10-08):**
+  - un usuario «Sistema (planificador)», creado al instalar;
+  - no inicia sesión, no tiene roles visibles y no aparece en Usuarios ni en los selectores de personas;
+  - la bitácora dice «Sistema» y quién encendió el planificador;
+  - ya no se detiene si esa persona se va.
+- **Toca:** AUD-100, TRV-03. Crearlo pide tocar la instalación (`npm run instalar`) o una migración nueva.
+
+**AUD-122 [O] · Qué más corre el planificador**
+- **Antes:** desde AUD-100 corre saldos vencidos y alertas de Equipos y Logística. «Órdenes sin avance», que también
+  tiene «Evaluar y avisar», y el pronóstico semanal siguen a mano.
+- **Decidida por David (2026-10-08):**
+  - «Órdenes sin avance» y el pronóstico semanal entran al planificador;
+  - cada tarea lleva su propio interruptor, apagado de fábrica;
+  - cada ejecución queda registrada igual que hoy.
+- **Toca:** AUD-100, TRV-03, INT-11.
+
+**AUD-123 [O] · Códigos técnicos en los mensajes de error**
+- **Antes:**
+  - los mensajes del servidor que empiezan con un código («PRECIOS_PENDIENTES: …», «CANTIDAD_INVALIDA: …») se ven tal
+    cual en los avisos; `tests/erp-pantallas-aud53-55.e2e.mjs` exige ese prefijo;
+  - desde H-51, el 400 `DATOS_INVALIDOS` nombra el campo con su identificador técnico en inglés (p. ej.,
+    `purchase_date`), y la web lo muestra así.
+- **Decidida por David (2026-10-08):**
+  - la web quita el código del texto visible; el código sigue en la respuesta y en la bitácora, para soporte;
+  - los nombres de campo se traducen con un diccionario («Referencia del paciente»); si un campo no está, dice «un dato
+    del formulario»;
+  - se ajustan las pruebas que miran el prefijo.
+- **Toca:** H-110, H-51.
+
+**AUD-124 [O] · Barra ejecutiva en Producción al desplazarse**
+- **Antes:** AUD-101 se construyó con la barra completa en Producción y Órdenes, pero en Producción se sigue compactando
+  al bajar, como antes. La decisión no hablaba del desplazamiento.
+- **Decidida por David (2026-10-08):** se confirma:
+  - Producción, completa al entrar; se compacta sola al bajar y vuelve al subir;
+  - Órdenes, completa siempre;
+  - los demás módulos, compacta y plegable.
+- **Toca:** AUD-101, H-115.
+- Sin código nuevo.
+
+**AUD-125 [O] · Columnas de la tabla de Órdenes en laptops**
+- **Antes:** la segunda parte de H-115 («priorizar Trabajo, Clínica e Ingreso en la tabla de Órdenes») no estaba en
+  AUD-101 y no se construyó.
+- **Decidida por David (2026-10-08):**
+  - debajo de 1440 px, siempre visibles Folio, Trabajo, Clínica, Estado, Compromiso e Ingreso/Cobranza (si la sesión las
+    ve);
+  - las demás, ocultas, con un botón «Columnas» para mostrarlas, que recuerda la elección de cada persona;
+  - a 1440 px o más, todas, como hoy.
+- **Toca:** H-115, AUD-101.
 
 ---
 
