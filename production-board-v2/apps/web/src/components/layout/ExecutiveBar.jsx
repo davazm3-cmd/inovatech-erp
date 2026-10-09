@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import BarraDesplazable from '@/components/ui/barra-desplazable';
@@ -20,16 +21,42 @@ import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 // persona encuentra la barra como la dejó (preferencia en su navegador, por
 // usuario). Siempre, flechas y degradado cuando hay indicadores fuera de vista
 // (BarraDesplazable). En Producción se conserva el modo compacto al hacer scroll.
+//
+// AUD-128 (2026-10-08): en pantallas de teléfono (menos de 768 px de ancho) la barra va compacta en todos los módulos, también
+// Órdenes y Producción, y sin el botón de desplegar (la preferencia de cada persona vale en pantallas más anchas). En escritorio,
+// como decidieron AUD-101 y AUD-124. H-114 sigue: debajo de 640 px los módulos de barra plegable no la muestran.
 const IDS = ['throughput', 'otd', 'leadTime', 'wip', 'slaRisk'];
 
 // Módulos con la barra completa (AUD-101).
 export const MODULOS_BARRA_COMPLETA = ['produccion', 'ordenes'];
 
-// Modo de la barra: `{ compacta, plegable }`. `desplegada`: preferencia de la persona para los demás módulos; `scrollCompacto`: el
-// encabezado de Producción se compactó al hacer scroll (comportamiento previo, que no cambia).
-export function modoBarra(modulo, { desplegada = false, scrollCompacto = false } = {}) {
-  if (MODULOS_BARRA_COMPLETA.includes(modulo)) return { compacta: modulo === 'produccion' && scrollCompacto, plegable: false };
-  return { compacta: !desplegada, plegable: true };
+// Modo de la barra: `{ compacta, plegable }` (y `fija: true` en el teléfono). `desplegada`: preferencia de la persona para los demás módulos; `scrollCompacto`:
+// el encabezado de Producción se compactó al hacer scroll (comportamiento previo, que no cambia); `telefono`: pantalla de menos de
+// 768 px (AUD-128): compacta en todos los módulos y `fija` (sin botón para desplegarla).
+export function modoBarra(modulo, { desplegada = false, scrollCompacto = false, telefono = false } = {}) {
+  const plegable = !MODULOS_BARRA_COMPLETA.includes(modulo);
+  if (telefono) return { compacta: true, plegable, fija: true };
+  if (!plegable) return { compacta: modulo === 'produccion' && scrollCompacto, plegable };
+  return { compacta: !desplegada, plegable };
+}
+
+// AUD-128: ancho de teléfono (menos de 768 px, el punto `md` de Tailwind).
+export const CONSULTA_TELEFONO = '(max-width: 767.98px)';
+const esTelefono = () => {
+  try { return typeof window !== 'undefined' && Boolean(window.matchMedia?.(CONSULTA_TELEFONO).matches); } catch { return false; }
+};
+// true mientras la pantalla mida menos de 768 px; sigue los cambios de tamaño y de orientación.
+export function usePantallaTelefono() {
+  const [telefono, setTelefono] = useState(esTelefono);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia(CONSULTA_TELEFONO);
+    const cambio = () => setTelefono(mq.matches);
+    cambio();
+    mq.addEventListener?.('change', cambio);
+    return () => mq.removeEventListener?.('change', cambio);
+  }, []);
+  return telefono;
 }
 
 // Preferencia «desplegada» en el navegador, por usuario. Sin almacenamiento disponible (ventana privada, bloqueo) se usa la de
@@ -107,7 +134,8 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
 // `plegable`: muestra el botón para desplegar o compactar (`onAlternar`); `compact` es el modo actual.
 // H-114 (restos de la etapa 6): en el teléfono (menos de 640 px) la barra plegable (los módulos que no son Producción ni Órdenes)
 // no se muestra: ocupaba el inicio de la pantalla, p. ej. en Almacén móvil, con indicadores de Producción que ahí no se usan.
-const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, plegable = false, onAlternar }) => {
+// `fija` (AUD-128, teléfono): compacta sin el botón para desplegarla.
+const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, plegable = false, fija = false, onAlternar }) => {
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
   const Indicador = onNavigate ? 'button' : 'div';
 
@@ -146,7 +174,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact = false, pleg
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
       </BarraDesplazable>
-      {plegable && (
+      {plegable && !fija && (
         <button type="button" onClick={onAlternar} aria-expanded={!compact} data-testid="barra-ejecutiva-alternar"
           aria-label={compact ? 'Desplegar la barra de indicadores' : 'Compactar la barra de indicadores'}
           className="flex shrink-0 items-center gap-1 border-l border-border/60 px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"

@@ -256,6 +256,29 @@ test('AUD-101 · completa en Producción y Órdenes; compacta y plegable en los 
   }
 });
 
+// AUD-128 (2026-10-08): en el teléfono (menos de 768 px) la barra va compacta en todos los módulos, también Órdenes y Producción,
+// sin botón para desplegarla; en escritorio, como AUD-101.
+test('AUD-128 · teléfono: compacta y fija en todos los módulos (también Órdenes y Producción); el escritorio no cambia', () => {
+  assert.equal(barraEj.CONSULTA_TELEFONO, '(max-width: 767.98px)');
+  for (const m of ['ordenes', 'produccion']) {
+    for (const opciones of [{}, { desplegada: true }, { scrollCompacto: false }]) {
+      assert.deepEqual(barraEj.modoBarra(m, { ...opciones, telefono: true }), { compacta: true, plegable: false, fija: true }, `${m} en el teléfono`);
+    }
+    assert.equal(barraEj.modoBarra(m, { telefono: false }).compacta, false, `${m} en escritorio: completa`);
+  }
+  for (const m of ['inventarios', 'finanzas', 'configuracion']) {
+    assert.deepEqual(barraEj.modoBarra(m, { desplegada: true, telefono: true }), { compacta: true, plegable: true, fija: true }, `${m}: la preferencia no despliega en el teléfono`);
+  }
+  const kpis = [{ id: 'wip', label: 'Trabajo en Proceso', hint: 'x', display: '3', value: 3 }];
+  const fija = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: false, fija: true }));
+  assert.match(fija, /data-modo="compacta"/);
+  assert.doesNotMatch(fija, /barra-ejecutiva-alternar/, 'sin botón para desplegarla');
+  const plegableFija = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, fija: true, onAlternar: () => {} }));
+  assert.doesNotMatch(plegableFija, /barra-ejecutiva-alternar/);
+  const escritorio = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, onAlternar: () => {} }));
+  assert.match(escritorio, /barra-ejecutiva-alternar/, 'en escritorio el botón sigue');
+});
+
 test('AUD-101 · la preferencia se guarda por persona en el navegador y sin almacenamiento cae en compacta', () => {
   const previo = globalThis.window;
   const datos = new Map();
