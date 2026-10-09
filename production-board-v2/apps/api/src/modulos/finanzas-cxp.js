@@ -138,6 +138,10 @@ export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceI
             autorizacion_posterior: marca.rule_active ? 'pendiente' : 'no_requerida', pagos_revertidos: false}});
       }
     }
+    // AUD-130: con «lo autoriza otra persona» apagada, una factura ya pagada y sin saldo no tiene nada que autorizar (Facturas de
+    // proveedor no la pide, requiere_autorizacion): no hay aviso; si quedó por encima de lo autorizado, la marca de AUD-127 queda.
+    if (!regla.activa && (await c.query(`SELECT $2::numeric-coalesce(sum(a.amount),0)<=0 AS s FROM supplier_payment_applications a
+      WHERE a.laboratory_id=$1 AND a.invoice_id=$3`, [config.labId, f.amount, f.id])).rows[0].s) continue;
     const quien = regla.activa ? ' de una persona con cuentas por pagar distinta de quien la registró' : '';
     const pagadaTexto = !marca ? ''
       : ` Ya estaba pagada por encima de lo que ahora se paga sin autorización: no se revierte ningún pago y queda marcada «pagada por encima de lo autorizado»${marca.rule_active
@@ -408,7 +412,7 @@ export async function registrar({app, pool, config}) {
       .refine(v => new Set(v.receipt_ids).size === v.receipt_ids.length, 'recepción repetida'),
     receipt: receiptFrom({operation_id: z.string(), invoice_id: z.string(), folio: z.string(), supplier_id: z.string(), amount: z.string(), credit_days: z.string(),
       due_date: z.string(), received_value: z.string().nullable(), difference: z.string().nullable(), supplier_revision: z.string(), order_total: z.string().nullable(),
-      invoiced_before: z.string(), tolerance_pct: z.string().nullable(), excess: z.string(), requires_authorization: z.boolean()}),
+      invoiced_before: z.string().nullable(), tolerance_pct: z.string().nullable(), excess: z.string().nullable(), requires_authorization: z.boolean()}),
     execute: async ({client: c, auth, key, body}) => {
       // H-102 (AUD-14 b): la OC se lee con bloqueo compartido; cancelarla (Inventarios) espera a que la factura se confirme y la ve.
       const o = (await c.query(`SELECT o.id,${FOLIO_OC('o.number')} AS folio,o.status,o.supplier_id FROM inventory_purchase_orders o WHERE o.laboratory_id=$1 AND o.id=$2
@@ -461,9 +465,14 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'factura_proveedor', entityId: invoiceId, action: 'factura_proveedor_registrada',
         data: {folio: f.folio, supplier_id: sup.id, supplier_folio: body.supplier_folio, purchase_order: o.folio, amount: body.amount, receipts: String(body.receipt_ids.length),
           tolerance_pct: tolerancia === null ? null : String(tolerancia), requires_authorization: /[1-9]/.test(excedente)}});
+      // AUD-40: lo recibido (y la diferencia, que lo deja ver), el total de la OC, lo ya facturado y el excedente salen de los precios
+      // de compra; como «Amparar recepciones» y la lista, solo a quien los ve (verPreciosCompra). La rama sin precios hoy no se alcanza: el permiso de este comando
+      // (finanzas.cxp) ya los incluye; la guarda queda escrita para que no dependa de eso.
+      const precios = verPreciosCompra(auth);
       return {status: 201, result: {operation_id: key, invoice_id: invoiceId, folio: f.folio, supplier_id: sup.id, amount: body.amount, credit_days: String(dias),
-        due_date: f.due_date, received_value: conc, difference: diferencia, supplier_revision: rev, order_total: tres.order_total, invoiced_before: tres.invoiced_before,
-        tolerance_pct: tolerancia === null ? null : String(tolerancia), excess: excedente, requires_authorization: /[1-9]/.test(excedente)}};
+        due_date: f.due_date, received_value: precios ? conc : null, difference: precios ? diferencia : null, supplier_revision: rev, order_total: precios ? tres.order_total : null,
+        invoiced_before: precios ? tres.invoiced_before : null, tolerance_pct: tolerancia === null ? null : String(tolerancia), excess: precios ? excedente : null,
+        requires_authorization: /[1-9]/.test(excedente)}};
     },
   });
 

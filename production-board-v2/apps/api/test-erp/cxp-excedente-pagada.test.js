@@ -11,7 +11,10 @@ import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './hel
 //  · AUD-127: factura ya pagada cuyo excedente subió después: no se revierte nada; queda marcada «pagada por encima de lo
 //    autorizado» (Facturas de proveedor y bitácora) y pide una autorización posterior de otra persona de CxP; con la regla
 //    apagada, solo la marca.
-//  · AUD-40 (regla ya decidida): «Amparar recepciones» devuelve lo recibido y el excedente solo a quien ve precios de compra.
+//  · AUD-40 (regla ya decidida): «Amparar recepciones» devuelve lo recibido y el excedente solo a quien ve precios de compra;
+//    «Registrar factura», también (con el total de la OC, lo ya facturado y la diferencia).
+//  · AUD-130 (2026-10-08, noche): con la regla apagada, una factura ya pagada y sin saldo no recibe el aviso de AUD-126 (no hay
+//    nada que autorizar); la marca de AUD-127 queda. Con la regla encendida, o con saldo pendiente, el aviso sigue.
 // Compras y precios de EJEMPLO, de un proveedor propio de esta prueba. Al terminar, finanzas.cxp vuelve a su payload original.
 let app, http;
 const S = {};
@@ -244,7 +247,7 @@ test('AUD-127: la base solo marca una factura pagada por encima de lo que se pag
   await assert.rejects(owner.query('DELETE FROM supplier_invoice_overpayment_marks WHERE laboratory_id=$1 AND invoice_id=$2', [lab, m.invoice_id]), /immutable/);
 });
 
-test('AUD-127: con «el excedente lo autoriza otra persona» apagada, solo queda la marca (no pide autorización posterior); el aviso va también a quien la registró', async () => {
+test('AUD-127 y AUD-130: con «el excedente lo autoriza otra persona» apagada, una factura pagada y sin saldo solo queda marcada, sin aviso', async () => {
   ok(await guardarCxp(S.politica, {excedente_autoriza_otra_persona: false}, `Prueba AUD-127 con la regla apagada ${sufijo}`));
   try {
     const oc = await comprar();
@@ -254,17 +257,67 @@ test('AUD-127: con «el excedente lo autoriza otra persona» apagada, solo queda
     ok(await corregir(rec.movement_id, '4'), 201);
     assert.deepEqual((await marcas(f.invoice_id)).map(m => [m.excess, m.rule_active]), [['845.48', false]]);
     const v = await factura(f.invoice_id);
-    assert.deepEqual([v.pagada_sobre_autorizado, v.pagada_sobre_autorizado_regla, v.autorizacion_posterior, v.requiere_autorizacion], [true, false, null, false],
-      'solo la marca: no pide autorización');
+    assert.deepEqual([v.pagada_sobre_autorizado, v.pagada_sobre_autorizado_regla, v.autorizacion_posterior, v.requiere_autorizacion, v.balance],
+      [true, false, null, false, '0.00'], 'solo la marca: no pide autorización');
     const [b] = await bitacora(f.invoice_id, 'factura_pagada_por_encima_de_lo_autorizado');
     assert.deepEqual([b.data.regla_encendida, b.data.autorizacion_posterior], [false, 'no_requerida']);
-    const [a] = await avisosDe(f.invoice_id);
-    assert.equal(a.audience_except_user_id, null, 'con la regla apagada, quien la registró también autoriza');
-    assert.match(a.body, /está apagada: solo queda la marca/);
+    // AUD-130: no hay nada que autorizar: no hay aviso, ni para quien la registró ni para otra persona de CxP.
+    assert.deepEqual(await avisosDe(f.invoice_id), [], 'pagada, sin saldo y con la regla apagada: sin aviso');
+    assert.ok(!(await avisosApi(S.finanzas)).some(x => x.entity_id === f.invoice_id));
+    assert.ok(!(await avisosApi(S.otraCxp)).some(x => x.entity_id === f.invoice_id));
     assert.equal(await aplicado(f.invoice_id), TOTAL_OC);
   } finally {
     ok(await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: true}, `Cierre de la prueba AUD-127: se vuelve a encender ${sufijo}`));
   }
+});
+
+test('AUD-130: con la regla apagada pero saldo pendiente, el aviso sigue (también para quien la registró) y la marca queda', async () => {
+  ok(await guardarCxp(S.politica, {excedente_autoriza_otra_persona: false}, `Prueba AUD-130 con saldo pendiente ${sufijo}`));
+  try {
+    const oc = await comprar();
+    const rec = await recibir(oc, '10');
+    const f = await facturar(oc, TOTAL_OC, [rec.receipt_id]);
+    // Pagado 1500.00 de 2113.70: tras corregir 4, lo que se paga sin autorización es 1268.22; queda saldo (613.70).
+    ok(await pagar(f.invoice_id, '1500.00'), 201);
+    ok(await corregir(rec.movement_id, '4'), 201);
+    assert.deepEqual((await marcas(f.invoice_id)).map(m => [m.excess, m.rule_active]), [['845.48', false]]);
+    const v = await factura(f.invoice_id);
+    assert.deepEqual([v.pagada_sobre_autorizado, v.requiere_autorizacion, v.balance], [true, true, '613.70']);
+    const [a, ...resto] = await avisosDe(f.invoice_id);
+    assert.deepEqual(resto, []);
+    assert.equal(a.title, `Excedente de ${f.folio} subió`);
+    assert.equal(a.audience_except_user_id, null, 'con la regla apagada, quien la registró también autoriza');
+    assert.match(a.body, /está apagada: solo queda la marca/);
+  } finally {
+    ok(await guardarCxp(S.finanzas, {excedente_autoriza_otra_persona: true}, `Cierre de la prueba AUD-130: se vuelve a encender ${sufijo}`));
+  }
+});
+
+test('AUD-130: con la regla encendida, una factura pagada y sin saldo cuyo excedente sube sí recibe el aviso', async () => {
+  assert.equal((await vigenteCxp()).payload.excedente_autoriza_otra_persona !== false, true, 'la regla está encendida');
+  const oc = await comprar();
+  const rec = await recibir(oc, '10');
+  const f = await facturar(oc, TOTAL_OC, [rec.receipt_id]);
+  ok(await pagar(f.invoice_id, TOTAL_OC), 201);
+  ok(await corregir(rec.movement_id, '4'), 201);
+  assert.equal((await factura(f.invoice_id)).balance, '0.00');
+  assert.deepEqual((await marcas(f.invoice_id)).map(m => [m.excess, m.rule_active]), [['845.48', true]]);
+  const avisos = await avisosDe(f.invoice_id);
+  assert.equal(avisos.length, 1);
+  assert.deepEqual([avisos[0].title, avisos[0].audience_except_user_id, avisos[0].resuelto], [`Excedente de ${f.folio} subió`, S.finanzas.user, false]);
+  assert.ok((await avisosApi(S.otraCxp)).some(x => x.entity_id === f.invoice_id));
+});
+
+test('AUD-40: «Registrar factura» devuelve lo recibido, el total de la OC, lo ya facturado y el excedente a quien ve precios de compra', async () => {
+  const oc = await comprar();
+  const r4 = await recibir(oc, '4');
+  const f = await facturar(oc, TOTAL_OC, [r4.receipt_id]);
+  // Cuentas por pagar ve precios de compra; la rama sin precios no se alcanza (el comando exige finanzas.cxp).
+  assert.deepEqual([f.received_value, f.difference, f.order_total, f.invoiced_before, f.excess, f.requires_authorization],
+    ['845.48', '1268.22', TOTAL_OC, '0.00', '1268.22', true]);
+  const d = await http.post(S.direccion, '/api/v1/finanzas/cxp/facturas', {purchase_order_id: oc.id, receipt_ids: [], supplier_folio: `FAP-${sufijo}-D`,
+    invoice_date: await hoyMas(0), amount: '1.00', expected_supplier_revision: (await detalle(oc.id)).supplier_revision});
+  assert.equal(d.status, 403);
 });
 
 test('AUD-40: «Amparar recepciones» devuelve lo recibido y el excedente a quien ve precios de compra; sin cuentas por pagar no se ampara', async () => {
