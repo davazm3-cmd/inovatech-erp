@@ -357,6 +357,8 @@ test('Órdenes: con el filtro «Por decidir» llega la cancelada por decidir de 
   // Quitar el filtro: la lista vuelve a sus 60 días (G fuera, P dentro).
   await cobranza(page, 'Toda cobranza');
   await filaP.waitFor({timeout: 20000});
+  // Se espera a que la lista se vuelva a dibujar sin G (antes se leía en cuanto P estaba, y a veces G seguía en pantalla).
+  await fila(page, O.g.orden).waitFor({state: 'detached', timeout: 20000});
   assert.deepEqual(await foliosVisibles(page), [O.p.orden]);
   assert.equal(await page.getByTestId('por-decidir-sin-ventana').count(), 0);
   assert.deepEqual(errores, []);
