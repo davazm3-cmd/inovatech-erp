@@ -2756,6 +2756,8 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
 - AUD-126 a AUD-130, aceptadas por autorización previa de David al construir la undécima tanda: AUD-126, AUD-127, AUD-128 y
   AUD-130 están construidas y fusionadas en `dev` (§13.15, migración 079); AUD-129 confirma lo construido. David debe
   revisarlas;
+- AUD-131, aceptada por autorización previa de David al corregir el volumen en CI, está construida en `dev` (§13.17, sin
+  migración). David debe revisarla;
 - queda fuera de la auditoría: AUD-11 y AUD-41, con la captura (F3 y F4); lo que depende del laboratorio (cuestionario);
   el pull request a `main`, con el OK de David; y el despliegue (`ERP-PENDIENTES.md` §13.16).
 
@@ -4878,6 +4880,35 @@ AUD-129 confirma lo construido.
     se alcanza: el comando exige `finanzas.cxp`, que ya ve esos precios;
   - pruebas: `cxp-excedente-pagada.test.js` (sin aviso con la regla apagada y sin saldo; con aviso con saldo o con la regla
     encendida; y la rama con precios de «Registrar factura»).
+
+**Al corregir el volumen en CI (2026-10-09).** El job de volumen falló con el pool lleno en la ronda del tablero
+(`ERP-PENDIENTES.md` §13.17). Entre las opciones que dejó la revisión, no calcular el estado de materiales de lo entregado
+necesitaba la confirmación de David. Se aceptó por su autorización previa; David debe revisarla.
+
+**AUD-131 [M] · Estado de materiales de lo entregado o cancelado en las listas**
+- **Antes:** GET /tablero/ordenes y GET /produccion/unidades calculaban en cada lectura el estado de materiales de cada
+  orden y de cada UP de la lista, también de lo entregado o cancelado en la ventana de historial (30 o 60 días): la mayor
+  parte de las filas. Con PostgreSQL limitado a 1,5 CPU, la ronda del tablero con 20 usuarios quedaba entre 4,3 y 5,2 s,
+  pegada a los 5 s de espera del pool.
+- **Aceptada por autorización previa de David (2026-10-08, noche):**
+  - en las listas GET /tablero/ordenes y GET /produccion/unidades no se calcula el estado de materiales de lo ya
+    entregado o cancelado. La lista ya lo muestra como entregado o cancelado;
+  - el detalle de la orden o de la UP lo sigue calculando al abrirla, con las correcciones posteriores incluidas;
+  - nada cambia para lo abierto.
+- **Toca:** D1, D20, H-12, H-13, AUD-98.
+- **Construida (2026-10-09, `dev`, sin migración):**
+  - la lista de órdenes da `materials_status: null` («no aplica») a la orden con `delivered_at` o `cancelled_at`, también
+    con el filtro Cobranza › Por decidir (`baseSql({materiales: 'abiertas'})`, `tablero-ordenes.js`). La de Producción ›
+    Unidades, a la UP `entregada` o `cancelada` (`produccion.js`);
+  - el detalle de la orden (GET /tablero/ordenes/:id) y Consumo por UP de Inventarios (lista y detalle) lo siguen
+    calculando con la misma definición (`estadoMaterialesSql`);
+  - web: la columna Materiales de Órdenes muestra «—», con «No aplica: la orden está entregada o cancelada» en el `title`,
+    en lugar de «Sin material». Las tarjetas, Calidad y los bloqueos por material de Producción no cambian, porque ya
+    dejaban fuera lo entregado o no muestran un estado vacío. No hay filtros ni contadores por estado de materiales que
+    cambien para lo abierto;
+  - junto con las conexiones calientes del pool (ajuste técnico, sin decisión), la ronda emulada bajó a entre 2,3 y 3,9 s,
+    sin respuestas 503 (`ERP-PENDIENTES.md` §13.17);
+  - pruebas: `materiales-listas.test.js`, y las suites de navegador de Órdenes y Producción en verde.
 
 ---
 

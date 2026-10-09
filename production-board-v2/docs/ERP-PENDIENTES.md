@@ -6455,3 +6455,48 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
     - no calcular el estado de materiales de las órdenes y UP ya entregadas. Necesita la confirmación de David, porque las
       correcciones de consumo posteriores a la entrega podrían cambiarlo;
     - mantener calientes las conexiones del pool.
+- **Decidido y construido (2026-10-09): AUD-131 y conexiones calientes.** De las tres opciones, se construyeron la segunda
+  (AUD-131, `ERP-DECISIONES-PENDIENTES.md` §4.13) y la tercera (ajuste técnico, sin decisión). La primera, guardar la
+  demanda por trabajo (D20), no hizo falta. Nada cambia en presupuestos, `pool.max` ni `connectionTimeoutMillis`.
+  - **AUD-131** (aceptada por autorización previa de David, 2026-10-08, noche): GET /tablero/ordenes y GET
+    /produccion/unidades ya no calculan el estado de materiales de lo entregado o cancelado. Lo dan como
+    `materials_status: null` («no aplica»):
+    - la orden, si tiene `delivered_at` o `cancelled_at` (`baseSql({materiales: 'abiertas'})`, también con el filtro Por
+      decidir); la UP, si está `entregada` o `cancelada`;
+    - el detalle de la orden (GET /tablero/ordenes/:id) lo sigue calculando, con las correcciones posteriores. Lo mismo
+      Inventarios › Consumo por UP (lista y detalle). Lo abierto no cambia;
+    - en la web, la columna Materiales de Órdenes muestra «—», con la explicación en el `title`, en lugar de «Sin
+      material». Las tarjetas ya no mostraban nada. En Producción, Calidad y los bloqueos por material ya dejaban fuera
+      las UP entregadas, y la tarjeta de la UP no muestra chip sin estado. No hay filtros por estado de materiales en
+      Órdenes ni en Producción, así que ningún contador cambia para lo abierto;
+    - pruebas: `materiales-listas.test.js` (abierta con estado en la lista igual al del detalle; entregada y cancelada
+      con `null` en la lista y, en el detalle, el mismo estado que da `estadoMaterialesSql`).
+  - **Conexiones calientes** (`conexiones.js`, `calentarConexiones`): con la opción `calentarConexiones` de `createApp`
+    (la usan `server.js` y `medir.mjs`; las pruebas no), el pool se crea con `min` = `max` y `keepAlive`. Al arrancar, antes
+    del despachador y del planificador, abre sus 10 conexiones y ejecuta en cada una, en una transacción de solo lectura,
+    las listas que registran los módulos con `app.calentarConexion`: Órdenes (60 días) y Producción › Unidades (30 días).
+    PostgreSQL 18 guarda por conexión los planes de las funciones SQL. Es de mejor esfuerzo: un fallo se registra
+    (`pg-calentar`) y la conexión se descarta. El registro deja `conexiones_calientes` con su duración. `medir.mjs
+    --sin-calentar` mide sin calentar. Pruebas: `conexiones-calientes.test.js` (10 conexiones abiertas y conservadas
+    después de los 10 s de inactividad, ninguna al cerrar; sin la opción no se calienta; un fallo no deja nada tomado).
+  - **Medidas** (base de volumen de 2 036 órdenes, generada por la prueba completa del caso m131_vol, corrida con
+    `--conservar` para medir después sobre la misma base; `medir.mjs` directo sobre ella, como en la revisión anterior):
+    - prueba de volumen completa sin límite de CPU (`correr.mjs`): todas las lecturas dentro de su presupuesto. Ronda del
+      tablero de 1 030 ms, p50 de 431 ms, todas 200 (en rv2_vol fueron 1 749 ms y 852 ms).
+      `tablero/ordenes?dias_historial=60` 63 ms (antes 79) y `produccion/unidades` 99 ms;
+    - con PostgreSQL limitado a 1,5 CPU, 12 rondas seguidas de la carga de `medir.mjs` sobre esa base (`--filtro carga`):
+      mínimo 2 755 ms, mediana 3 096 ms, máximo 3 504 ms. Ninguna respuesta 503;
+    - otras 8 rondas, alternadas con 8 sin calentar: con conexiones calientes, mínimo 2 331 ms, mediana 2 603 ms, máximo
+      3 866 ms; sin calentar, mínimo 2 613 ms, mediana 2 940 ms, máximo 3 150 ms. Ninguna respuesta 503. Calentar baja la
+      mediana un 10 %; el ruido de la Mac pesa casi lo mismo;
+    - el código anterior (71e0b3e), sobre la misma base y con el mismo límite: 6 rondas entre 4 999 y 5 495 ms, y 3 de ellas
+      con respuestas 503 (3, 6 y 7);
+    - meta alcanzada en la emulación: las 20 rondas, por debajo de 4 s y sin respuestas 503. El límite de CPU se restauró
+      (10 CPU, el valor que tenía; comprobado con `docker inspect`). La base conservada del caso m131_vol se eliminó al
+      terminar.
+  - **Verificación:** lint; `npm test` 181/181; build; API completa 875/875 (las 869 de antes y las 6 nuevas), en la
+    primera corrida. Navegador, cada suite en su caso con `--web 3021 --api 3121`: erp-browser 13/13, erp-bloques 11/11,
+    erp-material 4/4, erp-surtido 14/14, erp-ordenes-estados 3/3 y erp-por-decidir-ordenes 5/5. La primera corrida de
+    erp-material falló 1 prueba: la pila Docker se detuvo unos 15 minutos y la corrección (PATCH) tardó 917 s. En esos
+    minutos tampoco avanzó la generación de volumen, que corría en paralelo. Repetida, pasó 1/1 sola y 4/4 completa.
+  - **Pendiente:** volver a ejecutar el job manual de volumen en CI sobre `dev`.
