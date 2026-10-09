@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, Info, Plus, Trash2, Lock } from 'lucide-react';
 import {
@@ -19,6 +19,7 @@ import { command, describeError, newKey, upload } from '@/lib/api';
 import { esIncierto } from '@/lib/intentos';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
+import { Faltan, useControlAsociado } from '@/components/ui/campo';
 import {
   CLINICA_ESTADO,
   CANALES,
@@ -70,19 +71,22 @@ export function useEnvio() {
 export const ErrorEnvio = ({ error }) => (error ? (
   <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700" role="alert">
     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-    <p>{describeError(error)}{error.code && error.code !== 'DATOS_INVALIDOS' && !String(error.message).startsWith(error.code) ? ` (${error.code})` : ''}</p>
+    {/* AUD-123: sin el código técnico a la vista (queda en la respuesta para soporte). */}
+    <p>{describeError(error)}</p>
   </div>
 ) : null);
 
-// Cada Campo asocia su etiqueta con el control (htmlFor/id) para lectores de pantalla y pruebas por etiqueta.
+// Cada Campo asocia su etiqueta con el control (htmlFor/id) para lectores de pantalla y pruebas por etiqueta. H-51: con
+// useControlAsociado (ui/campo.jsx) el control lleva además aria-required y la ayuda en aria-describedby; los controles de este
+// archivo toman el id del contexto (el Selector de Radix no recibe props sueltas).
 const CampoId = createContext(undefined);
 export const Campo = ({ label, required, children, hint }) => {
-  const id = useId();
+  const { hijos, idControl, idAyuda } = useControlAsociado(children, { required, hint });
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-500" aria-hidden="true"> *</span>}</Label>
-      <CampoId.Provider value={id}>{children}</CampoId.Provider>
-      {hint && <p className="text-[10px] text-muted-foreground">{hint}</p>}
+      <Label htmlFor={idControl ?? undefined} className="text-[11px] text-muted-foreground">{label}{required && <span className="text-red-700" aria-hidden="true"> *</span>}</Label>
+      <CampoId.Provider value={idControl ?? undefined}>{hijos}</CampoId.Provider>
+      {hint && <p id={idAyuda} className="text-[10px] text-muted-foreground">{hint}</p>}
     </div>
   );
 };
@@ -571,6 +575,9 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
           </>
         )}
         <ErrorEnvio error={envio.error} />
+        {/* H-51: con el botón apagado se dice qué falta. */}
+        <Faltan lista={[!f.nombre.trim() && 'el nombre', correoInvalido && 'un correo válido', f.independiente && !f.cuenta_estado && 'el estado inicial de la cuenta',
+          exigeClinica && 'al menos una clínica']} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!f.nombre.trim() || correoInvalido || (f.independiente && !f.cuenta_estado) || exigeClinica} label={doctor ? 'Guardar' : 'Registrar doctor'} />
       </form>
     </Marco>
@@ -606,7 +613,7 @@ export function PreferenciasDialog({ doctor, onClose, onSaved }) {
             {f.tecnicas.map((t, i) => (
               <li key={`${i}-${t}`} className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-1.5 text-[12px]">
                 <span className="min-w-0 flex-1">{t}</span>
-                <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-red-600" onClick={() => setF((x) => ({ ...x, tecnicas: x.tecnicas.filter((_, j) => j !== i) }))} aria-label={`Quitar ${t}`}><Trash2 className="h-3 w-3" /></Button>
+                <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-red-700" onClick={() => setF((x) => ({ ...x, tecnicas: x.tecnicas.filter((_, j) => j !== i) }))} aria-label={`Quitar ${t}`}><Trash2 className="h-3 w-3" /></Button>
               </li>
             ))}
           </ul>

@@ -8,18 +8,31 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
+import { api } from '@/lib/api';
+import { Faltan } from '@/components/ui/campo';
 import { useSession } from '@/lib/session';
-import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RestrictedState, RowMenu, avisarCambio, mensajeError, pesos, useRecargaAlCambiar } from './shared';
+import { Aviso, AvisoVersionVigente, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RestrictedState, RowMenu, avisarCambio, leerDeLista, mensajeError, pesos, useRecargaAlCambiar, useVersionVigente } from './shared';
 
 const PORCENTAJE = /^(100(\.0{1,4})?|[1-9]?[0-9](\.[0-9]{1,4})?)$/;
 const PRECIO = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 // Texto numérico sin ceros sobrantes ('10.0000' → '10'), sin pasar por flotante.
 const limpio = (t) => (String(t).includes('.') ? String(t).replace(/\.?0+$/, '') : String(t));
-const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
+// H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente).
+const CAMPOS_SEGMENTO = [
+  { k: 'name', f: 'name', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
+  { k: 'discount_pct', f: 'discount_pct', v: (s) => limpio(s.discount_pct), label: 'Descuento', fmt: (v) => `${limpio(v)}%` },
+  { k: 'price_list_id', f: 'price_list_id', label: 'Lista de precios', fmt: (_, s) => s.price_list_name || 'Predeterminada' },
+  { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activo' : 'de baja') },
+];
+const CAMPOS_LISTA = [
+  { k: 'name', f: 'name', label: 'Nombre' }, { k: 'is_default', f: 'is_default', v: (l) => l.is_default, label: 'Predeterminada', fmt: (v) => (v ? 'sí' : 'no') },
+  { k: 'active', f: 'active', v: (l) => l.active, label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
+];
 
 // ── Segmentos ───────────────────────────────────────────────────────────────────────────────────────────────────────
 function SegmentoDialog({ segmento, listas, onClose, onDone }) {
   const { enviarComando } = useCommand();
+  const version = useVersionVigente(segmento, { leer: leerDeLista('/configuracion/segmentos', segmento?.id), campos: CAMPOS_SEGMENTO });
   const [form, setForm] = useState({
     code: segmento?.code ?? '', name: segmento?.name ?? '', description: segmento?.description ?? '',
     discount_pct: segmento ? limpio(segmento.discount_pct) : '0', price_list_id: segmento?.price_list_id ?? '',
@@ -35,12 +48,12 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
     setOcupado(true); setError('');
     const campos = { name: form.name.trim(), description: form.description.trim() || null, discount_pct: form.discount_pct.trim(), price_list_id: form.price_list_id || null };
     try {
-      if (segmento) await enviarComando(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: segmento.revision, active: segmento.active });
+      if (segmento) await enviarComando(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: version.revision, active: version.actual?.active ?? segmento.active });
       else await enviarComando('/configuracion/segmentos', { ...campos, code: form.code.trim() });
       toast.success(segmento ? 'Segmento actualizado' : 'Segmento creado', { description: campos.name });
       avisarCambio();
       onDone();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -50,12 +63,13 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
           <DialogDescription className="text-xs">El descuento se aplica sobre la lista del segmento al cotizar la orden, si la regla «Precio según segmento» está activa.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         {!segmento && (
-          <Campo label="Clave" htmlFor="seg-code" hint="Minúsculas, números, guion o guion bajo." error={form.code && !codigoOk ? 'Formato no válido.' : null}>
+          <Campo label="Clave" htmlFor="seg-code" required hint="Minúsculas, números, guion o guion bajo." error={form.code && !codigoOk ? 'Formato no válido.' : null}>
             <Input id="seg-code" value={form.code} onChange={set('code')} maxLength={40} className="h-8 font-mono text-xs" />
           </Campo>
         )}
-        <Campo label="Nombre" htmlFor="seg-nombre"><Input id="seg-nombre" value={form.name} onChange={set('name')} maxLength={120} className="h-8 text-xs" /></Campo>
+        <Campo label="Nombre" htmlFor="seg-nombre" required><Input id="seg-nombre" value={form.name} onChange={set('name')} maxLength={120} className="h-8 text-xs" /></Campo>
         <Campo label="Descripción (opcional)" htmlFor="seg-desc"><Textarea id="seg-desc" value={form.description} onChange={set('description')} maxLength={500} rows={2} className="text-xs" /></Campo>
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo label="Descuento (%)" htmlFor="seg-desc-pct" error={descuentoOk ? null : 'De 0 a 100, hasta 4 decimales.'}>
@@ -68,6 +82,9 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
             </NativeSelect>
           </Campo>
         </div>
+        {/* H-51: con el botón apagado se dice qué falta. */}
+        {!valido && <Faltan lista={[!segmento && (!form.code.trim() ? 'la clave' : !codigoOk && 'una clave válida'), !form.name.trim() && 'el nombre',
+          !descuentoOk && 'un descuento válido (de 0 a 100)']} />}
         <DialogFooter className="gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
           <Button size="sm" onClick={enviar} disabled={ocupado || !valido}>{ocupado ? 'Guardando…' : segmento ? 'Guardar segmento' : 'Crear segmento'}</Button>
@@ -141,17 +158,18 @@ function ListaDialog({ lista, onClose, onDone }) {
   const [form, setForm] = useState({ code: lista?.code ?? '', name: lista?.name ?? '', is_default: lista?.is_default ?? false, active: lista?.active ?? true });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  const version = useVersionVigente(lista, { leer: leerDeLista('/configuracion/listas-precios', lista?.id), campos: CAMPOS_LISTA });
   const codigoOk = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(form.code.trim());
   const valido = (lista || codigoOk) && form.name.trim() && form.name.trim().length <= 120;
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      if (lista) await enviarComando(`/configuracion/listas-precios/${lista.id}`, { expected_revision: lista.revision, name: form.name.trim(), is_default: form.is_default, active: form.active });
+      if (lista) await enviarComando(`/configuracion/listas-precios/${lista.id}`, { expected_revision: version.revision, name: form.name.trim(), is_default: form.is_default, active: form.active });
       else await enviarComando('/configuracion/listas-precios', { code: form.code.trim(), name: form.name.trim(), is_default: form.is_default });
       toast.success(lista ? 'Lista actualizada' : 'Lista creada', { description: form.name.trim() });
       avisarCambio();
       onDone();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -161,6 +179,7 @@ function ListaDialog({ lista, onClose, onDone }) {
           <DialogDescription className="text-xs">Moneda MXN. La lista predeterminada se usa cuando el cliente y su segmento no tienen lista propia.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         {!lista && (
           <Campo label="Clave" htmlFor="lista-code" hint="Letras, números, punto, guion o guion bajo." error={form.code && !codigoOk ? 'Formato no válido.' : null}>
             <Input id="lista-code" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))} maxLength={40} className="h-8 font-mono text-xs" />
@@ -230,14 +249,27 @@ function AgregarPrecio({ variantes, listas, onAgregar, onCancelar }) {
 
 // Retirar precios de una variante (037): retiro lógico con motivo; la cotización los trata como faltantes. Volver a
 // capturar un importe en esa lista lo reactiva.
-function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
+function RetirarPrecioDialog({ variante: abierta, listas, onClose, onDone }) {
   const { enviarComando } = useCommand();
+  // H-111: tras un 409 de revisión se vuelven a leer los precios de la variante (sus revisiones vigentes); el motivo y las listas
+  // marcadas se conservan y se dice qué precio cambió la otra persona.
+  const [variante, setVariante] = useState(abierta);
+  const [cambiados, setCambiados] = useState(null);
   const conPrecio = listas.filter((l) => variante.precios[l.id]);
   const [marcadas, setMarcadas] = useState(() => (conPrecio.length === 1 ? { [conPrecio[0].id]: true } : {}));
   const [motivo, setMotivo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const elegidas = conPrecio.filter((l) => marcadas[l.id]);
+  const adoptarVigente = async () => {
+    let vigente = null;
+    try { vigente = (await api('/configuracion/precios'))?.variantes?.find((v) => v.catalog_item_id === variante.catalog_item_id) ?? null; } catch { vigente = null; }
+    if (!vigente) return false;
+    setCambiados(listas.filter((l) => (variante.precios[l.id]?.revision ?? null) !== (vigente.precios[l.id]?.revision ?? null))
+      .map((l) => ({ label: l.name, valor: vigente.precios[l.id] ? pesos(vigente.precios[l.id].price) : 'retirado' })));
+    setVariante(vigente);
+    return true;
+  };
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
@@ -246,7 +278,10 @@ function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
       toast.success('Precio retirado', { description: `${variante.display_name} · ${r.retirados} lista(s) · motivo registrado en auditoría` });
       avisarCambio();
       onDone();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) {
+      if (e.status === 409 && e.code === 'REVISION_CAMBIO' && await adoptarVigente()) avisarCambio();
+      else setError(mensajeError(e));
+    } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -256,6 +291,7 @@ function RetirarPrecioDialog({ variante, listas, onClose, onDone }) {
           <DialogDescription className="text-xs">El precio no se borra: queda retirado con su motivo. Al cotizar cuenta como faltante y la orden se aprueba con importe manual y motivo. Capturar de nuevo un importe lo reactiva.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={cambiados} />
         <div className="grid gap-1.5">
           {conPrecio.map((l) => (
             <label key={l.id} className="flex items-center justify-between gap-3 text-xs">
@@ -370,7 +406,7 @@ function MatrizPrecios({ onListasChanged, version }) {
                   return (
                     <button type="button" disabled={!puede} aria-label={`Retirar precio de ${r.display_name}`} onClick={() => setRetirando(r)}
                       title={puede ? 'Retirar precio de una lista (con motivo)' : 'Sin precios vigentes que retirar'}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600 disabled:opacity-40 disabled:hover:bg-transparent">
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700 disabled:opacity-40 disabled:hover:bg-transparent">
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   );

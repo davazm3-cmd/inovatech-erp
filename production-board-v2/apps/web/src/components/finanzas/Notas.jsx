@@ -11,6 +11,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { money, ApiEstado, EmptyState, Badge, EstadoCargoBadge, useAlCambiarFinanzas } from './shared';
 import { aCentavos, esMonto } from './dinero';
 import { useComando } from './useComando';
+import { Faltan } from '@/components/ui/campo';
 
 // Notas de crédito (reducen el saldo de un cargo) y notas de cargo (cargo sin orden). Documentos INTERNOS: no son
 // CFDI ni tienen efecto fiscal (sin facturación fiscal en este sistema). Permiso: finanzas.facturar.
@@ -74,14 +75,16 @@ export function NotaCreditoDialog({ cargo = null, open = Boolean(cargo), onClose
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="nc-importe">Importe</Label>
             <Input id="nc-importe" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-            {amount && !esMonto(amount) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
-            {excede && <p className="text-[11px] text-red-600">Excede el saldo del cargo ({money(sel.balance)}).</p>}
+            {amount && !esMonto(amount) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
+            {excede && <p className="text-[11px] text-red-700">Excede el saldo del cargo ({money(sel.balance)}).</p>}
           </div>
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="nc-motivo">Motivo</Label>
             <Textarea id="nc-motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo de la nota de crédito (obligatorio)" className="min-h-[60px] text-xs" maxLength={500} />
           </div>
           {conflicto && <p className="rounded-md border border-orange-200 bg-orange-50 px-3 py-2 text-[11px] text-orange-800">La cuenta cambió mientras capturabas; se recargaron los saldos. Revisa y confirma de nuevo.</p>}
+          {/* H-51: con el botón apagado se dice qué falta. */}
+          {!valido && <Faltan lista={[!customerId && 'el cliente', customerId && !sel && 'el cargo', !amount.trim() ? 'el importe' : (!esMonto(amount) || excede) && 'un importe válido', !reason.trim() && 'el motivo']} />}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
@@ -138,8 +141,10 @@ export function NotaCargoDialog({ open, onClose }) {
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="nca-importe">Importe</Label>
             <Input id="nca-importe" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-            {amount && !esMonto(amount) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
+            {amount && !esMonto(amount) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
           </div>
+          {/* H-51: con el botón apagado se dice qué falta. */}
+          {!valido && <Faltan lista={[!customerId && 'el cliente', !concept.trim() && 'el concepto', !amount.trim() ? 'el importe' : !esMonto(amount) && 'un importe válido']} />}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>

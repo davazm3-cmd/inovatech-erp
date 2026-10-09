@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { MapPin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
-import { Aviso, Campo, CompactTable, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar } from './shared';
+import { Aviso, AvisoVersionVigente, Campo, CompactTable, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, leerDeLista, mensajeError, useRecargaAlCambiar, useVersionVigente } from './shared';
 
 // Almacenes y ubicaciones (API de Inventarios: /inventario/almacenes). Leer: inventario.leer o configuracion.leer; editar:
 // inventario.configurar o configuracion.gestionar (el servidor lo vuelve a autorizar). El código no cambia después del alta;
@@ -19,10 +19,18 @@ const TIPOS = { materiales: 'Materiales', produccion: 'Producción (trabajo en p
 const CODIGO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const CODIGO_UBICACION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/;
 const nulo = (t) => (t.trim() ? t.trim() : null);
-const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
+// H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente).
+const ALMACENES = '/inventario/almacenes?estado=todos';
+const CAMPOS_ALMACEN = [
+  { k: 'name', f: 'name', label: 'Nombre' }, { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v },
+  { k: 'site_id', f: 'site_id', label: 'Sede', fmt: (_, a) => a.site_name ?? 'Sin sede' },
+  { k: 'address', f: 'address', label: 'Dirección' }, { k: 'description', f: 'description', label: 'Descripción' },
+  { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activo' : 'inactivo') },
+];
 
 function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
   const { enviarComando } = useCommand();
+  const version = useVersionVigente(almacen, { leer: leerDeLista(ALMACENES, almacen?.id), campos: CAMPOS_ALMACEN });
   const [form, setForm] = useState({
     code: '', name: almacen?.name ?? '', kind: almacen?.kind ?? 'materiales', site_id: almacen?.site_id ?? '',
     address: almacen?.address ?? '', description: almacen?.description ?? '',
@@ -37,12 +45,12 @@ function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
     const perfil = { kind: form.kind, site_id: form.site_id || null, address: nulo(form.address), description: nulo(form.description) };
     try {
       const r = almacen
-        ? await enviarComando(`/inventario/almacenes/${almacen.id}`, { expected_revision: almacen.revision, name: form.name.trim(), ...perfil })
+        ? await enviarComando(`/inventario/almacenes/${almacen.id}`, { expected_revision: version.revision, name: form.name.trim(), ...perfil })
         : await enviarComando('/inventario/almacenes', { code: form.code.trim(), name: form.name.trim(), ...perfil });
       toast.success(almacen ? 'Almacén actualizado' : 'Almacén agregado', { description: `${form.name.trim()} · ${r.warehouse_code}` });
       avisarCambio();
       onClose();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   // Sin permiso para listar sedes, la sede actual se conserva tal cual (no se puede cambiar desde aquí).
   const sedeActual = almacen?.site_id && !sedes?.some((s) => s.id === almacen.site_id) ? { id: almacen.site_id, display_name: `${almacen.site_name ?? 'Sede actual'}${sedes ? ' (baja)' : ''}` } : null;
@@ -54,6 +62,7 @@ function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
           <DialogDescription className="text-xs">El código identifica el almacén en existencias, reservas y compras; no se edita después.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         <div className="grid gap-3 sm:grid-cols-2">
           {!almacen && (
             <Campo label="Código" htmlFor="alm-code" hint="Letras, números, punto, guion o guion bajo (hasta 40)." error={form.code && !codigoOk ? 'Código no válido.' : null}>
@@ -94,14 +103,15 @@ function EstadoDialog({ almacen, onClose }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const activar = !almacen.active;
+  const version = useVersionVigente(almacen, { leer: leerDeLista(ALMACENES, almacen.id), campos: CAMPOS_ALMACEN });
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      await enviarComando(`/inventario/almacenes/${almacen.id}/estado`, { expected_revision: almacen.revision, active: activar, reason: motivo.trim() });
+      await enviarComando(`/inventario/almacenes/${almacen.id}/estado`, { expected_revision: version.revision, active: activar, reason: motivo.trim() });
       toast.success(activar ? 'Almacén reactivado' : 'Almacén desactivado', { description: `${almacen.name} · ${almacen.code}` });
       avisarCambio();
       onClose();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e)) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -115,6 +125,7 @@ function EstadoDialog({ almacen, onClose }) {
           </DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         <Campo label="Motivo (obligatorio)" htmlFor="alm-motivo">
           <Textarea id="alm-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} rows={2} className="text-xs" />
         </Campo>
@@ -132,6 +143,10 @@ function EstadoDialog({ almacen, onClose }) {
 function FilaUbicacion({ u, puedeEditar }) {
   const { enviarComando } = useCommand();
   const [label, setLabel] = useState(u.label);
+  // H-111: la fila se conserva al recargar (clave por id): lo escrito no se pierde tras un 409; si no se había tocado, toma el
+  // nombre vigente.
+  const guardado = useRef(u.label);
+  useEffect(() => { setLabel((l) => (l === guardado.current ? u.label : l)); guardado.current = u.label; }, [u.label]);
   const [ocupado, setOcupado] = useState(false);
   const guardar = async (cambios) => {
     setOcupado(true);
@@ -140,8 +155,15 @@ function FilaUbicacion({ u, puedeEditar }) {
       toast.success('Ubicación actualizada', { description: u.code });
       avisarCambio();
     } catch (e) {
-      toast.error('No se actualizó la ubicación', { description: conflicto(e) });
-      setLabel(u.label);
+      // H-111: con un 409 de revisión se conserva lo escrito y se vuelve a leer la lista (trae la revisión vigente): basta con
+      // volver a guardar. Otro rechazo regresa al nombre guardado.
+      if (e.status === 409 && e.code === 'REVISION_CAMBIO') {
+        toast.warning('Otra persona cambió esta ubicación', { description: 'Se conservó lo que escribiste y se actualizó la lista; revisa y vuelve a guardar.' });
+        avisarCambio();
+      } else {
+        toast.error('No se actualizó la ubicación', { description: mensajeError(e) });
+        setLabel(u.label);
+      }
     } finally { setOcupado(false); }
   };
   return (
@@ -202,7 +224,7 @@ function UbicacionesDialog({ almacen, puedeEditar, onClose }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {data.items.map((u) => <FilaUbicacion key={`${u.id}:${u.revision}`} u={u} puedeEditar={puedeEditar} />)}
+                  {data.items.map((u) => <FilaUbicacion key={u.id} u={u} puedeEditar={puedeEditar} />)}
                 </tbody>
               </table>
               {!data.items.length && <p className="py-3 text-center text-[11px] text-muted-foreground">Sin ubicaciones.</p>}
