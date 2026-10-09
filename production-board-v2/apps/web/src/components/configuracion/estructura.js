@@ -142,8 +142,10 @@ export const CATEGORIAS = [
           { id: 'rfc', type: 'text', label: 'RFC', max: 20, nullable: true, microcopy: 'Dato informativo: el sistema no lo valida ni lo usa (sin reglas fiscales en esta versión).' },
         ],
       },
-      { id: 'sedes', kind: 'vista', view: 'sedes', leer: LEER_CFG, title: 'Sedes', description: 'Ubicaciones del laboratorio. El laboratorio puede operar con una sola; las referencias a sede son opcionales.' },
-      { id: 'personal', kind: 'vista', view: 'personal', leer: LEER_CFG, title: 'Personal operativo', description: 'Personas que ejecutan trabajo (técnicos, inspectores, mensajeros…). Tener cuenta de acceso es opcional y no concede permisos.' },
+      // H-48 (AUD-19, David, 2026-10-06): toda sección que en una instalación nueva aparece vacía y pide datos que solo da el laboratorio
+      // lleva su recuadro (datosLaboratorio, lo pinta ConfigSection); un ámbito sin versión guardada y sin recuadro propio muestra el genérico (Ambitos.jsx).
+      { id: 'sedes', datosLaboratorio: { texto: 'Las sedes del laboratorio (si opera en más de una ubicación) las da el laboratorio.', mientras: 'el laboratorio opera como una sola sede y las referencias a sede quedan vacías.' }, kind: 'vista', view: 'sedes', leer: LEER_CFG, title: 'Sedes', description: 'Ubicaciones del laboratorio. El laboratorio puede operar con una sola; las referencias a sede son opcionales.' },
+      { id: 'personal', datosLaboratorio: { texto: 'El personal operativo (técnicos, inspectores y mensajeros, con su puesto y sus roles operativos) lo da el laboratorio.', mientras: 'no hay a quién asignar estaciones, destajo, mantenimientos ni entregas.' }, kind: 'vista', view: 'personal', leer: LEER_CFG, title: 'Personal operativo', description: 'Personas que ejecutan trabajo (técnicos, inspectores, mensajeros…). Tener cuenta de acceso es opcional y no concede permisos.' },
       {
         id: 'operacion', kind: 'ambito', scope: 'laboratorio.operacion', title: 'Parámetros de operación',
         description: 'Reglas generales que afectan a varios módulos.',
@@ -251,24 +253,24 @@ export const CATEGORIAS = [
           },
         ],
       },
-      { id: 'tipos-archivo-cliente', kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
+      { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
     ],
   },
   {
     id: 'catalogos', label: 'Catálogos técnicos', icon: 'BookOpen',
     description: 'Tipos de trabajo, materiales, colores dentales y más.',
     sections: [
-      { id: 'tipos-trabajo', kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
-      { id: 'materiales', kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
-      { id: 'colores', kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
+      { id: 'tipos-trabajo', datosLaboratorio: { texto: 'Los tipos de trabajo que fabrica el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un tipo de trabajo donde se pide.' }, kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
+      { id: 'materiales', datosLaboratorio: { texto: 'Los materiales con que trabaja el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un material donde se pide.' }, kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
+      { id: 'colores', datosLaboratorio: { texto: 'Las escalas y tonos de color que usa el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un color donde se pide.' }, kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
     ],
   },
   {
     id: 'precios', label: 'Precios y segmentos', icon: 'Tags',
     description: 'Listas de precios, segmentos y reglas comerciales.',
     sections: [
-      { id: 'segmentos', kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
-      { id: 'listas', kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
+      { id: 'segmentos', datosLaboratorio: { texto: 'Los segmentos de cliente y sus condiciones comerciales los define el laboratorio.', mientras: 'las clínicas y los doctores quedan sin segmento.' }, kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
+      { id: 'listas', datosLaboratorio: { texto: 'Las listas de precios y el precio de cada variante del catálogo los da el laboratorio.', mientras: 'las órdenes no tienen precio de lista y su precio queda por capturar.' }, kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
       {
         id: 'reglas-precio', kind: 'ambito', scope: 'comercial.precios', title: 'Reglas de precio',
         description: 'Cómo se asigna el precio a una orden al aprobarla.',
@@ -285,8 +287,8 @@ export const CATEGORIAS = [
     id: 'estaciones', label: 'Estaciones y rutas', icon: 'Workflow',
     description: 'Flujo productivo por estaciones, reglas del tablero, plazos y capacidad.',
     sections: [
-      { id: 'flujo', kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
-      { id: 'lineas', kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
+      { id: 'flujo', datosLaboratorio: { texto: 'Las estaciones del flujo productivo, su orden y sus responsables los define el laboratorio.', mientras: 'no hay estaciones: el tablero de producción y la capacidad quedan vacíos.' }, kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
+      { id: 'lineas', datosLaboratorio: { texto: 'Las líneas de producción (tipos de trabajo a los que se asignan rutas) las define el laboratorio.', mientras: 'las variantes del catálogo no tienen línea ni ruta.' }, kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
       {
         id: 'reglas-kanban', kind: 'ambito', scope: 'produccion.tablero', title: 'Reglas del tablero',
         description: 'Comportamiento del tablero de Producción.',
@@ -372,7 +374,7 @@ export const CATEGORIAS = [
       { id: 'motivos-consumo-adicional', kind: 'catalogo', catalogKey: 'motivos_consumo_adicional', title: 'Motivos de consumo superior a lo estimado',
         datosLaboratorio: { texto: 'Los motivos reales por los que se consume más de lo estimado los define el laboratorio.', mientras: 'no se puede registrar un consumo superior a lo estimado, porque exige un motivo de este catálogo.' },
         description: 'Se eligen al registrar un consumo que supera lo estimado por la receta (D20).' },
-      { id: 'causas-retorno', kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
+      { id: 'causas-retorno', datosLaboratorio: { texto: 'Las causas por las que una unidad regresa de estación las define el laboratorio.', mientras: 'la lista queda vacía y no se puede indicar la causa de un regreso.' }, kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
     ],
   },
   {
@@ -503,7 +505,7 @@ export const CATEGORIAS = [
     id: 'calidad', label: 'Calidad y checklist', icon: 'ShieldCheck',
     description: 'Checklist de inspección, no conformidades y retrabajos.',
     sections: [
-      { id: 'checklist', kind: 'vista', view: 'checklist', leer: LEER_CALIDAD, title: 'Checklist de inspección final', description: 'Puntos que se verifican antes de liberar una unidad. Cada cambio publica una versión nueva.' },
+      { id: 'checklist', datosLaboratorio: { texto: 'Los puntos de la inspección final los define el laboratorio.', mientras: 'la inspección final no tiene puntos que verificar.' }, kind: 'vista', view: 'checklist', leer: LEER_CALIDAD, title: 'Checklist de inspección final', description: 'Puntos que se verifican antes de liberar una unidad. Cada cambio publica una versión nueva.' },
       {
         id: 'no-conformidades', kind: 'ambito', scope: 'calidad.no_conformidades', title: 'No conformidades y retrabajos',
         description: 'Reglas de registro.',
@@ -513,7 +515,7 @@ export const CATEGORIAS = [
           { id: 'materiales_incompletos', type: 'select', label: 'Materiales incompletos al inspeccionar', options: opciones([['advertir', 'Advertir'], ['bloquear', 'Bloquear la inspección']]), microcopy: 'Qué hacer si la trazabilidad de materiales de la unidad está incompleta.', aplica: 'Lo aplica el servidor al inspeccionar.' },
         ],
       },
-      { id: 'categorias-nc', kind: 'catalogo', catalogKey: 'categorias_nc', title: 'Categorías de no conformidad', description: 'Clasificación disponible al registrar una no conformidad.' },
+      { id: 'categorias-nc', datosLaboratorio: { texto: 'Las categorías de no conformidad las define el laboratorio.', mientras: 'la lista queda vacía y las no conformidades no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'categorias_nc', title: 'Categorías de no conformidad', description: 'Clasificación disponible al registrar una no conformidad.' },
       {
         id: 'requisitos-tecnicos', kind: 'ambito', scope: 'calidad.requisitos_tecnicos', fuentes: ['inventario'], title: 'Requisitos técnicos de material',
         datosLaboratorio: { texto: 'Los requisitos técnicos de cada material (un mínimo por pieza o una condición, por artículo o familia) los define el laboratorio.', mientras: 'ninguna línea exige un mínimo técnico al aceptar una diferencia de consumo.' },
@@ -653,8 +655,8 @@ export const CATEGORIAS = [
           },
         ],
       },
-      { id: 'categorias-inventario', kind: 'catalogo', catalogKey: 'categorias_inventario', title: 'Categorías de inventario', description: 'Clasificación de los artículos (consumibles, aleaciones, cerámica…).' },
-      { id: 'unidades', kind: 'catalogo', catalogKey: 'unidades', title: 'Unidades de medida', description: 'Unidades usadas en existencias y movimientos.' },
+      { id: 'categorias-inventario', datosLaboratorio: { texto: 'Las categorías de los artículos de inventario las define el laboratorio.', mientras: 'la lista queda vacía y los artículos no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'categorias_inventario', title: 'Categorías de inventario', description: 'Clasificación de los artículos (consumibles, aleaciones, cerámica…).' },
+      { id: 'unidades', datosLaboratorio: { texto: 'Las unidades de medida de existencias, compras y recetas las define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir una unidad donde se pide.' }, kind: 'catalogo', catalogKey: 'unidades', title: 'Unidades de medida', description: 'Unidades usadas en existencias y movimientos.' },
       { id: 'motivos-merma', kind: 'catalogo', catalogKey: 'motivos_merma', title: 'Motivos de merma', description: 'Causas que se registran al dar de baja material.',
         datosLaboratorio: { texto: 'Los motivos (categorías) de merma los define el laboratorio.', mientras: 'no se puede registrar una merma, porque exige un motivo de este catálogo.' },
       },
@@ -685,14 +687,14 @@ export const CATEGORIAS = [
           { id: 'estimacion_reposicion', type: 'toggle', label: 'Calcular estimación de reposición', afecta: 'equipos', microcopy: 'Muestra el horizonte estimado de reposición en Equipos (sin reservas contables).' },
         ],
       },
-      { id: 'tipos-equipo', kind: 'catalogo', catalogKey: 'tipos_equipo', title: 'Tipos de equipo', description: 'Clasificación de los equipos (fresadora, escáner, horno…).' },
+      { id: 'tipos-equipo', datosLaboratorio: { texto: 'Los tipos de equipo del laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y los equipos no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_equipo', title: 'Tipos de equipo', description: 'Clasificación de los equipos (fresadora, escáner, horno…).' },
     ],
   },
   {
     id: 'logistica', label: 'Logística y entregas', icon: 'Truck',
     description: 'Zonas, rutas, mensajeros y confirmación de entrega.',
     sections: [
-      { id: 'zonas', kind: 'catalogo', catalogKey: 'zonas', title: 'Zonas de entrega', description: 'Agrupaciones geográficas para rutas.' },
+      { id: 'zonas', datosLaboratorio: { texto: 'Las zonas de entrega las define el laboratorio.', mientras: 'la lista queda vacía: las rutas y el tránsito estimado no tienen zonas.' }, kind: 'catalogo', catalogKey: 'zonas', title: 'Zonas de entrega', description: 'Agrupaciones geográficas para rutas.' },
       {
         id: 'rutas', kind: 'ambito', scope: 'logistica.despacho', title: 'Rutas y despacho',
         description: 'Consolidación por ruta, capacidad, ventanas de entrega. Los mensajeros se registran en Laboratorio → Personal operativo.',
@@ -758,7 +760,7 @@ export const CATEGORIAS = [
           { id: 'minutos_por_defecto', type: 'int', label: 'Minutos por defecto', min: 1, max: 1440, nullable: true, nullLabel: 'Sin valor', microcopy: 'Para zonas sin valor propio. Vacío: sin estimación.' },
         ],
       },
-      { id: 'incidencias', kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
+      { id: 'incidencias', datosLaboratorio: { texto: 'Los tipos de incidencia de entrega los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una incidencia de entrega.' }, kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
     ],
   },
   {
@@ -829,7 +831,7 @@ export const CATEGORIAS = [
         ],
       },
       { id: 'cobranza', kind: 'pendiente', modulo: 'Finanzas', title: 'Alertas de cartera', description: 'Avisos ejecutivos de cobranza.', items: ['Alerta ejecutiva de cartera vencida'] },
-      { id: 'tipos-gestion', kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
+      { id: 'tipos-gestion', datosLaboratorio: { texto: 'Los tipos de gestión de cobranza los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una gestión de cobranza.' }, kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
       { id: 'facturacion', kind: 'pendiente', modulo: 'Finanzas', title: 'Facturación', description: 'Datos fiscales para emitir comprobantes.', items: ['Serie de factura', 'Folio inicial', 'Método de pago por defecto'], nota: 'Sin reglas fiscales ni identificadores productivos hasta que el laboratorio los confirme.' },
     ],
   },
@@ -913,6 +915,8 @@ export const CATEGORIAS = [
         ],
       },
       { id: 'eventos', kind: 'vista', view: 'eventos-notif', leer: LEER_CFG, title: 'Eventos que generan aviso', description: 'Qué sucesos disparan un aviso, para quién y por qué canal.' },
+      // AUD-100 (David, 2026-10-08): planificador de tareas periódicas dentro de la API; apagado de fábrica y frecuencia sin valor de fábrica.
+      { id: 'planificador', kind: 'vista', view: 'planificador', leer: LEER_CFG, title: 'Planificador de avisos', description: 'Revisa por su cuenta los saldos vencidos y las alertas de Equipos y Logística, cada cuántos minutos diga el laboratorio. Apagado de fábrica.' },
     ],
   },
   {

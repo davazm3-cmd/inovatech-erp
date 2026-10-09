@@ -151,30 +151,35 @@ export function registrarComandosCaja({command, config}) {
   });
 
   // Evaluación de alertas con umbrales (entregas atrasadas, bultos sin custodio formal, bultos en ruta sin acuse, efectivo
-  // sin entregar, recolecciones sin vincular) → un aviso por entidad y día. No hay planificador en este entorno: la
-  // evaluación la dispara una persona con logistica.operar desde Alertas.
+  // sin entregar, recolecciones sin vincular) → un aviso por entidad y día. La dispara una persona con logistica.operar desde
+  // Alertas o el planificador (AUD-100, evaluarAlertasLogistica de abajo).
   command('/api/v1/logistica/alertas/evaluacion', {
     name: 'evaluarAlertasLogistica', permissions: OPERAR,
     schema: z.strictObject({}),
     receipt: r({evaluadas: z.string(), notificadas: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      await ajuste(c, config, 'logistica.alertas');
-      const today = await hoy(c, config);
-      // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
-      const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
-      const candidatas = lectura.alertas.filter(a => a.notificable);
-      let n = 0;
-      for (const a of candidatas) {
-        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity_id=$3 AND (created_at AT TIME ZONE $4)::date=$5::date LIMIT 1`,
-          [config.labId, a.kind, a.entity_id, config.laboratoryTimezone, today])).rowCount;
-        if (ya) continue;
-        await notify(c, config, {kind: a.kind, severity: a.severidad, module: 'logistica', title: a.titulo.slice(0, 200), body: a.detalle?.slice(0, 2000) ?? null,
-          entity: a.entity, entityId: a.entity_id, audience: a.audiencia ?? 'logistica.leer'});
-        n += 1;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'alerta', action: 'alertas_evaluadas',
-        data: {evaluadas: String(candidatas.length), notificadas: String(n)}});
-      return {status: 200, result: {operation_id: key, evaluadas: String(candidatas.length), notificadas: String(n)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await evaluarAlertasLogistica({client, config, auth, key}))}}),
   });
+}
+
+// La evaluación de alertas de Logística, compartida por su comando y por el planificador (AUD-100, planificador.js). Con el
+// planificador, `auth` es la persona que lo encendió (sin sus permisos: la evaluación ve todas las alertas, como ve las de caja
+// quien la dispara) y la auditoría lleva además `origen: planificador`.
+export async function evaluarAlertasLogistica({client: c, config, auth, key, origen = null}) {
+  await ajuste(c, config, 'logistica.alertas');
+  const today = await hoy(c, config);
+  // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
+  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
+  const candidatas = lectura.alertas.filter(a => a.notificable);
+  let n = 0;
+  for (const a of candidatas) {
+    const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity_id=$3 AND (created_at AT TIME ZONE $4)::date=$5::date LIMIT 1`,
+      [config.labId, a.kind, a.entity_id, config.laboratoryTimezone, today])).rowCount;
+    if (ya) continue;
+    await notify(c, config, {kind: a.kind, severity: a.severidad, module: 'logistica', title: a.titulo.slice(0, 200), body: a.detalle?.slice(0, 2000) ?? null,
+      entity: a.entity, entityId: a.entity_id, audience: a.audiencia ?? 'logistica.leer'});
+    n += 1;
+  }
+  await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'alerta', action: 'alertas_evaluadas',
+    data: {evaluadas: String(candidatas.length), notificadas: String(n), ...(origen ? {origen} : {})}});
+  return {evaluadas: String(candidatas.length), notificadas: String(n)};
 }

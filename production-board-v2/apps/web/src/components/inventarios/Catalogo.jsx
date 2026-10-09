@@ -15,6 +15,7 @@ import { AvisoConteoCiego, QueryState, Vacio } from './ui';
 import { useDebounced, useInvQuery, usePermisos } from './useInventario';
 import { fmtQty } from './meta';
 import { cn } from '@/lib/utils';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import ArticuloForm from './ArticuloForm';
 import { CambiarCostoReferencia, sinReferencia, textoReferencia } from './CostoReferencia';
 
@@ -73,7 +74,7 @@ const Catalogo = ({ onSelectSku }) => {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
         <QueryState query={query}>
-          {(d) => (d.items.length === 0 ? (
+          {(d) => (d.items.length === 0 ? (hasFilters ? (
             <Vacio
               icon={PackageSearch}
               title="Ningún artículo coincide con los filtros"
@@ -81,6 +82,15 @@ const Catalogo = ({ onSelectSku }) => {
               action={<Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button>}
             />
           ) : (
+            // H-48 (AUD-19): el catálogo vacío de una instalación nueva dice que los artículos los da el laboratorio.
+            <div className="grid gap-3">
+              <AvisoDatosLaboratorio testId="aviso-datos-articulos"
+                mientras="no hay qué recibir, surtir ni consumir: las recetas y las compras no tienen artículos.">
+                El catálogo de artículos (código, nombre, categoría, unidad y presentación de cada material) lo da el laboratorio.
+              </AvisoDatosLaboratorio>
+              <Vacio icon={PackageSearch} title="Sin artículos en el catálogo" description="Registra el primero con «Nuevo artículo»." />
+            </div>
+          )) : (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {d.items.map((s) => (
                 <div key={s.id} className="group flex flex-col rounded-xl border bg-card transition-colors hover:border-primary/40">

@@ -7,6 +7,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fai
   cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
 import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
+import {registrarRutasPlanificador} from '../planificador.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -163,6 +164,8 @@ function firmaRol(label, permisos) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  // AUD-100: ajuste y ejecuciones del planificador (Configuración › Notificaciones › Planificador).
+  registrarRutasPlanificador({app, read, command, config});
   const lab = config.labId;
 
   // ── Configuración versionada: payload de una versión (consulta, comparación o «restaurar» como versión nueva) ───────

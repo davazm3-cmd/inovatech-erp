@@ -58,15 +58,17 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
   const hasFilters = search.trim() !== '' || estado !== 'abiertos';
   const clear = () => { setSearch(''); setEstado('abiertos'); };
 
+  // H-114 (etapa 6, teléfono): en pantalla angosta la insignia («Excede límite») baja bajo el nombre en lugar de comérselo y las
+  // acciones pasan a su propio renglón; desde sm todo vuelve a una sola línea.
   const Row = ({ icon: Icon, label, sub, saldo, vencido, porDecidir, open, onToggle, depth, children, badge, actions, testid }) => (
     <div>
-      <div className="flex w-full items-center border-b transition-colors hover:bg-muted/30" style={{ paddingLeft: `${depth * 20}px` }} data-testid={testid}>
+      <div className="flex w-full flex-wrap items-center border-b transition-colors hover:bg-muted/30 sm:flex-nowrap" style={{ paddingLeft: `${depth * 20}px` }} data-testid={testid}>
         <button onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2.5 text-left" aria-expanded={open}>
           <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} />
           <Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.7} />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-[13px] font-medium text-foreground">{label}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="min-w-0 max-w-full truncate text-[13px] font-medium text-foreground">{label}</span>
               {badge}
             </div>
             {sub && <p className="truncate text-[11px] text-muted-foreground">{sub}</p>}
@@ -77,7 +79,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
             {Number(porDecidir) > 0 && <span className="font-mono text-[10px] tabular-nums text-amber-700">por decidir {money(porDecidir)}</span>}
           </div>
         </button>
-        {actions && <div className="flex shrink-0 items-center gap-1 pr-3">{actions}</div>}
+        {actions && <div className="flex w-full shrink-0 items-center justify-end gap-1 px-3 pb-2 sm:w-auto sm:pb-0 sm:pl-0">{actions}</div>}
       </div>
       {open && children}
     </div>

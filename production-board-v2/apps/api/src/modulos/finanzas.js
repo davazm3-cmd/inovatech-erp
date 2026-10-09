@@ -6,6 +6,7 @@ import {customerContext} from '../customer-access.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, guarded, audit, notify, isoDate,
   labToday, currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
   comprobarSaldos, clienteExiste, validarAplicaciones, insertarAplicaciones, estadoPago, tramosAging} from '../dominio/finanzas.js';
@@ -543,31 +544,35 @@ export async function registrar({app, pool, config}) {
   // un aviso por cliente y día del laboratorio, para la audiencia de la regla, y nada si la regla o el canal están apagados.
   // Vencido: cargo con saldo cuyo vencimiento (fecha del cargo + días de crédito, fijado al crearlo) es anterior a hoy. El
   // aviso no lleva importes: su audiencia es configurable y los importes solo se ven con economía (Cuentas por cobrar).
-  // Sin planificador: la evaluación automática depende de TRV-03. AUD-68: lo por decidir no es vencido; no avisa por él.
+  // AUD-68: lo por decidir no es vencido; no avisa por él.
+  // AUD-100: la misma evaluación la corre el planificador (planificador.js) con la persona que lo encendió como actor; su
+  // auditoría lleva además `origen: planificador`.
+  const evaluarSaldosVencidos = async ({client: c, actor, key, origen = null}) => {
+    const today = await labToday(c, config);
+    const clientes = (await c.query(`WITH ${SD_CTE}
+      SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
+      FROM sd s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
+      WHERE s.balance>0 AND s.due_date<$2::date AND NOT s.por_decidir GROUP BY s.customer_id,cu.display_name ORDER BY min(s.due_date),cu.display_name`,
+    [config.labId, today])).rows;
+    let n = 0;
+    for (const x of clientes) {
+      const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.vencido' AND entity_id=$2
+        AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
+      if (ya) continue;
+      const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
+        body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
+      if (id) n += 1;
+    }
+    await audit(c, config, {actor, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
+      data: {evaluados: String(clientes.length), notificados: String(n), ...(origen ? {origen} : {})}});
+    return {evaluados: String(clientes.length), notificados: String(n)};
+  };
+  registrarTareaPlanificador(app, {id: 'finanzas.vencidos', etiqueta: 'Saldos vencidos (Finanzas)', comando: 'evaluarSaldosVencidos', ejecutar: evaluarSaldosVencidos});
   command('/api/v1/finanzas/avisos-vencidos/evaluacion', {
     name: 'evaluarSaldosVencidos', permissions: ['finanzas.cobranza'],
     schema: z.strictObject({}),
     receipt: receiptFrom({operation_id: z.string(), evaluados: z.string(), notificados: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      const today = await labToday(c, config);
-      const clientes = (await c.query(`WITH ${SD_CTE}
-        SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
-        FROM sd s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
-        WHERE s.balance>0 AND s.due_date<$2::date AND NOT s.por_decidir GROUP BY s.customer_id,cu.display_name ORDER BY min(s.due_date),cu.display_name`,
-      [config.labId, today])).rows;
-      let n = 0;
-      for (const x of clientes) {
-        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.vencido' AND entity_id=$2
-          AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
-        if (ya) continue;
-        const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
-          body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
-        if (id) n += 1;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
-        data: {evaluados: String(clientes.length), notificados: String(n)}});
-      return {status: 200, result: {operation_id: key, evaluados: String(clientes.length), notificados: String(n)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await evaluarSaldosVencidos({client, actor: auth.user_id, key}))}}),
   });
 
   command('/api/v1/finanzas/pagos', {

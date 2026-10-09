@@ -33,6 +33,7 @@ import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
 import { EstacionesView, LineasView } from './Estaciones';
 import { AlmacenesView } from './Almacenes';
+import { PlanificadorView } from './Planificador';
 
 const ICONS = {
   UserRound: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>,
@@ -66,6 +67,7 @@ const VISTAS = {
   estaciones: EstacionesView,
   lineas: LineasView,
   almacenes: AlmacenesView,
+  planificador: PlanificadorView,
 };
 
 function Seccion({ section, onNavigateModule }) {

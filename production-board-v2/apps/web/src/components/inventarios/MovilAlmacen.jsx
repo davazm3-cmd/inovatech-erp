@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ScanLine, Package, MapPin, CheckCircle2, AlertTriangle, History, Camera, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,9 @@ import { mensajeError, useInvCommand, useInvQuery, usePermisos } from './useInve
 // Almacén móvil: captura MANUAL del código de lote (o de artículo) y conteo rápido de una posición. El escaneo con
 // cámara no está disponible en este entorno. El conteo se registra en el servidor como conteo «móvil» con las mismas
 // reglas de aprobación y tolerancia (inventario.conteos).
+// H-114 (etapa 6, teléfono): lo útil arriba. La captura del código va primero; mientras la cámara no exista, en lugar del marco
+// grande queda una línea compacta; los campos usan 16 px en el teléfono (sin el acercamiento automático del navegador) y, al
+// encontrar el lote, la pantalla baja a su resultado (lista de lotes, almacenes o el lote encontrado).
 const MovilAlmacen = ({ onSelectLot }) => {
   const permisos = usePermisos();
   const [codigo, setCodigo] = useState('');
@@ -24,6 +27,12 @@ const MovilAlmacen = ({ onSelectLot }) => {
   const [nota, setNota] = useState('');
   const historial = useInvQuery('/inventario/conteos?scope=movil&mios=1');
   const { run, busy } = useInvCommand();
+  const resultado = useRef(null);
+  const hayResultado = Boolean(pos || lotes || (posiciones && posiciones.length > 1));
+  useEffect(() => {
+    // scrollIntoView con opciones: estándar (Firefox, Chrome y Safari).
+    if (hayResultado) resultado.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [hayResultado, pos]);
 
   const elegirLote = async (lot) => {
     setBuscando(true);
@@ -84,26 +93,21 @@ const MovilAlmacen = ({ onSelectLot }) => {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
         <div className="mx-auto max-w-md">
-          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl border-2 border-slate-700 bg-slate-900">
-            <div className="text-center text-slate-400">
-              <Camera className="mx-auto h-10 w-10 opacity-60" />
-              <p className="mt-2 text-[11px]">Escaneo con cámara no disponible en este entorno</p>
-            </div>
-            <span className="absolute left-3 top-3 h-5 w-5 border-l-2 border-t-2 border-primary/70" />
-            <span className="absolute right-3 top-3 h-5 w-5 border-r-2 border-t-2 border-primary/70" />
-            <span className="absolute bottom-3 left-3 h-5 w-5 border-b-2 border-l-2 border-primary/70" />
-            <span className="absolute bottom-3 right-3 h-5 w-5 border-b-2 border-r-2 border-primary/70" />
-          </div>
-          <Button className="mt-3 w-full gap-2" disabled title="La lectura con cámara no está disponible en este entorno">
-            <ScanLine className="h-4 w-4" /> Escanear con cámara (no disponible)
-          </Button>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); buscar(); }}>
-            <Input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código de lote o de artículo" className="h-9 flex-1 font-mono text-xs" data-testid="inv-movil-codigo" autoComplete="off" />
-            <Button type="submit" variant="outline" size="sm" className="h-9 gap-1.5" disabled={!codigo.trim() || buscando} data-testid="inv-movil-buscar">
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); buscar(); }}>
+            <Input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="Código de lote o de artículo" aria-label="Código de lote o de artículo"
+              className="h-10 flex-1 font-mono sm:h-9" data-testid="inv-movil-codigo" autoComplete="off" />
+            <Button type="submit" variant="outline" size="sm" className="h-10 gap-1.5 sm:h-9" disabled={!codigo.trim() || buscando} data-testid="inv-movil-buscar">
               {buscando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Package className="h-3.5 w-3.5" />} Buscar
             </Button>
           </form>
-          <div className="mt-2"><NoDisponible>Lectura de código de barras o QR con cámara: fuera del alcance de este entorno. Escribe el código impreso en la etiqueta.</NoDisponible></div>
+          {/* Sin cámara en este entorno: una línea, no el marco de escaneo (que ocupaba media pantalla del teléfono). */}
+          <div className="mt-2" data-testid="inv-movil-sin-camara">
+            <NoDisponible>
+              <Camera className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] opacity-70" aria-hidden="true" />
+              Escaneo con cámara (código de barras o QR): no disponible en este entorno. Escribe el código impreso en la etiqueta.
+            </NoDisponible>
+          </div>
+          <div ref={resultado} className="scroll-mt-2" />
 
           {lotes && (
             <ul className="mt-3 divide-y rounded-xl border bg-card">
@@ -170,12 +174,12 @@ const MovilAlmacen = ({ onSelectLot }) => {
                 <label className="text-[11px] font-medium text-foreground">Conteo físico ({pos.sku.unit})</label>
                 {ciego && <p className="text-[11px] text-muted-foreground" data-testid="inv-movil-ciego">Conteo ciego: la existencia del sistema se muestra al enviar.</p>}
                 <div className="flex gap-2">
-                  <Input value={contado} onChange={(e) => setContado(e.target.value)} inputMode="decimal" className="h-9 font-mono text-xs" placeholder="Cantidad contada" data-testid="inv-movil-contado" />
-                  <Button size="sm" className="h-9 gap-1.5" disabled={!isQty(contado, { positive: false }) || busy} onClick={confirmar} data-testid="inv-movil-confirmar">
+                  <Input value={contado} onChange={(e) => setContado(e.target.value)} inputMode="decimal" className="h-10 font-mono sm:h-9" placeholder="Cantidad contada" data-testid="inv-movil-contado" />
+                  <Button size="sm" className="h-10 gap-1.5 sm:h-9" disabled={!isQty(contado, { positive: false }) || busy} onClick={confirmar} data-testid="inv-movil-confirmar">
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} Confirmar
                   </Button>
                 </div>
-                <Input value={nota} onChange={(e) => setNota(e.target.value)} className="h-8 text-xs" placeholder="Nota (opcional)" />
+                <Input value={nota} onChange={(e) => setNota(e.target.value)} className="h-10 sm:h-8" placeholder="Nota (opcional)" />
                 {diff !== null && diff !== 0 && (
                   <p className="flex items-center gap-1 text-[11px] text-amber-700">
                     <AlertTriangle className="h-3 w-3" /> Diferencia aproximada {diff > 0 ? '+' : ''}{fmtQty(String(Math.round(diff * 10000) / 10000))} {pos.sku.unit}: el servidor la calcula con el saldo al registrar.
