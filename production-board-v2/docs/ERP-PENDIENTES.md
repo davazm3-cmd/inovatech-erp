@@ -6695,3 +6695,14 @@ Chromium y Firefox de las suites del cierre. d53f047 agregó tres pruebas a `cxp
 Con la 081, el job de volumen de GitHub sobre b25f397 todavía dio 5 respuestas 503 (ronda de 5 665 ms). En la rama temporal
 `exp/pool20`, con 20 conexiones, pasó completo: 112/112 sin error, ronda de 5 616 ms y todas las lecturas dentro de su
 presupuesto. David decidió 20 conexiones por defecto (AUD-132); la espera máxima por conexión sigue en 5 s.
+
+#### Imágenes de contenedor sin Docker Hub (2026-10-09)
+
+La corrida manual 37990055734 del CI falló en gitleaks, la API, el migrador y navegador por el límite de descargas
+anónimas de Docker Hub («toomanyrequests»), no por el código; el reintento chocó con el mismo límite. Con el OK de David,
+las tres imágenes que venían de Docker Hub se descargan ahora de espejos públicos sin cuenta, fijadas por su huella, que
+es idéntica a la de Docker Hub (comprobada con `docker buildx imagetools inspect`):
+- PostgreSQL 18.6 y Node 22.23.3: `mirror.gcr.io/library/…@sha256:…` (`dev/compose.erp.yml` y `dev/compose.erp-aislado.yml`);
+- gitleaks v8.30.1: `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…` (`.github/workflows/ci.yml`).
+
+Keycloak ya venía de `quay.io`. Con las imágenes del espejo, `npm run test:db-isolation` pasa 37/37, 4/4 y 30/30.
