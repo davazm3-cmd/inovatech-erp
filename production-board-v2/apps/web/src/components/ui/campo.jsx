@@ -53,7 +53,8 @@ export const Faltan = ({ lista, className }) => {
   const items = (lista ?? []).filter(Boolean);
   if (!items.length) return null;
   const texto = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
-  return <p className={className ?? 'text-[11px] text-amber-800'} role="status" data-testid="form-faltan">Para continuar falta {texto}.</p>;
+  // Concordancia: «falta el motivo», «faltan el cliente y el monto».
+  return <p className={className ?? 'text-[11px] text-amber-800'} role="status" data-testid="form-faltan">Para continuar {items.length === 1 ? 'falta' : 'faltan'} {texto}.</p>;
 };
 
 // Motivo por el que el campo bloquea el envío, debajo del control (H-51).

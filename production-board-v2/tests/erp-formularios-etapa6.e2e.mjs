@@ -78,6 +78,15 @@ async function esperar(fn, mensaje, intentos = 60) {
   for (let i = 0; i < intentos; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 250)); }
   throw new Error(`No se cumplió: ${mensaje}`);
 }
+// Abre una pestaña de un módulo y espera su contenido. En Firefox, al llegar al módulo la barra de pestañas aún se
+// reacomoda (llegan sus contadores) y un clic a veces cae en otra pestaña; se repite el clic hasta ver el contenido.
+async function irAPestana(clic, contenido) {
+  for (let i = 0; i < 4; i++) {
+    await clic();
+    try { await contenido.waitFor({timeout: 6000}); return; } catch { /* se repite el clic */ }
+  }
+  await contenido.waitFor();
+}
 async function opcion(page, trigger, nombre) {
   await trigger.click();
   await page.getByRole('option', {name: nombre}).first().click();
@@ -87,8 +96,8 @@ test('H-50, H-51 y H-107 en Caja: etiquetas conectadas, qué falta, separador de
   const {context, page, errores} = await login('logistica');
   try {
     await modulo(page, 'Logística');
-    await page.getByTestId('tab-caja').click();
     const abrir = page.getByTestId('registrar-efectivo');
+    await irAPestana(() => page.getByTestId('tab-caja').click(), abrir);
     await abrir.click();
     const dialogo = page.getByRole('dialog', {name: 'Registrar efectivo recibido'});
     await dialogo.waitFor();
@@ -108,7 +117,7 @@ test('H-50, H-51 y H-107 en Caja: etiquetas conectadas, qué falta, separador de
     // H-51: el botón apagado dice qué falta.
     const registrar = dialogo.getByRole('button', {name: 'Registrar', exact: true});
     assert.equal(await registrar.isDisabled(), true);
-    assert.match(await dialogo.getByTestId('form-faltan').innerText(), /^Para continuar falta el cliente.* el monto\.$/);
+    assert.match(await dialogo.getByTestId('form-faltan').innerText(), /^Para continuar faltan el cliente.* el monto\.$/);
     // Separador de miles: mensaje claro junto al campo, sin enviar nada.
     await monto.fill('1,500.00');
     const error = dialogo.getByTestId('caja-error-monto');
@@ -135,14 +144,14 @@ test('H-50 y H-51 en Inventarios: «Nuevo artículo» y «Registrar merma» dice
   const {context, page, errores} = await login('admin-lab');
   try {
     await modulo(page, 'Inventarios');
-    await page.getByRole('tab', {name: /^Catálogo/}).first().click();
+    await irAPestana(() => page.getByRole('tab', {name: /^Catálogo/}).first().click(), page.getByTestId('inv-art-nuevo'));
     await page.getByTestId('inv-art-nuevo').click();
     const hoja = page.getByRole('dialog', {name: 'Nuevo artículo'});
     await hoja.waitFor();
     for (const nombre of ['Código', 'Nombre']) assert.equal(await hoja.getByLabel(nombre, {exact: true}).getAttribute('aria-required'), 'true', nombre);
     assert.equal(await hoja.getByLabel('Unidad de existencia', {exact: true}).getAttribute('role'), 'combobox');
     assert.equal(await hoja.getByTestId('inv-art-guardar').isDisabled(), true);
-    assert.equal(await hoja.getByTestId('form-faltan').innerText(), 'Para continuar falta el código, el nombre y la unidad de existencia.');
+    assert.equal(await hoja.getByTestId('form-faltan').innerText(), 'Para continuar faltan el código, el nombre y la unidad de existencia.');
     const factor = hoja.getByLabel('Factor a unidad de existencia');
     await factor.fill('1,5');
     assert.equal(await factor.getAttribute('aria-invalid'), 'true');
@@ -153,12 +162,12 @@ test('H-50 y H-51 en Inventarios: «Nuevo artículo» y «Registrar merma» dice
     await hoja.waitFor({state: 'hidden'});
     await esperar(async () => (await enfocado(page))?.testid === 'inv-art-nuevo', 'el foco vuelve a «Nuevo artículo»');
 
-    await page.getByRole('tab', {name: /^Merma/}).first().click();
+    await irAPestana(() => page.getByRole('tab', {name: /^Merma/}).first().click(), page.getByTestId('inv-merma-nueva'));
     await page.getByTestId('inv-merma-nueva').click();
     const mov = page.getByRole('dialog', {name: 'Registrar movimiento'});
     await mov.waitFor();
     assert.equal(await mov.getByLabel('Artículo').getAttribute('aria-required'), 'true');
-    assert.match(await mov.getByTestId('form-faltan').innerText(), /^Para continuar falta el artículo, la cantidad y el motivo\.$/);
+    assert.match(await mov.getByTestId('form-faltan').innerText(), /^Para continuar faltan el artículo, la cantidad y el motivo\.$/);
     await mov.getByTestId('inv-mov-cantidad').fill('1,5');
     await mov.getByTestId('inv-mov-cantidad-error').waitFor();
     assert.match(await mov.getByTestId('form-faltan').innerText(), /una cantidad válida/);
@@ -238,8 +247,8 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
   const {context, page, errores} = await login('admin-lab');
   try {
     await modulo(page, 'Dentistas');
-    await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
     const tarjeta = page.getByRole('button', {name: /^Abrir ficha de /}).first();
+    await irAPestana(() => page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click(), tarjeta);
     const etiqueta = await tarjeta.getAttribute('aria-label');
     await tarjeta.focus();
     await page.keyboard.press('Enter');
@@ -254,8 +263,8 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
     await esperar(async () => (await enfocado(page))?.label === etiqueta, 'el foco vuelve a la tarjeta de la clínica');
 
     await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
-    await page.getByRole('tab', {name: 'Hoy', exact: true}).click();
     const ver = page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/});
+    await irAPestana(() => page.getByRole('tab', {name: 'Hoy', exact: true}).click(), ver);
     await ver.click();
     const detalle = page.getByRole('dialog', {name: /^Hechos de /});
     await detalle.waitFor();
@@ -274,7 +283,7 @@ test('H-112: con la sesión vencida a mitad del formulario se vuelve a entrar en
   const recibo = `H112-${tag}`;
   try {
     await modulo(page, 'Logística');
-    await page.getByTestId('tab-caja').click();
+    await irAPestana(() => page.getByTestId('tab-caja').click(), page.getByTestId('registrar-efectivo'));
     await page.getByTestId('registrar-efectivo').click();
     const dialogo = page.getByRole('dialog', {name: 'Registrar efectivo recibido'});
     await opcion(page, dialogo.getByLabel('Cliente'), /./);
@@ -317,9 +326,8 @@ test('H-112 en Recepción: tras volver a entrar en otra pestaña, el reintento u
   const {context, page, errores} = await login('almacen');
   try {
     await modulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-recepcion').click();
     const region = page.getByRole('region', {name: 'Recepción de materiales', exact: true});
-    await region.waitFor();
+    await irAPestana(() => page.getByTestId('inv-tab-recepcion').click(), region);
     await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(W);
     await page.getByLabel('Buscar material', {exact: true}).fill(code);
     await page.getByRole('button', {name: 'Buscar', exact: true}).click();
@@ -360,8 +368,9 @@ test('H-103: «Solicitar» una refacción crea la solicitud de compra real; sin 
   assert.ok(eq, 'la semilla tiene FRES-N-01 con una refacción registrada');
   const abrirEquipo = async page => {
     await modulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-equipos').click();
-    await page.getByRole('button', {name: new RegExp(`^${eq.code}`)}).first().click();
+    const boton = page.getByRole('button', {name: new RegExp(`^${eq.code}`)}).first();
+    await irAPestana(() => page.getByTestId('inv-tab-equipos').click(), boton);
+    await boton.click();
     const solicitar = page.locator('[data-testid^="equipo-refaccion-solicitar-"]').first();
     await solicitar.waitFor();
     return solicitar;
@@ -385,8 +394,9 @@ test('H-103: «Solicitar» una refacción crea la solicitud de compra real; sin 
     const dialogo = page.getByRole('dialog', {name: /Solicitar repuesto/});
     await dialogo.waitFor();
     // El detalle llega escrito con la orden de mantenimiento y la refacción.
-    const detalle = await dialogo.locator('textarea').inputValue();
-    assert.match(detalle, /^OTM-\d+ · .+\(ejemplo\)/);
+    const nota = dialogo.locator('textarea');
+    await esperar(async () => /^OTM-\d+ · .+\(ejemplo\)/.test(await nota.inputValue()), 'el detalle trae la orden y la refacción');
+    const detalle = await nota.inputValue();
     await opcion(page, dialogo.getByTestId('equipo-repuesto-articulo'), /./);
     await dialogo.getByTestId('equipo-repuesto-enviar').click();
     await toast(page, 'creada en Inventarios · Compras');

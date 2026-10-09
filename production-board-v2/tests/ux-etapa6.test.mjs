@@ -83,7 +83,7 @@ test('H-51: obligatorio y error junto al campo; sin ellos no se marca nada', asy
 test('H-51: «Para continuar falta …» enumera lo que falta e ignora lo cumplido', async () => {
   const { Faltan } = await cargar('/src/components/ui/campo.jsx');
   const tres = renderToStaticMarkup(h(Faltan, { lista: ['el cliente', false, 'el mensajero', null, 'el monto'] }));
-  assert.match(tres, />Para continuar falta el cliente, el mensajero y el monto\.</);
+  assert.match(tres, />Para continuar faltan el cliente, el mensajero y el monto\.</);
   assert.match(renderToStaticMarkup(h(Faltan, { lista: ['el motivo'] })), />Para continuar falta el motivo\.</);
   assert.equal(renderToStaticMarkup(h(Faltan, { lista: [false, ''] })), '', 'nada que decir si no falta nada');
 });
