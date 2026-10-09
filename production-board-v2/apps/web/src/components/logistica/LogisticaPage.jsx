@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
@@ -134,7 +135,7 @@ const LogisticaPage = ({ volver, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Logística" testId="barra-pestanas-logistica">
         {TABS.filter((t) => pestanaVisible('logistica', t.id, can)).map((t) => {
           const active = t.id === tab;
           const count = counts[t.id];
@@ -163,7 +164,7 @@ const LogisticaPage = ({ volver, quickNav }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col">

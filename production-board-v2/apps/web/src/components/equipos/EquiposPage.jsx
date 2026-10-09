@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { EquiposProvider, useEquipos } from './datos';
 import { EstadoConsulta } from './shared';
 import Catalogo from './Catalogo';
@@ -119,7 +120,7 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Equipos" testId="barra-pestanas-equipos">
         {TABS.map((t) => {
           const active = t.id === tab;
           const count = counts[t.id];
@@ -147,7 +148,7 @@ const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Contenido: estados reales (cargando, error, sin permiso) del catálogo compartido. */}
       <div className="flex min-h-0 flex-1 flex-col">

@@ -2,7 +2,7 @@
 // catálogo, clientes, ajustes ni datos de ejemplo), como lo verá el laboratorio real el primer día:
 //  · toda pantalla que aparece vacía y pide datos que solo da el laboratorio lleva el recuadro «Datos que da el laboratorio»
 //    (aviso-datos-*): cada sección de Configuración que lo declara, cada ámbito sin versión guardada (en lugar del aviso genérico
-//    «aún no ha configurado»), el planificador, y los directorios vacíos de clínicas, doctores, artículos y proveedores;
+//    «aún no ha configurado»), el planificador, y los directorios vacíos de clínicas, doctores, artículos, proveedores y equipos;
 //  · el planificador está apagado de fábrica y, encendido con frecuencia, corre sus tres tareas: las que piden un ajuste que el
 //    laboratorio aún no da (Equipos y Logística) quedan «omitidas» con CONFIGURACION_PENDIENTE, sin avisos; la ejecución se registra.
 // Solo con el arnés en modo instalación (Chromium; con NAVEGADOR=firefox, en Firefox):
@@ -107,6 +107,8 @@ test('H-48: en una instalación nueva cada pantalla vacía que pide datos del la
     assert.equal(await page.getByText('Ningún artículo coincide con los filtros').count(), 0, 'sin filtros no dice «coincide con los filtros»');
     await page.getByTestId('inv-tab-proveedores').click();
     await page.getByTestId('aviso-datos-proveedores').waitFor({timeout: 20000});
+    await modulo(page, 'Equipos');
+    await page.getByTestId('aviso-datos-equipos').waitFor({timeout: 20000});
     assert.deepEqual(errores, []);
   } finally {
     await context.close();

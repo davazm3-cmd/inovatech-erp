@@ -352,7 +352,7 @@ async function ajuste(page, scope, cambios, motivo) {
 }
 const cssVar = (page, nombre) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), nombre);
 async function recargar(page) {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
 }
 
@@ -513,7 +513,9 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
-  await coord.page.getByText('Configuración pendiente: produccion.plazos, produccion.restricciones.').waitFor();
+  // H-49: el aviso nombra los ajustes como Configuración (sin claves técnicas) y Coordinación (produccion.configurar) los abre.
+  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Restricción y saturación').waitFor();
+  assert.doesNotMatch(await coord.page.getByTestId('aviso-configuracion').innerText(), /produccion\./);
   const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
   await estacion.locator('p').filter({hasText: 'Índice de Restricción —'}).first().waitFor();
   await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
@@ -523,7 +525,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
-  assert.equal(await coord.page.getByText('Configuración pendiente: produccion.plazos').count(), 0);
+  assert.equal(await coord.page.getByText('Plazos sugeridos de compromiso').count(), 0);
   assert.match(await coord.page.locator('section[aria-label^="Estación"]').first().locator('p').filter({hasText: 'Índice de Restricción'}).first().innerText(), /Índice de Restricción \d+/);
   assert.deepEqual(coord.errores, []);
   await coord.context.close();

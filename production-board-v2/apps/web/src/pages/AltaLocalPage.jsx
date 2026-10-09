@@ -278,7 +278,10 @@ export default function AltaLocalPage() {
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link className="text-sm underline" to="/">Tablero del laboratorio</Link>{session?.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">INOVATECH · Órdenes</h1></div>
+        {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
+        <div>{session && !session.lab_capabilities?.length
+          ? <Link className="text-sm underline" to="/?modulo=cuenta">Mi cuenta</Link>
+          : <Link className="text-sm underline" to="/">Tablero del laboratorio</Link>}{session?.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">INOVATECH · Órdenes</h1></div>
         {session && <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" disabled={busy} onClick={logout}>Cerrar sesión</Button></div>}
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Alta por cliente y contexto autorizado (contrato 2). No incorpora a producción ni muestra importes o saldos.</p>

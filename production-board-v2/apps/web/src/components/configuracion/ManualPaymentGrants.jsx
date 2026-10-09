@@ -176,7 +176,7 @@ export default function ManualPaymentGrants() {
     {contexts.length > 0 && <label className="block">Contexto administrativo
       <select aria-label="Contexto administrativo" className="mt-1 block w-full rounded border bg-background p-2" value={context} disabled={busy} onChange={(event) => setContext(event.target.value)}>
         <option value="">Selecciona un contexto autorizado</option>
-        {contexts.map((item) => <option key={item.context_id} value={item.context_id}>Administrador de Innovatech · {item.context_id}</option>)}
+        {contexts.map((item) => <option key={item.context_id} value={item.context_id}>Administrador de INOVATECH · {item.context_id}</option>)}
       </select>
     </label>}
     {error && <p role="alert" className="text-destructive">{error}</p>}

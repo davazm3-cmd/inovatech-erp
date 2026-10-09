@@ -1,7 +1,7 @@
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste, operacion} from './_util.js';
 import {abrirPeriodo, calcularPeriodo, enviarRevision, registrarAjuste, aprobarPeriodo, registrarPagos, periodo} from '../dominio/destajo.js';
 
-// Destajo y nómina productiva: configuración de EJEMPLO SINTÉTICA (cifras del prototipo, data/nomina.js), correcciones
+// Destajo y nómina productiva: configuración de EJEMPLO SINTÉTICA (cifras tomadas del prototipo), correcciones
 // de ejemplo sobre participaciones sembradas por 040 (que las materializa el disparador de 025) y tres periodos
 // quincenales relativos a hoy: el antepasado pagado, el pasado aprobado y el actual abierto. Ninguna cifra está
 // confirmada por el laboratorio (payroll.contract.md §3): todo se cambia en Configuración → Nómina por destajo.

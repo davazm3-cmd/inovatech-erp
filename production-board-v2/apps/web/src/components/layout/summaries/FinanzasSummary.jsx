@@ -92,7 +92,7 @@ const FinanzasSummary = ({ activeKey, onNav }) => {
         </InfoCard>
 
         <div>
-          <SectionLabel>Aging por vencimiento</SectionLabel>
+          <SectionLabel>Antigüedad de saldos</SectionLabel>
           {m?.aging ? (
             <ul className="mt-2.5 space-y-1.5">
               {m.aging.map((b) => (

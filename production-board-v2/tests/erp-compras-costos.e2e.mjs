@@ -73,7 +73,7 @@ const modulos = async page => (await page.locator('nav[aria-label="Módulos prin
 // instante se perdía en Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
 const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirCompras(page, vista = 'solicitudes') {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await resumenPintado(page);
@@ -230,7 +230,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
   ok(await articulo(codigos[1]), 201);
   const [{d: vence}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
   const abrirCarga = async page => {
-    await page.reload();
+    await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await page.getByRole('button', {name: 'Inventarios'}).first().click();
     await resumenPintado(page);
@@ -308,7 +308,7 @@ async function solicitudCotizada(alm, rec, motivo) {
 }
 // Inventarios abierto con el resumen pintado (con inventario.leer) y la pestaña indicada.
 async function abrirInventario(page, pestana) {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await resumenPintado(page);

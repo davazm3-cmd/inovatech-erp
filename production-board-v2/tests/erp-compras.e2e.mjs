@@ -61,7 +61,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 // Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
 const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirOC(page, folio) {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Inventarios'}).first().click();
   await resumenPintado(page);

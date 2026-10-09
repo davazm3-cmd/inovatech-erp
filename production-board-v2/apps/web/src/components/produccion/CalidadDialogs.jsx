@@ -26,9 +26,9 @@ import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
 
 // Selector de UP activas (en flujo) del modelo real.
-const UnidadSelect = ({ units, value, onChange }) => (
+const UnidadSelect = ({ units, value, onChange, id }) => (
   <Select value={value} onValueChange={onChange}>
-    <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Selecciona la unidad de producción" /></SelectTrigger>
+    <SelectTrigger id={id} className="h-9 text-xs"><SelectValue placeholder="Selecciona la unidad de producción" /></SelectTrigger>
     <SelectContent className="max-h-72">
       {units.map((u) => (
         <SelectItem key={u.uuid} value={u.uuid}>{u.id} · {u.orderCode} · {u.tipo} · {stationLabel(u.station)}</SelectItem>
@@ -68,25 +68,26 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
           <DialogDescription>Queda ligada a la UP y a su orden. No inicia retrabajo automáticamente.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label className="text-xs">Unidad de producción</Label><UnidadSelect units={units} value={unitId} onChange={setUnitId} /></div>
+          {/* H-50: cada etiqueta queda conectada a su control (htmlFor e id). */}
+          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-unidad">Unidad de producción</Label><UnidadSelect id="nc-unidad" units={units} value={unitId} onChange={setUnitId} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label className="text-xs">Severidad</Label>
+              <Label className="text-xs" htmlFor="nc-severidad">Severidad</Label>
               <Select value={severity} onValueChange={setSeverity}>
-                <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="nc-severidad" className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>{Object.entries(SEVERIDAD_NC).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label className="text-xs">Categoría</Label>
+              <Label className="text-xs" htmlFor="nc-categoria">Categoría</Label>
               <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
+                <SelectTrigger id="nc-categoria" className="h-9 text-xs"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
                 <SelectContent>{(cats.data?.items || []).map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           </div>
-          <div className="grid gap-1.5"><Label className="text-xs">Descripción</Label>
-            <Textarea value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} className="min-h-[72px] text-xs" placeholder="Describe la no conformidad detectada…" /></div>
+          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-descripcion">Descripción</Label>
+            <Textarea id="nc-descripcion" value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} className="min-h-[72px] text-xs" placeholder="Describe la no conformidad detectada…" /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>

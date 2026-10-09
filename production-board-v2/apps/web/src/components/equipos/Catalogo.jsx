@@ -12,6 +12,7 @@ import {
 import { EQUIPO_STATUS, EQUIPO_STATUS_ORDER } from './meta';
 import { useEquipos } from './datos';
 import { EquipoFormSheet } from './dialogos';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import {
   EmptyState,
   StatusBadge,
@@ -96,11 +97,18 @@ const Catalogo = ({ onSelect }) => {
       </div>
 
       {lista.length === 0 ? (
-        <EmptyState
-          icon={Cog}
-          title="Aún no hay equipos registrados"
-          description={puedeGestionar ? 'Registra el primer equipo con «Nuevo equipo».' : 'Cuando se registren equipos aparecerán aquí.'}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* H-48 (AUD-19): el catálogo vacío de una instalación nueva dice que los equipos los da el laboratorio. */}
+          <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-6" testId="aviso-datos-equipos"
+            mientras="no hay mantenimientos, bloqueos ni alertas de equipos que evaluar.">
+            Los equipos del laboratorio (código, tipo, sede, responsable y fechas de compra o instalación) los da el laboratorio.
+          </AvisoDatosLaboratorio>
+          <EmptyState
+            icon={Cog}
+            title="Aún no hay equipos registrados"
+            description={puedeGestionar ? 'Registra el primer equipo con «Nuevo equipo».' : 'Cuando se registren equipos aparecerán aquí.'}
+          />
+        </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Cog}

@@ -7,10 +7,11 @@
 // AUD-61: «Compra por aprobar» y «OC aprobada» son dos filas, cada una con su destinatario.
 // Solo con el arnés en modo instalación:
 //   node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
+// Con NAVEGADOR=firefox corre en Firefox (H-117).
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import {chromium} from 'playwright';
+import {chromium, firefox} from 'playwright';
 import {CATALOGO_AVISOS} from '../apps/api/src/avisos-catalogo.js';
 
 const env = process.env;
@@ -26,7 +27,7 @@ let browser;
 before(async () => {
   const [{usuarios, catalogo}] = await q('SELECT (SELECT count(*) FROM users)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo');
   if (usuarios !== 1 || catalogo !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
-  browser = await chromium.launch();
+  browser = await (env.NAVEGADOR === 'firefox' ? firefox : chromium).launch();
 });
 after(async () => {await browser?.close(); await db.end();});
 

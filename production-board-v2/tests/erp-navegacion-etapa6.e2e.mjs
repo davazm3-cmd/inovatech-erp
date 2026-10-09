@@ -123,6 +123,38 @@ test('H-47 · positivo: un dentista que entra por la raíz llega a su captura de
   await s.context.close();
 });
 
+test('H-47 · positivo: en su captura, el dentista tiene el enlace «Mi cuenta» (que la abre) y no el de «Tablero del laboratorio»', async () => {
+  // La captura (/ordenes) ofrece «Iniciar sesión» como enlace, no como el botón del tablero: se entra por la raíz, que lleva al
+  // dentista a su captura.
+  const s = await login('dentista-a', {esperar: false});
+  await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
+  const encabezado = s.page.locator('header').filter({has: s.page.getByRole('heading', {name: 'INOVATECH · Órdenes'})});
+  await encabezado.getByRole('link', {name: 'Mi cuenta', exact: true}).waitFor({timeout: 30000});
+  assert.equal(await s.page.getByRole('link', {name: 'Tablero del laboratorio'}).count(), 0, 'sin enlace al tablero que lo rebota');
+  await encabezado.getByRole('link', {name: 'Mi cuenta', exact: true}).click();
+  await s.page.getByRole('heading', {name: 'Mi cuenta'}).waitFor({timeout: 30000});
+  await s.page.waitForTimeout(800);
+  assert.equal(new URL(s.page.url()).pathname, '/', 'se queda en Mi cuenta: no se desvía a /ordenes');
+  assert.equal(consulta(s.page).modulo, 'cuenta');
+  assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), []);
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-47 · negativo: en la captura, una persona del laboratorio conserva «Tablero del laboratorio» y no ve «Mi cuenta» en su lugar', async () => {
+  const s = await login('coordinador');
+  await s.page.goto(`${BASE}/ordenes`);
+  const encabezado = s.page.locator('header').filter({has: s.page.getByRole('heading', {name: 'INOVATECH · Órdenes'})});
+  await encabezado.getByRole('button', {name: 'Cerrar sesión'}).waitFor({timeout: 30000});
+  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).waitFor({timeout: 30000});
+  assert.equal(await encabezado.getByRole('link', {name: 'Mi cuenta', exact: true}).count(), 0);
+  await encabezado.getByRole('link', {name: 'Tablero del laboratorio', exact: true}).click();
+  await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  assert.equal(new URL(s.page.url()).pathname, '/');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
 test('H-47 · positivo: un dentista con un enlace a un módulo del laboratorio también termina en su captura', async () => {
   const s = await login('dentista-a', {ruta: '/?modulo=produccion&pestana=capacidad', esperar: false});
   await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});

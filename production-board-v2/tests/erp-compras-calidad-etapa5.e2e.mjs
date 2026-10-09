@@ -82,7 +82,7 @@ test('AUD-14 (b): la factura que excede lo recibido dice cuánto excede; quien l
     supplier_folio: `E5-${sufijo}`, invoice_date: hoy, amount: '1000.00', expected_supplier_revision: det.supplier_revision}), 201);
   assert.equal(f.excess, '75.00', '1000.00 contra 925.00 recibido');
   const abrirFacturas = async page => {
-    await page.reload();
+    await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await page.getByRole('button', {name: 'Finanzas'}).first().click();
     await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
@@ -137,7 +137,7 @@ async function facturarComo(page, ocId, amount, folio) {
     supplier_folio: folio, invoice_date: hoy, amount, expected_supplier_revision: det.supplier_revision}), 201);
 }
 async function abrirFacturasDe(page, folio) {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await page.getByRole('button', {name: 'Finanzas'}).first().click();
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});

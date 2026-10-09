@@ -424,7 +424,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     const total = await suma(lista.map(x => x.saldo));
     const pd = {etiqueta: ETIQUETA_POR_DECIDIR, monto: await suma(aparte.map(x => x.saldo)), cargos: aparte.length, items: aparte.slice(0, TOPE_FILAS)};
     return {tipo, rangos, rango: rg.id, total, items: lista.slice(0, TOPE_FILAS), truncado: lista.length > TOPE_FILAS, por_decidir: pd,
-      nota: `${pd.cargos ? `Aparte, fuera de los rangos de mora: ${pd.cargos} cargo(s) de órdenes canceladas · por decidir ($${pd.monto}); cobranza los decide en Finanzas › Aging por vencimiento. `
+      nota: `${pd.cargos ? `Aparte, fuera de los rangos de mora: ${pd.cargos} cargo(s) de órdenes canceladas · por decidir ($${pd.monto}); cobranza los decide en Finanzas › Antigüedad de saldos. `
         : ''}El estado de gestión de cobranza (seguimiento, promesa de pago) se conectará con el módulo Finanzas.`};
   }
   if (tipo === 'clientes_inactivos') {

@@ -190,12 +190,16 @@ jobs:
           set -e
           for t in tests/erp-*.e2e.mjs; do
             caso=$(basename "$t" .e2e.mjs | tr -c 'a-z0-9\n' '_' | cut -c1-30)
-            # erp-invitacion corre sobre un laboratorio recién instalado (--instalar), como en docs/ERP-LOCAL-MAC.md §5.
-            extra=""; [ "$(basename "$t")" = erp-invitacion.e2e.mjs ] && extra="--instalar"
+            # erp-invitacion y erp-instalacion-datos-laboratorio (H-48) corren sobre un laboratorio recién instalado (--instalar),
+            # como en docs/ERP-LOCAL-MAC.md §5; la segunda se niega a correr sobre la semilla.
+            extra=""
+            case "$(basename "$t")" in erp-invitacion.e2e.mjs|erp-instalacion-datos-laboratorio.e2e.mjs) extra="--instalar" ;; esac
             node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 $extra -- node --test --test-concurrency=1 "$t"
           done
       - name: Portal sobre un laboratorio recién instalado (sin datos de ejemplo)
         run: node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
+      - name: Navegación sobre un laboratorio recién instalado (H-49 y H-113, etapa 6)
+        run: node dev/erp/entorno-prueba.mjs --caso instalacion_navegacion --web 3022 --api 3122 --instalar -- node --test --test-concurrency=1 tests/instalacion-navegacion.e2e.mjs
       - if: always()
         run: node dev/erp/compose.mjs down
 
