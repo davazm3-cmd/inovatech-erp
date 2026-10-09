@@ -108,23 +108,23 @@ try {
   const otro = await abrir(browser, 'admin-lab');
   for (const p of [page, otro.page]) {
     if (p !== page) await p.getByRole('button', { name: 'Configuración', exact: true }).click();
-    await irA(p, 'Identidad y contacto');
-    await p.getByRole('region', { name: 'Datos de contacto' }).getByLabel('Horario de atención').waitFor();
+    await irA(p, 'Laboratorio');
+    await p.getByRole('region', { name: 'Datos generales' }).getByLabel('Razón social').waitFor();
   }
-  await otro.page.getByRole('region', { name: 'Datos de contacto' }).getByLabel('Horario de atención').fill(`Lun–Vie 08:00–16:00 (${sufijo})`);
+  await otro.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Razón social').fill(`Razón social A (${sufijo}) · SINTÉTICA`);
   await otro.page.getByLabel('Motivo del cambio').fill('Cambio concurrente A');
   await otro.page.getByRole('button', { name: 'Guardar cambios' }).click();
   await otro.page.getByRole('region', { name: 'Cambios sin guardar' }).waitFor({ state: 'detached' });
   await otro.page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor();
-  await page.getByRole('region', { name: 'Datos de contacto' }).getByLabel('Horario de atención').fill(`Lun–Sáb 09:00–14:00 (${sufijo})`);
+  await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Razón social').fill(`Razón social B (${sufijo}) · SINTÉTICA`);
   await page.getByLabel('Motivo del cambio').fill('Cambio concurrente B');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByText('Algunos cambios no se guardaron').waitFor();
-  await page.getByRole('region', { name: 'Datos de contacto' }).getByText(/cambió.*Tus cambios no se guardaron/).waitFor();
-  assert.equal(sql("SELECT payload->>'horario' FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='identidad.contacto'"), `Lun–Vie 08:00–16:00 (${sufijo})`);
+  await page.getByRole('region', { name: 'Datos generales' }).getByText(/cambió.*Tus cambios no se guardaron/).waitFor();
+  assert.equal(sql("SELECT payload->>'razon_social' FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='laboratorio.general'"), `Razón social A (${sufijo}) · SINTÉTICA`);
   ok('409 REVISION_CAMBIO mostrado en la segunda sesión; la BD conserva el cambio A');
   await page.getByRole('button', { name: 'Cargar la versión vigente (descarta tus cambios)' }).click();
-  await page.waitForFunction((v) => [...document.querySelectorAll('input[aria-label="Horario de atención"]')].some((i) => i.value === v), `Lun–Vie 08:00–16:00 (${sufijo})`);
+  await page.waitForFunction((v) => [...document.querySelectorAll('input')].some((i) => i.value === v), `Razón social A (${sufijo}) · SINTÉTICA`);
   ok('«Cargar la versión vigente» muestra el valor guardado por la otra sesión');
   await shot(page, 'r2-conflicto');
   await otro.context.close();

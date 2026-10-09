@@ -21,8 +21,8 @@ export const AMBITOS = {
   'identidad.marca': {modulo: 'configuracion', titulo: 'Identidad visual', leer: LEER, escribir: GESTIONAR,
     esquema: z.strictObject({color_primario: z.string().regex(/^#[0-9a-fA-F]{6}$/), color_secundario: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       fuente: z.enum(['inter', 'plex', 'system'])})},
-  'identidad.contacto': {modulo: 'configuracion', titulo: 'Datos de contacto', leer: LEER, escribir: GESTIONAR,
-    esquema: z.strictObject({telefono: textoOpcional(40), correo: textoOpcional(200), direccion: textoOpcional(500), horario: textoOpcional(200)})},
+  // H-104 (restos de la etapa 6): «Datos de contacto» (identidad.contacto) se retiró: ninguna pantalla ni documento lo mostraba.
+  // Una versión ya guardada queda en settings_versions sin ámbito que la lea; nada la valida ni la usa.
   'accesos.politica': {modulo: 'configuracion', titulo: 'Política de acceso', leer: LEER, escribir: ['configuracion.usuarios'],
     esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean(), expira_sesion_horas: z.union([z.literal(4), z.literal(8), z.literal(24)])})},
   'clientes.matriz': {modulo: 'dentistas', titulo: 'Cuentas matriz', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,

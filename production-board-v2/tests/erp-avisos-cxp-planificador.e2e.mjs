@@ -187,7 +187,7 @@ test('AUD-121 y AUD-122: el planificador tiene un interruptor por tarea, apagado
       await page.waitForTimeout(500);
     }
     assert.ok(['ejecutada', 'ya_corrio'].includes(r.estado), JSON.stringify(r));
-    await categoria(page, 'Identidad y contacto');
+    await categoria(page, 'Identidad visual');
     await categoria(page, 'Notificaciones');
     await sec.getByTestId('planificador-ejecucion').first().waitFor({timeout: 20000});
     assert.equal(await sec.getByTestId('planificador-actor').first().innerText(), 'Sistema (planificador)');

@@ -95,16 +95,17 @@ test('Mi cuenta: preferencias con revisión y cierre de las demás sesiones prop
 });
 
 test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/422 y versiones anteriores', async () => {
-  const scope = 'identidad.contacto';
+  // H-104: identidad.contacto se retiró; se usa un dato informativo de los datos generales (la razón social), que no cambia nada más.
+  const scope = 'laboratorio.general';
   const inicial = await ajuste(S.admin, scope);
   assert.equal(inicial.puede_editar, true);
   const dir = await http.get(S.direccion, `/api/v1/configuracion/ajustes/${scope}`);
   assert.deepEqual([dir.status, dir.body.puede_editar], [200, false]);
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ajustes/${scope}`)).status, 403);
-  const payload = {...inicial.payload, telefono: '+52 00 0000 9999', horario: 'Lun–Vie 08:00–17:00 (prueba)'};
+  const payload = {...inicial.payload, razon_social: 'Razón social de prueba · SINTÉTICA'};
   assert.equal((await http.post(S.direccion, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba'})).status, 403);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload})).status, 400, 'motivo obligatorio');
-  assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload: {telefono: null}, reason: 'Prueba'})).status, 422);
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload: {razon_social: null}, reason: 'Prueba'})).status, 422);
   let r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: String(Number(inicial.revision) + 5), payload, reason: 'Prueba'});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba de Configuración'});
@@ -119,6 +120,11 @@ test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ambitos/${scope}/versiones/1`)).status, 403);
   assert.equal((await http.get(S.direccion, `/api/v1/configuracion/ambitos/${scope}/versiones/999999`)).status, 404);
   assert.equal((await http.get(S.direccion, '/api/v1/configuracion/ambitos/no.existe/versiones/1')).status, 403);
+  // H-104: «Datos de contacto» se retiró: ni se lee ni se guarda.
+  assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto')).status, 403);
+  assert.equal((await http.post(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto', {expected_revision: '0',
+    payload: {telefono: null, correo: null, direccion: null, horario: null}, reason: 'Prueba'})).status, 403);
+  assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes')).body.items.some(a => a.scope === 'identidad.contacto'), false);
   // Restaurar: la versión anterior se guarda como versión nueva (la historia no se reescribe).
   r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: despues.revision, payload: v.body.payload, reason: 'Restaurar versión anterior (prueba)'});
   assert.equal(r.status, 200);

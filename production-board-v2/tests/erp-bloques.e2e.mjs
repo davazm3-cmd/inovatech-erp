@@ -368,7 +368,7 @@ test('G · nombre e identidad visual: Administración los cambia en Configuraci�
     await adm.page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio').fill(nombre);
     await guardarConfiguracion(adm.page, `Nombre en la cabecera (e2e ${tag})`);
     await adm.page.getByTestId('nombre-laboratorio').filter({hasText: nombre}).waitFor();
-    await irAConfiguracion(adm.page, 'Identidad y contacto');
+    await irAConfiguracion(adm.page, 'Identidad visual');
     const visual = adm.page.getByRole('region', {name: 'Identidad visual'});
     await visual.getByLabel('Color primario').fill('#aa3300');
     await visual.getByLabel('Tipografía').selectOption('system');

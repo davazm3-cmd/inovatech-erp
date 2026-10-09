@@ -3,7 +3,7 @@
 //    («Referencia del paciente») o «un dato del formulario»; el código queda en la respuesta (ApiError.code y body).
 //  · H-109: sin letra de 8–9 px ni texto gris con opacidad; --muted-foreground cumple 4.5:1 (WCAG AA) sobre los fondos del tema.
 //  · AUD-125: columnas de la tabla de Órdenes debajo de 1440 px (fijas, opcionales y la elección recordada por persona).
-//  · H-104: sin ModulePlaceholder ni DefaultSummary; identidad.contacto dice que todavía nadie lo muestra.
+//  · H-104: sin ModulePlaceholder ni DefaultSummary; «Datos de contacto» (identidad.contacto), que nadie mostraba, se retiró.
 //  · H-114: en el teléfono la barra ejecutiva plegable (fuera de Producción y Órdenes) no se muestra.
 //  · H-51 y H-111: «Para continuar falta …» en Nota de crédito, Nuevo doctor y Nuevo segmento; Configuración ya no pide «Cierra y
 //    vuelve a abrir» tras un 409.
@@ -194,14 +194,20 @@ test('AUD-125 · la elección se recuerda por persona; sin almacenamiento, la de
 
 // ── H-104, H-114, H-51, H-111 ───────────────────────────────────────────────────────────────────────────────────────────────
 
-test('H-104 · sin pantallas de relleno del prototipo; los datos de contacto dicen que nadie los muestra todavía', async () => {
+test('H-104 · sin pantallas de relleno del prototipo; «Datos de contacto», que nadie mostraba, se retiró del servidor, las semillas y Configuración', async () => {
   assert.equal(existsSync('apps/web/src/components/ModulePlaceholder.jsx'), false);
   assert.equal(existsSync('apps/web/src/components/layout/summaries/DefaultSummary.jsx'), false);
   assert.doesNotMatch(await fuente('pages/DashboardPage.jsx'), /ModulePlaceholder/);
   assert.doesNotMatch(await fuente('components/layout/ContextualSidebar.jsx'), /DefaultSummary/);
   const { CATEGORIAS } = await cargar('/src/components/configuracion/estructura.js');
-  const contacto = CATEGORIAS.find((c) => c.id === 'identidad').sections.find((s) => s.scope === 'identidad.contacto');
-  assert.ok(contacto.fields.every((f) => /todavía/.test(f.pendiente ?? '')), 'cada dato de contacto lleva su marca «pendiente»');
+  const identidad = CATEGORIAS.find((c) => c.id === 'identidad');
+  assert.equal(identidad.label, 'Identidad visual');
+  assert.deepEqual(identidad.sections.map((x) => x.scope), ['identidad.marca']);
+  assert.ok(!CATEGORIAS.some((c) => c.sections.some((x) => x.scope === 'identidad.contacto')), 'ninguna sección de Configuración lo pide');
+  const { ambito } = await import('../apps/api/src/ajustes/index.js');
+  assert.equal(ambito('identidad.contacto'), null, 'el servidor ya no tiene el ámbito');
+  assert.ok(ambito('identidad.marca'), 'la identidad visual sigue');
+  assert.doesNotMatch(await readFile('apps/api/src/semillas/010_base_erp.js', 'utf8'), /identidad\.contacto/, 'las semillas no lo cargan');
 });
 
 test('H-114 · teléfono: la barra plegable no se muestra; Producción y Órdenes la conservan', async () => {

@@ -55,7 +55,7 @@ try {
   assert.equal(sql("SELECT revision FROM settings_current WHERE scope='ordenes.folio'"), '1');
   ok('validación de cliente: relleno 15 rechazado sin llamar al servidor (ordenes.folio sigue en revisión 1)');
   // Guardia de cambios sin guardar al cambiar de categoría.
-  await irA(page, 'Identidad y contacto');
+  await irA(page, 'Identidad visual');
   await page.getByRole('alertdialog').getByText('Tienes cambios sin guardar').waitFor();
   await page.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('heading', { name: 'Laboratorio', level: 2 }).waitFor();

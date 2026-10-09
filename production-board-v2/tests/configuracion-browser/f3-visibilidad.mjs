@@ -29,7 +29,7 @@ try {
     const { page, context, errores, nav } = await entrar('coordinador');
     console.log('coordinador ve:', nav.join(' | '));
     assert.ok(nav.includes('Estaciones y rutas'));
-    for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad y contacto', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
+    for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad visual', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
     await page.getByText('Puedes modificar lo de tu área', { exact: true }).waitFor();
     await page.getByText('Ves las secciones que tu perfil puede consultar; las que no puedes modificar se muestran con candado.').waitFor();
     const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();

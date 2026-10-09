@@ -87,7 +87,7 @@ test('AUD-100: el planificador se ve apagado con su recuadro, se enciende con fr
       await page.waitForTimeout(500);
     }
     assert.ok(['ejecutada', 'ya_corrio'].includes(r.estado), JSON.stringify(r));
-    await categoria(page, 'Identidad y contacto');
+    await categoria(page, 'Identidad visual');
     await categoria(page, 'Notificaciones');
     const fila = sec.getByTestId('planificador-ejecucion').first();
     await fila.waitFor({timeout: 20000});

@@ -167,8 +167,9 @@ export const CATEGORIAS = [
     ],
   },
   {
-    id: 'identidad', label: 'Identidad y contacto', icon: 'Palette',
-    description: 'Colores, tipografía y datos de contacto del laboratorio.',
+    // H-104: «Datos de contacto» se retiró (ninguna pantalla ni documento lo mostraba); queda la identidad visual.
+    id: 'identidad', label: 'Identidad visual', icon: 'Palette',
+    description: 'Colores y tipografía del laboratorio.',
     sections: [
       {
         id: 'marca', kind: 'ambito', scope: 'identidad.marca', title: 'Identidad visual',
@@ -179,18 +180,6 @@ export const CATEGORIAS = [
           { id: 'color_primario', type: 'color', contraste: 'blanco', label: 'Color primario', microcopy: 'Color principal de botones y acentos.', aplica: 'Lo aplica la interfaz (tema claro) a botones, acentos y el menú lateral.' },
           { id: 'color_secundario', type: 'color', contraste: 'fondo', label: 'Color secundario', microcopy: 'Color de apoyo para encabezados.', aplica: 'Lo aplica la interfaz (tema claro) a los encabezados de cada pantalla.' },
           { id: 'fuente', type: 'select', label: 'Tipografía', options: opciones([['inter', 'Inter'], ['plex', 'IBM Plex'], ['system', 'Del sistema']]), microcopy: 'Fuente tipográfica del panel.', aplica: 'La aplica la interfaz; si la fuente no está instalada en el equipo, se usa la del sistema.' },
-        ],
-      },
-      {
-        id: 'contacto', kind: 'ambito', scope: 'identidad.contacto', title: 'Datos de contacto',
-        description: 'Contacto del laboratorio para clínicas y doctores (no hay portal externo en esta versión).',
-        fields: [
-          // H-104: el servidor guarda estos datos (ámbito identidad.contacto) pero ninguna pantalla ni documento los muestra todavía:
-          // se dice en pantalla con la marca «pendiente».
-          { id: 'telefono', type: 'text', label: 'Teléfono principal', max: 40, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
-          { id: 'correo', type: 'text', label: 'Correo de contacto', max: 200, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
-          { id: 'direccion', type: 'textarea', label: 'Dirección', max: 500, nullable: true, rows: 2, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
-          { id: 'horario', type: 'text', label: 'Horario de atención', max: 200, nullable: true, pendiente: 'Se guarda; ninguna pantalla ni documento lo muestra todavía.' },
         ],
       },
     ],
