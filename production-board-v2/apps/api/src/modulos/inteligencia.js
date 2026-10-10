@@ -1,4 +1,6 @@
 import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import {vigilarConexiones} from '../conexiones.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -9,9 +11,11 @@ import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
   advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
-  kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, saludDato, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
+  kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
+import {crearCacheSalud} from '../dominio/salud-cache.js';
+import {calcularSaludParalela} from '../dominio/salud-paralela.js';
 import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
@@ -150,6 +154,9 @@ class LecturaPendiente extends Error {}
 
 export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
+  const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
+  app.addHook('onClose',async()=>{await auxiliarSalud.end();});
+  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud)});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
     let body = null;
@@ -162,10 +169,10 @@ export async function registrar({app, pool, config}) {
   // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
   const previstas = new Map();
   // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
-  const read = (path, permissions, handler) => app.get(path, async (req, reply) => {
+  const read = (path, permissions, handler, dependencias = []) => app.get(path, async (req, reply) => {
     const leidas = new Map();
     const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
-    await leerFuera(previstas.get(req.url) ?? []);
+    await leerFuera(previstas.get(req.url) ?? dependencias);
     for (let intento = 1; ; intento++) {
       const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
       // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
@@ -376,10 +383,12 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/inteligencia/salud', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
     const ctx = await contexto(c, config, auth, lector(req));
-    const s = await saludDato(c, ctx);
+    const s = await leerSalud(c, ctx);
     return {...cabecera(ctx), kpis: await finalizar(c, ctx, s.kpis, null), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
       fuentes: s.fuentes, cobertura_minima_pct: s.cobertura_minima_pct};
-  });
+  // Salud siempre mide Equipos. Leerlo antes evita descartar y repetir toda la
+  // conciliación en la primera apertura, sin tomar una segunda conexión anidada.
+  }, ['/api/v1/equipos']);
 
   read('/api/v1/inteligencia/operacional', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});
