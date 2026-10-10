@@ -58,10 +58,10 @@ export async function preautorizar(pool,config,req,permissions=null) {
 
 export function commandRoute(app,pool,config) {
  const runCommand=commandRunner(pool,config);
- return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt})=>app.post(path,async(req,reply)=>{
+ return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null})=>app.post(path,async(req,reply)=>{
   await preautorizar(pool,config,req,permissions);
   const params=parse(paramsSchema,req.params??{}),body=parse(schema,req.body),key=parse(uuid,req.headers['idempotency-key']);
-  return runCommand({req,reply,name,key,body:{params,body},receipt,
+  return runCommand({req,reply,name,key,body:{params,body},receipt,isolation,
    authorize:async ctx=>{
     if(permissions!==null) requireAny(ctx.auth,...permisosDe(permissions));
     else if(!authorize) throw new ApiError(403,'NO_AUTORIZADO');

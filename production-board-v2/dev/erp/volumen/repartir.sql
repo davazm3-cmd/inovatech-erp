@@ -8,9 +8,16 @@
 SET session_replication_role = replica;
 SET statement_timeout = 0;
 CREATE TEMP TABLE volumen_bp AS
-  WITH g AS (SELECT submitted_at AS o, row_number() OVER (ORDER BY submitted_at, id) AS k, count(*) OVER () AS n
+  WITH habiles AS (SELECT array_agg(d ORDER BY d) AS dias FROM (
+    SELECT d::date AS d FROM generate_series((clock_timestamp() AT TIME ZONE current_setting('volumen.zona'))::date-520,
+      (clock_timestamp() AT TIME ZONE current_setting('volumen.zona'))::date,interval '1 day') d
+    WHERE extract(isodow FROM d)<=5 ORDER BY d DESC LIMIT 260) h),
+  g AS (SELECT submitted_at AS o, row_number() OVER (ORDER BY submitted_at, id) AS k, count(*) OVER () AS n
              FROM orders WHERE submitted_at >= current_setting('volumen.t0')::timestamptz)
-  SELECT o, clock_timestamp() - current_setting('volumen.periodo')::interval * (1 - k::double precision / n) AS n FROM g
+  SELECT o, CASE WHEN current_setting('volumen.laborables')='true' THEN
+    ((h.dias[((k-1)*260/n+1)::int]::timestamp+interval '8 hours'
+      +interval '8 hours'*(((k-1)*260%n)::double precision/n)) AT TIME ZONE current_setting('volumen.zona'))
+    ELSE clock_timestamp() - current_setting('volumen.periodo')::interval * (1 - k::double precision / n) END AS n FROM g CROSS JOIN habiles h
   UNION ALL SELECT clock_timestamp() + interval '1 second', clock_timestamp() + interval '1 second';
 CREATE INDEX ON volumen_bp(o);
 ANALYZE volumen_bp;
@@ -27,7 +34,7 @@ BEGIN
      array_agg(a.attname::text ORDER BY a.attnum) FILTER (WHERE a.atttypid='timestamptz'::regtype) ts,
      array_agg(a.attname::text ORDER BY a.attnum) FILTER (WHERE a.atttypid='date'::regtype) ds
    FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
-   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname NOT IN ('sessions','schema_migrations','laboratory_context')
+   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname NOT IN ('sessions','schema_migrations','laboratory_context','read_queries','read_query_items')
    GROUP BY c.relname
  LOOP
    CONTINUE WHEN r.ts IS NULL;

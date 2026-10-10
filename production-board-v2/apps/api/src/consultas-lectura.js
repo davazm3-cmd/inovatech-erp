@@ -1,0 +1,43 @@
+import {createHash, randomUUID} from 'node:crypto';
+import {canonical} from './contracts.js';
+import {ApiError} from './security.js';
+import {cursorFor, page, INT, isoText} from './comun.js';
+
+const autorizacion = auth => createHash('sha256').update(canonical({revision: String(auth.auth_revision),
+  permisos: [...new Set(auth.grants.map(g => canonical(g)))].sort(), links: [...auth.links].sort(), factor: auth.second_factor})).digest('hex');
+
+// Se llama dentro del comando en REPEATABLE READ; ni los GET ni el navegador escriben estos cortes.
+export async function guardarConsulta(c, config, auth, resource, filters, {items, summary}) {
+  const id = randomUUID();
+  await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
+  // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso.
+  await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
+    SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+  await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN (
+    SELECT id FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 ORDER BY created_at DESC,id OFFSET 2)`, [config.labId, auth.user_id, resource]);
+  const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary)
+    VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',$7)
+    RETURNING ${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at`,
+  [config.labId, id, auth.user_id, resource, autorizacion(auth), filters, {...summary, total: items.length}])).rows[0];
+  await c.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
+    SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x(p,n)`, [config.labId, id, JSON.stringify(items)]);
+  return {consulta_id: id, ...meta};
+}
+
+export async function paginaConsulta(c, config, auth, resource, {consulta_id, cursor, limit}) {
+  const query = (await c.query(`SELECT *,${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at_text,
+    expires_at>clock_timestamp() AS vigente FROM read_queries WHERE laboratory_id=$1 AND id=$2 AND actor_id=$3 AND resource=$4`,
+  [config.labId, consulta_id, auth.user_id, resource])).rows[0];
+  if (!query) throw new ApiError(404, 'NO_ENCONTRADO');
+  if (!query.vigente) throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
+  if (query.authorization_hash !== autorizacion(auth)) throw new ApiError(409, 'AUTORIZACION_CAMBIO', 'Los permisos cambiaron; actualice el listado.');
+  const codec = cursorFor({resource, consulta_id, actor: auth.user_id, laboratory_id: config.labId, filters: query.filters});
+  const cur = codec.decode(cursor, [INT]);
+  if (cur && (BigInt(cur[0]) < 1n || BigInt(cur[0]) > 9223372036854775807n)) throw new ApiError(400, 'DATOS_INVALIDOS', 'Cursor inválido.');
+  const rows = (await c.query(`SELECT position::text AS position,payload FROM read_query_items
+    WHERE laboratory_id=$1 AND query_id=$2 AND position>$3::bigint ORDER BY read_query_items.position LIMIT $4`,
+  [config.labId, consulta_id, cur?.[0] ?? '0', limit + 1])).rows;
+  const result = page(rows, limit, codec, r => [r.position]);
+  return {...query.summary, consulta_id, corte: query.corte, expires_at: query.expires_at_text,
+    items: result.items.map(r => r.payload), next_cursor: result.next_cursor};
+}
