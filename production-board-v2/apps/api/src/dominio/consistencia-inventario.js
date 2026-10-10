@@ -1,4 +1,5 @@
 import {folio} from './inventarios.js';
+import {crearColaConsultas} from '../cola-consultas.js';
 
 // Auditoría de consistencia de Inventarios (decisión del 2026-10-04: los datos nuevos deben permitir comprobar la
 // consistencia de cantidades y costos). Solo lectura: compara en PostgreSQL lo que cada registro dice con lo que sus
@@ -50,28 +51,21 @@ const CHECKS = [
     FROM stock_movements m LEFT JOIN inventory_delivery_custody k ON (k.laboratory_id,k.delivery_movement_id)=(m.laboratory_id,m.id)
     WHERE m.laboratory_id=$1 AND m.movement_type='surtido' AND (k.delivery_movement_id IS NULL OR k.delivered<>-m.quantity)`],
   ['CUSTODIA_BITACORA', 'Los estados de cada custodia son la suma de su bitácora', `
-    SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k LEFT JOIN LATERAL (SELECT
-        coalesce(sum(quantity) FILTER (WHERE kind='por_resolver'),0) AS por_resolver,coalesce(sum(quantity) FILTER (WHERE kind='conservado'),0) AS conservado,
-        coalesce(sum(quantity) FILTER (WHERE kind='consumido'),0) AS consumido,coalesce(sum(quantity) FILTER (WHERE kind='perdido'),0) AS perdido,
-        coalesce(sum(quantity) FILTER (WHERE kind='devolucion_registrada'),0) AS registrada,coalesce(sum(quantity) FILTER (WHERE kind='devolucion_recibida'),0) AS recibida,
-        coalesce(sum(quantity) FILTER (WHERE kind='devolucion_faltante'),0) AS faltante,coalesce(sum(quantity) FILTER (WHERE kind='no_apto'),0) AS no_apto,
-        coalesce(sum(quantity) FILTER (WHERE kind='baja'),0) AS baja,coalesce(sum(quantity) FILTER (WHERE kind='devuelto_up'),0) AS devuelto_up,
-        coalesce(sum(quantity) FILTER (WHERE source='asignado'),0) AS de_asignado,coalesce(sum(quantity) FILTER (WHERE source='pendiente'),0) AS de_pendiente,
-        -- D15 (051): el consumo corregido sale de lo consumido y vuelve a lo asignado o a por resolver.
-        coalesce(sum(quantity) FILTER (WHERE kind='consumo_corregido'),0) AS corregido,
-        coalesce(sum(quantity) FILTER (WHERE kind='consumo_corregido' AND target='asignado'),0) AS a_asignado,
-        coalesce(sum(quantity) FILTER (WHERE kind='consumo_corregido' AND target='pendiente'),0) AS a_pendiente
-      FROM inventory_custody_entries e WHERE e.laboratory_id=k.laboratory_id AND e.delivery_movement_id=k.delivery_movement_id) e ON true
-    WHERE k.laboratory_id=$1 AND (k.assigned<>k.delivered-e.por_resolver+e.conservado-e.devuelto_up-e.de_asignado+e.a_asignado
-      OR k.pending<>e.por_resolver-e.conservado-e.de_pendiente+e.faltante+e.a_pendiente OR k.in_return<>e.registrada-e.recibida-e.faltante
-      OR k.returned<>e.recibida+e.devuelto_up OR k.consumed<>e.consumido-e.corregido OR k.lost<>e.perdido OR k.rejected<>e.no_apto-e.baja OR k.written_off<>e.baja)`],
+    WITH e AS (SELECT * FROM public.health_custody_delivery_ledger($1))
+    SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k LEFT JOIN e USING(delivery_movement_id)
+    WHERE k.laboratory_id=$1 AND (k.assigned<>k.delivered-coalesce(e.por_resolver,0)+coalesce(e.conservado,0)-coalesce(e.devuelto_up,0)-coalesce(e.de_asignado,0)+coalesce(e.a_asignado,0)
+      OR k.pending<>coalesce(e.por_resolver,0)-coalesce(e.conservado,0)-coalesce(e.de_pendiente,0)+coalesce(e.faltante,0)+coalesce(e.a_pendiente,0)
+      OR k.in_return<>coalesce(e.registrada,0)-coalesce(e.recibida,0)-coalesce(e.faltante,0)
+      OR k.returned<>coalesce(e.recibida,0)+coalesce(e.devuelto_up,0) OR k.consumed<>coalesce(e.consumido,0)-coalesce(e.corregido,0)
+      OR k.lost<>coalesce(e.perdido,0) OR k.rejected<>coalesce(e.no_apto,0)-coalesce(e.baja,0) OR k.written_off<>coalesce(e.baja,0))`],
   ['CUSTODIA_DEVOLUCIONES', 'Lo que una custodia tiene en devolución y lo devuelto coinciden con sus devoluciones', `
-    SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k LEFT JOIN LATERAL (SELECT
+    WITH r AS (SELECT delivery_movement_id,
         coalesce(sum(r.quantity) FILTER (WHERE r.status IN ('registrada','sin_cuantificar')),0) AS en_curso,
         coalesce(sum(r.received_quantity) FILTER (WHERE r.status='recibida'),0) AS recibida
-      FROM inventory_delivery_returns r WHERE r.laboratory_id=k.laboratory_id AND r.delivery_movement_id=k.delivery_movement_id) r ON true
-    WHERE k.laboratory_id=$1 AND (k.in_return<>r.en_curso OR k.returned<>r.recibida+coalesce((SELECT sum(e.quantity) FROM inventory_custody_entries e
-      WHERE e.laboratory_id=k.laboratory_id AND e.delivery_movement_id=k.delivery_movement_id AND e.kind='devuelto_up'),0))`],
+      FROM inventory_delivery_returns r WHERE r.laboratory_id=$1 GROUP BY delivery_movement_id),
+      e AS (SELECT delivery_movement_id,devuelto_up AS devuelto FROM public.health_custody_delivery_ledger($1))
+    SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k LEFT JOIN r USING(delivery_movement_id) LEFT JOIN e USING(delivery_movement_id)
+    WHERE k.laboratory_id=$1 AND (k.in_return<>coalesce(r.en_curso,0) OR k.returned<>coalesce(r.recibida,0)+coalesce(e.devuelto,0))`],
   ['DEVOLUCION_ORIGEN', 'Cada devolución al almacén viene de exactamente una entrega (devolución recibida o devuelta por UP) y la refleja', `
     SELECT ${posicion('m.sku_id', 'm.lot_id', 'm.warehouse_id')}||' · '||${fecha('m.created_at')} AS ref,m.id AS movement_id
     FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='devolucion'
@@ -86,9 +80,9 @@ const CHECKS = [
     SELECT ${folio('CON', 'co.number')}||': su movimiento no es un consumo',co.movement_id FROM inventory_consumptions co
       JOIN stock_movements m ON (m.laboratory_id,m.id)=(co.laboratory_id,co.movement_id) WHERE co.laboratory_id=$1 AND m.movement_type<>'consumo'`],
   ['CONSUMO_CUSTODIA', 'Cada consumo desde la custodia está reflejado por completo en su bitácora', `
-    SELECT ${folio('CON', 'co.number')} AS ref,co.id AS consumption_id FROM inventory_consumptions co WHERE co.laboratory_id=$1 AND co.delivery_movement_id IS NOT NULL
-      AND co.quantity<>coalesce((SELECT sum(e.quantity) FROM inventory_custody_entries e WHERE e.laboratory_id=co.laboratory_id AND e.consumption_id=co.id
-        AND e.kind='consumido'),0)`],
+    WITH e AS (SELECT * FROM public.health_custody_consumption_ledger($1))
+    SELECT ${folio('CON', 'co.number')} AS ref,co.id AS consumption_id FROM inventory_consumptions co LEFT JOIN e ON e.consumption_id=co.id
+    WHERE co.laboratory_id=$1 AND co.delivery_movement_id IS NOT NULL AND co.quantity<>coalesce(e.q,0)`],
   // D15 (051): cada consumo corregido desde la custodia tiene exactamente una corrección que lo liga, con la misma cantidad.
   ['CORRECCION_CONSUMO_CUSTODIA', 'Cada consumo corregido en la bitácora de custodia tiene su corrección ligada (misma cantidad y consumo)', `
     SELECT ${folio('MC', 'e.number')} AS ref,e.id AS entry_id FROM inventory_custody_entries e
@@ -121,7 +115,7 @@ const CHECKS = [
   ['CARGOS_MATERIAL', 'Lo cargado a cada trabajo es su consumo (directo y de lo entregado) más lo perdido y dado de baja de su custodia', `
     WITH ch AS (SELECT order_id,work_id,sku_id,sum(quantity) AS q FROM inventory_material_charges($1,NULL,NULL) GROUP BY 1,2,3),
       ex AS (SELECT order_id,work_id,sku_id,sum(q) AS q FROM (
-        SELECT order_id,work_id,sku_id,quantity AS q FROM inventory_consumptions_net WHERE laboratory_id=$1 AND movement_id IS NOT NULL
+        SELECT order_id,work_id,sku_id,quantity AS q FROM inventory_consumptions_net_bulk($1) WHERE movement_id IS NOT NULL
         UNION ALL SELECT k.order_id,k.work_id,k.sku_id,CASE WHEN e.kind='consumo_corregido' THEN -e.quantity ELSE e.quantity END FROM inventory_custody_entries e
           JOIN inventory_delivery_custody k ON (k.laboratory_id,k.delivery_movement_id)=(e.laboratory_id,e.delivery_movement_id)
           WHERE e.laboratory_id=$1 AND e.kind IN ('consumido','consumo_corregido','perdido','baja')) x
@@ -215,17 +209,39 @@ const CHECKS = [
 const GRUPOS = {
   LINEA_D20: {
     campos: {TRABAJO_ENTREGADO: ['reservation_id', 'work_id'], CONSUMO_SUPERIOR_SIN_MOTIVO: ['work_id', 'sku_id']},
-    sql: `WITH entregadas AS (SELECT sr.order_id,sr.work_id,sr.sku_id,sr.id,sr.status FROM stock_reservations sr
-        WHERE sr.laboratory_id=$1 AND sr.status<>'cancelada'
-          AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id)
-          AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id AND pu.status<>'entregada')),
-      consumidas AS (SELECT co.work_id,co.sku_id,sum(co.excess_quantity) AS motivado FROM inventory_consumptions co
-        JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision GROUP BY co.work_id,co.sku_id),
-      lineas AS MATERIALIZED (SELECT x.work_id,x.sku_id,ml.pending,ml.excess,ml.open_unit
-        FROM inventory_material_lines($1,NULL) ml JOIN (SELECT work_id,sku_id FROM entregadas UNION SELECT work_id,sku_id FROM consumidas) x
-          ON (ml.work_id,ml.sku_id)=(x.work_id,x.sku_id))
+    proyectado: `WITH candidatas AS (
+      SELECT sr.* FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante')
+      UNION ALL SELECT sr.* FROM health_material_facts l JOIN stock_reservations sr
+        ON (sr.laboratory_id,sr.work_id,sr.sku_id)=(l.laboratory_id,l.work_id,l.sku_id)
+        WHERE l.laboratory_id=$1 AND l.pending<>0 AND sr.status NOT IN ('cancelada','reservada','faltante'))
+    SELECT 'TRABAJO_ENTREGADO' AS codigo,${trabajo('e.order_id','e.work_id','e.sku_id')}||': '||e.status AS ref,
+      e.id AS reservation_id,e.work_id,NULL::uuid AS sku_id FROM candidatas e
+      WHERE EXISTS(SELECT 1 FROM production_units p WHERE p.laboratory_id=$1 AND p.work_id=e.work_id)
+        AND NOT EXISTS(SELECT 1 FROM production_units p WHERE p.laboratory_id=$1 AND p.work_id=e.work_id AND p.status<>'entregada')
+    UNION ALL SELECT 'CONSUMO_SUPERIOR_SIN_MOTIVO',${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=l.work_id)','l.work_id','l.sku_id')}
+      ||': excede '||l.excess::text||', con motivo '||l.motivated::text,NULL::uuid,l.work_id,l.sku_id FROM health_material_facts l
+      WHERE l.laboratory_id=$1 AND l.has_consumption AND NOT l.open_unit AND l.excess>l.motivated`,
+    sql: `WITH w AS MATERIALIZED (SELECT id,work_revision FROM works WHERE laboratory_id=$1),
+ unidades AS (SELECT work_id,bool_and(status='entregada') AS entregado FROM production_units WHERE laboratory_id=$1 GROUP BY work_id),
+ entregadas AS (SELECT sr.order_id,sr.work_id,sr.sku_id,sr.id,sr.status FROM stock_reservations sr JOIN unidades u ON u.work_id=sr.work_id AND u.entregado
+   WHERE sr.laboratory_id=$1 AND sr.status<>'cancelada'),
+ consumos AS MATERIALIZED (SELECT co.work_id,co.sku_id,co.quantity,co.excess_quantity,co.open_unit_id FROM inventory_consumptions_net_bulk($1) co
+   JOIN w ON w.id=co.work_id AND w.work_revision=co.work_revision),
+ consumidas AS (SELECT work_id,sku_id,sum(excess_quantity) AS motivado FROM consumos GROUP BY work_id,sku_id),
+ b AS (SELECT work_id,sku_id,coalesce(sum(e),0)::numeric(14,4) AS estimado,coalesce(sum(r),0)::numeric(14,4) AS consumido,
+   coalesce(sum(a),0)::numeric(14,4) AS aceptado,bool_or(o) AS abierta FROM (
+     SELECT l.work_id,l.sku_id,l.quantity AS e,NULL::numeric AS r,NULL::numeric AS a,false AS o FROM inventory_work_demand_current_lines l
+       JOIN w ON w.id=l.work_id WHERE l.laboratory_id=$1 AND l.sku_id IS NOT NULL
+     UNION ALL SELECT work_id,sku_id,NULL,quantity,NULL,open_unit_id IS NOT NULL AND quantity>0 FROM consumos
+     UNION ALL SELECT n.work_id,n.sku_id,NULL,-n.quantity,NULL,false FROM inventory_consumption_inutilizations n
+       JOIN w ON w.id=n.work_id AND w.work_revision=n.work_revision WHERE n.laboratory_id=$1
+     UNION ALL SELECT n.work_id,n.sku_id,NULL,NULL,n.quantity,false FROM inventory_demand_differences n
+       JOIN w ON w.id=n.work_id AND w.work_revision=n.work_revision WHERE n.laboratory_id=$1 AND n.status='aceptada'
+   ) k GROUP BY work_id,sku_id),
+ lineas AS (SELECT work_id,sku_id,CASE WHEN abierta THEN 0 ELSE greatest(0,estimado-consumido-aceptado) END AS pending,
+   CASE WHEN abierta THEN 0 ELSE greatest(0,consumido-estimado) END AS excess,abierta AS open_unit FROM b)
     SELECT 'TRABAJO_ENTREGADO' AS codigo,${trabajo('e.order_id', 'e.work_id', 'e.sku_id')}||': '||e.status AS ref,e.id AS reservation_id,e.work_id,NULL::uuid AS sku_id
-    FROM entregadas e JOIN lineas l ON (l.work_id,l.sku_id)=(e.work_id,e.sku_id) WHERE e.status IN ('reservada','faltante') OR NOT (l.pending=0)
+    FROM entregadas e LEFT JOIN lineas l ON (l.work_id,l.sku_id)=(e.work_id,e.sku_id) WHERE e.status IN ('reservada','faltante') OR NOT (coalesce(l.pending,0)=0)
     UNION ALL
     SELECT 'CONSUMO_SUPERIOR_SIN_MOTIVO',${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=c.work_id)', 'c.work_id', 'c.sku_id')}
       ||': excede '||l.excess::text||', con motivo '||c.motivado::text,NULL::uuid,c.work_id,c.sku_id
@@ -285,24 +301,37 @@ const CHECKS_COSTOS = [
     WHERE x.created_at<x.anterior`, 'aviso'],
 ];
 
-export async function auditarInventario(c, config, {costos = true} = {}) {
-  const checks = [], grupos = new Map();
-  for (const [code, description, sql, level = 'error'] of [...CHECKS, ...(costos ? CHECKS_COSTOS : [])]) {
+export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false} = {}) {
+  if(!lecturasConcurrentes)c=crearColaConsultas(c);
+  const grupos = new Map();
+  const estado=(await c.query('SELECT public.health_custody_valid($1) AS custodia,public.health_material_valid($1) AS material',[config.labId])).rows[0];
+  const tareas=[...CHECKS,...(costos?CHECKS_COSTOS:[])].map(async([code,description,sql,level='error'])=>{
     if (sql.grupo) {
       // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
       if (!grupos.has(sql.grupo)) {
-        grupos.set(sql.grupo, (await c.query(`SELECT * FROM (SELECT g.*,count(*) OVER (PARTITION BY g.codigo)::int AS total,
-            row_number() OVER (PARTITION BY g.codigo) AS n FROM (${GRUPOS[sql.grupo].sql}) g) x WHERE x.n<=5`, [config.labId])).rows);
+        grupos.set(sql.grupo, c.query(`SELECT * FROM (SELECT g.*,count(*) OVER (PARTITION BY g.codigo)::int AS total,
+            row_number() OVER (PARTITION BY g.codigo) AS n FROM (${estado.material?GRUPOS[sql.grupo].proyectado:GRUPOS[sql.grupo].sql}) g) x WHERE x.n<=5`, [config.labId]).then(r=>r.rows));
       }
-      const rows = grupos.get(sql.grupo).filter(r => r.codigo === code);
+      const rows = (await grupos.get(sql.grupo)).filter(r => r.codigo === code);
       const campos = GRUPOS[sql.grupo].campos[code];
-      checks.push({code, description, level, failures: rows[0]?.total ?? 0,
-        examples: rows.map(r => Object.fromEntries([['ref', r.ref], ...campos.map(k => [k, r[k]])]))});
-      continue;
+      return {code, description, level, failures: rows[0]?.total ?? 0,
+        examples: rows.map(r => Object.fromEntries([['ref', r.ref], ...campos.map(k => [k, r[k]])]))};
     }
+    const consulta=estado.custodia?sql
+      .replaceAll('public.health_custody_delivery_ledger($1)','(SELECT f.id AS delivery_movement_id,f.* FROM public.health_custody_delivery f WHERE f.laboratory_id=$1) facts')
+      .replaceAll('public.health_custody_consumption_ledger($1)','(SELECT id AS consumption_id,quantity AS q FROM public.health_custody_consumption WHERE laboratory_id=$1) facts'):sql;
     const params = code === 'OPERACION_SIN_BITACORA' ? [config.labId, [...COMANDOS_INVENTARIO]] : [config.labId];
-    const rows = (await c.query(`SELECT count(*) OVER ()::int AS total,q.* FROM (${sql}) q LIMIT 5`, params)).rows;
-    checks.push({code, description, level, failures: rows[0]?.total ?? 0, examples: rows.map(({total, ...r}) => r)});
-  }
+    // Contar sin referencias permite podar las búsquedas de folio, trabajo y SKU.
+    // Solo los ejemplos necesitan esas búsquedas. El llamador de producción mantiene
+    // ambas consultas en la misma transacción REPEATABLE READ READ ONLY.
+    const total=(await c.query(`SELECT count(*)::int AS total FROM (${consulta}) q`,params)).rows[0].total;
+    const rows=total?(await c.query(`SELECT * FROM (${consulta}) q LIMIT 5`,params)).rows:[];
+    return {code, description, level, failures: total, examples: rows};
+  });
+  // Esperar TODAS incluso ante un error: ninguna consulta puede quedar viva
+  // después de ROLLBACK/release. Promise.allSettled conserva el orden original.
+  const terminadas=await Promise.allSettled(tareas),fallida=terminadas.find(x=>x.status==='rejected');
+  if(fallida)throw fallida.reason;
+  const checks=terminadas.map(x=>x.value);
   return {ok: checks.every(x => x.level !== 'error' || x.failures === 0), checks};
 }

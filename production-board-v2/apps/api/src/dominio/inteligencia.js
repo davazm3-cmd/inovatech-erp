@@ -41,8 +41,11 @@ const filas = async (c, sql, args) => (await c.query(sql, args)).rows;
 // ── Contexto y ventanas ────────────────────────────────────────────────────────────────────────────
 // `leer` (opcional): lector de la API de otros módulos con la sesión de quien consulta (lo arma la ruta HTTP).
 export async function contexto(c, config, auth, leer = null) {
-  const s = {};
-  for (const scope of AMBITOS_LEIDOS) s[scope] = await currentSettings(c, config, scope);
+  const s=Object.fromEntries(AMBITOS_LEIDOS.map(scope=>[scope,null]));
+  const ajustes=await filas(c,`SELECT s.scope,v.revision::text AS revision,v.payload,v.created_at FROM settings_current s
+    JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
+    WHERE s.laboratory_id=$1 AND s.scope=ANY($2::text[])`,[config.labId,AMBITOS_LEIDOS]);
+  for(const {scope,...version} of ajustes)s[scope]=version;
   const b = await fila(c, `SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS hoy,${isoText('clock_timestamp()')} AS ahora`, [config.laboratoryTimezone]);
   const dia = s['laboratorio.operacion']?.payload?.dia_inicio_semana;
   // Costo directo y margen: misma visibilidad que Finanzas · Rentabilidad (material con inventario.costos y método de
@@ -1072,17 +1075,14 @@ const COBERTURAS = [
   {id: 'ordenes_sede', fuente: 'ordenes', titulo: 'Órdenes aprobadas con sede asignada', afecta: 'Ingreso y entregas por sede',
     sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'`},
   {id: 'pasos_tecnico', fuente: 'produccion', titulo: 'Salidas de estación con técnico registrado', afecta: 'Productividad por persona (Destajo)',
-    sql: `SELECT count(*) FILTER (WHERE technician_staff_id IS NOT NULL)::int AS num,count(*)::int AS den FROM production_unit_events WHERE laboratory_id=$1 AND type='salida'`},
-  // Una salida tiene inicio si el último «inicio» anterior de su UP es posterior a su última «entrada» anterior: un solo recorrido
-  // de los eventos por UP en orden (H-09), en lugar de dos búsquedas por cada salida.
+    salidas: 'tecnico'},
   {id: 'pasos_inicio', fuente: 'produccion', titulo: 'Salidas de estación con inicio registrado', afecta: 'Tiempo trabajado vs. espera',
-    sql: `SELECT count(*) FILTER (WHERE x.type='salida' AND x.ult_inicio>coalesce(x.ult_entrada,0))::int AS num,count(*) FILTER (WHERE x.type='salida')::int AS den
-      FROM (SELECT e.type,max(e.seq) FILTER (WHERE e.type='inicio') OVER w AS ult_inicio,max(e.seq) FILTER (WHERE e.type='entrada') OVER w AS ult_entrada
-        FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type IN ('salida','inicio','entrada')
-        WINDOW w AS (PARTITION BY e.unit_id ORDER BY e.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)) x`},
+    salidas: 'inicio'},
   {id: 'calidad_liberacion', fuente: 'calidad', titulo: 'UP liberadas o entregadas con inspección aprobada registrada', afecta: 'Rendimiento a primera pasada',
-    sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada'))::int AS num,
-      count(*)::int AS den FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.status IN ('lista','entregada'))`},
+    sql: `SELECT count(*) FILTER (WHERE qi.unit_id IS NOT NULL)::int AS num,count(*)::int AS den
+      FROM production_units pu LEFT JOIN (SELECT DISTINCT laboratory_id,unit_id FROM quality_inspections
+        WHERE laboratory_id=$1 AND outcome='aprobada') qi ON (qi.laboratory_id,qi.unit_id)=(pu.laboratory_id,pu.id)
+      WHERE pu.laboratory_id=$1 AND pu.status IN ('lista','entregada')`},
   {id: 'finanzas_cargo', fuente: 'finanzas', titulo: 'Órdenes aprobadas con importe que tienen cargo', afecta: 'Ingreso cargado y cartera',
     sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM charges ch WHERE ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden'))::int AS num,
       count(*)::int AS den FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0`},
@@ -1090,8 +1090,7 @@ const COBERTURAS = [
     sql: `SELECT count(*) FILTER (WHERE evidence IS NOT NULL)::int AS num,count(*)::int AS den FROM order_deliveries WHERE laboratory_id=$1`},
   // Fase 2
   {id: 'destajo_participacion', fuente: 'destajo', titulo: 'Salidas de estación con participación en Destajo', afecta: 'Productividad por persona',
-    sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id))::int AS num,
-      count(*)::int AS den FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='salida'`},
+    salidas: 'participacion'},
   {id: 'destajo_tiempo', fuente: 'destajo', titulo: 'Participaciones con tiempo de trabajo registrado', afecta: 'Tiempo trabajado por persona',
     sql: `SELECT count(*) FILTER (WHERE v.work_minutes IS NOT NULL)::int AS num,count(*)::int AS den FROM piecework_participations p
       JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision) WHERE p.laboratory_id=$1 AND NOT v.voided`},
@@ -1103,14 +1102,23 @@ const COBERTURAS = [
   // Desde la API de Equipos (estado derivado del módulo): equipos operativos con estación asignada.
   {id: 'equipos_estacion', fuente: 'equipos', titulo: 'Equipos operativos con estación asignada', afecta: 'Disponibilidad de equipos por estación', api: true},
 ];
-// El conteo no necesita ordenar ni construir cientos de miles de ejemplos. Ambas
-// consultas usan la misma selección y la instantánea de la transacción de lectura.
+// Coberturas y brechas comparten el recorrido de salidas. UNIQUE(laboratory_id,source_event_id)
+// impide multiplicar eventos al unir participaciones. Las FK validan unidad y estación;
+// una estación nula cuenta en la cobertura, pero no en la brecha (antes era un INNER JOIN).
+async function salidasSalud(c, ctx) {
+  const {valida}=await fila(c,'SELECT public.health_production_valid($1) AS valida',[ctx.lab]);
+  const desde=valida?'public.health_production_facts WHERE laboratory_id=$1':'public.health_production_canonical($1,NULL)';
+  return fila(c,`SELECT coalesce(sum(den),0)::int AS den,coalesce(sum(tecnico),0)::int AS tecnico,
+    coalesce(sum(participacion),0)::int AS participacion,coalesce(sum(inicio),0)::int AS inicio,
+    coalesce(sum(salidas_sin_tecnico),0)::int AS salidas_sin_tecnico,
+    coalesce(sum(salidas_sin_participacion),0)::int AS salidas_sin_participacion FROM ${desde}`,[ctx.lab]);
+}
+// Solo construye y ordena los cinco ejemplos; el conteo viene del recorrido compartido.
 const hallazgoSalidas = condicion => {
   const seleccion = `FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
     JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
     WHERE e.laboratory_id=$1 AND e.type='salida' AND ${condicion}`;
-  return {sql: `SELECT pu.code||' · '||s.label AS ref ${seleccion} ORDER BY e.at DESC`,
-    conteoSql: `SELECT count(*)::int AS total ${seleccion}`};
+  return {sql: `SELECT pu.code||' · '||s.label AS ref ${seleccion} ORDER BY e.at DESC,e.id DESC`};
 };
 // Reglas de conciliación entre módulos: cada una es una consulta de registros contradictorios con ejemplos.
 const CONFLICTOS = [
@@ -1196,29 +1204,32 @@ const BRECHAS_INVENTARIO = {
   SOBRANTE_ENTREGADO: 'Valor en custodia y cierre del material de órdenes entregadas',
   EVENTOS_PENDIENTES: 'Reservas y disponibilidad de material',
 };
-async function hallazgos(c, ctx, reglas) {
+async function hallazgos(c, ctx, reglas, conteos = {}) {
   const out = [];
   for (const regla of reglas) {
     let rows, total;
-    if (regla.conteoSql) {
-      total = (await fila(c, regla.conteoSql, [ctx.lab])).total;
+    if (Object.hasOwn(conteos, regla.id)) {
+      total = conteos[regla.id];
       rows = total ? await filas(c, `${regla.sql} LIMIT 5`, [ctx.lab]) : [];
     } else {
       rows = await filas(c, `SELECT count(*) OVER ()::int AS total,ref FROM (${regla.sql}) q LIMIT 5`, [ctx.lab]);
       total = rows[0]?.total ?? 0;
     }
-    const {sql, conteoSql, ...meta} = regla;
+    const {sql, ...meta} = regla;
     out.push({...meta, conteo: total, ejemplos: rows.map(x => x.ref)});
   }
   return out;
 }
 // Coberturas medidas con su estado contra el umbral configurado (sin la conciliación de Inventarios).
-export async function coberturasSalud(c, ctx) {
+export async function coberturasSalud(c, ctx, salidas = null) {
+  salidas ??= await salidasSalud(c, ctx);
   const coberturas = [];
   for (const cb of COBERTURAS) {
     if (cb.fuente === 'finanzas' && !ctx.economia) {coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, restringida: true}); continue;}
     let x;
-    if (cb.api) {
+    if (cb.salidas) {
+      x = await fila(c, 'SELECT $1::int AS num,$2::int AS den,CASE WHEN $2::int>0 THEN round(100.0*$1::int/$2::int,1)::text END AS pct', [salidas[cb.salidas], salidas.den]);
+    } else if (cb.api) {
       // Equipos operativos (no retirados) con estación, según la lista de Equipos con la sesión de quien consulta.
       const eq = await equiposLista(ctx);
       if (eq.estado !== 'ok') {coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, restringida: eq.estado === 'restringido',
@@ -1246,16 +1257,18 @@ async function kpisCobertura(c, coberturas, fts) {
     r('salud.fuentes_conectadas', String(conectadas), undefined, {periodo: 'Al corte', cobertura: `${conectadas} de ${totalFuentes} fuentes previstas`}),
   ]};
 }
-export async function saludDato(c, ctx) {
-  const coberturas = await coberturasSalud(c, ctx);
+export async function saludDato(c, ctx, {lecturasConcurrentes=false}={}) {
+  const salidas = await salidasSalud(c, ctx);
+  const coberturas = await coberturasSalud(c, ctx, salidas);
   const conflictos = await hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar')));
-  const brechas = await hallazgos(c, ctx, BRECHAS);
+  const brechas = await hallazgos(c, ctx, BRECHAS, {salidas_sin_tecnico: salidas.salidas_sin_tecnico,
+    salidas_sin_participacion: salidas.salidas_sin_participacion});
   // Conciliación de Inventarios (auditoría de consistencia, dominio/consistencia-inventario.js): sus comprobaciones de error
   // son conflictos (libro ↔ saldo, custodia ↔ bitácora, reservas, devoluciones, cargos, costos congelados, bitácora de
   // comandos); el sobrante de trabajos entregados y la demanda sin procesar son brechas que se corrigen en Inventarios.
   // Cada comprobación con diferencias es su propio conflicto; si todas cuadran, una sola fila lo dice. Los ejemplos (folio,
   // artículo, lote, almacén) solo se muestran a quien consulta Inventarios.
-  const inventario = await auditarInventario(c, {labId: ctx.lab});
+  const inventario = await auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes});
   const errores = inventario.checks.filter(x => x.level === 'error');
   const refs = x => (ctx.inventario ? x.examples.map(e => e.ref) : []);
   for (const x of errores.filter(e => e.failures)) {
