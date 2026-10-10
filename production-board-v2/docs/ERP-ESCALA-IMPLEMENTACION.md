@@ -107,7 +107,7 @@ completa para este bloque sin cambios de esquema o interfaz.
 David confirmó mantener el objetivo de 2 000 ms. Las mediciones históricas de esta
 sección se conservan como antecedentes; no certifican el estado actual.
 
-Las migraciones nuevas, todavía sin publicar, son 084–091. Además de las
+Las migraciones agregadas en este bloque son 084–091. Además de las
 agregaciones y el registro de cambios, 087, 088 y 090 mantienen proyecciones de
 producción, custodia y materiales dentro de la transacción que cambia sus fuentes.
 Se bloquea la fila de la unidad, entrega, consumo o trabajo afectado antes de
