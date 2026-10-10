@@ -100,12 +100,20 @@ estado persistente nuevo que revertir. Lint y build pasaron; persiste el aviso d
 tamaño del paquete web. No se repitieron navegador, aislamiento ni la suite API
 completa para este bloque sin cambios de esquema o interfaz.
 
-### Salud · objetivo de 2 segundos aprobado localmente
+### Salud · rendimiento local bajo 2 segundos, integración pendiente
 
 #### Estado vigente del objetivo de 2 segundos
 
 David confirmó mantener el objetivo de 2 000 ms. Las mediciones históricas de esta
 sección se conservan como antecedentes; no certifican el estado actual.
+
+El [PR #7](https://github.com/davazm3-cmd/inovatech-erp/pull/7) sigue abierto hacia
+`dev`. Cuatro controles de CI aprobaron; la suite de API falló 910/911 en la prueba
+de un lector con instantánea antigua (conteo esperado 299, recibido 298 después
+de una corrección). Se añadieron trazas de instantánea, historia, proyección y
+decisiones de caché; las 13 regresiones de Salud pasan aisladamente en el Mac.
+Falta identificar y corregir la causa antes de fusionar o cerrar este punto.
+No se modifica el umbral de dos segundos ni se inicia el punto siguiente.
 
 Las migraciones agregadas en este bloque son 084–091. Además de las
 agregaciones y el registro de cambios, 087, 088 y 090 mantienen proyecciones de
@@ -315,7 +323,8 @@ la suite financiera afectada también pasaron (ocho pruebas).
 La última comprobación de cortes y medición de flujo pasó nueve pruebas, incluida la
 comparación con la fórmula canónica después de filtrar eventos que no intervienen en ella.
 
-1. Salud: aceptación local de 2 segundos completada. Informar y esperar OK antes de continuar.
+1. Salud: rendimiento local de 2 segundos demostrado; cierre pendiente del fallo
+   de consistencia en CI. Después informar y esperar OK antes de continuar.
 2. Paginación de Producción, no conformidades y retrabajos; métricas globales en servidor,
    detalle bajo demanda y eliminación de descargas completas del modelo general.
 3. Completar navegador de paginación multipágina y caso antiguo; exportaciones con
