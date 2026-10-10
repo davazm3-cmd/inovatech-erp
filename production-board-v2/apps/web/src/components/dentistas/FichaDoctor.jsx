@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import {
   X, ExternalLink, Lock, Wallet, StickyNote, Stethoscope, AlertTriangle, SlidersHorizontal, Truck, MessageSquare, History, BarChart3, Building2, Plus, Unlink,
-  UserPlus, Pencil, CheckCircle2,
+  UserPlus, Pencil, CheckCircle2, ChevronDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Cajon } from '@/components/ui/cajon';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { ESPECIALIDADES, DOCTOR_SEGMENTO, CANALES } from './catalogos';
@@ -31,8 +33,8 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
   const { resolver, dialog: resolverDialog } = useResolverAlerta(() => { refrescar(); setNotasVersion((v) => v + 1); });
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="flex h-full w-full max-w-lg flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Ficha de doctor">
+    // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Ficha de doctor">
         <QueryState query={q} loadingLabel="Cargando ficha del doctor…">
           {(d) => {
             const activos = d.vinculos.filter((v) => v.activo);
@@ -41,6 +43,12 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
             const p = d.preferencias ?? {};
             const est = d.estadisticas;
             const clinicaUnica = clinicas.length === 1 ? clinicas[0].cliente_id : undefined;
+            // AUD-75 (David, 2026-10-08): «Estado de cuenta» abre Finanzas › Estados de cuenta ya filtrado por la cuenta del doctor: sus
+            // vínculos activos (clínicas y cuenta propia), cada uno un cliente con su estado de cuenta. Con varios, primero la lista para
+            // elegir uno; sin ninguno no hay qué abrir y el botón no aparece. Solo se muestra si la sesión abre esa pestaña
+            // (perms.finanzas = puedeAbrir('finanzas', 'estados'), AUD-65).
+            const cuentas = activos;
+            const verEstadoCuenta = (clienteId) => onNavigateModule?.('finanzas', 'estados', { customerId: clienteId });
             return (
               <>
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3">
@@ -120,7 +128,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                             </button>
                             <ClinicaEstadoBadge estado={v.estado} />
                             {perms.gestionar && v.activo && v.tipo === 'clinic' && (
-                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-600" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(v); }} aria-label={`Desvincular de ${v.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}
                           </div>
                         ))}
@@ -218,7 +226,10 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                       <Field label="Retrabajos" value={`${est.retrabajos}`} />
                       <Field label="Tasa de retrabajo" value={est.tasa_retrabajo !== null ? `${est.tasa_retrabajo}%` : '—'} />
                     </dl>
-                    <p className="mt-2 text-[10px] text-muted-foreground">Derivadas de las órdenes donde es solicitante. Tasa de retrabajo = órdenes con retrabajo / órdenes incorporadas a producción.</p>
+                    <p className="mt-2 text-[10px] text-muted-foreground">
+                      Derivadas de las órdenes donde es solicitante. La facturación son cargos menos notas de crédito, cada uno en su fecha, sin órdenes canceladas antes de producción; promedio por orden =
+                      facturación histórica ÷ órdenes con cargo. Tasa de retrabajo = órdenes con retrabajo / órdenes incorporadas a producción.
+                    </p>
                   </section>
 
                   <Separator className="my-4" />
@@ -226,7 +237,15 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <section>
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-semibold">Estado de cuenta (resumen)</h4>
-                      {perms.finanzas && <button type="button" onClick={() => onNavigateModule?.('finanzas')} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Ir a Finanzas <ExternalLink className="h-3 w-3" /></button>}
+                      {/* AUD-90 (David, 2026-10-08): antes «Ir a Finanzas» (abría el Resumen). Hace lo mismo que el botón del pie, con
+                          sus reglas (AUD-65, AUD-75): una cuenta, directo a su estado de cuenta; varias, la lista para elegir. */}
+                      {perms.finanzas && (
+                        <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
+                          <button type="button" onClick={onClick} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">
+                            Ver estado de cuenta {lista ? <ChevronDown className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
+                          </button>
+                        )} />
+                      )}
                     </div>
                     <div className="mt-2 rounded-lg border bg-card p-3">
                       {d.economia.visible ? (
@@ -257,7 +276,13 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                   <div className="flex flex-wrap items-center gap-2">
                     {perms.gestionar && <Button size="sm" className="gap-1.5" onClick={() => setEditar(true)}><Stethoscope className="h-3.5 w-3.5" /> Editar ficha</Button>}
                     {perms.notas && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setNota(true)}><StickyNote className="h-3.5 w-3.5" /> Agregar nota</Button>}
-                    {perms.finanzas && <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={() => onNavigateModule?.('finanzas')}><Wallet className="h-3.5 w-3.5" /> Estado de cuenta</Button>}
+                    {perms.finanzas && (
+                      <AccesoEstadoCuenta cuentas={cuentas} onVer={verEstadoCuenta} boton={({ onClick, lista }) => (
+                        <Button variant="outline" size="sm" className="ml-auto gap-1.5" onClick={onClick}>
+                          <Wallet className="h-3.5 w-3.5" /> Estado de cuenta {lista && <ChevronDown className="h-3.5 w-3.5" />}
+                        </Button>
+                      )} />
+                    )}
                     {!perms.gestionar && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Solo lectura</span>}
                   </div>
                 </div>
@@ -279,8 +304,30 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
             );
           }}
         </QueryState>
-      </div>
-    </div>
+    </Cajon>
+  );
+};
+
+// Acceso al estado de cuenta del doctor (AUD-75; AUD-90: el botón del pie y «Ver estado de cuenta» del resumen son el mismo):
+// sin vínculos activos no aparece; con una cuenta abre Finanzas › Estados de cuenta con ella; con varias, primero la lista para
+// elegir. `boton({ onClick, lista })` dibuja el disparador; quien lo usa ya comprobó el permiso (perms.finanzas, AUD-65).
+const AccesoEstadoCuenta = ({ cuentas, onVer, boton }) => {
+  if (!cuentas.length) return null;
+  if (cuentas.length === 1) return boton({ onClick: () => onVer(cuentas[0].cliente_id), lista: false });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{boton({ lista: true })}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuLabel className="text-xs">{cuentas.some((v) => v.tipo !== 'clinic') ? 'Elige la clínica o la cuenta propia' : 'Elige la clínica'}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {cuentas.map((v) => (
+          <DropdownMenuItem key={v.cliente_id} onSelect={() => onVer(v.cliente_id)} className="text-xs">
+            <span className="min-w-0 flex-1 truncate">{v.nombre}</span>
+            <span className="shrink-0 text-[10px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta propia'}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 };
 

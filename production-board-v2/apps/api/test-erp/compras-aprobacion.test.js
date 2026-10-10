@@ -2,19 +2,27 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
 
 // Aprobación obligatoria de toda orden de compra y permisos separados de compras (decisión de David del 2026-10-04,
 // migración 043; corrige DEF-INV-07 de la auditoría de Inventarios), sobre PostgreSQL real con los comandos reales.
+// AUD-03 (061): el precio de una OC lo captura quien tiene el permiso de costos. Esta suite prueba la aprobación con OC que
+// ya llevan precio, así que Almacén y Administración reciben «Pagos y costos» como lo haría el administrador (y se les
+// retira al terminar); Almacén sin ese permiso lo prueba compras-costos.test.js. AUD-21: quien solo aprueba compras ve el
+// precio y el total de lo que aprueba y elige la cotización.
+const CON_PAGOS = ['almacen', 'admin'];
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const codigo = p => `${p}-${sufijo}-${++seq}`;
+// Inicio de esta suite: el aviso «por aprobar» se revisa en los que emitieron sus propias pruebas (otras suites cambian la regla).
+let inicio;
 
 before(async () => {
+  inicio = (await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
@@ -28,8 +36,13 @@ before(async () => {
   }
   await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, uid, rid]);
   S.aprobador = await sesion(uid);
+  await pagosYCostos(http, S.admin, CON_PAGOS);
 });
-after(async () => {await politica({requiere_aprobacion: true, aprobador_distinto: false}); await app.close(); await runtime.end(); await owner.end();});
+after(async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  await pagosYCostos(http, S.admin, CON_PAGOS, false);
+  await app.close(); await runtime.end(); await owner.end();
+});
 
 async function politica(cambios) {
   const cur = (await http.get(S.admin, '/api/v1/configuracion/ajustes/inventario.compras')).body;
@@ -264,10 +277,47 @@ test('aprobaciones simultáneas de la misma OC: una sola aplica', async () => {
   assert.equal(n, 1);
 });
 
-test('el aviso «Solicitud u orden de compra por aprobar» se dirige a quien aprueba, no a quien compra', async () => {
-  const regla = (await owner.query("SELECT audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows[0];
-  assert.equal(regla.audience_permission, 'inventario.aprobar_compras');
-  const avisos = (await owner.query("SELECT DISTINCT audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='inventario.compra'", [lab])).rows
-    .map(x => x.audience_permission);
-  assert.ok(avisos.length > 0 && avisos.every(a => a === 'inventario.aprobar_compras'), JSON.stringify(avisos));
+test('AUD-21: el permiso de aprobar compras, sin el de costos ni el de comprar, ve el precio y el total de lo que aprueba y elige la cotización; no captura precios; quien solo consulta el inventario no entra a Compras', async () => {
+  await politica({requiere_aprobacion: true, aprobador_distinto: false});
+  const caps = new Set((await http.get(S.aprobador, '/api/v1/session')).body.lab_capabilities);
+  assert.deepEqual([caps.has('inventario.aprobar_compras'), caps.has('inventario.costos'), caps.has('inventario.comprar')], [true, false, false]);
+  // OC con precio (Almacén con «Pagos y costos» en esta suite): quien aprueba ve el precio de la línea y el total, en lista y detalle.
+  const c = await ocManual(S.almacen, [{sku_id: await skuDe('SKU-TORNILLO'), quantity: '4', unit_cost: '12.25'}]);
+  const lista = (await http.get(S.aprobador, '/api/v1/inventario/compras/ordenes')).body;
+  assert.equal(lista.prices_visible, true);
+  assert.equal(lista.items.find(o => o.id === c.purchase_order_id).total, '49.00');
+  const d = (await http.get(S.aprobador, `/api/v1/inventario/compras/ordenes/${c.purchase_order_id}`)).body;
+  assert.deepEqual([d.prices_visible, d.lines_list[0].unit_cost, d.lines_list[0].amount, d.total, d.can_capture_prices], [true, '12.2500', '49.00', '49.00', false]);
+  const precio = await http.post(S.aprobador, `/api/v1/inventario/compras/ordenes/${c.purchase_order_id}/precios`, {expected_revision: d.revision, lines: [{line: 1, unit_cost: '1'}]});
+  assert.equal(precio.status, 403, 'capturar precios sigue con el permiso de costos');
+  assert.equal((await aprobar(S.aprobador, c.purchase_order_id, d.revision)).status, 200);
+  // En la solicitud: ve los precios de las cotizaciones y elige.
+  let r = await http.post(S.almacen, '/api/v1/inventario/compras/solicitudes', {sku_id: await skuDe('SKU-TORNILLO'), warehouse_id: ALMACEN_PRINCIPAL, quantity: '2', reason: 'AUD-21 (prueba)'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const {request_id: id, folio} = r.body;
+  r = await http.post(S.almacen, `/api/v1/inventario/compras/solicitudes/${id}/cotizaciones`, {expected_revision: '1', supplier_id: await prv(), unit_cost: '13.5'});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const s = (await http.get(S.aprobador, `/api/v1/inventario/compras/solicitudes?q=${encodeURIComponent(folio)}`)).body;
+  assert.equal(s.prices_visible, true);
+  assert.deepEqual(s.items.find(x => x.id === id).quotes.map(q => [q.unit_cost, q.total]), [['13.5000', '27.00']]);
+  r = await http.post(S.aprobador, `/api/v1/inventario/compras/solicitudes/${id}/seleccion`, {expected_revision: '2', quote_id: r.body.quote_id});
+  assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
+  // Quien solo consulta el inventario (Técnico) sigue sin entrar a Compras (AUD-21 no lo cambia).
+  for (const url of ['/api/v1/inventario/compras/solicitudes', '/api/v1/inventario/compras/ordenes', '/api/v1/inventario/compras/catalogos']) {
+    assert.equal((await http.get(S.tecnico, url)).status, 403, url);
+  }
+});
+
+// AUD-47 (David, 2026-10-07): las reglas de fábrica salen del catálogo de avisos. AUD-61 (David, 2026-10-07): «Compra por aprobar»
+// (inventario.compra) y «OC aprobada» (inventario.oc_aprobada) son dos tipos, cada uno con su regla y su audiencia de fábrica.
+test('AUD-61: el aviso «Compra por aprobar» se dirige a quien aprueba, no a quien compra; «OC aprobada» es su propio tipo, a quien compra', async () => {
+  const regla = async kind => (await owner.query('SELECT panel,email,audience_permission FROM notification_rules WHERE laboratory_id=$1 AND kind=$2', [lab, kind])).rows[0];
+  assert.deepEqual(await regla('inventario.compra'), {panel: true, email: false, audience_permission: 'inventario.aprobar_compras'});
+  assert.deepEqual(await regla('inventario.oc_aprobada'), {panel: true, email: false, audience_permission: 'inventario.comprar'});
+  // Los avisos que emitieron las pruebas de esta suite: los de «inventario.compra» son todos «por aprobar», a quien aprueba; los de
+  // las OC aprobadas, del tipo nuevo, a quien compra.
+  const avisos = async kind => (await owner.query(`SELECT DISTINCT (title ~ 'por aprobar') AS por_aprobar,audience_permission FROM notifications
+    WHERE laboratory_id=$1 AND kind=$2 AND created_at>=$3`, [lab, kind, inicio])).rows;
+  assert.deepEqual(await avisos('inventario.compra'), [{por_aprobar: true, audience_permission: 'inventario.aprobar_compras'}]);
+  assert.deepEqual(await avisos('inventario.oc_aprobada'), [{por_aprobar: false, audience_permission: 'inventario.comprar'}]);
 });

@@ -1,32 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Copy, KeyRound, Lock, Plus, Search, Send, UserPlus, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
   Aviso, Campo, CompactTable, Confirmar, Consulta, ErrorState, EstadoPill, Fichas, LoadingState, NativeSelect, RestrictedState, RowMenu,
   avisarCambio, fechaHora, mensajeError, relativo, usePaginado, useRecargaAlCambiar,
 } from './shared';
 import { etiquetaPermiso, moduloPermiso } from './estructura';
+import { origenDosLados, personasConDosLados, textoOrigen } from './conteosDosLados';
 
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 
+// AUD-111 (David, 2026-10-08; H-42): aviso, sin bloquear, de quien reúne «Política de conteos» y «Ajustar inventario».
+const DOS_LADOS = 'puede cambiar la política de los conteos y también contar, aprobar y ajustar el inventario. No se bloquea: el laboratorio decide si separa estos permisos.';
+
 // ── Roles de un usuario ─────────────────────────────────────────────────────────────────────────────────────────────
-function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
+function RolesUsuarioDialog({ usuario, roles, directos = [], onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const actuales = useMemo(() => new Set(usuario.roles.map((r) => r.id)), [usuario]);
   const [marcados, setMarcados] = useState(() => new Set(actuales));
   const [ocupado, setOcupado] = useState(false);
   const cambios = roles.filter((r) => marcados.has(r.id) !== actuales.has(r.id));
+  // AUD-111: con los roles marcados (y lo concedido directo), ¿reuniría los dos lados de los conteos? Solo avisa.
+  const dosLados = origenDosLados([...marcados], roles, directos.find((d) => d.user_id === usuario.id)?.permisos ?? []);
   const aplicar = async () => {
     setOcupado(true);
     const fallos = [];
     for (const r of cambios) {
-      try { await command(`/configuracion/usuarios/${usuario.id}/roles`, { role_id: r.id, miembro: marcados.has(r.id) }); }
+      try { await enviarComando(`/configuracion/usuarios/${usuario.id}/roles`, { role_id: r.id, miembro: marcados.has(r.id) }); }
       catch (error) { fallos.push(`${r.label}: ${mensajeError(error)}`); }
     }
     setOcupado(false);
@@ -50,7 +56,7 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
                   <Checkbox checked={marcados.has(r.id)} disabled={bloqueado || ocupado} aria-label={r.label}
                     onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(r.id); else n.delete(r.id); return n; })} />
                   <span className="min-w-0">
-                    <span className="block font-medium text-foreground">{r.label}{bloqueado && <Lock className="ml-1 inline h-3 w-3 text-amber-600" />}</span>
+                    <span className="block font-medium text-foreground">{r.label}{bloqueado && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</span>
                     <span className="block text-[11px] text-muted-foreground">{r.permisos.length} permisos · {r.miembros.length} miembros</span>
                   </span>
                 </label>
@@ -58,6 +64,13 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
             );
           })}
         </ul>
+        {dosLados && (
+          <div data-testid="aviso-conteos-dos-lados-dialogo">
+            <Aviso tono="ambar" icon={AlertTriangle}>
+              Con estos roles, {usuario.display_name} reúne «Política de conteos» y «Ajustar inventario» ({textoOrigen(dosLados)}): {DOS_LADOS}
+            </Aviso>
+          </div>
+        )}
         <DialogFooter className="gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
           <Button size="sm" onClick={aplicar} disabled={ocupado || !cambios.length}>{ocupado ? 'Aplicando…' : `Aplicar ${cambios.length || ''} cambio${cambios.length === 1 ? '' : 's'}`}</Button>
@@ -67,11 +80,52 @@ function RolesUsuarioDialog({ usuario, roles, onClose, onDone }) {
   );
 }
 
+// ── Enlace de invitación (AUD-18): se muestra una sola vez ────────────────────────────────────────────────────────────
+// El servidor guarda solo la huella del código: si se cierra este recuadro sin copiarlo, se genera otro desde la lista.
+function EnlaceInvitacion({ resultado, persona }) {
+  const [copiado, setCopiado] = useState(false);
+  if (!resultado?.enlace) {
+    return (
+      <Aviso tono="ambar" role="alert">
+        La invitación quedó registrada, pero el enlace no se pudo mostrar (la respuesta se repitió o se perdió). Genera un enlace nuevo
+        desde la lista de invitaciones: el anterior no se puede recuperar.
+      </Aviso>
+    );
+  }
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(resultado.enlace); setCopiado(true); toast.success('Enlace copiado'); }
+    catch { toast.error('No se pudo copiar: selecciona el enlace y cópialo a mano.'); }
+  };
+  return (
+    <div className="space-y-2" data-testid="enlace-invitacion">
+      <Aviso tono="ambar" icon={KeyRound}>
+        <strong>Se muestra una sola vez.</strong> Copia este enlace y entrégalo a {persona} por un medio confiable (en persona o por un
+        mensaje directo). Sirve una sola vez y vence el {fechaHora(resultado.vence_en)}. Al abrirlo, la persona entra con su cuenta del
+        proveedor de identidad y queda dada de alta con los roles de la invitación.
+      </Aviso>
+      <Campo label="Enlace de invitación" htmlFor="inv-enlace">
+        <div className="flex gap-2">
+          <Input id="inv-enlace" readOnly value={resultado.enlace} onFocus={(e) => e.target.select()} className="h-8 font-mono text-[11px]" />
+          <Button type="button" size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={copiar}>
+            <Copy className="h-3.5 w-3.5" />{copiado ? 'Copiado' : 'Copiar'}
+          </Button>
+        </div>
+      </Campo>
+      <p className="text-[11px] text-muted-foreground">
+        Si la persona no puede abrir el enlace, puede escribir este código en la página «Aceptar la invitación» (/auth/invitacion):
+        <span className="ml-1 select-all break-all font-mono text-foreground">{resultado.codigo}</span>
+      </p>
+    </div>
+  );
+}
+
 // ── Invitar usuario ─────────────────────────────────────────────────────────────────────────────────────────────────
 function InvitarDialog({ roles, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ email: '', display_name: '', role_ids: [] });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  const [resultado, setResultado] = useState(null);
   const errores = {
     email: form.email && !EMAIL.test(form.email.trim()) ? 'Escribe un correo válido (nombre@dominio).' : null,
     display_name: form.display_name.trim().length > 160 ? 'Máximo 160 caracteres.' : null,
@@ -80,9 +134,10 @@ function InvitarDialog({ roles, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      await command('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
-      toast.success('Invitación registrada', { description: `${form.email.trim()} · pendiente de vincular su cuenta` });
+      const r = await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
+      toast.success('Invitación registrada', { description: `${form.email.trim()} · copia el enlace y entrégalo a la persona` });
       avisarCambio();
+      setResultado(r ?? {});
       onDone();
     } catch (e) { setError(mensajeError(e)); } finally { setOcupado(false); }
   };
@@ -90,46 +145,104 @@ function InvitarDialog({ roles, onClose, onDone }) {
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-base">Invitar usuario</DialogTitle>
-          <DialogDescription className="text-xs">Registra la intención de dar acceso a una persona.</DialogDescription>
+          <DialogTitle className="text-base">{resultado ? 'Invitación registrada' : 'Invitar usuario'}</DialogTitle>
+          <DialogDescription className="text-xs">{resultado ? form.email.trim() : 'Da de alta a una persona del laboratorio con su cuenta del proveedor de identidad.'}</DialogDescription>
         </DialogHeader>
-        <Aviso tono="ambar">
-          Este entorno no envía correos ni crea cuentas. Paso manual del propietario: crear la cuenta en el proveedor de identidad (Keycloak,
-          reino <span className="font-mono">innovatech-local</span>), vincularla a un usuario del laboratorio y marcar la invitación como vinculada.
-          Después, asigna los roles desde esta pantalla.
-        </Aviso>
-        {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Campo label="Correo" htmlFor="inv-email" error={errores.email}>
-            <Input id="inv-email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} maxLength={255} className="h-8 text-xs" placeholder="persona@example.invalid" />
-          </Campo>
-          <Campo label="Nombre" htmlFor="inv-nombre" error={errores.display_name}>
-            <Input id="inv-nombre" value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} maxLength={160} className="h-8 text-xs" />
-          </Campo>
-        </div>
-        <Campo label="Roles propuestos" hint="Solo se registran; los permisos se conceden al asignar roles a la cuenta vinculada.">
-          <Fichas ariaLabel="Roles propuestos" valor={form.role_ids} onChange={(v) => setForm((f) => ({ ...f, role_ids: v }))}
-            opciones={roles.map((r) => ({ value: r.id, label: r.label, disabled: !r.asignable, title: r.asignable ? undefined : 'Incluye permisos que solo concede el propietario' }))} />
-        </Campo>
+        {resultado ? <EnlaceInvitacion resultado={resultado} persona={form.display_name.trim()} /> : (
+          <>
+            <Aviso tono="ambar">
+              Este sistema no envía correos. Al registrar la invitación se genera un enlace de un solo uso que vence en 72 horas y se muestra
+              una sola vez: cópialo y entrégalo a la persona. Ella lo abre, entra con su cuenta del proveedor de identidad y queda dada de alta
+              con los roles que elijas aquí; el alta queda en la auditoría.
+            </Aviso>
+            {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Campo label="Correo" htmlFor="inv-email" error={errores.email}>
+                <Input id="inv-email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} maxLength={255} className="h-8 text-xs" placeholder="persona@example.invalid" />
+              </Campo>
+              <Campo label="Nombre" htmlFor="inv-nombre" error={errores.display_name}>
+                <Input id="inv-nombre" value={form.display_name} onChange={(e) => setForm((f) => ({ ...f, display_name: e.target.value }))} maxLength={160} className="h-8 text-xs" />
+              </Campo>
+            </div>
+            <Campo label="Roles" hint="Se asignan al aceptar la invitación. Los roles con permisos que solo concede el propietario no se pueden proponer.">
+              <Fichas ariaLabel="Roles propuestos" valor={form.role_ids} onChange={(v) => setForm((f) => ({ ...f, role_ids: v }))}
+                opciones={roles.map((r) => ({ value: r.id, label: r.label, disabled: !r.asignable, title: r.asignable ? undefined : 'Incluye permisos que solo concede el propietario' }))} />
+            </Campo>
+          </>
+        )}
         <DialogFooter className="gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
-          <Button size="sm" className="gap-1.5" onClick={enviar} disabled={ocupado || !valido}><Send className="h-3.5 w-3.5" />{ocupado ? 'Registrando…' : 'Registrar invitación'}</Button>
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <>
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
+              <Button size="sm" className="gap-1.5" onClick={enviar} disabled={ocupado || !valido}><Send className="h-3.5 w-3.5" />{ocupado ? 'Registrando…' : 'Registrar invitación'}</Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
+// Enlace nuevo para una invitación pendiente: el anterior deja de servir.
+function NuevoEnlaceDialog({ invitacion, onClose, onDone }) {
+  const { enviarComando } = useCommand();
+  const [ocupado, setOcupado] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const generar = async () => {
+    setOcupado(true);
+    try {
+      const r = await enviarComando(`/configuracion/invitaciones/${invitacion.id}/codigo`, {});
+      setResultado(r ?? {});
+      toast.success('Enlace nuevo generado', { description: invitacion.email });
+      onDone();
+    } catch (e) { toast.error(mensajeError(e)); } finally { setOcupado(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="text-base">Enlace nuevo de invitación</DialogTitle>
+          <DialogDescription className="text-xs">{invitacion.display_name} · {invitacion.email}</DialogDescription>
+        </DialogHeader>
+        {resultado ? <EnlaceInvitacion resultado={resultado} persona={invitacion.display_name} /> : (
+          <p className="text-xs text-foreground/80">
+            Se genera un enlace nuevo de un solo uso (vence en 72 horas) y el anterior deja de servir. Úsalo si el enlace venció, se perdió o se
+            entregó a quien no era.
+          </p>
+        )}
+        <DialogFooter className="gap-2">
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <>
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
+              <Button size="sm" className="gap-1.5" onClick={generar} disabled={ocupado}><KeyRound className="h-3.5 w-3.5" />{ocupado ? 'Generando…' : 'Generar enlace nuevo'}</Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function estadoCodigo(r) {
+  if (r.status === 'vinculada') return <span className="text-[11px] text-muted-foreground">{r.linked_user ? `Cuenta de ${r.linked_user}` : 'Vinculada'}{r.linked_at ? ` · ${fechaHora(r.linked_at)}` : ''}</span>;
+  if (r.status !== 'pendiente') return <span className="text-[11px] text-muted-foreground">—</span>;
+  if (!r.code_expires_at) return <span className="text-[11px] text-amber-700">Sin enlace: genera uno</span>;
+  if (!r.codigo_vigente) return <span className="text-[11px] text-amber-700">Enlace vencido · {fechaHora(r.code_expires_at)}</span>;
+  return <span className="text-[11px] text-muted-foreground">Vence {fechaHora(r.code_expires_at)}</span>;
+}
+
 function Invitaciones({ puedeGestionar, version }) {
+  const { enviarComando } = useCommand();
   const [estado, setEstado] = useState('pendiente');
   const query = useApiQuery(`/configuracion/invitaciones?estado=${estado}`);
   const [cancelar, setCancelar] = useState(null);
+  const [enlace, setEnlace] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => { if (version) query.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const confirmar = async () => {
     setOcupado(true);
     try {
-      await command(`/configuracion/invitaciones/${cancelar.id}/cancelacion`, {});
+      await enviarComando(`/configuracion/invitaciones/${cancelar.id}/cancelacion`, {});
       toast.success('Invitación cancelada', { description: cancelar.email });
       avisarCambio();
       setCancelar(null);
@@ -156,24 +269,31 @@ function Invitaciones({ puedeGestionar, version }) {
               { key: 'email', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.email}</p></div>) },
               { key: 'roles', label: 'Roles propuestos', render: (r) => <span className="text-foreground/80">{r.roles.map((x) => x.label).join(', ') || '—'}</span> },
               { key: 'status', label: 'Estado', render: (r) => <EstadoPill estado={r.status} /> },
+              { key: 'codigo', label: 'Enlace', render: estadoCodigo },
               { key: 'invited_by', label: 'Registrada', render: (r) => <span className="text-[11px] text-muted-foreground">{fechaHora(r.created_at)} · {r.invited_by}</span> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => r.status === 'pendiente' && (
-                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar}
-                  title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!puedeGestionar}
+                    title={puedeGestionar ? 'El enlace anterior deja de servir' : 'Requiere administrar accesos'} onClick={() => setEnlace(r)}>Enlace nuevo</Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar}
+                    title={puedeGestionar ? undefined : 'Requiere administrar accesos'} onClick={() => setCancelar(r)}>Cancelar</Button>
+                </div>
               ) },
             ]}
           />
         )}
       </Consulta>
       <Confirmar abierto={Boolean(cancelar)} titulo="Cancelar invitación" accion="Cancelar invitación" destructiva ocupado={ocupado}
-        descripcion={<p>La invitación de {cancelar?.email} quedará cancelada (no se borra: queda en el historial).</p>}
+        descripcion={<p>La invitación de {cancelar?.email} quedará cancelada y su enlace dejará de servir (no se borra: queda en el historial).</p>}
         onConfirmar={confirmar} onCancelar={() => setCancelar(null)} />
+      {enlace && <NuevoEnlaceDialog invitacion={enlace} onClose={() => setEnlace(null)} onDone={() => { avisarCambio(); query.reload(); }} />}
     </div>
   );
 }
 
 // ── Usuarios ────────────────────────────────────────────────────────────────────────────────────────────────────────
 export function UsuariosView() {
+  const { enviarComando } = useCommand();
   const [estado, setEstado] = useState('todos');
   const [busqueda, setBusqueda] = useState('');
   const [q, setQ] = useState('');
@@ -191,11 +311,12 @@ export function UsuariosView() {
   const puede = Boolean(extra.puede_gestionar);
   const politica = invitaciones.data?.politica;
   const invitar = puede && politica?.invitar_usuarios === true && roles.data;
+  const dosLados = useMemo(() => new Map(roles.data ? personasConDosLados(roles.data.items, roles.data.directos).map((p) => [p.user_id, p.origen]) : []), [roles.data]);
 
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      const r = await command(`/configuracion/usuarios/${dlgEstado.id}/estado`, { activo: !dlgEstado.active });
+      const r = await enviarComando(`/configuracion/usuarios/${dlgEstado.id}/estado`, { activo: !dlgEstado.active });
       toast.success(dlgEstado.active ? 'Usuario suspendido' : 'Usuario reactivado', {
         description: dlgEstado.active ? `${dlgEstado.display_name} · sesiones cerradas: ${r.revoked_sessions}` : dlgEstado.display_name,
       });
@@ -253,6 +374,11 @@ export function UsuariosView() {
               <span className="text-foreground/80">
                 {r.roles.length ? r.roles.map((x) => x.label).join(', ') : 'Sin rol'}
                 {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
+                {dosLados.has(r.id) && (
+                  <span className="mt-0.5 flex items-start gap-1 text-[10px] text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
+                    <AlertTriangle className="mt-px h-2.5 w-2.5 shrink-0" /> Reúne política de conteos y ajustar inventario
+                  </span>
+                )}
               </span>
             ) },
             { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'suspendido'} /> },
@@ -279,11 +405,11 @@ export function UsuariosView() {
       )}
       <Invitaciones puedeGestionar={puede} version={version} />
       {dlgRoles && roles.data && (
-        <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} onClose={() => setDlgRoles(null)}
+        <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} directos={roles.data.directos ?? []} onClose={() => setDlgRoles(null)}
           onDone={() => { setDlgRoles(null); lista.recargar(); roles.reload(); }} />
       )}
       {dlgInvitar && roles.data && (
-        <InvitarDialog roles={roles.data.items} onClose={() => setDlgInvitar(false)} onDone={() => { setDlgInvitar(false); setVersion((v) => v + 1); invitaciones.reload(); }} />
+        <InvitarDialog roles={roles.data.items} onClose={() => setDlgInvitar(false)} onDone={() => { setVersion((v) => v + 1); invitaciones.reload(); }} />
       )}
       <Confirmar
         abierto={Boolean(dlgEstado)}
@@ -310,6 +436,7 @@ const MOTIVOS = {
 };
 
 function RolDialog({ rol, permisos, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [label, setLabel] = useState(rol?.label ?? '');
   const [marcados, setMarcados] = useState(() => new Set(rol?.permisos ?? []));
   const [ocupado, setOcupado] = useState(false);
@@ -325,8 +452,8 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
     setOcupado(true); setError('');
     const body = { label: label.trim(), permisos: [...marcados].sort() };
     try {
-      if (rol) await command(`/configuracion/roles/${rol.id}`, { ...body, expected_firma: rol.firma });
-      else await command('/configuracion/roles', body);
+      if (rol) await enviarComando(`/configuracion/roles/${rol.id}`, { ...body, expected_firma: rol.firma });
+      else await enviarComando('/configuracion/roles', body);
       toast.success(rol ? 'Rol actualizado' : 'Rol creado', { description: `${body.label} · ${body.permisos.length} permisos` });
       avisarCambio();
       onDone();
@@ -359,7 +486,7 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
                       <Checkbox checked={marcados.has(p.code)} disabled={p.protegido || soloLectura || ocupado} aria-label={p.code}
                         onCheckedChange={(v) => setMarcados((prev) => { const n = new Set(prev); if (v) n.add(p.code); else n.delete(p.code); return n; })} />
                       <span className="min-w-0">{etiquetaPermiso(p.code)} <span className="font-mono text-[10px] text-muted-foreground">{p.code}</span>
-                        {p.protegido && <Lock className="ml-1 inline h-2.5 w-2.5 text-amber-600" />}</span>
+                        {p.protegido && <Lock className="ml-1 inline h-2.5 w-2.5 text-amber-700" />}</span>
                     </label>
                   ))}
                 </div>
@@ -377,13 +504,14 @@ function RolDialog({ rol, permisos, onClose, onDone }) {
 }
 
 function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
+  const { enviarComando } = useCommand();
   const usuarios = useApiQuery('/configuracion/usuarios?estado=activos&limit=200');
   const [nuevo, setNuevo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const cambiar = async (userId, miembro, nombre) => {
     setOcupado(true);
     try {
-      await command(`/configuracion/usuarios/${userId}/roles`, { role_id: rol.id, miembro });
+      await enviarComando(`/configuracion/usuarios/${userId}/roles`, { role_id: rol.id, miembro });
       toast.success(miembro ? 'Miembro agregado' : 'Miembro retirado', { description: `${nombre} · ${rol.label}` });
       avisarCambio();
       setNuevo('');
@@ -405,7 +533,7 @@ function MiembrosDialog({ rol, actorId, puedeGestionar, onClose, onChanged }) {
           {rol.miembros.map((m) => (
             <li key={m.user_id} className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs">
               <span>{m.display_name}{!m.active && <span className="ml-1.5"><EstadoPill estado="suspendido" /></span>}</span>
-              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-600 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-red-700 hover:bg-red-50" disabled={!puedeGestionar || ocupado || m.user_id === actorId}
                 title={m.user_id === actorId ? 'No puedes cambiar tus propios roles' : undefined} onClick={() => cambiar(m.user_id, false, m.display_name)}>
                 Quitar
               </Button>
@@ -441,6 +569,7 @@ export function RolesView() {
     <Consulta query={query} label="Cargando roles…">
       {(data) => {
         const rolMiembros = data.items.find((r) => r.id === miembros);
+        const dosLados = personasConDosLados(data.items, data.directos);
         return (
           <div className="pb-3">
             <div className="flex items-center justify-between px-1 pb-3 pt-2">
@@ -450,12 +579,24 @@ export function RolesView() {
                 <Plus className="h-3.5 w-3.5" /> Nuevo rol
               </Button>
             </div>
+            {dosLados.length > 0 && (
+              <div className="mb-2" data-testid="aviso-conteos-dos-lados">
+                <Aviso tono="ambar" icon={AlertTriangle}>
+                  <p className="font-medium">
+                    {dosLados.length === 1 ? 'Una persona reúne' : `${dosLados.length} personas reúnen`} «Política de conteos» y «Ajustar inventario»: {DOS_LADOS}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {dosLados.map((p) => <li key={p.user_id}><b>{p.display_name}</b>: {textoOrigen(p.origen)}.</li>)}
+                  </ul>
+                </Aviso>
+              </div>
+            )}
             <CompactTable
               rows={data.items}
               columns={[
                 { key: 'rol', label: 'Rol', render: (r) => (
                   <div>
-                    <p className="font-medium text-foreground">{r.label}{!r.administrable && <Lock className="ml-1 inline h-3 w-3 text-amber-600" />}</p>
+                    <p className="font-medium text-foreground">{r.label}{!r.administrable && <Lock className="ml-1 inline h-3 w-3 text-amber-700" />}</p>
                     {!r.administrable && <p className="text-[10px] text-amber-700">{MOTIVOS[r.motivo_no_administrable]}</p>}
                   </div>
                 ) },

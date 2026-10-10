@@ -62,12 +62,13 @@ test('lecturas: finanzas y dirección leen; coordinación y técnico reciben 403
   const sinSesion = await app.inject({url: '/api/v1/finanzas/resumen'});
   assert.equal(sinSesion.statusCode, 401);
   const fin = (await http.get(S.finanzas, '/api/v1/finanzas/contadores')).body;
-  assert.deepEqual(fin.puede, {aplicar: true, reversar: true, notas: true, cobranza: true, configurar: true, comprobantes: true,
+  // AUD-74: `acreditar` («se acredita» de la decisión de cobranza) pide cobranza y facturar.
+  assert.deepEqual(fin.puede, {aplicar: true, reversar: true, notas: true, cobranza: true, acreditar: true, configurar: true, comprobantes: true,
     cxp: true, reversar_cxp: true, activos: true, costos_inventario: true, nomina: true, equipos: true});
   assert.ok(fin.contextos_pago.length >= 1 && fin.contextos_pago.every(x => ['lab_admin', 'lab_staff', 'technician'].includes(x.kind)));
   const dir = (await http.get(S.direccion, '/api/v1/finanzas/contadores')).body;
   // Dirección (solo lectura): sin facultades de escritura; lee costos de inventario, nómina y equipos.
-  assert.deepEqual(dir.puede, {aplicar: false, reversar: false, notas: false, cobranza: false, configurar: false, comprobantes: false,
+  assert.deepEqual(dir.puede, {aplicar: false, reversar: false, notas: false, cobranza: false, acreditar: false, configurar: false, comprobantes: false,
     cxp: false, reversar_cxp: false, activos: false, costos_inventario: true, nomina: true, equipos: true});
   assert.equal(dir.contextos_pago.length, 0, 'dirección no tiene la concesión de pago manual');
   // Parámetros inválidos: 400; recurso inexistente: 404.
@@ -219,7 +220,7 @@ test('notas de crédito y de cargo: permiso, límites y efecto en el saldo', asy
   assert.equal(r.status, 422); assert.equal(r.body.code, 'NOTA_EXCEDE_SALDO');
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, amount: '80.00'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.match(r.body.folio, /^NC-\d{5}$/);
+  assert.match(r.body.folio, /^NCR-\d{5}$/); // AUD-15: prefijo propio (073)
   assert.equal(r.body.charge_balance, '400.00');
   assert.equal(await saldoCargo(cargoId), '400.00');
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, amount: '1.00'});
@@ -261,8 +262,8 @@ test('estado de cuenta: movimientos con signo, saldo corrido e invariante; antig
   const fila = aging.clientes.find(x => x.customer_id === customerId);
   assert.equal(fila.por_tramo[0], '250.00');
   assert.equal(fila.vencido, '0');
-  const suma = (await owner.query('SELECT sum(x::numeric)::text AS s FROM unnest($1::text[]) x', [aging.tramos.map(t => t.monto)])).rows[0].s;
-  assert.equal(suma, aging.total, 'los tramos cuadran con el saldo total por cobrar');
+  const suma = (await owner.query('SELECT sum(x::numeric)::text AS s FROM unnest($1::text[]) x', [[...aging.tramos.map(t => t.monto), aging.por_decidir.monto]])).rows[0].s;
+  assert.equal(suma, aging.total, 'los tramos y lo «por decidir» (AUD-59) cuadran con el saldo total por cobrar');
 });
 
 test('cobranza: caso por cliente, gestiones con catálogo, compromiso derivado de los pagos', async () => {

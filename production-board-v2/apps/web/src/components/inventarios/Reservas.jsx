@@ -65,14 +65,14 @@ const Reservas = ({ onSelectSku }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, orden, UP o dentista…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(RESERVATION_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
@@ -135,13 +135,13 @@ const Reservas = ({ onSelectSku }) => {
                       <TableCell className="text-[11px] text-foreground/80">{d.patients_visible && r.patient ? <>{r.patient}<div className="text-[10px] text-muted-foreground">{r.dentist}</div></> : r.dentist}</TableCell>
                       <TableCell>
                         <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta.tone))}>{meta.label}</span>
-                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[9px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
+                        {r.last_action && <div className="mt-0.5 max-w-[180px] truncate text-[10px] text-muted-foreground" title={r.last_action.reason ?? ''}>{ACCION[r.last_action.action] ?? r.last_action.action} · {r.last_action.actor}</div>}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">{fmtDateTime(r.created_at)}</TableCell>
                       {permisos.ajustar && (
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           {['reservada', 'faltante'].includes(r.status) && (
-                            <Button variant="ghost" size="sm" className="h-7 px-2 text-red-600" title="Cancelar reserva" onClick={() => setCancelar(r)} data-testid="inv-reserva-cancelar"><XCircle className="h-3.5 w-3.5" /></Button>
+                            <Button variant="ghost" size="sm" className="h-7 px-2 text-red-700" title="Cancelar reserva" onClick={() => setCancelar(r)} data-testid="inv-reserva-cancelar"><XCircle className="h-3.5 w-3.5" /></Button>
                           )}
                         </TableCell>
                       )}

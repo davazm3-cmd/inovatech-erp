@@ -158,7 +158,9 @@ try {
   ok('categoría de inventario agregada (BD)');
   await irA(page, 'Notificaciones');
   const ev = page.getByRole('region', { name: 'Eventos que generan aviso' });
-  for (const t of ['Retiro de lote (recall)', 'Conteo con diferencias por aprobar', 'Solicitud u orden de compra por aprobar', 'Material bajo reorden']) await ev.getByRole('switch', { name: `Panel: ${t}` }).waitFor();
+  // AUD-61: «Compra por aprobar» y «OC aprobada» son dos tipos, cada uno con su fila.
+  for (const t of ['Retiro de lote (recall)', 'Conteo con diferencias por aprobar', 'Compra por aprobar (solicitud u orden de compra)',
+    'OC aprobada, lista para enviarse al proveedor', 'Material bajo reorden']) await ev.getByRole('switch', { name: `Panel: ${t}` }).waitFor();
   ok('los avisos de Inventarios aparecen con nombre en «Eventos que generan aviso»');
   // Ninguna regla configurable queda sin emisor: «Saldo vencido» se evalúa bajo demanda en Finanzas (IMP-06), así que ya no
   // lleva la advertencia de regla sin efecto.

@@ -10,6 +10,8 @@ function fixture(t,plan) {
  const log=[];let attempt=0;
  const pool={async connect(){return {release(){log.push('release');},async query(sql){
   if(/^(BEGIN|SET LOCAL|COMMIT|ROLLBACK|SAVEPOINT)/.test(sql)){log.push(sql.split(' ')[0]);return {rows:[],rowCount:0};}
+  // AUD-15 (H-90, migración 074): cada comando fija la zona del laboratorio para los folios de Calidad.
+  if(sql.startsWith("SELECT set_config('innovatech.zona_laboratorio'"))return {rows:[{set_config:'America/Mexico_City'}]};
   if(sql.includes('FROM sessions'))return {rows:[{user_id:'U',laboratory_id:'L',csrf_token:'C'}]};
   if(sql.includes('FROM user_grants')||sql.includes('FROM user_roles')||sql.includes('FROM user_dentist_links'))return {rows:[]};
   if(sql.includes('FROM operations')&&sql.includes('FOR UPDATE'))return {rows:[{request_hash:'x'}]};

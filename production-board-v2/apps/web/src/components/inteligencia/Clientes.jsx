@@ -27,7 +27,7 @@ const Clientes = ({ periodo, onDrilldown }) => {
 
             <Section
               title={porIngreso ? 'Top clientes por ingreso cargado' : 'Top clientes por órdenes'}
-              description={porIngreso ? 'Ingreso cargado ≠ cobrado · saldo vencido al corte' : 'Sin permiso de economía: el ranking usa el número de órdenes del periodo'}
+              description={porIngreso ? 'Ingreso cargado (cargos menos notas de crédito del periodo, cada una en su fecha y sin órdenes canceladas antes de producción) ≠ cobrado · saldo vencido al corte' : 'Sin permiso de economía: el ranking usa el número de órdenes del periodo'}
             >
               {!data.top.length ? <AvisoSinDatos>Sin clientes con órdenes o cargos en el periodo.</AvisoSinDatos> : (
                 <div className="overflow-hidden rounded-xl border bg-card">
@@ -45,7 +45,8 @@ const Clientes = ({ periodo, onDrilldown }) => {
                           <p className="truncate font-medium text-foreground">{c.cliente}</p>
                           <p className="text-[10px] text-muted-foreground">{TIPO[c.tipo_cliente]} · {c.segmento || 'sin segmento'}</p>
                           <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-                            <div className="h-full rounded-full bg-primary/60" style={{ width: `${((porIngreso ? Number(c.ingreso_cargado) : c.ot_periodo) / max) * 100}%` }} />
+                            {/* Un ingreso neto negativo no dibuja barra: un ancho negativo no es CSS válido y la barra se veía completa (R2). */}
+                            <div className="h-full rounded-full bg-primary/60" style={{ width: `${(Math.max(0, porIngreso ? Number(c.ingreso_cargado) : c.ot_periodo) / max) * 100}%` }} />
                           </div>
                         </div>
                         <span className="col-span-2 text-right tabular-nums text-foreground">{porIngreso ? money(c.ingreso_cargado) : c.ot_periodo}</span>

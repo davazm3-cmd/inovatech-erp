@@ -13,7 +13,7 @@ const ordenFefo = (a, b) => Number(b.eligible) - Number(a.eligible)
 // `soloElegibles`, los lotes vencidos o retenidos aparecen deshabilitados (el servidor lo vuelve a validar). Con `fefo`,
 // las posiciones se ordenan por vencimiento y se marca como sugerida la elegible con existencia libre que vence primero;
 // es solo una sugerencia: se registra el lote que realmente se usó o se mueve.
-export default function PosicionSelect({ skuId, value, onChange, soloElegibles = false, fefo = false, label = 'Lote y almacén', warehouseId = null, testId }) {
+export default function PosicionSelect({ skuId, value, onChange, soloElegibles = false, fefo = false, label = 'Lote y almacén', warehouseId = null, testId, required }) {
   const params = new URLSearchParams({ limit: '200' });
   if (skuId) params.set('sku_id', skuId);
   if (warehouseId) params.set('warehouse_id', warehouseId);
@@ -37,7 +37,7 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
       <CampoSelect label={label} value={value} onChange={(v) => onChange(v, items.find((p) => clave(p) === v) ?? null)}
         options={opciones} placeholder={!skuId ? 'Elige primero el artículo' : query.loading ? 'Cargando lotes…' : opciones.length ? 'Selecciona un lote…' : 'Sin existencias de este artículo'}
-        disabled={!skuId || !opciones.length} testId={testId} />
+        disabled={!skuId || !opciones.length} testId={testId} required={required} />
       {!opciones.length && <AvisoConteoCiego aviso={query.data?.blind_count} />}
       {otraSugerida && (
         <p className="text-[10px] text-amber-700" data-testid={testId ? `${testId}-fefo` : undefined}>
@@ -48,7 +48,7 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
         <div className="grid grid-cols-3 gap-2 rounded-md border bg-muted/30 p-2 font-mono text-[10px] tabular-nums text-foreground/80">
           <span>Física: <b className="text-foreground">{fmtQty(actual.on_hand)}</b></span>
           <span>Reservado: <b className="text-blue-700">{fmtQty(actual.reserved)}</b></span>
-          <span>Libre: <b className={actual.eligible ? 'text-emerald-700' : 'text-red-600'}>{actual.eligible ? fmtQty(actual.free) : 'no elegible'}</b></span>
+          <span>Libre: <b className={actual.eligible ? 'text-emerald-700' : 'text-red-700'}>{actual.eligible ? fmtQty(actual.free) : 'no elegible'}</b></span>
         </div>
       )}
     </div>

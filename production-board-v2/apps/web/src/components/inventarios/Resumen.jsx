@@ -24,11 +24,11 @@ const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, test
       <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg', toneBadge(tone))}>
         <Icon className="h-4.5 w-4.5" strokeWidth={1.8} />
       </span>
-      <TrendingDown className="h-4 w-4 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+      <TrendingDown className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
     </div>
     <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-1 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
   </button>
 );
 
@@ -56,7 +56,10 @@ const AlertaFila = ({ label, value, tone, onClick }) => (
   </button>
 );
 
-const Resumen = ({ query, onNavigate, onSelectLot }) => (
+// AUD-65: `puedeIr(pestaña)` dice si la sesión puede abrir una pestaña (InventariosPage, con las reglas de lib/orderConfig.js). Las
+// tarjetas que llevan a una pestaña con permiso propio (Valor, Compras) lo consultan; las demás llevan a pestañas que se abren con
+// el mismo «consultar inventario» que este resumen.
+const Resumen = ({ query, onNavigate, puedeIr = () => false, onSelectLot }) => (
   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
     <QueryState query={query}>
       {(d) => {
@@ -76,7 +79,7 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                 value={costos ? fmtMoney(d.totals.valor_apto) : d.costs.pending ? 'Sin método de costeo' : 'Restringido'}
                 sub={costos ? 'Disponible + reservado + cuarentena' : d.costs.pending ? 'Configura inventario.costeo' : 'Requiere «Pagos y costos»'}
                 tone="emerald"
-                onClick={() => onNavigate(costos ? 'valor' : 'existencias')}
+                onClick={() => onNavigate(costos && puedeIr('valor') ? 'valor' : 'existencias')}
               />
               <StatCard
                 icon={Boxes}
@@ -122,6 +125,12 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                     <p className="text-[11px] text-muted-foreground">
                       {costos ? `Valor en pesos (método ${d.costs.method.replace(/_/g, ' ')}). No se suman unidades incompatibles.` : 'Lote × almacén con existencia. Los valores requieren «Pagos y costos» y método configurado.'}
                     </p>
+                    {/* AUD-36: lo que no tiene costo (tampoco referencia, o la tiene en cero) no suma y nunca vale $0. */}
+                    {costos && d.by_state.some((s) => s.sin_costo > 0) && (
+                      <p className="text-[11px] text-amber-700" data-testid="inv-resumen-sin-costo">
+                        Hay posiciones sin costo conocido: no suman al valor y nunca se toman como cero.
+                      </p>
+                    )}
                   </div>
                   <button onClick={() => onNavigate('existencias')} className="text-[11px] font-medium text-primary hover:underline">Ver detalle</button>
                 </div>
@@ -160,8 +169,8 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                   <AlertaFila label="Retenciones activas" value={a.retenciones} tone="amber" onClick={() => onNavigate('existencias')} />
                   <AlertaFila label="Conteos por aprobar" value={a.conteos_en_revision} tone="amber" onClick={() => onNavigate('conteos')} />
                   <AlertaFila label="Reservas faltantes" value={a.reservas_faltantes} tone="red" onClick={() => onNavigate('reservas')} />
-                  {a.solicitudes_en_aprobacion !== null && <AlertaFila label="Compras por aprobar" value={a.solicitudes_en_aprobacion} tone="violet" onClick={() => onNavigate('compras')} />}
-                  {a.ordenes_por_recibir !== null && <AlertaFila label="Órdenes de compra por recibir" value={a.ordenes_por_recibir} tone="blue" onClick={() => onNavigate('compras')} />}
+                  {a.solicitudes_en_aprobacion !== null && puedeIr('compras') && <AlertaFila label="Compras por aprobar" value={a.solicitudes_en_aprobacion} tone="violet" onClick={() => onNavigate('compras')} />}
+                  {a.ordenes_por_recibir !== null && puedeIr('compras') && <AlertaFila label="Órdenes de compra por recibir" value={a.ordenes_por_recibir} tone="blue" onClick={() => onNavigate('compras')} />}
                   <AlertaFila label="Unidades abiertas" value={a.unidades_abiertas} tone="teal" onClick={() => onNavigate('unidades')} />
                 </div>
               </div>
@@ -185,7 +194,7 @@ const Resumen = ({ query, onNavigate, onSelectLot }) => (
                   <button key={m.id} onClick={() => onSelectLot && onSelectLot(m.lot_id)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/40">
                     <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(MOVEMENT_KINDS[m.kind]?.tone))}>{MOVEMENT_KINDS[m.kind]?.label || m.kind}</span>
                     <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{m.sku_name} · <span className="font-mono">{m.lot_code}</span></span>
-                    <span className={cn('font-mono text-[11px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                    <span className={cn('font-mono text-[11px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                     <span className="hidden text-[11px] text-muted-foreground sm:inline">{fmtDateTime(m.at)}</span>
                   </button>
                 ))}

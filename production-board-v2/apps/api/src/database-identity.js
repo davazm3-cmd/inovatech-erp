@@ -30,6 +30,32 @@ export async function readMigrations() {
   }));
 }
 
+// Versión del esquema al arrancar la API (H-29, OPE-04), con las credenciales del runtime: la base debe tener exactamente
+// las migraciones de este código, con sus huellas. El runtime solo lee esa lista por la función de 058; nada más.
+// Sin coincidencia exacta, la API no arranca y dice qué hacer (migrar o desplegar el código que corresponde).
+export async function verificarVersionEsquema(db, migrations = null) {
+  migrations ??= await readMigrations();
+  let aplicadas;
+  try {
+    aplicadas = (await db.query('SELECT name,sha256 FROM public.schema_migrations_applied()')).rows;
+  } catch (e) {
+    if (e?.code !== '42883' && e?.code !== '42501') throw e;
+    throw new Error(`ESQUEMA_PENDIENTE: la base no informa su versión (falta 058_version_esquema.sql). Ejecute npm run migrar antes de arrancar la API (el código trae ${migrations.length} migraciones; la última es ${migrations.at(-1).name}).`);
+  }
+  const distinta = aplicadas.findIndex((row, i) => row.name !== migrations[i]?.name || row.sha256 !== migrations[i]?.sha256);
+  if (distinta >= 0) {
+    const row = aplicadas[distinta];
+    throw new Error(migrations[distinta]
+      ? `ESQUEMA_INCOMPATIBLE: la migración ${row.name} de la base no coincide con ${migrations[distinta].name} del código (nombre o huella). No se arranca: despliegue el código que corresponde a esta base.`
+      : `ESQUEMA_MAS_NUEVO: la base tiene ${aplicadas.length - migrations.length} migración(es) que este código no conoce (primera: ${row.name}). No se arranca: ¿es una versión anterior del código? Despliegue la versión que corresponde a la base o restaure la base anterior.`);
+  }
+  if (aplicadas.length < migrations.length) {
+    const faltan = migrations.slice(aplicadas.length).map(m => m.name);
+    throw new Error(`ESQUEMA_PENDIENTE: faltan ${faltan.length} migración(es) en la base (${faltan.slice(0, 3).join(', ')}${faltan.length > 3 ? ', …' : ''}). Ejecute npm run migrar antes de arrancar la API.`);
+  }
+  return {aplicadas: aplicadas.length, ultima: aplicadas.at(-1)?.name ?? null};
+}
+
 // Fresh means no user objects in ANY non-system schema, no additional schema/extension,
 // large object, event trigger or default ACL. Standard public + plpgsql are allowed.
 // A generic migration table (even empty), a view or a function makes the DB nonempty.

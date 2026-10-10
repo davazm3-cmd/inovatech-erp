@@ -67,14 +67,17 @@ export const ESTADO_GENERAL = {
 export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada'];
 
 // Estado que vería la clínica (vista previa del portal). D2 (a), 2026-10-04: Coordinación puede cancelar una orden.
+// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» (aprobada, sin producción) separadas de «En revisión».
 export const PORTAL_ORDEN_ESTADO = {
   en_revision: { label: 'En revisión', tone: 'blue' },
+  devuelta: { label: 'Devuelta', tone: 'orange' },
+  aceptada: { label: 'Aceptada', tone: 'violet' },
   en_produccion: { label: 'En producción', tone: 'amber' },
   terminada: { label: 'Terminada', tone: 'teal' },
   entregada: { label: 'Entregada', tone: 'emerald' },
   cancelada: { label: 'Cancelada', tone: 'slate' },
 };
-export const PORTAL_ORDEN_ESTADO_ORDER = ['en_revision', 'en_produccion', 'terminada', 'entregada', 'cancelada'];
+export const PORTAL_ORDEN_ESTADO_ORDER = ['en_revision', 'devuelta', 'aceptada', 'en_produccion', 'terminada', 'entregada', 'cancelada'];
 
 // Categorías del catálogo técnico (catalog_items.category).
 export const CATEGORIA_TRABAJO = {
@@ -113,6 +116,10 @@ export const ESTADO_COBRO = {
   pendiente: { label: 'Pendiente', tone: 'amber' },
   vencido: { label: 'Vencido', tone: 'red' },
 };
+
+// AUD-73 (David, 2026-10-08): el saldo de una orden cancelada antes de producción que cobranza aún no decide no es vencido. Dentistas
+// lo muestra aparte con el nombre de Finanzas; en el portal, la clínica lo ve dentro de su saldo como «en revisión».
+export const POR_DECIDIR = 'Orden cancelada · por decidir';
 
 export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor independiente' };
 

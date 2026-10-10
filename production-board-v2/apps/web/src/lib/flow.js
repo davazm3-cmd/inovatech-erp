@@ -107,6 +107,8 @@ const EVENTO_UP = {
   lista: { type: 'ReadyForDelivery', label: () => 'Lista para entrega' },
   entregada: { type: 'Delivered', label: () => FLOW_EVENT_LABELS.Delivered },
   excepcion: { type: 'Exception', label: () => 'Movimiento excepcional' },
+  // H-104: la UP se cancela con su orden (dominio/flujo.js emite el evento «cancelada»); antes se veía la palabra técnica.
+  cancelada: { type: 'Cancelled', label: () => 'Cancelada con su orden' },
 };
 export const eventoDeUnidad = (e, unitCode) => {
   const def = EVENTO_UP[e.type] || { type: e.type, label: () => e.type };

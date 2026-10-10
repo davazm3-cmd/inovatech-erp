@@ -1,7 +1,9 @@
 import {fail, isoText} from '../comun.js';
 import {KPIS, MODULOS_PENDIENTES} from './inteligencia-kpis.js';
 import {rentabilidadOrdenes} from './rentabilidad.js';
-import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, pronostico, precisionPronostico, puedeVer} from './inteligencia.js';
+import {movimientosIngreso, netoPorCliente, resumenCanceladas, fueraDelDso, KIND_SE_COBRA, ETIQUETA_SE_COBRA, TIPOS_SE_COBRA} from './ingreso-neto.js';
+import {TOPE_FILAS, SALDOS_SQL, PRIMERA_CALIDAD_SQL, VISITAS_SQL, ventana, alertas, saludDato, coberturasSalud, fuentes, pronostico, precisionPronostico, puedeVer,
+  notaCanceladas} from './inteligencia.js';
 import {porPersona, participacionesDetalle, bultosEnRutaDetalle, despachosDetalle, entregasDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes,
   inventarioValor, inventarioReorden, inventarioProveedores, inventarioReportes, esReordenAlerta} from './inteligencia-modulos.js';
 
@@ -13,7 +15,7 @@ const col = (id, etiqueta, tipo = 'texto') => ({id, etiqueta, tipo});
 // (dominio/rentabilidad.js). Exige ver costos de inventario y nómina, como Finanzas · Rentabilidad.
 async function ordenesConCosto(c, ctx, w) {
   if (!ctx.rent.material || !ctx.rent.mano_obra) fail(403, 'NO_AUTORIZADO', 'costos de inventario y nómina');
-  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 5000, orden: 'margen'});
+  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 5000, orden: 'margen'});
   return {modulo: 'Finanzas (rentabilidad)', nota: `${r.totales.con_margen} de ${r.totales.ordenes} orden(es) del periodo con costos completos.`,
     columnas: [col('folio', 'Orden'), col('cliente', 'Cliente'), col('ingreso', 'Ingreso', 'dinero'), col('material', 'Material', 'dinero'),
       col('mano_obra', 'Mano de obra', 'dinero'), col('margen', 'Margen', 'dinero'), col('margen_pct', 'Margen %', 'pct')],
@@ -52,12 +54,19 @@ async function pagosRecibidos(c, ctx, desde, hasta) {
     FROM payments p JOIN customers cu ON (cu.laboratory_id,cu.id)=(p.laboratory_id,p.customer_id)
     WHERE p.laboratory_id=$1 AND p.reversed_at IS NULL AND p.received_on BETWEEN $2::date AND $3::date ORDER BY p.received_on DESC,p.folio DESC LIMIT ${TOPE}`, [ctx.lab, desde, hasta])};
 }
+// Cargos con saldo al corte. AUD-68 (David, 2026-10-07): los del saldo vencido no incluyen lo por decidir (cargo de una orden
+// cancelada antes de producción sin decisión «se cobra»), como el indicador; la nota lo dice. El saldo por cobrar sí lo incluye.
 async function saldos(c, ctx, soloVencido) {
+  const pd = (await c.query(`WITH s AS (${SALDOS_SQL}) SELECT count(*)::int AS n,coalesce(sum(s.saldo),0)::numeric(14,2)::text AS monto FROM s
+    WHERE s.saldo>0 AND s.por_decidir AND ($3::boolean=false OR s.due_date<$2::date)`, [ctx.lab, ctx.hoy, soloVencido])).rows[0];
+  const nota = !pd.n ? null : soloVencido
+    ? `Aparte, fuera del saldo vencido: ${pd.n} cargo(s) vencido(s) de órdenes canceladas · por decidir ($${pd.monto}); se ven en la antigüedad.`
+    : `Incluye ${pd.n} cargo(s) de órdenes canceladas · por decidir ($${pd.monto}), que la antigüedad muestra aparte.`;
   return {modulo: 'Finanzas', columnas: [col('folio', 'Cargo'), col('cliente', 'Cliente'), col('orden', 'Orden'), col('saldo', 'Saldo', 'dinero'), col('vence', 'Vence', 'fecha'),
-    col('dias_vencido', 'Días vencido', 'numero')],
+    col('dias_vencido', 'Días vencido', 'numero')], nota,
   filas: await filas(c, `WITH s AS (${SALDOS_SQL}) SELECT s.folio,cu.display_name AS cliente,oa.folio AS orden,s.saldo::numeric(14,2)::text AS saldo,s.due_date::text AS vence,
       greatest(0,$2::date-s.due_date) AS dias_vencido FROM s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
-      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.saldo>0 AND ($3::boolean=false OR s.due_date<$2::date)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.saldo>0 AND ($3::boolean=false OR (s.due_date<$2::date AND NOT s.por_decidir))
       ORDER BY s.due_date,s.folio LIMIT ${TOPE}`, [ctx.lab, ctx.hoy, soloVencido])};
 }
 async function lotes(c, ctx, modo, dias) {
@@ -125,15 +134,22 @@ const HECHOS = {
   'rentabilidad.costo_directo': (c, ctx, w) => ordenesConCosto(c, ctx, w),
   'rentabilidad.margen_contribucion': (c, ctx, w) => ordenesConCosto(c, ctx, w),
   'rentabilidad.margen_pct': (c, ctx, w) => ordenesConCosto(c, ctx, w),
-  'rentabilidad.ingreso_cargado': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('folio', 'Documento'), col('tipo', 'Tipo'), col('cliente', 'Cliente'), col('orden', 'Orden'),
-    col('fecha', 'Fecha', 'fecha'), col('importe', 'Importe', 'dinero')],
-  filas: await filas(c, `SELECT * FROM (SELECT ch.folio,CASE ch.kind WHEN 'orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,cu.display_name AS cliente,oa.folio AS orden,
-      ch.issued_on::text AS fecha,ch.amount::text AS importe FROM charges ch JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
-      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.issued_on BETWEEN $2::date AND $3::date
-    UNION ALL SELECT x.folio,'Nota de crédito',cu.display_name,oa.folio,(x.created_at AT TIME ZONE $6)::date::text,(-x.amount)::text FROM charge_credits x
-      JOIN charges ch ON (ch.laboratory_id,ch.id)=(x.laboratory_id,x.charge_id) JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id)
-      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE x.laboratory_id=$1 AND x.created_at>=$4::timestamptz AND x.created_at<$5::timestamptz) q
-    ORDER BY q.fecha DESC,q.folio DESC LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, w.ini, w.fin, ctx.tz])}),
+  // Los documentos que forman el indicador: los movimientos de ingreso del periodo (cálculo único, AUD-25), sin las órdenes
+  // canceladas antes de producción y con las canceladas en producción (AUD-37); las canceladas del periodo se nombran en la nota.
+  // AUD-71, AUD-81 y AUD-83: los movimientos de una «se cobra» llevan su propio tipo (decisión, reversión, nota de crédito o reverso
+  // de pago posteriores a la decisión), nunca «Nota de crédito» normal.
+  'rentabilidad.ingreso_cargado': async (c, ctx, w) => {
+    const k = notaCanceladas(await resumenCanceladas(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta}));
+    return {modulo: 'Finanzas', columnas: [col('folio', 'Documento'), col('tipo', 'Tipo'), col('cliente', 'Cliente'), col('orden', 'Orden'),
+      col('fecha', 'Fecha', 'fecha'), col('importe', 'Importe', 'dinero')],
+    filas: await filas(c, `SELECT m.folio,CASE WHEN m.kind='${KIND_SE_COBRA}' THEN ($5::jsonb)->>m.subtipo
+        WHEN m.es_cargo=0 THEN 'Nota de crédito' WHEN m.kind='orden' THEN 'Cargo de orden' ELSE 'Nota de cargo' END AS tipo,
+        cu.display_name AS cliente,oa.folio AS orden,m.fecha::text AS fecha,m.importe::text AS importe
+      FROM (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}) m JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,m.customer_id)
+      LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,m.order_id) ORDER BY m.fecha DESC,m.folio DESC LIMIT ${TOPE}`,
+    [ctx.lab, w.desde, w.hasta, ctx.tz, JSON.stringify(TIPOS_SE_COBRA)]),
+    nota: k ? `${k} Una orden cancelada antes de producción no cuenta en ningún periodo, salvo lo que cobranza decide cobrar de ella («${ETIQUETA_SE_COBRA.toLowerCase()}», desde el día de la decisión); la cancelada en producción cuenta como venta por lo que no se acredite.` : null};
+  },
   'clientes.activos': async (c, ctx) => {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;
     if (!dias) return {modulo: 'Dentistas', columnas: [], filas: [], nota: 'Ventana de clientes activos no configurada.'};
@@ -156,20 +172,42 @@ const HECHOS = {
     FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) WHERE o.laboratory_id=$1 AND o.submitted_at>=$4::timestamptz AND o.submitted_at<$3::timestamptz
     GROUP BY cu.id,cu.display_name HAVING count(*) FILTER (WHERE o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz)>0 ORDER BY 4 DESC,cu.display_name LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, w.pini, w.pfin])}),
-  'clientes.concentracion_top5': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('posicion', '#', 'numero'), col('cliente', 'Cliente'), col('cargado', 'Cargado', 'dinero'),
+  // Ingreso cargado neto por cliente (cálculo único de ingreso neto, AUD-25), como el indicador: solo los clientes con neto
+  // positivo entran al top y al total (R2 de la revisión de la etapa 3), así ninguna participación es negativa.
+  'clientes.concentracion_top5': async (c, ctx, w) => ({modulo: 'Finanzas', columnas: [col('posicion', '#', 'numero'), col('cliente', 'Cliente'), col('cargado', 'Cargado neto', 'dinero'),
     col('participacion', 'Participación', 'pct'), col('top5', 'Top 5')],
-  filas: await filas(c, `WITH t AS (SELECT customer_id,sum(amount) AS s FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date GROUP BY customer_id),
-      k AS (SELECT customer_id,s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn,sum(s) OVER () AS total FROM t)
-    SELECT k.rn::int AS posicion,cu.display_name AS cliente,k.s::numeric(14,2)::text AS cargado,round(100*k.s/k.total,1)::text AS participacion,CASE WHEN k.rn<=5 THEN 'Sí' ELSE 'No' END AS top5
-    FROM k JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,k.customer_id) ORDER BY k.rn LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta])}),
+  filas: await filas(c, `WITH t AS (${netoPorCliente({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}),
+      k AS (SELECT customer_id,s,row_number() OVER (ORDER BY s DESC,customer_id) AS rn,sum(s) OVER () AS total FROM t WHERE s>0)
+    SELECT k.rn::int AS posicion,cu.display_name AS cliente,k.s::numeric(14,2)::text AS cargado,
+      CASE WHEN k.total>0 THEN round(100*k.s/k.total,1)::text END AS participacion,CASE WHEN k.rn<=5 THEN 'Sí' ELSE 'No' END AS top5
+    FROM k JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,k.customer_id) ORDER BY k.rn LIMIT ${TOPE}`, [ctx.lab, w.desde, w.hasta, ctx.tz])}),
   'finanzas.saldo_por_cobrar': (c, ctx) => saldos(c, ctx, false),
   'finanzas.vencido': (c, ctx) => saldos(c, ctx, true),
   'finanzas.cobrado': (c, ctx, w) => pagosRecibidos(c, ctx, w.desde, w.hasta),
   'finanzas.dso': async (c, ctx, w) => {
-    const x = (await c.query(`SELECT (SELECT coalesce(sum(s.saldo),0) FROM (${SALDOS_SQL}) s WHERE s.saldo>0)::numeric(14,2)::text AS saldo,
-      coalesce((SELECT sum(amount) FROM charges WHERE laboratory_id=$1 AND issued_on BETWEEN $2::date AND $3::date),0)::numeric(14,2)::text AS cargos`, [ctx.lab, w.desde, w.hasta])).rows[0];
+    // Denominador del indicador: ingreso cargado neto del periodo (cálculo único, AUD-25: sin órdenes canceladas antes de
+    // producción, AUD-37). El saldo por cobrar es la cuenta: cuenta todos los cargos y notas. AUD-59 y AUD-67: el numerador deja
+    // fuera el saldo de las órdenes canceladas antes de producción sin decisión «se cobra» (AUD-69), como el indicador; en el corte
+    // de hoy es lo por decidir. AUD-83: lo «se cobra» del denominador incluye las notas de crédito (−) y los reversos de pago (+)
+    // posteriores a la decisión, que mueven el saldo del numerador en la misma medida: saldo y venta siguen cuadrando.
+    const x = (await c.query(`WITH m AS (${movimientosIngreso({lab: '$1', tz: '$4', desde: '$2', hasta: '$3'})}),
+      sd AS (SELECT q.saldo,${fueraDelDso('$1', 'q.order_id', 'q.id', 'clock_timestamp()')} AS por_decidir FROM (${SALDOS_SQL}) q WHERE q.saldo>0)
+      SELECT (SELECT coalesce(sum(saldo),0) FROM sd)::numeric(14,2)::text AS saldo,
+        (SELECT coalesce(sum(saldo) FILTER (WHERE por_decidir),0) FROM sd)::numeric(14,2)::text AS por_decidir,
+        (SELECT coalesce(sum(saldo) FILTER (WHERE NOT por_decidir),0) FROM sd)::numeric(14,2)::text AS saldo_dso,
+        coalesce((SELECT sum(importe) FROM m WHERE es_cargo=1),0)::numeric(14,2)::text AS cargos,
+        coalesce((SELECT -sum(importe) FROM m WHERE es_cargo=0 AND kind<>'${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS notas,
+        coalesce((SELECT sum(importe) FROM m WHERE kind='${KIND_SE_COBRA}'),0)::numeric(14,2)::text AS se_cobra,
+        coalesce((SELECT sum(importe) FROM m),0)::numeric(14,2)::text AS neto`, [ctx.lab, w.desde, w.hasta, ctx.tz])).rows[0];
     return {modulo: 'Finanzas', columnas: [col('concepto', 'Componente'), col('valor', 'Valor')], filas: [
-      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`}, {concepto: 'Cargos emitidos en el periodo', valor: `$${x.cargos}`}, {concepto: 'Días del periodo', valor: String(w.dias)}]};
+      {concepto: 'Saldo por cobrar al corte', valor: `$${x.saldo}`},
+      {concepto: 'Órdenes canceladas antes de producción por decidir (fuera del DSO)', valor: `−$${x.por_decidir}`},
+      {concepto: 'Saldo del DSO (numerador)', valor: `$${x.saldo_dso}`},
+      {concepto: 'Cargos emitidos en el periodo (sin órdenes canceladas antes de producción)', valor: `$${x.cargos}`},
+      {concepto: 'Notas de crédito registradas en el periodo (sin órdenes canceladas antes de producción)', valor: `−$${x.notas}`},
+      {concepto: `${ETIQUETA_SE_COBRA}: decisiones menos reversiones, menos notas de crédito y más reversos de pago posteriores a la decisión, del periodo`,
+        valor: `$${x.se_cobra}`}, {concepto: 'Ingreso cargado del periodo (denominador)', valor: `$${x.neto}`},
+      {concepto: 'Días del periodo', valor: String(w.dias)}]};
   },
   'inventario.articulos': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('unidad', 'Unidad'), col('existencia', 'Existencia', 'numero')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,sk.unit AS unidad,coalesce(sum(b.on_hand),0)::text AS existencia FROM skus sk
@@ -201,15 +239,16 @@ const HECHOS = {
     FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
     WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND oa.committed_due_date IS NOT NULL ORDER BY pu.delivered_at DESC LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, ctx.tz])}),
+  // Coberturas y fuentes sin la conciliación completa de Inventarios (solo la necesitan conflictos y brechas; H-09).
   'salud.cobertura_global': async (c, ctx) => {
-    const s = await saludDato(c, ctx);
+    const coberturas = await coberturasSalud(c, ctx);
     return {modulo: 'Inteligencia', columnas: [col('titulo', 'Cobertura'), col('afecta', 'Afecta a'), col('num', 'Completos', 'numero'), col('den', 'Total', 'numero'), col('pct', '%', 'pct')],
-      filas: s.coberturas.filter(x => !x.restringida).map(({titulo, afecta, num, den, pct}) => ({titulo, afecta, num, den, pct}))};
+      filas: coberturas.filter(x => !x.restringida).map(({titulo, afecta, num, den, pct}) => ({titulo, afecta, num, den, pct}))};
   },
   'salud.fuentes_conectadas': async (c, ctx) => {
-    const s = await saludDato(c, ctx);
+    const fts = await fuentes(c, ctx);
     return {modulo: 'Inteligencia', columnas: [col('fuente', 'Fuente'), col('estado', 'Estado'), col('ultimo_hecho', 'Último hecho', 'instante')],
-      filas: Object.values(s.fuentes).map(f => ({fuente: f.label, estado: f.conectada ? (f.restringida ? 'Conectada (sin permiso de lectura)' : 'Conectada') : `Pendiente: ${f.pendiente}`,
+      filas: Object.values(fts).map(f => ({fuente: f.label, estado: f.conectada ? (f.restringida ? 'Conectada (sin permiso de lectura)' : 'Conectada') : `Pendiente: ${f.pendiente}`,
         ultimo_hecho: f.restringida ? null : f.ultimo_hecho}))};
   },
   'salud.conflictos': async (c, ctx) => hallazgosComoFilas((await saludDato(c, ctx)).conflictos, 'descripcion'),

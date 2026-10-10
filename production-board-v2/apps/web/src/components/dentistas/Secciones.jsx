@@ -40,14 +40,14 @@ export function SeccionNotas({ entidad, entidadId, nombre, perms, opciones, vers
         <div className="flex items-center gap-1.5">
           <StickyNote className="h-3.5 w-3.5 text-muted-foreground" />
           <h4 className="text-sm font-semibold">Notas internas privadas</h4>
-          <Lock className="h-3 w-3 text-muted-foreground/60" />
+          <Lock className="h-3 w-3 text-muted-foreground" />
         </div>
         {perms.notas && (
           <button type="button" onClick={() => setNueva(true)} className="text-[11px] text-primary hover:underline">Agregar nota</button>
         )}
       </div>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-600">{describeError(q.error)}</p>
+        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
         <p className="mt-2 text-[11px] text-muted-foreground">Cargando notas…</p>
       ) : items.length === 0 ? (
@@ -108,7 +108,7 @@ export const AccionesArchivo = ({ archivo, puedeRetirar, onRetirar }) => (
       <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-primary" onClick={() => abrirArchivo(archivo)}><Download className="h-3 w-3" /> Descargar</Button>
     )}
     {puedeRetirar && !archivo.retirado && (
-      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[11px] text-red-600" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
+      <Button variant="ghost" size="sm" className="h-7 px-1.5 text-[11px] text-red-700" onClick={() => onRetirar(archivo)} aria-label={`Retirar ${archivo.nombre}`}><Trash2 className="h-3 w-3" /></Button>
     )}
   </div>
 );
@@ -131,7 +131,7 @@ export function SeccionArchivos({ entidad, entidadId, nombre, perms, opciones, o
         )}
       </div>
       {q.error && !q.data ? (
-        <p className="mt-2 text-[11px] text-red-600">{describeError(q.error)}</p>
+        <p className="mt-2 text-[11px] text-red-700">{describeError(q.error)}</p>
       ) : !q.data ? (
         <p className="mt-2 text-[11px] text-muted-foreground">Cargando archivos…</p>
       ) : items.length === 0 ? (

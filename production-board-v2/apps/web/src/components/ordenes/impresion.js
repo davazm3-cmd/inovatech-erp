@@ -1,5 +1,6 @@
 // Impresión (y «Guardar como PDF» del navegador) de una orden o del listado filtrado. Solo datos ya autorizados por
-// el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía.
+// el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía, y el listado lleva
+// el nombre del paciente solo con `ordenes.exportar_pacientes` (AUD-24).
 import { nombreLaboratorio } from '@/lib/marca';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -33,10 +34,18 @@ export function imprimirOrden(o, units = []) {
     .map(([k, v]) => `<tr><th style="width:30%">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>${ups}`);
 }
 
-export function imprimirListado(orders, { economia, titulo }) {
-  const cab = ['Folio', 'Paciente', 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Compromiso', ...(economia ? ['Importe', 'Saldo'] : [])];
-  const filas = orders.map((o) => [o.code, o.patient, o.doctor, o.customerName || '—', o.work, o.estadoGeneral, o.fecha, o.committedDueDate || '—',
+// Cuerpo del listado impreso (función pura: no abre ventanas). AUD-24 (David, 2026-10-06; R6 de la revisión de la etapa 3;
+// TRV-05 y CLI-05): la columna Paciente solo con `ordenes.exportar_pacientes` (`pacientes`), como el CSV del servidor; sin el
+// permiso, el nombre del paciente no viaja en el documento. Sin indicarlo, sale sin la columna. La hoja de una orden
+// (imprimirOrden) no cambia.
+export function htmlListado(orders, { economia = false, pacientes = false, titulo = '' } = {}) {
+  const cab = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Compromiso', ...(economia ? ['Importe', 'Saldo'] : [])];
+  const filas = orders.map((o) => [o.code, ...(pacientes ? [o.patient] : []), o.doctor, o.customerName || '—', o.work, o.estadoGeneral, o.fecha, o.committedDueDate || '—',
     ...(economia ? [dinero(o.monto), dinero(o.saldo)] : [])]);
-  return abrir('Órdenes de trabajo', `<h1>Órdenes de trabajo · ${esc(titulo)}</h1><p class="sub">${orders.length} órdenes</p><table><tr>${cab
-    .map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${filas.map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`);
+  return `<h1>Órdenes de trabajo · ${esc(titulo)}</h1><p class="sub">${orders.length} órdenes</p><table><tr>${cab
+    .map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${filas.map((f) => `<tr>${f.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+
+export function imprimirListado(orders, opciones) {
+  return abrir('Órdenes de trabajo', htmlListado(orders, opciones));
 }

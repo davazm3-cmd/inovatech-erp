@@ -9,11 +9,20 @@ import {dentalVariant,emptyDental,dentalErrors} from '../../../../shared/dental-
 import { forgetOperation, recalledOperation, recalledOperationContext, rememberOperation } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
+import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
+import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
 const categoryOrder = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
 const newWork = () => ({ key: crypto.randomUUID(), item: '', quantity: '1', description: '', instructions: '', dental: null });
+// H-34: el servidor manda el estado real de la orden con el nombre que ve la clínica (en_revision, devuelta, aceptada, en_produccion,
+// terminada, entregada, cancelada; «Devuelta» y «Aceptada» por AUD-106, R-188); en pantalla, su etiqueta, la misma de la vista previa
+// del portal en Dentistas.
+const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
+// H-92 (V-050): la fecha deseada no puede ser anterior a hoy. El servidor decide con el día del laboratorio; aquí se sugiere el
+// mínimo con el día del navegador.
+const hoyLocal = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 
 export default function AltaLocalPage() {
   const { id } = useParams();
@@ -37,6 +46,12 @@ export default function AltaLocalPage() {
     ...categoryOrder.flatMap((category) => catalog.filter((item) => item.category === category)),
     ...catalog.filter((item) => !categoryOrder.includes(item.category)),
   ];
+  // FUN-12 (H-23): las variantes con datos dentales del catálogo de prueba (dental-v1, materiales «demo») solo se ofrecen en
+  // desarrollo; en otra instalación quedan deshabilitadas y el servidor las rechaza (CATALOGO_DENTAL_DE_PRUEBA). Esta página
+  // vive fuera del SessionProvider del tablero: el entorno sale de su propia sesión (GET /api/v1/session).
+  const entorno = session?.environment ?? null;
+  const dentalDePrueba = (item) => entorno !== null && entorno !== 'desarrollo' && Boolean(dentalVariant(item?.details_schema_version));
+  const hayDentalDePrueba = catalog.some(dentalDePrueba);
   const [orders, setOrders] = useState([]);
   const [detail, setDetail] = useState(null);
   // O-2: el detalle (con datos dentales autorizados) solo se muestra para la orden y el contexto que lo pidieron.
@@ -183,6 +198,8 @@ export default function AltaLocalPage() {
     event.preventDefault();
     if (sending.current || pending || !session || !selectedContext?.customer) return;
     for(const work of works){const item=catalog.find(x=>x.catalog_item_id===work.item);if(!item){setError('Seleccione una variante por trabajo.');return;}if(dentalVariant(item.details_schema_version)&&(!work.dental||dentalErrors(work.dental).length)){setError('Revise los datos dentales de cada trabajo.');return;}}
+    // AUD-01: la misma regla de cantidad que el servidor (máximo dos decimales); el servidor decide.
+    for(const [i,work] of works.entries()){const motivo=errorCantidadTrabajo(work.quantity);if(motivo){setError(`La cantidad del trabajo ${i+1} ${motivo}.`);return;}}
     const operationId = crypto.randomUUID();
     const payload = {
       contract_version: '2', context_id: selectedContext.context_id, customer_id: selectedContext.customer.id,
@@ -230,7 +247,7 @@ export default function AltaLocalPage() {
         attempt.current = null;
         setRecoveryMessage('Solicitud rechazada. Revise los datos y su autorización antes de volver a enviar.');
       } else setRecoveryMessage('No se confirmó la respuesta. Conserve esta operación y consulte su resultado antes de reintentar.');
-      setError(failure.message);
+      setError(failure.code === 'CANTIDAD_INVALIDA' ? CANTIDAD_TRABAJO_RECHAZO : failure.message);
     } finally { sending.current = false; setBusy(false); }
   }
 
@@ -261,7 +278,10 @@ export default function AltaLocalPage() {
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
     <div className="mx-auto max-w-4xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link className="text-sm underline" to="/">Tablero del laboratorio</Link>{session?.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">Innovatech · Órdenes</h1></div>
+        {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
+        <div>{session && !session.lab_capabilities?.length
+          ? <Link className="text-sm underline" to="/?modulo=cuenta">Mi cuenta</Link>
+          : <Link className="text-sm underline" to="/">Tablero del laboratorio</Link>}{session?.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">INOVATECH · Órdenes</h1></div>
         {session && <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" disabled={busy} onClick={logout}>Cerrar sesión</Button></div>}
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Alta por cliente y contexto autorizado (contrato 2). No incorpora a producción ni muestra importes o saldos.</p>
@@ -298,7 +318,7 @@ export default function AltaLocalPage() {
             <div><dt>Paciente</dt><dd>{shownDetail.header.patient_reference}</dd></div>
             <div><dt>Cliente responsable</dt><dd>{shownDetail.customer?.id || 'Sin atribución histórica'}</dd></div>
             <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
-            <div><dt>Estado</dt><dd>{shownDetail.aggregate_state}</dd></div>
+            <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
             <div><dt>Revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
             <div><dt>Fecha solicitada</dt><dd>{shownDetail.header.requested_due_date || 'Sin indicar'}</dd></div>
             <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
@@ -321,18 +341,19 @@ export default function AltaLocalPage() {
           <form onSubmit={submit} className="space-y-4" aria-label="Capturar orden">
             <h2 className="text-xl font-semibold">Capturar y enviar al laboratorio</h2>
             {!solicitantes.length && <p>No hay solicitantes autorizados disponibles. Se requiere vínculo y concesión explícita del servidor.</p>}
+            {hayDentalDePrueba && <p role="note" data-testid="alta-dental-prueba-no-disponible" className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las variantes con datos dentales usan un catálogo de prueba no aprobado: en esta instalación no se ofrecen.</p>}
             <fieldset disabled={busy || Boolean(pending) || !solicitantes.length || !catalog.length} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
                 <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(event) => setDentist(event.target.value)}><option value="">Seleccione un solicitante autorizado</option>{solicitantes.map((item) => <option key={item.requesting_dentist_id} value={item.requesting_dentist_id}>{item.display_name} ({item.capture_contexts.join(', ')})</option>)}</select></label>
-                <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
+                <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" min={hoyLocal()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /><span className="block text-xs text-muted-foreground">Hoy o una fecha posterior.</span></label>
               </div>
               <label className="space-y-1 block">Instrucciones comunes (opcional)<textarea className={control} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label>
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">
                 <legend className="px-1 font-semibold">Trabajo {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id}>{categories[item.category] || item.category} · {item.display_name}</option>)}</select></label>
-                  <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
+                  <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id} disabled={dentalDePrueba(item)}>{categories[item.category] || item.category} · {item.display_name}{dentalDePrueba(item) ? ' · catálogo dental de prueba (no disponible)' : ''}</option>)}</select></label>
+                  <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
                   <label>Descripción del trabajo {index + 1} (opcional)<Input value={work.description} onChange={(event) => editWork(work.key, 'description', event.target.value)} /></label>
                   <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} value={work.instructions} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /></label>
                 </div>
@@ -346,7 +367,7 @@ export default function AltaLocalPage() {
           <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2><label className="block">Buscar paciente<Input value={query} onChange={e=>setQuery(e.target.value)} /></label>{loadingData&&<p>Cargando órdenes…</p>}
             <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api('/orders', { headers: { 'X-Order-Context': contextId } }).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
             {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
-            <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · {order.aggregate_state}</p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
+            <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · <span data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</span></p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
           </section>
         </>}
         {/* Surtido de la orden: independiente de la lectura del detalle; el servidor comprueba inventario.surtir y el alcance. */}

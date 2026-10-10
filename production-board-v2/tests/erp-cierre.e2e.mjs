@@ -126,7 +126,9 @@ test('avisos (campana): el aviso de una revisión llega a su audiencia, se marca
   const yo = await usuarioId(page);
   const noLeidos = async () => Number((await q(`SELECT count(*) FROM notifications n WHERE n.audience_permission IN
       (SELECT permission FROM role_permissions rp JOIN user_roles ur ON (ur.laboratory_id,ur.role_id)=(rp.laboratory_id,rp.role_id) WHERE ur.user_id=$1 AND rp.scope='laboratorio')
-    AND NOT EXISTS(SELECT 1 FROM notification_reads x WHERE x.notification_id=n.id AND x.user_id=$1)`, [yo]))[0].count);
+    AND NOT EXISTS(SELECT 1 FROM notification_reads x WHERE x.notification_id=n.id AND x.user_id=$1)
+    AND NOT EXISTS(SELECT 1 FROM notification_resolutions s WHERE s.notification_id=n.id
+      AND NOT EXISTS(SELECT 1 FROM notification_unread_marks u WHERE u.notification_id=n.id AND u.user_id=$1))`, [yo]))[0].count);
   const campana = page.getByRole('button', {name: 'Notificaciones'});
   const antes = await noLeidos();
   assert.ok(antes >= 1);
@@ -376,7 +378,9 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   const rechazo = page.locator('[role="alert"][data-code="LOTE_NO_ELEGIBLE"]');
   await rechazo.waitFor({timeout: 15000});
   assert.match(await rechazo.innerText(), /tiene una retención activa/);
-  assert.match(await rechazo.innerText(), new RegExp(`Detalle del servidor: .*lote ${loteB} retenido`));
+  // AUD-123: el detalle del servidor se muestra sin su código técnico («LOTE_NO_ELEGIBLE: lote …» → «Lote …»); el código queda en data-code.
+  assert.match(await rechazo.innerText(), new RegExp(`Detalle del servidor: Lote ${loteB} retenido`));
+  assert.doesNotMatch(await rechazo.innerText(), /LOTE_NO_ELEGIBLE/);
   assert.match(await rechazo.innerText(), /Lo capturado se conserva sin cambios/);
   const [m] = await q(`SELECT count(*)::int AS n FROM stock_movements WHERE sku_id=$1 AND movement_type='surtido'`, [sku]);
   assert.equal(m.n, 0, 'ninguna salida registrada');

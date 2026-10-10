@@ -1,9 +1,9 @@
 import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
-import {currentSettings, fail} from '../comun.js';
+import {currentSettings, fail, audit, notify} from '../comun.js';
 import {demandSnapshot} from '../inventory.js';
-import {bloquearClaves, calcula, compara, folio, fechaLaboratorio} from './inventarios.js';
-import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from './diferencias.js';
+import {MODULO, bloquearClaves, calcula, compara, folio, fechaLaboratorio} from './inventarios.js';
+import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura, lineaDemanda, aplicarCierre, requisitosAplicables, CAUSAS, RAZONES_REVISION} from './diferencias.js';
 
 // Custodia de producción (migraciones 040 y 041; decisiones de David del 2026-10-04, docs/ERP-PENDIENTES.md §9–§11). El
 // surtido entrega el material al trabajo: una custodia por entrega (movimiento 'surtido') cuyas cantidades se reparten en
@@ -219,4 +219,95 @@ export async function reponerNecesidad(c, config, {work, skuId, motivo, auth, ke
   const n = await necesidadMaterial(c, config, work.id, skuId);
   if (!(await compara(c, n.need, '>', '0'))) return null;
   return reservarAdicional(c, config, {orderId: work.order_id, workId: work.id, position: work.position, skuId, quantity: n.need, motivo, auth, key});
+}
+
+// AUD-14 (a) (David, 2026-10-06; H-95, migración 074): devolver como excedente lo asignado a un trabajo (por la UP o al resolver lo
+// asignado) registra en el mismo paso una diferencia aceptada «no fue necesario» (D20) por esa cantidad, ligada a la entrada de
+// custodia de la devolución, con su bitácora. Así la reposición siguiente (una pérdida, una sustitución) no vuelve a reservar lo
+// devuelto. La diferencia cierra, como mucho, lo que la línea tiene pendiente (estimado − real − aceptado): si ya no hay pendiente,
+// si la línea la atendió una unidad abierta (D7) o si el trabajo está retirado, no hay nada que cerrar y no se registra. Lo devuelto
+// ya se había entregado, así que la reserva abierta de la línea (lo que falta entregar) sigue haciendo falta y no se toca; solo si la
+// diferencia deja la línea sin pendiente se aplican los efectos de toda diferencia aceptada que la cierra (aplicarCierre: se libera la
+// reserva abierta y no queda necesidad). Se llama después de mover la custodia.
+// AUD-109 (David, 2026-10-08; AUD-14 a frente a D20): con consumo registrado en la línea (> 0) la diferencia se acepta como arriba;
+// con consumo cero también, salvo que el artículo tenga un requisito técnico registrado para el producto del trabajo o su criterio
+// marque el material como no medible: entonces va a revisión técnica antes de cerrar, por el mismo camino de D20 (revisionPorExcedente).
+export async function diferenciaPorExcedente(c, config, {work, skuId, unit, cantidad: devuelto, entryId, folioDevolucion, auth, key}) {
+  if (work.retirado) return null;
+  const l = await lineaDemanda(c, config, work.id, skuId);
+  if (l.open_unit || !(await compara(c, l.estimated, '>', '0')) || !(await compara(c, l.pending, '>', '0'))) return null;
+  // Lo que otra diferencia de la línea tiene en revisión técnica no se cierra dos veces: lo aceptado más lo que está en revisión
+  // nunca supera lo pendiente.
+  const enRevision = (await c.query(`SELECT coalesce(sum(d.quantity),0)::numeric(14,4)::text AS q FROM inventory_demand_differences d
+    JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id) WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 AND d.status='en_revision'
+      AND d.work_revision=w.work_revision`, [config.labId, work.id, skuId])).rows[0].q;
+  const cantidad = await calcula(c, 'least($1::numeric,$2::numeric-$3::numeric)::numeric(14,4)', [devuelto, l.pending, enRevision]);
+  if (!(await compara(c, cantidad, '>', '0'))) return null;
+  if (!(await compara(c, l.consumed, '>', '0'))) {
+    const razones = await razonesRevisionExcedente(c, config, work.id, skuId);
+    if (razones.length) return revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, entryId, folioDevolucion, auth, key});
+  }
+  const id = randomUUID();
+  const reason = `Devolución ${folioDevolucion} por excedente: lo devuelto no fue necesario (AUD-14 a)`.slice(0, 1000);
+  const fila = (await c.query(`INSERT INTO inventory_demand_differences(laboratory_id,id,order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,pending_before,
+      reason,requested_by,request_operation_id,review_reasons,requirements,status,return_entry_id)
+    VALUES($1,$2,$3,$4,$5,$6,'no_necesario',$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11,$12,$13,'{}','[]','aceptada',$14)
+    RETURNING ${folio('DIF', 'number')} AS folio,work_revision::text AS work_revision`,
+  [config.labId, id, work.order_id, work.id, skuId, unit, cantidad, l.estimated, l.consumed, l.pending, reason, auth.user_id, key, entryId])).rows[0];
+  const cierra = await compara(c, cantidad, '=', l.pending);
+  const efectos = cierra ? await aplicarCierre(c, config, {work: {id: work.id, order_id: work.order_id, position: work.position, retirado: false}, skuId,
+    folio: fila.folio, causa: 'no_necesario', auth, key}) : {liberada: null, adicional: null};
+  await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: id, action: 'diferencia_aceptada',
+    data: {folio: fila.folio, work_id: work.id, work_revision: fila.work_revision, cause: 'no_necesario', quantity: cantidad, estimated: l.estimated,
+      consumed: l.consumed, origen: 'devolucion_excedente', return: folioDevolucion, reservation_released: efectos.liberada,
+      additional_reservation: efectos.adicional}});
+  return {difference_id: id, folio: fila.folio, quantity: cantidad, status: 'aceptada'};
+}
+
+// AUD-109: razones de revisión técnica de D20, además del consumo cero, que aplican a la línea: requisito técnico registrado
+// (calidad.requisitos_tecnicos, para el producto y la cantidad de la versión vigente del trabajo) o material no medible (criterio de
+// reutilización con método «no_soportado»). Las mismas comprobaciones que aceptarDiferencia (modulos/inventarios/diferencias.js).
+export async function razonesRevisionExcedente(c, config, workId, skuId) {
+  const v = (await c.query(`SELECT v.catalog_item_id,v.quantity::text AS quantity FROM works w
+    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.id=$2`,
+  [config.labId, workId])).rows[0];
+  const requisitos = await requisitosAplicables(c, config, {skuId, productId: v.catalog_item_id, workQuantity: v.quantity});
+  const criterio = await criterioAplicable(c, config, skuId);
+  return [...(requisitos.length ? [{razon: 'requisito_tecnico', requisitos}] : []), ...(criterio?.metodo_medicion === 'no_soportado' ? [{razon: 'no_medible'}] : [])];
+}
+
+// AUD-109: la devolución por excedente sin consumo registrado de un material con requisito técnico o no medible no cierra la línea:
+// registra la diferencia «no fue necesario» en revisión técnica (consumo cero más las razones que apliquen), con sus requisitos y el
+// aviso a Calidad, como una solicitud de D20; la revisión (revisarDiferencia) la confirma, y entonces cierra con los efectos de
+// siempre, o no la confirma y la línea sigue pendiente. Si lo devuelto cubre todo el pendiente de la línea (y ninguna otra
+// diferencia espera revisión), es como toda solicitud de D20: sin vínculo a la devolución (consta en el motivo y en la bitácora).
+// AUD-118 (David, 2026-10-08; migración 077): si es parcial (lo devuelto es menos que el pendiente, o parte del pendiente ya espera
+// revisión en otra diferencia), registra la diferencia por lo devuelto (lo que cabe: `cantidad`), ligada a la entrada de custodia
+// de la devolución como la de AUD-14 (a), y también va a revisión técnica. Lo que sigue pendiente queda como hoy: se cierra por D20.
+async function revisionPorExcedente(c, config, {work, skuId, unit, l, cantidad, enRevision, razones, entryId, folioDevolucion, auth, key}) {
+  const parcial = await compara(c, enRevision, '>', '0') || !(await compara(c, cantidad, '=', l.pending));
+  const requisitos = razones.find(r => r.razon === 'requisito_tecnico')?.requisitos ?? [];
+  const motivos = ['consumo_cero', ...razones.map(r => r.razon)];
+  const id = randomUUID();
+  const reason = (parcial
+    ? `Devolución parcial ${folioDevolucion} por excedente sin consumo registrado: lo devuelto va a revisión técnica antes de cerrar (AUD-118, D20)`
+    : `Devolución ${folioDevolucion} por excedente sin consumo registrado: revisión técnica antes de cerrar (AUD-109, D20)`).slice(0, 1000);
+  const fila = (await c.query(`INSERT INTO inventory_demand_differences(laboratory_id,id,order_id,work_id,sku_id,unit,cause,quantity,estimated,consumed,pending_before,
+      reason,requested_by,request_operation_id,review_reasons,requirements,status,return_entry_id)
+    VALUES($1,$2,$3,$4,$5,$6,'no_necesario',$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11,$12,$13,$14::text[],$15::jsonb,'en_revision',$16)
+    RETURNING ${folio('DIF', 'number')} AS folio,work_revision::text AS work_revision`,
+  [config.labId, id, work.order_id, work.id, skuId, unit, cantidad, l.estimated, l.consumed, l.pending, reason, auth.user_id, key, motivos,
+    JSON.stringify(requisitos), parcial ? entryId : null])).rows[0];
+  const oa = (await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, work.order_id])).rows[0];
+  const sku = (await c.query('SELECT code FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
+  await notify(c, config, {kind: 'inventario.diferencia_revision', severity: 'advertencia', module: MODULO,
+    title: `Diferencia ${fila.folio} por revisar (${oa.folio}, trabajo ${work.position})`,
+    body: `${sku.code}: ${CAUSAS.no_necesario} · ${cantidad} ${unit} · devolución${parcial ? ' parcial' : ''} ${folioDevolucion} por excedente · revisión por ${motivos.map(r => RAZONES_REVISION[r]).join(', ')}`
+      .slice(0, 500),
+    entity: 'orden', entityId: work.order_id, audience: 'calidad.revisar_diferencias'});
+  await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: id, action: 'diferencia_en_revision',
+    data: {folio: fila.folio, order: oa.folio, work_id: work.id, work_revision: fila.work_revision, sku: sku.code, cause: 'no_necesario', quantity: cantidad,
+      estimated: l.estimated, consumed: l.consumed, review_reasons: motivos, requirements: requisitos.map(r => r.codigo), origen: 'devolucion_excedente',
+      return: folioDevolucion, partial: parcial}});
+  return {difference_id: id, folio: fila.folio, quantity: cantidad, status: 'en_revision'};
 }

@@ -142,8 +142,10 @@ export const CATEGORIAS = [
           { id: 'rfc', type: 'text', label: 'RFC', max: 20, nullable: true, microcopy: 'Dato informativo: el sistema no lo valida ni lo usa (sin reglas fiscales en esta versión).' },
         ],
       },
-      { id: 'sedes', kind: 'vista', view: 'sedes', leer: LEER_CFG, title: 'Sedes', description: 'Ubicaciones del laboratorio. El laboratorio puede operar con una sola; las referencias a sede son opcionales.' },
-      { id: 'personal', kind: 'vista', view: 'personal', leer: LEER_CFG, title: 'Personal operativo', description: 'Personas que ejecutan trabajo (técnicos, inspectores, mensajeros…). Tener cuenta de acceso es opcional y no concede permisos.' },
+      // H-48 (AUD-19, David, 2026-10-06): toda sección que en una instalación nueva aparece vacía y pide datos que solo da el laboratorio
+      // lleva su recuadro (datosLaboratorio, lo pinta ConfigSection); un ámbito sin versión guardada y sin recuadro propio muestra el genérico (Ambitos.jsx).
+      { id: 'sedes', datosLaboratorio: { texto: 'Las sedes del laboratorio (si opera en más de una ubicación) las da el laboratorio.', mientras: 'el laboratorio opera como una sola sede y las referencias a sede quedan vacías.' }, kind: 'vista', view: 'sedes', leer: LEER_CFG, title: 'Sedes', description: 'Ubicaciones del laboratorio. El laboratorio puede operar con una sola; las referencias a sede son opcionales.' },
+      { id: 'personal', datosLaboratorio: { texto: 'El personal operativo (técnicos, inspectores y mensajeros, con su puesto y sus roles operativos) lo da el laboratorio.', mientras: 'no hay a quién asignar estaciones, destajo, mantenimientos ni entregas.' }, kind: 'vista', view: 'personal', leer: LEER_CFG, title: 'Personal operativo', description: 'Personas que ejecutan trabajo (técnicos, inspectores, mensajeros…). Tener cuenta de acceso es opcional y no concede permisos.' },
       {
         id: 'operacion', kind: 'ambito', scope: 'laboratorio.operacion', title: 'Parámetros de operación',
         description: 'Reglas generales que afectan a varios módulos.',
@@ -165,27 +167,19 @@ export const CATEGORIAS = [
     ],
   },
   {
-    id: 'identidad', label: 'Identidad y contacto', icon: 'Palette',
-    description: 'Colores, tipografía y datos de contacto del laboratorio.',
+    // H-104: «Datos de contacto» se retiró (ninguna pantalla ni documento lo mostraba); queda la identidad visual.
+    id: 'identidad', label: 'Identidad visual', icon: 'Palette',
+    description: 'Colores y tipografía del laboratorio.',
     sections: [
       {
         id: 'marca', kind: 'ambito', scope: 'identidad.marca', title: 'Identidad visual',
         description: 'Preferencias de marca del laboratorio.',
         fields: [
           { id: 'logo', type: 'info', label: 'Logotipo', valor: () => 'La carga del logotipo no está disponible en esta versión.', microcopy: 'Recomendado: SVG o PNG cuadrado, fondo transparente.' },
-          { id: 'color_primario', type: 'color', label: 'Color primario', microcopy: 'Color principal de botones y acentos.', aplica: 'Lo aplica la interfaz (tema claro) a botones, acentos y el menú lateral.' },
-          { id: 'color_secundario', type: 'color', label: 'Color secundario', microcopy: 'Color de apoyo para encabezados.', aplica: 'Lo aplica la interfaz (tema claro) a los encabezados de cada pantalla.' },
+          // H-109: `contraste` avisa (sin impedir guardar) si el color no llega a 4.5:1 contra el texto blanco o el fondo.
+          { id: 'color_primario', type: 'color', contraste: 'blanco', label: 'Color primario', microcopy: 'Color principal de botones y acentos.', aplica: 'Lo aplica la interfaz (tema claro) a botones, acentos y el menú lateral.' },
+          { id: 'color_secundario', type: 'color', contraste: 'fondo', label: 'Color secundario', microcopy: 'Color de apoyo para encabezados.', aplica: 'Lo aplica la interfaz (tema claro) a los encabezados de cada pantalla.' },
           { id: 'fuente', type: 'select', label: 'Tipografía', options: opciones([['inter', 'Inter'], ['plex', 'IBM Plex'], ['system', 'Del sistema']]), microcopy: 'Fuente tipográfica del panel.', aplica: 'La aplica la interfaz; si la fuente no está instalada en el equipo, se usa la del sistema.' },
-        ],
-      },
-      {
-        id: 'contacto', kind: 'ambito', scope: 'identidad.contacto', title: 'Datos de contacto',
-        description: 'Contacto del laboratorio para clínicas y doctores (no hay portal externo en esta versión).',
-        fields: [
-          { id: 'telefono', type: 'text', label: 'Teléfono principal', max: 40, nullable: true },
-          { id: 'correo', type: 'text', label: 'Correo de contacto', max: 200, nullable: true },
-          { id: 'direccion', type: 'textarea', label: 'Dirección', max: 500, nullable: true, rows: 2 },
-          { id: 'horario', type: 'text', label: 'Horario de atención', max: 200, nullable: true },
         ],
       },
     ],
@@ -251,30 +245,31 @@ export const CATEGORIAS = [
           },
         ],
       },
-      { id: 'tipos-archivo-cliente', kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
+      { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
     ],
   },
   {
     id: 'catalogos', label: 'Catálogos técnicos', icon: 'BookOpen',
     description: 'Tipos de trabajo, materiales, colores dentales y más.',
     sections: [
-      { id: 'tipos-trabajo', kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
-      { id: 'materiales', kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
-      { id: 'colores', kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
+      { id: 'tipos-trabajo', datosLaboratorio: { texto: 'Los tipos de trabajo que fabrica el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un tipo de trabajo donde se pide.' }, kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
+      { id: 'materiales', datosLaboratorio: { texto: 'Los materiales con que trabaja el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un material donde se pide.' }, kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
+      { id: 'colores', datosLaboratorio: { texto: 'Las escalas y tonos de color que usa el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un color donde se pide.' }, kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
     ],
   },
   {
     id: 'precios', label: 'Precios y segmentos', icon: 'Tags',
     description: 'Listas de precios, segmentos y reglas comerciales.',
     sections: [
-      { id: 'segmentos', kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
-      { id: 'listas', kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
+      { id: 'segmentos', datosLaboratorio: { texto: 'Los segmentos de cliente y sus condiciones comerciales los define el laboratorio.', mientras: 'las clínicas y los doctores quedan sin segmento.' }, kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
+      { id: 'listas', datosLaboratorio: { texto: 'Las listas de precios y el precio de cada variante del catálogo los da el laboratorio.', mientras: 'las órdenes no tienen precio de lista y su precio queda por capturar.' }, kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
       {
         id: 'reglas-precio', kind: 'ambito', scope: 'comercial.precios', title: 'Reglas de precio',
         description: 'Cómo se asigna el precio a una orden al aprobarla.',
         fields: [
           { id: 'precio_por_segmento', type: 'toggle', label: 'Precio según segmento del cliente', afecta: 'finanzas', microcopy: 'Si el cliente no tiene lista propia, usa la lista y el descuento de su segmento.', aplica: 'Lo aplica el servidor al cotizar y congelar el importe de la orden.' },
-          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', options: opciones([['ninguno', 'Sin redondeo'], ['peso', 'Peso más cercano'], ['decena', 'Decena más cercana']]), microcopy: 'Cómo se redondea el total de una orden.', aplica: 'Lo aplica el servidor al total de la orden.' },
+          // DP1 (DEC-CAP-04): al centavo por línea, mitad hacia arriba; el total no se redondea. Peso y decena ya no se ofrecen (H-73).
+          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario con el descuento del segmento se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
@@ -284,8 +279,8 @@ export const CATEGORIAS = [
     id: 'estaciones', label: 'Estaciones y rutas', icon: 'Workflow',
     description: 'Flujo productivo por estaciones, reglas del tablero, plazos y capacidad.',
     sections: [
-      { id: 'flujo', kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
-      { id: 'lineas', kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
+      { id: 'flujo', datosLaboratorio: { texto: 'Las estaciones del flujo productivo, su orden y sus responsables los define el laboratorio.', mientras: 'no hay estaciones: el tablero de producción y la capacidad quedan vacíos.' }, kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
+      { id: 'lineas', datosLaboratorio: { texto: 'Las líneas de producción (tipos de trabajo a los que se asignan rutas) las define el laboratorio.', mientras: 'las variantes del catálogo no tienen línea ni ruta.' }, kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
       {
         id: 'reglas-kanban', kind: 'ambito', scope: 'produccion.tablero', title: 'Reglas del tablero',
         description: 'Comportamiento del tablero de Producción.',
@@ -371,7 +366,7 @@ export const CATEGORIAS = [
       { id: 'motivos-consumo-adicional', kind: 'catalogo', catalogKey: 'motivos_consumo_adicional', title: 'Motivos de consumo superior a lo estimado',
         datosLaboratorio: { texto: 'Los motivos reales por los que se consume más de lo estimado los define el laboratorio.', mientras: 'no se puede registrar un consumo superior a lo estimado, porque exige un motivo de este catálogo.' },
         description: 'Se eligen al registrar un consumo que supera lo estimado por la receta (D20).' },
-      { id: 'causas-retorno', kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
+      { id: 'causas-retorno', datosLaboratorio: { texto: 'Las causas por las que una unidad regresa de estación las define el laboratorio.', mientras: 'la lista queda vacía y no se puede indicar la causa de un regreso.' }, kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
     ],
   },
   {
@@ -426,8 +421,8 @@ export const CATEGORIAS = [
         fields: [
           VIGENTE_DESDE,
           { id: 'evidencia', type: 'select', label: 'Evidencia para pagar', options: opciones([['ninguna', 'No se exige'], ['declarada', 'Declarada o con archivo'], ['archivo', 'Archivo adjunto obligatorio']]), aplica: 'Sin la evidencia exigida, la participación queda excluida del cálculo.' },
-          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Si se activa, una participación parcial se paga por las unidades registradas. Si no, solo se paga el trabajo completo.', aplica: 'Lo aplica el cálculo de destajo.' },
-          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['exacto', 'Sin redondeo'], ['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), aplica: 'Lo aplica el cálculo a cada línea de pago.' },
+          { id: 'pagar_parcial', type: 'toggle', label: 'Pagar estaciones con completitud parcial', afecta: 'finanzas', microcopy: 'Si se activa, una participación parcial se paga por las unidades hechas que se registren; sin unidades no se paga. Si no, solo se paga el trabajo completo.', aplica: 'Lo aplica el cálculo de destajo.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo del pago por estación', afecta: 'finanzas', options: opciones([['centavo', 'Al centavo'], ['entero', 'Peso entero'], ['decena', 'Decena']]), microcopy: 'El importe a pagar siempre va en centavos.', aplica: 'Lo aplica el cálculo a cada línea de pago.' },
           { id: 'tiempo_como_trabajo', type: 'const', valor: false, danger: true, label: 'Considerar tiempo como trabajo pagable', afecta: 'produccion', constHint: 'Decisión pendiente: no puede activarse.', microcopy: 'El pago por minuto es una decisión pendiente y no puede activarse: el tiempo de espera nunca es trabajo pagable.' },
         ],
       },
@@ -475,9 +470,24 @@ export const CATEGORIAS = [
       {
         id: 'politica-nomina', kind: 'ambito', scope: 'nomina.politica', title: 'Política de nómina productiva',
         description: 'Separación de funciones y métodos con que se registra un pago de nómina (sin banco en este entorno).',
+        // AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos exige el permiso propio «Política de nómina»; el servidor dice en
+        // `apagar_exige` qué reglas y si la sesión lo tiene, y la sección impide apagarlas sin él (Ambitos.jsx). AUD-32 (2026-10-07):
+        // también «Quien calcula no aprueba», que no tiene valor de fábrica (sin `inicial`: el laboratorio la elige). AUD-46 (2026-10-07):
+        // apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría y Nómina productiva la lista con las demás.
+        nota: 'Las reglas de cuatro ojos vienen encendidas. Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina», que de fábrica no tiene ningún rol que ajuste, apruebe o pague (lo asigna Administración), y el motivo del cambio al guardar: queda en la bitácora, Nómina productiva muestra las apagadas (quién, cuándo y por qué) y cada operación que se apoye en una de ellas apagada lo deja escrito. Encenderlas no exige ese permiso.',
         fields: [
-          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas', aplica: 'Lo aplica el servidor al aprobar un periodo.' },
-          { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', aplica: 'Lo aplica el servidor al registrar pagos.' },
+          { id: 'separar_calculo_y_aprobacion', type: 'toggle', label: 'Quien calcula no aprueba', afecta: 'finanzas',
+            microcopy: 'Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción.',
+            aplica: 'Lo aplica el servidor al aprobar un periodo.' },
+          { id: 'separar_aprobacion_y_pago', type: 'toggle', label: 'Quien aprueba no paga', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar pagos.' },
+          { id: 'prohibir_autoajuste', type: 'toggle', label: 'Nadie registra un ajuste a su propia ficha', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al registrar un ajuste.' },
+          { id: 'separar_ajuste_y_aprobacion', type: 'toggle', label: 'Quien registró ajustes del periodo no lo aprueba', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al aprobar un periodo.' },
+          { id: 'separar_pago_y_reverso', type: 'toggle', label: 'Quien registró un pago no lo reversa', afecta: 'finanzas', inicial: true, aplica: 'Lo aplica el servidor al reversar un pago.' },
+          // AUD-29 a AUD-31 (David, 2026-10-07): la solicitud también se rechaza con motivo, no la autoriza quien tiene ajustes en su
+          // propia ficha y, al pedirla, se avisa a quienes aprueban la nómina.
+          { id: 'separar_cancelacion_con_ajustes', type: 'toggle', label: 'Cancelar un periodo con ajustes de otra persona (o en la ficha propia) lo autoriza otra persona', afecta: 'finanzas', inicial: true,
+            microcopy: 'Quien cancela deja una solicitud y el periodo queda en pausa hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire. No la autoriza quien tiene ajustes en su propia ficha en ese periodo. Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes.',
+            aplica: 'Lo aplica el servidor al cancelar un periodo abierto.' },
           { id: 'metodos_pago', type: 'multi', label: 'Métodos de pago admitidos', min: 1, max: 2, options: opciones([['transferencia', 'Transferencia'], ['efectivo', 'Efectivo']]), aplica: 'Lo aplica el servidor al registrar pagos.' },
         ],
       },
@@ -487,7 +497,7 @@ export const CATEGORIAS = [
     id: 'calidad', label: 'Calidad y checklist', icon: 'ShieldCheck',
     description: 'Checklist de inspección, no conformidades y retrabajos.',
     sections: [
-      { id: 'checklist', kind: 'vista', view: 'checklist', leer: LEER_CALIDAD, title: 'Checklist de inspección final', description: 'Puntos que se verifican antes de liberar una unidad. Cada cambio publica una versión nueva.' },
+      { id: 'checklist', datosLaboratorio: { texto: 'Los puntos de la inspección final los define el laboratorio.', mientras: 'la inspección final no tiene puntos que verificar.' }, kind: 'vista', view: 'checklist', leer: LEER_CALIDAD, title: 'Checklist de inspección final', description: 'Puntos que se verifican antes de liberar una unidad. Cada cambio publica una versión nueva.' },
       {
         id: 'no-conformidades', kind: 'ambito', scope: 'calidad.no_conformidades', title: 'No conformidades y retrabajos',
         description: 'Reglas de registro.',
@@ -497,7 +507,7 @@ export const CATEGORIAS = [
           { id: 'materiales_incompletos', type: 'select', label: 'Materiales incompletos al inspeccionar', options: opciones([['advertir', 'Advertir'], ['bloquear', 'Bloquear la inspección']]), microcopy: 'Qué hacer si la trazabilidad de materiales de la unidad está incompleta.', aplica: 'Lo aplica el servidor al inspeccionar.' },
         ],
       },
-      { id: 'categorias-nc', kind: 'catalogo', catalogKey: 'categorias_nc', title: 'Categorías de no conformidad', description: 'Clasificación disponible al registrar una no conformidad.' },
+      { id: 'categorias-nc', datosLaboratorio: { texto: 'Las categorías de no conformidad las define el laboratorio.', mientras: 'la lista queda vacía y las no conformidades no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'categorias_nc', title: 'Categorías de no conformidad', description: 'Clasificación disponible al registrar una no conformidad.' },
       {
         id: 'requisitos-tecnicos', kind: 'ambito', scope: 'calidad.requisitos_tecnicos', fuentes: ['inventario'], title: 'Requisitos técnicos de material',
         datosLaboratorio: { texto: 'Los requisitos técnicos de cada material (un mínimo por pieza o una condición, por artículo o familia) los define el laboratorio.', mientras: 'ninguna línea exige un mínimo técnico al aceptar una diferencia de consumo.' },
@@ -591,10 +601,13 @@ export const CATEGORIAS = [
       {
         id: 'conteos', kind: 'ambito', scope: 'inventario.conteos', title: 'Conteos cíclicos',
         description: 'Aprobación de diferencias, separación de funciones, tolerancia y conteo ciego.',
-        nota: 'La frecuencia no es un ajuste: cada conteo se crea en Inventarios cuando se necesita.',
+        // AUD-09 (David, 2026-10-06; H-42): la política la edita solo quien tiene «Política de conteos» (inventario.politica_conteos,
+        // migración 074), fuera de Almacén; quien no lo tiene la ve en solo lectura (puede_editar del servidor). «Aprueba otra
+        // persona» viene encendida; apagarla pide el motivo del cambio y queda en la bitácora.
+        nota: 'La frecuencia no es un ajuste: cada conteo se crea en Inventarios cuando se necesita. La política la edita solo quien tiene el permiso «Política de conteos», que de fábrica no tiene Almacén (lo asigna Administración). «Quien aprueba no puede haber contado» viene encendida: apágala solo si el laboratorio no tiene otra persona que apruebe; el motivo del cambio queda en la bitácora y cada aprobación de un conteo propio queda escrita como excepción.',
         fields: [
           { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar diferencias fuera de tolerancia', afecta: 'inventarios', microcopy: 'Si se activa, un conteo con diferencias fuera de tolerancia queda en revisión hasta aprobarse; si no, se ajusta al enviarlo.', aplica: 'Lo aplica Inventarios al enviar el conteo.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', microcopy: 'Separación de funciones en la aprobación del conteo.', aplica: 'Lo aplica Inventarios al decidir el conteo.' },
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber contado', inicial: true, microcopy: 'Separación de funciones en la aprobación del conteo: quien contó o envió el conteo no aprueba su ajuste. Viene encendida.', aplica: 'Lo aplica Inventarios al decidir el conteo.' },
           { id: 'tolerancia_pct', type: 'decimal', label: 'Tolerancia (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Las diferencias dentro de esta tolerancia se ajustan sin revisión.' },
           { id: 'conteo_ciego', type: 'toggle', label: 'Conteo ciego', microcopy: 'Quien cuenta no ve la existencia esperada. Se fija al crear cada conteo.' },
         ],
@@ -604,7 +617,8 @@ export const CATEGORIAS = [
         description: 'Aprobación de solicitudes y tolerancia de recepción contra la orden de compra.',
         fields: [
           { id: 'requiere_aprobacion', type: 'toggle', label: 'Aprobar solicitudes de compra', afecta: 'inventarios', microcopy: 'Con la cotización elegida, la solicitud queda en aprobación; si no se exige, queda aprobada.', aplica: 'Lo aplica Inventarios al seleccionar la cotización.' },
-          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', aplica: 'Lo aplica Inventarios al aprobar.' },
+          // AUD-93 (David, 2026-10-08): la explicación dice que la regla también vale para la orden de compra (AUD-62); sin cambio de comportamiento.
+          { id: 'aprobador_distinto', type: 'toggle', label: 'Quien aprueba no puede haber solicitado', microcopy: 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».', aplica: 'Lo aplica Inventarios al aprobar.' },
           { id: 'tolerancia_recepcion_pct', type: 'decimal', label: 'Tolerancia de sobre-recepción (%)', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Recibir más de lo pedido en la orden de compra, por encima de esta tolerancia, se rechaza.', aplica: 'Lo aplica Inventarios al recibir.' },
         ],
       },
@@ -633,8 +647,8 @@ export const CATEGORIAS = [
           },
         ],
       },
-      { id: 'categorias-inventario', kind: 'catalogo', catalogKey: 'categorias_inventario', title: 'Categorías de inventario', description: 'Clasificación de los artículos (consumibles, aleaciones, cerámica…).' },
-      { id: 'unidades', kind: 'catalogo', catalogKey: 'unidades', title: 'Unidades de medida', description: 'Unidades usadas en existencias y movimientos.' },
+      { id: 'categorias-inventario', datosLaboratorio: { texto: 'Las categorías de los artículos de inventario las define el laboratorio.', mientras: 'la lista queda vacía y los artículos no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'categorias_inventario', title: 'Categorías de inventario', description: 'Clasificación de los artículos (consumibles, aleaciones, cerámica…).' },
+      { id: 'unidades', datosLaboratorio: { texto: 'Las unidades de medida de existencias, compras y recetas las define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir una unidad donde se pide.' }, kind: 'catalogo', catalogKey: 'unidades', title: 'Unidades de medida', description: 'Unidades usadas en existencias y movimientos.' },
       { id: 'motivos-merma', kind: 'catalogo', catalogKey: 'motivos_merma', title: 'Motivos de merma', description: 'Causas que se registran al dar de baja material.',
         datosLaboratorio: { texto: 'Los motivos (categorías) de merma los define el laboratorio.', mientras: 'no se puede registrar una merma, porque exige un motivo de este catálogo.' },
       },
@@ -665,14 +679,14 @@ export const CATEGORIAS = [
           { id: 'estimacion_reposicion', type: 'toggle', label: 'Calcular estimación de reposición', afecta: 'equipos', microcopy: 'Muestra el horizonte estimado de reposición en Equipos (sin reservas contables).' },
         ],
       },
-      { id: 'tipos-equipo', kind: 'catalogo', catalogKey: 'tipos_equipo', title: 'Tipos de equipo', description: 'Clasificación de los equipos (fresadora, escáner, horno…).' },
+      { id: 'tipos-equipo', datosLaboratorio: { texto: 'Los tipos de equipo del laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y los equipos no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_equipo', title: 'Tipos de equipo', description: 'Clasificación de los equipos (fresadora, escáner, horno…).' },
     ],
   },
   {
     id: 'logistica', label: 'Logística y entregas', icon: 'Truck',
     description: 'Zonas, rutas, mensajeros y confirmación de entrega.',
     sections: [
-      { id: 'zonas', kind: 'catalogo', catalogKey: 'zonas', title: 'Zonas de entrega', description: 'Agrupaciones geográficas para rutas.' },
+      { id: 'zonas', datosLaboratorio: { texto: 'Las zonas de entrega las define el laboratorio.', mientras: 'la lista queda vacía: las rutas y el tránsito estimado no tienen zonas.' }, kind: 'catalogo', catalogKey: 'zonas', title: 'Zonas de entrega', description: 'Agrupaciones geográficas para rutas.' },
       {
         id: 'rutas', kind: 'ambito', scope: 'logistica.despacho', title: 'Rutas y despacho',
         description: 'Consolidación por ruta, capacidad, ventanas de entrega. Los mensajeros se registran en Laboratorio → Personal operativo.',
@@ -738,7 +752,7 @@ export const CATEGORIAS = [
           { id: 'minutos_por_defecto', type: 'int', label: 'Minutos por defecto', min: 1, max: 1440, nullable: true, nullLabel: 'Sin valor', microcopy: 'Para zonas sin valor propio. Vacío: sin estimación.' },
         ],
       },
-      { id: 'incidencias', kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
+      { id: 'incidencias', datosLaboratorio: { texto: 'Los tipos de incidencia de entrega los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una incidencia de entrega.' }, kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
     ],
   },
   {
@@ -751,7 +765,7 @@ export const CATEGORIAS = [
         fields: [
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Plazo del cargo cuando el cliente no tiene días de crédito propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento del cargo.' },
           { id: 'avisar_tope_credito', type: 'toggle', label: 'Avisar al exceder el tope de crédito', afecta: 'finanzas', microcopy: 'Avisa si una orden excede el tope de crédito del cliente.', aplica: 'Lo aplican la revisión de órdenes (aviso a quien ve importes; no bloquea) y Finanzas › Cuentas por cobrar.' },
-          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', microcopy: 'Medida estricta: no se aprueban órdenes de clientes con cargos vencidos.', aplica: 'Lo aplica el servidor al aprobar una orden.' },
+          { id: 'bloquear_con_vencido', type: 'toggle', danger: true, label: 'Bloquear aprobación con saldo vencido', afecta: 'ordenes', microcopy: 'Medida estricta: no se aprueban órdenes de clientes con cargos vencidos. No cuenta el saldo de una orden cancelada que cobranza aún no decide.', aplica: 'Lo aplica el servidor al aprobar una orden.' },
         ],
       },
       {
@@ -780,8 +794,21 @@ export const CATEGORIAS = [
       },
       {
         id: 'cxp', kind: 'ambito', scope: 'finanzas.cxp', fuentes: ['proveedores'], title: 'Cuentas por pagar a proveedores',
-        description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra).',
+        description: 'Días de crédito con los que vencen las facturas de proveedor (el catálogo de proveedores de Inventarios no los registra) y tolerancia de la factura contra lo recibido y la orden de compra.',
+        // AUD-14 (b) (David, 2026-10-06): la tolerancia viene vacía; mientras no se fije, toda diferencia pide autorización de otra persona.
+        // AUD-110 (David, 2026-10-08): «lo autoriza otra persona» viene encendida y se apaga aquí con el motivo del cambio (bitácora),
+        // como AUD-09; si llegan recepciones después y se amparan en la factura, el excedente se recalcula (Finanzas › Facturas).
+        // AUD-116 (David, 2026-10-08): apagarla exige «Política de pagos manuales»; el servidor lo dice en `apagar_exige` y la sección
+        // deja el interruptor sin poder apagarse, con la explicación, a quien no lo tiene (Ambitos.jsx). Encenderla, no.
+        // AUD-117 (David, 2026-10-08): el excedente se recalcula con lo vigente y puede subir o bajar; lo que suba por encima de lo
+        // autorizado vuelve a pedir autorización.
+        datosLaboratorio: { texto: 'La tolerancia con la que una factura de proveedor puede diferir de lo recibido y de la orden de compra la fija el laboratorio.', mientras: 'toda diferencia pide la autorización de otra persona con cuentas por pagar antes de pagarse.' },
+        nota: '«El excedente lo autoriza otra persona» viene encendida: apágala solo si el laboratorio no tiene otra persona en cuentas por pagar. Apagarla exige el permiso «Política de pagos manuales» (lo asigna Administración); encenderla, no. El motivo del cambio queda en la bitácora y cada excedente que autorice quien registró la factura queda escrito como excepción. El excedente de cada factura se recalcula con lo vigente —al amparar recepciones en Finanzas › Facturas de proveedor, al anular otra factura de la misma orden de compra o cuando Inventarios corrige una recepción— y puede subir o bajar; si sube por encima de lo autorizado, lo nuevo vuelve a pedir autorización.',
         fields: [
+          { id: 'tolerancia_factura_pct', type: 'decimal', label: 'Tolerancia de la factura (%)', min: 0, max: 100, step: 0.5, sufijo: '%', nullable: true, nullLabel: 'Sin tolerancia', afecta: 'finanzas',
+            microcopy: 'Lo que la factura exceda de lo recibido o de la orden de compra, más este porcentaje, no se paga sin la autorización de otra persona.', aplica: 'Lo aplica el servidor al registrar la factura y al pagarla.' },
+          { id: 'excedente_autoriza_otra_persona', type: 'toggle', label: 'El excedente lo autoriza otra persona', inicial: true, afecta: 'finanzas',
+            microcopy: 'Quien registró la factura no autoriza su excedente. Viene encendida; apagada, también lo autoriza quien la registró y queda como excepción en la bitácora. Apagarla exige «Política de pagos manuales».', aplica: 'Lo aplica el servidor al autorizar el excedente.' },
           { id: 'dias_credito_default', type: 'int', label: 'Días de crédito por defecto', min: 0, max: 365, afecta: 'finanzas', microcopy: 'Para los proveedores sin días propios.', aplica: 'Lo aplica el servidor al calcular el vencimiento de cada factura de proveedor.' },
           {
             id: 'dias_por_proveedor', type: 'registro', label: 'Días de crédito por proveedor', keyLabel: 'Proveedor', keyPattern: PROVEEDOR, keyOptions: opcionesProveedores,
@@ -791,7 +818,7 @@ export const CATEGORIAS = [
       },
       {
         id: 'depreciacion', kind: 'ambito', scope: 'finanzas.depreciacion', title: 'Depreciación de activos',
-        description: 'Cómo calcula Finanzas el valor en libros de los equipos. Decisión pendiente del laboratorio: los valores de la semilla son de ejemplo.',
+        description: 'Cómo calcula Finanzas el valor en libros de los equipos. Método, valor residual y fecha base son decisión pendiente del laboratorio.',
         fields: [
           { id: 'metodo', type: 'select', label: 'Método', options: opciones([['linea_recta', 'Línea recta'], ['saldos_decrecientes', 'Saldos decrecientes']]), afecta: 'finanzas', aplica: 'Lo usa Finanzas · Activos y reposición.' },
           { id: 'valor_residual_pct', type: 'decimal', label: 'Valor residual', min: 0, max: 100, step: 0.5, sufijo: '%', microcopy: 'Porcentaje del costo que conserva el equipo al terminar su vida útil.' },
@@ -800,7 +827,7 @@ export const CATEGORIAS = [
         ],
       },
       { id: 'cobranza', kind: 'pendiente', modulo: 'Finanzas', title: 'Alertas de cartera', description: 'Avisos ejecutivos de cobranza.', items: ['Alerta ejecutiva de cartera vencida'] },
-      { id: 'tipos-gestion', kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
+      { id: 'tipos-gestion', datosLaboratorio: { texto: 'Los tipos de gestión de cobranza los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una gestión de cobranza.' }, kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
       { id: 'facturacion', kind: 'pendiente', modulo: 'Finanzas', title: 'Facturación', description: 'Datos fiscales para emitir comprobantes.', items: ['Serie de factura', 'Folio inicial', 'Método de pago por defecto'], nota: 'Sin reglas fiscales ni identificadores productivos hasta que el laboratorio los confirme.' },
     ],
   },
@@ -884,6 +911,10 @@ export const CATEGORIAS = [
         ],
       },
       { id: 'eventos', kind: 'vista', view: 'eventos-notif', leer: LEER_CFG, title: 'Eventos que generan aviso', description: 'Qué sucesos disparan un aviso, para quién y por qué canal.' },
+      // AUD-100 (David, 2026-10-08): planificador de tareas periódicas dentro de la API; apagado de fábrica y frecuencia sin valor de fábrica.
+      // AUD-122: también «Órdenes sin avance» y el pronóstico semanal, cada tarea con su interruptor apagado de fábrica. AUD-121: corre
+      // a nombre de «Sistema (planificador)».
+      { id: 'planificador', kind: 'vista', view: 'planificador', leer: LEER_CFG, title: 'Planificador de avisos', description: 'Revisa por su cuenta, cada cuántos minutos diga el laboratorio, las tareas que encienda: saldos vencidos, alertas de Equipos y Logística, órdenes sin avance y el pronóstico semanal. Apagado de fábrica.' },
     ],
   },
   {
@@ -942,27 +973,58 @@ const ACCIONES_PERMISO = {
   notas: 'Notas', usuarios: 'Administrar accesos', liberar_material: 'Liberar material retenido',
   aceptar_diferencias: 'Aceptar diferencias de material', revisar_diferencias: 'Revisión técnica de diferencias de material',
   aprobar_compras: 'Aprobar compras', politica_compras: 'Administrar la política de compras', recetas: 'Mantener recetas', cancelar: 'Cancelar',
+  // AUD-09 (H-42, migración 074): la política de conteos, como la de compras, con su propio permiso.
+  politica_conteos: 'Administrar la política de conteos',
+};
+// Permisos cuya acción sola no los describe (por código completo). AUD-23: «Política de nómina» solo hace falta para apagar una
+// regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.
+const PERMISOS_PROPIOS = {
+  'nomina.politica': 'Política de nómina (apagar reglas de cuatro ojos)',
+  // AUD-107: solo hace falta para apagar la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual».
+  'finanzas.politica_pagos_manuales': 'Política de pagos manuales (apagar la regla de autoconcesión)',
 };
 export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? code.split('.')[0];
-export const accionPermiso = (code) => ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
+export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
 export const etiquetaPermiso = (code) => `${moduloPermiso(code)} · ${accionPermiso(code)}`;
 
-// Tipos de aviso conocidos (los define el código de cada módulo).
+// Tipos de aviso que emite el código, con su etiqueta. AUD-47 (David, 2026-10-07): uno por cada tipo del catálogo de la API
+// (apps/api/src/avisos-catalogo.js), que también crea sus reglas de fábrica; la prueba de formularios exige que coincidan.
 export const AVISOS = {
   'orden.aprobada': 'Orden aprobada',
   'orden.requiere_correccion': 'Orden requiere corrección',
+  'orden.corregida': 'Orden corregida, lista para revisión',
+  'orden.regresada_revision': 'Orden regresada a revisión',
   'orden.entregada': 'Orden entregada',
   'calidad.rechazo': 'Rechazo en Calidad',
   'calidad.retrabajo': 'Retrabajo abierto',
+  'calidad.orden_cancelada': 'Orden cancelada con trabajo en Calidad',
+  'produccion.ruta_publicada': 'Ruta de producción publicada (versión nueva)',
   'inventario.reorden': 'Material bajo reorden',
   'inventario.recall': 'Retiro de lote (recall)',
   'inventario.conteo': 'Conteo con diferencias por aprobar',
-  'inventario.compra': 'Solicitud u orden de compra por aprobar',
+  // AUD-50: al crear una solicitud de compra, aviso a quien tiene el permiso de costos, que registra sus cotizaciones.
+  'inventario.solicitud_por_cotizar': 'Solicitud de compra que espera cotizaciones',
+  // AUD-61: dos tipos, cada uno con su regla: «Compra por aprobar» (a quien aprueba compras) y «OC aprobada» (a quien compra).
+  'inventario.compra': 'Compra por aprobar (solicitud u orden de compra)',
+  'inventario.oc_aprobada': 'OC aprobada, lista para enviarse al proveedor',
+  'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
+  'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',
   'inventario.orden_cancelada': 'Orden cancelada con material reservado o entregado',
-  'orden.sin_avance': 'Orden aprobada con material reservado y sin avance',
+  'inventario.custodia_sobrante': 'Material en custodia de un trabajo entregado',
+  'inventario.material_por_resolver': 'Material entregado por resolver tras una corrección',
+  'inventario.consumo_corregido': 'Consumo corregido en un trabajo ya entregado',
+  'inventario.devolucion_por_recibir': 'Devolución de material por recibir',
+  'inventario.en_evaluacion': 'Material devuelto en evaluación de Calidad',
+  'inventario.no_apto': 'Material no apto por dar de baja',
+  'orden.sin_avance': 'Orden sin avance con material reservado',
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
+  'finanzas.pago_reversado': 'Pago de cliente reversado',
+  'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
+  'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
+  'dentistas.alerta': 'Alerta de CRM de un cliente',
+  'cliente.estado': 'Cambio de estado de un cliente',
   'equipos.falla': 'Equipo en falla',
   'equipos.mantenimiento_vencido': 'Mantenimiento vencido',
   'equipos.mantenimiento_proximo': 'Mantenimiento próximo',
@@ -978,8 +1040,35 @@ export const AVISOS = {
   'logistica.efectivo_sin_entregar': 'Efectivo sin entregar',
   'logistica.caja_diferencia': 'Diferencia de caja',
   'logistica.efectivo_por_recibir': 'Efectivo por recibir',
+  // AUD-108: reabrir una conciliación de efectivo avisa a quien concilia en Caja (sin montos).
+  'logistica.conciliacion_reabierta': 'Conciliación de efectivo reabierta',
   'logistica.ruta_publicada': 'Ruta publicada',
+  'logistica.orden_cancelada': 'Orden cancelada con partidas en envíos',
+  'destajo.cuarentena': 'Participación de destajo en cuarentena',
+  'nomina.revision': 'Nómina lista para revisión',
+  'nomina.aprobado': 'Nómina aprobada, lista para pagar',
+  'nomina.reverso': 'Pago de nómina reversado',
+  // AUD-23: aviso dirigido a cada persona que registró ajustes de un periodo de nómina cancelado (sin montos).
+  'nomina.ajustes_descartados': 'Nómina cancelada con ajustes que registraste (aviso dirigido)',
+  // AUD-31: al pedir una cancelación de nómina, aviso a quienes pueden autorizarla (de fábrica, aprobar nómina), menos a quien la pidió.
+  'nomina.cancelacion_solicitada': 'Cancelación de nómina por autorizar',
+  // AUD-29: aviso dirigido a quien pidió una cancelación de nómina que otra persona rechazó (sin montos).
+  'nomina.cancelacion_rechazada': 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)',
+  // AUD-48: la solicitud se autorizó, se rechazó o se retiró; a la misma audiencia que la solicitud, sin quien la resolvió.
+  'nomina.cancelacion_resuelta': 'Cancelación de nómina autorizada, rechazada o retirada',
 };
+// AUD-47: destinatario que la regla no cambia; Configuración › Avisos lo muestra en lugar del selector (la regla sí enciende o apaga
+// el aviso). Los avisos dirigidos a una persona y el que emite la base de datos; la prueba de formularios los compara con el catálogo.
+export const AVISOS_DESTINATARIO_FIJO = {
+  'nomina.ajustes_descartados': 'Cada persona que registró los ajustes descartados (aviso dirigido)',
+  'nomina.cancelacion_rechazada': 'Quien pidió la cancelación (aviso dirigido)',
+  'destajo.cuarentena': 'Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)',
+};
+// AUD-47: tipos cuyos avisos van, de fábrica, a permisos distintos («Predeterminado del módulo»); elegir un destinatario los manda
+// todos a ese permiso, y la nota lo dice antes de que alguien lo elija. La prueba de formularios exige una nota por cada tipo así
+// del catálogo. Hoy no queda ninguno: AUD-61 separó «inventario.compra» en «Compra por aprobar» y «OC aprobada», cada uno con su
+// regla y su destinatario, y su nota ya no hace falta.
+export const AVISOS_NOTA = {};
 // Reglas que se pueden configurar pero que ningún proceso emite. La pantalla lo advierte para no presentarlas como
 // activas, y la prueba de formularios exige que esta lista coincida con los tipos que el código de la API no emite.
 // Hoy no queda ninguna: «Saldo vencido» se evalúa bajo demanda en Finanzas › Cuentas por cobrar («Evaluar y avisar»,

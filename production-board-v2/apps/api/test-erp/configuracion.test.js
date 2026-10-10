@@ -95,16 +95,17 @@ test('Mi cuenta: preferencias con revisión y cierre de las demás sesiones prop
 });
 
 test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/422 y versiones anteriores', async () => {
-  const scope = 'identidad.contacto';
+  // H-104: identidad.contacto se retiró; se usa un dato informativo de los datos generales (la razón social), que no cambia nada más.
+  const scope = 'laboratorio.general';
   const inicial = await ajuste(S.admin, scope);
   assert.equal(inicial.puede_editar, true);
   const dir = await http.get(S.direccion, `/api/v1/configuracion/ajustes/${scope}`);
   assert.deepEqual([dir.status, dir.body.puede_editar], [200, false]);
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ajustes/${scope}`)).status, 403);
-  const payload = {...inicial.payload, telefono: '+52 00 0000 9999', horario: 'Lun–Vie 08:00–17:00 (prueba)'};
+  const payload = {...inicial.payload, razon_social: 'Razón social de prueba · SINTÉTICA'};
   assert.equal((await http.post(S.direccion, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba'})).status, 403);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload})).status, 400, 'motivo obligatorio');
-  assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload: {telefono: null}, reason: 'Prueba'})).status, 422);
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload: {razon_social: null}, reason: 'Prueba'})).status, 422);
   let r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: String(Number(inicial.revision) + 5), payload, reason: 'Prueba'});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba de Configuración'});
@@ -119,6 +120,11 @@ test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ambitos/${scope}/versiones/1`)).status, 403);
   assert.equal((await http.get(S.direccion, `/api/v1/configuracion/ambitos/${scope}/versiones/999999`)).status, 404);
   assert.equal((await http.get(S.direccion, '/api/v1/configuracion/ambitos/no.existe/versiones/1')).status, 403);
+  // H-104: «Datos de contacto» se retiró: ni se lee ni se guarda.
+  assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto')).status, 403);
+  assert.equal((await http.post(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto', {expected_revision: '0',
+    payload: {telefono: null, correo: null, direccion: null, horario: null}, reason: 'Prueba'})).status, 403);
+  assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes')).body.items.some(a => a.scope === 'identidad.contacto'), false);
   // Restaurar: la versión anterior se guarda como versión nueva (la historia no se reescribe).
   r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: despues.revision, payload: v.body.payload, reason: 'Restaurar versión anterior (prueba)'});
   assert.equal(r.status, 200);
@@ -359,7 +365,7 @@ test('Auditoría: consulta filtrable con cursor, solo con auditoria.leer', async
   assert.ok(r.body.items.every(x => x.module === 'configuracion' && x.actor_name));
   const next = await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=configuracion&limit=2&cursor=${r.body.next_cursor}`);
   assert.equal(next.status, 200);
-  assert.ok(next.body.items.every(x => !r.body.items.some(y => y.id === x.id)));
+  assert.ok(next.body.items.length > 0 && next.body.items.every(x => !r.body.items.some(y => y.id === x.id)));
   assert.equal(next.body.opciones, undefined, 'las opciones solo viajan en la primera página');
   assert.equal((await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=calidad&limit=2&cursor=${r.body.next_cursor}`)).body.code, 'CURSOR_INCOMPATIBLE');
   r = await http.get(S.direccion, `/api/v1/configuracion/auditoria?accion=usuario_invitado&actor=${USERS.admin}`);
@@ -506,6 +512,12 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
   assert.equal((await ajuste(S.admin, 'nomina.politica')).puede_editar, true);
   assert.equal((await ajuste(S.recepcion, 'nomina.politica')).puede_editar, false);
   assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica')).status, 403);
+  // REQ-10 (H-25): sin «Pagos y costos», finanzas.configurar no basta para reescribir la política de nómina.
+  const vigente = await ajuste(S.admin, 'nomina.politica');
+  r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: vigente.revision,
+    payload: {...vigente.payload, separar_aprobacion_y_pago: !vigente.payload.separar_aprobacion_y_pago}, reason: 'Prueba REQ-10'});
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], 'Finanzas sin «Pagos y costos» no guarda la política de nómina');
+  assert.equal((await ajuste(S.admin, 'nomina.politica')).revision, vigente.revision, 'nada se escribe');
   await pagosYCostos(http, S.admin, ['finanzas']);
   try {
     const politica = await ajuste(S.finanzas, 'nomina.politica');
@@ -513,6 +525,17 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
     assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/ajustes/destajo.tarifas')).body.puede_editar, false);
     r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision, payload: {...politica.payload, metodos_pago: []}, reason: 'Prueba'});
     assert.equal(r.status, 422, 'al menos un método de pago');
+    // Con el rol, Finanzas la guarda (200) y la deja como estaba. AUD-23 y AUD-32: apagar una regla de cuatro ojos o «Quien calcula no
+    // aprueba» exige además «Política de nómina», que Finanzas no tiene (nomina-cuatro-ojos.test.js); aquí cambia los métodos de pago
+    // y los restaura (ninguno de los dos guardados apaga una regla).
+    const otrosMetodos = politica.payload.metodos_pago.length > 1 ? politica.payload.metodos_pago.slice(0, 1) : ['transferencia', 'efectivo'];
+    r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: politica.revision,
+      payload: {...politica.payload, metodos_pago: otrosMetodos}, reason: 'Prueba REQ-10 con el rol'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual((await ajuste(S.admin, 'nomina.politica')).payload.metodos_pago, otrosMetodos, 'se guardó el cambio de Finanzas');
+    r = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/nomina.politica', {expected_revision: r.body.revision, payload: politica.payload, reason: 'Restaurar (prueba)'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual((await ajuste(S.admin, 'nomina.politica')).payload, politica.payload, 'queda como estaba');
   } finally {
     await pagosYCostos(http, S.admin, ['finanzas'], false);
   }
@@ -550,7 +573,9 @@ test('Fase 3 · lo que lista el servidor por perfil decide la visibilidad: Coord
   const adm = await lista(S.admin);
   for (const scope of ['destajo.tarifas', 'nomina.politica']) assert.equal(adm.get(scope), true, `Administración edita ${scope}`);
   const alm = await lista(S.almacen);
-  for (const scope of ['inventario.caducidad', 'inventario.conteos', 'inventario.reorden']) assert.equal(alm.get(scope), true, `Almacén edita ${scope}`);
+  for (const scope of ['inventario.caducidad', 'inventario.reorden']) assert.equal(alm.get(scope), true, `Almacén edita ${scope}`);
+  // AUD-09 (David, 2026-10-06; H-42, 074): la política de conteos lleva su propio permiso, fuera de Almacén: la consulta, no la edita.
+  assert.equal(alm.get('inventario.conteos'), false, 'Almacén no edita la política de conteos');
   // Comprar ni configurar el inventario dan acceso a la política de aprobación de compras (043): Almacén la consulta, no la edita.
   assert.equal(alm.get('inventario.compras'), false, 'Almacén no edita la política de compras');
   // Un perfil sin ningún ámbito legible recibe 403 (la interfaz lo trata como «ninguno»).

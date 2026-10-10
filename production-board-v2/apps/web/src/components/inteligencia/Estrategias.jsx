@@ -28,8 +28,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { Section, VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, valorConUnidad, fechaCorta, instante, periodoTexto } from './shared.jsx';
 
 const ESTADO = {
@@ -51,6 +51,7 @@ const hoyLocal = () => new Date().toLocaleDateString('sv-SE');
 // ── Formulario de alta / edición ───────────────────────────────────────────────────────────────────────
 const vacia = () => ({ titulo: '', descripcion: '', kpi_id: '', modo_avance: 'manual', linea_base: '', meta: '', responsable_id: '', fecha_inicio: hoyLocal(), fecha_limite: '' });
 const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => {
+  const { enviarComando } = useCommand();
   const usuarios = useApiQuery(open ? '/usuarios-activos' : null);
   const [f, setF] = useState(vacia);
   const [nota, setNota] = useState('');
@@ -92,8 +93,8 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
     setBusy(true);
     try {
       const r = estrategia
-        ? await command(`/inteligencia/estrategias/${estrategia.id}`, { ...body, expected_revision: estrategia.revision, nota: nota.trim() || null })
-        : await command('/inteligencia/estrategias', body);
+        ? await enviarComando(`/inteligencia/estrategias/${estrategia.id}`, { ...body, expected_revision: estrategia.revision, nota: nota.trim() || null })
+        : await enviarComando('/inteligencia/estrategias', body);
       toast.success(estrategia ? `${estrategia.codigo} actualizada` : `Estrategia ${r.codigo} creada`);
       onOpenChange(false);
       onSaved();
@@ -196,6 +197,7 @@ const EstrategiaDialog = ({ open, onOpenChange, estrategia, kpis, onSaved }) => 
 
 // ── Avance manual y cambio de estado ───────────────────────────────────────────────────────────────────
 const AccionDialog = ({ accion, onOpenChange, onSaved }) => {
+  const { enviarComando } = useCommand();
   const [valor, setValor] = useState('');
   const [nota, setNota] = useState('');
   const [error, setError] = useState(null);
@@ -217,7 +219,7 @@ const AccionDialog = ({ accion, onOpenChange, onSaved }) => {
     }
     setBusy(true);
     try {
-      await command(path, body);
+      await enviarComando(path, body);
       toast.success(tipo === 'avance' ? `${e.codigo}: avance registrado` : `${e.codigo}: ${ESTADO[estado].label.toLowerCase()}`);
       onOpenChange(false);
       onSaved();
@@ -303,6 +305,7 @@ const HistorialSheet = ({ estrategia, onOpenChange }) => {
 
 // ── Metas de indicadores (configuración versionada `inteligencia.metas`) ───────────────────────────────
 const MetasEditor = ({ gestionar }) => {
+  const { enviarComando } = useCommand();
   const q = useApiQuery('/inteligencia/metas');
   const [edit, setEdit] = useState({});
   const [motivo, setMotivo] = useState('');
@@ -324,7 +327,7 @@ const MetasEditor = ({ gestionar }) => {
     if (!motivo.trim()) { setError('Indica el motivo del cambio (queda en el historial de configuración).'); return; }
     setBusy(true);
     try {
-      const r = await command('/inteligencia/metas', { expected_revision: q.data.revision, metas: cambios, motivo: motivo.trim() });
+      const r = await enviarComando('/inteligencia/metas', { expected_revision: q.data.revision, metas: cambios, motivo: motivo.trim() });
       toast.success(`Metas guardadas (versión ${r.revision})`);
       setEdit({}); setMotivo(''); setError(null);
       q.reload();

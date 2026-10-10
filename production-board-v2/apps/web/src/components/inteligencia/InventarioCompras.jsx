@@ -1,23 +1,32 @@
 import { ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, EstadoSeccion, Tabla, money, num, fechaCorta, instante, periodoTexto } from './shared.jsx';
 
 // Inventario / Compras. Existencias, lotes y caducidad (lecturas propias de BI desde la fase 1) y, desde la fase 2, lo
 // que calcula Inventarios con su API y sus permisos: valuación (solo con inventario.costos), estado de reorden,
 // órdenes de compra abiertas (permiso de compras o costos), proveedores y consumo del periodo. BI no recalcula nada de
-// eso: si el módulo dueño no lo entrega, la sección dice por qué.
+// eso: si el módulo dueño no lo entrega, la sección dice por qué. AUD-34 (David, 2026-10-07): el total de cada OC sigue
+// exigiendo el permiso de costos (`costos_visibles`); quien aprueba compras lo ve en Compras, no aquí.
 const ESTADO_INV = { disponible: 'Disponible', reservado: 'Reservado', cuarentena: 'Cuarentena', caducado: 'Caducado', danado: 'Dañado', bloqueado: 'Bloqueado' };
 const APTOS = ['disponible', 'reservado', 'cuarentena'];
 const ESTADO_OC = { borrador: 'Borrador', enviada: 'Enviada', parcial: 'Recibida en parte' };
 const ESTADO_REORDEN = { critico: 'Crítico', reorden: 'En reorden' };
 
-const IrA = ({ onNavigateModule, modulo, clave, children }) => (onNavigateModule ? (
-  <button type="button" onClick={() => onNavigateModule(modulo, clave)}
-    className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
-    {children} <ArrowRight className="h-3 w-3" />
-  </button>
-) : null);
+// AUD-54 y AUD-65: cada enlace se muestra solo si la sesión puede abrir su pestaña: Valor exige consultar el inventario y sus
+// costos; Compras, el permiso de compras, de aprobar compras o de costos; Reorden y Proveedores, consultar el inventario.
+const IrA = ({ onNavigateModule, modulo, clave, children }) => {
+  const { can } = useSession();
+  if (!onNavigateModule || !puedeAbrir(modulo, clave, can)) return null;
+  return (
+    <button type="button" onClick={() => onNavigateModule(modulo, clave)}
+      className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
+      {children} <ArrowRight className="h-3 w-3" />
+    </button>
+  );
+};
 
 const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
   const consulta = useApiQuery(`/inteligencia/inventario?periodo=${periodo}`);
@@ -83,7 +92,8 @@ const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Órdenes de compra abiertas" description="Borrador, enviadas o recibidas en parte · requieren permiso de compras o «Pagos y costos»"
+              <Section title="Órdenes de compra abiertas"
+                description={`Borrador, enviadas o recibidas en parte · requieren permiso de compras o «Pagos y costos»${data.costos_visibles ? '' : ' · el total solo con «Pagos y costos»'}`}
                 action={<IrA onNavigateModule={onNavigateModule} modulo="inventarios" clave="compras">Ver compras</IrA>}>
                 <EstadoSeccion seccion={data.compras}>
                   {(cp) => (
@@ -95,7 +105,7 @@ const InventarioCompras = ({ periodo, onDrilldown, onNavigateModule }) => {
                         { id: 'estado', etiqueta: 'Estado', render: (x) => ESTADO_OC[x.estado] || x.estado },
                         { id: 'fecha_esperada', etiqueta: 'Esperada', render: (x) => <span className={x.vencida ? 'font-medium text-red-700' : ''}>{fechaCorta(x.fecha_esperada)}{x.vencida ? ' · vencida' : ''}</span> },
                         { id: 'lineas', etiqueta: 'Líneas recibidas', num: true, render: (x) => `${x.lineas_recibidas}/${x.lineas}` },
-                        { id: 'total', etiqueta: 'Total', num: true, render: (x) => (x.total == null ? '—' : money(x.total)) },
+                        { id: 'total', etiqueta: 'Total', num: true, render: (x) => (!data.costos_visibles ? 'Restringido' : x.total == null ? '—' : money(x.total)) },
                       ]} />
                   )}
                 </EstadoSeccion>

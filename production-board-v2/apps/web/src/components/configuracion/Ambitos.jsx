@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, History, Info, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -6,9 +6,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { api, command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { api } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { CONTRA, contrasteMinimo } from '@/lib/marca';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { Aviso, ConfigSection, Consulta, Fichas, SettingRow, NativeSelect, avisarCambio, fechaHora, mensajeError, useRecargaAlCambiar } from './shared';
 
 // Borradores de la categoría visible: cada sección versionada se registra para que la barra de guardado de la página
@@ -50,7 +52,7 @@ function aFormularioCampo(f, valor) {
 }
 // Sin configuración vigente, un campo puede proponer su valor `inicial` (p. ej., el método de costeo aprobado, D11).
 export const formularioDe = (fields, payload) =>
-  Object.fromEntries(fields.filter((f) => f.type !== 'info').map((f) => [f.id, aFormulario(f, payload ? payload[f.id] : f.inicial)]));
+  Object.fromEntries(fields.filter((f) => f.type !== 'info').map((f) => [f.id, aFormulario(f, payload ? (payload[f.id] ?? f.inicial) : f.inicial)]));
 // Fila nueva de una lista (valores vacíos o los que proponga la definición).
 const filaNueva = (field, extra = {}) => ({ ...aFormulario({ type: 'grupo', fields: field.fields }, undefined), ...(field.nuevo ?? {}), ...extra });
 
@@ -193,8 +195,24 @@ export function payloadDe(fields, form, errores) {
   }
   return payload;
 }
+// AUD-23 (David, 2026-10-06): reglas que solo se apagan con un permiso propio («Política de nómina» en nomina.politica). El servidor
+// dice en `apagar_exige` cuáles son y si la sesión lo tiene; sin él, la que está encendida en la versión guardada (o ausente, que
+// cuenta como encendida: el valor `inicial`) no se puede apagar aquí. Devuelve {campo: nombre del permiso}. El servidor lo rechaza
+// con 403. AUD-32: «Quien calcula no aprueba» también está en la lista, sin `inicial`: ausente cuenta como apagada, como en el
+// servidor (`sinValorDeFabrica`).
+export function bloqueosDeApagado(apagarExige, formGuardado) {
+  if (!apagarExige || apagarExige.puede || !formGuardado) return {};
+  return Object.fromEntries(apagarExige.reglas.filter((k) => formGuardado[k] === true).map((k) => [k, apagarExige.etiqueta]));
+}
+const textoBloqueo = (permiso) => `Apagarla exige el permiso «${permiso}», que asigna Administración. Encenderla no lo exige.`;
+// Un formulario que trae apagada una regla bloqueada (p. ej., al restaurar una versión anterior) no se guarda: se marca el campo.
+export function erroresDeApagado(bloqueos, form, errores) {
+  for (const [k, permiso] of Object.entries(bloqueos ?? {})) {
+    if (form?.[k] === false && !errores[k]) errores[k] = `Apagar esta regla exige el permiso «${permiso}» (lo asigna Administración): vuelve a encenderla para guardar.`;
+  }
+}
 const tieneErrores = (errores, prefijo) => Object.keys(errores).some((k) => k === prefijo || k.startsWith(`${prefijo}.`) || k.startsWith(`${prefijo}[`));
-const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-600">{texto}</p> : null);
+const Error_ = ({ texto }) => (texto ? <p role="alert" className="mt-0.5 text-[10px] text-red-700">{texto}</p> : null);
 
 // ── Controles simples ───────────────────────────────────────────────────────────────────────────────────────────────
 function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
@@ -263,14 +281,25 @@ function Control({ field, valor, onChange, disabled, error, compacto, ctx }) {
         <Textarea value={valor} onChange={(e) => onChange(e.target.value)} rows={field.rows || 3} maxLength={field.max} disabled={disabled}
           aria-label={field.label} aria-invalid={invalid} className={cn('w-full max-w-xl text-xs disabled:opacity-50', invalid && 'border-red-400')} />
       );
-    case 'color':
+    case 'color': {
+      // H-109: aviso de contraste (no impide guardar): el color lo elige el laboratorio.
+      const ratio = field.contraste ? contrasteMinimo(valor, CONTRA[field.contraste]) : null;
       return (
-        <div className="flex items-center gap-2">
-          <span aria-hidden className="h-6 w-6 rounded border" style={{ background: /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : 'transparent' }} />
-          <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
-            maxLength={7} placeholder="#RRGGBB" className={cn('h-8 w-[110px] font-mono text-xs', invalid && 'border-red-400')} />
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="h-6 w-6 rounded border" style={{ background: /^#[0-9a-fA-F]{6}$/.test(valor) ? valor : 'transparent' }} />
+            <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
+              maxLength={7} placeholder="#RRGGBB" className={cn('h-8 w-[110px] font-mono text-xs', invalid && 'border-red-400')} />
+          </div>
+          {ratio !== null && ratio < 4.5 && (
+            <p className="max-w-xl text-[11px] leading-snug text-amber-800" data-testid={`contraste-${field.id}`}>
+              {field.contraste === 'blanco' ? 'Con este color, el texto de los botones y los enlaces queda' : 'Con este color, los títulos quedan'} en{' '}
+              {ratio.toFixed(2)}:1 de contraste; para leerse bien hace falta 4.5:1 o más (un tono más oscuro). Se puede guardar igual.
+            </p>
+          )}
         </div>
       );
+    }
     case 'date':
       return (
         <Input type="date" value={valor} onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label={field.label} aria-invalid={invalid}
@@ -339,7 +368,7 @@ function EditorGrupo({ field, valor, onChange, disabled, errores, ruta, ctx, eti
 const BotonIcono = ({ label, onClick, disabled, children, peligro }) => (
   <button type="button" onClick={onClick} disabled={disabled} aria-label={label} title={label}
     className={cn('flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground disabled:opacity-30',
-      peligro ? 'hover:bg-red-50 hover:text-red-600' : 'hover:bg-muted hover:text-foreground')}>
+      peligro ? 'hover:bg-red-50 hover:text-red-700' : 'hover:bg-muted hover:text-foreground')}>
     {children}
   </button>
 );
@@ -554,8 +583,24 @@ function EditorRegistro({ field, valor, onChange, disabled, errores, ruta, ctx }
   );
 }
 
-function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigateModule }) {
+function CampoAmbito({ field, valor, onChange, disabled, errores, ctx, onNavigateModule, bloqueo }) {
   const ruta = field.id;
+  // AUD-23: una regla que solo se apaga con un permiso que la sesión no tiene queda encendida y fija, con la explicación.
+  if (bloqueo) {
+    const fija = valor === true;
+    return (
+      <SettingRow field={field} onNavigateModule={onNavigateModule} error={errores[ruta]}>
+        <div className="flex flex-col items-start gap-1 sm:items-end">
+          <Control field={field} valor={valor} onChange={onChange} disabled={disabled || fija} error={errores[ruta]} ctx={ctx} />
+          {fija && (
+            <p className="flex max-w-[16rem] items-start gap-1 text-[10px] leading-snug text-amber-700 sm:text-right" data-bloqueo={field.id}>
+              <Lock className="mt-0.5 h-2.5 w-2.5 shrink-0" aria-hidden /> {textoBloqueo(bloqueo)}
+            </p>
+          )}
+        </div>
+      </SettingRow>
+    );
+  }
   if (field.type === 'info') {
     return (
       <SettingRow field={field} onNavigateModule={onNavigateModule}>
@@ -603,7 +648,7 @@ function Tarjetas({ fields, form, setCampo, disabled, errores, ctx }) {
               </div>
             );
           })}
-          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700/90">{g.fields.find((f) => f.aplica).aplica}</p>}
+          {g.fields.find((f) => f.aplica) && <p className="text-[10px] text-emerald-700">{g.fields.find((f) => f.aplica).aplica}</p>}
         </div>
       ))}
     </div>
@@ -709,6 +754,7 @@ const MODULOS_PENDIENTES = { dentistas: 'Dentistas', logistica: 'Logística', fi
 // se recarga la sesión para que el cambio se vea sin volver a entrar.
 const AMBITOS_DE_SESION = new Set(['laboratorio.general', 'identidad.marca']);
 export function AmbitoSection({ section, onNavigateModule }) {
+  const { enviarComando } = useCommand();
   const { session, can, reload: recargarSesion } = useSession();
   const registrados = useContext(RegistradosContext);
   const pendiente = Boolean(section.pendienteIntegracion);
@@ -726,6 +772,8 @@ export function AmbitoSection({ section, onNavigateModule }) {
   const [conflicto, setConflicto] = useState('');
   const [historial, setHistorial] = useState(false);
   const data = query.data;
+  // AUD-23: reglas encendidas en la versión guardada que esta sesión no puede apagar (sin el permiso que pide el servidor).
+  const bloqueos = useMemo(() => (data?.puede_editar ? bloqueosDeApagado(data.apagar_exige, base ? JSON.parse(base.json) : null) : {}), [data, base]);
 
   useEffect(() => {
     if (!data) return;
@@ -739,8 +787,9 @@ export function AmbitoSection({ section, onNavigateModule }) {
     if (!enVivo || !form) return;
     const e = {};
     payloadDe(section.fields, form, e);
+    erroresDeApagado(bloqueos, form, e);
     setErrores(e);
-  }, [enVivo, form, section.fields]);
+  }, [enVivo, form, section.fields, bloqueos]);
 
   const dirty = Boolean(form && base && JSON.stringify(form) !== base.json);
   useEffect(() => { borradores?.marcar(section.scope, dirty); }, [borradores, section.scope, dirty]);
@@ -748,27 +797,29 @@ export function AmbitoSection({ section, onNavigateModule }) {
 
   // Último estado para las funciones registradas en la página (sin cierres obsoletos).
   const actual = useRef({});
-  actual.current = { form, base, reload: query.reload };
+  actual.current = { form, base, reload: query.reload, bloqueos };
   useEffect(() => borradores?.registrar(section.scope, {
     titulo: section.title,
     // Validación previa de todas las secciones modificadas: si alguna tiene valores por corregir no se guarda ninguna.
     validar: () => {
       const errs = {};
       payloadDe(section.fields, actual.current.form, errs);
+      erroresDeApagado(actual.current.bloqueos, actual.current.form, errs);
       if (!Object.keys(errs).length) return true;
       setErrores(errs);
       setEnVivo(true);
       return false;
     },
     guardar: async (motivo) => {
-      const { form: f, base: b, reload } = actual.current;
+      const { form: f, base: b, reload, bloqueos: bl } = actual.current;
       const errs = {};
       const payload = payloadDe(section.fields, f, errs);
+      erroresDeApagado(bl, f, errs);
       if (Object.keys(errs).length) { setErrores(errs); setEnVivo(true); return { ok: false, mensaje: 'hay valores por corregir' }; }
       setErrores({});
       setEnVivo(false);
       try {
-        const r = await command(`/configuracion/ajustes/${section.scope}`, { expected_revision: b.revision, payload, reason: motivo });
+        const r = await enviarComando(`/configuracion/ajustes/${section.scope}`, { expected_revision: b.revision, payload, reason: motivo });
         // Confirmado por el servidor: lo guardado pasa a ser la base y la sección deja de estar «modificada» de inmediato
         // (sin esperar a la recarga), así un cambio de categoría inmediato no pide confirmar cambios ya guardados.
         setBase({ revision: r.revision, json: JSON.stringify(f) });
@@ -791,14 +842,14 @@ export function AmbitoSection({ section, onNavigateModule }) {
       setEnVivo(false);
       setConflicto('');
     },
-  }), [borradores, section.scope, section.title, section.fields, recargarSesion]);
+  }), [borradores, section.scope, section.title, section.fields, recargarSesion, enviarComando]);
 
   const puedeEditar = Boolean(data?.puede_editar);
   const ctx = { session, catalogos, form };
   const setCampo = (id, v) => setForm((prev) => ({ ...prev, [id]: v }));
   const meta = data && (
     <span className="hidden items-center gap-1.5 text-[10px] text-muted-foreground sm:inline-flex">
-      {!puedeEditar && <Lock className="h-3 w-3 text-amber-600" aria-label="Solo lectura" />}
+      {!puedeEditar && <Lock className="h-3 w-3 text-amber-700" aria-label="Solo lectura" />}
       {data.configurado ? `Revisión ${data.revision}` : 'Pendiente de configurar'}
       {dirty && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 font-medium text-amber-700">modificado</span>}
     </span>
@@ -826,10 +877,13 @@ export function AmbitoSection({ section, onNavigateModule }) {
                   : section.nota}
               </Aviso>
             )}
-            {!d.configurado && (
-              <Aviso tono="ambar" className="mt-3">
-                El laboratorio aún no ha configurado esta sección: los procesos que la necesitan responden «configuración pendiente». Completa los valores y guarda con un motivo.
-              </Aviso>
+            {/* H-48 (AUD-19, David, 2026-10-06): sin versión guardada, el recuadro de «datos que da el laboratorio» reemplaza al aviso genérico.
+                La sección que ya declara el suyo (datosLaboratorio) lo muestra siempre en ConfigSection: no se repite aquí. */}
+            {!d.configurado && !section.datosLaboratorio && (
+              <AvisoDatosLaboratorio className="mt-3" testId={`aviso-datos-${section.id}`}
+                mientras="los procesos que la necesitan responden «configuración pendiente». Complete los valores y guarde con un motivo.">
+                {`Los valores de «${section.title}» los decide el laboratorio.`}
+              </AvisoDatosLaboratorio>
             )}
             {conflicto && (
               <Aviso tono="rojo" className="mt-3">
@@ -844,7 +898,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
               <div>
                 {section.fields.map((field) => (
                   <CampoAmbito key={field.id} field={field} valor={form[field.id]} onChange={(v) => setCampo(field.id, v)} disabled={!puedeEditar}
-                    errores={errores} ctx={ctx} onNavigateModule={onNavigateModule} />
+                    errores={errores} ctx={ctx} onNavigateModule={onNavigateModule} bloqueo={field.type === 'toggle' ? bloqueos[field.id] : undefined} />
                 ))}
               </div>
             )}

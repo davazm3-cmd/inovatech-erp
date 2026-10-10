@@ -2,6 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
 import {ROLES, permisosAdministracion} from '../roles-propuestos.js';
+import {crearReglasDeFabrica} from '../avisos-catalogo.js';
+import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
 // salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
@@ -28,6 +30,8 @@ export async function sembrar(c, config) {
     if (CON_PAGOS_Y_COSTOS.includes(u.rol)) await c.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, u.userId, sid('rol:pagos_costos')]);
     await c.query('INSERT INTO user_profiles(laboratory_id,user_id,position,contact_email) VALUES($1,$2,$3,$4)', [lab, u.userId, ROLES[u.rol].label, `${u.username}@example.invalid`]);
   }
+  // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)», como la crea la instalación real (no es un dato de ejemplo).
+  await asegurarUsuarioSistema(c, lab);
   // Administrar accesos es protegido: solo el propietario lo concede (directo, nunca por rol).
   await c.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope,dentist_id) VALUES($1,$2,$3,'configuracion.usuarios','laboratorio',NULL)", [randomUUID(), lab, ADMIN_ID]);
 
@@ -92,19 +96,16 @@ export async function sembrar(c, config) {
     }
   }
 
-  // Reglas de avisos (canal correo: solo preferencia, este entorno no envía).
-  for (const [kind, audience, email] of [['orden.aprobada', 'produccion.leer', false], ['orden.requiere_correccion', 'ordenes.leer', true],
-    ['orden.entregada', 'ordenes.leer', true], ['calidad.rechazo', 'calidad.leer', true], ['calidad.retrabajo', 'produccion.leer', false],
-    ['inventario.reorden', 'inventario.leer', false], ['equipos.falla', 'equipos.leer', true], ['finanzas.vencido', 'finanzas.leer', true]]) {
-    await c.query('INSERT INTO notification_rules(laboratory_id,kind,panel,email,audience_permission) VALUES($1,$2,true,$3,$4)', [lab, kind, email, audience]);
-  }
+  // Reglas de avisos: una por tipo que emite el código, con su audiencia de fábrica (AUD-47: el mismo catálogo que usa la
+  // instalación real, src/avisos-catalogo.js; las demás semillas ya no crean reglas). De EJEMPLO, la preferencia de correo
+  // encendida en cinco tipos (canal correo: solo preferencia, este entorno no envía).
+  await crearReglasDeFabrica(c, lab, {correo: ['orden.requiere_correccion', 'orden.entregada', 'calidad.rechazo', 'equipos.falla', 'finanzas.vencido']});
 
   // Configuración de EJEMPLO SINTÉTICA (valores del prototipo); el laboratorio los confirma o cambia en Configuración.
   await ajuste(c, config, 'laboratorio.general', {nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null});
   await ajuste(c, config, 'laboratorio.operacion', {moneda: 'MXN', dia_inicio_semana: 'lunes'});
   await ajuste(c, config, 'ordenes.folio', {prefijo: 'OT-', relleno: 4});
   await ajuste(c, config, 'identidad.marca', {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});
-  await ajuste(c, config, 'identidad.contacto', {telefono: '+52 00 0000 0000', correo: 'contacto@example.invalid', direccion: 'Dirección de ensayo', horario: 'Lun–Vie 09:00–18:00'});
   await ajuste(c, config, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8});
   await ajuste(c, config, 'clientes.matriz', {activar_matriz: true, matriz_aprueba_ordenes: false});
   await ajuste(c, config, 'clientes.independientes', {permitir_independientes: true, portal_independientes: false});

@@ -108,7 +108,7 @@ test('saldo a una fecha: suma del libro al cierre de cada día del laboratorio, 
   const p1 = (await http.get(S.tecnico, `/api/v1/inventario/saldos?fecha=${await hoyMas(0)}&limit=2`)).body;
   assert.ok(p1.next_cursor && p1.total > 2);
   const p2 = (await http.get(S.tecnico, `/api/v1/inventario/saldos?fecha=${await hoyMas(0)}&limit=2&cursor=${p1.next_cursor}`)).body;
-  assert.ok(p2.items.every(i => !p1.items.some(j => j.lot.id === i.lot.id && j.warehouse.id === i.warehouse.id)));
+  assert.ok(p2.items.length > 0 && p2.items.every(i => !p1.items.some(j => j.lot.id === i.lot.id && j.warehouse.id === i.warehouse.id)));
   assert.equal((await http.get(S.tecnico, `/api/v1/inventario/saldos?fecha=${await hoyMas(-1)}&limit=2&cursor=${p1.next_cursor}`)).body.code, 'CURSOR_INCOMPATIBLE');
   // CSV del saldo a una fecha.
   const csvSaldo = await descargar(S.tecnico, `/api/v1/inventario/saldos.csv?fecha=${await hoyMas(-3)}&sku_id=${art}`);

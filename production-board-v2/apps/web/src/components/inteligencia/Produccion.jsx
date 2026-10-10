@@ -47,7 +47,7 @@ const Produccion = ({ periodo, onDrilldown, model }) => {
                     <div key={f.etapa}>
                       <div className="flex items-center justify-between text-[12px]">
                         <span className="font-medium text-foreground">{f.etapa}</span>
-                        <span className="tabular-nums text-muted-foreground">{num(f.valor)} UP <span className="text-muted-foreground/70">· {f.concepto}</span></span>
+                        <span className="tabular-nums text-muted-foreground">{num(f.valor)} UP <span className="text-muted-foreground">· {f.concepto}</span></span>
                       </div>
                       <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-primary/70" style={{ width: `${(Number(f.valor) / max) * 100}%` }} />

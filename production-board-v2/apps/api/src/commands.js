@@ -40,6 +40,8 @@ export function commandRunner(pool,config) {
   const c=await pool.connect();
   try {
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
+   // AUD-15 (H-90, migración 074): la zona del laboratorio (configuración del servidor) para los folios de Calidad que calcula la base.
+   await c.query("SELECT set_config('innovatech.zona_laboratorio',$1,true)",[config.laboratoryTimezone]);
    // 1. Autoridad sin locks y operación previa sin locks: nada se reserva aún.
    const pre=await authFor(c,config,req.cookies.innovatech_session);csrf(req,pre,config);
    const args=[config.labId,pre.user_id,key];

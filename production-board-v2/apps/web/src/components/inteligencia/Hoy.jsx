@@ -9,6 +9,8 @@ import {
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import {
   KpiGrid, Section, SevBadge, money, num, fechaCorta, instante, valorConUnidad, periodoTexto,
   VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, RestrictedState,
@@ -23,7 +25,9 @@ const HOJAS = {
   cartera_vencida: {
     titulo: 'Cartera vencida',
     descripcion: 'Cargos con saldo vencido según días desde el vencimiento. BI solo observa: la cobranza se gestiona en Finanzas.',
-    modulo: 'finanzas', moduloLabel: 'Finanzas', rangos: 'Antigüedad de mora',
+    // AUD-65: «Ir a Finanzas» abre el Resumen (la entrada de Finanzas para quien la consulta) y solo a quien puede abrirlo: con la
+    // economía de órdenes y «Pagos y costos», sin finanzas.leer, caería en Nómina productiva y no en la cobranza.
+    modulo: 'finanzas', moduloKey: 'resumen', moduloLabel: 'Finanzas', rangos: 'Antigüedad de mora',
     columnas: [
       { id: 'cliente', etiqueta: 'Cliente', render: (r) => <><p className="font-medium">{r.cliente}</p><p className="text-[10px] text-muted-foreground">{TIPO_CLIENTE[r.tipo_cliente]}</p></> },
       { id: 'folio', etiqueta: 'Cargo', render: (r) => <span className="font-mono text-[10px]">{r.folio}</span> },
@@ -42,7 +46,8 @@ const HOJAS = {
       { id: 'ultima_orden', etiqueta: 'Última orden', render: (r) => <><span className="font-mono text-[10px]">{r.ultima_orden}</span><p className="text-[10px] text-muted-foreground">{instante(r.ultima_orden_at)}</p></> },
       { id: 'dias', etiqueta: 'Días', num: true, render: (r) => r.dias },
       { id: 'ordenes_total', etiqueta: 'Órdenes (total)', num: true, render: (r) => r.ordenes_total },
-      { id: 'historico', etiqueta: 'Histórico', num: true, render: (r) => (r.historico == null ? '—' : money(r.historico)) },
+      // Histórico = cargos del cliente menos sus notas de crédito, sin órdenes canceladas antes de producción (cálculo único de ingreso, AUD-25, AUD-37).
+      { id: 'historico', etiqueta: 'Histórico (neto)', num: true, render: (r) => (r.historico == null ? '—' : money(r.historico)) },
       { id: 'segmento', etiqueta: 'Segmento · estado', render: (r) => `${r.segmento || 'Sin segmento'} · ${ESTADO_CLIENTE[r.estado] || '—'}` },
     ],
   },
@@ -123,6 +128,7 @@ const HOJAS = {
 };
 
 const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
+  const { can } = useSession();
   const [rango, setRango] = useState(alerta?.rango ?? null);
   const [detalle, setDetalle] = useState(null);
   useEffect(() => { if (open) { setRango(alerta?.rango ?? null); setDetalle(null); } }, [open, alerta]);
@@ -184,7 +190,8 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Gestión en {hoja.moduloLabel}</p>
                     <p className="mt-1 text-[12px] leading-relaxed text-foreground">BI solo observa: la acción se registra en el módulo {hoja.moduloLabel}.</p>
-                    {onNavigateModule && (
+                    {/* AUD-54 y AUD-65: «Ir a …» solo si la sesión puede abrir ese módulo y su pestaña (p. ej. Inventarios › Reservas). */}
+                    {onNavigateModule && puedeAbrir(hoja.modulo, hoja.moduloKey, can) && (
                       <button type="button" onClick={() => { onOpenChange(false); onNavigateModule(hoja.modulo, hoja.moduloKey); }}
                         className="mt-3 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground shadow-sm">
                         Ir a {hoja.moduloLabel} <ArrowRight className="h-3 w-3" />

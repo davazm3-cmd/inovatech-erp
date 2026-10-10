@@ -2,12 +2,14 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, atText,
-  isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, currentSettings, isoText,
+  atText, isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ambito} from '../ajustes/index.js';
 import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
-  abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, MOTIVOS, NO_LIQUIDADA} from '../dominio/destajo.js';
+  abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, cancelarPeriodo, reversarPago,
+  autorizarCancelacion, rechazarCancelacion, retirarCancelacion, solicitudPendiente, ultimaRechazada, ajustesDeCancelacion, reglaActiva,
+  politicaNomina, estadoCuatroOjos, ultimoHasta, MOTIVOS, NO_LIQUIDADA, ORIGEN_VISITA} from '../dominio/destajo.js';
 
 // Producción → Destajo (evidencia de participación por visita de la UP a una estación) y Finanzas → Nómina productiva
 // (periodos, cálculo, revisión, aprobación y pago manual). Reglas de negocio y cifras: configuración versionada
@@ -41,8 +43,11 @@ const CONTENIDO = {
   marcas: z.array(z.enum(['bono_calidad', 'penalizacion_retrabajo', 'penalizacion_nc'])).max(3).optional().default([]),
   motivo: shortText(500),
 };
-// Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio.
-const ERRORES_BASE = {COLABORADOR_INVALIDO: 422, PARTICIPACION_LIQUIDADA: 409, PERIODO_NO_ABIERTO: 409, PERIODO_CERRADO: 409, PERIODO_NO_APROBADO: 409, PERIODO_TRASLAPADO: 409};
+// Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio. Los de la solicitud de
+// cancelación y la pausa del periodo son de la 065 (AUD-23); el del rechazo, de la 066 (AUD-29).
+const ERRORES_BASE = {COLABORADOR_INVALIDO: 422, PARTICIPACION_LIQUIDADA: 409, PERIODO_NO_ABIERTO: 409, PERIODO_CERRADO: 409, PERIODO_NO_APROBADO: 409, PERIODO_TRASLAPADO: 409,
+  UNIDADES_REQUERIDAS: 422, VISITA_SIN_DESTAJO: 422, PARTICIPACION_YA_LIQUIDADA: 409, CORRECCION_INVALIDA: 422, PERIODO_CON_PAGOS: 409, PAGO_INMUTABLE: 409,
+  CANCELACION_PENDIENTE: 409, SOLICITUD_NACE_PENDIENTE: 409, SOLICITUD_RESUELTA: 409, RETIRO_NO_PERMITIDO: 409, RECHAZO_NO_PERMITIDO: 409, TRANSICION_INVALIDA: 409};
 async function conGuardas(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' && /^([A-Z_]+): ?(.*)$/.exec(e.message ?? '');
@@ -50,9 +55,20 @@ async function conGuardas(fn) {
     if (e?.code === '23505' && e?.constraint === 'piecework_participations_laboratory_id_source_event_id_key') {
       throw new ApiError(409, 'PARTICIPACION_EXISTENTE', 'PARTICIPACION_EXISTENTE: la visita ya tiene participación');
     }
+    // 062: la llave de las liquidaciones impide liquidar dos veces la misma participación (aprobación concurrente).
+    if (e?.code === '23505' && e?.constraint === 'payroll_settlements_pkey') {
+      throw new ApiError(409, 'PARTICIPACION_YA_LIQUIDADA', 'PARTICIPACION_YA_LIQUIDADA: una participación del cálculo ya está liquidada en otro periodo');
+    }
     throw e;
   }
 }
+// Texto visible del origen de una visita sin destajo (AUD-08).
+const SIN_DESTAJO = {adelanto: 'Nace de un adelanto: no genera destajo', correccion_ubicacion: 'Nace de una corrección de ubicación: no genera destajo'};
+// Datos de una excepción de cuatro ojos para la auditoría de la operación: la regla apagada y la versión de nomina.politica que
+// la apagó, con su autor, su fecha y su motivo (R21/R28: no la versión vigente).
+const auditoriaExcepciones = excepciones => (excepciones?.length
+  ? {excepciones_cuatro_ojos: excepciones.map(x => `${x.regla} (política rev. ${x.politica_revision ?? '—'}, apagada por ${x.apagada_por ?? '—'} el ${x.apagada_en ?? '—'}: ${
+    x.motivo ?? 'sin motivo'})`).join('; ')} : {});
 
 // ── Utilidades de presentación ───────────────────────────────────────────────────────────────────────────────────
 async function personal(c, config, ids) {
@@ -92,6 +108,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
     responsable: persona(mapa, h.responsible_staff_id),
     colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
     complejidad: h.complexity, evidencia: h.evidence_declared, archivos: h.files, completitud: h.completeness, unidades: h.units,
+    unidades_declaradas: !!h.units_declared, cantidad_trabajo: h.work_quantity, sin_destajo: h.visit_origin ?? null,
     tiempo_min: h.work_minutes, marcas: h.marks, anulada: h.voided,
     ultima_version: {origen: h.version_source, motivo: h.version_reason, en: h.version_at},
     liquidada: h.liquidada ?? null,
@@ -108,8 +125,9 @@ const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.
   s.code AS station_code,s.label AS station_label,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,cv.display_name AS work_name,
   wv.quantity::text AS quantity,h.patient_reference,d.display_name AS dentist_name,${isoText('pu.delivered_at')} AS delivered_at,
   (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida')::int AS visitas,
-  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida'
+  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida' AND ${ORIGEN_VISITA('e')} IS NULL
     AND NOT EXISTS(SELECT 1 FROM piecework_participations x WHERE x.laboratory_id=e.laboratory_id AND x.source_event_id=e.id))::int AS sin_registro,
+  (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida' AND ${ORIGEN_VISITA('e')} IS NOT NULL)::int AS sin_destajo,
   (SELECT count(*) FROM piecework_quarantine q WHERE q.laboratory_id=pu.laboratory_id AND q.unit_id=pu.id
     AND NOT EXISTS(SELECT 1 FROM piecework_participations x WHERE x.laboratory_id=q.laboratory_id AND x.source_event_id=q.event_id))::int AS en_cuarentena
  FROM production_units pu
@@ -130,7 +148,7 @@ function vistaUnidad(u, auth) {
   return {unit_id: u.id, unit_code: u.code, order_id: u.order_id, folio: u.folio, prioridad: u.priority, estado: u.status, calidad: u.quality_status,
     estacion_actual: {code: u.station_code, label: u.station_label, nodo: u.node_label}, linea: {code: u.line_code, label: u.line_label},
     trabajo: u.work_name, cantidad: u.quantity, paciente: contexto ? u.patient_reference : null, dentista: contexto ? u.dentist_name : null,
-    entregada_en: u.delivered_at, visitas: u.visitas, visitas_sin_registro: u.sin_registro, en_cuarentena: u.en_cuarentena};
+    entregada_en: u.delivered_at, visitas: u.visitas, visitas_sin_registro: u.sin_registro, visitas_sin_destajo: u.sin_destajo, en_cuarentena: u.en_cuarentena};
 }
 function resumenUnidad(evals, mapa) {
   const vigentes = evals.filter(x => !x.h.voided);
@@ -162,8 +180,8 @@ export async function registrar({app, pool, config}) {
       if (liquidada) fail(409, 'PARTICIPACION_LIQUIDADA', 'la participación ya forma parte de un periodo aprobado; su evidencia no cambia');
       const next = p.revision + 1;
       await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
-        evidence_declared,completeness,units,work_minutes,marks,voided,source,reason,actor_id)
-        SELECT laboratory_id,participation_id,$3,responsible_staff_id,collaborators,complexity,evidence_declared,completeness,units,work_minutes,marks,voided,'evidencia',$4,$5
+        evidence_declared,completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id)
+        SELECT laboratory_id,participation_id,$3,responsible_staff_id,collaborators,complexity,evidence_declared,completeness,units,units_declared,work_minutes,marks,voided,'evidencia',$4,$5
         FROM piecework_participation_versions WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$6`,
       [cfg.labId, entityId, next, `Evidencia ${{subido: 'adjuntada', retirado: 'retirada'}[accion] ?? accion}: ${fileName}`.slice(0, 500), actor, p.revision]));
       await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [cfg.labId, entityId, next]);
@@ -194,7 +212,8 @@ export async function registrar({app, pool, config}) {
       registros: filas.reduce((a, f) => a + f.destajo.registros, 0), pagables: filas.reduce((a, f) => a + f.destajo.pagables, 0),
       no_pagables: filas.reduce((a, f) => a + f.destajo.no_pagables, 0), incidencias: filas.reduce((a, f) => a + f.destajo.incidencias, 0),
       visitas_sin_registro: filas.reduce((a, f) => a + f.visitas_sin_registro, 0),
-      unidades_sin_registro: filas.filter(f => f.visitas > 0 && f.destajo.registros === 0 && f.destajo.anuladas === 0).length,
+      unidades_sin_registro: filas.filter(f => f.visitas - f.visitas_sin_destajo > 0 && f.destajo.registros === 0 && f.destajo.anuladas === 0).length,
+      visitas_sin_destajo: filas.reduce((a, f) => a + f.visitas_sin_destajo, 0),
     };
     const filtro = {todas: () => true, pagables: f => f.destajo.pagables > 0, no_pagables: f => f.destajo.no_pagables > 0,
       sin_registro: f => f.visitas_sin_registro > 0, incidencias: f => f.destajo.incidencias > 0}[q.filtro];
@@ -211,7 +230,7 @@ export async function registrar({app, pool, config}) {
     const visitas = (await c.query(`SELECT e.id AS visita_id,e.seq,${isoText('e.at')} AS at,(e.at AT TIME ZONE $3)::date::text AS fecha,e.from_node AS node_ordinal,
       n.node_code,n.label AS node_label,s.code AS station_code,s.label AS station_label,
       row_number() OVER (PARTITION BY e.from_node ORDER BY e.seq)::int AS visita_numero,
-      tech.display_name AS tecnico,u.display_name AS registrado_por,p.id AS participation_id,q.error AS cuarentena
+      tech.display_name AS tecnico,u.display_name AS registrado_por,p.id AS participation_id,q.error AS cuarentena,${ORIGEN_VISITA('e')} AS sin_destajo
       FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
       LEFT JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,e.from_node)
       LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
@@ -233,8 +252,11 @@ export async function registrar({app, pool, config}) {
     return {
       unidad: vistaUnidad(u, auth),
       visitas: visitas.map(v => ({visita_id: v.visita_id, seq: v.seq, salida_en: v.at, fecha: v.fecha, nodo: {ordinal: v.node_ordinal, code: v.node_code, label: v.node_label},
+        cantidad_trabajo: u.quantity,
         estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, repeticion: v.visita_numero > 1, tecnico: v.tecnico,
-        registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena, participacion: v.participation_id ? porId.get(v.participation_id) : null})),
+        registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena,
+        sin_destajo: v.sin_destajo ? {origen: v.sin_destajo, texto: SIN_DESTAJO[v.sin_destajo]} : null,
+        participacion: v.participation_id ? porId.get(v.participation_id) : null})),
       destajo: montos ? resumen : sinMontosResumen(resumen),
       puede_registrar: labScope(auth, 'destajo.registrar'),
       montos_visibles: montos,
@@ -336,7 +358,7 @@ export async function registrar({app, pool, config}) {
     receipt: participacionReceipt,
     execute: async ({client: c, auth, key, body}) => {
       const ev = (await c.query(`SELECT e.id,e.unit_id,e.type,e.from_node,e.from_station_id,e.seq,e.at,(e.at AT TIME ZONE $3)::date::text AS fecha,
-        pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,oa.priority,
+        ${ORIGEN_VISITA('e')} AS sin_destajo,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,oa.priority,
         wv.quantity::text AS quantity,pu.code AS unit_code
         FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
         JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
@@ -347,9 +369,13 @@ export async function registrar({app, pool, config}) {
         WHERE e.laboratory_id=$1 AND e.id=$2`, [config.labId, body.visita_id, config.laboratoryTimezone])).rows[0];
       if (!ev) fail(404, 'NO_ENCONTRADO', 'visita inexistente');
       if (ev.type !== 'salida' || ev.from_node === null || !ev.from_station_id) fail(422, 'VISITA_INVALIDA', 'solo se registra el trabajo de una estación ya completada');
+      // AUD-08: la visita que nace de un adelanto o de una corrección de ubicación no genera destajo (062 lo repite en la base).
+      if (ev.sin_destajo) fail(422, 'VISITA_SIN_DESTAJO', SIN_DESTAJO[ev.sin_destajo]);
       if ((await c.query('SELECT 1 FROM piecework_participations WHERE laboratory_id=$1 AND source_event_id=$2', [config.labId, ev.id])).rowCount) {
         fail(409, 'PARTICIPACION_EXISTENTE', 'la visita ya tiene participación: corríjala');
       }
+      // H-08 (REQ-03): un trabajo parcial se paga por las unidades hechas; sin ellas se pagaría completo.
+      if (body.completitud === 'parcial' && body.unidades === undefined) fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
       const colaboradores = await validarContenido(c, {body, fecha: ev.fecha, linea: ev.line_code, estacion: {code: ev.station_code, label: ev.station_label}});
       const visita = (await c.query(`SELECT count(*)::int+1 AS n FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='salida' AND from_node=$3 AND seq<$4`,
         [config.labId, ev.unit_id, ev.from_node, ev.seq])).rows[0].n;
@@ -359,9 +385,9 @@ export async function registrar({app, pool, config}) {
           source_event_id,visit_number,work_at,priority,origin) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'registro') RETURNING code`,
         [config.labId, id, ev.unit_id, ev.order_id, ev.work_id, ev.line_id, ev.route_id, ev.route_version, ev.from_node, ev.from_station_id, ev.id, visita, ev.at, ev.priority])).rows[0];
         await c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,evidence_declared,
-          completeness,units,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,false,'registro',$11,$12,$13)`,
+          completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'registro',$12,$13,$14)`,
         [config.labId, id, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud, body.unidades ?? ev.quantity,
-          body.tiempo_min, body.marcas, body.motivo, auth.user_id, key]);
+          body.unidades !== undefined, body.tiempo_min, body.marcas, body.motivo, auth.user_id, key]);
         return r;
       });
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'destajo', entity: 'participacion', entityId: id, action: 'participacion_registrada',
@@ -375,23 +401,37 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, anulada: z.boolean().optional().default(false), ...CONTENIDO}).refine(marcasUnicas, 'marca repetida'),
     receipt: participacionReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
-      const p = (await c.query(`SELECT p.id,p.code,p.revision,p.line_id,pl.code AS line_code,s.code AS station_code,s.label AS station_label,(p.work_at AT TIME ZONE $3)::date::text AS fecha
+      const p = (await c.query(`SELECT p.id,p.code,p.revision,p.line_id,pl.code AS line_code,s.code AS station_code,s.label AS station_label,(p.work_at AT TIME ZONE $3)::date::text AS fecha,
+        wv.quantity::text AS quantity
         FROM piecework_participations p JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(p.laboratory_id,p.line_id)
-        JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id) WHERE p.laboratory_id=$1 AND p.id=$2 FOR UPDATE OF p`,
+        JOIN stations s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.station_id)
+        JOIN works w ON (w.laboratory_id,w.id)=(p.laboratory_id,p.work_id)
+        JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        WHERE p.laboratory_id=$1 AND p.id=$2 FOR UPDATE OF p`,
       [config.labId, params.id, config.laboratoryTimezone])).rows[0];
       if (!p) fail(404, 'NO_ENCONTRADO');
       if (String(p.revision) !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la participación cambió (revisión vigente ${p.revision})`);
       if ((await c.query(`SELECT 1 FROM piecework_participations p WHERE p.laboratory_id=$1 AND p.id=$2 AND NOT ${NO_LIQUIDADA}`, [config.labId, p.id])).rowCount) {
         fail(409, 'PARTICIPACION_LIQUIDADA', 'ya forma parte de un periodo aprobado: registre la diferencia como ajuste del periodo abierto');
       }
-      const anterior = (await c.query(`SELECT responsible_staff_id,collaborators,units::text AS units,voided FROM piecework_participation_versions
+      const anterior = (await c.query(`SELECT responsible_staff_id,collaborators,completeness,units::text AS units,units_declared,voided FROM piecework_participation_versions
         WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$3`, [config.labId, p.id, p.revision])).rows[0];
+      // H-08: pasar a parcial exige las unidades hechas; un parcial que ya las tenía declaradas las conserva si no llegan.
+      if (!body.anulada && body.completitud === 'parcial' && body.unidades === undefined && (anterior.completeness !== 'parcial' || !anterior.units_declared)) {
+        fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
+      }
       const colaboradores = await validarContenido(c, {body, fecha: p.fecha, linea: p.line_code, estacion: {code: p.station_code, label: p.station_label}, anterior});
+      // Unidades de la versión nueva: las que lleguen, declaradas. Sin ellas, un parcial conserva las que ya tenía declaradas
+      // (pasar a parcial sin unidades se rechazó arriba) y una «completa» se paga por la cantidad VIGENTE del trabajo, sin
+      // declarar, como en el registro: nunca hereda las unidades de un parcial anterior (R20).
+      const [unidadesNuevas, declaradas] = body.unidades !== undefined ? [body.unidades, true]
+        : body.completitud === 'completa' ? [p.quantity, false] : [anterior.units, anterior.units_declared];
       const next = p.revision + 1;
       await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
-        evidence_declared,completeness,units,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'correccion',$13,$14,$15)`,
+        evidence_declared,completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'correccion',$14,$15,$16)`,
       [config.labId, p.id, next, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud,
-        body.unidades ?? anterior.units, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
+        unidadesNuevas, declaradas, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
       await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, p.id, next]);
       const accion = body.anulada && !anterior.voided ? 'participacion_anulada' : !body.anulada && anterior.voided ? 'participacion_restaurada' : 'participacion_corregida';
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'destajo', entity: 'participacion', entityId: p.id, action: accion,
@@ -404,38 +444,62 @@ export async function registrar({app, pool, config}) {
   const PERIODOS_SQL = `SELECT p.id,p.code,p.label,p.starts_on::text AS desde,p.ends_on::text AS hasta,p.status,p.current_run,p.revision::text AS revision,
     ${isoText('p.opened_at')} AS abierto_en,${isoText('p.review_at')} AS revision_en,${isoText('p.approved_at')} AS aprobado_en,${isoText('p.paid_at')} AS pagado_en,
     uo.display_name AS abierto_por,ur.display_name AS revision_por,ua.display_name AS aprobado_por,
+    ${isoText('p.cancelled_at')} AS cancelado_en,uk.display_name AS cancelado_por,p.cancel_reason AS motivo_cancelacion,
     r.participations,r.payable,r.excluded,r.incidents,r.lines,${isoText('r.calculated_at')} AS calculado_en,uc.display_name AS calculado_por,
     coalesce(r.total,0)::numeric(14,4)::text AS estimado,
     (SELECT coalesce(sum(a.amount),0) FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id)::numeric(14,4)::text AS ajustes,
     (coalesce(r.total,0)+(SELECT coalesce(sum(a.amount),0) FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id))::numeric(14,4)::text AS total,
-    (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id)::int AS pagos,
+    (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id AND pp.reversed_at IS NULL)::int AS pagos,
+    (SELECT count(*) FROM payroll_payments pp WHERE pp.laboratory_id=p.laboratory_id AND pp.period_id=p.id AND pp.reversed_at IS NOT NULL)::int AS pagos_reversados,
     (SELECT count(*) FROM (SELECT l.staff_id FROM payroll_lines l WHERE l.laboratory_id=p.laboratory_id AND l.period_id=p.id AND l.run=p.current_run
-      UNION SELECT a.staff_id FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id) x)::int AS empleados
+      UNION SELECT a.staff_id FROM payroll_adjustments a WHERE a.laboratory_id=p.laboratory_id AND a.period_id=p.id) x)::int AS empleados,
+    us.display_name AS solicitud_por,${isoText('cs.requested_at')} AS solicitud_en,cs.reason AS solicitud_motivo,
+    (SELECT u.display_name FROM payroll_cancellation_requests ca JOIN users u ON (u.laboratory_id,u.id)=(ca.laboratory_id,ca.requested_by)
+      WHERE ca.laboratory_id=p.laboratory_id AND ca.period_id=p.id AND ca.status='autorizada' LIMIT 1) AS cancelacion_solicitada_por
     FROM payroll_periods p LEFT JOIN payroll_runs r ON (r.laboratory_id,r.period_id,r.run)=(p.laboratory_id,p.id,p.current_run)
     JOIN users uo ON (uo.laboratory_id,uo.id)=(p.laboratory_id,p.opened_by) LEFT JOIN users ur ON (ur.laboratory_id,ur.id)=(p.laboratory_id,p.review_by)
-    LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(p.laboratory_id,p.approved_by) LEFT JOIN users uc ON (uc.laboratory_id,uc.id)=(r.laboratory_id,r.calculated_by)`;
+    LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(p.laboratory_id,p.approved_by) LEFT JOIN users uc ON (uc.laboratory_id,uc.id)=(r.laboratory_id,r.calculated_by)
+    LEFT JOIN users uk ON (uk.laboratory_id,uk.id)=(p.laboratory_id,p.cancelled_by)
+    LEFT JOIN payroll_cancellation_requests cs ON (cs.laboratory_id,cs.period_id)=(p.laboratory_id,p.id) AND cs.status='pendiente'
+    LEFT JOIN users us ON (us.laboratory_id,us.id)=(cs.laboratory_id,cs.requested_by)`;
+  // AUD-23: una solicitud de cancelación pendiente (el periodo queda en pausa) y, en un periodo cancelado por autorización, quién la pidió.
   const vistaPeriodo = p => ({id: p.id, period_code: p.code, etiqueta: p.label, desde: p.desde, hasta: p.hasta, estado: p.status, revision: p.revision,
     corrida: p.current_run === null ? null : String(p.current_run), abierto_en: p.abierto_en, abierto_por: p.abierto_por, revision_en: p.revision_en,
     revision_por: p.revision_por, aprobado_en: p.aprobado_en, aprobado_por: p.aprobado_por, pagado_en: p.pagado_en,
+    cancelado_en: p.cancelado_en, cancelado_por: p.cancelado_por, motivo_cancelacion: p.motivo_cancelacion,
+    cancelacion_solicitada: p.solicitud_por ? {por: p.solicitud_por, en: p.solicitud_en, motivo: p.solicitud_motivo} : null,
+    cancelado_a_solicitud_de: p.cancelacion_solicitada_por,
     calculo: p.current_run === null ? null : {calculado_en: p.calculado_en, calculado_por: p.calculado_por, participaciones: p.participations, pagables: p.payable,
       excluidas: p.excluded, incidencias: p.incidents, lineas: p.lines},
-    estimado: p.estimado, ajustes: p.ajustes, total: p.total, empleados: p.empleados, pagos: p.pagos});
+    estimado: p.estimado, ajustes: p.ajustes, total: p.total, empleados: p.empleados, pagos: p.pagos, pagos_reversados: p.pagos_reversados});
   // Estado del corte (empleado × periodo): el del periodo, salvo el pago registrado; con total ≤ 0 en un periodo aprobado
   // no hay pago (saldo negativo explícito; su arrastre es decisión pendiente).
-  const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'abierto' ? 'pendiente' : periodoEstado === 'en_revision' ? 'en-revision'
+  // Un periodo cancelado (AUD-08) no se paga: sus cortes quedan «cancelado».
+  const estadoCorte = (periodoEstado, t) => (t.payment_id ? 'pagado' : periodoEstado === 'cancelado' ? 'cancelado' : periodoEstado === 'abierto' ? 'pendiente'
+    : periodoEstado === 'en_revision' ? 'en-revision'
     : aEscala(t.total) <= 0n ? 'sin-pago' : periodoEstado === 'aprobado' ? 'aprobado' : 'pagado');
-  const acciones = (auth, p, totales = []) => {
+  // AUD-23: con una solicitud de cancelación pendiente el periodo queda en pausa (sin cálculo, ajustes ni envío a revisión); la
+  // autoriza otra persona (también quien la pidió si la regla está apagada) y la retira quien la pidió.
+  // AUD-30: con la regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha (`fichaPropia`, cuántos). AUD-29: la
+  // rechaza con motivo otra persona que prepara la nómina (con ajustes en su ficha o sin ellos); quien la pidió, no: la retira.
+  const acciones = (auth, p, totales = [], {solicitud = null, reglaCancelacion = true, fichaPropia = 0} = {}) => {
     const preparar = labScope(auth, 'nomina.aprobar'), pagar = labScope(auth, 'nomina.pagar');
-    return {calcular: preparar && p.status === 'abierto', enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null,
+    const pausa = !!solicitud, propia = solicitud?.requested_by === auth.user_id;
+    return {calcular: preparar && p.status === 'abierto' && !pausa, enviar_revision: preparar && p.status === 'abierto' && p.current_run !== null && !pausa,
       reabrir: preparar && p.status === 'en_revision', aprobar: preparar && p.status === 'en_revision',
-      ajustar: preparar && ['abierto', 'en_revision'].includes(p.status),
+      ajustar: preparar && ['abierto', 'en_revision'].includes(p.status) && !pausa,
+      // AUD-08: un periodo abierto (sin pagos) se cancela con motivo.
+      cancelar: preparar && p.status === 'abierto' && !pausa,
+      autorizar_cancelacion: preparar && pausa && (!reglaCancelacion || (!propia && !fichaPropia)),
+      rechazar_cancelacion: preparar && pausa && !propia,
+      retirar_cancelacion: preparar && pausa && propia,
       pagar: pagar && p.status === 'aprobado' && totales.some(t => aEscala(t.total) > 0n && !t.payment_id),
       cerrar_pagado: pagar && p.status === 'aprobado'};
   };
 
   read('/api/v1/nomina/periodos', LEER_NOMINA, async (c, req, auth) => {
     const rows = (await c.query(`${PERIODOS_SQL} WHERE p.laboratory_id=$1 ORDER BY p.starts_on DESC`, [config.labId])).rows;
-    const ultimo = (await c.query('SELECT max(ends_on)::text AS hasta FROM payroll_periods WHERE laboratory_id=$1', [config.labId])).rows[0].hasta;
+    const ultimo = await ultimoHasta(c, config);
     const hoy = (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
     return {items: rows.map(vistaPeriodo), hoy, ultimo_hasta: ultimo,
       puede_abrir: labScope(auth, 'nomina.aprobar') && !rows.some(r => ['abierto', 'en_revision'].includes(r.status))};
@@ -449,7 +513,8 @@ export async function registrar({app, pool, config}) {
         WHERE p.laboratory_id=$1 AND p.status='aprobado' GROUP BY p.id,a.staff_id),
       e AS (SELECT id,staff_id,sum(lineas) AS total FROM t GROUP BY id,staff_id)
       SELECT count(*)::int AS n,coalesce(sum(e.total),0)::numeric(14,4)::text AS monto FROM e
-      WHERE e.total>0 AND NOT EXISTS(SELECT 1 FROM payroll_payments pp WHERE pp.laboratory_id=$1 AND pp.period_id=e.id AND pp.staff_id=e.staff_id)`, [config.labId])).rows[0];
+      WHERE e.total>0 AND NOT EXISTS(SELECT 1 FROM payroll_payments pp WHERE pp.laboratory_id=$1 AND pp.period_id=e.id AND pp.staff_id=e.staff_id AND pp.reversed_at IS NULL)`,
+    [config.labId])).rows[0];
     return {periodo_en_curso: curso ? vistaPeriodo(curso) : null, pagos_pendientes: pendientes.n, monto_pendiente: pendientes.monto};
   });
 
@@ -471,11 +536,34 @@ export async function registrar({app, pool, config}) {
       WHERE laboratory_id=$1 AND period_id=$2 AND run=$3 AND outcome='excluida' GROUP BY reason ORDER BY reason`, [config.labId, id, p.current_run])).rows
       .map(r => ({...r, detalle: MOTIVOS[r.motivo] ?? r.motivo}));
     const f = ['abierto', 'en_revision'].includes(p.status) ? await frescura(c, config, p) : null;
+    const pol = await politicaNomina(c, config);
+    const reglaCancelacion = reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes');
+    const abierto = p.status === 'abierto';
+    const solicitud = abierto ? await solicitudPendiente(c, config, p.id) : null;
+    const aj = abierto ? await ajustesDeCancelacion(c, config, p.id, auth.user_id) : null;
+    // AUD-29: sin solicitud pendiente, la última si quedó rechazada (con quién y por qué), en cualquier estado del periodo.
+    const rechazada = solicitud ? null : await ultimaRechazada(c, config, p.id);
+    const fichaPropia = aj?.en_ficha_propia ?? 0;
+    const acc = acciones(auth, p, totales, {solicitud, reglaCancelacion, fichaPropia});
     return {periodo: vistaPeriodo(row), frescura: f, incidencias, excluidas,
+      // AUD-09: estado de las reglas de cuatro ojos (cuáles están apagadas, desde qué versión de la política y con qué motivo).
+      cuatro_ojos: estadoCuatroOjos(pol),
+      // AUD-23: si cancelarlo ahora lo autorizaría otra persona (visto por quien consulta: ajustes de otra persona o en su ficha) y
+      // la solicitud pendiente, si la hay (mientras tanto el periodo está en pausa).
+      // AUD-30: si quien consulta la rechazaría pero no la autoriza por tener ajustes en su propia ficha (cuántos), para explicarlo;
+      // AUD-29: la última solicitud rechazada, con su motivo.
+      cancelacion: {requiere_autorizacion: !solicitud && !!aj?.exigen && reglaCancelacion,
+        ajustes: aj && {total: aj.total, de_otros: aj.de_otros, en_ficha_propia: aj.en_ficha_propia},
+        solicitud: solicitud && {id: solicitud.id, por: solicitud.solicitada_por, en: solicitud.solicitada_en, motivo: solicitud.motivo,
+          propia: solicitud.requested_by === auth.user_id},
+        autorizacion_bloqueada: acc.rechazar_cancelacion && !acc.autorizar_cancelacion ? {ajustes_en_ficha_propia: fichaPropia} : null,
+        rechazada: rechazada && {id: rechazada.id, por: rechazada.rechazada_por, en: rechazada.rechazada_en, motivo: rechazada.motivo,
+          solicitada_por: rechazada.solicitada_por, solicitada_en: rechazada.solicitada_en, motivo_solicitud: rechazada.motivo_solicitud}},
       empleados: totales.map(t => ({staff_id: t.staff_id, codigo: t.employee_code, nombre: t.display_name, puesto: t.position, activo: t.active,
         trabajos: t.trabajos, ajustes_registrados: t.ajustes_registrados, estimado: t.lineas, ajustes: t.ajustes, total: t.total,
-        estado: estadoCorte(p.status, t), pago: t.payment_id ? {folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null})),
-      acciones: acciones(auth, p, totales)};
+        estado: estadoCorte(p.status, t), pagos_reversados: t.pagos_reversados,
+        pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null})),
+      acciones: acc};
   });
 
   read('/api/v1/nomina/periodos/:id/empleados/:staffId', LEER_NOMINA, async (c, req, auth) => {
@@ -498,14 +586,31 @@ export async function registrar({app, pool, config}) {
       JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(x.laboratory_id,x.route_id,x.route_version,x.node_ordinal)
       WHERE l.laboratory_id=$1 AND l.period_id=$2 AND l.run=$3 AND l.staff_id=$4 ORDER BY i.work_date,x.participation_number`,
     [config.labId, id, p.current_run, staffId])).rows;
-    const ajustes = (await c.query(`SELECT a.id,a.amount::text AS monto,a.reason AS motivo,${isoText('a.created_at')} AS en,u.display_name AS registrado_por
+    const ajustes = (await c.query(`SELECT a.id,a.amount::text AS monto,a.reason AS motivo,${isoText('a.created_at')} AS en,u.display_name AS registrado_por,
+      cp.code AS corrige_codigo,cp.label AS corrige_etiqueta
       FROM payroll_adjustments a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.created_by)
+      LEFT JOIN payroll_periods cp ON (cp.laboratory_id,cp.id)=(a.laboratory_id,a.corrects_period_id)
       WHERE a.laboratory_id=$1 AND a.period_id=$2 AND a.staff_id=$3 ORDER BY a.created_at`, [config.labId, id, staffId])).rows;
-    return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on},
+    // AUD-08: los pagos reversados se conservan (sin borrarse) con quién, cuándo y por qué.
+    const reversados = (await c.query(`SELECT pp.id,pp.folio,pp.amount::text AS monto,pp.paid_on::text AS fecha,pp.method AS metodo,ur.display_name AS registrado_por,
+      ${isoText('pp.reversed_at')} AS reversado_en,uv.display_name AS reversado_por,pp.reversal_reason AS motivo
+      FROM payroll_payments pp JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by) JOIN users uv ON (uv.laboratory_id,uv.id)=(pp.laboratory_id,pp.reversed_by)
+      WHERE pp.laboratory_id=$1 AND pp.period_id=$2 AND pp.staff_id=$3 AND pp.reversed_at IS NOT NULL ORDER BY pp.reversed_at`, [config.labId, id, staffId])).rows;
+    const registradoPor = t.payment_id ? (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, t.payment_recorded_by])).rows[0]?.display_name ?? null : null;
+    // AUD-23: con una solicitud de cancelación pendiente el periodo está en pausa (no se ajusta). Quien la pidió (y, AUD-30, quien
+    // tiene ajustes en su propia ficha) solo la autoriza con la regla apagada, como en la lectura del periodo.
+    const solicitud = p.status === 'abierto' ? await solicitudPendiente(c, config, p.id) : null;
+    const reglaCancelacion = !solicitud || reglaActiva((await politicaNomina(c, config))?.payload, 'separar_cancelacion_con_ajustes');
+    const fichaPropia = solicitud ? (await ajustesDeCancelacion(c, config, p.id, auth.user_id)).en_ficha_propia : 0;
+    return {periodo: {id: p.id, period_code: p.code, etiqueta: p.label, estado: p.status, revision: p.revision, desde: p.starts_on, hasta: p.ends_on,
+      cancelacion_pendiente: !!solicitud},
       empleado: {staff_id: staff.id, codigo: staff.employee_code, nombre: staff.display_name, puesto: staff.position, activo: staff.active},
       estado: estadoCorte(p.status, t), estimado: t.lineas, ajustes_total: t.ajustes, total: t.total, trabajos: t.trabajos,
-      pago: t.payment_id ? {folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method} : null,
-      lineas, ajustes, acciones: {...acciones(auth, p, totales), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n}};
+      pago: t.payment_id ? {id: t.payment_id, folio: t.payment_folio, monto: t.payment_amount, fecha: t.paid_on, metodo: t.payment_method, registrado_por: registradoPor} : null,
+      pagos_reversados: reversados,
+      lineas, ajustes: ajustes.map(({corrige_codigo, corrige_etiqueta, ...a}) => ({...a, corrige: corrige_codigo ? {period_code: corrige_codigo, etiqueta: corrige_etiqueta} : null})),
+      acciones: {...acciones(auth, p, totales, {solicitud, reglaCancelacion, fichaPropia}), pagar: labScope(auth, 'nomina.pagar') && p.status === 'aprobado' && !t.payment_id && aEscala(t.total) > 0n,
+        reversar: labScope(auth, 'nomina.pagar') && ['aprobado', 'pagado'].includes(p.status) && !!t.payment_id}};
   });
 
   read('/api/v1/nomina/pagos', LEER_NOMINA, async (c, req) => {
@@ -514,15 +619,19 @@ export async function registrar({app, pool, config}) {
     const after = codec.decode(q.cursor, [AT, ID]);
     const rows = (await c.query(`SELECT pp.id,pp.folio,pp.amount::text AS monto,pp.paid_on::text AS fecha,pp.method AS metodo,pp.reference AS referencia,
       ${isoText('pp.created_at')} AS registrado_en,${atText('pp.created_at')} AS cursor_at,sm.id AS staff_id,sm.display_name AS empleado,sm.employee_code AS codigo,
-      per.id AS period_id,per.code AS period_code,per.label AS periodo,ua.display_name AS aprobado_por,ur.display_name AS registrado_por
+      per.id AS period_id,per.code AS period_code,per.label AS periodo,ua.display_name AS aprobado_por,ur.display_name AS registrado_por,
+      ${isoText('pp.reversed_at')} AS reversado_en,uv.display_name AS reversado_por,pp.reversal_reason AS motivo_reverso
       FROM payroll_payments pp JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(pp.laboratory_id,pp.staff_id)
       JOIN payroll_periods per ON (per.laboratory_id,per.id)=(pp.laboratory_id,pp.period_id)
       LEFT JOIN users ua ON (ua.laboratory_id,ua.id)=(per.laboratory_id,per.approved_by) JOIN users ur ON (ur.laboratory_id,ur.id)=(pp.laboratory_id,pp.recorded_by)
+      LEFT JOIN users uv ON (uv.laboratory_id,uv.id)=(pp.laboratory_id,pp.reversed_by)
       WHERE pp.laboratory_id=$1 AND ($2::uuid IS NULL OR pp.period_id=$2)
         AND ($3::timestamptz IS NULL OR (pp.created_at,pp.id)<($3::timestamptz,$4::uuid))
       ORDER BY pp.created_at DESC,pp.id DESC LIMIT $5`, [config.labId, q.periodo ?? null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
     const items = rows.slice(0, q.limit);
-    return {items: items.map(({cursor_at, ...r}) => r), next_cursor: rows.length > q.limit ? codec.encode([items.at(-1).cursor_at, items.at(-1).id]) : null};
+    return {items: items.map(({cursor_at, reversado_en, reversado_por, motivo_reverso, ...r}) => ({...r,
+      reversado: reversado_en ? {en: reversado_en, por: reversado_por, motivo: motivo_reverso} : null})),
+    next_cursor: rows.length > q.limit ? codec.encode([items.at(-1).cursor_at, items.at(-1).id]) : null};
   });
 
   // ── Nómina productiva: comandos ─────────────────────────────────────────────────────────────────────────────
@@ -586,14 +695,16 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/nomina/periodos/:id/ajustes', {
     name: 'registrarAjusteNomina', params: idParam, permissions: PREPARAR_NOMINA,
-    schema: z.strictObject({expected_revision: revision, staff_id: uuid, monto: montoConSigno, motivo: shortText(500)}),
+    // AUD-08: la corrección de un periodo aprobado es un ajuste en el periodo en curso que puede señalar el periodo que corrige.
+    schema: z.strictObject({expected_revision: revision, staff_id: uuid, monto: montoConSigno, motivo: shortText(500), corrige_periodo_id: uuid.nullable().optional()}),
     receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), adjustment_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
-      const adj = await conGuardas(() => registrarAjuste(c, config, {periodo: p, actor: auth.user_id, operation: key, staffId: body.staff_id, monto: body.monto, motivo: body.motivo}));
+      const adj = await conGuardas(() => registrarAjuste(c, config, {periodo: p, actor: auth.user_id, operation: key, staffId: body.staff_id, monto: body.monto, motivo: body.motivo,
+        corrigePeriodoId: body.corrige_periodo_id ?? null}));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'ajuste_registrado',
-        data: {code: p.code, staff_id: body.staff_id, monto: body.monto, motivo: body.motivo}});
-      return {status: 201, result: {operation_id: key, period_id: p.id, adjustment_id: adj, revision: (await estadoActual(c, p.id)).revision}};
+        data: {code: p.code, staff_id: body.staff_id, monto: body.monto, motivo: body.motivo, ...(adj.corrige ? {corrige: adj.corrige} : {}), ...auditoriaExcepciones(adj.excepciones)}});
+      return {status: 201, result: {operation_id: key, period_id: p.id, adjustment_id: adj.id, revision: (await estadoActual(c, p.id)).revision}};
     },
   });
 
@@ -603,8 +714,9 @@ export async function registrar({app, pool, config}) {
     receipt: periodoReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
-      await aprobarPeriodo(c, config, {periodo: p, actor: auth.user_id});
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_aprobado', data: {code: p.code}});
+      const r = await conGuardas(() => aprobarPeriodo(c, config, {periodo: p, actor: auth.user_id}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_aprobado',
+        data: {code: p.code, ...auditoriaExcepciones(r.excepciones)}});
       await notify(c, config, {kind: 'nomina.aprobado', module: 'nomina', title: `Nómina ${p.code} aprobada`, body: `${p.label}: lista para registrar pagos`,
         entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.pagar'});
       const s = await estadoActual(c, p.id);
@@ -624,9 +736,149 @@ export async function registrar({app, pool, config}) {
       const r = await conGuardas(() => registrarPagos(c, config, {periodo: p, actor: auth.user_id, operation: key, staffIds: body.staff_ids ?? null,
         pagadoEl: body.pagado_el ?? null, metodo: body.metodo, referencia: body.referencia}));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'pagos_registrados',
-        data: {code: p.code, pagos: r.pagos.map(x => x.folio).join(',') || 'ninguno', metodo: body.metodo, pagado: r.pagado}});
+        data: {code: p.code, pagos: r.pagos.map(x => x.folio).join(',') || 'ninguno', metodo: body.metodo, pagado: r.pagado, ...auditoriaExcepciones(r.excepciones)}});
       const s = await estadoActual(c, p.id);
       return {status: 200, result: {operation_id: key, period_id: p.id, status: s.status, revision: s.revision, pendientes: r.pendientes, pagos: r.pagos}};
+    },
+  });
+
+  // AUD-23: al surtir efecto una cancelación, aviso dirigido a cada persona que registró ajustes descartados (menos a quien cancela)
+  // con el código del periodo y cuántos ajustes suyos se descartaron, sin montos. Devuelve a cuántas personas se avisó.
+  async function avisarDescartados(c, p, registraron, quienCancela) {
+    let avisados = 0;
+    for (const x of registraron.filter(r => r.user_id !== quienCancela)) {
+      const id = await notify(c, config, {kind: 'nomina.ajustes_descartados', severity: 'advertencia', module: 'nomina', title: `Nómina ${p.code} cancelada`,
+        body: x.n === 1 ? `Se descartó 1 ajuste que registraste en ${p.code}. Si sigue vigente, regístralo en el periodo correcto.`
+          : `Se descartaron ${x.n} ajustes que registraste en ${p.code}. Si siguen vigentes, regístralos en el periodo correcto.`,
+        entity: 'periodo_nomina', entityId: p.id, audienceUserId: x.user_id});
+      if (id) avisados += 1;
+    }
+    return avisados;
+  }
+
+  // AUD-48 (David, 2026-10-07): al autorizar, rechazar o retirar la solicitud de cancelación, su aviso «… solicitada» (AUD-31) queda
+  // como leído para todos sus destinatarios (también el de una solicitud anterior del mismo periodo, que ya se resolvió) y sale otro a
+  // la misma audiencia (de fábrica, aprobar nómina, sin quien la pidió, como el de la solicitud) y sin quien la resolvió, que ya lo
+  // sabe: «La cancelación de NOM-… se autorizó / se rechazó / se retiró». Sin montos ni motivos (están en la franja del periodo y en
+  // la bitácora). Su tipo tiene su regla en Configuración › Avisos (avisos-catalogo.js). Devuelve el id del aviso o null.
+  async function avisarResolucion(c, p, solicitud, estado, auth) {
+    await marcarLeidoParaTodos(c, config, {kind: 'nomina.cancelacion_solicitada', entity: 'periodo_nomina', entityId: p.id});
+    const {verbo, cuerpo} = {
+      autorizada: {verbo: 'se autorizó', cuerpo: `${auth.display_name} autorizó la cancelación de ${p.label} (${p.code}) que pidió ${solicitud.solicitada_por}: el periodo quedó cancelado.`},
+      rechazada: {verbo: 'se rechazó', cuerpo: `${auth.display_name} rechazó la solicitud de ${solicitud.solicitada_por} para cancelar ${p.label} (${p.code}): el periodo sigue abierto.`},
+      retirada: {verbo: 'se retiró', cuerpo: `${solicitud.solicitada_por} retiró su solicitud de cancelar ${p.label} (${p.code}): el periodo sigue abierto.`},
+    }[estado];
+    return notify(c, config, {kind: 'nomina.cancelacion_resuelta', module: 'nomina', title: `La cancelación de ${p.code} ${verbo}`, body: cuerpo,
+      entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.aprobar', exceptUserIds: [solicitud.requested_by, auth.user_id]});
+  }
+
+  // AUD-08: cancelar un periodo abierto (sin pagos), con motivo. Sus participaciones quedan libres para el periodo correcto.
+  // AUD-23: con ajustes de otra persona (o en la ficha de quien cancela) solo queda la solicitud, que autoriza otra persona, y el
+  // periodo en pausa; sin ellos (o con la regla apagada, que la auditoría deja escrita) la cancelación es directa.
+  // AUD-31 (David, 2026-10-07): al quedar la solicitud, aviso en el panel a quienes pueden autorizarla (aprobar nómina; la regla
+  // del aviso se configura en Configuración › Avisos), menos a quien la pidió. Sin montos ni el motivo (texto libre).
+  command('/api/v1/nomina/periodos/:id/cancelacion', {
+    name: 'cancelarPeriodoNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), period_code: z.string(), status: z.string(), revision: z.string(), cancelacion: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => cancelarPeriodo(c, config, {periodo: p, actor: auth.user_id, operation: key, motivo: body.motivo}));
+      if (r.solicitud) {
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_solicitada',
+          data: {code: p.code, motivo: body.motivo, solicitud: r.solicitud, ajustes: String(r.ajustes.total), ajustes_de_otros: String(r.ajustes.de_otros),
+            ajustes_en_ficha_propia: String(r.ajustes.en_ficha_propia)}});
+        await notify(c, config, {kind: 'nomina.cancelacion_solicitada', severity: 'advertencia', module: 'nomina', title: `Cancelación de la nómina ${p.code} solicitada`,
+          body: `${auth.display_name} pidió cancelar ${p.label} (${p.code}). El periodo queda en pausa hasta que otra persona con permiso de aprobar la nómina `
+            + 'autorice o rechace la solicitud, o quien la pidió la retire.',
+          entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.aprobar', exceptUserId: auth.user_id});
+      } else {
+        const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
+          data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: body.motivo, ajustes_descartados: String(r.ajustes_descartados),
+            ...(avisados ? {avisados: String(avisados)} : {}), ...auditoriaExcepciones(r.excepciones)}});
+      }
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision,
+        cancelacion: r.solicitud ? 'solicitada' : 'efectuada'}};
+    },
+  });
+
+  // AUD-23: autorizar la cancelación que pidió otra persona (la misma, solo con la regla apagada, y la auditoría deja la excepción).
+  // El periodo queda cancelado con el motivo de la solicitud y se avisa a quien registró los ajustes descartados. AUD-30: con la
+  // regla encendida tampoco la autoriza quien tiene ajustes en su propia ficha en el periodo (dominio/destajo.js). AUD-48: el aviso
+  // de la solicitud queda leído y se avisa que se autorizó.
+  command('/api/v1/nomina/periodos/:id/cancelacion/autorizacion', {
+    name: 'autorizarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => autorizarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await avisarResolucion(c, p, r.solicitud, 'autorizada', auth);
+      const avisados = await avisarDescartados(c, p, r.registraron, auth.user_id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'periodo_cancelado',
+        data: {code: p.code, desde: p.starts_on, hasta: p.ends_on, motivo: r.solicitud.motivo, ajustes_descartados: String(r.ajustes_descartados),
+          solicitud: r.solicitud.id, solicitada_por: r.solicitud.solicitada_por, ...(avisados ? {avisados: String(avisados)} : {}), ...auditoriaExcepciones(r.excepciones)}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  // AUD-29 (David, 2026-10-07): otra persona que prepara la nómina (nomina.aprobar) rechaza la solicitud con motivo: el periodo sale
+  // de la pausa y sigue abierto, y se avisa a quien la pidió (aviso dirigido, sin montos ni el motivo, que está en la franja del
+  // periodo y en la bitácora). Quien la pidió no la rechaza: la retira. AUD-48: el aviso de la solicitud queda leído y se avisa a la
+  // misma audiencia que se rechazó.
+  command('/api/v1/nomina/periodos/:id/cancelacion/rechazo', {
+    name: 'rechazarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => rechazarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key, motivo: body.motivo}));
+      await avisarResolucion(c, p, r.solicitud, 'rechazada', auth);
+      const avisado = await notify(c, config, {kind: 'nomina.cancelacion_rechazada', module: 'nomina', title: `Cancelación de la nómina ${p.code} rechazada`,
+        body: `${auth.display_name} rechazó tu solicitud de cancelar ${p.code}: el periodo sigue abierto. El motivo está en Finanzas › Nómina productiva.`,
+        entity: 'periodo_nomina', entityId: p.id, audienceUserId: r.solicitud.requested_by});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_rechazada',
+        data: {code: p.code, solicitud: r.solicitud.id, motivo: body.motivo, motivo_solicitud: r.solicitud.motivo, solicitada_por: r.solicitud.solicitada_por,
+          ...(avisado ? {avisados: '1'} : {})}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  // AUD-23: quien pidió la cancelación la retira; el periodo sale de la pausa. AUD-48: el aviso de la solicitud queda leído y se avisa
+  // a la misma audiencia que se retiró.
+  command('/api/v1/nomina/periodos/:id/cancelacion/retiro', {
+    name: 'retirarCancelacionNomina', params: idParam, permissions: PREPARAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision}),
+    receipt: periodoReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => retirarCancelacion(c, config, {periodo: p, actor: auth.user_id, operation: key}));
+      await avisarResolucion(c, p, r.solicitud, 'retirada', auth);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'cancelacion_retirada',
+        data: {code: p.code, solicitud: r.solicitud.id, motivo: r.solicitud.motivo}});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, period_code: p.code, status: s.status, revision: s.revision}};
+    },
+  });
+
+  // AUD-08: reversar un pago equivocado, con motivo; lo autoriza una persona distinta de quien lo registró (AUD-09).
+  command('/api/v1/nomina/periodos/:id/pagos/:pagoId/reverso', {
+    name: 'reversarPagoNomina', params: z.strictObject({id: uuid, pagoId: uuid}), permissions: PAGAR_NOMINA,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), period_id: z.string(), payment_id: z.string(), folio: z.string(), status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const p = await periodo(c, config, params.id, {bloquear: true, esperada: body.expected_revision});
+      const r = await conGuardas(() => reversarPago(c, config, {periodo: p, actor: auth.user_id, operation: key, pagoId: params.pagoId, motivo: body.motivo}));
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'pago_reversado',
+        data: {code: p.code, folio: r.pago.folio, staff_id: r.pago.staff_id, monto: r.pago.amount, motivo: body.motivo, ...auditoriaExcepciones(r.excepciones)}});
+      await notify(c, config, {kind: 'nomina.reverso', module: 'nomina', title: `Pago ${r.pago.folio} reversado`,
+        body: `${r.pago.nombre} · ${p.label}: registre el pago correcto`, entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.pagar'});
+      const s = await estadoActual(c, p.id);
+      return {status: 200, result: {operation_id: key, period_id: p.id, payment_id: r.pago.id, folio: r.pago.folio, status: s.status, revision: s.revision}};
     },
   });
 

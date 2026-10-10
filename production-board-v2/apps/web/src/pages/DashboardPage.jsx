@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES } from '@/lib/orderConfig';
+import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
-import ExecutiveBar from '@/components/layout/ExecutiveBar';
+import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
+import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import OrdenesPage from '@/components/ordenes/OrdenesPage';
-import ModulePlaceholder from '@/components/ModulePlaceholder';
 import ProduccionPage from '@/components/produccion/ProduccionPage';
 import InventariosPage from '@/components/inventarios/InventariosPage';
 import FinanzasPage from '@/components/finanzas/FinanzasPage';
@@ -29,14 +30,18 @@ import {
 } from '@/components/ui/sheet';
 import { useSession } from '@/lib/session';
 import { useOperacion } from '@/lib/operacion';
-import { command, describeError } from '@/lib/api';
+import { describeError } from '@/lib/api';
+import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
+import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
+import { useContextosCaptura } from '@/lib/contextosCaptura';
 
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
-// calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer.
-async function comandoUP(path, body, { ok, reload }) {
+// calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
+// clave mientras el resultado sea incierto.
+async function comandoUP(enviar, path, body, { ok, reload }) {
   try {
-    const r = await command(path, body);
+    const r = await enviar(path, body);
     if (ok) toast.success(typeof ok === 'function' ? ok(r) : ok);
     return r;
   } catch (e) {
@@ -48,11 +53,30 @@ async function comandoUP(path, body, { ok, reload }) {
 }
 
 const DashboardPage = () => {
-  const { can } = useSession();
-  // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta).
-  const modules = useMemo(() => MODULES.filter((m) => can(...m.read)), [can]);
-  const [activeModule, setActiveModuleRaw] = useState(() => modules[0]?.id ?? 'cuenta');
-  const setActiveModule = (id) => setActiveModuleRaw(modules.some((m) => m.id === id) ? id : modules[0]?.id ?? 'cuenta');
+  const { enviarComando } = useCommand();
+  const { can, session } = useSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const tipoNavegacion = useNavigationType();
+  // Módulos visibles según los permisos de la sesión (presentación; el servidor autoriza cada consulta), con la misma regla que
+  // consultan los botones hacia otro módulo (canSeeModule, AUD-65).
+  const modules = useMemo(() => MODULES.filter((m) => canSeeModule(m.id, can)), [can]);
+  // Pantalla de inicio (AUD-53: Finanzas › Nómina productiva para quien solo tiene «Pagos y costos»; para los demás, el primer
+  // módulo visible). También es adonde se vuelve si el módulo pedido no es visible.
+  const inicio = useMemo(() => pantallaInicio(can), [can]);
+  // H-45: el módulo sale de la dirección (`?modulo=…&pestana=…`, lib/navegacion.js), validada con los permisos de la sesión; sin
+  // una válida, la pantalla de inicio. Cambiar de módulo agrega una entrada al historial («Atrás» regresa a él en lugar de salir del
+  // sistema); cambiar de pestaña dentro del módulo reemplaza la entrada actual.
+  const pedida = useMemo(() => leerDireccion(location.search, can), [location.search, can]);
+  const activeModule = pedida?.module ?? inicio.module;
+  const irA = (module, tab = null) => {
+    const destino = module === 'cuenta' || modules.some((m) => m.id === module) ? module : inicio.module;
+    const mismo = destino === activeModule;
+    // Mismo módulo sin pestaña que anotar: nada que cambiar (la página aplica la navegación rápida por su cuenta).
+    if (mismo && !pestanaRestaurable(destino, tab, can)) return;
+    navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+  };
+  const setActiveModule = (id) => irA(id);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Encabezado operacional: expandido al entrar, compacto al hacer scroll.
   const [headerCompact, setHeaderCompact] = useState(false);
@@ -63,33 +87,74 @@ const DashboardPage = () => {
 
   // Filtro rápido del sidebar contextual para Órdenes (estado general).
   const [summaryFilter, setSummaryFilter] = useState('all');
-  // Navegación rápida desde el sidebar contextual hacia las vistas internas.
-  const [quickNav, setQuickNav] = useState(null); // { module, key, nonce }
+  // Navegación rápida desde el sidebar contextual hacia las vistas internas. Arranca con la pestaña de inicio, si la hay.
+  // H-45: si la dirección pide una pestaña, se arranca en ella.
+  // `desdeDireccion`: la pestaña viene de la dirección (H-45); Producción la abre tal cual, sin el filtro de su navegación rápida.
+  const [quickNav, setQuickNav] = useState(() => {
+    const p = pantallaPedida(location.search, can);
+    return p.tab ? { module: p.module, key: p.tab, nonce: Date.now(), desdeDireccion: true } : null;
+  }); // { module, key, nonce, desdeDireccion? }
   // Filtro cruzado Dentistas → Órdenes / Producción (doctor o clínica matriz, por UUID).
   const [orderFilter, setOrderFilter] = useState(null); // { doctorId?, clinicaId?, nonce }
 
+  // H-45: «Atrás» y «Adelante» (POP) llevan a otra entrada del historial: se abre la pestaña que esa entrada anotó. La primera carga
+  // ya arrancó con ella (estado inicial de quickNav).
+  const primeraCarga = useRef(true);
+  useEffect(() => {
+    if (primeraCarga.current) { primeraCarga.current = false; return; }
+    if (tipoNavegacion !== 'POP') return;
+    const p = pantallaPedida(location.search, can);
+    setQuickNav(p.tab ? { module: p.module, key: p.tab, nonce: Date.now(), desdeDireccion: true } : null);
+    setMobileNavOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+  // Una dirección que pide un módulo que la sesión no puede abrir se corrige a la pantalla de inicio (sin entrada nueva). Sin
+  // módulos se quita la consulta en lugar de escribir «?modulo=cuenta»: así quien tiene contexto de captura sigue yendo a su
+  // captura (H-47) y no se queda en «Mi cuenta» como si la hubiera pedido.
+  useEffect(() => {
+    if (!pedida && new URLSearchParams(location.search).has('modulo')) {
+      navigate({ pathname: location.pathname, search: modules.length ? direccionDe(inicio.module, inicio.tab, can) : '' }, { replace: true });
+    }
+  }, [pedida, location.search, location.pathname, navigate, inicio, can, modules.length]);
+
+  // H-47: quien no ve ningún módulo del laboratorio y tiene un contexto de captura (dentista o cuenta de cliente) va a su captura
+  // de órdenes, no a un tablero interno vacío; sin contexto, su inicio es «Mi cuenta».
+  const captura = useContextosCaptura();
+  // «Mi cuenta» pedida por la dirección se respeta (perfil y sesiones del dentista); desde ella, «Volver» lleva a su captura.
+  const sinModulos = modules.length === 0 ? destinoSinModulos(captura, pedida?.module) : null;
+
+  // AUD-101: barra ejecutiva completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia de cada persona.
+  const usuario = session?.user_id;
+  const [barraDesplegada, setBarraDesplegada] = useState(() => leerPreferenciaBarra(usuario));
+  const alternarBarra = () => {
+    const siguiente = !barraDesplegada;
+    setBarraDesplegada(siguiente);
+    guardarPreferenciaBarra(usuario, siguiente);
+  };
+
   // Completar estación = avanzar al siguiente nodo de su ruta (el servidor aplica la compuerta de Calidad).
-  const completeUnit = (unit, extra = {}) => comandoUP(`/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
+  const completeUnit = (unit, extra = {}) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
     reload, ok: (r) => `${r.unit_code} → ${stationLabel(r.station)}`,
   });
 
   // Adelantar a una estación posterior (supervisión): exige motivo y nunca salta Calidad.
-  const moveUnit = (unit, toNode, motivo) => comandoUP(`/produccion/unidades/${unit.uuid}/adelanto`, { expected_revision: unit.revision, to_node: toNode, motivo }, {
+  const moveUnit = (unit, toNode, motivo) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/adelanto`, { expected_revision: unit.revision, to_node: toNode, motivo }, {
     reload, ok: (r) => `${r.unit_code} adelantada a ${stationLabel(r.station)}`,
   });
 
-  // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad.
-  const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(`/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
-    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}`,
+  // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad. AUD-104: si estaba en un envío abierto,
+  // el acuse dice de cuál salió.
+  const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
+    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}${r.shipments?.length ? ` · sale del envío ${r.shipments.map((x) => x.shipment).join(', ')}` : ''}`,
   });
 
   // Iniciar trabajo en la estación (mide espera vs proceso).
-  const startUnit = (unit) => comandoUP(`/produccion/unidades/${unit.uuid}/inicio`, { expected_revision: unit.revision }, {
+  const startUnit = (unit) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/inicio`, { expected_revision: unit.revision }, {
     reload, ok: (r) => `${r.unit_code} iniciada en ${stationLabel(r.station)}`,
   });
 
   // Entrega al cliente de UP listas (todas las listas de la orden o las indicadas).
-  const deliverUnits = (orderId, { unitIds, receivedBy, evidence }) => comandoUP(`/tablero/ordenes/${orderId}/entrega`, { unit_ids: unitIds, received_by: receivedBy, evidence: evidence || null }, {
+  const deliverUnits = (orderId, { unitIds, receivedBy, evidence }) => comandoUP(enviarComando, `/tablero/ordenes/${orderId}/entrega`, { unit_ids: unitIds, received_by: receivedBy, evidence: evidence || null }, {
     reload, ok: (r) => (r.order_delivered ? 'Orden entregada' : `${r.units.length} UP entregada(s)`),
   });
 
@@ -100,10 +165,11 @@ const DashboardPage = () => {
       rework: 'retrabajos', wip: 'tablero', capacity: 'capacidad', slaRisk: 'riesgo-sla', constraint: 'restricciones',
       duwot: 'analitica', forecast: 'analitica',
     };
-    if (!modules.some((m) => m.id === 'produccion')) return;
+    const key = map[kpiId] || 'tablero';
+    if (!puedeAbrir('produccion', key, can)) return;
     setActiveModule('produccion');
     setMobileNavOpen(false);
-    setQuickNav({ module: 'produccion', key: map[kpiId] || 'tablero', nonce: Date.now() });
+    setQuickNav({ module: 'produccion', key, nonce: Date.now() });
   };
 
   // Navegación rápida contextual: una métrica del sidebar filtra o abre la vista correspondiente dentro del módulo.
@@ -125,11 +191,37 @@ const DashboardPage = () => {
 
   // Navegación entre módulos desde un módulo (p. ej. Equipos → Finanzas · Activos): abre el módulo y, si se indica,
   // la pestaña `key` mediante quickNav (cada página la aplica con setTab). `extra` lleva datos de contexto, como
-  // `{customerId}` para abrir el estado de cuenta de un cliente concreto.
+  // `{customerId}` para abrir el estado de cuenta de un cliente concreto. AUD-65: cada botón se muestra solo si la sesión puede
+  // abrir su destino (puedeAbrir); si alguno se escapara, no lleva a otra pantalla: no hace nada.
   const navegarA = (module, key, extra = null) => {
+    if (!puedeAbrir(module, key, can)) return;
     setActiveModule(module);
     setMobileNavOpen(false);
     if (key) setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) });
+  };
+  // Órdenes y Producción → Inventarios › Consumo por UP (materiales del detalle de una orden y detalle de partida). AUD-54 y
+  // AUD-65: si la sesión no puede abrir esa pestaña no se pasa y esos botones no se muestran.
+  const abrirConsumoPU = puedeAbrir('inventarios', 'consumo-pu', can)
+    ? (contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)
+    : undefined;
+  // Órdenes y Dentistas → Producción u Órdenes (AUD-65): sin el módulo de destino no se pasa y el botón no se muestra.
+  const abrirProduccion = puedeAbrir('produccion', null, can) ? () => setActiveModule('produccion') : undefined;
+  const verOrdenesFiltradas = puedeAbrir('ordenes', null, can);
+
+  // Abre una pantalla `{ module, tab }`: el módulo y, si se indica, su pestaña (quickNav, que la página aplica aunque ya esté abierta).
+  const abrir = ({ module, tab }) => {
+    irA(module, tab);
+    setMobileNavOpen(false);
+    if (tab) setQuickNav({ module, key: tab, nonce: Date.now() });
+  };
+  // AUD-66: botón de volver de cada módulo. Cada página lo pide con su pestaña actual: `volver(pestaña)` da `{ etiqueta, ir }`
+  // («Órdenes» para quien ve Órdenes; «Inicio» para quien no) o null en su pantalla de inicio (botonVolver en lib/orderConfig.js).
+  // H-45: como cada página lo pide al dibujarse con su pestaña actual, aquí también se anota esa pestaña en la dirección (después
+  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página.
+  const volverDesde = (modulo) => (pestana) => {
+    queueMicrotask(() => anotarPestana(modulo, pestana, can, inicio.module));
+    const b = botonVolver(modulo, pestana, can);
+    return b && { etiqueta: b.etiqueta, ir: () => abrir(b.destino) };
   };
 
   const handleSummaryFilter = (key) => {
@@ -140,10 +232,27 @@ const DashboardPage = () => {
 
   const activeModuleData = MODULES.find((m) => m.id === activeModule);
   const verFlujo = op.permisos.verProduccion;
+  // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos; lo aplica la propia barra (ExecutiveBar
+  // sigue el ancho de la pantalla), así cambiar de tamaño no vuelve a dibujar el módulo abierto.
+  const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact });
+  // H-108: Órdenes y Producción no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
+  // lectores de pantalla. Los demás módulos ya tienen su h1.
+  const tituloOculto = ['ordenes', 'produccion'].includes(activeModule) ? activeModuleData?.label : null;
+  // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
+  // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
+  const saltarAlContenido = () => document.getElementById('contenido')?.focus();
+  // Mi cuenta ya es su propia región principal (MiCuenta dibuja <main>); para los módulos, la región la pone el tablero.
+  const Region = activeModule === 'cuenta' ? 'div' : 'main';
+
+  if (sinModulos === '/ordenes') return <Navigate to="/ordenes" replace />;
 
   return (
     <InventariosProvider>
-    <div className="flex h-[100dvh] overflow-hidden bg-background text-foreground">
+    <div className="relative flex h-[100dvh] overflow-hidden bg-background text-foreground">
+      <button type="button" onClick={saltarAlContenido} data-testid="saltar-contenido"
+        className="sr-only rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50">
+        Saltar al contenido
+      </button>
       <Helmet>
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
@@ -187,10 +296,12 @@ const DashboardPage = () => {
           activeModule={activeModule}
           onModuleChange={setActiveModule}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onOpenCuenta={() => setActiveModuleRaw('cuenta')}
+          onOpenCuenta={() => irA('cuenta')}
         />
         {verFlujo && (
-          <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={handleExecutiveNav} compact={activeModule === 'produccion' && headerCompact} />
+          // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
+          <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
+            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
         )}
         {op.status === 'error' && (
           <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
@@ -198,22 +309,22 @@ const DashboardPage = () => {
             <Button size="sm" variant="outline" className="ms-auto h-7 gap-1" onClick={reload}><RefreshCw className="h-3.5 w-3.5" /> Reintentar</Button>
           </div>
         )}
-        {op.configPendiente?.length > 0 && (
-          <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[11px] text-amber-900">
-            Configuración pendiente: {op.configPendiente.join(', ')}. Las métricas que dependen de ella no se calculan hasta configurarla.
-          </div>
-        )}
-        {op.status === 'loading' ? (
+        <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
+        <Region id="contenido" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
+        {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
         ) : activeModule === 'cuenta' ? (
-          <MiCuenta onBack={() => setActiveModule(modules[0]?.id ?? 'cuenta')} />
+          // «Volver» lleva a la pantalla de inicio; si la sesión no ve ningún módulo, Mi cuenta es su inicio y no se ofrece (AUD-66).
+          // Sin módulos pero con contexto de captura (H-47), «Volver» lleva a su captura de órdenes.
+          <MiCuenta onBack={inicio.module !== 'cuenta' ? () => abrir(inicio) : captura.puedeCapturar ? () => navigate('/ordenes') : undefined} />
         ) : activeModule === 'ordenes' ? (
           <OrdenesPage
             orders={orders}
             summaryFilter={summaryFilter}
             onClearSummaryFilter={() => setSummaryFilter('all')}
-            onOpenProduccion={() => setActiveModule('produccion')}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenProduccion={abrirProduccion}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             flowModel={flowModel}
@@ -221,10 +332,12 @@ const DashboardPage = () => {
             loadedAt={op.loadedAt}
             refreshing={op.status === 'refreshing'}
             onDeliverUnits={deliverUnits}
+            onOpenConfiguracion={puedeAbrir('configuracion', null, can) ? () => abrir({ module: 'configuracion', tab: null }) : undefined}
+            hayOrdenes={op.hayOrdenes}
           />
         ) : activeModule === 'produccion' ? (
           <ProduccionPage
-            onBack={() => setActiveModule('ordenes')}
+            volver={volverDesde('produccion')}
             quickNav={quickNav}
             orders={orders}
             flowModel={flowModel}
@@ -236,46 +349,47 @@ const DashboardPage = () => {
             onReload={reload}
             headerCompact={headerCompact}
             onHeaderCompact={setHeaderCompact}
-            onOpenInventarios={(contexto) => navegarA('inventarios', contexto ? 'consumo-pu' : null, contexto)}
+            onOpenInventarios={abrirConsumoPU}
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}
+            hayOrdenes={op.hayOrdenes}
+            onOpenOrdenes={verOrdenesFiltradas ? () => setActiveModule('ordenes') : undefined}
           />
         ) : activeModule === 'inventarios' ? (
-          <InventariosPage onBack={() => setActiveModule('ordenes')} quickNav={quickNav} flowModel={flowModel} />
+          <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />
         ) : activeModule === 'finanzas' ? (
-          <FinanzasPage onBack={() => setActiveModule('ordenes')} onNavigateModule={navegarA} quickNav={quickNav} flowModel={flowModel} />
+          <FinanzasPage volver={volverDesde('finanzas')} onNavigateModule={navegarA} quickNav={quickNav} flowModel={flowModel} />
         ) : activeModule === 'logistica' ? (
-          <LogisticaPage onBack={() => setActiveModule('ordenes')} quickNav={quickNav} />
+          <LogisticaPage volver={volverDesde('logistica')} quickNav={quickNav} />
         ) : activeModule === 'inteligencia-negocios' ? (
-          <InteligenciaPage onBack={() => setActiveModule('ordenes')} quickNav={quickNav} flowModel={flowModel} onNavigateModule={navegarA} />
+          <InteligenciaPage volver={volverDesde('inteligencia-negocios')} quickNav={quickNav} flowModel={flowModel} onNavigateModule={navegarA} />
         ) : activeModule === 'equipos' ? (
-          <EquiposPage onBack={() => setActiveModule('ordenes')} onNavigateModule={navegarA} quickNav={quickNav} />
+          <EquiposPage volver={volverDesde('equipos')} onNavigateModule={navegarA} quickNav={quickNav} />
         ) : activeModule === 'dentistas' ? (
           <DentistasPage
-            onBack={() => setActiveModule('ordenes')}
+            volver={volverDesde('dentistas')}
             onNavigateModule={navegarA}
             quickNav={quickNav}
             orders={orders}
-            onOpenOrdenes={(filter) => {
+            onOpenOrdenes={verOrdenesFiltradas ? (filter) => {
               setOrderFilter({ ...filter, nonce: Date.now() });
               setSummaryFilter('all');
               setActiveModule('ordenes');
-            }}
-            onOpenProduccion={(filter) => {
+            } : undefined}
+            onOpenProduccion={abrirProduccion && ((filter) => {
               setOrderFilter({ ...filter, nonce: Date.now() });
               setActiveModule('produccion');
-            }}
+            })}
           />
         ) : activeModule === 'configuracion' ? (
           <ConfiguracionPage
-            onBack={() => setActiveModule('ordenes')}
+            volver={volverDesde('configuracion')}
             onNavigateModule={navegarA}
             quickNav={quickNav}
           />
-        ) : (
-          <ModulePlaceholder module={activeModuleData} onBack={() => setActiveModule('ordenes')} />
-        )}
+        ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
+        </Region>
       </div>
     </div>
     </InventariosProvider>

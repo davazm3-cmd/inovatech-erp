@@ -10,6 +10,7 @@ import {seed} from '../src/seed.js';
 import {instalar} from '../src/instalar.js';
 import {vincularIdentidad} from '../src/vincular-identidad.js';
 import {ROLES} from '../src/roles-propuestos.js';
+import {USUARIO_SISTEMA} from '../src/usuario-sistema.js';
 
 // Instalación real sobre una base desechable recién migrada, en el clúster desechable (node dev/erp/pruebas-aisladas.mjs):
 // solo lo estructural, nada de datos de ejemplo; una sola vez; y la cuenta del administrador se puede volver a vincular.
@@ -55,7 +56,17 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'settings_versions', 'orders']) {
       assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
     }
-    assert.equal((await q('SELECT count(*)::int AS n FROM users'))[0].n, 1);
+    // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
+    // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
+    assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);
+    assert.deepEqual(await q(`SELECT u.id,u.display_name,u.active,u.system_kind,
+        EXISTS(SELECT 1 FROM user_identities i WHERE (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id)) AS identidad,
+        EXISTS(SELECT 1 FROM sessions s WHERE (s.laboratory_id,s.user_id)=(u.laboratory_id,u.id)) AS sesiones,
+        EXISTS(SELECT 1 FROM user_roles ur WHERE (ur.laboratory_id,ur.user_id)=(u.laboratory_id,u.id)) AS roles,
+        EXISTS(SELECT 1 FROM user_grants g WHERE (g.laboratory_id,g.user_id)=(u.laboratory_id,u.id)) AS concesiones,
+        EXISTS(SELECT 1 FROM user_dentist_links d WHERE (d.laboratory_id,d.user_id)=(u.laboratory_id,u.id)) AS dentistas
+      FROM users u WHERE u.system_kind IS NOT NULL`), [{id: r.usuario_sistema, display_name: USUARIO_SISTEMA.nombre, active: false,
+      system_kind: USUARIO_SISTEMA.kind, identidad: false, sesiones: false, roles: false, concesiones: false, dentistas: false}]);
     // El runtime arranca sobre esta base: resuelve el laboratorio con sus propias credenciales y la frontera se cumple.
     const runtime = new pg.Pool({...target.db, max: 1});
     try {assert.equal((await resolverLaboratorio(runtime, target)).labId, r.laboratory_id);} finally {await runtime.end();}
@@ -79,17 +90,43 @@ test('instalar exige nombre y subject del administrador, y una base migrada', as
   try {assert.equal((await db.query('SELECT count(*)::int AS n FROM laboratory_context')).rows[0].n, 0, 'nada se escribe');} finally {await db.end();}
 });
 
-test('vincular-identidad: otra cuenta para el mismo usuario, sin repetir ni robar cuentas; sube su revisión de autoridad', async () => {
+test('vincular-identidad (H-54, AUD-18): reemplaza la cuenta, retira la anterior, cierra sus sesiones y queda en la bitácora', async () => {
   const target = await desechable();
   const r = await instalar(target, {adminNombre: 'Responsable', adminSubject: 'sub-original'});
   const db = new pg.Pool(ownerDb(target));
   try {
     const rev = async () => (await db.query('SELECT auth_revision::int AS n FROM users WHERE id=$1', [r.admin_user_id])).rows[0].n;
     const antes = await rev();
-    await vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'});
-    assert.deepEqual((await db.query('SELECT subject FROM user_identities WHERE user_id=$1 ORDER BY subject', [r.admin_user_id])).rows.map(x => x.subject), ['sub-nueva', 'sub-original']);
+    // Una sesión abierta con la cuenta anterior.
+    await db.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES('sesion-anterior',$1,$2,'x',now()+interval '1 hour')",
+      [r.laboratory_id, r.admin_user_id]);
+    const v = await vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva', motivo: 'La cuenta anterior se comprometió (prueba)'});
+    assert.deepEqual([v.retiradas, v.sesiones_revocadas], [1, 1]);
+    assert.deepEqual((await db.query('SELECT subject FROM user_identities WHERE user_id=$1 ORDER BY subject', [r.admin_user_id])).rows.map(x => x.subject), ['sub-nueva'],
+      'la cuenta anterior ya no abre sesión');
     assert.equal(await rev(), antes + 1);
+    assert.equal((await db.query("SELECT revoked FROM sessions WHERE token_hash='sesion-anterior'")).rows[0].revoked, true);
+    const [bit] = (await db.query("SELECT actor_id,entity_id,occurred_at IS NOT NULL AS fecha,data FROM audit_entries WHERE action='identidad_reemplazada'")).rows;
+    assert.equal(bit.actor_id, r.admin_user_id);
+    assert.equal(bit.entity_id, r.admin_user_id);
+    assert.equal(bit.fecha, true);
+    assert.deepEqual([bit.data.subject_nuevo, bit.data.cuentas_retiradas, bit.data.sesiones_revocadas, bit.data.herramienta, bit.data.motivo],
+      ['sub-nueva', ['sub-original'], '1', 'vincular-identidad', 'La cuenta anterior se comprometió (prueba)']);
+    assert.match(bit.data.ejecutada_por, /^innovatech_owner \(dueño de la base\)$/);
     await assert.rejects(vincularIdentidad(target, {usuario: r.admin_user_id, subject: 'sub-nueva'}), /ya está vinculada a ese usuario/);
     await assert.rejects(vincularIdentidad(target, {usuario: randomUUID(), subject: 'otra'}), /No existe ese usuario/);
+    // La instalación también dejó su rastro.
+    assert.equal((await db.query("SELECT count(*)::int n FROM audit_entries WHERE action='laboratorio_instalado' AND actor_id=$1", [r.admin_user_id])).rows[0].n, 1);
   } finally {await db.end();}
+});
+
+test('migrar (H-30) asigna al runtime un verificador SCRAM-SHA-256 calculado por el migrador; el runtime entra con su contraseña', async () => {
+  const target = await desechable();
+  const db = new pg.Pool(ownerDb(target));
+  try {
+    const p = (await db.query("SELECT rolpassword FROM pg_authid WHERE rolname='innovatech_api'")).rows[0].rolpassword;
+    assert.match(p, /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+$/);
+  } finally {await db.end();}
+  const runtime = new pg.Pool({...target.db, max: 1});
+  try {assert.equal((await runtime.query('SELECT current_user AS u')).rows[0].u, 'innovatech_api');} finally {await runtime.end();}
 });

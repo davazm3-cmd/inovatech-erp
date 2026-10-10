@@ -1,4 +1,5 @@
 import pg from 'pg';
+import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../src/app.js';
 import {createDispatcher} from '../src/dispatcher.js';
@@ -27,6 +28,49 @@ export async function sesion(user) {
     [digest(token), config.labId, USERS[user] ?? user, csrf]);
   return {token, csrf, user: USERS[user] ?? user};
 }
+// ── Carreras reales (TRX-04, auditoría del 2026-10-06) ─────────────────────────────────────────────────────────────
+// La API serializa las peticiones de una MISMA sesión: cada petición actualiza last_seen_at de su sesión (onRequest) y un
+// comando en curso retiene esa fila FOR SHARE (authFor), así que la segunda petición de la misma sesión espera en `sessions`
+// y nunca llega al candado de negocio que la prueba dice ejercitar. Una carrera de verdad lanza cada petición concurrente
+// con su propia sesión (sesion() crea una nueva en cada llamada, también para el mismo usuario) y comprueba DÓNDE espera la
+// que llega segunda.
+//
+// Conexiones del runtime de ESTA base que esperan un bloqueo (wait_event_type 'Lock'):
+//  · query: la sentencia que espera (espacios normalizados); evento: el bloqueo que espera (transactionid, tuple, advisory…);
+//  · por: los pid que la bloquean (pg_blocking_pids);
+//  · tablas: las tablas de las filas por las que espera (su bloqueo de tupla en pg_locks, que una conexión solo retiene
+//    mientras espera esa fila) y 'advisory' si espera un bloqueo consultivo (stock_key_lock). Una petición que espera en su
+//    sesión muestra 'sessions'.
+export async function esperasDeBloqueo() {
+  return (await owner.query(`SELECT a.pid,regexp_replace(a.query,'\\s+',' ','g') AS query,a.wait_event AS evento,pg_blocking_pids(a.pid) AS por,
+      coalesce((SELECT array_agg(DISTINCT CASE WHEN l.locktype='tuple' THEN l.relation::regclass::text ELSE l.locktype END) FROM pg_locks l
+        WHERE l.pid=a.pid AND (l.locktype='tuple' OR l.locktype='advisory' AND NOT l.granted)),'{}') AS tablas
+    FROM pg_stat_activity a WHERE a.datname=current_database() AND a.usename=$1 AND a.wait_event_type='Lock' ORDER BY a.pid`, [config.db.user])).rows;
+}
+const describirEspera = e => ({pid: e.pid, query: e.query.slice(0, 140), evento: e.evento, por: e.por, tablas: e.tablas});
+// Espera (hasta `ms`) a que `n` conexiones del runtime esperen un bloqueo que cumpla `filtro` y las devuelve; si no ocurre,
+// falla mostrando dónde esperaba cada conexión. Sondeo del estado observado, nunca una pausa fija como evidencia.
+export async function esperarBloqueadas(filtro, {n = 1, ms = 4000, que = 'conexiones esperando un bloqueo'} = {}) {
+  const t0 = Date.now();
+  for (;;) {
+    const todas = await esperasDeBloqueo();
+    const hit = todas.filter(filtro);
+    if (hit.length >= n) return hit;
+    if (Date.now() - t0 > ms) assert.fail(`sin ${n} ${que} en ${ms} ms; esperas observadas: ${JSON.stringify(todas.map(describirEspera))}`);
+    await new Promise(r => setTimeout(r, 20));
+  }
+}
+// La espera ocurre en el candado de negocio esperado y no en la sesión del usuario: `sentencia` es una expresión regular
+// sobre la consulta que espera; `tabla`, si se indica, la tabla de la fila esperada (o 'advisory'); `evento`, el bloqueo.
+export function afirmarEsperaEn(espera, {sentencia, tabla = null, evento = null}, que = 'la segunda petición') {
+  const d = JSON.stringify(describirEspera(espera));
+  assert.ok(!espera.tablas.includes('sessions') && !/\bsessions\b/.test(espera.query),
+    `${que} espera en su sesión (misma sesión: TRX-04), no en el candado de negocio: ${d}`);
+  assert.match(espera.query, sentencia, `${que} espera en otra sentencia: ${d}`);
+  if (tabla) assert.ok(espera.tablas.includes(tabla), `${que} no espera una fila de ${tabla}: ${d}`);
+  if (evento) assert.equal(espera.evento, evento, `${que} espera otro bloqueo: ${d}`);
+}
+
 // Opciones de createApp que usan las pruebas del núcleo: dispatcher, afterWork, afterMovement, afterReceptionMovement,
 // clock, eventStates (costuras para inyectar fallas, relojes y estados intermedios).
 export async function nuevaApp(opciones = {}) {return createApp(config, opciones);}

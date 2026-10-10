@@ -58,6 +58,8 @@ before(async () => {
 });
 after(async () => {await browser?.close(); await db.end();});
 
+// Cuentas que entran a su captura de órdenes (/ordenes) y no al tablero (H-47, lib/navegacion.js destinoSinModulos).
+const ENTRADA_CAPTURA = new Set(['dentista-a', 'dentista-b']);
 async function login(usuario, {initScript} = {}) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
   if (initScript) await context.addInitScript(initScript);
@@ -72,7 +74,15 @@ async function login(usuario, {initScript} = {}) {
   await page.fill('#password', 'Sintetico-local-123!');
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
-  await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  if (ENTRADA_CAPTURA.has(usuario)) {
+    // H-47: el dentista (sin módulos del laboratorio y con contexto de captura) entra a su captura en /ordenes, sin el aviso del
+    // tablero: ese aviso solo vive los milisegundos entre la sesión y sus contextos, antes de la redirección (esperarlo era una
+    // carrera). Se exige el destino y la captura con la sesión ya leída (el selector de contexto solo aparece con sesión).
+    await page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
+    await page.getByLabel('Cliente y contexto autorizado', {exact: true}).waitFor({timeout: 30000});
+  } else {
+    await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  }
   return {context, page, errores};
 }
 const lectura = (page, path, headers = {}) => page.evaluate(async ({path, headers}) => {

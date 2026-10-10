@@ -33,6 +33,7 @@ import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
 import { EstacionesView, LineasView } from './Estaciones';
 import { AlmacenesView } from './Almacenes';
+import { PlanificadorView } from './Planificador';
 
 const ICONS = {
   UserRound: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>,
@@ -66,6 +67,7 @@ const VISTAS = {
   estaciones: EstacionesView,
   lineas: LineasView,
   almacenes: AlmacenesView,
+  planificador: PlanificadorView,
 };
 
 function Seccion({ section, onNavigateModule }) {
@@ -102,7 +104,7 @@ function Seccion({ section, onNavigateModule }) {
   }
 }
 
-const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
+const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   const { can } = useSession();
   const [activeId, setActiveId] = useState('mi-cuenta');
   const [search, setSearch] = useState('');
@@ -151,6 +153,8 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
   }, [quickNav?.nonce]);
 
   const categoria = useMemo(() => categorias.find((c) => c.id === activeId) || categorias[0], [categorias, activeId]);
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(categoria.id);
 
   const guardarTodo = async (motivo) => {
     const secciones = [...sucios].map((scope) => registro.current.get(scope)).filter(Boolean);
@@ -252,7 +256,7 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
           </ul>
         ) : (
           <div className="px-3 py-8 text-center">
-            <Search className="mx-auto h-5 w-5 text-muted-foreground/60" />
+            <Search className="mx-auto h-5 w-5 text-muted-foreground" />
             <p className="mt-2 text-[11px] text-muted-foreground">
               Ninguna configuración coincide con «{search}».
             </p>
@@ -282,10 +286,14 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(onBack)}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(regreso.ir)} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Configuración</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -348,7 +356,7 @@ const ConfiguracionPage = ({ onBack, onNavigateModule, quickNav }) => {
                 ))}
               </div>
 
-              <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground/60">
+              <p className="mt-5 max-w-3xl text-[10px] text-muted-foreground">
                 {PRODUCT.name}. Cada cambio se valida y autoriza en el servidor, crea una versión o una revisión nueva y queda en la auditoría.
               </p>
             </div>

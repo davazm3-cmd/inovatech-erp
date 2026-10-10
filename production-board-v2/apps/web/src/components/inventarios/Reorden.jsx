@@ -75,7 +75,8 @@ function PuntoDialog({ punto, onOpenChange }) {
   );
 }
 
-const Reorden = ({ onSelectSku, onNavigate }) => {
+// AUD-65: `puedeIr(pestaña)` (InventariosPage) dice si la sesión puede abrir una pestaña: «Ver compras» se ofrece solo si abre Compras.
+const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
   const permisos = usePermisos();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -106,14 +107,14 @@ const Reorden = ({ onSelectSku, onNavigate }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(REORDER_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
@@ -127,7 +128,7 @@ const Reorden = ({ onSelectSku, onNavigate }) => {
 
       {d?.counts?.critico > 0 && (
         <div className="flex shrink-0 items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 sm:px-5">
-          <AlertTriangle className="h-3.5 w-3.5 text-red-600" />
+          <AlertTriangle className="h-3.5 w-3.5 text-red-700" />
           <p className="text-[11px] text-red-700">{d.counts.critico} artículo(s) con existencia libre crítica. Revisa las sugerencias de compra urgentes.</p>
         </div>
       )}
@@ -218,7 +219,7 @@ const Reorden = ({ onSelectSku, onNavigate }) => {
                                 <ShoppingCart className="h-3 w-3" /> Sugerir compra
                               </Button>
                             )}
-                            {r.open_requests > 0 && permisos.verCompras && onNavigate && (
+                            {r.open_requests > 0 && puedeIr('compras') && onNavigate && (
                               <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => onNavigate('compras')}>Ver compras</Button>
                             )}
                             {permisos.planificar && (

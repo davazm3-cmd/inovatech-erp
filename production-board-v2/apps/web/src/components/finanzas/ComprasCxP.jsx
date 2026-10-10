@@ -13,8 +13,9 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFo
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { api, upload, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
   money, ApiEstado, EmptyState, ConflictState, DotBadge, Badge, METODO_PAGO, toneDot, TONE_BAR, toneTramo, useAlCambiarFinanzas,
   avisarCambioFinanzas, mensajeServidor,
@@ -27,6 +28,17 @@ import { useComando } from './useComando';
 // documento; SIN cálculo fiscal), la paga (efectivo o transferencia con referencia), aplica los pagos y los reversa con
 // motivo. Vencimiento por los días de crédito de finanzas.cxp. Facultades del servidor: `puede.cxp` (capturar, pagar,
 // aplicar, anular) y `puede.reversar_cxp` (reversar pagos); el servidor las vuelve a evaluar en cada comando.
+// AUD-40 (David, 2026-10-07): los precios de compra (costo de cada línea, valor pedido y recibido y la conciliación contra lo
+// recibido) llegan solo a quien tiene el permiso de cuentas por pagar o el de costos (`precios_visibles`); a quien solo lee
+// Finanzas le llegan vacíos y la pantalla lo explica. Facturas, pagos y saldos siguen a la vista.
+// AUD-110 (David, 2026-10-08): una factura vigente ampara las recepciones de su OC que llegaron después («Amparar recepciones») y el
+// servidor recalcula su excedente, que puede dejar de pedir autorización. «El excedente lo autoriza otra persona» se apaga en
+// Configuración › Finanzas › Cuentas por pagar (`excedente_autoriza_otra_persona` de la lista); apagada, quien registró la factura
+// también lo autoriza y la pantalla avisa que quedará como excepción en la bitácora.
+// AUD-127 (2026-10-08): una factura ya pagada cuyo excedente subió después lleva la marca «pagada por encima de lo autorizado»
+// (`pagada_sobre_autorizado`; no se revierte ningún pago) y, con la regla encendida, pide una autorización posterior
+// (`autorizacion_posterior`: pendiente, autorizada o ya_no_se_requiere si el excedente bajó sin autorizarse); con la regla apagada,
+// solo la marca.
 
 const ESTADO_FACTURA = {
   abierta: { label: 'Abierta', tone: 'sky' },
@@ -79,12 +91,20 @@ const Buscador = ({ value, onChange, placeholder, label }) => (
   </div>
 );
 
+// AUD-40: explicación para quien solo lee Finanzas.
+const TEXTO_PRECIOS_OCULTOS = 'Los precios de compra (el costo de cada línea, el valor pedido y el recibido, y la conciliación contra lo recibido) los ve quien tiene el permiso de cuentas por pagar o «Pagos y costos». Con tu permiso ves las facturas, los pagos y los saldos de los proveedores.';
+const PreciosOcultos = ({ className }) => (
+  <p className={cn('flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700', className)} data-testid="cxp-precios-ocultos">
+    <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {TEXTO_PRECIOS_OCULTOS}
+  </p>
+);
+
 // ── Indicadores ────────────────────────────────────────────────────────────────────────────────────────────────────
 const Kpi = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
   <button type="button" onClick={onClick} disabled={!onClick} data-testid={testid}
     className={cn('flex min-w-[150px] shrink-0 flex-col rounded-xl border bg-card p-3 text-left transition-colors lg:min-w-0', onClick && 'hover:border-primary/40')}>
     <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className={cn('h-3.5 w-3.5', {
-      red: 'text-red-600', amber: 'text-amber-600', blue: 'text-blue-600', emerald: 'text-emerald-600', violet: 'text-violet-600',
+      red: 'text-red-700', amber: 'text-amber-700', blue: 'text-blue-600', emerald: 'text-emerald-700', violet: 'text-violet-600',
     }[tone] || 'text-muted-foreground')} />{label}</span>
     <span className="mt-1 truncate font-mono text-lg font-bold tabular-nums text-foreground">{value}</span>
     {sub && <span className="truncate text-[10px] text-muted-foreground">{sub}</span>}
@@ -96,14 +116,15 @@ function Indicadores({ onSub }) {
   const r = q.data;
   if (!r) return null;
   return (
-    <div className="no-scrollbar flex shrink-0 gap-2 overflow-x-auto border-b bg-muted/10 px-4 py-3 sm:px-5 lg:grid lg:grid-cols-6 lg:overflow-visible" data-testid="cxp-indicadores">
+    <BarraDesplazable className="flex shrink-0 gap-2 border-b bg-muted/10 px-4 py-3 sm:px-5 lg:grid lg:grid-cols-6 lg:overflow-visible" nombre="indicadores" data-testid="cxp-indicadores">
       <Kpi icon={Wallet} tone="blue" label="Saldo por pagar" value={money(r.saldo)} sub={`${r.facturas_abiertas} factura(s) con saldo`} onClick={() => onSub('facturas')} testid="cxp-saldo" />
       <Kpi icon={AlertTriangle} tone="red" label="Vencido" value={money(r.vencido)} sub={`${r.facturas_vencidas} factura(s) vencida(s)`} onClick={() => onSub('antiguedad')} />
-      <Kpi icon={Truck} tone="violet" label="Comprometido en OC" value={money(r.comprometido)} sub={`${r.oc_abiertas} OC por recibir · ${r.solicitudes_sin_oc} solicitud(es) sin OC`} onClick={() => onSub('compras')} />
-      <Kpi icon={PackageCheck} tone="amber" label="Recibido sin factura" value={money(r.recibido_sin_factura)} sub={`${r.recepciones_sin_factura} recepción(es)`} onClick={() => onSub('compras')} />
+      {/* AUD-40: sin el permiso, el servidor manda nulos lo que sale de los precios de compra (con el permiso nunca lo son). */}
+      <Kpi icon={Truck} tone="violet" label="Comprometido en OC" value={r.comprometido === null ? 'Restringido' : money(r.comprometido)} sub={`${r.oc_abiertas} OC por recibir · ${r.solicitudes_sin_oc} solicitud(es) sin OC`} onClick={() => onSub('compras')} testid="cxp-comprometido" />
+      <Kpi icon={PackageCheck} tone="amber" label="Recibido sin factura" value={r.recibido_sin_factura === null ? 'Restringido' : money(r.recibido_sin_factura)} sub={`${r.recepciones_sin_factura} recepción(es)`} onClick={() => onSub('compras')} />
       <Kpi icon={Banknote} tone="emerald" label="Anticipos a proveedores" value={money(r.anticipos)} sub="Pagos sin aplicar" onClick={() => onSub('pagos')} />
-      <Kpi icon={Scale} label="Por conciliar" value={r.por_conciliar} sub="Con saldo, sin recepción o con diferencia" onClick={() => onSub('facturas')} />
-    </div>
+      <Kpi icon={Scale} label="Por conciliar" value={r.por_conciliar === null ? 'Restringido' : r.por_conciliar} sub={r.por_conciliar === null ? 'Requiere cuentas por pagar o «Pagos y costos»' : 'Con saldo, sin recepción o con diferencia'} onClick={() => onSub('facturas')} />
+    </BarraDesplazable>
   );
 }
 
@@ -152,7 +173,7 @@ function TablaAplicacionFacturas({ facturas, a, montoTexto, loading, vacioTexto 
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] font-medium">{f.folio} · {f.supplier_folio}</p>
                   <p className="truncate text-[10px] text-muted-foreground">vence {f.due_date}{f.dias_vencida > 0 ? ` (${f.dias_vencida} d vencida)` : ''} · saldo {money(f.balance)}</p>
-                  {a.errores[f.id] && <p className="text-[10px] text-red-600">{a.errores[f.id]}</p>}
+                  {a.errores[f.id] && <p className="text-[10px] text-red-700">{a.errores[f.id]}</p>}
                 </div>
                 <Input value={a.apl[f.id] ?? ''} onChange={(e) => a.setApl((p) => ({ ...p, [f.id]: e.target.value }))} placeholder="0.00" inputMode="decimal"
                   className="h-7 w-28 text-right text-[11px]" aria-label={`Aplicar a ${f.folio}`} />
@@ -162,8 +183,8 @@ function TablaAplicacionFacturas({ facturas, a, montoTexto, loading, vacioTexto 
         )}
       <div className="grid grid-cols-3 divide-x border-t text-center">
         <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Monto</p><p className="font-mono text-[12px] font-semibold tabular-nums">{money(esMonto(montoTexto) ? montoTexto : 0)}</p></div>
-        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Aplicado</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.excedido ? 'text-red-600' : 'text-blue-600')}>{money(deCentavos(a.aplicado))}</p></div>
-        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Anticipo</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.remanente > 0 ? 'text-amber-600' : 'text-emerald-600')}>{money(deCentavos(Math.max(0, a.remanente)))}</p></div>
+        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Aplicado</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.excedido ? 'text-red-700' : 'text-blue-600')}>{money(deCentavos(a.aplicado))}</p></div>
+        <div className="px-2 py-2"><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Anticipo</p><p className={cn('font-mono text-[12px] font-semibold tabular-nums', a.remanente > 0 ? 'text-amber-700' : 'text-emerald-700')}>{money(deCentavos(Math.max(0, a.remanente)))}</p></div>
       </div>
     </div>
   );
@@ -211,7 +232,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
       silencioso: true,
       onError: (e) => {
         if (e.code === 'SALDO_CAMBIO') { setStep('conflicto'); return; }
-        toast.error(mensajeServidor(e), { description: e.code });
+        toast.error(mensajeServidor(e));
       },
     });
     if (!res.ok) return;
@@ -235,7 +256,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
         {step === 'exito' && resultado ? (
           <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center" data-testid="cxp-factura-exito">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600"><CheckCircle2 className="h-7 w-7" /></div>
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700"><CheckCircle2 className="h-7 w-7" /></div>
             <p className="mt-4 text-sm font-semibold">Factura {resultado.folio} registrada</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
               {money(resultado.amount)} · {resultado.credit_days} días de crédito · vence {resultado.due_date}.
@@ -243,8 +264,16 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 ? ` Recibido amparado ${money(resultado.received_value)}; diferencia ${money(resultado.difference)} (informativa: puede incluir impuestos que este sistema no calcula).`
                 : ' Sin recepción amparada: queda por conciliar cuando llegue la mercancía.'}
             </p>
+            {/* AUD-14 (b) (H-96): lo que excede lo recibido o la OC (más la tolerancia) no se paga sin la autorización de otra persona. */}
+            {resultado.requires_authorization && (
+              <p className="mt-2 max-w-sm rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-left text-[11px] leading-relaxed text-amber-900" data-testid="cxp-factura-excedente">
+                Excede lo recibido o la orden de compra en <span className="font-mono font-semibold">{money(resultado.excess)}</span>: ese importe no se paga hasta que
+                otra persona con cuentas por pagar lo autorice con motivo (Facturas › Autorizar excedente).
+                {resultado.tolerance_pct === null ? ' El laboratorio no ha fijado una tolerancia: toda diferencia pide autorización.' : ` Tolerancia aplicada: ${resultado.tolerance_pct} %.`}
+              </p>
+            )}
             {subida && (
-              <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-600' : 'text-muted-foreground')}>
+              <p className={cn('mt-2 text-[11px]', subida.estado === 'error' ? 'text-red-700' : 'text-muted-foreground')}>
                 {subida.estado === 'subiendo' ? 'Subiendo documento…' : subida.estado === 'ok' ? 'Documento adjunto a la factura.' : `La factura quedó registrada, pero el documento no se subió: ${subida.mensaje}.`}
               </p>
             )}
@@ -254,7 +283,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
           <div className="flex h-full flex-col">
             <SheetHeader>
               <SheetTitle className="text-base">La cuenta del proveedor cambió</SheetTitle>
-              <SheetDescription className="text-xs">El servidor rechazó la captura (409 SALDO_CAMBIO): otro movimiento modificó la cuenta del proveedor.</SheetDescription>
+              <SheetDescription className="text-xs">El servidor no registró la factura: otro movimiento modificó la cuenta del proveedor.</SheetDescription>
             </SheetHeader>
             <ConflictState title="Vuelve a revisar la OC" description="Se volverán a consultar la orden de compra y sus recepciones; confirma de nuevo."
               action={<Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={() => { det.reload(); setStep('form'); }}><RotateCcw className="h-3.5 w-3.5" /> Volver a la captura</Button>} />
@@ -314,14 +343,14 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="fp-fecha">Fecha de la factura</Label>
                   <Input id="fp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-                  {fechaFutura && <p className="text-[11px] text-red-600">No puede ser posterior a hoy ({hoy}).</p>}
+                  {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <Label className="text-xs" htmlFor="fp-importe">Importe total del documento</Label>
                   <Input id="fp-importe" value={importe} onChange={(e) => { setTocado(true); setImporte(e.target.value); }} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-                  {importe && !esMonto(importe) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
+                  {importe && !esMonto(importe) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
                 </div>
                 <div className="grid gap-1.5">
                   <Label className="text-xs">Vencimiento (vista previa)</Label>
@@ -410,12 +439,12 @@ function RegistrarPagoProveedorSheet({ open, inicial, onClose, hoy }) {
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="pp-monto">Monto pagado</Label>
               <Input id="pp-monto" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" />
-              {monto && !esMonto(monto) && <p className="text-[11px] text-red-600">Importe positivo con hasta 2 decimales.</p>}
+              {monto && !esMonto(monto) && <p className="text-[11px] text-red-700">Importe positivo con hasta 2 decimales.</p>}
             </div>
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="pp-fecha">Fecha del pago</Label>
               <Input id="pp-fecha" type="date" value={fecha} max={hoy || undefined} onChange={(e) => setFecha(e.target.value)} className="h-9 text-xs" />
-              {fechaFutura && <p className="text-[11px] text-red-600">No puede ser posterior a hoy ({hoy}).</p>}
+              {fechaFutura && <p className="text-[11px] text-red-700">No puede ser posterior a hoy ({hoy}).</p>}
             </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -440,7 +469,7 @@ function RegistrarPagoProveedorSheet({ open, inicial, onClose, hoy }) {
           </div>
           <TablaAplicacionFacturas facturas={cuenta.data?.facturas_abiertas} a={a} montoTexto={monto} loading={cuenta.loading}
             vacioTexto={supplierId ? 'El proveedor no tiene facturas con saldo: el pago quedará como anticipo.' : 'Selecciona el proveedor para ver sus facturas con saldo.'} />
-          {a.excedido && <p className="text-[11px] text-red-600">La suma aplicada excede el monto del pago.</p>}
+          {a.excedido && <p className="text-[11px] text-red-700">La suma aplicada excede el monto del pago.</p>}
           {faltaReferencia && <p className="text-[11px] text-amber-700">La transferencia requiere su referencia.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
@@ -475,10 +504,78 @@ function AplicarPagoProveedorSheet({ pago, onClose }) {
         <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4">
           {cuenta.data && !actual && <p className="text-[11px] text-amber-700">Este pago ya no tiene importe disponible.</p>}
           <TablaAplicacionFacturas facturas={cuenta.data?.facturas_abiertas} a={a} montoTexto={actual?.unapplied || '0'} loading={cuenta.loading} vacioTexto="El proveedor no tiene facturas con saldo." />
-          {a.excedido && <p className="text-[11px] text-red-600">La suma aplicada excede el disponible del pago.</p>}
+          {a.excedido && <p className="text-[11px] text-red-700">La suma aplicada excede el disponible del pago.</p>}
         </div>
         <SheetFooter className="px-4 pb-6">
           <Button onClick={confirmar} disabled={!actual || !a.lista.length || a.excedido || a.hayErrores || busy}>Confirmar aplicación</Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// AUD-110: amparar en la factura recepciones de su OC que llegaron después de registrarla. Se proponen todas las que no están en
+// otra factura vigente; el servidor recalcula el excedente y dice si todavía pide autorización. AUD-117 (David, 2026-10-08): se
+// recalcula con lo vigente y puede bajar o subir; lo que suba por encima de lo autorizado vuelve a pedir autorización.
+function textoAmparo(r) {
+  if (r.excess === null) return ' La factura es anterior a la conciliación a tres vías: no tiene excedente que recalcular.';
+  const antes = Number(r.excess_before ?? 0), ahora = Number(r.excess ?? 0);
+  const pide = r.requires_authorization ? 'pide autorización' : 'ya no pide autorización';
+  if (ahora < antes) return ` El excedente bajó de ${money(r.excess_before)} a ${money(r.excess)}: ${r.requires_authorization ? 'todavía pide autorización' : pide}.`;
+  if (ahora > antes) return ` El excedente subió de ${money(r.excess_before)} a ${money(r.excess)}: ${r.requires_authorization ? 'lo nuevo pide autorización' : 'queda cubierto por lo autorizado'}.`;
+  return ` Excedente: ${money(r.excess)}${r.requires_authorization ? ' (pide autorización)' : ''}.`;
+}
+function AmpararRecepcionesSheet({ factura, onClose }) {
+  const open = Boolean(factura);
+  const det = useApiQuery(open ? `/finanzas/cxp/compras/${factura.purchase_order_id}` : null, { keepPrevious: false });
+  const [sel, setSel] = useState([]);
+  const [resultado, setResultado] = useState(null);
+  const { run, busy } = useComando();
+  const libres = useMemo(() => (det.data?.receipts || []).filter((r) => !r.invoice_folio), [det.data]);
+  useEffect(() => { setSel(libres.map((r) => r.id)); }, [libres]);
+  useEffect(() => { if (open) setResultado(null); }, [open]);
+  const confirmar = async () => {
+    const res = await run(`/finanzas/cxp/facturas/${factura.id}/recepciones`, { receipt_ids: sel, expected_supplier_revision: det.data.supplier_revision },
+      { exito: (r) => `Recepciones amparadas en ${r.folio}` });
+    if (res.ok) setResultado(res.r);
+    else det.reload();
+  };
+  return (
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+        <SheetHeader>
+          <SheetTitle className="text-base">Amparar recepciones en {factura?.folio}</SheetTitle>
+          <SheetDescription className="text-xs">Recepciones de {factura?.purchase_order_folio} que llegaron después de registrar la factura; tú eliges cuáles ampara. Al ampararlas, el excedente se recalcula con lo vigente (lo recibido que ampara y las facturas vigentes de la orden de compra), con la tolerancia guardada al registrarla: puede bajar o subir.</SheetDescription>
+        </SheetHeader>
+        <div className="grid min-w-0 grid-cols-1 gap-3 px-4 py-4 text-[12px]">
+          {resultado ? (
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] leading-relaxed text-emerald-900" data-testid="cxp-amparo-resultado">
+              {resultado.receipts} recepción(es) amparadas en {resultado.folio}.
+              {textoAmparo(resultado)}
+            </div>
+          ) : (
+            <ApiEstado query={det} loadingLabel="Cargando recepciones…">
+              {() => (libres.length === 0 ? <p className="text-[11px] text-muted-foreground">La OC no tiene recepciones sin factura.</p> : (
+                <div className="divide-y rounded-lg border">
+                  {libres.map((r) => (
+                    <label key={r.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
+                      <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={sel.includes(r.id)}
+                        onChange={(e) => setSel((x) => (e.target.checked ? [...x, r.id] : x.filter((y) => y !== r.id)))} aria-label={`Amparar recepción ${r.reference || r.id.slice(0, 8)}`} />
+                      <span className="min-w-0 flex-1 truncate">{new Date(r.created_at).toLocaleDateString('es-MX')} · {r.reference || 'sin referencia'} · {(r.lines || []).map((l) => `${l.sku_code} × ${l.quantity}`).join(', ')}</span>
+                      <span className="font-mono tabular-nums">{money(r.value)}</span>
+                    </label>
+                  ))}
+                </div>
+              ))}
+            </ApiEstado>
+          )}
+        </div>
+        <SheetFooter className="px-4 pb-6">
+          {resultado ? <Button size="sm" onClick={onClose}>Listo</Button> : (
+            <Button className="gap-1.5" onClick={confirmar} disabled={busy || sel.length === 0 || !det.data} data-testid="cxp-amparar-confirmar">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PackageCheck className="h-4 w-4" />} Amparar recepciones
+            </Button>
+          )}
         </SheetFooter>
       </SheetContent>
     </Sheet>
@@ -543,7 +640,7 @@ function DetallePagoProveedorSheet({ pago, onClose }) {
                         <div key={x.id} className="flex items-center gap-2 px-2.5 py-1.5 text-[11px]">
                           <span className="font-mono">{x.invoice_folio}</span>
                           <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.supplier_folio} · {x.applied_by}</span>
-                          <span className={cn('font-mono tabular-nums', Number(x.amount) < 0 ? 'text-red-600' : 'text-foreground')}>{money(x.amount)}</span>
+                          <span className={cn('font-mono tabular-nums', Number(x.amount) < 0 ? 'text-red-700' : 'text-foreground')}>{money(x.amount)}</span>
                         </div>
                       ))}
                     </div>
@@ -560,6 +657,7 @@ function DetallePagoProveedorSheet({ pago, onClose }) {
 
 // Documentos de una factura (descarga reautorizada) y alta de uno nuevo.
 function DocumentosFacturaSheet({ factura, puede, onClose }) {
+  const { subirArchivo } = useCommand();
   const open = Boolean(factura);
   const files = useApiQuery(open ? `/archivos?entidad=factura_proveedor&id=${factura.id}` : null, { keepPrevious: false });
   const [subiendo, setSubiendo] = useState(false);
@@ -567,12 +665,12 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'factura_proveedor', id: factura.id, file, visibilidad: 'comercial', categoria: 'factura_proveedor' });
+      await subirArchivo({ entidad: 'factura_proveedor', id: factura.id, file, visibilidad: 'comercial', categoria: 'factura_proveedor' });
       toast.success('Documento adjunto');
       files.reload();
       avisarCambioFinanzas();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
     }
@@ -590,7 +688,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
             <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha · vence</dt><dd>{factura?.invoice_date} · {factura?.due_date}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Importe</dt><dd className="font-mono">{money(factura?.amount)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Saldo</dt><dd className="font-mono">{money(factura?.balance)}</dd></div>
-            <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{money(factura?.received_value)}</dd></div>
+            <div><dt className="text-[10px] uppercase text-muted-foreground">Recibido amparado</dt><dd className="font-mono">{factura?.conciliacion === null ? 'Restringido' : money(factura?.received_value)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Capturó</dt><dd>{factura?.created_by}</dd></div>
             {factura?.notes && <div className="col-span-2"><dt className="text-[10px] uppercase text-muted-foreground">Notas</dt><dd className="whitespace-pre-wrap">{factura.notes}</dd></div>}
             {factura?.cancelled_at && <div className="col-span-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">Anulada el {new Date(factura.cancelled_at).toLocaleString('es-MX')}: {factura.cancel_reason}</div>}
@@ -641,7 +739,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
             {Object.entries(ESTADO_OC).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {canNavigate?.('inventarios') && (
+        {/* AUD-65: solo a quien puede abrir Inventarios › Compras (permiso de compras, de aprobar compras o de costos). */}
+        {canNavigate?.('inventarios', 'compras') && (
           <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs" onClick={() => onNavigateModule?.('inventarios', 'compras')}>
             Compras en Inventarios <ArrowRight className="h-3.5 w-3.5" />
           </Button>
@@ -650,6 +749,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={compras} loadingLabel="Cargando compras…">
           {(d) => (d.items.length === 0 ? <EmptyState icon={ShoppingCart} title="Sin órdenes de compra" description="Las órdenes de compra se crean en Inventarios; aquí se facturan y se pagan." /> : (
+            <>
+            {d.precios_visibles === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
             <Table>
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow>
@@ -669,8 +770,8 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
                     <TableCell className="font-mono text-[11px]">{o.folio}{o.requests && <span className="block text-[10px] text-muted-foreground">{o.requests}</span>}</TableCell>
                     <TableCell className="text-[12px] font-medium">{o.supplier_name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{o.supplier_code} · {o.warehouse_code}</span></TableCell>
                     <TableCell><Meta meta={ESTADO_OC[o.status]} /></TableCell>
-                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.ordered_value)}</TableCell>
-                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.received_value)}</TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{d.precios_visibles === false ? 'Restringido' : money(o.ordered_value)}</TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums">{d.precios_visibles === false ? 'Restringido' : money(o.received_value)}</TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(o.invoiced_amount)}</TableCell>
                     <TableCell className="text-[11px]">
                       {o.receipts} recepción(es)
@@ -687,6 +788,7 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
                 ))}
               </TableBody>
             </Table>
+            </>
           ))}
         </ApiEstado>
       </div>
@@ -698,6 +800,8 @@ function Facturas({ puede, onPagar }) {
   const { search, setSearch, q } = useBusqueda();
   const [estado, setEstado] = useState('con_saldo');
   const [anular, setAnular] = useState(null);
+  const [autorizar, setAutorizar] = useState(null);
+  const [amparar, setAmparar] = useState(null);
   const [docs, setDocs] = useState(null);
   const { run, busy } = useComando();
   const params = new URLSearchParams({ estado });
@@ -709,6 +813,16 @@ function Facturas({ puede, onPagar }) {
     if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
     const res = await run(`/finanzas/cxp/facturas/${anular.id}/anulacion`, { reason: motivo, expected_supplier_revision: rev }, { exito: (r) => `Factura ${r.folio} anulada` });
     if (res.ok) setAnular(null);
+  };
+  // AUD-14 (b): otra persona con cuentas por pagar autoriza el pago del excedente, con motivo (el servidor rechaza a quien registró).
+  // AUD-110: con «lo autoriza otra persona» apagada, también quien la registró (queda como excepción en la bitácora).
+  const otraPersona = facturas.data?.excedente_autoriza_otra_persona !== false;
+  const confirmarAutorizacion = async (motivo) => {
+    const rev = await revisionProveedor(autorizar.supplier_id).catch(() => null);
+    if (rev === null) { toast.error('No se pudo consultar la cuenta del proveedor.'); return; }
+    const res = await run(`/finanzas/cxp/facturas/${autorizar.id}/autorizacion-excedente`, { reason: motivo, expected_supplier_revision: rev },
+      { exito: (r) => `Excedente de ${r.folio} autorizado` });
+    if (res.ok) setAutorizar(null);
   };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -726,6 +840,8 @@ function Facturas({ puede, onPagar }) {
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={facturas} loadingLabel="Cargando facturas de proveedor…">
           {(d) => (d.items.length === 0 ? <EmptyState icon={FileText} title="Sin facturas en este filtro" description="Registra la factura de un proveedor desde «Compras (OC)»." /> : (
+            <>
+            {d.precios_visibles === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
             <Table>
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow>
@@ -745,10 +861,38 @@ function Facturas({ puede, onPagar }) {
                     <TableCell className="font-mono text-[11px]">{f.folio}<span className="block text-[10px] text-muted-foreground">{f.supplier_folio} · {f.purchase_order_folio}</span></TableCell>
                     <TableCell className="text-[12px] font-medium">{f.supplier_name}<span className="block font-mono text-[10px] font-normal text-muted-foreground">{f.supplier_code} · {f.credit_days} d crédito</span></TableCell>
                     <TableCell className="text-[11px]">{f.invoice_date}<span className={cn('block text-[10px]', f.dias_vencida > 0 ? 'text-red-700' : 'text-muted-foreground')}>vence {f.due_date}{f.dias_vencida > 0 ? ` · ${f.dias_vencida} d vencida` : ''}</span></TableCell>
-                    <TableCell><Meta meta={ESTADO_FACTURA[f.estado]} /></TableCell>
+                    <TableCell>
+                      <Meta meta={ESTADO_FACTURA[f.estado]} />
+                      {/* AUD-127: el excedente subió después de pagarla. No se revierte ningún pago; con «lo autoriza otra persona» encendida
+                          pide una autorización posterior; apagada, solo queda la marca. Sin importes: la ve quien lee Finanzas. */}
+                      {f.pagada_sobre_autorizado && (
+                        <span className="mt-0.5 block max-w-[220px] text-[10px] font-medium leading-snug text-red-800" data-testid={`cxp-pagada-sobre-autorizado-${f.folio}`}
+                          data-autorizacion={f.autorizacion_posterior || 'no_requerida'}>
+                          Pagada por encima de lo autorizado
+                          {f.autorizacion_posterior === 'pendiente' ? ': pide una autorización posterior de otra persona con cuentas por pagar.'
+                            : f.autorizacion_posterior === 'autorizada' ? ': ya se autorizó después.'
+                              : f.autorizacion_posterior === 'ya_no_se_requiere' ? ': su excedente bajó después y ya no pide autorización posterior.'
+                              : ': «El excedente lo autoriza otra persona» estaba apagada, solo queda la marca.'}
+                          <span className="block font-normal text-muted-foreground">No se revirtió ningún pago.</span>
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-[11px]">
-                      <Meta meta={CONCILIACION[f.conciliacion]} />
+                      {d.precios_visibles === false ? <span className="text-muted-foreground">Restringido</span> : <Meta meta={CONCILIACION[f.conciliacion]} />}
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
+                      {f.requiere_autorizacion && (
+                        <span className="mt-0.5 block text-[10px] font-medium text-amber-800" data-testid={`cxp-excedente-${f.folio}`}>
+                          {f.excess === null ? (f.excess_authorized ? 'El excedente subió por encima de lo autorizado: lo nuevo pide autorización' : 'Excede lo recibido o la OC: pide autorización')
+                            : f.excess_authorized ? `El excedente subió a ${money(f.excess)}: ${money(f.excess_pending)} por encima de lo autorizado pide autorización; se pagan hasta ${money(f.pagable)}`
+                              : `Excede ${money(f.excess)}: se pagan hasta ${money(f.pagable)} sin autorización`}
+                        </span>
+                      )}
+                      {f.excess_authorized && (
+                        <span className="mt-0.5 block text-[10px] text-emerald-700" data-testid={`cxp-excedente-autorizado-${f.folio}`}
+                          title={f.excess_reason || undefined}>
+                          {f.excess_authorized_amount ? `Excedente de ${money(f.excess_authorized_amount)} autorizado por ${f.excess_authorized_by}` : `Excedente autorizado por ${f.excess_authorized_by}`}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(f.amount)}</TableCell>
                     <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(f.balance) > 0 ? 'text-foreground' : 'text-muted-foreground')}>{money(f.balance)}</TableCell>
@@ -758,6 +902,16 @@ function Facturas({ puede, onPagar }) {
                           <Eye className="h-3.5 w-3.5" />{f.documentos > 0 && <span className="inline-flex items-center gap-0.5"><Paperclip className="h-3 w-3" />{f.documentos}</span>}
                         </Button>
                         {puede?.cxp && Number(f.balance) > 0 && <Button variant="outline" size="sm" className="h-7 bg-card px-2 text-[11px]" onClick={() => onPagar(f)}>Pagar</Button>}
+                        {puede?.cxp && f.requiere_autorizacion && (
+                          <Button variant="outline" size="sm" className="h-7 border-amber-300 bg-amber-50 px-2 text-[11px] text-amber-900" disabled={f.registrada_por_mi && otraPersona}
+                            title={f.registrada_por_mi ? (otraPersona ? 'Registraste esta factura: el excedente lo autoriza otra persona' : 'Registraste esta factura: «lo autoriza otra persona» está apagada y tu autorización quedará como excepción') : undefined}
+                            onClick={() => setAutorizar(f)} data-testid={`cxp-autorizar-${f.folio}`}>Autorizar excedente</Button>
+                        )}
+                        {puede?.cxp && f.estado !== 'anulada' && f.recepciones_sin_factura > 0 && (
+                          <Button variant="outline" size="sm" className="h-7 gap-1 bg-card px-2 text-[11px]" onClick={() => setAmparar(f)} data-testid={`cxp-amparar-${f.folio}`}>
+                            <PackageCheck className="h-3.5 w-3.5" /> Amparar recepciones
+                          </Button>
+                        )}
                         {puede?.cxp && f.estado !== 'anulada' && Number(f.applied) === 0 && (
                           <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setAnular(f)}><Ban className="h-3.5 w-3.5" /> Anular</Button>
                         )}
@@ -767,6 +921,7 @@ function Facturas({ puede, onPagar }) {
                 ))}
               </TableBody>
             </Table>
+            </>
           ))}
         </ApiEstado>
       </div>
@@ -777,6 +932,12 @@ function Facturas({ puede, onPagar }) {
       <MotivoDialog abierto={Boolean(anular)} onClose={() => setAnular(null)} busy={busy} onConfirmar={confirmarAnulacion} etiqueta="Anular factura"
         titulo={`Anular factura ${anular?.folio || ''}`} placeholder="Ej.: captura duplicada o importe equivocado"
         descripcion={`${money(anular?.amount)} de ${anular?.supplier_name || ''}. La anulación libera sus recepciones y queda registrada; no se puede deshacer.`} />
+      <MotivoDialog abierto={Boolean(autorizar)} onClose={() => setAutorizar(null)} busy={busy} onConfirmar={confirmarAutorizacion} etiqueta="Autorizar excedente"
+        titulo={`Autorizar el excedente de ${autorizar?.folio || ''}`} placeholder="Ej.: el proveedor cobró el flete acordado por teléfono"
+        descripcion={`${autorizar?.excess_authorized
+          ? `El excedente subió${autorizar?.excess ? ` a ${money(autorizar.excess)}` : ''} después de autorizarse${autorizar?.excess_pending ? `: autorizas los ${money(autorizar.excess_pending)} nuevos` : ''}.`
+          : `${autorizar?.excess ? `${money(autorizar.excess)} de ` : ''}${money(autorizar?.amount)} excede lo recibido o la orden de compra.`}${autorizar?.autorizacion_posterior === 'pendiente' ? ' La factura ya está pagada por encima de lo autorizado: esta es su autorización posterior (no revierte ni cambia ningún pago).' : ''} Con tu autorización la factura se paga completa mientras su excedente no vuelva a subir; el motivo queda en la bitácora y no se puede deshacer.${autorizar?.registrada_por_mi ? ' Registraste esta factura: «El excedente lo autoriza otra persona» está apagada en Configuración y tu autorización quedará escrita como excepción.' : ''}`} />
+      <AmpararRecepcionesSheet factura={amparar} onClose={() => setAmparar(null)} />
       <DocumentosFacturaSheet factura={docs} puede={puede} onClose={() => setDocs(null)} />
     </div>
   );
@@ -840,7 +1001,7 @@ function PagosProveedor({ puede, onRegistrar }) {
                     <TableCell className="text-[11px]">{METODO_PAGO[p.method] || p.method}{p.reference && <span className="block text-[10px] text-muted-foreground">{p.reference}</span>}</TableCell>
                     <TableCell><Meta meta={ESTADO_PAGO_PROV[p.status]} /></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(p.amount)}</TableCell>
-                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(p.unapplied) > 0 ? 'text-amber-600' : 'text-muted-foreground')}>{money(p.unapplied)}</TableCell>
+                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', Number(p.unapplied) > 0 ? 'text-amber-700' : 'text-muted-foreground')}>{money(p.unapplied)}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" className="h-7 px-2 text-[11px]" onClick={() => setDetalle(p)} aria-label={`Ver ${p.folio}`}><Eye className="h-3.5 w-3.5" /></Button>
@@ -910,7 +1071,7 @@ function Antiguedad({ onConfigurar }) {
                         <Fragment key={p.supplier_id}>
                           <tr className="cursor-pointer hover:bg-muted/30" onClick={() => setAbierto(abierto === p.supplier_id ? null : p.supplier_id)}>
                             <td className="px-3 py-2"><span className="inline-flex items-center gap-1.5 font-medium"><ChevronRight className={cn('h-3 w-3 transition-transform', abierto === p.supplier_id && 'rotate-90')} />{p.name}</span><span className="ms-5 block font-mono text-[10px] text-muted-foreground">{p.code}</span></td>
-                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : '') : 'text-muted-foreground/50')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
+                            {p.por_tramo.map((m, i) => <td key={i} className={cn('px-3 py-2 text-right font-mono tabular-nums', Number(m) > 0 ? (i > 0 ? 'text-red-700' : '') : 'text-muted-foreground')}>{Number(m) > 0 ? money(m) : '—'}</td>)}
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-red-700">{Number(p.vencido) > 0 ? money(p.vencido) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(p.total)}</td>
                           </tr>

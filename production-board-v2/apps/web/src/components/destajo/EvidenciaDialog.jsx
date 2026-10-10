@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApiQuery, useCommand } from '@/lib/useApi';
-import { upload, download, describeError } from '@/lib/api';
+import { download, describeError } from '@/lib/api';
 import { fechaHora } from './formato';
 
 // Evidencia (archivos) de una participación. Subir o retirar un archivo crea una versión nueva de la participación
@@ -17,19 +17,19 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
   const [retiro, setRetiro] = useState(null);
   const [motivo, setMotivo] = useState('');
   const input = useRef(null);
-  const { run, busy } = useCommand();
+  const { run, busy, subirArchivo } = useCommand();
   const editable = puedeEditar && !participacion?.liquidada;
 
   const subir = async (file) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'participacion_destajo', id: participacion.id, file, visibilidad: 'interna', categoria: 'evidencia' });
+      await subirArchivo({ entidad: 'participacion_destajo', id: participacion.id, file, visibilidad: 'interna', categoria: 'evidencia' });
       toast.success('Evidencia adjuntada', { description: file.name });
       reload();
       onChanged?.();
     } catch (e) {
-      toast.error(describeError(e), { description: e.code });
+      toast.error(describeError(e));
     } finally {
       setSubiendo(false);
       if (input.current) input.current.value = '';
@@ -52,7 +52,7 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
         </DialogHeader>
 
         {loading && !data && <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cargando archivos…</p>}
-        {error && <p className="flex items-center gap-1.5 text-xs text-red-600"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
+        {error && <p className="flex items-center gap-1.5 text-xs text-red-700"><AlertCircle className="h-3.5 w-3.5" /> {describeError(error)}</p>}
         {data && (
           <ul className="divide-y rounded-lg border">
             {data.items.length === 0 && <li className="px-3 py-4 text-center text-[11px] text-muted-foreground">Sin archivos adjuntos.</li>}
@@ -67,7 +67,7 @@ export default function EvidenciaDialog({ open, onOpenChange, participacion, pue
                   <Download className="h-3.5 w-3.5" />
                 </Button>
                 {editable && (
-                  <Button variant="ghost" size="sm" className="h-7 text-[11px] text-red-600" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
+                  <Button variant="ghost" size="sm" className="h-7 text-[11px] text-red-700" aria-label={`Retirar ${a.file_name}`} onClick={() => { setRetiro(a); setMotivo(''); }}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 )}

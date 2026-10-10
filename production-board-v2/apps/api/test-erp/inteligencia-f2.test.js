@@ -64,7 +64,7 @@ test('costos: valuación, rotación y consumo solo con inventario.costos; ventas
   }
   assert.equal(co.valor.estado, 'restringido');
   assert.equal(co.compras.estado, 'restringido', 'las OC exigen permiso de compras o de costos en Inventarios');
-  assert.ok(co.consumo.items.every(x => x.valor === null), 'sin costo de consumo');
+  assert.ok(co.consumo.items.length > 0 && co.consumo.items.every(x => x.valor === null), 'sin costo de consumo');
   assert.equal(kpi(ok(await http.get(S.coordinador, '/api/v1/inteligencia/productividad?periodo=30d')).kpis, 'productividad.consumo_material').estado, 'restringido');
   for (const id of ['inventario.valor', 'inventario.rotacion', 'productividad.consumo_material']) {
     assert.equal((await http.get(S.coordinador, `/api/v1/inteligencia/hechos?kpi=${id}`)).status, 403, id);
@@ -120,7 +120,7 @@ test('Destajo: participaciones y personas cuadran con consultas independientes; 
   // Detalle de hechos: una fila por participación vigente.
   const h = ok(await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=productividad.participaciones&periodo=90d'));
   assert.equal(String(h.filas.length), x.n);
-  assert.ok(h.filas.every(f => f.responsable !== 'Restringido'));
+  assert.ok(h.filas.length > 0 && h.filas.every(f => f.responsable !== 'Restringido'));
   const hp = ok(await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=productividad.personas_activas&periodo=90d'));
   assert.equal(String(hp.filas.length), pe.n);
   // Filtros de persona y especialidad (sobre la tabla por persona) y validación.
@@ -142,7 +142,7 @@ test('Destajo: participaciones y personas cuadran con consultas independientes; 
   assert.equal(kpi(sp.kpis, 'productividad.participaciones').valor, x.n, 'el conteo agregado no identifica personas');
   assert.equal((await http.get(sinPersonas, '/api/v1/inteligencia/hechos?kpi=productividad.personas_activas&periodo=90d')).status, 403);
   const hs = ok(await http.get(sinPersonas, '/api/v1/inteligencia/hechos?kpi=productividad.participaciones&periodo=90d'));
-  assert.ok(hs.filas.every(f => f.responsable === 'Restringido'));
+  assert.ok(hs.filas.length > 0 && hs.filas.every(f => f.responsable === 'Restringido'));
   // Por estación: consumos registrados en Inventarios con su estación (los corregidos por completo ya no son consumo, D15),
   // y equipos de Equipos.
   const cons = await q(`SELECT s.code,count(*)::int AS n FROM inventory_consumptions_net ic JOIN stations s ON (s.laboratory_id,s.id)=(ic.laboratory_id,ic.station_id)
@@ -274,7 +274,7 @@ test('Equipos: indicadores, alertas y detalle iguales a lo que calcula Equipos; 
   // Sin equipos.leer: Equipos responde 403 y BI lo informa; no estima nada.
   const sinEq = await usuarioCon(['inteligencia.leer']);
   const lg2 = ok(await http.get(sinEq, '/api/v1/inteligencia/logistica?periodo=30d'));
-  assert.ok(lg2.equipos.kpis.every(k => k.estado === 'restringido' && k.valor === null));
+  assert.ok(lg2.equipos.kpis.length > 0 && lg2.equipos.kpis.every(k => k.estado === 'restringido' && k.valor === null));
   assert.equal(lg2.equipos.lista.estado, 'restringido');
   const hoy2 = ok(await http.get(sinEq, '/api/v1/inteligencia/hoy'));
   assert.ok(hoy2.alertas.no_disponibles.some(x => x.id === 'equipos_falla' && x.estado === 'restringido'));

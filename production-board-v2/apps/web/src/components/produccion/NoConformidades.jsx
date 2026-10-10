@@ -26,8 +26,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { SEVERIDAD_NC, ESTADO_NC, TONE_BADGE, fmtFecha } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
 import { RegistrarNcDialog, CrearRetrabajoDialog } from './CalidadDialogs';
@@ -36,7 +36,10 @@ const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 
 // No conformidades reales (registradas al rechazar una inspección o de forma explícita). Transiciones:
 // abierta ⇄ en revisión → cerrada (con resolución). El contador de la barra = UP activas con NC pendiente.
+// AUD-10 (David, 2026-10-06; H-98): al cancelar una orden sus no conformidades se cierran solas con «Orden cancelada»; Calidad
+// reabre una cerrada con motivo (cerrada → abierta), y la fila dice quién, cuándo y por qué la reabrió.
 const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRegister, canManage, canRework, onChanged }) => {
+  const { enviarComando } = useCommand();
   const ncs = useApiQuery('/calidad/no-conformidades');
   const personal = useApiQuery(canRework ? '/produccion/personal' : null);
   const [status, setStatus] = useState('pendientes');
@@ -46,6 +49,8 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
   const [cerrar, setCerrar] = useState(null);
   const [resolucion, setResolucion] = useState('');
   const [retrabajo, setRetrabajo] = useState(null);
+  const [reabrir, setReabrir] = useState(null);
+  const [motivo, setMotivo] = useState('');
   const lista = useMemo(() => ncs.data?.items || [], [ncs.data]);
   const activas = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered), [model]);
 
@@ -64,7 +69,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
   const recargar = () => { ncs.reload(); onChanged?.(); };
   const cambiar = async (nc, nuevoEstado, resolution = null) => {
     try {
-      await command(`/calidad/no-conformidades/${nc.id}/estado`, { expected_revision: nc.revision, status: nuevoEstado, resolution });
+      await enviarComando(`/calidad/no-conformidades/${nc.id}/estado`, { expected_revision: nc.revision, status: nuevoEstado, resolution });
       toast.success(`${nc.code}: ${ESTADO_NC[nuevoEstado].label.toLowerCase()}`);
       recargar();
       return true;
@@ -72,6 +77,18 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
       toast.error(describeError(e));
       if (e.code === 'REVISION_CAMBIO') recargar();
       return false;
+    }
+  };
+
+  const reabrirNc = async () => {
+    try {
+      await enviarComando(`/calidad/no-conformidades/${reabrir.id}/reapertura`, { expected_revision: reabrir.revision, reason: motivo.trim() });
+      toast.success(`${reabrir.code}: reabierta`);
+      setReabrir(null);
+      recargar();
+    } catch (e) {
+      toast.error(describeError(e));
+      if (e.code === 'REVISION_CAMBIO') recargar();
     }
   };
 
@@ -86,7 +103,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="flex items-center gap-2">
-          <XCircle className="h-4 w-4 text-red-500" />
+          <XCircle className="h-4 w-4 text-red-700" />
           <h2 className="text-sm font-semibold">No conformidades</h2>
           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{filtered.length}</span>
           {externalStatus === 'abierta' && (
@@ -144,6 +161,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
                 canManage && nc.status === 'abierta' && { label: 'Pasar a revisión', run: () => cambiar(nc, 'en_revision') },
                 canManage && nc.status === 'en_revision' && { label: 'Reabrir', run: () => cambiar(nc, 'abierta') },
                 canManage && nc.status !== 'cerrada' && { label: 'Cerrar con resolución…', run: () => { setCerrar(nc); setResolucion(''); } },
+                canManage && nc.status === 'cerrada' && { label: 'Reabrir con motivo…', run: () => { setReabrir(nc); setMotivo(''); } },
                 canRework && nc.status !== 'cerrada' && !nc.rework_code && unit && { label: 'Crear retrabajo…', icon: Wrench, run: () => setRetrabajo({ unitId: nc.unit_id, ncId: nc.id, reason: nc.description }) },
               ].filter(Boolean);
               return (
@@ -177,11 +195,17 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
                     {nc.rework_code ? (
                       <span className="inline-flex items-center gap-1 text-blue-600"><ArrowUpRight className="h-3 w-3" /> Retrabajo {nc.rework_code}</span>
                     ) : (
-                      <span className="text-muted-foreground/70">Sin retrabajo asociado</span>
+                      <span className="text-muted-foreground">Sin retrabajo asociado</span>
                     )}
                     {nc.status === 'cerrada' && <span>· Cerrada por {nc.closed_by} el {fmtFecha(nc.closed_at)}</span>}
+                    {nc.order_cancelled && <span className="font-medium text-slate-700" data-testid={`nc-orden-cancelada-${nc.code}`}>· Orden cancelada</span>}
                   </div>
                   {nc.resolution && <p className="mt-1 text-[11px] text-emerald-800">Resolución: {nc.resolution}</p>}
+                  {nc.reopened_at && (
+                    <p className="mt-1 text-[11px] text-amber-800" data-testid={`nc-reabierta-${nc.code}`}>
+                      Reabierta por {nc.reopened_by} el {fmtFecha(nc.reopened_at)}: {nc.reopen_reason}
+                    </p>
+                  )}
                 </div>
               );
             })}
@@ -201,6 +225,23 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
           <DialogFooter>
             <Button variant="outline" onClick={() => setCerrar(null)}>Cancelar</Button>
             <Button disabled={!resolucion.trim()} onClick={async () => { if (await cambiar(cerrar, 'cerrada', resolucion.trim())) setCerrar(null); }}>Cerrar no conformidad</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!reabrir} onOpenChange={(o) => !o && setReabrir(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reabrir {reabrir?.code}</DialogTitle>
+            <DialogDescription>
+              La no conformidad vuelve a quedar abierta, sin resolución. Su resolución anterior{reabrir?.resolution ? ` («${reabrir.resolution}»)` : ''} queda
+              en la bitácora junto con tu motivo.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea value={motivo} maxLength={1000} onChange={(e) => setMotivo(e.target.value)} className="min-h-[90px] text-xs" placeholder="Motivo (obligatorio)"
+            aria-label="Motivo de la reapertura" />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReabrir(null)}>Cancelar</Button>
+            <Button disabled={!motivo.trim()} onClick={reabrirNc}>Reabrir no conformidad</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

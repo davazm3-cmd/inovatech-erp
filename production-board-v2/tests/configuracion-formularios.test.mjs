@@ -7,6 +7,9 @@ import { createServer } from 'vite';
 import { ambitos } from '../apps/api/src/ajustes/index.js';
 import { KPIS, KPI_META, PERIODO_IDS, esEconomico } from '../apps/api/src/dominio/inteligencia-kpis.js';
 import { CATALOGOS } from '../apps/api/src/modulos/configuracion.js';
+import { reglasQueApaga } from '../apps/api/src/modulos/ajustes.js';
+import { CUATRO_OJOS } from '../apps/api/src/ajustes/destajo.js';
+import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 
 // Configuración: cada ámbito versionado REGISTRADO en el servidor (todos los archivos de apps/api/src/ajustes/) tiene su
 // formulario en la interfaz y el formulario reconstruye EXACTAMENTE el payload que el esquema del servidor acepta (ida y
@@ -19,7 +22,6 @@ const EJEMPLOS = {
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },
-  'identidad.contacto': { telefono: '+52 00 0000 0000', correo: 'contacto@example.invalid', direccion: 'Dirección de ensayo', horario: 'Lun–Vie 09:00–18:00' },
   'accesos.politica': { invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8 },
   'clientes.matriz': { activar_matriz: true, matriz_aprueba_ordenes: false },
   'clientes.independientes': { permitir_independientes: true, portal_independientes: false },
@@ -76,7 +78,8 @@ const EJEMPLOS = {
       porcentaje: '0', aplica_a: 'todos', activo: false },
   ] },
   'destajo.reglas_estacion': { vigente_desde: '2026-07-01', evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false },
-  'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['transferencia', 'efectivo'] },
+  'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true, separar_ajuste_y_aprobacion: true,
+    separar_pago_y_reverso: true, separar_cancelacion_con_ajustes: true, metodos_pago: ['transferencia', 'efectivo'] },
   'equipos.mantenimiento': { recordatorio_activo: true, dias_recordatorio: 7, umbral_uso_aviso_pct: 85, exigir_evidencia_cierre: true, bloquear_en_falla_critica: true },
   'equipos.vida_util': { vida_util_default_anios: 5, umbral_evaluar_pct: 75, evaluar_con_desgaste_alto: true, estimacion_reposicion: true },
   'logistica.empaque': { exigir_numero_sello: false, receta: [
@@ -118,17 +121,18 @@ const EJEMPLOS = {
     rangos_inactividad: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-60', etiqueta: '31–60 días', min: 31, max: 60 }, { id: '61+', etiqueta: '61+ días', min: 61, max: null }],
     rangos_cartera: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-90', etiqueta: '31–90 días', min: 31, max: 90 }, { id: '91+', etiqueta: '91+ días', min: 91, max: null }],
   },
-  'finanzas.cxp': { dias_credito_default: 30, dias_por_proveedor: { 'PRV-A': 15, 'PRV-C': 21 } },
+  'finanzas.cxp': { dias_credito_default: 30, dias_por_proveedor: { 'PRV-A': 15, 'PRV-C': 21 }, tolerancia_factura_pct: null, excedente_autoriza_otra_persona: true },
   'finanzas.depreciacion': { metodo: 'linea_recta', valor_residual_pct: 5, factor_saldos_decrecientes: 2, fecha_base: 'compra' },
   'inteligencia.metas': { metas: { 'produccion.entregas_por_dia': 12, 'rentabilidad.margen_pct': 35, 'operacional.precision_pronostico': 92.5 } },
 };
 
 const registrados = new Map(ambitos().map((a) => [a.scope, a]));
-let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, formularioDe, payloadDe, filtrarCategorias;
+let vite, CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiquetaPermiso, formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado,
+  filtrarCategorias;
 before(async () => {
   vite = await createServer({ root: 'apps/web', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error' });
-  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
-  ({ formularioDe, payloadDe } = await vite.ssrLoadModule('/src/components/configuracion/Ambitos.jsx'));
+  ({ CATEGORIAS, AVISOS, AVISOS_SIN_EMISOR, AVISOS_DESTINATARIO_FIJO, AVISOS_NOTA, etiquetaPermiso } = await vite.ssrLoadModule('/src/components/configuracion/estructura.js'));
+  ({ formularioDe, payloadDe, bloqueosDeApagado, erroresDeApagado } = await vite.ssrLoadModule('/src/components/configuracion/Ambitos.jsx'));
   ({ filtrarCategorias } = await vite.ssrLoadModule('/src/components/configuracion/visibilidad.js'));
 });
 after(async () => { await vite?.close(); });
@@ -291,14 +295,45 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
 });
 
 test('avisos: las reglas configurables que ningún código de la API emite son exactamente las que la pantalla advierte', async () => {
-  // Fuente: el código de la API, sin semillas, esquemas de ajustes, privilegios ni el catálogo de indicadores (donde algunos
-  // identificadores coinciden con tipos de aviso, p. ej. «finanzas.vencido» es también un KPI).
+  // Fuente: el código de la API, sin semillas, esquemas de ajustes, privilegios, el catálogo de indicadores (donde algunos
+  // identificadores coinciden con tipos de aviso, p. ej. «finanzas.vencido» es también un KPI) ni el catálogo de avisos (AUD-47: los
+  // nombra todos sin emitirlos), más las migraciones, por el aviso que escribe la base (destajo.cuarentena, 025).
   const raiz = 'apps/api/src';
   const archivos = (await readdir(raiz, { recursive: true }))
-    .filter((f) => f.endsWith('.js') && !/^(semillas|ajustes|privilegios)\//.test(f) && !/^dominio\/inteligencia/.test(f));
-  const fuente = (await Promise.all(archivos.map((f) => readFile(join(raiz, f), 'utf8')))).join('\n');
+    .filter((f) => f.endsWith('.js') && !/^(semillas|ajustes|privilegios)\//.test(f) && !/^dominio\/inteligencia/.test(f) && f !== 'avisos-catalogo.js');
+  const migraciones = (await readdir('apps/api/migrations')).filter((f) => f.endsWith('.sql'));
+  const fuente = [...await Promise.all(archivos.map((f) => readFile(join(raiz, f), 'utf8'))),
+    ...await Promise.all(migraciones.map((f) => readFile(join('apps/api/migrations', f), 'utf8')))].join('\n');
   const sinEmisor = Object.keys(AVISOS).filter((k) => !fuente.includes(`'${k}'`)).sort();
   assert.deepEqual(sinEmisor, Object.keys(AVISOS_SIN_EMISOR).sort());
+});
+
+// AUD-47 (David, 2026-10-07): la instalación y las semillas crean una regla por cada tipo del catálogo de avisos de la API; cada una
+// tiene su etiqueta en Configuración › Avisos. Un aviso dirigido o el que emite la base muestra su destinatario fijo (la regla no lo
+// redirige) y un tipo con varias audiencias de fábrica explica a quién llega cada aviso (desde AUD-61 no queda ninguno).
+test('AUD-47: una etiqueta por cada tipo del catálogo de avisos; destinatario fijo de los dirigidos y del de la base; nota de los de varias audiencias', () => {
+  assert.deepEqual(Object.keys(AVISOS).sort(), Object.keys(CATALOGO_AVISOS).sort(), 'AVISOS (estructura.js) = catálogo de la API');
+  for (const [k, etiqueta] of Object.entries(AVISOS)) assert.ok(etiqueta.trim() && etiqueta !== k, `${k}: etiqueta legible`);
+  assert.equal(new Set(Object.values(AVISOS)).size, Object.keys(AVISOS).length, 'sin etiquetas repetidas');
+  // Ninguna etiqueta contiene a otra: los interruptores y selectores se nombran «Panel: …», «Correo: …» y «Destinatario de …», y con
+  // todas las reglas a la vista (instalación y semillas) una etiqueta dentro de otra haría ambiguo el nombre (p. ej. «Orden aprobada»).
+  const dentro = Object.values(AVISOS).flatMap((a) => Object.values(AVISOS).filter((b) => a !== b && b.toLowerCase().includes(a.toLowerCase())).map((b) => `«${a}» ⊂ «${b}»`));
+  assert.deepEqual(dentro, []);
+  const fijos = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.dirigido || t.base).map(([k]) => k).sort();
+  assert.deepEqual(Object.keys(AVISOS_DESTINATARIO_FIJO).sort(), fijos);
+  assert.match(AVISOS_DESTINATARIO_FIJO['destajo.cuarentena'], /^Destajo · Registrar \(lo genera el sistema al registrar una salida en el tablero\)$/);
+  for (const k of fijos.filter((x) => CATALOGO_AVISOS[x].dirigido)) assert.match(AVISOS_DESTINATARIO_FIJO[k], /aviso dirigido/, k);
+  const varias = Object.entries(CATALOGO_AVISOS).filter(([, t]) => t.audiencias).map(([k]) => k).sort();
+  assert.deepEqual(Object.keys(AVISOS_NOTA).sort(), varias);
+  // AUD-61 (David, 2026-10-07): «Compra por aprobar» y «OC aprobada» son dos tipos, cada uno con su etiqueta y su regla, así que ya no
+  // queda ningún tipo de varias audiencias ni la nota de «inventario.compra». La etiqueta de «OC aprobada» nombra la orden de compra
+  // para no confundirla con «Orden aprobada» (orden.aprobada), que está en la misma tabla.
+  assert.deepEqual(varias, []);
+  assert.equal(AVISOS['inventario.compra'], 'Compra por aprobar (solicitud u orden de compra)');
+  assert.equal(AVISOS['inventario.oc_aprobada'], 'OC aprobada, lista para enviarse al proveedor');
+  // Los avisos nuevos de AUD-48 y AUD-50.
+  assert.equal(AVISOS['nomina.cancelacion_resuelta'], 'Cancelación de nómina autorizada, rechazada o retirada');
+  assert.equal(AVISOS['inventario.solicitud_por_cotizar'], 'Solicitud de compra que espera cotizaciones');
 });
 
 test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún código lleva su marca «pendiente» (o dice que es informativo)', async () => {
@@ -318,3 +353,120 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
   assert.deepEqual(sinMarca, []);
 });
 
+// AUD-23 (David, 2026-10-06): apagar una regla de cuatro ojos de la política de nómina exige el permiso propio «Política de nómina»
+// (nomina.politica). El servidor declara qué reglas (apagarExige) y la sección impide apagarlas sin el permiso (Ambitos.jsx).
+test('AUD-23: cada regla de cuatro ojos que el servidor protege es un interruptor encendido de fábrica; sin el permiso no se apaga en el formulario', () => {
+  const def = registrados.get('nomina.politica');
+  // AUD-32: el servidor protege las cinco de cuatro ojos y, además, «Quien calcula no aprueba» (prueba siguiente).
+  const reglas = Object.keys(def.apagarExige.reglas).filter((k) => k !== 'separar_calculo_y_aprobacion');
+  assert.equal(def.apagarExige.permiso, 'nomina.politica');
+  assert.deepEqual(reglas, ['prohibir_autoajuste', 'separar_ajuste_y_aprobacion', 'separar_aprobacion_y_pago', 'separar_pago_y_reverso', 'separar_cancelacion_con_ajustes']);
+  assert.deepEqual(reglas, Object.keys(CUATRO_OJOS));
+  const s = seccion('nomina.politica');
+  for (const k of reglas) {
+    const f = s.fields.find((x) => x.id === k);
+    assert.ok(f && f.type === 'toggle' && f.inicial === true, `${k}: interruptor encendido de fábrica`);
+  }
+  assert.match(s.fields.find((x) => x.id === 'separar_cancelacion_con_ajustes').label, /lo autoriza otra persona/);
+  // Una clave ausente cuenta como encendida en el servidor (default true) y en el formulario (inicial).
+  assert.equal(def.esquema.parse({ separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, metodos_pago: ['efectivo'] }).separar_cancelacion_con_ajustes, true);
+  const sinClave = { ...EJEMPLOS['nomina.politica'] };
+  delete sinClave.separar_cancelacion_con_ajustes;
+  assert.equal(formularioDe(s.fields, sinClave).separar_cancelacion_con_ajustes, true);
+
+  // La lista completa que manda el servidor (con «Quien calcula no aprueba», que en el ejemplo está apagada y por eso no se fija).
+  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: Object.keys(def.apagarExige.reglas), puede: false };
+  // Sin el permiso: las reglas encendidas en la versión guardada quedan fijas; la que ya estaba apagada (el reverso) se enciende.
+  const conUnaApagada = formularioDe(s.fields, { ...EJEMPLOS['nomina.politica'], separar_pago_y_reverso: false });
+  const bloqueos = bloqueosDeApagado(apagarExige, conUnaApagada);
+  assert.deepEqual(Object.keys(bloqueos).sort(), reglas.filter((k) => k !== 'separar_pago_y_reverso').sort());
+  assert.ok(Object.values(bloqueos).every((x) => x === 'Política de nómina'));
+  // Un formulario que apaga una regla bloqueada (p. ej., al restaurar una versión anterior) no se guarda; encender la otra, sí.
+  const errores = {};
+  erroresDeApagado(bloqueos, { ...conUnaApagada, separar_cancelacion_con_ajustes: false, separar_pago_y_reverso: true }, errores);
+  assert.deepEqual(Object.keys(errores), ['separar_cancelacion_con_ajustes']);
+  assert.match(errores.separar_cancelacion_con_ajustes, /exige el permiso «Política de nómina» \(lo asigna Administración\)/);
+  const sinErrores = {};
+  erroresDeApagado(bloqueos, { ...conUnaApagada, separar_pago_y_reverso: true }, sinErrores);
+  assert.deepEqual(sinErrores, {});
+  // Con el permiso, o en un ámbito sin reglas protegidas, nada se bloquea.
+  assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, conUnaApagada), {});
+  assert.deepEqual(bloqueosDeApagado(null, conUnaApagada), {});
+  // El permiso tiene su etiqueta en Roles y permisos; el aviso nuevo, la suya en Avisos.
+  assert.equal(etiquetaPermiso('nomina.politica'), 'Nómina · Política de nómina (apagar reglas de cuatro ojos)');
+  assert.equal(etiquetaPermiso('nomina.aprobar'), 'Nómina · Aprobar');
+  assert.equal(AVISOS['nomina.ajustes_descartados'], 'Nómina cancelada con ajustes que registraste (aviso dirigido)');
+});
+
+// AUD-32 (David, 2026-10-07): apagar «Quien calcula no aprueba» también exige «Política de nómina»; encenderla, no. No tiene valor
+// de fábrica: sin versión guardada cuenta como apagada en el servidor (`sinValorDeFabrica`) y en el formulario (sin `inicial`), así
+// que la primera configuración puede traerla apagada sin el permiso, como antes.
+test('AUD-32: «Quien calcula no aprueba» se protege al apagarla, como las de cuatro ojos; sin versión guardada cuenta como apagada (servidor y formulario)', () => {
+  const def = registrados.get('nomina.politica');
+  assert.deepEqual(Object.keys(def.apagarExige.reglas), [...Object.keys(CUATRO_OJOS), 'separar_calculo_y_aprobacion']);
+  assert.equal(def.apagarExige.reglas.separar_calculo_y_aprobacion, 'Quien calcula no aprueba');
+  assert.deepEqual(def.apagarExige.sinValorDeFabrica, ['separar_calculo_y_aprobacion']);
+  const s = seccion('nomina.politica');
+  const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
+  assert.ok(f && f.type === 'toggle' && f.label === 'Quien calcula no aprueba' && f.inicial === undefined, 'interruptor sin valor de fábrica');
+  assert.throws(() => def.esquema.parse({ separar_aprobacion_y_pago: true, metodos_pago: ['efectivo'] }), 'el esquema la sigue exigiendo');
+  const base = EJEMPLOS['nomina.politica'];
+  assert.equal(base.separar_calculo_y_aprobacion, false);
+  // Servidor: con la versión vigente en true, guardarla en false la apaga (exige el permiso); encenderla o dejarla igual, no.
+  const encendidaGuardada = { ...base, separar_calculo_y_aprobacion: true };
+  assert.deepEqual(reglasQueApaga(def.apagarExige, encendidaGuardada, base), ['separar_calculo_y_aprobacion']);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, base, encendidaGuardada), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, base, base), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, encendidaGuardada, encendidaGuardada), []);
+  // Sin versión guardada (primera configuración): traerla apagada no es apagarla; una de cuatro ojos ausente sí cuenta como encendida.
+  assert.deepEqual(reglasQueApaga(def.apagarExige, null, base), []);
+  assert.deepEqual(reglasQueApaga(def.apagarExige, null, { ...base, prohibir_autoajuste: false }), ['prohibir_autoajuste']);
+  // Formulario: sin versión guardada la propone apagada y no la fija; guardada en true, sin el permiso queda fija con la explicación
+  // y un formulario que la trae apagada no se guarda.
+  const apagarExige = { permiso: 'nomina.politica', etiqueta: 'Política de nómina', reglas: Object.keys(def.apagarExige.reglas), puede: false };
+  const sinConfigurar = formularioDe(s.fields, null);
+  assert.equal(sinConfigurar.separar_calculo_y_aprobacion, false);
+  assert.deepEqual(Object.keys(bloqueosDeApagado(apagarExige, sinConfigurar)).sort(), Object.keys(CUATRO_OJOS).sort(), 'fija solo las cinco de cuatro ojos');
+  const encendida = formularioDe(s.fields, encendidaGuardada);
+  const bloqueos = bloqueosDeApagado(apagarExige, encendida);
+  assert.equal(bloqueos.separar_calculo_y_aprobacion, 'Política de nómina');
+  const errores = {};
+  erroresDeApagado(bloqueos, { ...encendida, separar_calculo_y_aprobacion: false }, errores);
+  assert.deepEqual(Object.keys(errores), ['separar_calculo_y_aprobacion']);
+  assert.deepEqual(bloqueosDeApagado({ ...apagarExige, puede: true }, encendida), {}, 'con el permiso se apaga');
+  // La nota de la sección lo dice.
+  assert.match(s.nota, /Apagar una, o «Quien calcula no aprueba», exige el permiso «Política de nómina»/);
+});
+
+// AUD-46 (David, 2026-10-07): con «Quien calcula no aprueba» apagada, aprobar lo que uno mismo calculó deja la excepción en la auditoría
+// y Nómina productiva la muestra con las reglas de cuatro ojos apagadas; Configuración lo explica.
+test('AUD-46: la explicación de «Quien calcula no aprueba» y la nota de la política dicen que, apagada, la aprobación queda como excepción y se muestra', () => {
+  const s = seccion('nomina.politica');
+  const f = s.fields.find((x) => x.id === 'separar_calculo_y_aprobacion');
+  assert.match(f.microcopy, /Apagada, quien calculó o envió a revisión el periodo también lo aprueba, y la auditoría lo deja escrito como excepción/);
+  assert.match(s.nota, /Nómina productiva muestra las apagadas \(quién, cuándo y por qué\) y cada operación que se apoye en una de ellas apagada lo deja escrito/);
+});
+
+// AUD-29 y AUD-31 (David, 2026-10-07): los avisos nuevos tienen su etiqueta en Configuración › Avisos.
+test('AUD-29 y AUD-31: etiquetas de los avisos de la solicitud de cancelación de nómina', () => {
+  assert.equal(AVISOS['nomina.cancelacion_solicitada'], 'Cancelación de nómina por autorizar');
+  assert.equal(AVISOS['nomina.cancelacion_rechazada'], 'Cancelación de nómina rechazada (aviso dirigido a quien la pidió)');
+});
+
+// AUD-29 a AUD-31 (revisión de aud2/nomina2): la explicación de la regla en Configuración dice cómo sale el periodo de la pausa
+// (autorizada, rechazada con motivo o retirada), quién no la autoriza y a quién se avisa, no solo la autorización.
+test('AUD-29 a AUD-31: la explicación de «Cancelar un periodo con ajustes…» incluye el rechazo, quién no autoriza y los avisos', () => {
+  const f = seccion('nomina.politica').fields.find((x) => x.id === 'separar_cancelacion_con_ajustes');
+  assert.match(f.microcopy, /hasta que otra persona la autorice o la rechace con motivo, o quien la pidió la retire/);
+  assert.match(f.microcopy, /No la autoriza quien tiene ajustes en su propia ficha en ese periodo/);
+  assert.match(f.microcopy, /Al pedirla se avisa a quienes pueden aprobar la nómina y, al cancelarse, a quien registró los ajustes/);
+});
+
+
+// AUD-93 (David, 2026-10-08): la explicación de «Quien aprueba no puede haber solicitado» dice que también vale para la orden de
+// compra (AUD-62), sin cambiar el comportamiento.
+test('AUD-93: la explicación de «aprobador distinto» de Compras incluye la orden de compra y el aviso «por aprobar»', () => {
+  const f = seccion('inventario.compras').fields.find((x) => x.id === 'aprobador_distinto');
+  assert.equal(f.label, 'Quien aprueba no puede haber solicitado');
+  assert.equal(f.microcopy, 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».');
+});

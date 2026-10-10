@@ -203,12 +203,12 @@ const Reportes = () => {
                         {d.costo_por_orden.length === 0 && <tr><td colSpan={6} className="px-3 py-3 text-[11px] text-muted-foreground">Sin consumo ligado a órdenes en el periodo.</td></tr>}
                         {d.costo_por_orden.map((o) => (
                           <tr key={o.order_id} className="hover:bg-muted/30" data-testid="inv-rep-orden">
-                            <td className="px-3 py-2 font-mono font-medium text-foreground">{o.folio}{o.costo_incompleto && <span className="ml-1.5 text-[9px] text-amber-700">costo incompleto</span>}</td>
+                            <td className="px-3 py-2 font-mono font-medium text-foreground">{o.folio}{o.costo_incompleto && <span className="ml-1.5 text-[10px] text-amber-700">costo incompleto</span>}</td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums">{o.trabajos}</td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{fmtMoney(o.costo_material)}</td>
                             {d.economy_visible && <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{fmtMoney(o.importe)}</td>}
-                            {d.economy_visible && <td className={cn('px-3 py-2 text-right font-mono font-semibold tabular-nums', o.margen?.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtMoney(o.margen)}</td>}
-                            {d.economy_visible && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', o.margen_pct?.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{o.margen_pct === null ? '—' : `${o.margen_pct}%`}</td>}
+                            {d.economy_visible && <td className={cn('px-3 py-2 text-right font-mono font-semibold tabular-nums', o.margen?.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtMoney(o.margen)}</td>}
+                            {d.economy_visible && <td className={cn('px-3 py-2 text-right font-mono tabular-nums', o.margen_pct?.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{o.margen_pct === null ? '—' : `${o.margen_pct}%`}</td>}
                           </tr>
                         ))}
                       </tbody>

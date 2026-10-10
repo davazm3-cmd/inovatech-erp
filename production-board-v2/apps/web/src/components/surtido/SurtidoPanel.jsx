@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { api } from '@/lib/api';
+import { api, csrfVigente } from '@/lib/api';
+import { mensajeVisible } from '@/lib/mensajesError';
+import { urlInicioSesion } from '@/lib/session';
 import { exceeds, isQuantity, sumText } from '@/lib/decimal4';
 import { forgetIntent, recalledIntent, rememberIntent } from '@/lib/operations';
 
@@ -47,8 +49,9 @@ function explain(failure) {
   const known = REASONS[failure.code];
   return {
     kind: failure.status === 403 ? 'permiso' : 'rechazo', code: failure.code || null,
-    text: known || `El servidor respondió con el código ${failure.code || `HTTP ${failure.status}`}.`,
-    detail: failure.message,
+    // AUD-123: el código queda en data-code (soporte y pruebas), no en el texto visible.
+    text: known || failure.message || 'El servidor rechazó la operación.',
+    detail: known ? failure.message : null,
   };
 }
 
@@ -218,7 +221,7 @@ export default function SurtidoPanel({ orderId, session }) {
       // Fase A: solo el POST. Su fallo es el único que puede significar "no se surtió".
       result = await api('/inventario/surtidos', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token, 'Idempotency-Key': intent.current.operationId },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token), 'Idempotency-Key': intent.current.operationId },
         body: intent.current.body,
       });
     } catch (failure) {
@@ -265,7 +268,7 @@ export default function SurtidoPanel({ orderId, session }) {
     } else if (value.status === 'closed') {
       await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin surtir. Ninguna petición tardía con esa clave podrá ejecutarse; puede capturar una nueva solicitud.' });
     } else if (value.status === 'rejected') {
-      await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || `El servidor rechazó la operación con el código ${value.code}.`, detail: value.message });
+      await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || mensajeVisible(422, value), detail: REASONS[value.code] ? mensajeVisible(422, value) : null });
     } else if (thenRetry && intent.current) await transmit();
     else setNotice({ kind: 'incierto', text: 'El servidor todavía no tiene un resultado para esta operación. Eso no demuestra que no vaya a aplicarse: la referencia se conserva.' });
   }
@@ -279,7 +282,7 @@ export default function SurtidoPanel({ orderId, session }) {
     try {
       value = await api(`/inventario/surtidos/${reference.operation_id}/cerrar`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token) },
         body: JSON.stringify({ contract_version: '1', order_id: orderId, reason: 'Cierre explícito de intención incierta solicitado por su actor desde la orden.' }),
       });
     } catch (failure) {
@@ -287,7 +290,7 @@ export default function SurtidoPanel({ orderId, session }) {
     } finally { setBusy(false); }
     if (value?.status === 'confirmed') await readReceipt(confirmedBy(value.operation_id, value.event_id), 'El surtido ya estaba confirmado. Se recuperó su comprobante; no se canceló ni se reenvió.');
     else if (value?.status === 'closed') await rejected({ kind: 'exito', text: 'Clave cerrada sin surtir. Las peticiones tardías quedan bloqueadas; puede capturar una nueva solicitud.' });
-    else if (value?.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: value.message });
+    else if (value?.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: mensajeVisible(422, value) });
   }
 
   async function show(eventId) {
@@ -311,10 +314,11 @@ export default function SurtidoPanel({ orderId, session }) {
     <h2 className="text-xl font-semibold">Surtido de materiales</h2>
     <p className="text-sm">La disponibilidad mostrada es la de la última consulta y puede cambiar; el servidor valida cada surtido al confirmarlo.</p>
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
-      <p>{notice.text}{notice.code ? ` (${notice.code})` : ''}</p>
+      <p>{notice.text}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
       {notice.changed && <p className="text-sm">Los datos se actualizaron con el estado actual. Lo capturado se conserva sin cambios para que lo revise.</p>}
-      {notice.kind === 'sesion' && <a className="underline" href="/auth/login">Iniciar sesión</a>}
+      {/* H-112: el reingreso se abre en otra pestaña y regresa a esta ruta; lo capturado aquí no se pierde. */}
+      {notice.kind === 'sesion' && <a className="underline" href={urlInicioSesion()} target="_blank" rel="noopener noreferrer">Iniciar sesión (se abre en otra pestaña)</a>}
     </div>}
 
     {stage === 'uncertain' && reference && <section aria-label="Surtido pendiente de confirmar" className="rounded-md border border-amber-400 p-3 space-y-2">
@@ -338,7 +342,7 @@ export default function SurtidoPanel({ orderId, session }) {
       <h3 className="font-semibold">Surtido confirmado</h3>
       <p role="status" data-kind="confirmado" data-reading={reading ? 'si' : 'no'}>{reading ? 'Surtido confirmado. Leyendo el comprobante…' : 'Surtido confirmado; comprobante no disponible por ahora.'} El material ya quedó surtido: no se reenvía.</p>
       <p className="text-sm break-all">Operación: {reference.operation_id}</p>
-      {readFailure && !reading && <p className="text-sm break-words" data-code={readFailure.code || ''}>Motivo de la lectura fallida: {readFailure.text}{readFailure.code ? ` (${readFailure.code})` : ''}</p>}
+      {readFailure && !reading && <p className="text-sm break-words" data-code={readFailure.code || ''}>Motivo de la lectura fallida: {readFailure.text}</p>}
       {stale && !reading && <p className="text-sm" data-field="stale">Las reservas y existencias mostradas abajo son anteriores a este surtido: no se pudieron actualizar.</p>}
       <Button disabled={busy} onClick={() => readReceipt(reference, 'Surtido confirmado. Se muestra el comprobante persistido.')}>Reintentar lectura del comprobante</Button>
     </section>}

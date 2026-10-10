@@ -1,9 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded} from '../../comun.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, marcarLeidoParaTodos} from '../../comun.js';
 import {OPERAR, CAJA, FINANZAS, idParam, ajuste, hoy, mensajeroValido, efectivoBloqueado, eventoEfectivo, efectivo, efectivoPositivo} from './base.js';
 import {calcularAlertas} from './lecturas.js';
+import {bloquearCuenta} from '../../dominio/finanzas.js';
 
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago ni modifica saldos:
 // los pagos los registra Finanzas con su contexto payments.manual.record; aquí Finanzas solo confirma lo recibido y,
@@ -11,6 +12,12 @@ import {calcularAlertas} from './lecturas.js';
 const r = (extra = {}) => receiptFrom({operation_id: z.string(), ...extra});
 
 export function registrarComandosCaja({command, config}) {
+  // AUD-02: cuenta del cliente de una custodia, bloqueada antes que la custodia (orden común de los comandos de dinero).
+  const cuentaDeLaCustodia = async (c, id) => {
+    const peek = (await c.query('SELECT customer_id FROM logistics_cash_custody WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+    if (!peek) fail(404, 'NO_ENCONTRADO');
+    await bloquearCuenta(c, config, peek.customer_id);
+  };
   command('/api/v1/logistica/caja', {
     name: 'registrarEfectivo', permissions: CAJA,
     schema: z.strictObject({customer_id: uuid, courier_staff_id: uuid, amount: efectivoPositivo, shipment_id: uuid.optional(), order_id: uuid.optional(),
@@ -79,12 +86,16 @@ export function registrarComandosCaja({command, config}) {
   });
 
   // Conciliación: vincula un pago en efectivo YA registrado por Finanzas (mismo cliente, no reversado, mismo importe
-  // contado). No crea ni aplica pagos.
+  // contado). No crea ni aplica pagos. AUD-02 (David, 2026-10-06): conciliar bloquea la cuenta del cliente, como los demás
+  // comandos de dinero y en su mismo orden (primero la cuenta, después lo demás): así un reverso del mismo pago espera a esta
+  // conciliación y la ve, o esta ve el pago ya reversado. La cuenta no avanza (los saldos no cambian). El cliente de la
+  // custodia no cambia nunca (028), por eso se lee antes de bloquearla.
   command('/api/v1/logistica/caja/:id/conciliacion', {
     name: 'conciliarEfectivo', params: idParam, permissions: FINANZAS,
     schema: z.strictObject({expected_revision: revision, payment_id: uuid}),
     receipt: r({custody_id: z.string(), status: z.string(), payment_folio: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => guarded({logistics_cash_custody_payment: [409, 'PAGO_YA_VINCULADO', 'el pago ya está vinculado a otro registro']}, async () => {
+      await cuentaDeLaCustodia(c, params.id);
       const x = await efectivoBloqueado(c, config, params.id, body.expected_revision);
       if (!['recibido', 'diferencia'].includes(x.status)) fail(409, 'TRANSICION_INVALIDA', `${x.status} → conciliado no permitido`);
       const p = (await c.query(`SELECT id,folio,customer_id,method,reversed_at,(amount=$3::numeric) AS mismo_importe,
@@ -102,35 +113,80 @@ export function registrarComandosCaja({command, config}) {
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, x.id, p.id, auth.user_id])).rows[0].revision;
       await eventoEfectivo(c, config, {custodyId: x.id, type: 'conciliado', note: `Pago ${p.folio}`, actor: auth.user_id, operation: key});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'efectivo_conciliado', data: {folio: x.folio, pago: p.folio}});
+      // AUD-115 (David, 2026-10-08): volver a conciliar este efectivo resuelve sus avisos «Conciliación de CJ-… reabierta» (AUD-108)
+      // con el mecanismo de AUD-96: quedan leídos para todos, también para quien reciba el permiso después; no se borra nada.
+      await marcarLeidoParaTodos(c, config, {kind: 'logistica.conciliacion_reabierta', entity: 'efectivo', entityId: x.id});
       return {status: 200, result: {operation_id: key, custody_id: x.id, status: 'conciliado', payment_folio: p.folio, revision: rev}};
     }),
   });
 
+  // AUD-02 (David, 2026-10-06): «Reabrir conciliación». Mientras el efectivo esté conciliado, Finanzas no reversa el pago
+  // vinculado (409 EFECTIVO_CONCILIADO en reversarPago); primero reabre la conciliación con motivo: la custodia vuelve a
+  // «recibido» (o a «diferencia», si el conteo difirió: el estado que tenía antes de conciliar), queda sin pago y el evento
+  // «conciliacion_reabierta» guarda el pago desvinculado y el motivo; la bitácora lo registra. Después Finanzas reversa el pago
+  // y, si corresponde, concilia el efectivo con otro. Es de Finanzas (cobranza), como conciliar. Bloquea la cuenta del cliente
+  // en el mismo orden que conciliar y reversar; la cuenta no avanza. La base lo repite (073: guard_logistics_cash).
+  // AUD-108 (David, 2026-10-08): además de la bitácora, aviso «Conciliación de CJ-… reabierta» a quien concilia efectivo en Caja
+  // (finanzas.cobranza, regla propia en el catálogo de avisos), con el motivo, quién la reabrió y el pago desvinculado; sin montos
+  // (lo leen también quienes no ven importes). A quien la reabrió no se le avisa: ya lo sabe. AUD-115: el aviso queda resuelto
+  // (leído para todos) al volver a conciliar ese efectivo (conciliarEfectivo, arriba).
+  command('/api/v1/logistica/caja/:id/reapertura', {
+    name: 'reabrirConciliacionEfectivo', params: idParam, permissions: FINANZAS,
+    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    receipt: r({custody_id: z.string(), status: z.string(), payment_folio: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      await cuentaDeLaCustodia(c, params.id);
+      const x = await efectivoBloqueado(c, config, params.id, body.expected_revision);
+      if (x.status !== 'conciliado') fail(409, 'TRANSICION_INVALIDA', `${x.status}: solo se reabre una conciliación`);
+      const p = (await c.query('SELECT id,folio FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, x.payment_id])).rows[0];
+      const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_cash_events WHERE laboratory_id=$1 AND custody_id=$2', [config.labId, x.id])).rows[0].s;
+      await c.query(`INSERT INTO logistics_cash_events(laboratory_id,id,custody_id,seq,type,note,payment_id,actor_id,operation_id)
+        VALUES($1,$2,$3,$4,'conciliacion_reabierta',$5,$6,$7,$8)`, [config.labId, randomUUID(), x.id, seq, body.reason, p.id, auth.user_id, key]);
+      const rev = (await c.query(`UPDATE logistics_cash_custody SET status=(CASE WHEN counted_amount=amount THEN 'recibido' ELSE 'diferencia' END),payment_id=NULL,
+        reconciled_at=NULL,reconciled_by=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING status,revision::text`, [config.labId, x.id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'conciliacion_reabierta',
+        data: {folio: x.folio, pago: p.folio, motivo: body.reason, estado: rev.status}});
+      const quien = (await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [config.labId, auth.user_id])).rows[0].display_name;
+      await notify(c, config, {kind: 'logistica.conciliacion_reabierta', severity: 'advertencia', module: 'finanzas', title: `Conciliación de ${x.folio} reabierta`,
+        body: `Reabrió: ${quien}. Motivo: ${body.reason}. Pago desvinculado: ${p.folio}; el efectivo volvió a «${rev.status}».`.slice(0, 2000),
+        entity: 'efectivo', entityId: x.id, audience: 'finanzas.cobranza', exceptUserId: auth.user_id});
+      return {status: 200, result: {operation_id: key, custody_id: x.id, status: rev.status, payment_folio: p.folio, revision: rev.revision}};
+    },
+  });
+
   // Evaluación de alertas con umbrales (entregas atrasadas, bultos sin custodio formal, bultos en ruta sin acuse, efectivo
-  // sin entregar, recolecciones sin vincular) → un aviso por entidad y día. No hay planificador en este entorno: la
-  // evaluación la dispara una persona con logistica.operar desde Alertas.
+  // sin entregar, recolecciones sin vincular) → un aviso por entidad y día. La dispara una persona con logistica.operar desde
+  // Alertas o el planificador (AUD-100, evaluarAlertasLogistica de abajo).
   command('/api/v1/logistica/alertas/evaluacion', {
     name: 'evaluarAlertasLogistica', permissions: OPERAR,
     schema: z.strictObject({}),
     receipt: r({evaluadas: z.string(), notificadas: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      await ajuste(c, config, 'logistica.alertas');
-      const today = await hoy(c, config);
-      // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
-      const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
-      const candidatas = lectura.alertas.filter(a => a.notificable);
-      let n = 0;
-      for (const a of candidatas) {
-        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity_id=$3 AND (created_at AT TIME ZONE $4)::date=$5::date LIMIT 1`,
-          [config.labId, a.kind, a.entity_id, config.laboratoryTimezone, today])).rowCount;
-        if (ya) continue;
-        await notify(c, config, {kind: a.kind, severity: a.severidad, module: 'logistica', title: a.titulo.slice(0, 200), body: a.detalle?.slice(0, 2000) ?? null,
-          entity: a.entity, entityId: a.entity_id, audience: a.audiencia ?? 'logistica.leer'});
-        n += 1;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'alerta', action: 'alertas_evaluadas',
-        data: {evaluadas: String(candidatas.length), notificadas: String(n)}});
-      return {status: 200, result: {operation_id: key, evaluadas: String(candidatas.length), notificadas: String(n)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await evaluarAlertasLogistica({client, config, auth, key}))}}),
   });
+}
+
+// La evaluación de alertas de Logística, compartida por su comando y por el planificador (AUD-100, planificador.js). Con el
+// planificador, `auth` es la cuenta del sistema (AUD-121; sin permisos: la evaluación ve todas las alertas, como ve las de caja
+// quien la dispara) y la auditoría lleva además `bitacora` (origen planificador y quién lo encendió).
+// Verificador de la etapa 6: el botón y el planificador a la vez no repiten el aviso del día: la evaluación toma el mismo bloqueo
+// consultivo que usa Equipos (equipos.alertas) antes de buscar los avisos ya emitidos; la segunda espera y los ve.
+export async function evaluarAlertasLogistica({client: c, config, auth, key, bitacora = null}) {
+  await ajuste(c, config, 'logistica.alertas');
+  await c.query("SELECT pg_advisory_xact_lock(hashtext('logistica.alertas'))");
+  const today = await hoy(c, config);
+  // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
+  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
+  const candidatas = lectura.alertas.filter(a => a.notificable);
+  let n = 0;
+  for (const a of candidatas) {
+    const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity_id=$3 AND (created_at AT TIME ZONE $4)::date=$5::date LIMIT 1`,
+      [config.labId, a.kind, a.entity_id, config.laboratoryTimezone, today])).rowCount;
+    if (ya) continue;
+    await notify(c, config, {kind: a.kind, severity: a.severidad, module: 'logistica', title: a.titulo.slice(0, 200), body: a.detalle?.slice(0, 2000) ?? null,
+      entity: a.entity, entityId: a.entity_id, audience: a.audiencia ?? 'logistica.leer'});
+    n += 1;
+  }
+  await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'alerta', action: 'alertas_evaluadas',
+    data: {evaluadas: String(candidatas.length), notificadas: String(n), ...(bitacora ?? {})}});
+  return {evaluadas: String(candidatas.length), notificadas: String(n)};
 }

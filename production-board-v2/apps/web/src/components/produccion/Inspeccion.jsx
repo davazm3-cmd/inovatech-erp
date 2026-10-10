@@ -29,8 +29,8 @@ import {
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError, upload } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { partidaDesdeUnidad, stationLabel, eventoDeUnidad } from '@/lib/flow';
 import { PRODUCTION_STATUS, QUALITY_STATUS, DELIVERY_STATUS, TONE_BADGE, TONE_DOT, SEVERIDAD_NC, fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
@@ -64,7 +64,7 @@ const StatusPipeline = ({ partida }) => {
             </span>
             <span className={cn('mt-0.5 text-xs font-medium', s.rejected ? 'text-red-700' : s.done ? 'text-emerald-700' : 'text-foreground/80')}>{s.sub}</span>
           </div>
-          {i < steps.length - 1 && <ChevronRight className="my-auto h-4 w-4 shrink-0 text-muted-foreground/50" />}
+          {i < steps.length - 1 && <ChevronRight className="my-auto h-4 w-4 shrink-0 text-muted-foreground" />}
         </div>
       ))}
     </div>
@@ -91,7 +91,8 @@ const PartidaCard = ({ partida, active, onClick }) => (
         {QUALITY_STATUS[partida.qualityStatus]?.label}
       </span>
       {!partida.materialsComplete && (
-        <span className="inline-flex items-center gap-1 text-amber-600"><AlertCircle className="h-3 w-3" /> {partida.materialsStatus === 'surtido' ? 'Material sin consumo registrado' : 'Material sin surtir'}</span>
+        <span className="inline-flex items-center gap-1 text-amber-700"><AlertCircle className="h-3 w-3" /> {partida.materialsStatus === 'surtido' ? 'Material sin consumo registrado'
+          : partida.materialsStatus === 'demanda-pendiente' ? 'Demanda de material en proceso' : 'Material sin surtir'}</span>
       )}
     </div>
   </button>
@@ -145,7 +146,7 @@ const Checklist = ({ criteria, setCriteria, extra, setExtra, disabled, version }
         ))}
       </div>
       {requiredPending > 0 && (
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-600">
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-700">
           <AlertCircle className="h-3.5 w-3.5" /> {requiredPending} criterio(s) obligatorio(s) sin verificar antes de liberar.
         </p>
       )}
@@ -168,7 +169,7 @@ const NoConformidadForm = ({ onSubmit, onCancel, busy, categorias }) => {
   return (
     <div className="rounded-lg border border-red-200 bg-red-50/50 p-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-red-700"><XCircle className="h-4 w-4" /> Registrar no conformidad</div>
-      <p className="mt-1 text-[11px] text-red-700/80">El rechazo registra una no conformidad y deja la UP rechazada en Calidad. El retrabajo se crea desde Retrabajos.</p>
+      <p className="mt-1 text-[11px] text-red-700">El rechazo registra una no conformidad y deja la UP rechazada en Calidad. El retrabajo se crea desde Retrabajos.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label className="text-xs">Severidad</Label>
@@ -208,6 +209,7 @@ const Field = ({ label, value }) => (
 
 // ── Evidencias de la UP (archivos reales con política de tipos/tamaño del laboratorio) ──
 const Evidencias = ({ partida, canUpload, onUploaded }) => {
+  const { subirArchivo } = useCommand();
   const files = useApiQuery(`/archivos?entidad=unidad&id=${partida.uuid}`);
   const input = useRef(null);
   const [subiendo, setSubiendo] = useState(false);
@@ -217,7 +219,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'operacional', categoria: 'evidencia' });
+      await subirArchivo({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'operacional', categoria: 'evidencia' });
       toast.success(`Evidencia adjuntada a ${partida.id}`, { description: file.name });
       files.reload();
       onUploaded?.();
@@ -257,6 +259,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
 
 // ── Panel de detalle de inspección ──
 const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect, canReturn, onChanged }) => {
+  const { enviarComando } = useCommand();
   const enCalidad = partida.enCalidad;
   const pendiente = enCalidad && partida.qualityStatus !== 'liberada' && partida.qualityStatus !== 'rechazada';
   const readOnly = !pendiente;
@@ -288,7 +291,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
     if (!checklist) return;
     setBusy(true);
     try {
-      const r = await command(`/calidad/unidades/${partida.uuid}/inspeccion`, {
+      const r = await enviarComando(`/calidad/unidades/${partida.uuid}/inspeccion`, {
         expected_revision: partida.revision,
         checklist_id: checklist.id,
         checklist_version: checklist.current_version,
@@ -314,7 +317,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
   const devolver = async () => {
     setBusy(true);
     try {
-      const r = await command(`/produccion/unidades/${partida.uuid}/regreso`, {
+      const r = await enviarComando(`/produccion/unidades/${partida.uuid}/regreso`, {
         expected_revision: partida.revision, to_node: Number(returnNode), tipo: 'retorno-operativo', causa: 'Devuelta desde inspección', nota: notes.trim() || null,
       });
       toast.info(`${partida.id} devuelta a ${stationLabel(r.station)}`, { description: 'No es un retrabajo ni una no conformidad.' });
@@ -372,8 +375,10 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <div className="flex-1">
               <p className="font-semibold">{partida.materialsShortage ? 'Material faltante para este trabajo'
-                : partida.materialsStatus === 'surtido' ? 'Material entregado sin consumo registrado (o con material entregado por resolver)' : 'Material reservado sin surtir'}</p>
-              <p className="mt-0.5 text-amber-700/80">La trazabilidad de materiales está incompleta: entregar a producción no es consumir. Según la política del laboratorio, liberar exige una justificación o queda bloqueado hasta registrar el consumo.</p>
+                : partida.materialsStatus === 'surtido' ? 'Material entregado sin consumo registrado (o con material entregado por resolver)'
+                  : partida.materialsStatus === 'demanda-pendiente' ? 'Inventarios aún no procesa la demanda de material de este trabajo (en curso, en reintento o en cuarentena)'
+                    : 'Material reservado sin surtir'}</p>
+              <p className="mt-0.5 text-amber-700">La trazabilidad de materiales está incompleta: entregar a producción no es consumir. Según la política del laboratorio, liberar exige una justificación o queda bloqueado hasta registrar el consumo.</p>
               {pendiente && canInspect && (
                 <Input value={justificacion} maxLength={500} onChange={(e) => setJustificacion(e.target.value)} placeholder="Justificación para liberar con materiales incompletos" className="mt-2 h-8 bg-white text-xs" />
               )}
@@ -409,7 +414,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-foreground">{h.titulo}</p>
                   {h.detalle && <p className="text-[11px] text-muted-foreground">{h.detalle}</p>}
-                  <p className="text-[10px] text-muted-foreground/70">{h.actor} · {fmtFechaHora(new Date(h.ts).toISOString())}</p>
+                  <p className="text-[10px] text-muted-foreground">{h.actor} · {fmtFechaHora(new Date(h.ts).toISOString())}</p>
                 </div>
               </li>
             ))}
@@ -467,7 +472,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
       {readOnly && (
         <div className="shrink-0 border-t bg-muted/30 px-4 py-2.5 sm:px-5">
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" />
             {enCalidad
               ? `UP ${QUALITY_STATUS[partida.qualityStatus]?.label?.toLowerCase()}. Para volver a inspeccionarla, primero debe pasar por su retrabajo.`
               : 'Consulta de solo lectura: las decisiones de calidad aplican a UP en la estación de Calidad.'}

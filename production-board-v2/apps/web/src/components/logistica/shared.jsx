@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { useControlAsociado, CLASE_OBLIGATORIO, ErrorCampo, Faltan } from '@/components/ui/campo';
 import {
   Dialog,
   DialogContent,
@@ -114,7 +115,7 @@ export const LoadingState = ({ label = 'Cargando información logística…' }) 
 
 export const ErrorState = ({ title = 'No se pudo cargar la información', description, onRetry }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-700">
       <AlertTriangle className="h-5 w-5" />
     </div>
     <p className="mt-4 text-sm font-semibold">{title}</p>
@@ -132,7 +133,7 @@ export const ErrorState = ({ title = 'No se pudo cargar la información', descri
 
 export const RestrictedState = ({ title = 'Acceso restringido', description }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
       <Lock className="h-5 w-5" />
     </div>
     <p className="mt-4 text-sm font-semibold">{title}</p>
@@ -173,13 +174,31 @@ export const ReglasAviso = ({ reglas }) => (
   </div>
 );
 
-export const Campo = ({ label, hint, children, htmlFor }) => (
-  <div className="grid gap-1.5">
-    <Label htmlFor={htmlFor} className="text-[11px] font-medium">{label}</Label>
-    {children}
-    {hint && <p className="text-[10px] leading-snug text-muted-foreground">{hint}</p>}
-  </div>
-);
+// H-50 y H-51: la etiqueta queda conectada al control (htmlFor e id, components/ui/campo.jsx); `htmlFor` explícito se respeta.
+// `required` marca el campo obligatorio (asterisco y aria-required) y `error` muestra debajo por qué no se puede enviar.
+export const Campo = ({ label, hint, children, htmlFor, required, error, errorTestId }) => {
+  const { hijos, idControl, idAyuda, idError } = useControlAsociado(children, { htmlFor, required, error, hint });
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor={idControl ?? undefined} className={cn('text-[11px] font-medium', required && CLASE_OBLIGATORIO)}>{label}</Label>
+      {hijos}
+      <ErrorCampo id={idError} testId={errorTestId}>{error}</ErrorCampo>
+      {hint && <p id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{hint}</p>}
+    </div>
+  );
+};
+
+// H-51: motivo por el que un importe en efectivo no se puede enviar, o null si es válido. Repite el formato que acepta el
+// servidor (modulos/logistica/base.js: hasta 12 enteros y 2 decimales con punto, sin signo); el servidor lo vuelve a validar.
+// El separador de miles («1,500.00») se rechaza con un mensaje claro en lugar del genérico del servidor.
+export function motivoImporte(valor, { positivo = true } = {}) {
+  const v = (valor ?? '').trim();
+  if (!v) return 'Escribe el importe.';
+  if (v.includes(',')) return 'Escribe el importe sin comas ni separadores de miles, con punto decimal (por ejemplo 1500.00).';
+  if (!/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/.test(v)) return 'El importe admite solo números: hasta 12 enteros y 2 decimales con punto (por ejemplo 1500.00).';
+  if (positivo && !/[1-9]/.test(v)) return 'El importe debe ser mayor que cero.';
+  return null;
+}
 
 // Diálogo de formulario con confirmación; el servidor valida todo de nuevo. Mientras se cierra (animación) conserva el
 // último contenido abierto para no mostrar el formulario vacío.
@@ -188,7 +207,8 @@ export const FormDialog = ({ open, ...props }) => {
   if (open) ultimo.current = props;
   return <FormDialogContenido open={open} {...(open ? props : ultimo.current)} onOpenChange={props.onOpenChange} />;
 };
-const FormDialogContenido = ({ open, onOpenChange, title, description, children, onSubmit, submitLabel = 'Guardar', busy, disabled, destructive, wide }) => (
+// H-51: `faltan` (lista; los valores falsos se ignoran) dice, junto al botón apagado, qué dato falta para poder enviar.
+const FormDialogContenido = ({ open, onOpenChange, title, description, children, onSubmit, submitLabel = 'Guardar', busy, disabled, destructive, wide, faltan }) => (
   <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className={cn('max-h-[90vh] overflow-y-auto', wide ? 'sm:max-w-xl' : 'sm:max-w-md')}>
       <DialogHeader>
@@ -203,6 +223,7 @@ const FormDialogContenido = ({ open, onOpenChange, title, description, children,
         }}
       >
         {children}
+        <Faltan lista={disabled && !busy ? faltan : null} />
         <DialogFooter className="mt-1 gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy || disabled} className="gap-1.5">
@@ -228,7 +249,8 @@ export function useAccion(reload) {
       onError: (error) => {
         conflicto = error.code === 'REVISION_CAMBIO';
         toast.error(conflicto ? 'El registro cambió mientras preparabas la acción' : describeError(error), {
-          description: conflicto ? 'Se recargó la vista con los datos vigentes; revisa y vuelve a intentar.' : error.code && error.code !== 'DATOS_INVALIDOS' ? error.code : undefined,
+          // H-110: el aviso no muestra el código interno del rechazo (p. ej. RUTA_SIN_PARADAS); el mensaje ya lo explica.
+          description: conflicto ? 'Se recargó la vista con los datos vigentes; revisa y vuelve a intentar.' : undefined,
         });
         onError?.(error);
       },

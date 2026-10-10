@@ -196,7 +196,7 @@ const MantenimientoDetalle = ({ equipo, planes }) => {
                   <ul className="mt-3 space-y-1.5">
                     {p.checklist.map((item) => (
                       <li key={item.id} className="flex items-center gap-2.5 rounded-lg border bg-card px-3 py-1.5 text-[12px] text-foreground">
-                        <Circle className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" /> {item.label}
+                        <Circle className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> {item.label}
                       </li>
                     ))}
                   </ul>

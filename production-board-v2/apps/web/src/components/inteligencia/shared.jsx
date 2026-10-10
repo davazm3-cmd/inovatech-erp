@@ -16,6 +16,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Cajon } from '@/components/ui/cajon';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
@@ -66,7 +67,7 @@ export const Comparador = ({ comp, unidad }) => {
   const Icon = direccion === 'up' ? TrendingUp : direccion === 'down' ? TrendingDown : Minus;
   // Si lo favorable es «sin dirección» (flat) o no hubo cambio, el movimiento se muestra neutro.
   const favorable = bueno === 'flat' || direccion === 'flat' ? null : direccion === bueno;
-  const tone = favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-600' : 'text-red-600';
+  const tone = favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-700' : 'text-red-700';
   const abs = Math.abs(Number(delta));
   const sign = direccion === 'up' ? '+' : direccion === 'down' ? '−' : '';
   const cantidad = tipo === 'pp' ? `${num(abs, { maximumFractionDigits: 1 })} pp` : unidad === 'MXN' ? money(abs) : `${num(abs)}${unidad ? ` ${unidad}` : ''}`;
@@ -107,12 +108,12 @@ export const KpiCard = ({ kpi, onDrilldown, fuentes, className }) => {
         <p className="text-[12px] font-medium leading-tight text-foreground">{kpi.label}</p>
         <div className="flex shrink-0 flex-wrap justify-end gap-1">
           {kpi.estimado && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[9px] font-medium text-violet-700" title="Estimación con fórmula declarada">
+            <span className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700" title="Estimación con fórmula declarada">
               <FlaskConical className="h-2.5 w-2.5" /> estimación
             </span>
           )}
           {kpi.nota && (
-            <span title={kpi.nota} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-medium text-amber-700">
+            <span title={kpi.nota} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
               <Info className="h-2.5 w-2.5" /> nota
             </span>
           )}
@@ -221,7 +222,7 @@ export const LoadingState = ({ label = 'Consolidando hechos autorizados…' }) =
   </div>
 );
 export const ErrorState = ({ title = 'No se pudo consolidar la información', description, onRetry }) => (
-  <Estado icon={AlertTriangle} tone="border-red-200 bg-red-50 text-red-600" title={title}
+  <Estado icon={AlertTriangle} tone="border-red-200 bg-red-50 text-red-700" title={title}
     description={description || 'Ocurrió un error al leer los hechos de los módulos fuente. Intenta nuevamente.'}
     action={onRetry && (
       <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={onRetry}>
@@ -230,7 +231,7 @@ export const ErrorState = ({ title = 'No se pudo consolidar la información', de
     )} />
 );
 export const RestrictedState = ({ title = 'Acceso restringido', description }) => (
-  <Estado icon={Lock} tone="border-amber-200 bg-amber-50 text-amber-600" title={title}
+  <Estado icon={Lock} tone="border-amber-200 bg-amber-50 text-amber-700" title={title}
     description={description || 'Tu perfil no tiene permiso para ver esta información. Solicita acceso al responsable del laboratorio.'} />
 );
 export const ConfigPendiente = ({ title = 'Configuración pendiente', description }) => (
@@ -340,12 +341,12 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
   const local = kpi.filasLocales;
   const data = local ? { columnas: local.columnas, filas: local.filas, total: local.filas.length, truncado: false, modulo: local.modulo } : hechos.data;
   return (
-    <div className={cn('fixed inset-0 z-50 flex justify-end transition-opacity', open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0')} onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div className="relative flex h-full w-full max-w-2xl flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Hechos de ${kpi.label}`}>
+    // H-52: cajón de Radix (components/ui/cajon.jsx): Escape lo cierra, el foco entra y vuelve al indicador, y cerrado se
+    // desmonta (antes seguía montado, transparente, y su botón «Cerrar» recibía el foco).
+    <Cajon open={open} onClose={onClose} etiqueta={`Hechos de ${kpi.label}`} className="max-w-2xl">
         <div className="flex items-start justify-between gap-3 border-b p-4">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Drill-down · hechos autorizados</p>
+            <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Detalle · hechos autorizados</p>
             <h3 className="mt-1 text-sm font-semibold text-foreground">{kpi.label}</h3>
           </div>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={onClose}>Cerrar</Button>
@@ -422,7 +423,6 @@ export const DrilldownPanel = ({ kpi, open, onClose, periodo, filtros }) => {
             No se captura, corrige ni modifica operación desde aquí.
           </div>
         </div>
-      </div>
-    </div>
+    </Cajon>
   );
 };

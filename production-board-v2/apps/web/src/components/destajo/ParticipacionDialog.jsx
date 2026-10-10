@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { COMPLEJIDAD_LABEL, MARCA_LABEL, editable, sumaPorcentajes } from './formato';
+import { COMPLEJIDAD_LABEL, MARCA_LABEL, cambioDeCompletitud, cantidad, editable, sumaPorcentajes } from './formato';
 
 // Registro posterior o corrección de la participación de UNA visita (salida de la UP de un nodo). Todo cambio es una
 // versión nueva con motivo; el servidor valida personal activo, porcentajes (suma ≤ 100), reglas por empleado y que
@@ -20,7 +20,8 @@ const AUTO = '__auto__';
 
 function inicial({ modo, participacion, ajuste }) {
   if (modo === 'registrar' || !participacion) {
-    return { responsable: '', colaboradores: [], complejidad: AUTO, evidencia: false, completitud: 'completa', unidades: '', tiempo: '', marcas: [], motivo: '', anulada: false };
+    return { responsable: '', colaboradores: [], complejidad: AUTO, evidencia: false, completitud: 'completa', unidades: '', avisoUnidades: false, tiempo: '', marcas: [], motivo: '',
+      anulada: false };
   }
   const p = participacion;
   const base = {
@@ -30,6 +31,7 @@ function inicial({ modo, participacion, ajuste }) {
     evidencia: !!p.evidencia,
     completitud: p.completitud,
     unidades: editable(p.unidades),
+    avisoUnidades: false,
     tiempo: p.tiempo_min ?? '',
     marcas: p.marcas ?? [],
     motivo: '',
@@ -60,6 +62,7 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
   const nombre = (id) => personal.find((s) => s.id === id)?.display_name ?? '—';
   const reglaResp = personal.find((s) => s.id === form.responsable)?.regla;
   const destino = participacion ? participacion : visita;
+  const cantidadTrabajo = destino?.cantidad_trabajo ?? null;
   const set = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const setColab = (i, patch) => set({ colaboradores: form.colaboradores.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
 
@@ -71,6 +74,8 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
     if (form.colaboradores.some((c) => c.porcentaje !== '' && !PCT.test(String(c.porcentaje)))) return 'Cada porcentaje debe estar entre 0 y 100 (hasta 4 decimales).';
     const explicitos = form.colaboradores.filter((c) => c.porcentaje !== '').map((c) => String(c.porcentaje));
     if (sumaPorcentajes(explicitos).excede) return 'La suma de porcentajes de colaboradores excede 100.';
+    // H-08: un trabajo parcial se paga por las unidades hechas (sin ellas se pagaría completo); el servidor lo vuelve a exigir.
+    if (form.completitud === 'parcial' && !form.anulada && form.unidades === '') return 'Un trabajo parcial se paga por las unidades hechas: captura las unidades.';
     if (form.unidades !== '' && (!UNIDADES.test(String(form.unidades)) || !/[1-9]/.test(String(form.unidades)))) return 'Las unidades deben ser un número positivo (hasta 4 decimales).';
     if (form.tiempo !== '' && !/^[0-9]{1,5}$/.test(String(form.tiempo))) return 'El tiempo de trabajo debe ser un número entero de minutos.';
     if (!form.motivo.trim()) return 'El motivo es obligatorio: queda en la auditoría de la participación.';
@@ -163,13 +168,13 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                   <Input value={c.porcentaje} onChange={(e) => setColab(i, { porcentaje: e.target.value.trim() })} placeholder="% (vacío = por defecto)"
                     className="h-8 w-36 font-mono text-xs" aria-label={`Porcentaje del colaborador ${i + 1}`} inputMode="decimal" />
                   <button type="button" onClick={() => set({ colaboradores: form.colaboradores.filter((_, j) => j !== i) })}
-                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-600" aria-label={`Quitar colaborador ${i + 1}`}>
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700" aria-label={`Quitar colaborador ${i + 1}`}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               ))}
               {form.colaboradores.length > 0 && (
-                <p className={suma.excede ? 'text-[10px] text-red-600' : 'text-[10px] text-muted-foreground'}>
+                <p className={suma.excede ? 'text-[10px] text-red-700' : 'text-[10px] text-muted-foreground'}>
                   Suma capturada: {suma.texto}% · el responsable recibe el resto. Sin porcentaje se aplica el de la configuración vigente.
                 </p>
               )}
@@ -188,7 +193,8 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
               </div>
               <div className="grid gap-1.5">
                 <Label className="text-xs">Completitud</Label>
-                <Select value={form.completitud} onValueChange={(v) => set({ completitud: v })}>
+                {/* Cambiar la completitud vacía las unidades: las de un parcial se capturan (H-08) y no pasan a la completa (R20). */}
+                <Select value={form.completitud} onValueChange={(v) => set(cambioDeCompletitud(form, v))}>
                   <SelectTrigger className="h-8 text-xs" aria-label="Completitud"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="completa">Completa</SelectItem>
@@ -197,8 +203,9 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                 </Select>
               </div>
               <div className="grid gap-1.5">
-                <Label className="text-xs">Unidades</Label>
-                <Input value={form.unidades} onChange={(e) => set({ unidades: e.target.value.trim() })} placeholder="Cantidad del trabajo"
+                <Label className="text-xs">{form.completitud === 'parcial' ? 'Unidades hechas' : 'Unidades'}</Label>
+                <Input value={form.unidades} onChange={(e) => set({ unidades: e.target.value.trim() })}
+                  placeholder={form.completitud === 'parcial' ? 'Obligatorio' : 'Cantidad del trabajo'}
                   className="h-8 font-mono text-xs" aria-label="Unidades" inputMode="decimal" />
               </div>
               <div className="grid gap-1.5">
@@ -207,6 +214,17 @@ export default function ParticipacionDialog({ open, onOpenChange, modo = 'regist
                   aria-label="Tiempo de trabajo en minutos" inputMode="numeric" />
               </div>
             </div>
+            {form.completitud === 'parcial' && (
+              <p className="text-[10px] text-muted-foreground">
+                Parcial: se paga por las unidades hechas que captures (si la regla de destajo paga el trabajo parcial). Sin unidades no se paga.
+              </p>
+            )}
+            {form.completitud === 'completa' && form.avisoUnidades && form.unidades === '' && (
+              <p className="rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-800" role="status" data-testid="aviso-unidades-completa">
+                Se vaciaron las unidades del parcial: sin unidades, una participación completa se paga por la cantidad del trabajo
+                {cantidadTrabajo ? ` (${cantidad(cantidadTrabajo)})` : ''}.
+              </p>
+            )}
 
             <label className="flex items-center gap-2 text-xs">
               <Checkbox checked={form.evidencia} onCheckedChange={(v) => set({ evidencia: v === true })} aria-label="Evidencia registrada" />

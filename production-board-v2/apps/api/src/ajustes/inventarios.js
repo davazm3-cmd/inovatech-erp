@@ -27,8 +27,15 @@ export const AMBITOS = {
   'inventario.reorden': {modulo: 'inventarios', titulo: 'Reorden', leer: LEER, escribir: [...ESCRIBIR, 'inventario.comprar'],
     esquema: z.strictObject({dias_historial_consumo: entero(1, 365), critico_pct_minimo: decimal(0, 100)})},
   // Conteos cíclicos: aprobación de ajustes, segregación de funciones, tolerancia (%) y conteo ciego.
-  'inventario.conteos': {modulo: 'inventarios', titulo: 'Conteos cíclicos', leer: LEER, escribir: ESCRIBIR,
-    esquema: z.strictObject({requiere_aprobacion: z.boolean(), aprobador_distinto: z.boolean(), tolerancia_pct: decimal(0, 100), conteo_ciego: z.boolean()})},
+  // AUD-09 (David, 2026-10-06; H-42): la política lleva un permiso propio fuera de Almacén, «Política de conteos»
+  // (`inventario.politica_conteos`, migración 074), como la de compras: contar ni configurar el inventario dan acceso a ella. De
+  // fábrica lo tiene solo Administración. «Aprueba otra persona» (aprobador_distinto) viene encendida: una versión sin la clave
+  // cuenta como encendida y se guarda encendida. Apagarla queda en la bitácora con el motivo del cambio (el de toda versión) y
+  // cada aprobación que se apoya en ella apagada lo deja escrito en su auditoría (modulos/inventarios/conteos.js).
+  'inventario.conteos': {modulo: 'inventarios', titulo: 'Conteos cíclicos', leer: [...LEER, 'inventario.politica_conteos'],
+    escribir: ['inventario.politica_conteos'],
+    esquema: z.strictObject({requiere_aprobacion: z.boolean(), aprobador_distinto: z.boolean().default(true), tolerancia_pct: decimal(0, 100),
+      conteo_ciego: z.boolean()})},
   // Reutilización del material entregado al corregir una orden o devuelto (política aprobada por David el 2026-10-04): cada
   // criterio aplica a una categoría (familia) o a un artículo; el del artículo manda. Indica qué verifica Calidad, si lo
   // devuelto entra retenido a evaluación y cómo se mide (conteo, pesaje o volumen en la unidad de existencia o en su

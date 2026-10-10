@@ -3,6 +3,54 @@ import { api } from '@/lib/api';
 import { aplicarEstaciones, STATIONS } from '@/lib/orderConfig';
 import { aplicarParametrosFlujo } from '@/data/flow';
 import { buildFlowModel, categoriaDeLinea } from '@/lib/flow';
+import { CATEGORIAS } from '@/components/configuracion/estructura';
+
+// Ajustes sin los que no se calculan métricas del tablero (aviso de configuración pendiente). H-49 (etapa 6 de la auditoría del
+// 2026-10-06): el aviso nombra cada ajuste como lo nombra Configuración (título de su sección y categoría en estructura.js), no con
+// su clave técnica, y solo ofrece el enlace a quien puede guardarlo. `escribir` repite los permisos de escritura del servidor
+// (AMBITOS en apps/api/src/ajustes/base.js; tests/aviso-configuracion.test.mjs comprueba que coinciden): es presentación, el
+// servidor vuelve a autorizar cada cambio. `campo`: el ajuste existe pero le falta ese dato.
+const AJUSTES_TABLERO = [
+  { clave: 'produccion.capacidad', escribir: ['configuracion.gestionar', 'produccion.configurar'] },
+  { clave: 'produccion.plazos', escribir: ['configuracion.gestionar', 'produccion.configurar'] },
+  { clave: 'produccion.restricciones', escribir: ['configuracion.gestionar', 'produccion.configurar'] },
+  { clave: 'laboratorio.operacion', campo: 'dia_inicio_semana', escribir: ['configuracion.gestionar'] },
+];
+
+// Ajustes que faltan, con su nombre para personas: `{ clave, nombre, categoria, categoriaNombre, escribir }`. Sin la estructura
+// de Producción (la sesión no la lee) no se informa nada.
+export function configuracionPendiente(estructura) {
+  if (!estructura) return [];
+  return AJUSTES_TABLERO.filter(({ clave, campo }) => {
+    const valor = estructura.settings?.[clave];
+    return campo ? !valor?.[campo] : !valor;
+  }).map(({ clave, campo, escribir }) => {
+    const categoria = CATEGORIAS.find((c) => c.sections.some((s) => s.scope === clave));
+    const seccion = categoria?.sections.find((s) => s.scope === clave);
+    const dato = campo && seccion?.fields?.find((f) => f.id === campo);
+    return {
+      clave,
+      nombre: dato ? `${seccion.title}: ${dato.label.toLowerCase()}` : seccion?.title ?? clave,
+      categoria: categoria?.id ?? null,
+      categoriaNombre: categoria?.label ?? null,
+      escribir,
+    };
+  });
+}
+
+// Qué dice el aviso a esta sesión: los ajustes que puede guardar, agrupados por categoría de Configuración (con enlace), y cuántos
+// le faltan que no puede guardar (para esos, una línea corta: «pídalos a la administración»).
+export function avisoConfiguracion(pendientes, can) {
+  const grupos = [];
+  let ajenos = 0;
+  for (const p of pendientes ?? []) {
+    if (!p.categoria || !can(...p.escribir)) { ajenos += 1; continue; }
+    let g = grupos.find((x) => x.categoria === p.categoria);
+    if (!g) grupos.push(g = { categoria: p.categoria, categoriaNombre: p.categoriaNombre, nombres: [] });
+    g.nombres.push(p.nombre);
+  }
+  return { grupos, ajenos };
+}
 
 // Datos operativos del tablero (Órdenes + Producción + Calidad) leídos del servidor. Sustituye a las órdenes de
 // ejemplo y a los movimientos en memoria del prototipo: cada acción es un comando y, al terminar, se vuelve a leer.
@@ -55,6 +103,7 @@ export function ordenDesdeApi(o, hoy) {
     requestedDueDate: o.requested_due_date,
     receivedAt: o.received_at,
     deliveredAt: o.delivered_at,
+    terminatedAt: o.terminated_at ?? null,
     cancelledAt: o.cancelled_at ?? null,
     cancelReason: o.cancel_reason ?? null,
     revision: o.revision,
@@ -269,8 +318,9 @@ export function useOperacion(can) {
     return {
       orders, ordersById, flowModel, hoy, estructura,
       economyVisible: Boolean(raw.ordenes?.economy_visible), costsVisible: Boolean(estructura?.costs_visible),
-      configPendiente: estructura ? [...['produccion.capacidad', 'produccion.plazos', 'produccion.restricciones'].filter((k) => !estructura.settings?.[k]),
-        ...(estructura.settings?.['laboratorio.operacion']?.dia_inicio_semana ? [] : ['laboratorio.operacion (inicio de semana)'])] : [],
+      configPendiente: configuracionPendiente(estructura),
+      // H-113: ¿el laboratorio tiene alguna orden, aunque quede fuera de los 60 días del tablero? null si no se sabe.
+      hayOrdenes: typeof raw.ordenes?.hay_ordenes === 'boolean' ? raw.ordenes.hay_ordenes : null,
     };
   }, [state.raw]);
 

@@ -8,7 +8,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, heldSql, enCuarentenaSql, estadoSql,
   ESTADOS_PERDIDA, estadoMaterialesSql, RESERVA_SATISFECHA_SQL} from '../../dominio/inventarios.js';
-import {anotar, moverCustodia, reponerNecesidad, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
+import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 
@@ -383,7 +383,8 @@ export function registrarOperaciones({read, command, config}) {
       motivo: z.enum(['excedente', 'sustitucion']).optional().default('excedente')}),
     receipt: receiptFrom({operation_id: z.string(), quantity: z.string(), unit: z.string(), motivo: z.string(),
       returns: z.array(z.object({folio: z.string(), delivery_movement_id: z.string(), movement_id: z.string(), quantity: z.string()})),
-      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable(),
+      difference: z.object({difference_id: z.string(), folio: z.string(), quantity: z.string(), status: z.enum(['aceptada', 'en_revision'])}).nullable()}),
     execute: async ({client: c, auth, key, body}) => {
       const up = await unidadProduccion(c, config, body.unit_id);
       const w = await almacenActivo(c, config, body.warehouse_id);
@@ -400,6 +401,7 @@ export function registrarOperaciones({read, command, config}) {
       }
       await bloquearClaves(c, config, [{sku_id: lot.sku_id, warehouse_id: w.id}]);
       const devueltas = [];
+      let primera = null;
       let resta = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
       for (const k of custodias) {
         if (!(await compara(c, resta, '>', '0'))) break;
@@ -407,24 +409,31 @@ export function registrarOperaciones({read, command, config}) {
         if (!(await compara(c, x, '>', '0'))) continue;
         const mov = await insertarMovimiento(c, config, {type: 'devolucion', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: w.id, quantity: x, unit: lot.unit,
           order_id: up.order_id, work_id: up.work_id, actor: auth.user_id, operation: key, reason: `devolución ${up.code}`});
-        const f = await anotar(c, config, {delivery: k.delivery_movement_id, kind: 'devuelto_up', quantity: x, movementId: mov.id,
+        const entrada = randomUUID();
+        primera ??= entrada;
+        const f = await anotar(c, config, {delivery: k.delivery_movement_id, kind: 'devuelto_up', quantity: x, movementId: mov.id, id: entrada,
           note: `${body.motivo === 'sustitucion' ? 'Para sustituir' : 'Sobrante'}: devuelto por ${up.code} a ${w.code}${body.note ? ` · ${body.note}` : ''}`.slice(0, 1000), auth, key});
         await moverCustodia(c, config, k.delivery_movement_id, {assigned: `-${x}`, returned: x});
         devueltas.push({folio: f, delivery_movement_id: k.delivery_movement_id, movement_id: mov.id, quantity: x});
         resta = await calcula(c, '($1::numeric-$2::numeric)::numeric(14,4)', [resta, x]);
       }
       let adicional = null;
+      const work = (await c.query('SELECT id,order_id,position,(retired_at IS NOT NULL) AS retirado FROM works WHERE laboratory_id=$1 AND id=$2', [config.labId, up.work_id])).rows[0];
       if (body.motivo === 'sustitucion') {
-        const work = (await c.query('SELECT id,order_id,position,(retired_at IS NOT NULL) AS retirado FROM works WHERE laboratory_id=$1 AND id=$2', [config.labId, up.work_id])).rows[0];
         adicional = await reponerNecesidad(c, config, {work, skuId: lot.sku_id, motivo: `Sustitución del material devuelto por ${up.code} (${devueltas.map(d => d.folio).join(', ')})`.slice(0, 200),
           auth, key});
       }
       const cantidad = await calcula(c, '$1::numeric(14,4)', [body.quantity]);
+      // AUD-14 (a) (H-95): lo devuelto como excedente no fue necesario: diferencia aceptada «no fue necesario» en el mismo paso.
+      // AUD-109: sin consumo y con requisito técnico o material no medible, en revisión técnica (D20) en vez de aceptada.
+      const diferencia = body.motivo === 'excedente' && primera
+        ? await diferenciaPorExcedente(c, config, {work, skuId: lot.sku_id, unit: lot.unit, cantidad, entryId: primera, folioDevolucion: devueltas[0].folio, auth, key})
+        : null;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad', entityId: up.id, action: 'material_devuelto',
         data: {unit: up.code, lot: lot.code, warehouse: w.code, quantity: cantidad, motivo: body.motivo, returns: devueltas,
-          additional_reservation: adicional ? adicional.additional : null}});
+          additional_reservation: adicional ? adicional.additional : null, difference: diferencia?.folio ?? null}});
       return {status: 201, result: {operation_id: key, quantity: cantidad, unit: lot.unit, motivo: body.motivo, returns: devueltas,
-        additional_reservation: adicional ? {sku_code: adicional.sku_code, quantity: adicional.quantity, additional: adicional.additional} : null}};
+        additional_reservation: adicional ? {sku_code: adicional.sku_code, quantity: adicional.quantity, additional: adicional.additional} : null, difference: diferencia}};
     },
   });
 
@@ -558,33 +567,27 @@ export function registrarOperaciones({read, command, config}) {
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
       WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, id])).rows[0];
     if (!up) throw new ApiError(404, 'NO_ENCONTRADO');
-    // La demanda vigente del trabajo es la del ÚLTIMO evento completo que lo incluye: corregir producto o cantidad de una orden
-    // devuelta congela una demanda nueva (035) y la anterior deja de aplicar entera, también los artículos que ya no lleva.
-    // Con material entregado (040) esa demanda es lo que el evento reserva más lo que cubre el material por resolver
-    // (material_coverage); un evento de material adicional solo vuelve a reservar parte de esa misma demanda.
-    const materiales = (await c.query(`WITH ultimo AS (
-        SELECT e.id FROM business_events e
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-        WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.type='orden_enviada' AND d->>'work_id'=$3::text
-          AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional' ORDER BY e.sequence DESC LIMIT 1),
-      partes AS (
-        SELECT (l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node,(l->>'quantity')::numeric AS q
-        FROM business_events e JOIN ultimo u ON u.id=e.id
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END
-          || CASE WHEN jsonb_typeof(d->'material_coverage')='array' THEN d->'material_coverage' ELSE '[]'::jsonb END) l
-        WHERE e.laboratory_id=$1 AND d->>'work_id'=$3::text),
-      snap AS (SELECT sku_id,max(route_node) AS route_node,sum(q)::numeric(14,4)::text AS snapshot_qty FROM partes GROUP BY sku_id),
+    // La demanda vigente del trabajo (055, inventory_work_demand): la del ÚLTIMO evento completo que lo incluye, con la
+    // resolución autorizada aplicada (la misma que se reserva), más lo que cubre el material entregado por resolver (040,
+    // material_coverage). Corregir producto o cantidad de una orden devuelta congela una demanda nueva (035) y la anterior deja
+    // de aplicar entera; un evento de material adicional solo vuelve a reservar parte de esa misma demanda. El nodo de ruta de
+    // cada artículo es el de la receta congelada en ese evento (inventory_work_demand_event).
+    const materiales = (await c.query(`WITH demanda AS (SELECT d.sku_id,d.quantity FROM inventory_work_demand($1,$2::uuid) d WHERE d.sku_id IS NOT NULL),
+      nodos AS (SELECT l->>'sku_id' AS sku,max(l->>'route_node') AS route_node FROM inventory_work_demand_event($1,$2::uuid) ev
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(ev.work_demand->'lines')='array' THEN ev.work_demand->'lines' ELSE '[]'::jsonb END
+          || CASE WHEN jsonb_typeof(ev.work_demand->'material_coverage')='array' THEN ev.work_demand->'material_coverage' ELSE '[]'::jsonb END) l GROUP BY 1),
+      snap AS (SELECT d.sku_id,max(n.route_node) AS route_node,sum(d.quantity)::numeric(14,4)::text AS snapshot_qty FROM demanda d
+        LEFT JOIN nodos n ON n.sku=d.sku_id::text GROUP BY d.sku_id),
       res AS (SELECT r.sku_id,
           (array_agg(r.id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS id,
           (array_agg(r.warehouse_id ORDER BY (r.status IN ('reservada','faltante')) DESC,r.created_at DESC))[1] AS warehouse_id,
           sum(r.quantity) AS quantity,sum(r.fulfilled) AS fulfilled,
           CASE WHEN bool_or(r.status='faltante') THEN 'faltante' WHEN bool_or(r.status='reservada') THEN 'reservada' ELSE 'surtida' END AS status
-        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$3::uuid AND r.status<>'cancelada' GROUP BY r.sku_id),
-      mv AS (SELECT m.sku_id,m.movement_type,m.quantity,m.id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.work_id=$3::uuid AND m.movement_type IN ('surtido','devolucion')),
-      co AS (SELECT sku_id,quantity FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=$3::uuid),
-      ch AS MATERIALIZED (SELECT sku_id,kind,quantity,unit_cost FROM inventory_material_charges($1,$5::text,$3::uuid)),
-      cu AS (SELECT sku_id,sum(assigned) AS asignado,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$3::uuid
+        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=$2::uuid AND r.status<>'cancelada' GROUP BY r.sku_id),
+      mv AS (SELECT m.sku_id,m.movement_type,m.quantity,m.id FROM stock_movements m WHERE m.laboratory_id=$1 AND m.work_id=$2::uuid AND m.movement_type IN ('surtido','devolucion')),
+      co AS (SELECT sku_id,quantity FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=$2::uuid),
+      ch AS MATERIALIZED (SELECT sku_id,kind,quantity,unit_cost FROM inventory_material_charges($1,$4::text,$2::uuid)),
+      cu AS (SELECT sku_id,sum(assigned) AS asignado,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$2::uuid
         GROUP BY sku_id),
       keys AS (SELECT sku_id FROM snap UNION SELECT sku_id FROM res UNION SELECT sku_id FROM mv UNION SELECT sku_id FROM co UNION SELECT sku_id FROM cu)
       SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,snap.route_node,snap.snapshot_qty,
@@ -596,15 +599,15 @@ export function registrarOperaciones({read, command, config}) {
         coalesce(cu.asignado,0)::numeric(14,4)::text AS asignado,coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
         coalesce((SELECT sum(x.quantity) FROM ch x WHERE x.sku_id=k.sku_id),0)::numeric(14,4)::text AS neto,
         ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE x.sku_id=k.sku_id)' : 'NULL::text'} AS costo,
-        (snap.route_node IS NOT NULL AND snap.route_node=$4) AS current_node,
+        (snap.route_node IS NOT NULL AND snap.route_node=$3) AS current_node,
         ml.estimated::text AS estimated,ml.consumed::text AS real,ml.accepted::text AS accepted,ml.accepted_effective::text AS accepted_effective,
         ml.duplicated::text AS duplicated,ml.pending::text AS por_consumir,ml.excess::text AS excess,
         ml.open_unit,(SELECT count(*) FROM inventory_demand_differences d JOIN works dw ON (dw.laboratory_id,dw.id)=(d.laboratory_id,d.work_id)
-          WHERE d.laboratory_id=$1 AND d.work_id=$3::uuid AND d.sku_id=k.sku_id AND d.status='en_revision' AND d.work_revision=dw.work_revision)::int AS in_review
+          WHERE d.laboratory_id=$1 AND d.work_id=$2::uuid AND d.sku_id=k.sku_id AND d.status='en_revision' AND d.work_revision=dw.work_revision)::int AS in_review
       FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN snap ON snap.sku_id=k.sku_id LEFT JOIN res ON res.sku_id=k.sku_id
       LEFT JOIN cu ON cu.sku_id=k.sku_id LEFT JOIN warehouses w ON (w.laboratory_id,w.id)=($1,res.warehouse_id)
-      CROSS JOIN LATERAL inventory_material_line($1,$3::uuid,k.sku_id) ml ORDER BY s.code`,
-    [config.labId, up.order_id, up.work_id, up.node_code, metodo])).rows;
+      CROSS JOIN LATERAL inventory_material_line($1,$2::uuid,k.sku_id) ml ORDER BY s.code`,
+    [config.labId, up.work_id, up.node_code, metodo])).rows;
     // Custodia del trabajo: lo entregado y aún asignado, por lote, para consumir desde ella o devolverlo.
     const custodia = (await c.query(`SELECT k.sku_id,s.code AS sku_code,s.display_name AS sku_name,k.lot_id,l.code AS lot_code,l.expires_at::text AS expires_at,k.unit,
         sum(k.assigned)::numeric(14,4)::text AS assigned FROM inventory_delivery_custody k JOIN skus s ON (s.laboratory_id,s.id)=(k.laboratory_id,k.sku_id)
@@ -664,7 +667,7 @@ export function registrarOperaciones({read, command, config}) {
     const filtro = `($2::text IS NULL OR e.kind=$2 OR ($2='consumo' AND e.kind='correccion')) AND ($3::uuid IS NULL OR co.station_id=$3) AND ($4::uuid IS NULL OR pu.id=$4)
       AND ($5::text IS NULL OR s.code ILIKE $5 OR s.display_name ILIKE $5 OR l.code ILIKE $5 OR coalesce(oa.folio,'') ILIKE $5 OR coalesce(pu.code,'') ILIKE $5
         OR coalesce(sm.display_name,'') ILIKE $5 OR u.display_name ILIKE $5)`;
-    const joins = `FROM ev e JOIN skus s ON (s.laboratory_id,s.id)=($1,e.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,e.lot_id)
+    const joins = desde => `FROM ${desde} e JOIN skus s ON (s.laboratory_id,s.id)=($1,e.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,e.lot_id)
       JOIN warehouses w ON (w.laboratory_id,w.id)=($1,e.warehouse_id) JOIN users u ON (u.laboratory_id,u.id)=($1,e.actor_id)
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,e.order_id) LEFT JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=($1,e.work_id)
       LEFT JOIN inventory_consumptions_net co ON (co.laboratory_id,co.id)=($1,e.consumption_id)
@@ -673,19 +676,30 @@ export function registrarOperaciones({read, command, config}) {
       LEFT JOIN reworks rw ON (rw.laboratory_id,rw.id)=(co.laboratory_id,co.rework_id) LEFT JOIN inventory_open_units ou ON (ou.laboratory_id,ou.id)=(co.laboratory_id,co.open_unit_id)
       ${metodo ? 'LEFT JOIN inventory_movement_costs($1,$6::text) mc ON mc.movement_id=e.cost_movement_id' : ''}`;
     const base = [config.labId, q.tipo ?? null, q.station_id ?? null, q.unit_id ?? null, q.q ? `%${q.q}%` : null, metodo];
-    const rows = (await c.query(`${ev} SELECT e.id,${isoText('e.at')} AS at,${atText('e.at')} AS at_key,e.kind,e.quantity::text AS quantity,e.unit,e.source,
+    // Sin filtros sobre los datos unidos (texto, estación, unidad), la página se toma de los eventos antes de unirles sus datos y
+    // los totales solo unen el costo (H-12): ni la página ni los totales arman las uniones de toda la historia. Mismo resultado:
+    // cada unión es por llave única o por una llave foránea obligatoria, así que nunca quita ni repite un evento.
+    const directo = !q.q && !q.station_id && !q.unit_id;
+    const tipo = `($2::text IS NULL OR e.kind=$2 OR ($2='consumo' AND e.kind='correccion'))`;
+    const pagina = directo ? `, evp AS (SELECT * FROM ev e WHERE ${tipo} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
+      ORDER BY e.at DESC,e.id DESC LIMIT $9)` : '';
+    const rows = (await c.query(`${ev}${pagina} SELECT e.id,${isoText('e.at')} AS at,${atText('e.at')} AS at_key,e.kind,e.quantity::text AS quantity,e.unit,e.source,
         s.code AS sku_code,s.display_name AS sku_name,l.id AS lot_id,l.code AS lot_code,w.code AS warehouse_code,oa.folio AS order_folio,e.order_id,pu.id AS unit_id,pu.code AS unit_code,
         st.label AS station,coalesce(sm.display_name,u.display_name) AS responsible,rw.code AS rework_code,${folio('UA', 'ou.number')} AS open_unit_folio,co.captured_pieces::text AS pieces,
         co.applied_to_reservation::text AS applied_to_reservation,${folio('CON', 'co.number')} AS folio,co.id AS consumption_id,
         CASE WHEN e.kind='consumo' THEN co.corrected_quantity::text END AS corrected,${folio('COR', 'ccx.number')} AS correction_folio,ccx.reason AS correction_reason,
         ${metodo ? 'mc.unit_cost::numeric(14,4)::text' : 'NULL::text'} AS unit_cost,${metodo ? 'round(-e.quantity*mc.unit_cost,2)::text' : 'NULL::text'} AS cost
-      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
+      ${joins(directo ? 'evp' : 'ev')} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'} AND ($7::timestamptz IS NULL OR (e.at,e.id)<($7::timestamptz,$8::uuid))
       ORDER BY e.at DESC,e.id DESC LIMIT $9`, [...base, cur?.[0] ?? null, cur?.[1] ?? null, q.limit + 1])).rows;
-    const tot = (await c.query(`${ev} SELECT count(*)::int AS registros,
-        ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind IN ('consumo','correccion')),2)::text" : 'NULL::text'} AS costo_consumido,
+    const sumas = `${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind IN ('consumo','correccion')),2)::text" : 'NULL::text'} AS costo_consumido,
         ${metodo ? "round(sum(-e.quantity*mc.unit_cost) FILTER (WHERE e.kind='surtido'),2)::text" : 'NULL::text'} AS costo_entregado,
-        ${metodo ? "round(sum(e.quantity*mc.unit_cost) FILTER (WHERE e.kind='devolucion'),2)::text" : 'NULL::text'} AS costo_devuelto
-      ${joins} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'}`, base)).rows[0];
+        ${metodo ? "round(sum(e.quantity*mc.unit_cost) FILTER (WHERE e.kind='devolucion'),2)::text" : 'NULL::text'} AS costo_devuelto`;
+    const tot = directo
+      ? (await c.query(`${ev} SELECT count(*)::int AS registros,${sumas} FROM ev e
+          ${metodo ? 'LEFT JOIN inventory_movement_costs($1,$3::text) mc ON mc.movement_id=e.cost_movement_id' : ''} WHERE ${tipo}`,
+        metodo ? [config.labId, q.tipo ?? null, metodo] : [config.labId, q.tipo ?? null])).rows[0]
+      : (await c.query(`${ev} SELECT count(*)::int AS registros,${sumas}
+      ${joins('ev')} WHERE ${filtro} ${metodo ? '' : 'AND $6::text IS NULL'}`, base)).rows[0];
     const out = page(rows, q.limit, codec, r => [r.at_key, r.id], ['at_key']);
     return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo}, total: tot, items: out.items, next_cursor: out.next_cursor};
   });

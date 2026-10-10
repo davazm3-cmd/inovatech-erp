@@ -1,7 +1,7 @@
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste, operacion} from './_util.js';
 import {abrirPeriodo, calcularPeriodo, enviarRevision, registrarAjuste, aprobarPeriodo, registrarPagos, periodo} from '../dominio/destajo.js';
 
-// Destajo y nómina productiva: configuración de EJEMPLO SINTÉTICA (cifras del prototipo, data/nomina.js), correcciones
+// Destajo y nómina productiva: configuración de EJEMPLO SINTÉTICA (cifras tomadas del prototipo), correcciones
 // de ejemplo sobre participaciones sembradas por 040 (que las materializa el disparador de 025) y tres periodos
 // quincenales relativos a hoy: el antepasado pagado, el pasado aprobado y el actual abierto. Ninguna cifra está
 // confirmada por el laboratorio (payroll.contract.md §3): todo se cambia en Configuración → Nómina por destajo.
@@ -61,11 +61,18 @@ export async function sembrar(c, config) {
     {codigo: 'repeticion', etiqueta: 'Repetición de estación (decisión pendiente)', descripcion: 'Regla de repeticiones sin definir (payroll.contract.md §3): inactiva, la repetición paga completa.', tipo: 'penalizacion', condicion: 'repeticion', porcentaje: '0', aplica_a: 'todos', activo: false},
   ]});
   await ajuste(c, config, 'destajo.reglas_estacion', {vigente_desde: vigente, evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false});
-  await ajuste(c, config, 'nomina.politica', {separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: false, metodos_pago: ['transferencia', 'efectivo']});
+  // AUD-09 (David, 2026-10-06): las reglas de cuatro ojos vienen encendidas (nadie se ajusta a sí mismo, quien aprueba con
+  // ajustes no los registró, quien paga no aprobó y el reverso de un pago lo autoriza otra persona). La historia de abajo las
+  // respeta: Finanzas calcula, ajusta y paga; Administración aprueba. AUD-23: también la quinta (cancelar un periodo con ajustes de
+  // otra persona, o en la ficha propia, lo autoriza otra persona); apagar cualquiera exige «Política de nómina».
+  await ajuste(c, config, 'nomina.politica', {separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true,
+    separar_ajuste_y_aprobacion: true, separar_pago_y_reverso: true, separar_cancelacion_con_ajustes: true, metodos_pago: ['transferencia', 'efectivo']});
+  // AUD-31 y AUD-47 (David, 2026-10-07): las reglas de los avisos de nómina (p. ej., el de la cancelación solicitada, para aprobar
+  // nómina) las crea 010_base_erp.js desde el catálogo de avisos; se cambian en Configuración › Avisos como las demás.
 
   // 3. Correcciones de EJEMPLO sobre las participaciones más recientes (colaborador, evidencia pendiente, anulación,
   //    marca de bono): como las haría corregirParticipacion, con motivo y operación.
-  const recientes = (await c.query(`SELECT p.id,p.revision,v.responsible_staff_id,v.units::text AS units,v.work_minutes,v.complexity
+  const recientes = (await c.query(`SELECT p.id,p.revision,v.responsible_staff_id,v.units::text AS units,v.units_declared,v.work_minutes,v.complexity
     FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
     WHERE p.laboratory_id=$1 ORDER BY p.work_at DESC,p.participation_number DESC LIMIT 4`, [lab])).rows;
   const cambios = [
@@ -79,9 +86,9 @@ export async function sembrar(c, config) {
     const cambio = cambios[i](r);
     const op = await operacion(c, config, {actor: COORDINADOR, command: 'corregirParticipacion'});
     await c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,evidence_declared,
-      completeness,units,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,'completa',$8,$9,$10,$11,'correccion',$12,$13,$14)`,
+      completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,'completa',$8,$9,$10,$11,$12,'correccion',$13,$14,$15)`,
     [lab, r.id, r.revision + 1, r.responsible_staff_id, JSON.stringify(cambio.collaborators ?? []), cambio.complexity ?? r.complexity, cambio.evidence ?? true,
-      r.units, r.work_minutes, cambio.marks ?? [], cambio.voided ?? false, cambio.reason, COORDINADOR, op]);
+      r.units, r.units_declared, r.work_minutes, cambio.marks ?? [], cambio.voided ?? false, cambio.reason, COORDINADOR, op]);
     await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [lab, r.id, r.revision + 1]);
   }
 

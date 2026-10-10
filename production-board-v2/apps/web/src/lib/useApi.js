@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { api, command, describeError } from '@/lib/api';
+import { api, command, describeError, upload } from '@/lib/api';
+import { crearIntentos, enviarConIntentos, firmaArchivo } from '@/lib/intentos';
 
 // Consulta GET con estados reales de carga/error (sustituyen a los simuladores de estado del prototipo).
 // `path` null desactiva la consulta. `reload()` vuelve a pedir los datos sin desmontar la vista.
@@ -22,22 +23,36 @@ export function useApiQuery(path, { keepPrevious = true } = {}) {
   return { ...state, reload: load };
 }
 
-// Ejecuta un comando con aviso de resultado. Devuelve el acuse o null si falló (el error ya se mostró).
+// Comandos de la web. Todo comando (y toda subida de archivo) pasa por este gancho, que conserva la clave de idempotencia
+// por intención (lib/intentos.js, H-01): mientras el resultado sea incierto (red caída o 5xx), reenviar desde la misma
+// pantalla el mismo cuerpo lleva la misma clave y el servidor reproduce el acuse en lugar de registrar otra vez. Un acuse
+// (2xx) o un rechazo (4xx) cierran el intento. Una `key` explícita del llamador se respeta tal cual.
+//   - run(path, body, {success, onError, key}): avisa el resultado; devuelve el acuse o null si falló (el error ya se
+//     mostró o lo recibió `onError`);
+//   - enviarComando(path, body, {key}): la misma retención sin avisos; devuelve el acuse o lanza el error (con
+//     `incierto: true` si no hubo respuesta definitiva) para las pantallas que lo muestran a su manera;
+//   - subirArchivo({entidad, id, file, visibilidad, categoria, key}): subida con la misma retención (huella: destino y archivo).
 export function useCommand() {
   const [busy, setBusy] = useState(false);
+  const [intentos] = useState(() => crearIntentos());
+  const enviarComando = useCallback((path, body, opciones) => enviarConIntentos(intentos, command, path, body, opciones), [intentos]);
+  const subirArchivo = useCallback(({ key, ...args }) => enviarConIntentos(intentos, (_destino, _firma, { key: clave }) => upload({ ...args, key: clave }),
+    '/archivos', firmaArchivo(args), { key }), [intentos]);
   const run = useCallback(async (path, body, { success, onError, key } = {}) => {
     setBusy(true);
     try {
-      const result = await command(path, body, key ? { key } : {});
+      const result = await enviarComando(path, body, { key });
       if (success) toast.success(typeof success === 'function' ? success(result) : success);
       return result;
     } catch (error) {
       if (onError) onError(error);
-      else toast.error(describeError(error), { description: error.code && error.code !== 'DATOS_INVALIDOS' ? error.code : undefined });
+      // H-110: el aviso no muestra el código interno del rechazo (p. ej. SESION_REQUERIDA o TRANSICION_INVALIDA); el mensaje
+      // del servidor ya lo explica.
+      else toast.error(describeError(error));
       return null;
     } finally {
       setBusy(false);
     }
-  }, []);
-  return { run, busy };
+  }, [enviarComando]);
+  return { run, busy, enviarComando, subirArchivo };
 }

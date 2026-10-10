@@ -10,7 +10,9 @@ import {MODULO, LEER, folio, fechaLaboratorio, bloquearClaves, almacenActivo, co
 //  · sin diferencias → aprobado (conciliado), sin movimientos;
 //  · con diferencias → si la configuración inventario.conteos exige aprobación y alguna diferencia supera la tolerancia
 //    (% sobre el saldo al contar), queda en revisión; si no, se aplica: un movimiento 'ajuste' por línea con diferencia.
-// La aprobación puede exigir un aprobador distinto de quien contó o envió (aprobador_distinto).
+// La aprobación exige un aprobador distinto de quien contó o envió (aprobador_distinto). AUD-09 (David, 2026-10-06; H-42): la
+// regla viene encendida (sin la clave, cuenta como encendida) y solo la apaga quien tiene «Política de conteos»; apagada, aprobar
+// un conteo propio deja la excepción en la auditoría de la decisión.
 const idParam = z.strictObject({id: uuid});
 const AJUSTAR = ['inventario.ajustar'];
 const countReceipt = receiptFrom({operation_id: z.string(), count_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
@@ -222,18 +224,20 @@ export function registrarConteos({read, command, config}) {
       if (k.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el conteo cambió (revisión vigente ${k.revision})`);
       if (k.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `el conteo ${k.folio} está ${k.status}`);
       const ajustes = await ajustesRequeridos(c, config, 'inventario.conteos');
-      if (ajustes.aprobador_distinto) {
-        const participo = (await c.query('SELECT 1 FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_by=$3 LIMIT 1', [config.labId, k.id, auth.user_id])).rowCount;
-        if (participo || k.submitted_by === auth.user_id) fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien contó o envió');
-      }
+      const participo = (await c.query('SELECT 1 FROM inventory_count_lines WHERE laboratory_id=$1 AND count_id=$2 AND counted_by=$3 LIMIT 1', [config.labId, k.id, auth.user_id])).rowCount > 0
+        || k.submitted_by === auth.user_id;
+      const reglaEncendida = ajustes.aprobador_distinto !== false;
+      if (participo && reglaEncendida) fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien contó o envió');
       let aplicados = 0;
       if (body.decision === 'aprobar') aplicados = await aplicarAjustes(c, config, k, auth, key);
       const status = body.decision === 'aprobar' ? 'aprobado' : 'rechazado';
       const rev = (await c.query(`UPDATE inventory_counts SET status=$3,decided_by=$4,decided_at=clock_timestamp(),decision_note=$5,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, k.id, status, auth.user_id, body.note])).rows[0].r;
       const difs = (await diferencias(c, config, k.id, ajustes.tolerancia_pct)).length;
+      // AUD-09: con «aprueba otra persona» apagada, la decisión de quien contó o envió lo deja escrito.
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'conteo', entityId: k.id, action: `conteo_${status}`,
-        data: {folio: k.folio, adjustments: String(aplicados), note: body.note}});
+        data: {folio: k.folio, adjustments: String(aplicados), note: body.note,
+          ...(participo ? {excepcion_cuatro_ojos: 'Aprueba otra persona (apagada en la política de conteos): decide quien contó o envió'} : {})}});
       return {status: 200, result: {operation_id: key, count_id: k.id, folio: k.folio, status, revision: rev, adjustments: aplicados, differences: difs}};
     },
   });

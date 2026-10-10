@@ -452,6 +452,7 @@ try {
   await tab(p, 'recepcion');
   await p.getByTestId('recepcion-salida').click();
   await p.getByTestId(`cerrar-${acuse1.code}`).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await esperarFila('SELECT 1 AS ok FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acuse1.id]);
   log('BD: acuse', acuse1.code, 'cerrado desde Recepción · salida');
   void R2;
@@ -472,13 +473,13 @@ try {
   const r7b = await r7;
   assert.equal(r7b.status(), 409);
   assert.equal((await r7b.json()).code, 'UNIDAD_EN_ENVIO_LOGISTICO');
-  await toast(c, `UNIDAD_EN_ENVIO_LOGISTICO: ${up.D.unitCode} está en ${Dv.code}`);
+  await toast(c, `${up.D.unitCode} está en ${Dv.code}`); // AUD-123: sin el código a la vista
   await foto(c, 'c09-ordenes-409');
   assert.deepEqual(await q1('SELECT status,result->>\'code\' AS code,http_status FROM operations WHERE operation_id=$1', [r7b.request().headers()['idempotency-key']]),
     {status: 'rejected', code: 'UNIDAD_EN_ENVIO_LOGISTICO', http_status: 409});
   assert.equal((await q1('SELECT status FROM production_units WHERE id=$1', [up.D.unitId])).status, 'lista');
   assert.equal(await sinEntregas(), 0);
-  log('Órdenes (coordinador):', `«Entregar» ${up.D.folio} → 409 visible «UNIDAD_EN_ENVIO_LOGISTICO: ${up.D.unitCode} está en ${Dv.code}»;`,
+  log('Órdenes (coordinador):', `«Entregar» ${up.D.folio} → 409 visible «${up.D.unitCode} está en ${Dv.code}» (código UNIDAD_EN_ENVIO_LOGISTICO en la respuesta);`,
     'BD: operación rechazada, UP lista, 0 entregas');
   // 4b. Producción (logistica) con el envío EN RUTA.
   await sellarYUbicar(Dv.id);
@@ -493,7 +494,7 @@ try {
   const r8b = await r8;
   assert.equal(r8b.status(), 409);
   assert.equal((await r8b.json()).code, 'UNIDAD_EN_ENVIO_LOGISTICO');
-  await toast(p, `UNIDAD_EN_ENVIO_LOGISTICO: ${up.D.unitCode} está en ${Dv.code}`);
+  await toast(p, `${up.D.unitCode} está en ${Dv.code}`); // AUD-123: sin el código a la vista
   await foto(p, 'c10-produccion-409');
   assert.equal((await q1('SELECT status FROM production_units WHERE id=$1', [up.D.unitId])).status, 'lista');
   assert.equal(await sinEntregas(), 0);

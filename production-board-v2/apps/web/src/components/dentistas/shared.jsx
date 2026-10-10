@@ -170,7 +170,7 @@ export const LoadingState = ({ label = 'Cargando dentistas…' }) => (
 
 export const ErrorState = ({ title = 'No se pudo cargar la información', description, onRetry }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center" role="alert">
-    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-700">
       <AlertTriangle className="h-5 w-5" />
     </div>
     <p className="mt-4 text-sm font-semibold">{title}</p>
@@ -188,7 +188,7 @@ export const ErrorState = ({ title = 'No se pudo cargar la información', descri
 
 export const RestrictedState = ({ title = 'Acceso restringido', description }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+    <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
       <Lock className="h-5 w-5" />
     </div>
     <p className="mt-4 text-sm font-semibold">{title}</p>

@@ -17,8 +17,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { command, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { ESTADO_RETRABAJO, ORIGEN_RETRABAJO, TONE_BADGE, fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
 import { CrearRetrabajoDialog } from './CalidadDialogs';
@@ -28,6 +28,7 @@ const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 // Retrabajos reales. Crear uno regresa la UP a un paso anterior de su ruta; se completa solo al salir de la estación
 // del retrabajo (o manualmente aquí). El consumo de material de cada retrabajo se registra en Inventarios.
 const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, canUpdate, onChanged }) => {
+  const { enviarComando } = useCommand();
   const [status, setStatus] = useState('all');
   const [origin, setOrigin] = useState('all');
   const [q, setQ] = useState('');
@@ -49,7 +50,7 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
 
   const cambiar = async (r, nuevoEstado) => {
     try {
-      await command(`/calidad/retrabajos/${r.id}/estado`, { expected_revision: r.revision, status: nuevoEstado });
+      await enviarComando(`/calidad/retrabajos/${r.id}/estado`, { expected_revision: r.revision, status: nuevoEstado });
       toast.success(`${r.code}: ${ESTADO_RETRABAJO[nuevoEstado].label.toLowerCase()}`);
     } catch (e) {
       toast.error(describeError(e));
@@ -147,7 +148,7 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
                   <span>Estación {r.station_label}</span>
                   <span>· Asignado a {r.assigned_to || 'sin asignar'}</span>
                   <span>· Creado {fmtFechaHora(r.created_at)} por {r.created_by}</span>
-                  {r.nc_code && <span className="inline-flex items-center gap-1 text-red-600"><ArrowUpRight className="h-3 w-3" /> Desde {r.nc_code}</span>}
+                  {r.nc_code && <span className="inline-flex items-center gap-1 text-red-700"><ArrowUpRight className="h-3 w-3" /> Desde {r.nc_code}</span>}
                   {r.completed_at && <span>· Completado {fmtFechaHora(r.completed_at)}</span>}
                 </div>
               </div>

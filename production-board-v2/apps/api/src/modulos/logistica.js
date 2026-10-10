@@ -4,7 +4,8 @@ import {eventoOrden} from '../dominio/ordenes.js';
 import {registrarLecturas} from './logistica/lecturas.js';
 import {registrarComandosSalida} from './logistica/comandos-salida.js';
 import {registrarComandosEntrada} from './logistica/comandos-entrada.js';
-import {registrarComandosCaja} from './logistica/comandos-caja.js';
+import {registrarComandosCaja, evaluarAlertasLogistica} from './logistica/comandos-caja.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 
 // Módulo Logística (migración 028, privilegios 028, ámbitos src/ajustes/logistica.js, semilla 065). Recolecciones,
 // consolidación, empaque, almacén de salida, despacho, mensajero, acuse, cadena de custodia, custodia de efectivo y
@@ -30,4 +31,7 @@ export async function registrar({app, pool, config}) {
   registrarComandosSalida({command, config});
   registrarComandosEntrada({command, config});
   registrarComandosCaja({command, config});
+  // AUD-100: el planificador corre la misma evaluación que «Evaluar y avisar» de Alertas; AUD-121: a nombre de la cuenta del sistema.
+  registrarTareaPlanificador(app, {id: 'logistica.alertas', etiqueta: 'Alertas de Logística', comando: 'evaluarAlertasLogistica',
+    ejecutar: ({client, actor, key, bitacora}) => evaluarAlertasLogistica({client, config, auth: {user_id: actor, grants: []}, key, bitacora})});
 }

@@ -14,6 +14,9 @@ import {
   RefreshCw,
   Loader2,
   Lock,
+  Ban,
+  Undo2,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +36,7 @@ import {
   SheetFooter,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { api, describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
@@ -46,6 +50,15 @@ import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared'
 // Finanzas → Nómina productiva. Periodos persistidos en el servidor: abrir, calcular (corridas inmutables trazables a
 // cada participación), enviar a revisión, reabrir con motivo, ajustar con motivo, aprobar (inmutable) y registrar el
 // pago manual por empleado. Sin integración bancaria ni timbrado; sin reglas fiscales.
+// AUD-08 (David, 2026-10-06): un periodo abierto se cancela con motivo, un pago equivocado se reversa con motivo y un periodo
+// aprobado se corrige con un ajuste en el siguiente. AUD-09: cuatro ojos (el servidor decide; aquí se muestra si alguna regla
+// está apagada y con qué motivo). AUD-23: si el periodo tiene ajustes de otra persona (o en la ficha de quien cancela), cancelar
+// deja una solicitud que autoriza otra persona y quien la pidió puede retirar; mientras tanto el periodo está en pausa.
+// AUD-29 a AUD-31 (David, 2026-10-07): otra persona que prepara la nómina también puede rechazarla con motivo (el periodo sale de la
+// pausa y el motivo queda en una franja); quien tiene ajustes en su propia ficha no la autoriza (el botón se ve deshabilitado, con
+// la explicación), y al pedirla se avisa en el panel a quienes pueden autorizarla.
+// AUD-46 (David, 2026-10-07): «Quien calcula no aprueba» apagada aparece en la franja de reglas de cuatro ojos apagadas, con quién,
+// cuándo, por qué y en qué versión (el servidor la incluye en `cuatro_ojos`). En pausa, ninguna franja pide recalcular.
 
 const EstadoBadge = ({ meta }) => {
   if (!meta) return null;
@@ -70,12 +83,13 @@ const OwnershipBanner = () => (
   </div>
 );
 
-const montoClase = (texto) => (signo(texto) < 0 ? 'text-red-600' : signo(texto) > 0 ? 'text-emerald-600' : 'text-muted-foreground');
+const montoClase = (texto) => (signo(texto) < 0 ? 'text-red-700' : signo(texto) > 0 ? 'text-emerald-700' : 'text-muted-foreground');
 
 // ── Detalle de un corte (empleado × periodo) ──
-const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => {
+const SIN_CORRECCION = '__ninguno__';
+const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onChanged, periodosCorregibles = [] }) => {
   const { data, loading, error, reload } = useApiQuery(`/nomina/periodos/${periodoId}/empleados/${staffId}`);
-  const [ajuste, setAjuste] = useState({ monto: '', motivo: '' });
+  const [ajuste, setAjuste] = useState({ monto: '', motivo: '', corrige: SIN_CORRECCION });
   const [errorAjuste, setErrorAjuste] = useState('');
   const { run, busy } = useCommand();
 
@@ -87,11 +101,14 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
     if (!/^-?(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/.test(monto) || signo(monto) === 0) { setErrorAjuste('Captura un monto distinto de cero (negativo para descuento), con hasta 2 decimales.'); return; }
     if (!ajuste.motivo.trim()) { setErrorAjuste('El motivo es obligatorio.'); return; }
     setErrorAjuste('');
-    const r = await run(`/nomina/periodos/${periodoId}/ajustes`, { expected_revision: data.periodo.revision, staff_id: staffId, monto, motivo: ajuste.motivo.trim() }, {
+    const r = await run(`/nomina/periodos/${periodoId}/ajustes`, {
+      expected_revision: data.periodo.revision, staff_id: staffId, monto, motivo: ajuste.motivo.trim(),
+      ...(ajuste.corrige !== SIN_CORRECCION ? { corrige_periodo_id: ajuste.corrige } : {}),
+    }, {
       success: `Ajuste registrado · ${data.empleado.nombre} · ${dinero(monto)}`,
       onError: (e) => setErrorAjuste(describeError(e)),
     });
-    if (r) { setAjuste({ monto: '', motivo: '' }); reload(); onChanged?.(); }
+    if (r) { setAjuste({ monto: '', motivo: '', corrige: SIN_CORRECCION }); reload(); onChanged?.(); }
   };
 
   return (
@@ -109,8 +126,22 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
         <div className="flex flex-wrap items-center gap-2">
           <EstadoBadge meta={ESTADO_CORTE[data.estado]} />
           {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-          {data.pago && <span className="text-[11px] text-muted-foreground">Pago {data.pago.folio} · {fecha(data.pago.fecha)} · {METODO_PAGO[data.pago.metodo]}</span>}
+          {data.pago && <span className="text-[11px] text-muted-foreground">Pago {data.pago.folio} · {fecha(data.pago.fecha)} · {METODO_PAGO[data.pago.metodo]}{data.pago.registrado_por ? ` · registró ${data.pago.registrado_por}` : ''}</span>}
+          {presentar && data.pago && data.acciones.reversar && (
+            <Button size="sm" variant="outline" className="ml-auto h-7 gap-1 text-[11px]" onClick={() => onReversar({ ...data.pago, nombre: data.empleado.nombre }, data.periodo)}>
+              <Undo2 className="h-3.5 w-3.5" /> Reversar pago
+            </Button>
+          )}
         </div>
+        {data.pagos_reversados?.length > 0 && (
+          <ul className="mt-2 space-y-1 rounded-md border border-dashed bg-muted/30 px-2 py-1.5" aria-label="Pagos reversados">
+            {data.pagos_reversados.map((x) => (
+              <li key={x.id} className="text-[10px] text-muted-foreground">
+                <span className="font-mono line-through">{x.folio} · {dinero(x.monto)}</span> · reversado por {x.reversado_por} ({fechaHora(x.reversado_en)}): {x.motivo}
+              </li>
+            ))}
+          </ul>
+        )}
 
         {/* Resumen de montos */}
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -124,7 +155,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
           </div>
           <div className="rounded-md border bg-primary/5 p-2">
             <p className="text-[10px] uppercase tracking-wide text-primary/70">Total a pagar</p>
-            <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-600' : 'text-primary')}>{dinero(data.total)}</p>
+            <p className={cn('font-mono text-[14px] font-semibold', signo(data.total) < 0 ? 'text-red-700' : 'text-primary')}>{dinero(data.total)}</p>
           </div>
         </div>
         {signo(data.total) < 0 && (
@@ -142,7 +173,8 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
           <div className="mt-2 divide-y rounded-lg border bg-card">
             {data.lineas.length === 0 && (
               <p className="px-3 py-4 text-center text-[11px] text-muted-foreground">
-                Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
+                {/* En pausa (solicitud de cancelación pendiente) no se calcula: no se pide. */}
+                Sin trabajos pagables en este corte{data.periodo.estado === 'abierto' && !data.periodo.cancelacion_pendiente ? ' (calcula el periodo para incluir la evidencia más reciente)' : ''}.
               </p>
             )}
             {data.lineas.map((l) => (
@@ -161,7 +193,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
                     {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `${a.tipo === 'bono' ? '+' : '−'}${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
                   </p>
                 </div>
-                <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(l.monto)}</span>
+                <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-700' : 'text-foreground')}>{dinero(l.monto)}</span>
               </div>
             ))}
           </div>
@@ -172,16 +204,22 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
           <h3 className="text-sm font-semibold">Ajustes manuales</h3>
           <p className="text-[11px] text-muted-foreground">
             Bono extra, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
+            Un periodo aprobado no se edita: su corrección es un ajuste aquí, que puede señalar el periodo que corrige. Nadie registra un ajuste a su propia ficha.
           </p>
           <ul className="mt-2 space-y-1">
             {data.ajustes.length === 0 && <li className="text-[11px] text-muted-foreground">Sin ajustes registrados.</li>}
             {data.ajustes.map((a) => (
               <li key={a.id} className="flex items-start justify-between gap-2 text-[11px]">
-                <span className="text-foreground/80">{a.motivo} <span className="text-muted-foreground">· {a.registrado_por} · {fechaHora(a.en)}</span></span>
+                <span className="text-foreground/80">{a.motivo}{a.corrige ? <span className="text-amber-700"> · corrige {a.corrige.period_code}</span> : null} <span className="text-muted-foreground">· {a.registrado_por} · {fechaHora(a.en)}</span></span>
                 <span className={cn('font-mono font-semibold', montoClase(a.monto))}>{dinero(a.monto)}</span>
               </li>
             ))}
           </ul>
+          {data.periodo.cancelacion_pendiente && (
+            <p className="mt-2 text-[11px] text-amber-700" role="status">
+              El periodo está en pausa: hay una solicitud para cancelarlo. No se registran ajustes hasta que otra persona la autorice o la rechace, o quien la pidió la retire.
+            </p>
+          )}
           {presentar && data.acciones.ajustar && (
             <div className="mt-3 grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -193,7 +231,19 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
                   <CheckCircle2 className="h-3.5 w-3.5" /> Aplicar ajuste
                 </Button>
               </div>
-              {errorAjuste && <p className="text-[11px] text-red-600" role="alert">{errorAjuste}</p>}
+              {periodosCorregibles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-muted-foreground">Corrige el periodo (opcional):</span>
+                  <Select value={ajuste.corrige} onValueChange={(v) => setAjuste({ ...ajuste, corrige: v })}>
+                    <SelectTrigger className="h-8 w-[260px] text-xs" aria-label="Periodo que corrige"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={SIN_CORRECCION}>No corrige un periodo anterior</SelectItem>
+                      {periodosCorregibles.map((x) => <SelectItem key={x.id} value={x.id}>{x.etiqueta} · {x.period_code}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              {errorAjuste && <p className="text-[11px] text-red-700" role="alert">{errorAjuste}</p>}
             </div>
           )}
         </div>
@@ -201,7 +251,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
         {/* Nota de regla */}
         <p className="mt-4 flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-[10px] text-amber-700">
           <ShieldCheck className="h-3 w-3 shrink-0" />
-          El corte no es pago hasta que se aprueba el periodo. Los trabajos sin evidencia no aparecen aquí; un periodo aprobado ya no cambia.
+          El corte no es pago hasta que se aprueba el periodo. Los trabajos sin evidencia no aparecen aquí; un periodo aprobado ya no cambia: se corrige con un ajuste en el siguiente.
         </p>
       </div>
 
@@ -217,14 +267,16 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onChanged }) => 
 };
 
 // ── Vista principal ──
-// Props de FinanzasPage: `sim` y `onRetry` (simulador del prototipo, ya sin efecto: los estados son reales) y
-// `canEdit` (selector de rol del prototipo: solo presentación; si es false se ocultan las acciones). La autoridad
-// es del servidor (nomina.leer/aprobar/pagar).
+// Prop de FinanzasPage: `canEdit` (solo presentación; si es false se ocultan las acciones). La autoridad es del servidor
+// (nomina.leer/aprobar/pagar). H-104: ya no recibe `sim` ni `onRetry` del prototipo; los estados de carga son reales.
 const NominaProductiva = ({ canEdit }) => {
   const { session } = useSession();
   const lista = useApiQuery('/nomina/periodos');
   const [periodoId, setPeriodoId] = useState(null);
-  const det = useApiQuery(periodoId ? `/nomina/periodos/${periodoId}` : null, { keepPrevious: false });
+  // Al recargar se conserva el detalle (los diálogos abiertos no se desmontan y muestran el rechazo del servidor); al cambiar
+  // de periodo, el detalle de otro periodo no se muestra.
+  const det = useApiQuery(periodoId ? `/nomina/periodos/${periodoId}` : null);
+  const detalle = det.data?.periodo?.id === periodoId ? det.data : null;
   const [filtroEstado, setFiltroEstado] = useState('all');
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [dialogo, setDialogo] = useState(null);
@@ -241,9 +293,9 @@ const NominaProductiva = ({ canEdit }) => {
   }, [lista.data, periodoId]);
 
   const recargar = () => { lista.reload(); det.reload(); };
-  const p = det.data?.periodo;
-  const acciones = det.data?.acciones ?? {};
-  const empleados = useMemo(() => det.data?.empleados ?? [], [det.data]);
+  const p = detalle?.periodo;
+  const acciones = detalle?.acciones ?? {};
+  const empleados = useMemo(() => detalle?.empleados ?? [], [detalle]);
   const filtrados = useMemo(() => (filtroEstado === 'all' ? empleados : empleados.filter((e) => e.estado === filtroEstado)), [empleados, filtroEstado]);
 
   // Devuelve '' si la transición se aplicó o el mensaje del servidor (409 con su código) para mostrarlo en el diálogo.
@@ -265,6 +317,17 @@ const NominaProductiva = ({ canEdit }) => {
     await run(`/nomina/periodos/${p.id}/revision`, { expected_revision: p.revision }, { success: `${p.period_code} enviado a revisión` });
     recargar();
   };
+  // AUD-08: reverso de un pago con motivo (lo autoriza una persona distinta de quien lo registró; el servidor lo comprueba).
+  const reversar = async (motivo) => {
+    const { pago, periodo: per } = dialogo.reversar;
+    let mensaje = '';
+    const r = await run(`/nomina/periodos/${p.id}/pagos/${pago.id}/reverso`, { expected_revision: per?.revision ?? p.revision, motivo }, {
+      success: (x) => `Pago ${x.folio} reversado`, onError: (e) => { mensaje = describeError(e); },
+    });
+    recargar();
+    if (r) { setDialogo(null); setSelectedStaff(null); return ''; }
+    return mensaje || 'No se pudo reversar el pago.';
+  };
 
   if (lista.error && !lista.data) {
     if (lista.error.status === 403) {
@@ -276,6 +339,32 @@ const NominaProductiva = ({ canEdit }) => {
 
   const periodos = lista.data.items;
   const hoy = lista.data.hoy;
+  // Periodos que un ajuste puede corregir: aprobados o pagados, anteriores al seleccionado (AUD-08).
+  const corregibles = p ? periodos.filter((x) => ['aprobado', 'pagado'].includes(x.estado) && x.hasta < p.desde) : [];
+  const cuatroOjos = detalle?.cuatro_ojos;
+  // R21: cada regla apagada trae la versión de la política que la apagó; si se apagaron en versiones distintas, se dice de cada una.
+  const variasVersiones = new Set((cuatroOjos?.apagadas ?? []).map((x) => x.revision)).size > 1;
+  // Con una sola regla apagada, la franja va en singular («La apagó…», «Cada operación que la usa…»); con versiones distintas
+  // siempre son dos o más.
+  const unaApagada = cuatroOjos?.apagadas?.length === 1;
+  // AUD-23: si cancelar lo autoriza otra persona (visto por quien consulta) y la solicitud pendiente, si la hay.
+  const cancelacion = detalle?.cancelacion;
+  const solicitud = cancelacion?.solicitud;
+  const conAutorizacion = Boolean(cancelacion?.requiere_autorizacion);
+  const ajustesCancelacion = cancelacion?.ajustes;
+  // Solo con ajustes en tu ficha se nombran («1 ajuste(s) en tu ficha»); con los de otra persona, «… y 1 en tu ficha».
+  const ajOtros = ajustesCancelacion?.de_otros ?? 0, ajFicha = ajustesCancelacion?.en_ficha_propia ?? 0;
+  const motivoAutorizacion = [ajOtros ? `${ajOtros} ajuste(s) que registró otra persona` : null,
+    ajFicha ? `${ajFicha}${ajOtros ? '' : ' ajuste(s)'} en tu ficha` : null].filter(Boolean).join(' y ');
+  // AUD-30: quien tiene ajustes en su propia ficha no autoriza (el servidor lo dice); AUD-29: la última solicitud rechazada.
+  const autorizacionBloqueada = cancelacion?.autorizacion_bloqueada;
+  const rechazada = cancelacion?.rechazada;
+  // Quién autoriza, en el diálogo de autorizar: quien la pidió, o quien tiene ajustes en su ficha, solo llega ahí con la regla
+  // apagada (el servidor lo audita como excepción).
+  const quienAutoriza = solicitud?.propia
+    ? 'La pediste tú: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
+    : ajFicha ? 'Tienes ajustes en tu ficha en este periodo: la regla de cuatro ojos está apagada, así que puedes autorizarla y la auditoría lo deja escrito.'
+      : 'La autoriza una persona distinta de quien la pidió y sin ajustes en su propia ficha en este periodo.';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -316,7 +405,7 @@ const NominaProductiva = ({ canEdit }) => {
       {periodos.length === 0 ? (
         <EmptyState icon={Wallet} title="Sin periodos de nómina"
           description="Abre el primer periodo para calcular el destajo con la evidencia registrada por Producción." />
-      ) : !det.data ? (
+      ) : !detalle ? (
         det.error ? <ErrorState description={describeError(det.error)} onRetry={det.reload} /> : <LoadingState label="Cargando periodo…" />
       ) : (
         <>
@@ -329,6 +418,7 @@ const NominaProductiva = ({ canEdit }) => {
                 : 'Sin calcular'}
               {p.revision_por ? ` · enviado a revisión por ${p.revision_por}` : ''}
               {p.aprobado_por ? ` · aprobado por ${p.aprobado_por} (${fechaHora(p.aprobado_en, zona)})` : ''}
+              {p.pagos_reversados ? ` · ${p.pagos_reversados} pago(s) reversado(s)` : ''}
             </p>
             {presentar && (
               <>
@@ -340,6 +430,34 @@ const NominaProductiva = ({ canEdit }) => {
                 {acciones.enviar_revision && (
                   <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={enviarRevision} disabled={busy}>
                     <Send className="h-3.5 w-3.5" /> Enviar a revisión
+                  </Button>
+                )}
+                {acciones.cancelar && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-red-700" onClick={() => setDialogo('cancelar')} disabled={busy}>
+                    <Ban className="h-3.5 w-3.5" /> {conAutorizacion ? 'Solicitar cancelación' : 'Cancelar periodo'}
+                  </Button>
+                )}
+                {acciones.autorizar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-red-700" onClick={() => setDialogo('autorizar-cancelacion')} disabled={busy}>
+                    <ShieldCheck className="h-3.5 w-3.5" /> Autorizar cancelación
+                  </Button>
+                )}
+                {/* AUD-30: deshabilitado, con la explicación en la franja de la solicitud (aria-describedby; en Firefox un botón
+                    deshabilitado puede no mostrar su título al pasar el ratón). */}
+                {!acciones.autorizar_cancelacion && autorizacionBloqueada && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled aria-describedby="autorizacion-bloqueada"
+                    title="Tienes ajustes en tu ficha en este periodo: la cancelación la autoriza otra persona">
+                    <ShieldCheck className="h-3.5 w-3.5" /> Autorizar cancelación
+                  </Button>
+                )}
+                {acciones.rechazar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('rechazar-cancelacion')} disabled={busy}>
+                    <XCircle className="h-3.5 w-3.5" /> Rechazar solicitud
+                  </Button>
+                )}
+                {acciones.retirar_cancelacion && (
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setDialogo('retirar-cancelacion')} disabled={busy}>
+                    <Undo2 className="h-3.5 w-3.5" /> Retirar solicitud
                   </Button>
                 )}
                 {acciones.reabrir && (
@@ -367,20 +485,79 @@ const NominaProductiva = ({ canEdit }) => {
             {!presentar && <span className="inline-flex items-center gap-1 text-[11px] text-amber-700"><Lock className="h-3 w-3" /> Solo lectura</span>}
           </div>
 
-          {det.data.frescura && !det.data.frescura.vigente && !det.data.frescura.sin_calculo && (
-            <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-              El cálculo está desactualizado: {det.data.frescura.nuevas} participación(es) nueva(s), {det.data.frescura.cambiadas} corregida(s)
-              {det.data.frescura.configuracion ? ' y configuración de destajo modificada' : ''}. {p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.
+          {p.estado === 'cancelado' && (
+            <p className="flex shrink-0 items-center gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status">
+              <Ban className="h-3.5 w-3.5 shrink-0" />
+              Periodo cancelado por {p.cancelado_por} ({fechaHora(p.cancelado_en, zona)}){p.cancelado_a_solicitud_de ? `, a solicitud de ${p.cancelado_a_solicitud_de}` : ''}: {p.motivo_cancelacion}. No se aprueba ni se paga; sus participaciones quedan para el periodo correcto.
             </p>
           )}
-          {det.data.incidencias.length > 0 && (
-            <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert">
+          {solicitud && (
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-900 sm:px-5" role="status" data-testid="cancelacion-pendiente">
+              <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Cancelación solicitada por {solicitud.por} ({fechaHora(solicitud.en, zona)}) con el motivo «{solicitud.motivo}». El periodo tiene ajustes de otra persona o en la
+                {' '}ficha de quien la pidió: la autoriza o la rechaza otra persona que pueda aprobar la nómina{solicitud.propia ? ', y tú puedes retirarla' : ''}.
+                {/* AUD-23: con la regla apagada, quien la pidió también la autoriza (el servidor lo permite y lo audita como excepción). */}
+                {solicitud.propia && acciones.autorizar_cancelacion ? ' Con la regla de cuatro ojos apagada, también puedes autorizarla tú (la auditoría lo deja escrito).' : ''}
+                {/* AUD-30: con ajustes en tu ficha no la autorizas (descartarlos te beneficiaría); sí puedes rechazarla. */}
+                {autorizacionBloqueada && (
+                  <span id="autorizacion-bloqueada" data-testid="autorizacion-bloqueada">
+                    {' '}Tienes {autorizacionBloqueada.ajustes_en_ficha_propia} ajuste(s) en tu ficha en este periodo y la cancelación los descartaría: no la autorizas tú, la
+                    {' '}autoriza otra persona; sí puedes rechazarla.
+                  </span>
+                )}
+                {' '}Mientras tanto el periodo está en pausa: no se calcula, no se ajusta ni se envía a revisión. Al autorizarse, sus {ajustesCancelacion?.total ?? 0} ajuste(s) no se
+                {' '}pagan y se avisa a quienes los registraron.
+              </span>
+            </p>
+          )}
+          {/* AUD-29: la última solicitud rechazada, con su motivo, mientras el periodo sigue en curso. */}
+          {!solicitud && rechazada && ['abierto', 'en_revision'].includes(p.estado) && (
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground sm:px-5" role="status" data-testid="cancelacion-rechazada">
+              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Solicitud de cancelación rechazada por {rechazada.por} ({fechaHora(rechazada.en, zona)}) con el motivo «{rechazada.motivo}». La había pedido
+                {' '}{rechazada.solicitada_por} con el motivo «{rechazada.motivo_solicitud}». Al rechazarse, el periodo salió de la pausa.
+              </span>
+            </p>
+          )}
+          {cuatroOjos?.apagadas?.length > 0 && (
+            <p className="flex shrink-0 items-start gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {variasVersiones ? (
+                <span>
+                  Reglas de cuatro ojos apagadas: {cuatroOjos.apagadas.map((x) => `${x.etiqueta}: la apagó ${x.por} (${fechaHora(x.desde, zona)}, política rev. ${x.revision})`
+                    + ` con el motivo «${x.motivo}»`).join('; ')}. Cada operación que las usa queda en la bitácora.
+                </span>
+              ) : (
+                <span>
+                  {unaApagada ? 'Regla de cuatro ojos apagada' : 'Reglas de cuatro ojos apagadas'}: {cuatroOjos.apagadas.map((x) => x.etiqueta).join('; ')}.
+                  {' '}{unaApagada ? 'La' : 'Las'} apagó {cuatroOjos.por} ({fechaHora(cuatroOjos.desde, zona)}, política
+                  {' '}rev. {cuatroOjos.revision}) con el motivo «{cuatroOjos.motivo}». Cada operación que {unaApagada ? 'la' : 'las'} usa queda en la bitácora.
+                </span>
+              )}
+            </p>
+          )}
+          {detalle.frescura && !detalle.frescura.vigente && !detalle.frescura.sin_calculo && (
+            <p className="flex shrink-0 items-center gap-1.5 border-b bg-amber-50 px-4 py-2 text-[11px] text-amber-800 sm:px-5" role="status">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              El cálculo está desactualizado: {detalle.frescura.nuevas} participación(es) nueva(s), {detalle.frescura.cambiadas} corregida(s)
+              {detalle.frescura.configuracion ? ' y configuración de destajo modificada' : ''}.
+              {/* AUD-23: en pausa no se recalcula; no se pide algo que la pantalla no ofrece (tampoco «Recalcula antes de aprobar»). */}
+              {' '}{solicitud ? 'Mientras la cancelación está pendiente no se recalcula. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.'
+                : `${p.estado === 'abierto' ? 'Recalcula' : 'Reabre y recalcula'} antes de aprobar.`}
+            </p>
+          )}
+          {detalle.incidencias.length > 0 && (
+            <div className="shrink-0 border-b bg-red-50 px-4 py-2 sm:px-5" role="alert" data-testid="incidencias-periodo">
+              {/* En pausa (solicitud de cancelación pendiente) no se recalcula: no se pide, como en el aviso de cálculo desactualizado. */}
               <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700">
-                <AlertCircle className="h-3.5 w-3.5" /> {det.data.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas (configura la tarifa faltante y recalcula, o anula la participación).
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {detalle.incidencias.length} incidencia(s): el periodo no se aprueba hasta resolverlas
+                {solicitud ? ' (configura la tarifa faltante o anula la participación). Mientras la cancelación está pendiente no se recalcula. Si la solicitud se rechaza o se retira, habrá que recalcular antes de aprobar.'
+                  : ' (configura la tarifa faltante y recalcula, o anula la participación).'}
               </p>
               <ul className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[10px] text-red-700">
-                {det.data.incidencias.map((i) => (
+                {detalle.incidencias.map((i) => (
                   <li key={i.participation_id}>{i.participation_code} · {i.unit_code} · {i.folio} · {i.estacion} ({i.nodo}) · {i.linea} · {fecha(i.fecha_trabajo)} — {i.detalle || MOTIVO_LABEL[i.motivo]}</li>
                 ))}
               </ul>
@@ -405,7 +582,7 @@ const NominaProductiva = ({ canEdit }) => {
               <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
                 <TrendingUp className="h-3 w-3" /> Ajustes
               </p>
-              <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-600' : 'text-amber-600')}>{dinero(p.ajustes)}</p>
+              <p className={cn('font-mono text-[16px] font-semibold', signo(p.ajustes) < 0 ? 'text-red-700' : 'text-amber-700')}>{dinero(p.ajustes)}</p>
             </div>
             <div className="rounded-md border bg-primary/5 px-3 py-2">
               <p className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-primary/70">
@@ -414,9 +591,9 @@ const NominaProductiva = ({ canEdit }) => {
               <p className="font-mono text-[16px] font-semibold text-primary">{dinero(p.total)}</p>
             </div>
           </div>
-          {det.data.excluidas.length > 0 && (
+          {detalle.excluidas.length > 0 && (
             <p className="shrink-0 border-b px-4 py-1.5 text-[10px] text-muted-foreground sm:px-5">
-              No pagables por regla en este cálculo: {det.data.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
+              No pagables por regla en este cálculo: {detalle.excluidas.map((x) => `${x.n} · ${MOTIVO_LABEL[x.motivo] ?? x.detalle}`).join('; ')}.
             </p>
           )}
 
@@ -440,7 +617,9 @@ const NominaProductiva = ({ canEdit }) => {
                   staffId={selectedStaff}
                   presentar={presentar}
                   onChanged={recargar}
+                  periodosCorregibles={corregibles}
                   onPagar={(empleado, periodo) => setDialogo({ pagar: [empleado], periodo })}
+                  onReversar={(pago, periodo) => setDialogo({ reversar: { pago, periodo } })}
                 />
               )}
             </SheetContent>
@@ -458,8 +637,34 @@ const NominaProductiva = ({ canEdit }) => {
             onConfirm={(motivo) => transicion('reapertura', { motivo }, `${p.period_code} reabierto`)} />
           <TransicionDialog open={dialogo === 'aprobar'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
             titulo={`Aprobar ${p.period_code}`} accion="Aprobar periodo"
-            descripcion={`Total ${dinero(p.total)} para ${p.empleados} empleado(s). Al aprobar, el periodo y sus líneas quedan inmutables y las participaciones pagables quedan liquidadas.`}
+            descripcion={`Total ${dinero(p.total)} para ${p.empleados} empleado(s). Al aprobar, el periodo y sus líneas quedan inmutables y las participaciones pagables quedan liquidadas (una participación no se liquida dos veces). Si registraste ajustes de este periodo, lo aprueba otra persona.`}
             onConfirm={() => transicion('aprobacion', {}, `${p.period_code} aprobado`)} />
+          {/* AUD-23: con ajustes de otra persona (o en tu ficha), cancelar deja una solicitud que autoriza otra persona. */}
+          <TransicionDialog open={dialogo === 'cancelar'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
+            titulo={conAutorizacion ? `Solicitar la cancelación de ${p.period_code}` : `Cancelar ${p.period_code}`}
+            accion={conAutorizacion ? 'Solicitar cancelación' : 'Cancelar periodo'}
+            descripcion={conAutorizacion
+              ? `El periodo tiene ${motivoAutorizacion}: la cancelación la autoriza otra persona que pueda aprobar la nómina. Queda tu solicitud con el motivo y el periodo en pausa (no se calcula, no se ajusta ni se envía a revisión) hasta que la autoricen o la retires. Al autorizarse, el periodo queda cancelado, sus ajustes no se pagan y se avisa a quienes los registraron.`
+              : 'El periodo abierto queda cancelado: no se aprueba ni se paga y no cuenta para las fechas del siguiente. Sus participaciones quedan libres para el periodo correcto; sus ajustes no se pagan (regístralos de nuevo allí). Queda en la bitácora con el motivo.'}
+            onConfirm={(motivo) => transicion('cancelacion', { motivo },
+              (x) => (x.cancelacion === 'solicitada' ? `Cancelación de ${p.period_code} solicitada: la autoriza otra persona` : `${p.period_code} cancelado`))} />
+          <TransicionDialog open={dialogo === 'autorizar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
+            titulo={`Autorizar la cancelación de ${p.period_code}`} accion="Autorizar cancelación"
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al autorizar, el periodo queda cancelado: no se aprueba ni se paga, sus participaciones quedan libres para el periodo correcto y sus ${ajustesCancelacion?.total ?? 0} ajuste(s) no se pagan. Se avisa a quienes registraron esos ajustes, sin montos. ${quienAutoriza}`}
+            onConfirm={() => transicion('cancelacion/autorizacion', {}, `${p.period_code} cancelado`)} />
+          {/* AUD-29: otra persona que prepara la nómina rechaza la solicitud con motivo; el periodo sale de la pausa. */}
+          <TransicionDialog open={dialogo === 'rechazar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
+            titulo={`Rechazar la solicitud de cancelación de ${p.period_code}`} accion="Rechazar solicitud"
+            descripcion={`La pidió ${solicitud?.por ?? ''} con el motivo «${solicitud?.motivo ?? ''}». Al rechazarla, el periodo sale de la pausa y sigue abierto (se calcula, se ajusta y se envía a revisión), sus ajustes se conservan y se avisa a quien la pidió. Tu motivo queda en la bitácora y a la vista en el periodo.`}
+            onConfirm={(motivo) => transicion('cancelacion/rechazo', { motivo }, `Solicitud de cancelación de ${p.period_code} rechazada`)} />
+          <TransicionDialog open={dialogo === 'retirar-cancelacion'} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy}
+            titulo={`Retirar la solicitud de cancelación de ${p.period_code}`} accion="Retirar solicitud"
+            descripcion="El periodo sale de la pausa y sigue abierto: se puede calcular, ajustar y enviar a revisión. El retiro queda en la bitácora."
+            onConfirm={() => transicion('cancelacion/retiro', {}, `Solicitud de cancelación de ${p.period_code} retirada`)} />
+          <TransicionDialog open={!!dialogo?.reversar} onOpenChange={(o) => { if (!o) setDialogo(null); }} busy={busy} conMotivo
+            titulo={`Reversar el pago ${dialogo?.reversar?.pago?.folio ?? ''}`} accion="Reversar pago"
+            descripcion={`${dialogo?.reversar?.pago?.nombre ?? ''} · ${dinero(dialogo?.reversar?.pago?.monto)}. El pago queda reversado (no se borra) y el corte vuelve a quedar pendiente de pago para registrar el correcto. Lo autoriza una persona distinta de quien registró el pago.`}
+            onConfirm={reversar} />
           <PagoDialog open={!!dialogo?.pagar} onOpenChange={(o) => { if (!o) setDialogo(null); }} hoy={hoy}
             periodo={{ id: p.id, revision: dialogo?.periodo?.revision ?? p.revision, period_code: p.period_code, etiqueta: p.etiqueta }}
             empleados={dialogo?.pagar ?? []} onSaved={() => { setSelectedStaff(null); recargar(); }} />
@@ -484,10 +689,10 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" aria-label="Vistas de Nómina productiva" testId="barra-pestanas-nomina">
         <TabBtn active={sub === 'cortes'} onClick={() => setSub('cortes')} icon={Users} label="Cortes por empleado" count={cortesFiltrados.length} />
         <TabBtn active={sub === 'historial'} onClick={() => setSub('historial')} icon={HistoryIcon} label="Historial de pagos" count={pagos.data ? historial.length : undefined} />
-      </div>
+      </BarraDesplazable>
 
       {sub === 'cortes' && (
         <>
@@ -537,7 +742,7 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                       <EstadoBadge meta={ESTADO_CORTE[c.estado]} />
-                      <span className={cn('font-mono text-[13px] font-semibold', signo(c.total) < 0 ? 'text-red-600' : 'text-foreground')}>{dinero(c.total)}</span>
+                      <span className={cn('font-mono text-[13px] font-semibold', signo(c.total) < 0 ? 'text-red-700' : 'text-foreground')}>{dinero(c.total)}</span>
                     </div>
                   </button>
                 ))}
@@ -563,12 +768,21 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
                     <p className="text-[10px] text-muted-foreground">
                       {fecha(x.fecha)} · {METODO_PAGO[x.metodo] ?? x.metodo}{x.referencia ? ` · ${x.referencia}` : ''} · aprobó {x.aprobado_por ?? '—'} · registró {x.registrado_por} ({fechaHora(x.registrado_en, zona)})
                     </p>
+                    {x.reversado && (
+                      <p className="text-[10px] text-muted-foreground">Reversado por {x.reversado.por} ({fechaHora(x.reversado.en, zona)}): {x.reversado.motivo}</p>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Pagado
-                    </span>
-                    <span className="font-mono text-[13px] font-semibold text-foreground">{dinero(x.monto)}</span>
+                    {x.reversado ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        <span className="h-1.5 w-1.5 rounded-full bg-slate-400" /> Reversado
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Pagado
+                      </span>
+                    )}
+                    <span className={cn('font-mono text-[13px] font-semibold', x.reversado ? 'text-muted-foreground line-through' : 'text-foreground')}>{dinero(x.monto)}</span>
                   </div>
                 </div>
               ))}
@@ -588,6 +802,7 @@ const NominaTabs = ({ cortesFiltrados, total, filtroEstado, setFiltroEstado, onS
 const TabBtn = ({ active, onClick, icon: Icon, label, count }) => (
   <button
     onClick={onClick}
+    data-activa={active ? 'true' : undefined}
     className={cn(
       'relative flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap px-3 text-[13px] font-medium transition-colors',
       active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',

@@ -6,6 +6,23 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // Panel de avisos. Un aviso es visible para quien tiene su permiso de audiencia con alcance laboratorio; la marca de
 // lectura es por usuario (puede retirarse para volver a «no leído»). Los avisos los generan los comandos de cada
 // módulo con notify() en su misma transacción; no hay correo ni push en este entorno.
+// AUD-23 (David, 2026-10-06; 065): un aviso también puede ir dirigido a una persona (audience_user_id). Solo ella lo ve y lo
+// marca, con cualquier permiso (no lleva montos); la lista dice cuáles son dirigidos.
+// AUD-31 (David, 2026-10-07; 066): un aviso por permiso puede dejar fuera a una persona (audience_except_user_id, p. ej., quien
+// pidió la cancelación de nómina que anuncia): no lo ve, no lo cuenta ni lo marca. AUD-48 y AUD-51 (068): también a una segunda
+// (audience_except_user_id_2, p. ej., quien eligió la cotización de una solicitud de compra, además de quien la pidió).
+// AUD-48: un aviso que ya no pide nada puede quedar como leído para todos sus destinatarios (marcarLeidoParaTodos, comun.js): son
+// las mismas marcas por usuario de aquí, y cada quien puede volver a dejarlo «no leído».
+// AUD-96 (David, 2026-10-08; 071): ese aviso queda además resuelto (notification_resolutions) y se lista y se cuenta como leído para
+// cualquiera que lo vea, también para quien recibió el permiso después de resolverse. Nada se borra. Quien lo deja «no leído» deja su
+// marca propia (notification_unread_marks), que se retira al volver a marcarlo leído.
+const VISIBLE = `(n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND n.audience_except_user_id IS DISTINCT FROM $2
+  AND n.audience_except_user_id_2 IS DISTINCT FROM $2`;
+// Leído para el actor ($2): con su marca de lectura, o resuelto sin su marca «no leído».
+const LECTURAS = `LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
+      LEFT JOIN notification_resolutions s ON (s.laboratory_id,s.notification_id)=(n.laboratory_id,n.id)
+      LEFT JOIN notification_unread_marks u ON (u.laboratory_id,u.notification_id,u.user_id)=(n.laboratory_id,n.id,$2)`;
+const LEIDO = '(r.user_id IS NOT NULL OR (s.notification_id IS NOT NULL AND u.user_id IS NULL))';
 const query = z.strictObject({
   // Los módulos con los que notify() emite avisos (y el disparador de destajo de la migración 025).
   tipo: z.enum(['orden', 'produccion', 'calidad', 'logistica', 'inventarios', 'finanzas', 'equipos', 'dentistas', 'nomina', 'destajo', 'sistema']).optional(),
@@ -22,17 +39,17 @@ export async function registrar({app, pool, config}) {
     const codec = cursorFor({route: 'avisos', tipo: q.tipo, solo: q.solo_no_leidos});
     const after = codec.decode(q.cursor, [AT, ID]);
     const rows = (await c.query(`SELECT n.id,n.kind,n.severity,n.module,n.title,n.body,n.entity,n.entity_id,${isoText('n.created_at')} AS created_at,
-      (r.user_id IS NOT NULL) AS read,${atText('n.created_at')} AS k_at
-      FROM notifications n LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
-      WHERE n.laboratory_id=$1 AND n.audience_permission=ANY($3::text[]) AND ($4::text IS NULL OR n.module=$4)
-        AND (NOT $5::boolean OR r.user_id IS NULL)
+      ${LEIDO} AS read,(n.audience_user_id IS NOT NULL) AS dirigido,${atText('n.created_at')} AS k_at
+      FROM notifications n ${LECTURAS}
+      WHERE n.laboratory_id=$1 AND ${VISIBLE} AND ($4::text IS NULL OR n.module=$4)
+        AND (NOT $5::boolean OR NOT ${LEIDO})
         AND ($6::timestamptz IS NULL OR (n.created_at,n.id)<($6::timestamptz,$7::uuid))
       ORDER BY n.created_at DESC,n.id DESC LIMIT $8`,
       [config.labId, auth.user_id, audiencia, q.tipo ?? null, q.solo_no_leidos === '1', after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
-    const counts = (await c.query(`SELECT count(*)::text AS total,count(*) FILTER (WHERE r.user_id IS NULL)::text AS no_leidos,
-      count(*) FILTER (WHERE r.user_id IS NULL AND n.severity='critica')::text AS criticos
-      FROM notifications n LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
-      WHERE n.laboratory_id=$1 AND n.audience_permission=ANY($3::text[])`, [config.labId, auth.user_id, audiencia])).rows[0];
+    const counts = (await c.query(`SELECT count(*)::text AS total,count(*) FILTER (WHERE NOT ${LEIDO})::text AS no_leidos,
+      count(*) FILTER (WHERE NOT ${LEIDO} AND n.severity='critica')::text AS criticos
+      FROM notifications n ${LECTURAS}
+      WHERE n.laboratory_id=$1 AND ${VISIBLE}`, [config.labId, auth.user_id, audiencia])).rows[0];
     return {...page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']), counts};
   });
 
@@ -44,17 +61,27 @@ export async function registrar({app, pool, config}) {
     authorize: async ({auth}) => {if (!labPermissions(auth).length) throw new ApiError(403, 'NO_AUTORIZADO');},
     execute: async ({client: c, auth, key, body}) => {
       const audiencia = labPermissions(auth);
-      // Solo avisos visibles para el actor; ids ajenos se ignoran sin revelar su existencia.
-      const visibles = (await c.query(`SELECT id FROM notifications WHERE laboratory_id=$1 AND audience_permission=ANY($2::text[])
-        AND ($3::boolean OR id=ANY($4::uuid[]))`, [config.labId, audiencia, body.todos === true, body.ids ?? []])).rows.map(r => r.id);
-      let changed = 0;
-      if (body.leido) {
-        if (visibles.length) changed = (await c.query(`INSERT INTO notification_reads(laboratory_id,notification_id,user_id)
-          SELECT $1,x,$2 FROM unnest($3::uuid[]) x ON CONFLICT DO NOTHING`, [config.labId, auth.user_id, visibles])).rowCount;
+      // Solo avisos visibles para el actor (por permiso o dirigidos a él, y no excluido de ellos); ids ajenos se ignoran sin revelar
+      // su existencia.
+      const visibles = (await c.query(`SELECT n.id FROM notifications n WHERE n.laboratory_id=$1 AND ${VISIBLE}
+        AND ($4::boolean OR n.id=ANY($5::uuid[]))`, [config.labId, auth.user_id, audiencia, body.todos === true, body.ids ?? []])).rows.map(r => r.id);
+      // AUD-96 (071): un aviso resuelto se ve leído sin marca de lectura; dejarlo «no leído» registra la marca propia del actor, y
+      // marcarlo leído la retira. «changed» cuenta avisos distintos con alguna marca registrada o retirada.
+      const cambiados = new Set();
+      const anota = rows => rows.forEach(r => cambiados.add(r.id));
+      if (visibles.length && body.leido) {
+        anota((await c.query(`INSERT INTO notification_reads(laboratory_id,notification_id,user_id)
+          SELECT $1,x,$2 FROM unnest($3::uuid[]) x ON CONFLICT DO NOTHING RETURNING notification_id AS id`, [config.labId, auth.user_id, visibles])).rows);
+        anota((await c.query(`DELETE FROM notification_unread_marks WHERE laboratory_id=$1 AND user_id=$2 AND notification_id=ANY($3::uuid[])
+          RETURNING notification_id AS id`, [config.labId, auth.user_id, visibles])).rows);
       } else if (visibles.length) {
-        changed = (await c.query('DELETE FROM notification_reads WHERE laboratory_id=$1 AND user_id=$2 AND notification_id=ANY($3::uuid[])',
-          [config.labId, auth.user_id, visibles])).rowCount;
+        anota((await c.query(`DELETE FROM notification_reads WHERE laboratory_id=$1 AND user_id=$2 AND notification_id=ANY($3::uuid[])
+          RETURNING notification_id AS id`, [config.labId, auth.user_id, visibles])).rows);
+        anota((await c.query(`INSERT INTO notification_unread_marks(laboratory_id,notification_id,user_id)
+          SELECT s.laboratory_id,s.notification_id,$2 FROM notification_resolutions s WHERE s.laboratory_id=$1 AND s.notification_id=ANY($3::uuid[])
+          ON CONFLICT DO NOTHING RETURNING notification_id AS id`, [config.labId, auth.user_id, visibles])).rows);
       }
+      const changed = cambiados.size;
       return {status: 200, result: {operation_id: key, changed: String(changed)}};
     },
   });

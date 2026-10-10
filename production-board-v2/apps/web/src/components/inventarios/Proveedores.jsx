@@ -22,6 +22,7 @@ import {
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { toneBadge } from './shared';
 import { QueryState, Vacio, CampoSelect, CampoTexto, CampoNota } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
@@ -118,14 +119,14 @@ const Proveedores = () => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar proveedor o contacto…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por categoría" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las categorías</SelectItem>
             {(catalogos.data?.categorias ?? []).map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={active} onValueChange={setActive}>
-          <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="todos">Todos</SelectItem>
             <SelectItem value="activos">Activos</SelectItem>
@@ -148,9 +149,18 @@ const Proveedores = () => {
       <div className="min-h-0 flex-1 overflow-auto">
         <QueryState query={query}>
           {(d) => (d.items.length === 0 ? (
-            <Vacio icon={Building2} title={hasFilters ? 'Ningún proveedor coincide con los filtros' : 'Sin proveedores'}
-              description="Registra proveedores para cotizar y emitir órdenes de compra."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+            <div>
+              {/* H-48 (AUD-19): el directorio vacío de una instalación nueva dice que los proveedores los da el laboratorio. */}
+              {!hasFilters && (
+                <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-5" testId="aviso-datos-proveedores"
+                  mientras="no se pueden pedir cotizaciones ni emitir órdenes de compra.">
+                  Los proveedores del laboratorio (razón comercial, contacto, categoría y días de crédito) los da el laboratorio.
+                </AvisoDatosLaboratorio>
+              )}
+              <Vacio icon={Building2} title={hasFilters ? 'Ningún proveedor coincide con los filtros' : 'Sin proveedores'}
+                description="Registra proveedores para cotizar y emitir órdenes de compra."
+                action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+            </div>
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">

@@ -438,9 +438,12 @@ test('costo histórico: corregir, evaluar o devolver no cambian el costo de la e
   const sku = await skuDe('SKU-ZIR-DISCO');
   const proveedor = (await owner.query('SELECT id FROM inventory_suppliers WHERE laboratory_id=$1 AND active ORDER BY code LIMIT 1', [lab])).rows[0].id;
   let oc = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: proveedor, warehouse_id: ALMACEN_PRINCIPAL,
-    lines: [{sku_id: sku.id, quantity: '5', unit_cost: '9999.0000'}]});
+    lines: [{sku_id: sku.id, quantity: '5'}]});
   assert.equal(oc.status, 201, JSON.stringify(oc.body));
   const ocId = oc.body.purchase_order_id;
+  // AUD-03: el precio lo captura quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica).
+  oc = await http.post(S.recepcion, `/api/v1/inventario/compras/ordenes/${ocId}/precios`, {expected_revision: oc.body.revision, lines: [{line: 1, unit_cost: '9999.0000'}]});
+  assert.equal(oc.status, 200, JSON.stringify(oc.body));
   oc = await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${ocId}/aprobacion`, {expected_revision: oc.body.revision, note: 'Compra conforme (prueba)'});
   assert.equal(oc.status, 200, JSON.stringify(oc.body));
   oc = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${ocId}/envio`, {expected_revision: oc.body.revision});
@@ -536,7 +539,7 @@ test('recibir directamente en cuarentena: entra en evaluación ligado a su recep
   assert.equal(await utilizable(cuarentena, 'SKU-COLORANTE'), '0');
   const sku = await skuDe('SKU-COLORANTE');
   const eleg = (await http.get(S.almacen, `/api/v1/inventario/lotes-elegibles?sku_id=${sku.id}&warehouse_id=${cuarentena}`)).body;
-  assert.ok(eleg.lots.every(l => !l.eligible), 'ningún consumo ni surtido lo toma');
+  assert.ok(eleg.lots.length > 0 && eleg.lots.every(l => !l.eligible), 'ningún consumo ni surtido lo toma');
   const fila = (await listado(S.calidad, 'abiertos')).quarantine.find(x => x.id === it.id);
   assert.deepEqual([fila.origin, fila.entered_by.includes('Almac'), fila.return_folio, fila.transfer_folio], ['recepcion', true, null, null]);
   // Sin almacén de destino (no hay origen al que volver) no se libera: la evaluación no se registra.

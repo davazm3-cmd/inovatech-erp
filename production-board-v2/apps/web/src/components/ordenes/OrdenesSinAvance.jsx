@@ -3,8 +3,8 @@ import { toast } from 'sonner';
 import { BellRing, Hourglass, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { command, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 
 const fecha = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -13,13 +13,14 @@ const fecha = (iso) => new Date(iso).toLocaleDateString('es-MX', { day: '2-digit
 // (Configuración → Inventarios). Nada se libera solo: la lista y el aviso son para que Coordinación decida si cancela.
 // No hay planificador: «Evaluar y avisar» envía un aviso por orden y día a quien puede cancelar.
 export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
+  const { enviarComando } = useCommand();
   const q = useApiQuery(open ? '/tablero/ordenes/sin-avance' : null);
   const [busy, setBusy] = useState(false);
   const d = q.data;
   const evaluar = async () => {
     setBusy(true);
     try {
-      const r = await command('/tablero/ordenes/sin-avance/evaluacion', {});
+      const r = await enviarComando('/tablero/ordenes/sin-avance/evaluacion', {});
       toast.success(`${r.evaluadas} orden(es) sin avance`, { description: `${r.notificadas} aviso(s) enviados hoy a quien puede cancelar.` });
       q.reload();
     } catch (e) {

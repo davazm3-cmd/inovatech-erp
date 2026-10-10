@@ -4,10 +4,11 @@
 // Configuración (como Administración) y se repone al terminar.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso conteo_movil --web 3022 --api 3122 -- node --test --test-concurrency=1 tests/erp-conteo-movil.e2e.mjs
+// Con NAVEGADOR=firefox corre en Firefox (H-117).
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import {chromium} from 'playwright';
+import {chromium, firefox} from 'playwright';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -22,7 +23,8 @@ const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 let browser;
-before(async () => {browser = await chromium.launch();});
+const MOTOR = env.NAVEGADOR === 'firefox' ? firefox : chromium;
+before(async () => {browser = await MOTOR.launch();});
 after(async () => {await browser?.close(); await db.end();});
 
 async function login(usuario) {

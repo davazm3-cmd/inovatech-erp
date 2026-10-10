@@ -1,7 +1,8 @@
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import pg from 'pg';
-import {registerOidc} from './oidc.js';
+import {randomUUID} from 'node:crypto';
+import {registerOidc,proveedorOidc} from './oidc.js';
 import {registerOrders,contextoRequerido} from './orders.js';
 import {registerManualPaymentGrants} from './manual-payment-grants.js';
 import {registerResolutions} from './resolutions.js';
@@ -10,13 +11,16 @@ import {registerSurtidoQueries} from './surtido-queries.js';
 import {registerRecepcion} from './recepcion.js';
 import {registerEventQueries} from './event-queries.js';
 import {assertLaboratoryTimezone} from './stock-availability.js';
-import {authFor,ApiError} from './security.js';
+import {authFor,refrescarSesion,ApiError} from './security.js';
 import {parse,pageQuery,uuid} from './contracts.js';
 import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
+import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
+import {vigilarConexiones,calentarConexiones} from './conexiones.js';
+import {verificarVersionEsquema} from './database-identity.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -29,35 +33,97 @@ async function registerModules(app,pool,config,options) {
   await mod.registrar({app,pool,config,options});
  }
 }
+// Registro de operación (H-18, OPE-07, SEG-14): una línea JSON por petición y por cada rechazo de seguridad, sin cuerpo,
+// cookies, cabeceras ni consulta de la URL. options.registro: true escribe en stdout (server.js); una función recibe cada
+// línea (pruebas); sin él no se registra (las suites en proceso).
+function registroDe(opcion) {
+ if(typeof opcion==='function') return opcion;
+ if(opcion===true) return linea=>process.stdout.write(`${JSON.stringify(linea)}\n`);
+ return null;
+}
+// Cabeceras de seguridad de toda respuesta de la API (H-33, SEG-06). Una ruta que entrega un documento propio (página
+// OIDC, archivo adjunto) fija su propia Content-Security-Policy. La web estática la sirve el proxy con su propia política
+// (docs/ERP-PRODUCCION.md §5).
+const CSP_API="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const conTiempo=(promesa,ms)=>{
+ let t;
+ promesa.catch(()=>{});
+ return Promise.race([promesa,new Promise((_,no)=>{t=setTimeout(()=>no(new Error('TIEMPO_AGOTADO')),ms);})]).finally(()=>clearTimeout(t));
+};
 export async function createApp(config,options={}) {
- const pool=new pg.Pool(config.db);
- try {config=await resolverLaboratorio(pool,config);} catch(e) {await pool.end();throw e;}
- const app=Fastify({logger:false,bodyLimit:256*1024});
+ // calentarConexiones (server.js y la prueba de volumen): el pool conserva sus `max` conexiones (min = max) y al arrancar se
+ // calientan con las lecturas que registran los módulos (conexiones.js). Ni pool.max ni connectionTimeoutMillis cambian.
+ const calentar=Boolean(options.calentarConexiones);
+ const pool=vigilarConexiones(new pg.Pool(calentar?{...config.db,min:config.db.max,keepAlive:true}:config.db));
+ try {
+  config=await resolverLaboratorio(pool,config);
+  // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
+  await verificarVersionEsquema(pool);
+ } catch(e) {await pool.end();throw e;}
+ const registro=registroDe(options.registro);
+ const registrar=linea=>{if(registro) registro({momento:new Date().toISOString(),...linea});};
+ // OPE-08: identificador de petición único entre reinicios y réplicas (Fastify numera req-1, req-2… por proceso).
+ const app=Fastify({logger:false,bodyLimit:256*1024,genReqId:()=>randomUUID()});
+ // Lecturas con las que se calientan las conexiones (cada módulo registra las suyas: fn(c), dentro de una transacción de solo
+ // lectura). Se ejecutan antes de arrancar el despachador y el planificador, que también toman conexiones.
+ const calentamientos=[];
+ app.decorate('calentarConexion',tarea=>{calentamientos.push(tarea);});
+ if(calentar) app.addHook('onReady',async()=>{
+  const t0=performance.now(),n=await calentarConexiones(pool,calentamientos);
+  registrar({nivel:'info',evento:'conexiones_calientes',conexiones:n,lecturas:calentamientos.length,duracion_ms:Math.round(performance.now()-t0)});
+ });
  // Outbox dispatcher runs only when the host process asks for it (server.js); tests stay in control.
  const dispatcher=options.dispatcher?createDispatcher(pool,config,options.dispatcher===true?{}:options.dispatcher):null;
- app.addHook('onClose',async()=>{await dispatcher?.stop();await pool.end();});
+ // Proveedor OIDC con descubrimiento diferido (H-17); options.oidc es una costura de pruebas con el mismo contrato.
+ const proveedor=options.oidc??proveedorOidc(config,{registrar});
+ // AUD-100: planificador de tareas periódicas (planificador.js), también solo si el proceso lo pide (server.js). Apagado de
+ // fábrica: aunque arranque, no corre nada hasta que el laboratorio lo encienda con una frecuencia en Configuración.
+ // options.planificador: true lo arranca al estar lista la API; un objeto da sus opciones ({iniciar:false} solo lo expone a
+ // las pruebas, que llaman a app.planificador.tick()).
+ const opcPlan=options.planificador===true?{}:options.planificador||null;
+ const planificador=opcPlan?createPlanificador(pool,config,{...opcPlan,tareas:()=>tareasPlanificador(app)}):null;
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
+ if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
+ app.addHook('onReady',async()=>{proveedor.calentar?.();});
+ const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,
+  ruta:req.routeOptions?.url??null,...datos});
  try {
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
   await app.register(cookie);
   app.addHook('onRequest',async(req,reply)=>{
-   reply.header('Cache-Control','no-store').header('X-Content-Type-Options','nosniff');
+   reply.header('Cache-Control','no-store').header('X-Content-Type-Options','nosniff').header('Content-Security-Policy',CSP_API)
+    .header('X-Frame-Options','DENY').header('Referrer-Policy','no-referrer').header('Cross-Origin-Resource-Policy','same-origin');
+   if(config.environment==='produccion') reply.header('Strict-Transport-Security','max-age=31536000');
    // Session inactivity is refreshed only after validating it, never from a browser identity.
-   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) {
-    const auth=await authFor(pool,config,req.cookies.innovatech_session);
-    await pool.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1',[auth.token_hash]);
-   }
+   // Una sola sentencia y una sola toma de conexión (refrescarSesion); la ruta autentica después en la suya.
+   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) await refrescarSesion(pool,config,req.cookies.innovatech_session);
+  });
+  if(registro) app.addHook('onResponse',async(req,reply)=>{
+   registrar({nivel:reply.statusCode>=500?'error':reply.statusCode>=400?'aviso':'info',evento:'peticion',request_id:req.id,metodo:req.method,
+    ruta:req.routeOptions?.url??null,estado:reply.statusCode,duracion_ms:Math.round(reply.elapsedTime*10)/10});
   });
   app.setErrorHandler((error,req,reply)=>{
    const status=error instanceof ApiError?error.status:error.statusCode===413?413:error.statusCode===400?400:503;
    // Error inesperado: se registra en stderr con el request_id que recibe el cliente (sin cookies, cabeceras ni cuerpo).
    if(status===503) console.error(JSON.stringify({level:'error',request_id:req.id,method:req.method,route:req.routeOptions?.url??null,
     code:error.code??null,message:String(error.message).slice(0,300),where:String(error.stack??'').split('\n').slice(1,3).map(l=>l.trim())}));
+   // Rechazos de seguridad (SEG-14): sesión, permiso y CSRF, una línea cada uno.
+   if(error instanceof ApiError&&(status===401||status===403)) {
+    seguridad(req,error.code==='CSRF_INVALIDO'?'csrf_rechazado':status===401?'sesion_rechazada':'permiso_rechazado',{estado:status,codigo:error.code});
+   }
    reply.code(status).send({code:error.code&&error instanceof ApiError?error.code:status===413?'SOLICITUD_DEMASIADO_GRANDE':status===400?'DATOS_INVALIDOS':'SERVICIO_NO_DISPONIBLE',
     message:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserve la clave de operación.':'Solicitud inválida.',request_id:req.id});
   });
-  await registerOidc(app,pool,config);
+  await registerOidc(app,pool,config,{proveedor,seguridad});
+  // Salud (OPE-09): comprueba la base con un tiempo límite corto, sin sesión y sin datos. El proveedor de identidad se
+  // informa pero no decide el estado (las sesiones abiertas no lo necesitan).
+  app.get('/api/v1/salud',async(req,reply)=>{
+   try {await conTiempo(pool.query('SELECT 1'),2000);}
+   catch {return reply.code(503).send({code:'BASE_NO_DISPONIBLE',message:'La base de datos no responde.',request_id:req.id});}
+   return {estado:'ok',base:'ok',proveedor_identidad:proveedor.actual()?'disponible':'no_disponible'};
+  });
   app.get('/api/v1/session',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    // Roles y puesto: solo presentación (la autorización usa los permisos efectivos).
@@ -73,6 +139,8 @@ export async function createApp(config,options={}) {
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
     lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,environment:config.environment,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
+    // AUD-18: si la sesión se abrió sin segundo factor, los permisos que lo exigen quedan retenidos hasta volver a entrar.
+    segundo_factor:{presente:Boolean(a.second_factor),permisos_retenidos:a.permisos_retenidos??[]},
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });
   app.get('/api/v1/alta/solicitantes',async req=>{

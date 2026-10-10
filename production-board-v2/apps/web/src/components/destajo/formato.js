@@ -43,6 +43,14 @@ export function editable(texto) {
   return `${negativo ? '-' : ''}${BigInt(entero)}${d ? `.${d}` : ''}`;
 }
 export const porcentaje = (texto) => (texto === null || texto === undefined ? '—' : `${cantidad(texto)}%`);
+// Cambio de completitud en el diálogo de participación: devuelve lo que cambia del formulario. Cambiar la completitud vacía las
+// unidades: al pasar a parcial, las hechas se capturan y no se heredan de la cantidad del trabajo (H-08); al salir de parcial,
+// las unidades parciales no pasan a la completa, que sin unidades se paga por la cantidad vigente del trabajo (R20), y se avisa
+// si había unidades capturadas.
+export function cambioDeCompletitud(form, completitud) {
+  if (completitud === form.completitud) return {};
+  return { completitud, unidades: '', avisoUnidades: form.completitud === 'parcial' && form.unidades !== '' };
+}
 // Suma exacta de porcentajes de texto (hasta 4 decimales) para validar en la interfaz; el servidor revalida.
 export function sumaPorcentajes(lista) {
   const total = lista.reduce((a, t) => {
@@ -74,8 +82,10 @@ export const RESULTADO_LABEL = {
 };
 export const MOTIVO_LABEL = {
   ANULADA: 'Participación anulada',
+  VISITA_SIN_DESTAJO: 'La visita nace de un adelanto o de una corrección de ubicación: no genera destajo',
   SIN_EVIDENCIA: 'Sin la evidencia que exige la regla vigente',
   PARCIAL_NO_PAGABLE: 'Trabajo parcial: la regla vigente no lo paga',
+  PARCIAL_SIN_UNIDADES: 'Trabajo parcial sin unidades registradas: se paga cuando se registren las unidades hechas',
   CONFIGURACION_PENDIENTE: 'Sin configuración de destajo vigente a la fecha del trabajo',
   SIN_TARIFA: 'Sin tarifa vigente para la estación y la línea',
   SIN_MULTIPLICADOR: 'Sin multiplicador para la complejidad',
@@ -85,9 +95,10 @@ export const ESTADO_PERIODO = {
   en_revision: { label: 'En revisión', tone: 'blue' },
   aprobado: { label: 'Aprobado', tone: 'sky' },
   pagado: { label: 'Pagado', tone: 'emerald' },
+  cancelado: { label: 'Cancelado', tone: 'slate' },
 };
 // Estados del corte por empleado: los del prototipo más «sin pago» (total ≤ 0 en un periodo aprobado o pagado).
-export const ESTADO_CORTE = { ...ESTADO_CORTE_PROTOTIPO, 'sin-pago': { label: 'Sin pago (total ≤ 0)', tone: 'slate' } };
+export const ESTADO_CORTE = { ...ESTADO_CORTE_PROTOTIPO, 'sin-pago': { label: 'Sin pago (total ≤ 0)', tone: 'slate' }, cancelado: { label: 'Periodo cancelado', tone: 'slate' } };
 export const COMPLEJIDAD_LABEL = { simple: 'Simple', media: 'Media', alta: 'Alta' };
 export const MARCA_LABEL = {
   bono_calidad: 'Bono de calidad',

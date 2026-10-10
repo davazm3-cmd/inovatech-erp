@@ -16,6 +16,10 @@ export const LAB_TIMEZONE = 'America/Mexico_City';
 export const ENTORNOS = Object.freeze(['desarrollo', 'produccion']);
 export const ERP_DEFAULTS = Object.freeze({web: 3020, api: 3120, db: 55441, oidc: 58091, database: 'innovatech_erp_local'});
 const ERP_DATABASE = /^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/;
+// Sin compilación JIT en las conexiones de la aplicación (PRU-11, auditoría técnica del 2026-10-06): las lecturas con muchas
+// subconsultas por fila tienen un costo estimado alto y PostgreSQL las compilaba en cada petición, sin reutilizar nada entre
+// peticiones (hasta 0,7 s por consulta). Es un ajuste de la sesión (jit es de usuario): no toca la configuración del servidor.
+const SIN_JIT = '-c jit=off';
 const env = name => {const v = process.env[name]; return v === undefined || v === '' ? undefined : v;};
 function puerto(name, fallback) {
   const raw = env(name);
@@ -36,6 +40,25 @@ function httpsUrl(name) {
   return url;
 }
 
+// Segundo factor (AUD-18, SEG-07): en producción siempre (la API lo impone y no se apaga); en desarrollo, apagado salvo
+// OIDC_SEGUNDO_FACTOR=exigir. OIDC_AMR_SEGUNDO_FACTOR y OIDC_ACR_SEGUNDO_FACTOR: listas, separadas por comas, de los amr o
+// acr del token que lo acreditan (sin ellas, los amr de security.js).
+const lista = name => env(name)?.split(',').map(v => v.trim()).filter(Boolean);
+function segundoFactor(entorno) {
+  const v = env('OIDC_SEGUNDO_FACTOR');
+  if (v !== undefined && !['exigir', 'no'].includes(v)) throw new Error('OIDC_SEGUNDO_FACTOR inválido: exigir o no');
+  if (entorno === 'produccion' && v === 'no') throw new Error('OIDC_SEGUNDO_FACTOR=no no se admite en producción (AUD-18).');
+  const amr = lista('OIDC_AMR_SEGUNDO_FACTOR'), acr = lista('OIDC_ACR_SEGUNDO_FACTOR');
+  return Object.freeze({exigir: entorno === 'produccion' || v === 'exigir', ...(amr ? {amr} : {}), ...(acr ? {acr} : {})});
+}
+// Tiempo de espera de cada petición al proveedor OIDC (H-17), de 1 a 60 s.
+function segundos(name, fallback) {
+  const raw = env(name);
+  if (raw === undefined) return fallback;
+  if (!/^[0-9]{1,2}$/.test(raw) || Number(raw) < 1 || Number(raw) > 60) throw new Error(`${name} inválido: de 1 a 60 segundos`);
+  return Number(raw);
+}
+
 function desarrollo() {
   const web = puerto('ERP_WEB_PORT', ERP_DEFAULTS.web), api = puerto('ERP_API_PORT', ERP_DEFAULTS.api);
   const dbPort = puerto('ERP_DB_PORT', ERP_DEFAULTS.db), oidcPort = puerto('ERP_OIDC_PORT', ERP_DEFAULTS.oidc);
@@ -49,8 +72,9 @@ function desarrollo() {
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
-    db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: 10,
-      connectionTimeoutMillis: 5000, statement_timeout: 10000},
+    segundoFactor: segundoFactor('desarrollo'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
+    db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: Number(process.env.ERP_DB_POOL_MAX || 20),
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
   });
 }
@@ -67,9 +91,10 @@ function produccion() {
     issuer: issuer.href.replace(/\/$/, ''),
     clientId: requerida('OIDC_CLIENT_ID'), clientSecret: requerida('OIDC_CLIENT_SECRET'),
     redirectUri: `${origin.origin}/auth/callback`,
+    segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
-      user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 10),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+      user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
     owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},

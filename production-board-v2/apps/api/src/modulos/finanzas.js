@@ -6,9 +6,11 @@ import {customerContext} from '../customer-access.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, guarded, audit, notify, isoDate,
   labToday, currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
   comprobarSaldos, clienteExiste, validarAplicaciones, insertarAplicaciones, estadoPago, tramosAging} from '../dominio/finanzas.js';
+import {porDecidir, ETIQUETA_POR_DECIDIR, ETIQUETA_SE_COBRA} from '../dominio/ingreso-neto.js';
 
 // Finanzas (fase 1): resumen, cuentas por cobrar, antigüedad de saldos, estados de cuenta, pagos (registrar, aplicar,
 // reversar), notas de crédito y de cargo y cobranza. Reutiliza 024 (cargos, notas, pagos y aplicaciones) y 029 (casos y
@@ -18,7 +20,11 @@ import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_S
 //    (ACC-04/H02.2); solo efectivo o transferencia; el contexto de recepción (lab_staff) limita al cliente del contexto;
 //  · aplicar el remanente de un pago: finanzas.cobranza · reversar un pago: finanzas.reversar (motivo obligatorio);
 //  · notas de crédito y de cargo (documentos internos, sin efecto fiscal): finanzas.facturar;
-//  · casos y gestiones de cobranza: finanzas.cobranza.
+//  · casos y gestiones de cobranza: finanzas.cobranza;
+//  · decisión de cobranza sobre el saldo de una orden cancelada «por decidir» (AUD-69): «se cobra», finanzas.cobranza; «se
+//    acredita» emite la nota de crédito por el saldo con el mecanismo de las notas y pide cobranza Y facturar (AUD-74: quien emite
+//    notas de crédito sigue siendo quien tiene ese permiso);
+//  · revertir una decisión «se cobra» equivocada (AUD-81): finanzas.cobranza, con motivo; una «se acredita» no se revierte.
 // Sin facturación fiscal: finanzas.facturar no autoriza CFDI, timbrado ni datos fiscales (no existen en este sistema).
 // Fase 2 en módulos aparte: compras y cuentas por pagar (finanzas-cxp.js, migración 034) y análisis de solo lectura
 // (finanzas-analisis.js: rentabilidad, valuación de inventario y activos). Aquí solo se agregan sus contadores.
@@ -27,8 +33,9 @@ const INTERNOS = new Set(['lab_admin', 'lab_staff', 'technician']);
 const PAGO_MANUAL = 'payments.manual.record';
 const idParam = z.strictObject({id: uuid});
 const clienteParam = z.strictObject({customerId: uuid});
-// Importe con hasta 2 decimales (numeric(14,2)): nunca se redondea en silencio un tercer decimal.
-const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
+// Importe con hasta 2 decimales (numeric(14,2)): nunca se redondea en silencio un tercer decimal. Lo reutiliza Dentistas
+// para el límite de crédito (H-22).
+export const MONEY2 = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 const importe = z.string().max(15).regex(MONEY2).refine(v => /[1-9]/.test(v), 'importe no positivo');
 const aplicaciones = z.array(z.strictObject({charge_id: uuid, amount: importe})).max(100)
   .refine(v => new Set(v.map(a => a.charge_id)).size === v.length, 'cargo repetido en las aplicaciones');
@@ -44,8 +51,11 @@ async function contextosDePago(c, config, auth) {
       AND (oc.customer_id IS NULL OR cu.active) ORDER BY (oc.kind='lab_admin') DESC,cu.display_name NULLS FIRST,oc.id`,
   [config.labId, auth.user_id, PAGO_MANUAL])).rows;
 }
+// AUD-74 (David, 2026-10-08): «se acredita» pide cobranza y facturar; «se cobra» y revertir, solo cobranza.
+const puedeAcreditar = auth => labScope(auth, 'finanzas.cobranza') && labScope(auth, 'finanzas.facturar');
 const puede = auth => ({aplicar: labScope(auth, 'finanzas.cobranza'), reversar: labScope(auth, 'finanzas.reversar'),
-  notas: labScope(auth, 'finanzas.facturar'), cobranza: labScope(auth, 'finanzas.cobranza'), configurar: labScope(auth, 'finanzas.configurar'),
+  notas: labScope(auth, 'finanzas.facturar'), cobranza: labScope(auth, 'finanzas.cobranza'), acreditar: puedeAcreditar(auth),
+  configurar: labScope(auth, 'finanzas.configurar'),
   comprobantes: labScope(auth, 'finanzas.cobranza'),
   // Fase 2: cuentas por pagar, activos y lectura de costos de otros módulos (solo presentación; el servidor vuelve a evaluar).
   cxp: labScope(auth, 'finanzas.cxp'), reversar_cxp: labScope(auth, 'finanzas.cxp') && labScope(auth, 'finanzas.reversar'),
@@ -56,18 +66,57 @@ async function limitesAging(c, config) {
   return (await currentSettings(c, config, 'finanzas.aging'))?.payload?.limites_dias ?? null;
 }
 
+// Saldo de cada cargo (SALDOS_CTE, $1 = laboratorio) con la marca `por_decidir`: cargo con saldo de una orden cancelada antes de
+// producción sobre el que cobranza aún no decidió «se cobra» (AUD-59, AUD-69). AUD-68 (David, 2026-10-07): lo por decidir sale de
+// todos los vencidos (contadores, Resumen, Cuentas por cobrar, insignia de Aging, cobranza, estados de cuenta y el aviso «Saldo
+// vencido») y se muestra aparte, como en la antigüedad; tampoco es «corriente». Así saldo = corriente + vencido + por decidir.
+const SD_CTE = `${SALDOS_CTE}, sd AS (SELECT s.*,(s.balance>0 AND ${porDecidir('$1', 's.order_id', 's.id')}) AS por_decidir FROM saldos s)`;
+// Estado del cargo para presentar (alias de `sd`): «por_decidir» en lugar de vencido o corriente (AUD-68).
+const ESTADO_SD_SQL = (alias, hoy) => `CASE WHEN ${alias}.por_decidir THEN 'por_decidir' ELSE ${ESTADO_CARGO_SQL(alias, hoy)} END`;
+// AUD-69 y AUD-81: decisión «se cobra» vigente (sin revertir) del cargo `alias` (con su id), como LEFT JOIN LATERAL `dv` (id,
+// cobro_decidido_el, decision_amount; NULL si no tiene), y fecha de su última reversión (`revertida_el`, si alguna se revirtió).
+// $1 = laboratorio; `tz` = marcador de la zona del laboratorio. A lo más hay una vigente por cargo (guarda y llave de 070). AUD-84:
+// `revertible` dice si «Revertir decisión» procede: no hay pagos aplicados, reversos ni notas de crédito sobre el cargo después de la
+// decisión (MOVIMIENTOS_POSTERIORES_SQL, la misma condición del comando).
+const MOVIMIENTOS_POSTERIORES_SQL = (chargeId, decidedAt) => `(EXISTS(SELECT 1 FROM payment_applications a_p WHERE a_p.laboratory_id=$1 AND a_p.charge_id=${chargeId}
+      AND a_p.created_at>${decidedAt}) OR EXISTS(SELECT 1 FROM charge_credits x_p WHERE x_p.laboratory_id=$1 AND x_p.charge_id=${chargeId} AND x_p.created_at>${decidedAt}))`;
+const DECISION_VIGENTE_JOIN = (alias, tz) => `LEFT JOIN LATERAL (SELECT cd.id AS decision_id,(cd.decided_at AT TIME ZONE ${tz})::date::text AS cobro_decidido_el,
+    cd.amount::numeric(14,2)::text AS decision_amount,NOT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS revertible
+    FROM collection_decisions cd WHERE cd.laboratory_id=$1 AND cd.charge_id=${alias}.id AND cd.decision='se_cobra'
+      AND NOT EXISTS(SELECT 1 FROM collection_decision_reversals cr WHERE cr.laboratory_id=cd.laboratory_id AND cr.decision_id=cd.id)
+    ORDER BY cd.decided_at DESC LIMIT 1) dv ON true`;
+const REVERTIDA_EL_SQL = (alias, tz) => `(SELECT (max(cr.reversed_at) AT TIME ZONE ${tz})::date::text FROM collection_decision_reversals cr
+    JOIN collection_decisions cd ON (cd.laboratory_id,cd.id)=(cr.laboratory_id,cr.decision_id) WHERE cr.laboratory_id=$1 AND cd.charge_id=${alias}.id)`;
+
 // Antigüedad de saldos a la fecha del laboratorio: tramo por cargo según días vencidos; por cliente y por tramo.
+// AUD-59 (David, 2026-10-07): el saldo del cargo de una orden cancelada antes de producción (D28 no puso la nota porque había un
+// pago aplicado; cobranza decide, FIN-04) va aparte, como «orden cancelada · por decidir», y no en sus tramos, para que cobranza
+// lo vea. El total sigue siendo todo el saldo por cobrar: total = Σ tramos + por decidir, en el laboratorio y en cada cliente
+// (el vencido del cliente es el de sus tramos). En la CTE `t`, tramo NULL = por decidir. AUD-68: `por_decidir.vencido` es la
+// parte con vencimiento pasado, la que antes contaba en los vencidos. AUD-69: con «se cobra» vuelve a su tramo (por su
+// vencimiento, que no cambia) y el cargo lo dice (`cobro_decidido_el`, con su decisión vigente: `decision_id`). AUD-81: esos cargos
+// también se listan en `se_cobra` (su saldo ya está en los tramos; la lista es para revertir la decisión desde su línea), y al
+// revertirla el cargo vuelve a por decidir y lo dice (`revertida_el`). AUD-84: cada decidida dice si se puede revertir (`revertible`).
 async function aging(c, config, today, limites) {
   const tramos = tramosAging(limites);
-  const cargos = (await c.query(`WITH ${SALDOS_CTE}
-    SELECT s.id,s.folio,s.kind,s.concept,s.customer_id,s.balance::text AS balance,s.due_date::text AS due_date,
-      ${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo,oa.folio AS order_folio
-    FROM saldos s LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.balance>0 ORDER BY s.due_date,s.charge_number`,
+  const T = `WITH ${SD_CTE}, t AS (SELECT s.*,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias,
+      CASE WHEN s.por_decidir THEN NULL ELSE ${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} END AS tramo
+    FROM sd s WHERE s.balance>0)`;
+  const cargos = (await c.query(`${T}
+    SELECT t.id,t.folio,t.kind,t.concept,t.customer_id,t.balance::text AS balance,t.due_date::text AS due_date,t.dias,t.tramo,t.tramo IS NULL AS por_decidir,
+      oa.folio AS order_folio,CASE WHEN t.tramo IS NULL THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el,
+      dv.cobro_decidido_el,dv.decision_id,dv.decision_amount,dv.revertible,CASE WHEN t.tramo IS NULL THEN ${REVERTIDA_EL_SQL('t', '$4')} END AS revertida_el
+    FROM t LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,t.order_id) ${DECISION_VIGENTE_JOIN('t', '$4')} ORDER BY t.due_date,t.charge_number`,
+  [config.labId, today, limites, config.laboratoryTimezone])).rows;
+  // Por tramo; el grupo sin tramo es lo por decidir.
+  const porTramo = (await c.query(`${T}
+    SELECT tramo,sum(balance)::text AS monto,count(*)::int AS cargos,count(DISTINCT customer_id)::int AS clientes,
+      coalesce(sum(balance) FILTER (WHERE dias>0),0)::numeric(14,2)::text AS vencido,count(*) FILTER (WHERE dias>0)::int AS cargos_vencidos FROM t GROUP BY tramo`,
   [config.labId, today, limites])).rows;
-  const porTramo = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
-    SELECT tramo,sum(balance)::text AS monto,count(*)::int AS cargos,count(DISTINCT customer_id)::int AS clientes FROM t GROUP BY tramo`,
-  [config.labId, today, limites])).rows;
-  const porCliente = (await c.query(`WITH ${SALDOS_CTE}, t AS (SELECT s.customer_id,s.balance,${TRAMO_SQL(DIAS_VENCIDO_SQL('s', '$2::date'), '$3')} AS tramo FROM saldos s WHERE s.balance>0)
+  const pd = porTramo.find(r => r.tramo === null);
+  const porDecidir = {monto: pd?.monto ?? '0.00', cargos: pd?.cargos ?? 0, clientes: pd?.clientes ?? 0,
+    vencido: {monto: pd?.vencido ?? '0.00', cargos: pd?.cargos_vencidos ?? 0}};
+  const porCliente = (await c.query(`${T}
     SELECT t.customer_id,cu.display_name AS name,cu.kind,cp.code,t.tramo,sum(t.balance)::text AS monto,
       (SELECT sum(x.balance) FROM t x WHERE x.customer_id=t.customer_id)::text AS total,
       (SELECT coalesce(sum(x.balance),0) FROM t x WHERE x.customer_id=t.customer_id AND x.tramo>0)::text AS vencido
@@ -77,16 +126,29 @@ async function aging(c, config, today, limites) {
   const clientes = new Map();
   for (const r of porCliente) {
     if (!clientes.has(r.customer_id)) clientes.set(r.customer_id, {customer_id: r.customer_id, name: r.name, kind: r.kind, code: r.code, total: r.total,
-      vencido: r.vencido, por_tramo: tramos.map(() => '0.00'), cargos: []});
-    clientes.get(r.customer_id).por_tramo[r.tramo] = r.monto;
+      vencido: r.vencido, por_tramo: tramos.map(() => '0.00'), por_decidir: '0.00', cargos: []});
+    if (r.tramo === null) clientes.get(r.customer_id).por_decidir = r.monto;
+    else clientes.get(r.customer_id).por_tramo[r.tramo] = r.monto;
   }
   for (const x of cargos) clientes.get(x.customer_id)?.cargos.push({id: x.id, folio: x.folio, kind: x.kind, concept: x.concept, order_folio: x.order_folio,
-    balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo});
+    balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo, por_decidir: x.por_decidir, cancelada_el: x.cancelada_el,
+    cobro_decidido_el: x.cobro_decidido_el, decision_id: x.decision_id, decision_amount: x.decision_amount, revertible: x.revertible, revertida_el: x.revertida_el});
   const agregados = new Map(porTramo.map(r => [r.tramo, r]));
+  const nombre = x => clientes.get(x.customer_id)?.name ?? null;
   return {corte: today, limites_dias: limites, total, tramos: tramos.map(t => ({...t, monto: agregados.get(t.indice)?.monto ?? '0.00',
     cargos: agregados.get(t.indice)?.cargos ?? 0, clientes: agregados.get(t.indice)?.clientes ?? 0})),
+  por_decidir: {etiqueta: ETIQUETA_POR_DECIDIR, ...porDecidir, items: cargos.filter(x => x.por_decidir).map(x => ({id: x.id, folio: x.folio, order_folio: x.order_folio,
+    customer_id: x.customer_id, name: nombre(x), balance: x.balance, due_date: x.due_date, dias: x.dias, cancelada_el: x.cancelada_el, revertida_el: x.revertida_el}))},
+  se_cobra: {etiqueta: ETIQUETA_SE_COBRA, items: cargos.filter(x => x.decision_id).map(x => ({id: x.id, folio: x.folio, order_folio: x.order_folio,
+    customer_id: x.customer_id, name: nombre(x), balance: x.balance, due_date: x.due_date, dias: x.dias, tramo: x.tramo, decision_id: x.decision_id,
+    cobro_decidido_el: x.cobro_decidido_el, decision_amount: x.decision_amount, revertible: x.revertible}))},
   clientes: [...clientes.values()].sort((a, b) => b.vencido.localeCompare(a.vencido, 'en', {numeric: true}) || a.name.localeCompare(b.name))};
 }
+// Resumen de «por decidir» para los resúmenes con la antigüedad (contadores del panel y Resumen de Finanzas), sin la lista.
+const resumenPorDecidir = ({items, ...r}) => r;
+// AUD-68: lo por decidir con vencimiento pasado, que sale de los vencidos y se muestra aparte (contadores y Resumen). Con él las
+// cifras cuadran con las de antes: vencido + vencido por decidir = todo lo vencido; cargos vencidos + sus cargos = todos.
+const vencidoPorDecidir = r => ({etiqueta: ETIQUETA_POR_DECIDIR, monto: r.vpd_monto, cargos: r.vpd_cargos, cuentas: r.vpd_cuentas});
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
@@ -97,18 +159,24 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Lecturas ────────────────────────────────────────────────────────────────────────────────────────────────────
-  // Contadores de pestañas y del panel lateral (todo derivado del estado vigente) y facultades del actor.
+  // Contadores de pestañas y del panel lateral (todo derivado del estado vigente) y facultades del actor. AUD-68: los vencidos
+  // (cuentas, cargos, importe y cuentas vencidas sin caso; la insignia de Aging) no cuentan lo por decidir, que va aparte en
+  // `vencido_por_decidir` (su parte vencida) y en `aging_por_decidir` (todo, como en la antigüedad).
   read('/api/v1/finanzas/contadores', LEER, async (c, req, auth) => {
     const today = await labToday(c, config);
-    const r = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE},
-      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date) AS vencido FROM saldos WHERE balance>0 GROUP BY customer_id),
+    const r = (await c.query(`WITH ${SD_CTE}, ${PAGOS_CTE},
+      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND NOT por_decidir) AS vencido,
+        sum(balance) FILTER (WHERE due_date<$2::date AND por_decidir) AS vencido_pd FROM sd WHERE balance>0 GROUP BY customer_id),
       ult AS (SELECT DISTINCT ON (a.case_id) a.case_id,a.next_action_date FROM collection_activities a WHERE a.laboratory_id=$1 ORDER BY a.case_id,a.created_at DESC,a.id DESC)
       SELECT (SELECT count(*) FROM cxc)::int AS cuentas_con_saldo,
         (SELECT count(*) FROM cxc WHERE vencido>0)::int AS cuentas_vencidas,
         (SELECT count(*) FROM saldos WHERE balance>0)::int AS cargos_abiertos,
-        (SELECT count(*) FROM saldos WHERE balance>0 AND due_date<$2::date)::int AS cargos_vencidos,
+        (SELECT count(*) FROM sd WHERE balance>0 AND due_date<$2::date AND NOT por_decidir)::int AS cargos_vencidos,
         (SELECT coalesce(sum(saldo),0) FROM cxc)::text AS saldo_total,
         (SELECT coalesce(sum(vencido),0) FROM cxc)::text AS vencido_total,
+        (SELECT coalesce(sum(vencido_pd),0) FROM cxc)::numeric(14,2)::text AS vpd_monto,
+        (SELECT count(*) FROM sd WHERE balance>0 AND due_date<$2::date AND por_decidir)::int AS vpd_cargos,
+        (SELECT count(*) FROM cxc WHERE vencido_pd>0)::int AS vpd_cuentas,
         (SELECT count(*) FROM pagos WHERE unapplied>0)::int AS pagos_con_remanente,
         (SELECT coalesce(sum(unapplied),0) FROM pagos)::text AS anticipos_total,
         (SELECT count(*) FROM collection_cases cc JOIN cxc ON cxc.customer_id=cc.customer_id WHERE cc.laboratory_id=$1)::int AS casos_activos,
@@ -128,27 +196,41 @@ export async function registrar({app, pool, config}) {
     const efectivo = (await c.query(`SELECT coalesce(sum(amount),0.00)::text AS monto,count(*)::int AS registros FROM logistics_cash_custody
       WHERE laboratory_id=$1 AND status='entregado'`, [config.labId])).rows[0];
     const limites = await limitesAging(c, config);
-    let agingResumen = null;
-    if (limites) agingResumen = (await aging(c, config, today, limites)).tramos.map(t => ({indice: t.indice, etiqueta: t.etiqueta, monto: t.monto, clientes: t.clientes}));
-    return {hoy: today, ...r, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging'],
-      puede: puede(auth), contextos_pago: await contextosDePago(c, config, auth), cxp, efectivo_por_recibir: efectivo};
+    let agingResumen = null, porDecidir = null;
+    if (limites) {
+      const a = await aging(c, config, today, limites);
+      agingResumen = a.tramos.map(t => ({indice: t.indice, etiqueta: t.etiqueta, monto: t.monto, clientes: t.clientes}));
+      // AUD-59: lo «por decidir» va aparte de los tramos; tramos + por decidir = saldo total por cobrar.
+      porDecidir = resumenPorDecidir(a.por_decidir);
+    }
+    const {vpd_monto, vpd_cargos, vpd_cuentas, ...k} = r;
+    return {hoy: today, ...k, vencido_por_decidir: vencidoPorDecidir(r), aging: agingResumen, aging_por_decidir: porDecidir,
+      configuracion_pendiente: limites ? [] : ['finanzas.aging'], puede: puede(auth), contextos_pago: await contextosDePago(c, config, auth), cxp,
+      efectivo_por_recibir: efectivo};
   });
 
-  // Resumen: saldos, vencido, pagos del mes en curso, cuentas con saldo, tendencia de 6 meses y pagos recientes.
+  // Resumen: saldos, vencido, pagos del mes en curso, cuentas con saldo, tendencia de 6 meses y pagos recientes. AUD-68: el saldo
+  // vencido, las cuentas vencidas y su porcentaje (sobre todo el saldo por cobrar) no cuentan lo por decidir, que va aparte.
   read('/api/v1/finanzas/resumen', LEER, async (c) => {
     const today = await labToday(c, config);
-    const k = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE}
+    const r = (await c.query(`WITH ${SD_CTE}, ${PAGOS_CTE}
       SELECT (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0)::text AS saldo_total,
-        (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0 AND due_date<$2::date)::text AS vencido_total,
+        (SELECT coalesce(sum(balance),0) FROM sd WHERE balance>0 AND due_date<$2::date AND NOT por_decidir)::text AS vencido_total,
         (SELECT count(DISTINCT customer_id) FROM saldos WHERE balance>0)::int AS cuentas_con_saldo,
-        (SELECT count(DISTINCT customer_id) FROM saldos WHERE balance>0 AND due_date<$2::date)::int AS cuentas_vencidas,
+        (SELECT count(DISTINCT customer_id) FROM sd WHERE balance>0 AND due_date<$2::date AND NOT por_decidir)::int AS cuentas_vencidas,
+        (SELECT coalesce(sum(balance),0) FROM sd WHERE balance>0 AND due_date<$2::date AND por_decidir)::numeric(14,2)::text AS vpd_monto,
+        (SELECT count(*) FROM sd WHERE balance>0 AND due_date<$2::date AND por_decidir)::int AS vpd_cargos,
+        (SELECT count(DISTINCT customer_id) FROM sd WHERE balance>0 AND due_date<$2::date AND por_decidir)::int AS vpd_cuentas,
         (SELECT coalesce(sum(unapplied),0) FROM pagos)::text AS anticipos_total,
         (SELECT coalesce(sum(amount),0) FROM pagos WHERE reversed_at IS NULL AND received_on>=date_trunc('month',$2::date)::date AND received_on<=$2::date)::text AS pagos_mes,
         (SELECT count(*) FROM pagos WHERE reversed_at IS NULL AND received_on>=date_trunc('month',$2::date)::date AND received_on<=$2::date)::int AS pagos_mes_n,
         date_trunc('month',$2::date)::date::text AS mes_desde,
         CASE WHEN (SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0)>0
-          THEN round(100*(SELECT coalesce(sum(balance),0) FROM saldos WHERE balance>0 AND due_date<$2::date)/(SELECT sum(balance) FROM saldos WHERE balance>0))::int END AS pct_vencido`,
+          THEN round(100*(SELECT coalesce(sum(balance),0) FROM sd WHERE balance>0 AND due_date<$2::date AND NOT por_decidir)/(SELECT sum(balance) FROM saldos WHERE balance>0))::int
+          END AS pct_vencido`,
     [config.labId, today])).rows[0];
+    const {vpd_monto, vpd_cargos, vpd_cuentas, ...k} = r;
+    k.vencido_por_decidir = vencidoPorDecidir(r);
     // Movimientos netos de la cuenta por fecha de negocio (misma definición que el estado de cuenta).
     const tendencia = (await c.query(`WITH mov AS (
         SELECT ch.issued_on AS fecha,ch.amount AS cargos,0::numeric AS creditos,0::numeric AS pagos FROM charges ch WHERE ch.laboratory_id=$1
@@ -166,22 +248,29 @@ export async function registrar({app, pool, config}) {
       p.amount::text AS amount,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id)
       ORDER BY p.created_at DESC,p.id DESC LIMIT 5`, [config.labId])).rows;
     const limites = await limitesAging(c, config);
-    const agingResumen = limites ? (await aging(c, config, today, limites)).tramos : null;
-    return {hoy: today, ...k, tendencia, recientes, aging: agingResumen, configuracion_pendiente: limites ? [] : ['finanzas.aging']};
+    const a = limites ? await aging(c, config, today, limites) : null;
+    // AUD-59: lo «por decidir» va aparte de los tramos; tramos + por decidir = saldo total por cobrar.
+    return {hoy: today, ...k, tendencia, recientes, aging: a?.tramos ?? null, aging_por_decidir: a ? resumenPorDecidir(a.por_decidir) : null,
+      configuracion_pendiente: limites ? [] : ['finanzas.aging']};
   });
 
-  // Cuentas (clientes responsables) con saldo por cobrar, vencido, anticipos y revisión de la cuenta.
+  // Cuentas (clientes responsables) con saldo por cobrar, vencido, anticipos y revisión de la cuenta. AUD-68: el vencido, los
+  // cargos vencidos y los días de mora no cuentan lo por decidir, que va aparte (`por_decidir`, `cargos_por_decidir`); tampoco
+  // es corriente: saldo = corriente + vencido + por decidir.
   read('/api/v1/finanzas/cuentas', LEER, async (c, req) => {
     const q = parse(z.strictObject({todas: z.enum(['0', '1']).optional(), q: busqueda}), req.query ?? {});
     const today = await labToday(c, config);
     const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload ?? null;
-    const items = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE},
-      cxc AS (SELECT customer_id,sum(balance) FILTER (WHERE balance>0) AS saldo,sum(balance) FILTER (WHERE balance>0 AND due_date<$2::date) AS vencido,
-        count(*) FILTER (WHERE balance>0) AS abiertos,count(*) FILTER (WHERE balance>0 AND due_date<$2::date) AS vencidos,
-        max($2::date-due_date) FILTER (WHERE balance>0 AND due_date<$2::date) AS max_dias,count(*) AS cargos FROM saldos GROUP BY customer_id),
+    const items = (await c.query(`WITH ${SD_CTE}, ${PAGOS_CTE},
+      cxc AS (SELECT customer_id,sum(balance) FILTER (WHERE balance>0) AS saldo,sum(balance) FILTER (WHERE balance>0 AND due_date<$2::date AND NOT por_decidir) AS vencido,
+        sum(balance) FILTER (WHERE por_decidir) AS por_decidir,count(*) FILTER (WHERE por_decidir) AS cargos_pd,
+        count(*) FILTER (WHERE balance>0) AS abiertos,count(*) FILTER (WHERE balance>0 AND due_date<$2::date AND NOT por_decidir) AS vencidos,
+        max($2::date-due_date) FILTER (WHERE balance>0 AND due_date<$2::date AND NOT por_decidir) AS max_dias,count(*) AS cargos FROM sd GROUP BY customer_id),
       ant AS (SELECT customer_id,sum(unapplied) AS anticipos,count(*) FILTER (WHERE unapplied>0) AS con_remanente,count(*) AS pagos FROM pagos GROUP BY customer_id)
       SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cu.active,cp.code,cp.status,cp.credit_days,cp.credit_limit::text AS credit_limit,
-        coalesce(cxc.saldo,0)::text AS saldo,coalesce(cxc.vencido,0)::text AS vencido,(coalesce(cxc.saldo,0)-coalesce(cxc.vencido,0))::text AS corriente,
+        coalesce(cxc.saldo,0)::text AS saldo,coalesce(cxc.vencido,0)::text AS vencido,
+        (coalesce(cxc.saldo,0)-coalesce(cxc.vencido,0)-coalesce(cxc.por_decidir,0))::text AS corriente,
+        coalesce(cxc.por_decidir,0)::numeric(14,2)::text AS por_decidir,coalesce(cxc.cargos_pd,0)::int AS cargos_por_decidir,
         coalesce(ant.anticipos,0)::text AS anticipos,coalesce(ant.con_remanente,0)::int AS pagos_con_remanente,
         coalesce(cxc.abiertos,0)::int AS cargos_abiertos,coalesce(cxc.vencidos,0)::int AS cargos_vencidos,cxc.max_dias::int AS max_dias_vencido,
         coalesce(cas.revision,0)::text AS revision,(cp.credit_limit IS NOT NULL AND coalesce(cxc.saldo,0)>cp.credit_limit) AS excede_limite,
@@ -197,7 +286,11 @@ export async function registrar({app, pool, config}) {
     return {hoy: today, items: items.map(i => ({...i, excede_limite: avisar && i.excede_limite})), credit_policy: credito};
   });
 
-  // Cuenta de un cliente: cargos abiertos (orden FIFO por vencimiento) y pagos con remanente, con la revisión vigente.
+  // Cuenta de un cliente: cargos abiertos (orden FIFO por vencimiento) y pagos con remanente, con la revisión vigente. AUD-68: el
+  // cargo por decidir tiene estado «por_decidir» (no es vencido ni corriente) y su saldo va aparte del vencido (`por_decidir`).
+  // AUD-81: el cargo con una decisión «se cobra» vigente la dice (`decision_id`, `cobro_decidido_el`), para revertirla; AUD-84:
+  // `revertible`, si se puede (sin pagos ni notas después de la decisión). AUD-94 (David, 2026-10-08): Pagos usa esta lista para
+  // «Distribuir automáticamente» y la marca `por_decidir` del servidor para no proponer importes a lo por decidir.
   read('/api/v1/finanzas/cuentas/:customerId', LEER, async (c, req) => {
     const {customerId} = parse(clienteParam, req.params);
     const today = await labToday(c, config);
@@ -206,51 +299,66 @@ export async function registrar({app, pool, config}) {
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.id=$2`,
     [config.labId, customerId])).rows[0];
     if (!cliente) throw new ApiError(404, 'NO_ENCONTRADO');
-    const cargos = (await c.query(`WITH ${SALDOS_CTE}
+    const cargos = (await c.query(`WITH ${SD_CTE}
       SELECT s.id,s.folio,s.kind,s.concept,oa.folio AS order_folio,h.patient_reference,s.amount::text AS amount,s.applied::text AS applied,
         s.credited::text AS credited,s.balance::text AS balance,s.issued_on::text AS issued_on,s.due_date::text AS due_date,
-        ${DIAS_VENCIDO_SQL('s', '$3::date')} AS dias_vencido,${ESTADO_CARGO_SQL('s', '$3::date')} AS estado
-      FROM saldos s LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
+        ${DIAS_VENCIDO_SQL('s', '$3::date')} AS dias_vencido,${ESTADO_SD_SQL('s', '$3::date')} AS estado,s.por_decidir,
+        CASE WHEN s.por_decidir THEN (oa.cancelled_at AT TIME ZONE $4)::date::text END AS cancelada_el,dv.decision_id,dv.cobro_decidido_el,dv.decision_amount,dv.revertible
+      FROM sd s LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
       LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
-      WHERE s.customer_id=$2 AND s.balance>0 ORDER BY s.due_date,s.issued_on,s.charge_number`, [config.labId, customerId, today])).rows;
+      ${DECISION_VIGENTE_JOIN('s', '$4')}
+      WHERE s.customer_id=$2 AND s.balance>0 ORDER BY s.due_date,s.issued_on,s.charge_number`, [config.labId, customerId, today, config.laboratoryTimezone])).rows;
     const pagos = (await c.query(`WITH ${PAGOS_CTE} SELECT p.id,p.folio,p.received_on::text AS received_on,p.method,p.reference,p.amount::text AS amount,
       p.applied::text AS applied,p.unapplied::text AS unapplied FROM pagos p WHERE p.customer_id=$2 AND p.unapplied>0 ORDER BY p.received_on,p.payment_number`,
     [config.labId, customerId])).rows;
     const tot = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS saldo FROM unnest($1::text[]) x`, [cargos.map(x => x.balance)])).rows[0];
     const ven = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS v FROM unnest($1::text[]) x`, [cargos.filter(x => x.estado === 'vencido').map(x => x.balance)])).rows[0];
+    const pd = (await c.query(`SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS v FROM unnest($1::text[]) x`, [cargos.filter(x => x.por_decidir).map(x => x.balance)])).rows[0];
     const ant = (await c.query(`SELECT coalesce(sum(x::numeric),0)::text AS a FROM unnest($1::text[]) x`, [pagos.map(x => x.unapplied)])).rows[0];
-    return {hoy: today, ...cliente, saldo: tot.saldo, vencido: ven.v, anticipos: ant.a, cargos_abiertos: cargos, pagos_con_remanente: pagos};
+    return {hoy: today, ...cliente, saldo: tot.saldo, vencido: ven.v, por_decidir: pd.v, anticipos: ant.a, cargos_abiertos: cargos, pagos_con_remanente: pagos};
   });
 
   // Cargos (órdenes y notas de cargo) con su saldo derivado. Filtros: estado, cliente y búsqueda (cliente, folio de
   // cargo u orden, dentista, referencia del paciente). Límite de 500 filas por consulta (truncated=true si hay más).
+  // AUD-68: el cargo por decidir tiene estado «por_decidir»: no sale en «vencidos» ni en «corrientes», sino en su propio filtro.
+  // AUD-81: el cargo con una decisión «se cobra» vigente la dice (`decision_id`, `cobro_decidido_el`, `decision_amount`) y su línea
+  // lleva «Revertir decisión», con saldo o sin él; el por decidir dice si se revirtió una decisión anterior (`revertida_el`). AUD-84:
+  // `revertible` es false si después de la decisión hubo pagos aplicados, reversos o notas de crédito sobre el cargo.
   read('/api/v1/finanzas/cargos', LEER, async (c, req) => {
-    const q = parse(z.strictObject({estado: z.enum(['abiertos', 'vencidos', 'corrientes', 'pagados', 'todos']).optional().default('abiertos'),
+    const q = parse(z.strictObject({estado: z.enum(['abiertos', 'vencidos', 'corrientes', 'por_decidir', 'pagados', 'todos']).optional().default('abiertos'),
       customer_id: uuid.optional(), q: busqueda}), req.query ?? {});
     const today = await labToday(c, config);
-    const rows = (await c.query(`WITH ${SALDOS_CTE}
+    const rows = (await c.query(`WITH ${SD_CTE}
       SELECT s.id,s.folio,s.kind,s.concept,s.customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,cp.code AS customer_code,
         s.order_id,oa.folio AS order_folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
         s.amount::text AS amount,s.applied::text AS applied,s.credited::text AS credited,s.balance::text AS balance,
-        s.issued_on::text AS issued_on,s.due_date::text AS due_date,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias_vencido,${ESTADO_CARGO_SQL('s', '$2::date')} AS estado
-      FROM saldos s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
+        s.issued_on::text AS issued_on,s.due_date::text AS due_date,${DIAS_VENCIDO_SQL('s', '$2::date')} AS dias_vencido,${ESTADO_SD_SQL('s', '$2::date')} AS estado,
+        s.por_decidir,CASE WHEN s.por_decidir THEN (oa.cancelled_at AT TIME ZONE $6)::date::text END AS cancelada_el,
+        dv.decision_id,dv.cobro_decidido_el,dv.decision_amount,dv.revertible,CASE WHEN s.por_decidir THEN ${REVERTIDA_EL_SQL('s', '$6')} END AS revertida_el
+      FROM sd s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,s.customer_id)
       LEFT JOIN orders o ON (o.laboratory_id,o.id)=($1,s.order_id) LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id)
       LEFT JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       LEFT JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
-      WHERE ($3='todos' OR ($3='abiertos' AND s.balance>0) OR ($3='vencidos' AND s.balance>0 AND s.due_date<$2::date)
-          OR ($3='corrientes' AND s.balance>0 AND s.due_date>=$2::date) OR ($3='pagados' AND s.balance<=0))
+      ${DECISION_VIGENTE_JOIN('s', '$6')}
+      WHERE ($3='todos' OR ($3='abiertos' AND s.balance>0) OR ($3='vencidos' AND s.balance>0 AND s.due_date<$2::date AND NOT s.por_decidir)
+          OR ($3='corrientes' AND s.balance>0 AND s.due_date>=$2::date AND NOT s.por_decidir) OR ($3='por_decidir' AND s.por_decidir)
+          OR ($3='pagados' AND s.balance<=0))
         AND ($4::uuid IS NULL OR s.customer_id=$4)
         AND ($5::text IS NULL OR concat_ws(' ',s.folio,s.concept,cu.display_name,cp.code,oa.folio,h.patient_reference,d.display_name) ILIKE $5)
-      ORDER BY s.due_date,s.charge_number LIMIT 501`, [config.labId, today, q.estado, q.customer_id ?? null, patronBusqueda(q.q)])).rows;
+      ORDER BY s.due_date,s.charge_number LIMIT 501`, [config.labId, today, q.estado, q.customer_id ?? null, patronBusqueda(q.q), config.laboratoryTimezone])).rows;
     return {hoy: today, items: rows.slice(0, 500), truncated: rows.length > 500};
   });
 
-  // Antigüedad de saldos (aging) por tramo y por cliente, a la fecha del laboratorio. Tramos configurados.
-  read('/api/v1/finanzas/aging', LEER, async (c) => {
+  // Antigüedad de saldos (aging) por tramo y por cliente, a la fecha del laboratorio. Tramos configurados. AUD-59: las órdenes
+  // canceladas antes de producción con saldo van aparte, en `por_decidir` (con su lista), no en los tramos. AUD-69:
+  // `puede_decidir` dice si la sesión registra la decisión de cobranza (solo presentación; el comando vuelve a evaluarlo). AUD-74:
+  // `puede_acreditar`, si además puede elegir «se acredita» (cobranza y facturar). AUD-81: quien decide también revierte una «se
+  // cobra» (`se_cobra`, la lista de las decididas con saldo).
+  read('/api/v1/finanzas/aging', LEER, async (c, req, auth) => {
     const today = await labToday(c, config);
     const limites = (await requireSettings(c, config, 'finanzas.aging')).payload.limites_dias;
-    return aging(c, config, today, limites);
+    return {...(await aging(c, config, today, limites)), puede_decidir: labScope(auth, 'finanzas.cobranza'), puede_acreditar: puedeAcreditar(auth)};
   });
 
   // Estado de cuenta de un cliente por periodo: saldo inicial, movimientos con signo (cargos y notas de cargo +, notas de
@@ -295,15 +403,19 @@ export async function registrar({app, pool, config}) {
       FROM payment_applications a JOIN payments p ON (p.laboratory_id,p.id)=(a.laboratory_id,a.payment_id) JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
       WHERE a.laboratory_id=$1 AND p.customer_id=$2 AND ($4::date IS NULL OR (a.created_at AT TIME ZONE $3)::date>=$4::date) AND (a.created_at AT TIME ZONE $3)::date<=$5::date
       ORDER BY a.created_at,p.folio,ch.folio LIMIT 2000`, args)).rows;
-    const aHoy = (await c.query(`WITH ${SALDOS_CTE}, ${PAGOS_CTE}
+    // AUD-68: «a hoy», el vencido no cuenta lo por decidir, que va aparte.
+    const aHoy = (await c.query(`WITH ${SD_CTE}, ${PAGOS_CTE}
       SELECT (SELECT coalesce(sum(balance),0) FROM saldos WHERE customer_id=$2 AND balance>0)::text AS saldo_por_cobrar,
-        (SELECT coalesce(sum(balance),0) FROM saldos WHERE customer_id=$2 AND balance>0 AND due_date<$3::date)::text AS vencido,
+        (SELECT coalesce(sum(balance),0) FROM sd WHERE customer_id=$2 AND balance>0 AND due_date<$3::date AND NOT por_decidir)::text AS vencido,
+        (SELECT coalesce(sum(balance),0) FROM sd WHERE customer_id=$2 AND por_decidir)::numeric(14,2)::text AS por_decidir,
         (SELECT coalesce(sum(unapplied),0) FROM pagos WHERE customer_id=$2)::text AS anticipos`, [config.labId, customerId, today])).rows[0];
     return {hoy: today, cliente, periodo: {desde, hasta}, ...saldos, cuadra, movimientos: movimientos.slice(0, 2000), truncated: movimientos.length > 2000,
       aplicaciones: aplicacionesPeriodo, a_hoy: aHoy};
   });
 
   // Pagos con lo aplicado, el remanente y el estado derivado (cursor por fecha de registro, más reciente primero).
+  // AUD-02: `efectivo_conciliado` es el folio del efectivo de Caja que el pago concilia (null si ninguno): mientras lo esté, el
+  // pago no se reversa y la pantalla lo dice antes de intentarlo.
   read('/api/v1/finanzas/pagos', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['aplicado', 'parcial', 'sin_aplicar', 'reversado']).optional(), customer_id: uuid.optional(),
       q: busqueda, cursor: cursorParam, limit: limitParam(200, 100)}), req.query ?? {});
@@ -316,6 +428,7 @@ export async function registrar({app, pool, config}) {
         (SELECT count(*) FROM attachments at WHERE at.laboratory_id=p.laboratory_id AND at.entity='pago' AND at.entity_id=p.id AND at.withdrawn_at IS NULL)::int AS comprobantes,
         (SELECT string_agg(x.folio,', ' ORDER BY x.folio) FROM (SELECT ch.folio FROM payment_applications a JOIN charges ch ON (ch.laboratory_id,ch.id)=(a.laboratory_id,a.charge_id)
           WHERE a.laboratory_id=p.laboratory_id AND a.payment_id=p.id GROUP BY ch.folio HAVING sum(a.amount)>0) x) AS cargos,
+        (SELECT x.folio FROM logistics_cash_custody x WHERE x.laboratory_id=p.laboratory_id AND x.payment_id=p.id AND x.status='conciliado') AS efectivo_conciliado,
         ${atText('p.created_at')} AS k_at
       FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=($1,p.customer_id)
       JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by)
@@ -335,7 +448,8 @@ export async function registrar({app, pool, config}) {
       SELECT p.id,p.folio,p.received_on::text AS received_on,p.customer_id,cu.display_name AS customer_name,p.method,p.reference,p.amount::text AS amount,
         p.applied::text AS applied,p.unapplied::text AS unapplied,${ESTADO_PAGO_SQL('p')} AS status,p.context_id,oc.kind AS context_kind,
         u.display_name AS recorded_by,${isoText('p.created_at')} AS created_at,${isoText('p.reversed_at')} AS reversed_at,ru.display_name AS reversed_by,p.reversal_reason,
-        coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=p.laboratory_id AND cas.customer_id=p.customer_id),0)::text AS account_revision
+        coalesce((SELECT cas.revision FROM customer_account_state cas WHERE cas.laboratory_id=p.laboratory_id AND cas.customer_id=p.customer_id),0)::text AS account_revision,
+        (SELECT x.folio FROM logistics_cash_custody x WHERE x.laboratory_id=p.laboratory_id AND x.payment_id=p.id AND x.status='conciliado') AS efectivo_conciliado
       FROM pagos p JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,p.customer_id) JOIN order_contexts oc ON (oc.laboratory_id,oc.id)=($1,p.context_id)
       JOIN users u ON (u.laboratory_id,u.id)=($1,p.recorded_by) LEFT JOIN users ru ON (ru.laboratory_id,ru.id)=($1,p.reversed_by) WHERE p.id=$2`, [config.labId, id])).rows[0];
     if (!pago) throw new ApiError(404, 'NO_ENCONTRADO');
@@ -365,15 +479,19 @@ export async function registrar({app, pool, config}) {
   });
 
   // Cobranza: clientes con saldo por cobrar o con caso abierto, su caso (prioridad, responsable), la última gestión,
-  // el compromiso de pago (vigente, cumplido o incumplido, derivado de los pagos) y la próxima acción.
+  // el compromiso de pago (vigente, cumplido o incumplido, derivado de los pagos) y la próxima acción. AUD-68: el vencido, los
+  // días de mora y los cargos vencidos no cuentan lo por decidir, que va aparte (`por_decidir`).
   read('/api/v1/finanzas/cobranza', LEER, async (c) => {
     const today = await labToday(c, config);
-    const rows = (await c.query(`WITH ${SALDOS_CTE},
-      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date) AS vencido,max($2::date-due_date) FILTER (WHERE due_date<$2::date) AS max_dias,
-        count(*) FILTER (WHERE due_date<$2::date) AS cargos_vencidos,count(*) AS cargos_abiertos FROM saldos WHERE balance>0 GROUP BY customer_id),
+    const rows = (await c.query(`WITH ${SD_CTE},
+      cxc AS (SELECT customer_id,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$2::date AND NOT por_decidir) AS vencido,
+        max($2::date-due_date) FILTER (WHERE due_date<$2::date AND NOT por_decidir) AS max_dias,
+        count(*) FILTER (WHERE due_date<$2::date AND NOT por_decidir) AS cargos_vencidos,count(*) AS cargos_abiertos,
+        sum(balance) FILTER (WHERE por_decidir) AS por_decidir FROM sd WHERE balance>0 GROUP BY customer_id),
       ult AS (SELECT DISTINCT ON (a.case_id) a.* FROM collection_activities a WHERE a.laboratory_id=$1 ORDER BY a.case_id,a.created_at DESC,a.id DESC)
       SELECT cu.id AS customer_id,cu.display_name AS name,cu.kind,cp.code,cp.status AS customer_status,
         coalesce(cxc.saldo,0)::text AS saldo,coalesce(cxc.vencido,0)::text AS vencido,coalesce(cxc.max_dias,0)::int AS max_dias_vencido,
+        coalesce(cxc.por_decidir,0)::numeric(14,2)::text AS por_decidir,
         coalesce(cxc.cargos_vencidos,0)::int AS cargos_vencidos,coalesce(cxc.cargos_abiertos,0)::int AS cargos_abiertos,
         cc.id AS case_id,cc.folio AS case_folio,cc.priority,cc.responsible_id,ru.display_name AS responsible_name,cc.revision::text AS case_revision,
         ult.kind AS ultima_gestion_tipo,tc.label AS ultima_gestion_tipo_label,ult.outcome AS ultimo_resultado,ult.note AS ultima_nota,ult.contact_on::text AS ultimo_contacto,
@@ -426,31 +544,38 @@ export async function registrar({app, pool, config}) {
   // un aviso por cliente y día del laboratorio, para la audiencia de la regla, y nada si la regla o el canal están apagados.
   // Vencido: cargo con saldo cuyo vencimiento (fecha del cargo + días de crédito, fijado al crearlo) es anterior a hoy. El
   // aviso no lleva importes: su audiencia es configurable y los importes solo se ven con economía (Cuentas por cobrar).
-  // Sin planificador: la evaluación automática depende de TRV-03.
+  // AUD-68: lo por decidir no es vencido; no avisa por él.
+  // AUD-100: la misma evaluación la corre el planificador (planificador.js); AUD-121: a nombre de la cuenta del sistema, y su
+  // auditoría lleva además `origen: planificador` y quién lo encendió (`bitacora`).
+  // Verificador de la etapa 6: el botón y el planificador a la vez no repiten el aviso del día: la evaluación toma el mismo bloqueo
+  // consultivo que usa Equipos (equipos.alertas) antes de buscar los avisos ya emitidos; la segunda espera y los ve.
+  const evaluarSaldosVencidos = async ({client: c, actor, key, bitacora = null}) => {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('finanzas.vencidos'))");
+    const today = await labToday(c, config);
+    const clientes = (await c.query(`WITH ${SD_CTE}
+      SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
+      FROM sd s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
+      WHERE s.balance>0 AND s.due_date<$2::date AND NOT s.por_decidir GROUP BY s.customer_id,cu.display_name ORDER BY min(s.due_date),cu.display_name`,
+    [config.labId, today])).rows;
+    let n = 0;
+    for (const x of clientes) {
+      const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.vencido' AND entity_id=$2
+        AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
+      if (ya) continue;
+      const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
+        body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
+      if (id) n += 1;
+    }
+    await audit(c, config, {actor, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
+      data: {evaluados: String(clientes.length), notificados: String(n), ...(bitacora ?? {})}});
+    return {evaluados: String(clientes.length), notificados: String(n)};
+  };
+  registrarTareaPlanificador(app, {id: 'finanzas.vencidos', etiqueta: 'Saldos vencidos (Finanzas)', comando: 'evaluarSaldosVencidos', ejecutar: evaluarSaldosVencidos});
   command('/api/v1/finanzas/avisos-vencidos/evaluacion', {
     name: 'evaluarSaldosVencidos', permissions: ['finanzas.cobranza'],
     schema: z.strictObject({}),
     receipt: receiptFrom({operation_id: z.string(), evaluados: z.string(), notificados: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      const today = await labToday(c, config);
-      const clientes = (await c.query(`WITH ${SALDOS_CTE}
-        SELECT s.customer_id,cu.display_name AS name,count(*)::int AS vencidos,min(s.due_date)::text AS mas_antiguo
-        FROM saldos s JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,s.customer_id)
-        WHERE s.balance>0 AND s.due_date<$2::date GROUP BY s.customer_id,cu.display_name ORDER BY min(s.due_date),cu.display_name`,
-      [config.labId, today])).rows;
-      let n = 0;
-      for (const x of clientes) {
-        const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.vencido' AND entity_id=$2
-          AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, x.customer_id, config.laboratoryTimezone, today])).rowCount;
-        if (ya) continue;
-        const id = await notify(c, config, {kind: 'finanzas.vencido', severity: 'advertencia', module: 'finanzas', title: `Saldo vencido: ${x.name}`.slice(0, 200),
-          body: `${x.vencidos} cargo(s) vencido(s); el más antiguo venció el ${x.mas_antiguo}.`, entity: 'cliente', entityId: x.customer_id, audience: 'finanzas.leer'});
-        if (id) n += 1;
-      }
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'aviso', action: 'vencidos_evaluados',
-        data: {evaluados: String(clientes.length), notificados: String(n)}});
-      return {status: 200, result: {operation_id: key, evaluados: String(clientes.length), notificados: String(n)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await evaluarSaldosVencidos({client, actor: auth.user_id, key}))}}),
   });
 
   command('/api/v1/finanzas/pagos', {
@@ -525,6 +650,14 @@ export async function registrar({app, pool, config}) {
       const pago = (await c.query('SELECT folio,amount::text AS amount,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE',
         [config.labId, params.id])).rows[0];
       if (pago.reversed_at) fail(409, 'YA_REVERSADO', `el pago ${pago.folio} ya fue reversado`);
+      // AUD-02 (David, 2026-10-06): mientras el efectivo de Caja esté conciliado con este pago, el reverso se rechaza; Finanzas
+      // primero usa «Reabrir conciliación» (con motivo) en Logística › Caja. Conciliar y reabrir bloquean la misma cuenta antes,
+      // así que esta lectura ve el estado vigente. La base lo repite (073: guard_payment_cash_reconciled).
+      const efectivo = (await c.query("SELECT folio FROM logistics_cash_custody WHERE laboratory_id=$1 AND payment_id=$2 AND status='conciliado'",
+        [config.labId, params.id])).rows[0];
+      if (efectivo) {
+        fail(409, 'EFECTIVO_CONCILIADO', `el pago ${pago.folio} concilia el efectivo ${efectivo.folio} de Caja: primero reabra la conciliación (Logística › Caja), con motivo, y después reverse el pago`);
+      }
       const netos = (await c.query(`SELECT a.charge_id,sum(a.amount)::text AS neto FROM payment_applications a WHERE a.laboratory_id=$1 AND a.payment_id=$2
         GROUP BY a.charge_id HAVING sum(a.amount)>0 ORDER BY a.charge_id`, [config.labId, params.id])).rows;
       for (const n of netos) {
@@ -545,6 +678,9 @@ export async function registrar({app, pool, config}) {
   });
 
   // Nota de crédito sobre un cargo: reduce su saldo; motivo obligatorio; no excede el saldo vigente.
+  // AUD-15 (David, 2026-10-06): su folio lleva el prefijo propio «NCR-» (073), distinto del «NC-» de Calidad; los ya emitidos no
+  // cambian. Los folios internos (CAR-, NCA-, NCR-, PAG-) salen de una secuencia de la base y pueden saltarse números cuando una
+  // operación se rechaza o se reintenta: se aceptan porque no son fiscales.
   command('/api/v1/finanzas/notas-credito', {
     name: 'registrarNotaCredito', permissions: ['finanzas.facturar'],
     schema: z.strictObject({charge_id: uuid, amount: importe, reason: shortText(500), expected_account_revision: revision}),
@@ -567,6 +703,122 @@ export async function registrar({app, pool, config}) {
         data: {folio, charge: cargo.folio, amount: body.amount, reason: body.reason}});
       return {status: 201, result: {operation_id: key, credit_id: creditId, folio, charge_folio: cargo.folio, amount: body.amount,
         charge_balance: despues.balance, account_revision: accountRevision}};
+    },
+  });
+
+  // AUD-69 (David, 2026-10-07): cobranza registra su decisión sobre el saldo de una orden cancelada «por decidir» (AUD-59: cancelada
+  // antes de producción con saldo porque tenía un pago aplicado; D28 no puso la nota), con motivo obligatorio:
+  //  · «se cobra»: el cargo deja de estar por decidir y su saldo vuelve a los tramos, a los vencidos y al DSO desde este instante; el
+  //    cargo no cambia (importe y vencimiento) y sigue fuera de ventas, pero lo que se decide cobrar (el saldo) es venta desde hoy
+  //    (AUD-71, en dominio/ingreso-neto.js: «cancelada · se cobra (decisión de cobranza)», aparte de las ventas normales);
+  //  · «se acredita»: nota de crédito por todo el saldo con el mecanismo de las notas (charge_credits, folio NCR-… desde 073 por AUD-15, documento interno
+  //    sin efecto fiscal y su entrada «nota_credito_registrada»), en la misma operación; con saldo cero ya no está por decidir.
+  //    AUD-74 (David, 2026-10-08): pide cobranza Y facturar, porque emite la nota; sin facturar, 403 antes de reservar la clave (no
+  //    se escribe nada). «Se cobra» sigue solo con cobranza.
+  // Quién, cuándo y por qué quedan en la decisión (collection_decisions, 069) y en la bitácora. La devolución de dinero sigue fuera
+  // (FIN-04): el pago aplicado queda como está. Como todo comando de dinero, bloquea primero la cuenta del cliente (revisión
+  // esperada) y la avanza; la base repite las reglas (guard_collection_decision, que 070 reemplaza para AUD-81: un cargo cuya
+  // «se cobra» se revirtió vuelve a estar por decidir y admite otra decisión).
+  command('/api/v1/finanzas/cargos/:id/decision', {
+    name: 'registrarDecisionCobranza', params: idParam, permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({decision: z.enum(['se_cobra', 'se_acredita']), reason: shortText(500), expected_account_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), decision_id: z.string(), charge_id: z.string(), charge_folio: z.string(), order_folio: z.string().nullable(),
+      decision: z.string(), amount: z.string(), credit_id: z.string().nullable(), credit_folio: z.string().nullable(), charge_balance: z.string(),
+      decided_at: z.string(), account_revision: z.string()}),
+    authorize: async ({auth, body}) => {
+      if (body.decision === 'se_acredita' && !puedeAcreditar(auth)) {
+        throw new ApiError(403, 'NO_AUTORIZADO', 'NO_AUTORIZADO: «se acredita» emite una nota de crédito: pide también el permiso de facturar (finanzas.facturar)');
+      }
+    },
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cargo = (await c.query(`SELECT ch.id,ch.folio,ch.customer_id,oa.folio AS order_folio FROM charges ch
+        LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.id=$2`, [config.labId, params.id])).rows[0];
+      if (!cargo) fail(404, 'NO_ENCONTRADO', 'cargo inexistente');
+      await revisionEsperada(c, config, cargo.customer_id, body.expected_account_revision);
+      const s = (await c.query(`WITH ${SD_CTE} SELECT balance::numeric(14,2)::text AS balance,por_decidir FROM sd WHERE id=$2`, [config.labId, cargo.id])).rows[0];
+      if (!s.por_decidir) {
+        fail(409, 'NO_POR_DECIDIR', `${cargo.folio}: no está por decidir (solo el cargo con saldo de una orden cancelada antes de producción sin decisión «se cobra» vigente)`);
+      }
+      let credito = null;
+      if (body.decision === 'se_acredita') {
+        // La nota de crédito por todo el saldo, como registrarNotaCredito; su motivo nombra la decisión (máximo 500 caracteres).
+        const id = randomUUID();
+        const motivo = [...`Cobranza decide acreditar el saldo: ${body.reason}`].slice(0, 500).join('');
+        const folio = (await c.query(`INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING folio`,
+          [config.labId, id, cargo.id, s.balance, motivo, auth.user_id, key])).rows[0].folio;
+        await comprobarSaldos(c);
+        credito = {id, folio, motivo};
+      }
+      const decisionId = randomUUID();
+      const d = (await guarded({collection_decisions_se_cobra_ronda: [409, 'NO_POR_DECIDIR', `${cargo.folio}: cobranza ya decidió cobrarlo`]},
+        async () => c.query(`INSERT INTO collection_decisions(laboratory_id,id,charge_id,decision,amount,reason,credit_id,decided_by,operation_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${isoText('decided_at')} AS decided_at`,
+        [config.labId, decisionId, cargo.id, body.decision, s.balance, body.reason, credito?.id ?? null, auth.user_id, key]))).rows[0];
+      const accountRevision = await avanzarCuenta(c, config, cargo.customer_id);
+      const despues = (await c.query(`WITH ${SALDOS_CTE} SELECT balance::numeric(14,2)::text AS balance FROM saldos WHERE id=$2`, [config.labId, cargo.id])).rows[0];
+      if (credito) {
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'nota_credito', entityId: credito.id, action: 'nota_credito_registrada',
+          data: {folio: credito.folio, charge: cargo.folio, amount: s.balance, reason: credito.motivo}});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'cargo', entityId: cargo.id,
+        action: body.decision === 'se_cobra' ? 'por_decidir_se_cobra' : 'por_decidir_se_acredita',
+        data: {decision_id: decisionId, charge: cargo.folio, order: cargo.order_folio, decision: body.decision, amount: s.balance, reason: body.reason,
+          credit_folio: credito?.folio ?? null, decided_at: d.decided_at}});
+      return {status: 201, result: {operation_id: key, decision_id: decisionId, charge_id: cargo.id, charge_folio: cargo.folio, order_folio: cargo.order_folio,
+        decision: body.decision, amount: s.balance, credit_id: credito?.id ?? null, credit_folio: credito?.folio ?? null, charge_balance: despues.balance,
+        decided_at: d.decided_at, account_revision: accountRevision}};
+    },
+  });
+
+  // AUD-81 (David, 2026-10-08): «Revertir decisión» de una «se cobra» equivocada, con motivo obligatorio:
+  //  · el saldo vuelve a «por decidir» desde este instante: sale otra vez de los tramos, de los vencidos y del DSO (decididoSeCobra
+  //    deja de contar la decisión desde su reversión) y cobranza decide de nuevo («se cobra» o «se acredita»);
+  //  · la venta que nació de la decisión (AUD-71) deja de contar desde la fecha de la reversión: la reversión la resta en su propia
+  //    fecha, sin reexpresar el periodo de la decisión (dominio/ingreso-neto.js);
+  //  · la decisión original no se borra ni se edita (069): la reversión es su propio registro (collection_decision_reversals, 070) y
+  //    las dos quedan en la bitácora (la de la decisión, «por_decidir_se_cobra», y la de la reversión, «decision_cobranza_revertida»);
+  //  · una «se acredita» no se revierte: ya emitió su nota de crédito (409 NO_REVERSIBLE). Una decisión se revierte una sola vez.
+  // AUD-84 (David, 2026-10-08): solo si después de la decisión no hay pagos aplicados, reversos de pago ni notas de crédito sobre ese
+  // cargo (el saldo sigue igual al decidido). Si los hay, 409 MOVIMIENTOS_POSTERIORES sin escribir nada: así la reversión nunca borra
+  // venta cobrada (AUD-83) y quien revierte corrige primero esos movimientos. Como todo comando de dinero, bloquea primero la cuenta
+  // del cliente (revisión esperada), así que ningún pago, reverso o nota del cargo se cuela entre la comprobación y la reversión
+  // (todos bloquean esa misma cuenta), y la avanza; la base repite las demás reglas (guard_collection_decision_reversal).
+  command('/api/v1/finanzas/decisiones-cobranza/:id/reversion', {
+    name: 'revertirDecisionCobranza', params: idParam, permissions: ['finanzas.cobranza'],
+    schema: z.strictObject({reason: shortText(500), expected_account_revision: revision}),
+    receipt: receiptFrom({operation_id: z.string(), reversal_id: z.string(), decision_id: z.string(), charge_id: z.string(), charge_folio: z.string(),
+      order_folio: z.string().nullable(), amount: z.string(), decided_at: z.string(), reversed_at: z.string(), charge_balance: z.string(), por_decidir: z.boolean(),
+      account_revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const dec = (await c.query(`SELECT cd.id,cd.decision,cd.amount::numeric(14,2)::text AS amount,${isoText('cd.decided_at')} AS decided_at,ch.id AS charge_id,
+          ch.folio,ch.customer_id,oa.folio AS order_folio,x.folio AS credit_folio
+        FROM collection_decisions cd JOIN charges ch ON (ch.laboratory_id,ch.id)=(cd.laboratory_id,cd.charge_id)
+        LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+        LEFT JOIN charge_credits x ON (x.laboratory_id,x.id)=(cd.laboratory_id,cd.credit_id)
+        WHERE cd.laboratory_id=$1 AND cd.id=$2`, [config.labId, params.id])).rows[0];
+      if (!dec) fail(404, 'NO_ENCONTRADO', 'decisión de cobranza inexistente');
+      await revisionEsperada(c, config, dec.customer_id, body.expected_account_revision);
+      if (dec.decision !== 'se_cobra') {
+        fail(409, 'NO_REVERSIBLE', `${dec.folio}: una decisión «se acredita» no se revierte: ya emitió su nota de crédito ${dec.credit_folio}`);
+      }
+      const ya = (await c.query(`SELECT ${isoText('reversed_at')} AS reversed_at FROM collection_decision_reversals WHERE laboratory_id=$1 AND decision_id=$2`,
+        [config.labId, dec.id])).rows[0];
+      if (ya) fail(409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió (${ya.reversed_at})`);
+      const posteriores = (await c.query(`SELECT ${MOVIMIENTOS_POSTERIORES_SQL('cd.charge_id', 'cd.decided_at')} AS hay FROM collection_decisions cd
+        WHERE cd.laboratory_id=$1 AND cd.id=$2`, [config.labId, dec.id])).rows[0].hay;
+      if (posteriores) fail(409, 'MOVIMIENTOS_POSTERIORES', `${dec.folio}: Ya tiene pagos o notas después de la decisión; corrígelos primero`);
+      const reversalId = randomUUID();
+      const r = (await guarded({collection_decision_reversals_laboratory_id_decision_id_key: [409, 'YA_REVERTIDA', `${dec.folio}: esa decisión «se cobra» ya se revirtió`]},
+        async () => c.query(`INSERT INTO collection_decision_reversals(laboratory_id,id,decision_id,reason,reversed_by,operation_id) VALUES($1,$2,$3,$4,$5,$6)
+          RETURNING ${isoText('reversed_at')} AS reversed_at`, [config.labId, reversalId, dec.id, body.reason, auth.user_id, key]))).rows[0];
+      const accountRevision = await avanzarCuenta(c, config, dec.customer_id);
+      const s = (await c.query(`WITH ${SD_CTE} SELECT balance::numeric(14,2)::text AS balance,por_decidir FROM sd WHERE id=$2`, [config.labId, dec.charge_id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'cargo', entityId: dec.charge_id, action: 'decision_cobranza_revertida',
+        data: {reversal_id: reversalId, decision_id: dec.id, charge: dec.folio, order: dec.order_folio, decision: dec.decision, amount: dec.amount, reason: body.reason,
+          decided_at: dec.decided_at, reversed_at: r.reversed_at, balance: s.balance}});
+      return {status: 201, result: {operation_id: key, reversal_id: reversalId, decision_id: dec.id, charge_id: dec.charge_id, charge_folio: dec.folio,
+        order_folio: dec.order_folio, amount: dec.amount, decided_at: dec.decided_at, reversed_at: r.reversed_at, charge_balance: s.balance, por_decidir: s.por_decidir,
+        account_revision: accountRevision}};
     },
   });
 

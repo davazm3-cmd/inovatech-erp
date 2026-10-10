@@ -260,7 +260,8 @@ const Cobranza = ({ puede }) => {
                     </div>
                     <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2.5">
                       <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Responsable</dt><dd className="text-[12px] text-foreground">{c.responsible_name || '—'}</dd></div>
-                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-[10px] text-red-600">vencido {money(c.vencido)}</span>}</dd></div>
+                      {/* AUD-68: el vencido no cuenta lo por decidir (orden cancelada antes de producción con saldo), que va aparte. */}
+                      <div><dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Saldo</dt><dd className="font-mono text-[12px] font-semibold tabular-nums text-foreground">{money(c.saldo)}{Number(c.vencido) > 0 && <span className="ms-1 text-[10px] text-red-700">vencido {money(c.vencido)}</span>}{Number(c.por_decidir) > 0 && <span className="ms-1 text-[10px] text-amber-700">por decidir {money(c.por_decidir)}</span>}</dd></div>
                       <div>
                         <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Compromiso de pago</dt>
                         <dd className={cn('text-[12px]', c.promesa_fecha ? 'text-sky-700' : 'text-muted-foreground')}>

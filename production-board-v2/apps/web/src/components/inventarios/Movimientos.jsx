@@ -62,14 +62,14 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar artículo, lote, orden, UP, responsable…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={type} onValueChange={setType}>
-          <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo" className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los tipos</SelectItem>
             {MOVEMENT_KIND_ORDER.map((t) => <SelectItem key={t} value={t}>{MOVEMENT_KINDS[t].label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {(catalogos.data?.almacenes ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
@@ -134,7 +134,7 @@ const Movimientos = ({ onSelectLot, registerSignal = 0, onNavigate }) => {
                       {m.warehouse_name}
                       {m.origin?.transfer && <div className="text-[10px] text-muted-foreground">{m.origin.transfer.direction === 'salida' ? '→' : '←'} {m.origin.transfer.counterpart_name}</div>}
                     </TableCell>
-                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>
+                    <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                       {fmtSigned(m.quantity)} <span className="text-muted-foreground">{m.unit}</span>
                     </TableCell>
                     <TableCell className="text-[11px] text-foreground/80">{m.origin?.staff || m.actor}</TableCell>

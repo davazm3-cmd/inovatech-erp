@@ -44,6 +44,8 @@ const ALERTA = {
   danado: { tone: 'orange', icon: AlertTriangle },
   por_caducar: { tone: 'amber', icon: CalendarClock },
   sin_cuantificar: { tone: 'orange', icon: AlertTriangle },
+  // AUD-36: lote sin costo con el método vigente (no vale $0); el aviso lo da el servidor solo a quien ve costos.
+  sin_costo: { tone: 'amber', icon: Coins },
 };
 
 // Origen legible del movimiento (documento de negocio).
@@ -141,7 +143,10 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                       </div>
                       <div className="text-right">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Valor</p>
-                        <p className="mt-0.5 font-mono text-lg font-bold tabular-nums text-primary">{conCostos ? fmtMoney(d.value ?? '0') : '—'}</p>
+                        <p className={cn('mt-0.5 font-mono text-lg font-bold tabular-nums', conCostos && d.value === null && Number(d.total) > 0 ? 'text-amber-700' : 'text-primary')}
+                          data-testid="inv-lote-valor">
+                          {!conCostos ? '—' : d.value === null && Number(d.total) > 0 ? 'Sin costo' : fmtMoney(d.value ?? '0')}
+                        </p>
                       </div>
                     </div>
 
@@ -163,7 +168,9 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                             <StateBadge state={e.state} />
                             <div className="text-right">
                               <div className="font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, d.lot.unit)}</div>
-                              {conCostos && <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>}
+                              {conCostos && (e.value === null
+                                ? <div className="text-[10px] font-medium text-amber-700">Sin costo</div>
+                                : <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>)}
                             </div>
                           </div>
                         </div>
@@ -228,7 +235,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                               </div>
                               <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] tabular-nums">
                                 <span className="text-muted-foreground" title={`Saldo del lote en ${m.warehouse_code}`}>{fmtQty(m.saldo_anterior)}</span>
-                                <span className={cn('font-semibold', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                                <span className={cn('font-semibold', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                                 <span className="text-muted-foreground">→</span>
                                 <span className="font-semibold text-foreground">{fmtQty(m.saldo_posterior, m.unit)}</span>
                                 {conCostos && m.value && <span className="ml-auto text-[10px] text-muted-foreground">{fmtMoney(m.value)}</span>}

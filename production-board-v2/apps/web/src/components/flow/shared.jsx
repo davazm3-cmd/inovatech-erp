@@ -19,11 +19,15 @@ export const CHART = {
   s3: '#1baf7a', // aguamarina
   s4: '#4a3aa7', // violeta
   grid: 'hsl(216 20% 88%)',
-  muted: 'hsl(217 13% 45%)',
+  muted: 'hsl(217 13% 38%)', // H-109: el mismo gris que --muted-foreground (4.5:1 o más sobre la tarjeta)
   good: '#1baf7a',
   warn: '#eda100',
   bad: '#e34948',
 };
+
+// H-109: leyendas de Recharts con el texto en el color del texto (Recharts las pinta del color de cada serie, y el naranja o el
+// aguamarina sobre blanco quedan por debajo de 4.5:1); el icono conserva el color de la serie.
+export const LEYENDA = { wrapperStyle: { fontSize: 11 }, formatter: (valor) => <span className="text-foreground">{valor}</span> };
 
 export const SlaChip = ({ sla, className }) => {
   const m = SLA_META[sla] || SLA_META.ok;
@@ -90,7 +94,7 @@ export const Delta = ({ delta, good = 'up', suffix = '' }) => {
   const up = delta > 0;
   const favorable = good === 'flat' ? null : (up ? good === 'up' : good === 'down');
   const Icon = flat ? Minus : up ? TrendingUp : TrendingDown;
-  const tone = flat || favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-600' : 'text-red-600';
+  const tone = flat || favorable == null ? 'text-muted-foreground' : favorable ? 'text-emerald-700' : 'text-red-700';
   return (
     <span className={cn('inline-flex items-center gap-0.5 text-[10px] font-medium tabular-nums', tone)}>
       <Icon className="h-3 w-3" />
@@ -114,7 +118,7 @@ export const FlowKpi = ({ label, value, sub, delta, good, tone, icon: Icon, onCl
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
-        {Icon && <Icon className="h-3.5 w-3.5 text-muted-foreground/70" />}
+        {Icon && <Icon className="h-3.5 w-3.5 text-muted-foreground" />}
       </div>
       <p className={cn('mt-1.5 font-mono text-2xl font-semibold tabular-nums tracking-tight', tone && TONE[tone]?.text)}>{value}</p>
       <div className="mt-1 flex items-center gap-2">
@@ -136,7 +140,7 @@ export const SectionHeader = ({ title, description, action, className }) => (
 );
 
 export const FlowNote = ({ children }) => (
-  <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground/80">
+  <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-muted-foreground">
     <Info className="mt-0.5 h-3 w-3 shrink-0" />
     <span>{children}</span>
   </p>

@@ -116,7 +116,7 @@ misma migración o el mismo archivo.
 
 Cada fase lista **qué** (secciones de la SPEC), **pruebas** (criterios) y **salida**. Los números son de la SPEC v1.0.
 
-### Paso 0 · Git y limpieza previa a la primera subida (autorizado por David el 2026-10-05; en curso)
+### Paso 0 · Git y limpieza previa a la primera subida (autorizado por David el 2026-10-05; terminado el 2026-10-06)
 Decisiones de David del 2026-10-05:
 - repositorio **nuevo** y privado `davazm3-cmd/inovatech-erp`, con GitHub Pro para proteger `main`;
 - rama principal `main` (AGENTS.md ajustado);
@@ -132,7 +132,9 @@ Pasos:
 2. `git init` local con `main`; primer commit con el estado de partida; `dev` desde `main`.
 3. Limpieza L1 a L7 en `dev`, cada una en su rama: material sensible, «solo sintético» y credenciales, migraciones, defectos,
    perfiles heredados, restos de plantilla y documentos, CI.
-4. Con el OK de David: crear el remoto privado, subir `main` y `dev` y proteger `main` con el CI obligatorio.
+4. Con el OK de David: crear el remoto privado, subir `main` y `dev` y proteger `main` con el CI obligatorio. Hecho el
+   2026-10-06: `davazm3-cmd/inovatech-erp`, `main` protegida (pull request desde `dev`, sin forzar ni borrar y con los
+   cinco jobs de CI obligatorios). Resultado en `production-board-v2/docs/ERP-PENDIENTES.md` §12.
 
 ### F0 · Preparación (sin código del producto)
 - **Con David:** confirmar quién opera la otra sesión y cómo se reparten los archivos.
@@ -183,6 +185,10 @@ Pasos:
   - Cotización inicial frente a la nueva antes de producción.
   - Congelamiento completo al primer paso a producción.
   - Un solo cargo por orden (DEC-CAP-36).
+  - *(Implementado en el ERP (2026-10-08, AUD-07; nota de H-100): mientras el cargo nazca al aprobar, el anticipo que el
+    sistema aplicó a una orden que se cancela antes de producción se desaplica y vuelve a saldo a favor. Con DEC-CAP-36
+    (cargo al pasar a producción), esa desaplicación y la rama automática de D28 dejan de tener caso antes de producción:
+    la aplicación de anticipos pasa al comando que congela y crea el cargo. Revisarlo aquí y en F10.)*
 - **Pruebas:**
   - CA-090 a CA-120, CA-233 y CA-235;
   - **paridad con `calc-spec.mjs` en los 70 casos y las 44 sondas**, que no se negocia.
@@ -233,7 +239,8 @@ Pasos:
   - precios a la vista solo para quien ve dinero;
   - chat R-238 a R-240;
   - historia y avisos R-213 a R-216 (§9.8 y §9.9).
-- **Cuentas:** por TRV-04, según lo que encuentre F0.
+- **Cuentas:** por TRV-04, según lo que encuentre F0. TRV-04 la resolvió David el 2026-10-06 (AUD-18): alta por
+  invitación y segundo factor para Administración y para quien ve dinero o costos.
 - **Pruebas:** CA-213 a CA-216, CA-238 a CA-240 y recorridos de navegador.
 
 ### F9 · Validaciones globales, límites, ayuda y asistente
@@ -248,6 +255,8 @@ Pasos:
   - Los eventos hacia Producción (UP por trabajo, urgentes primero), Inventarios (demanda al aceptar, liberar al
     cancelar o reabrir) y Cobranza (un cargo al pasar a producción) se conectan como dice la investigación de F0.
   - Lo que esos módulos deben construir se pide a su dueño (§14.12).
+  - *(Nota de H-100 (2026-10-08, AUD-07): al conectar Cobranza, la aplicación de anticipos va con el cargo que nace al
+    pasar a producción; ver la nota de F3.)*
 - **Pruebas:**
   - §14.13;
   - el recorrido de los 70 casos hasta su estado final (CA-180, AC-FLU-01);

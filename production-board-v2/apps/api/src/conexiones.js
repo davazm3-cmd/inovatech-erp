@@ -1,0 +1,49 @@
+// Conexiones a PostgreSQL que se cortan (reinicio o conmutación de la base, corte de red, límite de inactividad del
+// proveedor). En node-postgres, un evento 'error' sin oyente termina el proceso de Node: el pool lo emite cuando muere una
+// conexión inactiva, y el cliente cuando muere mientras una petición lo tiene en uso. Aquí se escuchan los dos: el pool ya
+// descarta la conexión muerta (también al liberarla, porque deja de ser consultable) y la petición en curso recibe el
+// error, responde 503 y su clave de operación se puede reintentar, porque su transacción no se confirmó.
+export function vigilarConexiones(pool, registrar = registrarError) {
+  const enUso = new WeakSet();
+  pool.on('acquire', c => enUso.add(c));
+  pool.on('release', (_e, c) => enUso.delete(c));
+  // La conexión inactiva la registra el oyente del pool; aquí solo la que estaba en uso, para no duplicar la línea.
+  pool.on('connect', c => c.on('error', e => {if (enUso.has(c)) registrar('pg-cliente-en-uso', e);}));
+  pool.on('error', e => registrar('pg-pool', e));
+  return pool;
+}
+
+// Conexiones calientes (ajuste técnico de §13.17, sin cambiar pool.max ni connectionTimeoutMillis): una conexión nueva de
+// PostgreSQL carga en frío sus cachés de catálogo y los planes de las funciones SQL (PostgreSQL 18 los guarda por conexión), y
+// eso encarece las primeras lecturas pesadas que pasan por ella (unos 130 ms en las listas del tablero). Al arrancar, el
+// proceso que lo pide (server.js y la prueba de volumen) abre las `max` conexiones del pool a la vez y ejecuta en cada una,
+// dentro de una transacción de solo lectura, las lecturas que registraron los módulos (app.calentarConexion). El pool se
+// crea con `min` = `max`, así que no las cierra por inactividad. Es de mejor esfuerzo: si algo falla se registra y la API
+// arranca igual; nunca deja una conexión tomada.
+export async function calentarConexiones(pool, tareas, registrar = registrarError) {
+  const tomas = await Promise.allSettled(Array.from({length: pool.options.max}, () => pool.connect()));
+  const clientes = tomas.filter(t => t.status === 'fulfilled').map(t => t.value);
+  for (const t of tomas) if (t.status === 'rejected') registrar('pg-calentar', t.reason);
+  // Devuelve cuántas conexiones quedaron calientes (las que fallaron no cuentan): el registro y la prueba lo comparan con `max`.
+  const calientes = await Promise.all(clientes.map(async c => {
+    let error = null;
+    try {
+      await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      for (const tarea of tareas) await tarea(c);
+      await c.query('COMMIT');
+    } catch (e) {
+      error = e;
+      registrar('pg-calentar', e);
+      await c.query('ROLLBACK').catch(() => {});
+    } finally {
+      // Una conexión que falló al calentarse se descarta (release con error) y el pool abre otra cuando haga falta.
+      c.release(error ?? undefined);
+    }
+    return error === null;
+  }));
+  return calientes.filter(Boolean).length;
+}
+
+function registrarError(where, e) {
+  console.error(JSON.stringify({level: 'error', where, code: e?.code ?? null, message: String(e?.message ?? e).slice(0, 300)}));
+}

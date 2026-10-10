@@ -42,7 +42,7 @@ test('reglas puras de publicación y códigos', () => {
     station_kind: kind, station_label: kind, station_active: true, ...extra});
   let r = evaluarReglas({nodes: [n(1, 'operativa'), n(2, 'calidad'), n(3, 'entrega')], catalogItems: [{}]});
   assert.equal(r.publicable, true);
-  assert.ok(r.reglas.every(x => x.ok));
+  assert.ok(r.reglas.length > 0 && r.reglas.every(x => x.ok));
   r = evaluarReglas({nodes: [n(1, 'operativa'), n(2, 'entrega')]});
   assert.equal(r.publicable, false);
   assert.equal(r.reglas.find(x => x.id === 'calidad_antes_de_entrega').ok, false);
@@ -90,7 +90,8 @@ test('lecturas: permisos (401/403) y contenido', async () => {
   assert.equal(lin.body.lines.find(l => l.code === 'fija').plazo_dias, 6);
   const rut = await http.get(S.tecnico, '/api/v1/produccion/ruteo');
   // Las variantes vigentes: otras suites agregan variantes de prueba (sin alta de variantes por la API) y las deshabilitan.
-  assert.ok(rut.body.items.filter(i => i.enabled).every(i => i.assignment), 'la semilla asigna ruta a todas las variantes vigentes');
+  const vigentes = rut.body.items.filter(i => i.enabled);
+  assert.ok(vigentes.length > 0 && vigentes.every(i => i.assignment), 'la semilla asigna ruta a todas las variantes vigentes');
   const det = await http.get(S.tecnico, `/api/v1/produccion/rutas/${fija.id}`);
   assert.equal(det.status, 200);
   assert.ok(det.body.versions.find(v => v.version === 2).units_in_progress >= 0);

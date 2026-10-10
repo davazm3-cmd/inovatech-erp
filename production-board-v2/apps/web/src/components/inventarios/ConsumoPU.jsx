@@ -29,7 +29,7 @@ import { useDebounced, useInvQuery, usePermisos } from './useInventario';
 import ConsumoSheet from './ConsumoSheet';
 import InutilizarConsumo from './InutilizarConsumo';
 
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 
 // Consumo por Unidad de Producción: SOLO hechos persistidos frente a la demanda congelada de la orden. El surtido
 // entrega a la custodia de producción y no es consumo: «cargado» = consumo (directo o desde lo entregado) + pérdidas y bajas
@@ -144,7 +144,7 @@ const ConsumoPU = ({ contexto = null }) => {
                                       <span className="font-mono text-[10px] tabular-nums" title="Cargado al trabajo (consumo, pérdidas y bajas) / demanda vigente">{fmtQty(m.neto, m.unit)}{m.demand ? ` / ${fmtQty(m.demand)}` : ''}</span>
                                       {Number(m.en_custodia) > 0 && <span className="rounded border border-violet-200 bg-violet-50 px-1 font-mono text-[10px] text-violet-700" title="Entregado al trabajo y aún sin consumir ni resolver">en custodia {fmtQty(m.en_custodia, m.unit)}</span>}
                                       {costos && m.costo && <span className="font-mono text-[10px] text-muted-foreground">{fmtMoney(m.costo)}</span>}
-                                      {Number(m.retrabajo) > 0 && <span className="text-[9px] font-semibold uppercase text-amber-700">retrabajo</span>}
+                                      {Number(m.retrabajo) > 0 && <span className="text-[10px] font-semibold uppercase text-amber-700">retrabajo</span>}
                                     </li>
                                   ))}
                                 </ul>

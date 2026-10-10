@@ -92,7 +92,7 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
             if (!keys.length) return null;
             return (
               <li key={g.label}>
-                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">{g.label}</p>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{g.label}</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {keys.map((k) => {
                     const cat = vis.categorias.find((c) => c.id === k);
@@ -194,7 +194,7 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
         <p className="font-mono text-[11px]">{PRODUCT.name}</p>
       </InfoCard>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor · {PRODUCT.name}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground">Datos del servidor · {PRODUCT.name}</p>
     </div>
   );
 };

@@ -1,33 +1,37 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, Fichas, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar } from './shared';
 import { ESPECIALIDADES, ROLES_OPERATIVOS } from './estructura';
 
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 const nulo = (v) => (v.trim() ? v.trim() : null);
 
-// Guarda con el comando y avisa; devuelve true si se aplicó.
-async function guardar(path, body, exito, setError) {
-  try {
-    await command(path, body);
-    toast.success(exito);
-    avisarCambio();
-    return true;
-  } catch (e) {
-    setError(e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
-    return false;
-  }
+// Guarda con el comando y avisa; devuelve true si se aplicó. El comando va por useCommand (clave conservada mientras el
+// resultado sea incierto).
+function useGuardar() {
+  const { enviarComando } = useCommand();
+  return useCallback(async (path, body, exito, setError) => {
+    try {
+      await enviarComando(path, body);
+      toast.success(exito);
+      avisarCambio();
+      return true;
+    } catch (e) {
+      setError(e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
+      return false;
+    }
+  }, [enviarComando]);
 }
 
 // ── Sedes ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 function SedeDialog({ sede, onClose, onDone }) {
+  const guardar = useGuardar();
   const [form, setForm] = useState({ code: sede?.code ?? '', display_name: sede?.display_name ?? '', address: sede?.address ?? '' });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -70,6 +74,7 @@ function SedeDialog({ sede, onClose, onDone }) {
 }
 
 export function SedesView() {
+  const guardar = useGuardar();
   const query = useApiQuery('/configuracion/sedes');
   const [dialogo, setDialogo] = useState(null);
   const [baja, setBaja] = useState(null);
@@ -121,6 +126,7 @@ export function SedesView() {
 
 // ── Personal operativo ──────────────────────────────────────────────────────────────────────────────────────────────
 function PersonaDialog({ persona, opciones, onClose, onDone }) {
+  const guardar = useGuardar();
   const [form, setForm] = useState({
     employee_code: persona?.employee_code ?? '', display_name: persona?.display_name ?? '', position: persona?.position ?? '',
     operational_roles: persona?.operational_roles ?? [], specialties: persona?.specialties ?? [], site_id: persona?.site_id ?? '',
@@ -198,6 +204,7 @@ function PersonaDialog({ persona, opciones, onClose, onDone }) {
 }
 
 export function PersonalView() {
+  const guardar = useGuardar();
   const [estado, setEstado] = useState('activos');
   const [rol, setRol] = useState('');
   const [q, setQ] = useState('');

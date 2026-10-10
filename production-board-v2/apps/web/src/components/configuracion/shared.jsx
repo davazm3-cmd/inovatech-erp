@@ -33,8 +33,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { api, ApiError, describeError } from '@/lib/api';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { MODULO_LABELS } from './estructura';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
+import { CLASE_OBLIGATORIO, useControlAsociado } from '@/components/ui/campo';
 
 // ── Estados visuales ────────────────────────────────────────────────────────────────────────────────────────────────
 export const EmptyState = ({ icon: Icon = SearchX, title, description, action, compact }) => (
@@ -57,7 +60,7 @@ export const LoadingState = ({ label = 'Cargando configuración…', compact }) 
 
 export const ErrorState = ({ title = 'No se pudo cargar la configuración', description, onRetry, compact }) => (
   <div role="alert" className={cn('flex flex-1 flex-col items-center justify-center px-6 text-center', compact ? 'py-6' : 'py-16')}>
-    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
+    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-700">
       <AlertTriangle className="h-4 w-4" />
     </div>
     <p className="mt-3 text-sm font-semibold">{title}</p>
@@ -75,7 +78,7 @@ export const ErrorState = ({ title = 'No se pudo cargar la configuración', desc
 
 export const RestrictedState = ({ title = 'Acceso restringido', description, compact }) => (
   <div className={cn('flex flex-1 flex-col items-center justify-center px-6 text-center', compact ? 'py-6' : 'py-16')}>
-    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
       <Lock className="h-4 w-4" />
     </div>
     <p className="mt-3 text-sm font-semibold">{title}</p>
@@ -87,7 +90,7 @@ export const RestrictedState = ({ title = 'Acceso restringido', description, com
 
 export const IncompleteState = ({ title = 'Pendiente de configurar', description, action, compact }) => (
   <div className={cn('flex flex-1 flex-col items-center justify-center px-6 text-center', compact ? 'py-6' : 'py-16')}>
-    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-600">
+    <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
       <FileWarning className="h-4 w-4" />
     </div>
     <p className="mt-3 text-sm font-semibold">{title}</p>
@@ -108,17 +111,63 @@ export const Consulta = ({ query, children, label, restricted, compact = true })
   return children(query.data);
 };
 
-// Mensaje legible de un rechazo del servidor (el código se conserva para soporte).
+// Mensaje legible de un rechazo del servidor. AUD-123: ApiError.message ya llega sin el código (lib/mensajesError.js); el código
+// se conserva en error.code y en la respuesta para soporte, nunca a la vista.
 export function mensajeError(error) {
   if (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 403].includes(error.status)) {
-    const texto = (error.message || '').replace(/^[A-Z_]+: /, '');
-    return texto && texto !== error.code ? texto : error.code || describeError(error);
+    return error.message || describeError(error);
   }
   if (error instanceof ApiError && error.status === 403 && error.code && error.code !== 'NO_AUTORIZADO') {
-    return (error.message || '').replace(/^[A-Z_]+: /, '') || describeError(error);
+    return error.message || describeError(error);
   }
   return describeError(error);
 }
+
+// H-111 (auditoría 2026-10-06, como equipos/dialogos.jsx › EquipoFormSheet): si al guardar el servidor responde que el registro
+// cambió en otra sesión (409 REVISION_CAMBIO), el diálogo no pide cerrarlo y volver a abrirlo (se perdía lo escrito): vuelve a
+// leer el registro (`leer`, que devuelve el registro vigente o null), adopta su revisión y dice qué campos cambió la otra
+// persona. `campos`: [{ k, label, fmt?, f?, v? }]: `k` es el campo del registro; `f`, el del formulario (si el diálogo lo edita)
+// y `v(registro)`, su valor en el formulario (por omisión registro[k] o ''). Como en Equipos, un campo que la persona no tocó
+// toma el valor nuevo (así no se deshace en silencio el cambio de la otra); uno que sí tocó conserva lo escrito. Basta con
+// volver a guardar. `registro` es el que se abrió.
+const igualValor = (a, b) => String(a ?? '') === String(b ?? '');
+export function useVersionVigente(registro, { leer, campos }) {
+  const [vigente, setVigente] = useState(null); // { revision, valores, cambiados }
+  const revision = vigente?.revision ?? registro?.revision;
+  // Devuelve true si el error era el 409 de revisión y se adoptó la versión vigente; false si hay que mostrar el error.
+  // `formulario`: { form, setForm } del diálogo, para actualizar los campos que la persona no tocó.
+  const resolver = async (error, formulario = null) => {
+    if (!registro || !(error instanceof ApiError) || error.status !== 409 || error.code !== 'REVISION_CAMBIO') return false;
+    let actual = null;
+    try { actual = await leer(); } catch { actual = null; }
+    if (!actual) return false;
+    const base = vigente?.valores ?? registro;
+    const enForm = (c, r) => (c.v ? c.v(r) : r[c.k] ?? '');
+    const nuevos = {};
+    const cambiados = campos.filter((c) => !igualValor(enForm(c, actual), enForm(c, base))).map((c) => {
+      const tocado = Boolean(c.f && formulario) && !igualValor(formulario.form[c.f], enForm(c, base));
+      if (c.f && formulario && !tocado) nuevos[c.f] = enForm(c, actual);
+      return { label: c.label, valor: c.fmt ? c.fmt(actual[c.k], actual) : actual[c.k], conservado: tocado };
+    });
+    if (formulario && Object.keys(nuevos).length) formulario.setForm((f) => ({ ...f, ...nuevos }));
+    setVigente({ revision: actual.revision, valores: actual, cambiados });
+    return true;
+  };
+  return { revision, cambiados: vigente?.cambiados ?? null, actual: vigente?.valores ?? null, resolver };
+}
+export const AvisoVersionVigente = ({ cambiados }) => (cambiados ? (
+  <Aviso tono="ambar" role="status" className="text-amber-900">
+    <span data-testid="conflicto-version-vigente">
+      Otra persona guardó este registro mientras lo editabas. Se conservó lo que escribiste y ya se tomó la versión vigente: revisa y vuelve
+      a guardar.{' '}
+      {cambiados.length
+        ? `Cambió: ${cambiados.map((c) => `${c.label} → «${c.valor === null || c.valor === undefined || c.valor === '' ? 'vacío' : c.valor}»${c.conservado ? ' (se conserva lo que escribiste)' : ''}`).join('; ')}.`
+        : 'Ninguno de los datos de este formulario cambió.'}
+    </span>
+  </Aviso>
+) : null);
+// Registro vigente por id dentro de una lista del API (`{ items: [...] }` u otra `clave`).
+export const leerDeLista = (ruta, id, clave = 'items') => async () => (await api(ruta))?.[clave]?.find((x) => x.id === id) ?? null;
 
 // ── Avisos en línea ─────────────────────────────────────────────────────────────────────────────────────────────────
 const TONOS = {
@@ -155,8 +204,13 @@ export const EstadoPill = ({ estado, label }) => {
 };
 
 // ── Fila de ajuste: etiqueta + microcopy + enlace al módulo afectado + control ──────────────────────────────────────
+// AUD-65: el enlace al módulo afectado solo lleva a él si la sesión puede abrirlo; si no, el nombre del módulo queda como
+// etiqueta sin enlace (sigue diciendo a qué módulo afecta el ajuste).
 export const SettingRow = ({ field, onNavigateModule, error, children }) => {
+  const { can } = useSession();
   const isDanger = field.danger;
+  const afecta = field.afecta && MODULO_LABELS[field.afecta];
+  const irAfectado = afecta && onNavigateModule && puedeAbrir(field.afecta, null, can);
   return (
     <div className={cn(
       'flex flex-col gap-2 border-b py-3.5 last:border-b-0 sm:flex-row sm:items-start sm:justify-between sm:gap-6',
@@ -165,16 +219,22 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className={cn('text-[13px] font-medium', isDanger ? 'text-red-800' : 'text-foreground')}>{field.label}</p>
-          {field.afecta && MODULO_LABELS[field.afecta] && (
+          {irAfectado && (
             <button
               type="button"
-              onClick={() => onNavigateModule?.(field.afecta)}
+              onClick={() => onNavigateModule(field.afecta)}
               className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-              title={`Ir a ${MODULO_LABELS[field.afecta]}`}
+              title={`Ir a ${afecta}`}
             >
-              {MODULO_LABELS[field.afecta]}
+              {afecta}
               <ExternalLink className="h-2.5 w-2.5" />
             </button>
+          )}
+          {afecta && !irAfectado && (
+            <span className="inline-flex items-center rounded-full border border-border bg-muted/40 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+              title={`Afecta a ${afecta}`} data-afecta={field.afecta}>
+              {afecta}
+            </span>
           )}
           {field.pendiente && (
             <span title={field.pendiente} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
@@ -183,17 +243,17 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
           )}
         </div>
         {field.microcopy && (
-          <p className={cn('mt-1 max-w-xl text-[11px] leading-relaxed', isDanger ? 'text-red-700/80' : 'text-muted-foreground')}>
+          <p className={cn('mt-1 max-w-xl text-[11px] leading-relaxed', isDanger ? 'text-red-700' : 'text-muted-foreground')}>
             {field.microcopy}
           </p>
         )}
-        {field.pendiente && <p className="mt-0.5 max-w-xl text-[10px] leading-relaxed text-amber-700/90">{field.pendiente}</p>}
+        {field.pendiente && <p className="mt-0.5 max-w-xl text-[10px] leading-relaxed text-amber-700">{field.pendiente}</p>}
         {field.aplica && (
-          <p className="mt-0.5 inline-flex max-w-xl items-center gap-1 text-[10px] leading-relaxed text-emerald-700/90">
+          <p className="mt-0.5 inline-flex max-w-xl items-center gap-1 text-[10px] leading-relaxed text-emerald-700">
             <CircleCheck className="h-2.5 w-2.5 shrink-0" /> {field.aplica}
           </p>
         )}
-        {error && <p role="alert" className="mt-1 text-[11px] font-medium text-red-600">{error}</p>}
+        {error && <p role="alert" className="mt-1 text-[11px] font-medium text-red-700">{error}</p>}
       </div>
       {/* Ancho máximo: un control que puede crecer (p. ej., fichas de muchas categorías) salta de línea sin aplastar la etiqueta. */}
       <div className="flex min-w-0 shrink-0 items-start sm:max-w-[60%] sm:justify-end">{children}</div>
@@ -332,7 +392,7 @@ export const RowMenu = ({ acciones, label = 'Más acciones' }) => {
             disabled={a.disabled}
             onSelect={a.onSelect}
             title={a.title}
-            className={cn('text-xs', a.destructive && 'text-red-600 focus:text-red-700')}
+            className={cn('text-xs', a.destructive && 'text-red-700 focus:text-red-700')}
           >
             {a.label}
           </DropdownMenuItem>
@@ -365,14 +425,20 @@ export const Confirmar = ({ abierto, titulo, descripcion, accion = 'Confirmar', 
 );
 
 // Campo etiquetado para formularios de diálogo.
-export const Campo = ({ label, hint, error, children, className, htmlFor }) => (
-  <div className={cn('space-y-1', className)}>
-    <label htmlFor={htmlFor} className="block text-[11px] font-medium text-foreground">{label}</label>
-    {children}
-    {hint && !error && <p className="text-[10px] leading-snug text-muted-foreground">{hint}</p>}
-    {error && <p role="alert" className="text-[10px] font-medium leading-snug text-red-600">{error}</p>}
-  </div>
-);
+// H-51: el control queda vinculado con useControlAsociado (ui/campo.jsx): etiqueta, aria-required, aria-invalid y la ayuda o
+// el motivo del error en aria-describedby. Un id propio del control se respeta.
+export const Campo = ({ label, hint, error, children, className, htmlFor, required }) => {
+  const ayuda = hint && !error ? hint : null;
+  const { hijos, idControl, idAyuda, idError } = useControlAsociado(children, { htmlFor, required, error, hint: ayuda });
+  return (
+    <div className={cn('space-y-1', className)}>
+      <label htmlFor={idControl ?? undefined} className={cn('block text-[11px] font-medium text-foreground', required && CLASE_OBLIGATORIO)}>{label}</label>
+      {hijos}
+      {ayuda && <p id={idAyuda} className="text-[10px] leading-snug text-muted-foreground">{ayuda}</p>}
+      {error && <p id={idError} role="alert" className="text-[10px] font-medium leading-snug text-red-700">{error}</p>}
+    </div>
+  );
+};
 
 export const NativeSelect = ({ className, children, ...props }) => (
   <select

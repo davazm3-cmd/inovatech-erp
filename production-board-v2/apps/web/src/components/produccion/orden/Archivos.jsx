@@ -18,8 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError, upload } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
@@ -29,10 +29,11 @@ const tamano = (b) => (Number(b) >= 1048576 ? `${(Number(b) / 1048576).toFixed(1
 
 // Archivos de la orden (escaneos, fotos, documentos). Se guardan en la base con su huella; los tipos y tamaños
 // permitidos los fija la política de archivos del laboratorio. Retirar exige motivo y conserva el registro.
-const Archivos = ({ ordenId, economia, onChanged }) => {
+const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
+  const { enviarComando, subirArchivo } = useCommand();
   const { can } = useSession();
-  const puedeSubir = can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
-  const puedeRetirar = can('ordenes.gestionar');
+  const puedeSubir = !cerrada && can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
+  const puedeRetirar = !cerrada && can('ordenes.gestionar');
   const archivos = useApiQuery(`/archivos?entidad=orden&id=${ordenId}&incluir_retirados=1`);
   const input = useRef(null);
   const [visibilidad, setVisibilidad] = useState('operacional');
@@ -45,7 +46,7 @@ const Archivos = ({ ordenId, economia, onChanged }) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await upload({ entidad: 'orden', id: ordenId, file, visibilidad });
+      await subirArchivo({ entidad: 'orden', id: ordenId, file, visibilidad });
       toast.success('Archivo adjuntado', { description: file.name });
       archivos.reload();
       onChanged?.();
@@ -113,7 +114,7 @@ const Archivos = ({ ordenId, economia, onChanged }) => {
             <Button variant="outline" onClick={() => setRetirar(null)}>Cancelar</Button>
             <Button variant="destructive" disabled={!motivo.trim()} onClick={async () => {
               try {
-                await command(`/archivos/${retirar.id}/retiro`, { reason: motivo.trim() });
+                await enviarComando(`/archivos/${retirar.id}/retiro`, { reason: motivo.trim() });
                 toast.success('Archivo retirado');
                 setRetirar(null);
                 archivos.reload();

@@ -63,11 +63,12 @@ test('economía: importes solo con ordenes.economia o finanzas.leer y cuadrados 
   const sin = await http.get(S.recepcion, '/api/v1/dentistas/resumen');
   assert.equal(sin.body.economia.visible, false);
   assert.ok(!('saldo' in sin.body.economia));
-  assert.ok(sin.body.top_doctores.every(t => !('facturado_anio' in t)));
+  // PRU-12: cada lista trae elementos; si no, «ninguno lleva importes» no probaría nada.
+  assert.ok(sin.body.top_doctores.length > 0 && sin.body.top_doctores.every(t => !('facturado_anio' in t)));
   const lista = await http.get(S.recepcion, '/api/v1/dentistas/clientes');
-  assert.ok(lista.body.items.every(i => i.economia.visible === false && !('saldo' in i.economia)));
+  assert.ok(lista.body.items.length > 0 && lista.body.items.every(i => i.economia.visible === false && !('saldo' in i.economia)));
   const docs = await http.get(S.recepcion, '/api/v1/dentistas/doctores');
-  assert.ok(docs.body.items.every(i => i.economia.visible === false && !('facturado_anio' in i.economia)));
+  assert.ok(docs.body.items.length > 0 && docs.body.items.every(i => i.economia.visible === false && !('facturado_anio' in i.economia)));
   assert.equal((await http.get(S.recepcion, '/api/v1/dentistas/estado-cuenta')).status, 403);
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/estado-cuenta/clientes/${await clientePorCodigo('CLN-001')}`)).status, 403);
 
@@ -171,6 +172,32 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
   assert.deepEqual(cond, {segment_id: premium, credit_days: 20, credit_limit: '5000.50', status: 'activo'});
 });
 
+test('límite de crédito (H-22): hasta 2 decimales, como su columna numeric(14,2); un tercer decimal se rechaza sin redondear ni escribir', async () => {
+  const premium = (await owner.query("SELECT id FROM customer_segments WHERE laboratory_id=$1 AND code='premium'", [lab])).rows[0].id;
+  const condiciones = limite => ({segmento_id: premium, lista_precios_id: null, dias_credito: 20, limite_credito: limite});
+  const limiteDe = async id => (await owner.query('SELECT credit_limit::text AS l FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, id])).rows[0].l;
+  for (const limite of ['1234.565', '0.004', '100.0000']) {
+    const body = altaClinica({estado: 'activo', condiciones: condiciones(limite)});
+    const r = await http.post(S.admin, '/api/v1/dentistas/clientes', body);
+    assert.equal(r.status, 400, `alta con límite ${limite}: ${JSON.stringify(r.body)}`);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM customers WHERE laboratory_id=$1 AND display_name=$2', [lab, body.nombre])).rows[0].n, 0, 'no se escribe nada');
+  }
+  const a = await http.post(S.admin, '/api/v1/dentistas/clientes', altaClinica({estado: 'activo', condiciones: condiciones('1234.56')}));
+  assert.equal(a.status, 201, JSON.stringify(a.body));
+  const id = a.body.customer_id;
+  assert.equal(await limiteDe(id), '1234.56', 'se guarda lo capturado');
+  // Edición con condiciones: la misma regla.
+  const det = await detalleCliente(id, S.admin);
+  const base = {nombre: det.nombre, codigo: det.codigo, razon_social: null, direccion: det.direccion, telefono: det.telefono, email: det.email, horario: det.horario,
+    canales: ['email'], sede_id: null, zona: null, expected_revision: det.revision};
+  let r = await http.post(S.admin, `/api/v1/dentistas/clientes/${id}`, {...base, condiciones: condiciones('999.995')});
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.equal(await limiteDe(id), '1234.56', 'el rechazo no toca el límite');
+  r = await http.post(S.admin, `/api/v1/dentistas/clientes/${id}`, {...base, condiciones: condiciones('999.99')});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(await limiteDe(id), '999.99');
+});
+
 test('edición y estado: revisión optimista, transiciones configuradas y regla repetida en la base', async () => {
   const id = await crearClinica();
   let det = await detalleCliente(id);
@@ -257,7 +284,7 @@ test('contactos y portal: responsable financiero protegido y visibilidad aplicad
   try {
     const p1 = await http.get(S.direccion, `/api/v1/dentistas/clientes/${cl2}/portal`);
     assert.equal(p1.body.ve.historial, false);
-    assert.ok(p1.body.ordenes.every(o => o.estado_general !== 'entregada'), 'sin «historial» no se proyectan entregadas');
+    assert.ok(p1.body.ordenes.length > 0 && p1.body.ordenes.every(o => o.estado_general !== 'entregada'), 'sin «historial» no se proyectan entregadas');
     assert.equal(p1.body.cuenta, null, 'sin «estado_cuenta» no hay economía aunque quien consulta tenga permiso');
     assert.equal(p1.body.tipos, null);
     assert.deepEqual(p1.body.alertas, []);
@@ -460,7 +487,44 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
   assert.equal(sobreTopeAnterior.status, 201, `31 MiB se rechazaba con el tope anterior de 30 MiB: ${JSON.stringify(sobreTopeAnterior.body)}`);
   const justo = await subir(stl(60 * 1048576), 'escaneo-60-mib.stl');
   assert.equal(justo.status, 201, JSON.stringify(justo.body));
-  assert.equal((await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl')).status, 413);
+  // Por encima de 60 MiB lo corta el tope técnico del cuerpo de la ruta (el máximo del esquema de la política), antes de
+  // leer la política: SOLICITUD_DEMASIADO_GRANDE. El rechazo POR LA POLÍTICA se prueba en la prueba siguiente (REQ-23).
+  const grande = await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl');
+  assert.deepEqual([grande.status, grande.body.code], [413, 'SOLICITUD_DEMASIADO_GRANDE']);
+});
+
+test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por tipo y respeta el límite menor que fije el laboratorio', async () => {
+  const id = await crearClinica();
+  const MiB = 1048576;
+  const conCabecera = cabecera => bytes => Buffer.concat([Buffer.from(cabecera), Buffer.alloc(bytes - cabecera.length, 0x20)]);
+  const pdf = conCabecera('%PDF-1.4\n'), stl = conCabecera('solid escaneo sintetico\n');
+  const subir = (payload, nombre) => http.raw(S.recepcion, {method: 'POST',
+    url: `/api/v1/archivos?${new URLSearchParams({entidad: 'cliente', id, nombre, visibilidad: 'interna'})}`, payload,
+    headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  const ruta = '/api/v1/configuracion/ajustes/archivos.politica';
+  const cur = (await http.get(S.admin, ruta)).body;
+  // Límite por tipo: el PDF tiene 10 MiB en la semilla. 10 MiB + 1 cabe en el tope técnico (60 MiB): lo rechaza la política.
+  assert.equal(cur.payload.limites_mib.pdf, 10);
+  let r = await subir(pdf(10 * MiB), 'informe-10-mib.pdf');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  r = await subir(pdf(10 * MiB + 1), 'informe-10-mib-mas-uno.pdf');
+  assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
+  assert.match(r.body.message, /10 MiB para \.pdf/);
+  // Límite menor del laboratorio: Configuración baja el STL a 2 MiB (comando real); se restaura al terminar.
+  const w = await http.post(S.admin, ruta, {expected_revision: cur.revision, payload: {...cur.payload, limites_mib: {...cur.payload.limites_mib, stl: 2}},
+    reason: 'Prueba REQ-23: límite menor de STL (sintético)'});
+  assert.equal(w.status, 200, JSON.stringify(w.body));
+  try {
+    r = await subir(stl(2 * MiB), 'escaneo-2-mib.stl');
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    r = await subir(stl(2 * MiB + 1), 'escaneo-2-mib-mas-uno.stl');
+    assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
+    assert.match(r.body.message, /2 MiB para \.stl/);
+  } finally {
+    const ahora = (await http.get(S.admin, ruta)).body;
+    const x = await http.post(S.admin, ruta, {expected_revision: ahora.revision, payload: cur.payload, reason: 'Restaurar la política de archivos (prueba REQ-23)'});
+    assert.equal(x.status, 200, JSON.stringify(x.body));
+  }
 });
 
 test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {
@@ -480,7 +544,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(h.filtrados, sqlN);
   assert.equal(h.items[0].order_id, orderId, 'la orden recién capturada aparece primero');
   assert.equal(h.items[0].estado_general, 'en-revision');
-  assert.ok(h.items.every(i => i.cliente_id === cl1 && !('patient_reference' in i) && !('paciente' in i)));
+  assert.ok(h.items.length > 0 && h.items.every(i => i.cliente_id === cl1 && !('patient_reference' in i) && !('paciente' in i)));
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl1}`)).body.ordenes.activas, antes + 1);
   const entregadas = (await http.get(S.recepcion, '/api/v1/dentistas/historial?estado=entregada&limit=100')).body;
   assert.ok(entregadas.items.length && entregadas.items.every(i => i.estado_general === 'entregada'));
@@ -498,7 +562,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(est.ordenes.total, tot.n);
   assert.equal(est.entrega.entregadas, tot.e);
   assert.equal(est.economia.visible, false);
-  assert.ok(est.top_doctores.every(t => !('facturado' in t)));
+  assert.ok(est.top_doctores.length > 0 && est.top_doctores.every(t => !('facturado' in t)));
   const estCon = (await http.get(S.direccion, `/api/v1/dentistas/estadisticas?periodo=todo&cliente=${cl1}`)).body;
   assert.equal(estCon.economia.visible, true);
   assert.deepEqual(estCon.top_clientes, [], 'con filtro de cliente no hay ranking de clientes');
@@ -521,5 +585,5 @@ test('resumen y directorios: conteos coherentes con la base y búsqueda sin acen
   const pag = (await http.get(S.recepcion, '/api/v1/dentistas/doctores?limit=2')).body;
   assert.equal(pag.items.length, 2);
   const pag2 = (await http.get(S.recepcion, `/api/v1/dentistas/doctores?limit=2&cursor=${pag.next_cursor}`)).body;
-  assert.ok(pag2.items.every(i => !pag.items.some(j => j.id === i.id)));
+  assert.ok(pag2.items.length > 0 && pag2.items.every(i => !pag.items.some(j => j.id === i.id)));
 });

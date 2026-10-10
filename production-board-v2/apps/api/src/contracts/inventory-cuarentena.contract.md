@@ -1,10 +1,16 @@
 # Contrato · consultas administrativas de cuarentena (incremento I)
 
-Estado: implementado solo el backend de lectura. Sin interfaz, sin escrituras nuevas, sin cierre de intenciones. Módulos: `src/event-queries.js`, `src/error-projection.js` y `src/sku-catalog.js`.
+**Estado (2026-10-09, H-106):** al día con el código de `dev` en el estado, el 403 (§1), el cuerpo y los rechazos del reintento (§10) y las menciones a interfaz y comando «futuros». Lo que no se comprobó línea a línea: las cotas de bytes (§5), los cursores (§6), la continuidad del token (§7) y los campos de cada ruta (§8, §9); se conservan como estaban.
+
+Estado: implementado, con interfaz.
+- **Lecturas** (este documento, §1 a §8): `src/event-queries.js`, `src/error-projection.js` y `src/sku-catalog.js`.
+- **Escrituras:** la autorización y reanudación (`POST /api/v1/inventario/resoluciones`, `src/resolutions.js`; ver `inventory-surtido.contract.md` §2), la consulta y el cierre de intenciones de autorización (§9) y el reintento (§10).
+- **Interfaz:** `apps/web/src/components/cuarentena/` (bandeja con reintento, detalle del evento y preparación de la resolución, con consulta y cierre de la intención).
 
 ## 1. Reglas comunes
 
-- **Permiso.** `inventario.resolver` con alcance `laboratorio` (decisión F1), por concesión directa o por rol, con la misma comprobación que el comando (`requireLabPermission`). No se concede nada automáticamente.
+- **Permiso.** `inventario.resolver` con alcance `laboratorio` (decisión F1), por concesión directa o por rol, con la misma comprobación que el comando (`requireLabPermission`, `src/resolutions.js`). No se concede a nadie por sí solo: el rol propuesto «Almacén» lo incluye (`src/roles-propuestos.js`) y un usuario lo tiene solo si se le asigna ese rol o la concesión.
+- **El 403.** `requireLabPermission` lanza `403 NO_AUTORIZADO` sin mensaje propio. El manejador de errores de `src/app.js` responde `{code:'NO_AUTORIZADO', message:'NO_AUTORIZADO', request_id}` y registra la línea de seguridad `permiso_rechazado`. El cuerpo es igual exista o no el evento; solo cambia `request_id`, que es de cada petición (prueba en `test-erp/nucleo-eventos.test.js`).
 - **Orden de comprobaciones:**
   1. sesión válida, o `401 SESION_REQUERIDA`;
   2. permiso, o `403 NO_AUTORIZADO`, con el mismo cuerpo exista o no el evento;
@@ -15,7 +21,7 @@ Estado: implementado solo el backend de lectura. Sin interfaz, sin escrituras nu
 - **Laboratorio.** Siempre `config.labId` del servidor. Ningún parámetro lo admite.
 - **Instantes.** Texto UTC con microsegundos `YYYY-MM-DDTHH:MI:SS.ffffffZ`, generado en PostgreSQL. `evaluated_at` es un único `clock_timestamp()` materializado por respuesta.
 - **Cantidades.** Texto exacto, sin conversión numérica.
-- **Texto.** Se devuelve como dato. La futura interfaz debe renderizarlo como texto, nunca como HTML.
+- **Texto.** Se devuelve como dato. La interfaz debe renderizarlo como texto, nunca como HTML.
 - **Tamaño.** Cada respuesta se mide antes de enviarse como JSON en bytes UTF-8. Si excediera 262 144 bytes, responde `500 RESPUESTA_EXCEDE_LIMITE` en lugar de truncar. Por construcción (§4) no debe ocurrir, y las pruebas lo verifican con fixtures de tamaño máximo.
 
 ## 2. Estados del evento
@@ -42,7 +48,7 @@ Definidos con las columnas del evento y con `defaultConsumers` y `deferredTypes`
 - el error proyectado es `DEMANDA_CRITICA_VACIA` (decisión F2);
 - `validateSnapshot` acepta el contenido (`snapshot.status = 'valido'`).
 
-Es un indicador de lectura: **no autoriza ninguna escritura**. El futuro comando de autorización debe revalidar todo bajo el bloqueo del evento.
+Es un indicador de lectura: **no autoriza ninguna escritura**. El comando de autorización (`authorize_and_resume_v2`, migración 017) revalida todo bajo el bloqueo del evento.
 
 ## 4. Proyección de errores
 
@@ -122,7 +128,8 @@ Prefijo común `/api/v1/inventario`. Todas son `GET`. Los parámetros no listado
 ### 8.1 Bandeja · `/eventos/cuarentena?limit(1-50, 20)&cursor`
 - **Filtro.** `published_at IS NULL AND quarantined_at IS NOT NULL`, todos los tipos.
 - **Respuesta.** `{evaluated_at, items, next_cursor}`.
-- **Elemento.** `{event_id, sequence, type, schema_version, order_id, created_at, quarantined_at, attempt_count, error, resolution_admitted, selected_resolution_version, out_of_contract_fields}`.
+- **Elemento.** `{event_id, sequence, type, schema_version, order_id, created_at, quarantined_at, attempt_count, error, resolution_admitted, retry_admitted, state_token, selected_resolution_version, out_of_contract_fields}`.
+- **`retry_admitted`** (etapa 2 de la auditoría, 2026-10-06): verdadero si el evento está en cuarentena por un error que una resolución de demanda no libera (todo error salvo `DEMANDA_CRITICA_VACIA`). Lo libera el reintento (§10).
 
 ### 8.2 Cabecera · `/eventos/:eventId`
 Se consulta aunque el snapshot sea inválido. Respuesta:
@@ -161,6 +168,7 @@ Se consulta aunque el snapshot sea inválido. Respuesta:
 - **Respuesta.** `{event_id, evaluated_at, state_token, items, next_cursor}`.
 - **Elemento de autorización.** `{kind:'autorizacion', entry_id, audit_id, created_at, actor: {user_id, display_name}, operation_id, reason, previous_selected_version, new_selected_version, previous_attempt_count, previous_quarantined_at, previous_next_attempt_at, previous_error, out_of_contract_fields}`. `previous_error` es la proyección de `previous_last_error`; el texto crudo nunca se devuelve.
 - **Elemento de cierre.** `{kind:'cierre_intencion', entry_id (clave de la operación), created_at (instante del cierre), actor, operation_id, reason, out_of_contract_fields}`. **Sin campos de versión:** un cierre no crea ni selecciona resolución.
+- **Elemento de reintento** (migración 056). `{kind:'reintento', entry_id, created_at, actor, operation_id, reason, previous_attempt_count, previous_quarantined_at, …}`: el evento volvió a la cola sin resolución de demanda.
 - **Orden total.** (`created_at` DESC, `kind` DESC, `entry_id` DESC, `actor_id` DESC), con colación `"C"`. El cursor lleva los cuatro valores.
 - **Cursores anteriores.** La ligadura cambió de `auditoria` a `auditoria-v2`: un cursor anterior al incremento IV responde `400 CURSOR_INCOMPATIBLE`.
 - **Cabecera.** `totals` incluye `closures`.
@@ -253,3 +261,22 @@ Identidad: laboratorio del servidor + actor de la sesión + clave de operación 
   - mismo evento: devuelve el rechazo original, sin insertar cierre;
   - rechazo histórico: se devuelve marcado como no verificable.
 - **Sin cambios:** identidad, huella del payload, idempotencia, proyección de mensajes y estados `confirmed`, `unknown` y `closed`. Un fallo técnico sigue revirtiendo todo, sin rechazo persistido.
+
+## 10. Reintento de un evento en cuarentena (etapa 2 de la auditoría, migración 056)
+
+- **Ruta.** `POST /api/v1/inventario/eventos/:eventId/reintento`, comando idempotente (`reintentarEvento`, `src/resolutions.js`) con el
+  permiso `inventario.resolver`.
+- **Cuerpo estricto.** `{expected_state_token, reason}`: el token (`v1.` y 64 hexadecimales) es el que el cliente leyó en la bandeja o la
+  cabecera; el motivo es obligatorio (1 a 500 caracteres tras recortar espacios).
+- **Reglas.** La función `retry_quarantined_event` (056) tiene la misma frontera que la 017:
+  - token comprobado bajo el bloqueo del evento, permiso y operación reservada;
+  - con un token viejo, `409 ESTADO_CAMBIADO`, y hay que actualizar la bandeja;
+  - si el error es `DEMANDA_CRITICA_VACIA`, `422 REQUIERE_RESOLUCION`: eso se libera con una resolución (§3).
+- **Rechazos** (`RETRY_STATUS`): `403 NO_AUTORIZADO`, `404 EVENTO_INEXISTENTE`, `409 EVENTO_PUBLICADO`, `409 ESTADO_CAMBIADO`,
+  `409 EVENTO_NO_EN_CUARENTENA`, `422 REQUIERE_RESOLUCION`, `422 TOKEN_INVALIDO`, `422 MOTIVO_REQUERIDO`.
+- **Efecto.** El evento sale de cuarentena, su contador vuelve a cero y regresa a la cola del despachador. Queda una fila de
+  solo alta en `event_retries`, que la auditoría del evento muestra como `reintento`. Si la causa sigue, el evento vuelve a
+  cuarentena tras sus intentos.
+- **Errores pasajeros.** Desde la etapa 2, el despachador no cuenta como intento un error pasajero de PostgreSQL:
+  interbloqueo, serialización, `lock_timeout`, conexión, arranque o apagado. `statement_timeout` sí cuenta.
+- **Aviso.** Al entrar en cuarentena, el aviso `inventario.evento_cuarentena` llega a quien puede resolverla.

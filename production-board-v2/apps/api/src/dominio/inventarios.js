@@ -317,6 +317,9 @@ export async function avisarReorden(c, config, claves, fecha) {
 
 // Estado de materiales de un trabajo o de una orden (040: surtir entrega a custodia; consumir descuenta de ella). `ref` es el
 // alias de la tabla de la consulta exterior y `filtro` la condición sobre sr (p. ej. `sr.work_id=pu.work_id`):
+//  · demanda-pendiente (H-13, auditoría del 2026-10-06): Inventarios aún no procesa la demanda congelada de algún trabajo (su
+//    evento sigue en curso, en reintento o en cuarentena; vista inventory_pending_demand, migración 055). Va primero: mientras
+//    tanto lo reservado no es toda la demanda, y nunca se presenta como «sin demanda»;
 //  · sin-demanda · incompleto (hay faltantes) · reservado (aún sin entregar todo);
 //  · surtido: todo entregado a la custodia de producción, sin consumo suficiente registrado;
 //  · consumido: la demanda de cada artículo está satisfecha por consumo (directo o desde custodia, menos lo inutilizado), por
@@ -326,7 +329,12 @@ export async function avisarReorden(c, config, claves, fecha) {
 // cubren el consumo de la versión vigente (menos lo inutilizado) y las diferencias aceptadas en esa versión, o una unidad
 // abierta que la atendió (inventory_material_line).
 const SATISFECHA_SQL = `((SELECT ml.pending=0 FROM inventory_material_line(sr.laboratory_id,sr.work_id,sr.sku_id) ml))`;
-export const estadoMaterialesSql = (ref, filtro) => `(SELECT CASE WHEN count(*)=0 THEN 'sin-demanda' WHEN bool_or(sr.status='faltante') THEN 'incompleto'
+// Demanda aún sin procesar con el mismo filtro que las reservas: sus columnas (laboratory_id, order_id, work_id) se llaman igual.
+const demandaPendienteSql = (ref, filtro) => `EXISTS(SELECT 1 FROM inventory_pending_demand pd WHERE pd.laboratory_id=${ref}.laboratory_id
+    AND ${filtro.replace(/\bsr\./g, 'pd.')})`;
+const DEMANDA_PENDIENTE = 'demanda-pendiente';
+export const estadoMaterialesSql = (ref, filtro) => `(SELECT CASE WHEN ${demandaPendienteSql(ref, filtro)} THEN '${DEMANDA_PENDIENTE}'
+    WHEN count(*)=0 THEN 'sin-demanda' WHEN bool_or(sr.status='faltante') THEN 'incompleto'
     WHEN NOT bool_and(sr.status='surtida') THEN 'reservado'
     WHEN bool_and(${SATISFECHA_SQL} AND NOT EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.laboratory_id=sr.laboratory_id AND k.work_id=sr.work_id
       AND k.pending+k.in_return+k.rejected>0)) THEN 'consumido' ELSE 'surtido' END

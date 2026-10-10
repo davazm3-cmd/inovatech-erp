@@ -74,28 +74,28 @@ const Merma = ({ onSelectLot, onNavigate }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <Filter className="h-3.5 w-3.5 text-muted-foreground" />
         <Select value={motivo} onValueChange={setMotivo}>
-          <SelectTrigger className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por motivo" className="h-8 w-[160px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los motivos</SelectItem>
             {(cat?.motivos_merma ?? []).map((m) => <SelectItem key={m.code} value={m.code}>{m.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={etapa} onValueChange={setEtapa}>
-          <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por etapa" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las etapas</SelectItem>
             {(cat?.estaciones ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={tecnico} onValueChange={setTecnico}>
-          <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por responsable" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los responsables</SelectItem>
             {(cat?.personal ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar merma o baja" className="h-8 w-[120px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Merma y baja</SelectItem>
             <SelectItem value="merma">Merma</SelectItem>
@@ -113,7 +113,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
           <>
             <div className="shrink-0 space-y-3 border-b bg-muted/20 px-4 py-3 sm:px-5">
               <div className="flex items-center gap-2">
-                <TrendingDown className="h-4 w-4 text-amber-600" />
+                <TrendingDown className="h-4 w-4 text-amber-700" />
                 <span className="text-sm font-semibold text-foreground">{costos ? 'Merma valorizada (filtro)' : 'Registros de merma (filtro)'}</span>
                 <span className="ml-auto font-mono text-base font-bold tabular-nums text-amber-700" data-testid="inv-merma-total">{costos ? fmtMoney(d.total.valor ?? '0') : d.total.registros}</span>
               </div>
@@ -145,7 +145,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
                       <TableRow key={m.id} data-testid="inv-merma-fila" className={cn('cursor-pointer hover:bg-muted/40', abierta === m.id && 'bg-muted/40')} onClick={() => setAbierta(abierta === m.id ? null : m.id)}>
                         <TableCell className="font-mono text-[11px] text-muted-foreground">
                           {m.folio}
-                          {m.kind === 'baja' && <div className="text-[9px] uppercase text-red-600">baja</div>}
+                          {m.kind === 'baja' && <div className="text-[10px] uppercase text-red-700">baja</div>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(m.at)}</TableCell>
                         <TableCell>
@@ -162,7 +162,7 @@ const Merma = ({ onSelectLot, onNavigate }) => {
                         <TableCell><span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(MOTIVO_TONE[m.reason_code] || 'slate'))}>{m.reason_label}</span></TableCell>
                         <TableCell className="text-[11px] text-foreground/80">{m.station ?? '—'}</TableCell>
                         <TableCell className="text-[11px] text-foreground/80">{m.staff ?? '—'}</TableCell>
-                        <TableCell className="text-right font-mono text-[12px] tabular-nums text-red-600">−{fmtQty(m.quantity)} <span className="text-muted-foreground">{m.unit}</span></TableCell>
+                        <TableCell className="text-right font-mono text-[12px] tabular-nums text-red-700">−{fmtQty(m.quantity)} <span className="text-muted-foreground">{m.unit}</span></TableCell>
                         {costos && <TableCell className="text-right font-mono text-[12px] font-semibold tabular-nums text-amber-700">{fmtMoney(m.value)}</TableCell>}
                       </TableRow>
                     ))}

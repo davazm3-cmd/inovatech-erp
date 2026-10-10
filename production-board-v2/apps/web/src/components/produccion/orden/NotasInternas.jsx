@@ -13,8 +13,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
+import { describeError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { TONE_BADGE, fmtFecha, fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
@@ -86,9 +87,12 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
   );
 };
 
-const NotasInternas = ({ ordenId, onChanged }) => {
+const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
+  const { enviarComando } = useCommand();
+  // H-116: cancelar o archivar una nota pide confirmación (no se deshace).
+  const { pedir, confirmacion } = useConfirmar();
   const { can } = useSession();
-  const puedeEscribir = can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
+  const puedeEscribir = !cerrada && can('ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar');
   const notas = useApiQuery(`/tablero/ordenes/${ordenId}/notas`);
   const usuarios = useApiQuery(puedeEscribir ? '/usuarios-activos' : null);
   const [filtro, setFiltro] = useState('abierta');
@@ -139,7 +143,7 @@ const NotasInternas = ({ ordenId, onChanged }) => {
       {nueva && (
         <div className="mt-3">
           <NotaForm inicial={VACIA} usuarios={usuarios.data?.items || []} busy={busy} onCancel={() => setNueva(false)}
-            onSave={async (body) => { if (await ejecutar(() => command(`/tablero/ordenes/${ordenId}/notas`, body), 'Nota registrada')) setNueva(false); }} />
+            onSave={async (body) => { if (await ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas`, body), 'Nota registrada')) setNueva(false); }} />
         </div>
       )}
 
@@ -152,7 +156,7 @@ const NotasInternas = ({ ordenId, onChanged }) => {
               {editando === n.id ? (
                 <NotaForm usuarios={usuarios.data?.items || []} busy={busy} onCancel={() => setEditando(null)}
                   inicial={{ body: n.body, category: n.category, type: n.type, priority: n.priority, responsible_user_id: n.responsible_user_id || 'none', due_date: n.due_date || '', mentions: n.mentions || [] }}
-                  onSave={async (body) => { if (await ejecutar(() => command(`/tablero/ordenes/${ordenId}/notas/${n.id}`, { ...body, expected_revision: n.revision }), 'Nota actualizada')) setEditando(null); }} />
+                  onSave={async (body) => { if (await ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}`, { ...body, expected_revision: n.revision }), 'Nota actualizada')) setEditando(null); }} />
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -163,9 +167,17 @@ const NotasInternas = ({ ordenId, onChanged }) => {
                     {puedeEscribir && n.status !== 'archivada' && (
                       <div className="ml-auto flex items-center gap-1">
                         {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setEditando(n.id)}><Pencil className="h-3 w-3" /></Button>}
-                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => command(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'resuelta' }), 'Nota resuelta')}>Resolver</Button>}
-                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => command(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'cancelada' }), 'Nota cancelada')}>Cancelar</Button>}
-                        {n.status !== 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => command(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'archivada' }), 'Nota archivada')}>Archivar</Button>}
+                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'resuelta' }), 'Nota resuelta')}>Resolver</Button>}
+                        {n.status === 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => pedir({
+                          titulo: '¿Cancelar esta nota?', confirmar: 'Cancelar nota', destructiva: true,
+                          descripcion: 'La nota queda «Cancelada»: ya no se puede editar ni resolver, solo archivar. Sigue visible en la orden.',
+                          accion: () => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'cancelada' }), 'Nota cancelada'),
+                        })}>Cancelar</Button>}
+                        {n.status !== 'abierta' && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" disabled={busy} onClick={() => pedir({
+                          titulo: '¿Archivar esta nota?', confirmar: 'Archivar nota',
+                          descripcion: 'La nota queda «Archivada» y ya no admite cambios de estado.',
+                          accion: () => ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas/${n.id}/estado`, { expected_revision: n.revision, status: 'archivada' }), 'Nota archivada'),
+                        })}>Archivar</Button>}
                       </div>
                     )}
                   </div>
@@ -181,6 +193,7 @@ const NotasInternas = ({ ordenId, onChanged }) => {
           ))}
         </ul>
       )}
+      {confirmacion}
     </div>
   );
 };

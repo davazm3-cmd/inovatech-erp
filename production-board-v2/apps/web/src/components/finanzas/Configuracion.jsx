@@ -22,16 +22,19 @@ const EDITABLES_AQUI = new Set(['finanzas.credito', 'finanzas.aging', 'finanzas.
 const METODOS_DEPRECIACION = { linea_recta: 'Línea recta', saldos_decrecientes: 'Saldos decrecientes' };
 const ETIQUETAS = {
   dias_credito_default: 'Días de crédito por defecto (si el cliente no tiene los suyos)', avisar_tope_credito: 'Avisar cuando el saldo excede el límite de crédito del cliente',
-  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', precio_por_segmento: 'Precio por segmento', redondeo: 'Redondeo del importe',
+  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', precio_por_segmento: 'Precio por segmento', redondeo: 'Redondeo de precios',
   mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
   margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora de la restricción',
   'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
+  tolerancia_factura_pct: 'Tolerancia de la factura de proveedor (%)', excedente_autoriza_otra_persona: 'El excedente de una factura lo autoriza otra persona',
   metodo: 'Método', valor_residual_pct: 'Valor residual (% del costo)', factor_saldos_decrecientes: 'Factor de saldos decrecientes',
   fecha_base: 'Fecha base (compra o instalación)', vida_util_default_anios: 'Vida útil por defecto (años)', umbral_evaluar_pct: 'Umbral para evaluar reposición (% de vida)',
   evaluar_con_desgaste_alto: 'Evaluar con desgaste alto', estimacion_reposicion: 'Estimación operativa de reposición', moneda: 'Moneda',
 };
 const etiqueta = (scope, k) => ETIQUETAS[`${scope}.${k}`] || ETIQUETAS[k] || k;
-const textoValor = (v) => (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v));
+// Valores con nombre propio (el resto se muestra tal cual). Redondeo de precios: DP1, al centavo por línea (H-73).
+const VALORES = { 'comercial.precios.redondeo': { ninguno: 'Al centavo por línea, mitad hacia arriba (el total no se redondea)' } };
+const textoValor = (v, scope, k) => (VALORES[`${scope}.${k}`]?.[v] ?? (typeof v === 'boolean' ? (v ? 'Sí' : 'No') : Array.isArray(v) ? v.join(', ') : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${x}`).join(' · ') : String(v)));
 
 function Formulario({ scope, payload, onChange }) {
   if (scope === 'finanzas.credito') {
@@ -152,8 +155,11 @@ function payloadFinal(scope, p) {
     return { material_pct_por_linea: Object.fromEntries(Object.entries(p.material_pct_por_linea || {}).filter(([, x]) => x !== '')), mano_obra_por_minuto: p.mano_obra_por_minuto };
   }
   if (scope === 'finanzas.cxp') {
-    const filas = p._filas ?? Object.entries(p.dias_por_proveedor || {}).map(([code, dias]) => ({ code, dias }));
-    return { dias_credito_default: p.dias_credito_default,
+    // AUD-110: la tolerancia y «lo autoriza otra persona» se editan en Configuración › Finanzas; aquí se conservan como están
+    // (antes se perdían al guardar desde esta pestaña y la regla volvía a encendida).
+    const { _filas, ...resto } = p;
+    const filas = _filas ?? Object.entries(p.dias_por_proveedor || {}).map(([code, dias]) => ({ code, dias }));
+    return { ...resto, dias_credito_default: p.dias_credito_default,
       dias_por_proveedor: Object.fromEntries(filas.filter((f) => String(f.code).trim() && f.dias !== '').map((f) => [String(f.code).trim(), f.dias])) };
   }
   return p;
@@ -203,7 +209,7 @@ function AmbitoCard({ item }) {
                 {Object.entries(d.payload).map(([k, x]) => (
                   <div key={k} className="flex items-start justify-between gap-3 text-[12px]">
                     <dt className="text-muted-foreground">{etiqueta(item.scope, k)}</dt>
-                    <dd className="text-right font-mono">{k === 'metodo' && METODOS_DEPRECIACION[x] ? METODOS_DEPRECIACION[x] : textoValor(x)}</dd>
+                    <dd className="text-right font-mono">{k === 'metodo' && METODOS_DEPRECIACION[x] ? METODOS_DEPRECIACION[x] : textoValor(x, item.scope, k)}</dd>
                   </div>
                 ))}
               </dl>

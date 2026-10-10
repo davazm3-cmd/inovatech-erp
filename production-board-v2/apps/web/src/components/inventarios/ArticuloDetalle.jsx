@@ -29,6 +29,7 @@ import { QueryState, MotivoDialog } from './ui';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import Evidencias from './Evidencias';
 import ArticuloForm from './ArticuloForm';
+import { CambiarCostoReferencia, sinReferencia, textoReferencia } from './CostoReferencia';
 
 const SectionTitle = ({ icon: Icon, title }) => (
   <div className="mt-5 mb-2 flex items-center gap-1.5">
@@ -103,10 +104,36 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                         <Field label="Compra" value={sku.purchase_unit ? `${sku.purchase_unit} = ${fmtQty(sku.purchase_factor)} ${sku.unit}` : '—'} />
                         <Field label="Almacenamiento" value={sku.storage} />
                         <Field label="Rendimiento" value={sku.yield_per_unit ? `${fmtQty(sku.yield_per_unit)} ${sku.yield_label} por ${sku.unit}` : '—'} />
-                        {sku.costs_visible && <Field label="Costo de referencia" value={sku.reference_cost ? fmtMoney(sku.reference_cost) : '—'} />}
+                        {/* AUD-35: quien tiene el permiso de costos cambia aquí solo el costo de referencia, sin editar el artículo. */}
+                        {sku.costs_visible && (
+                          <div className="min-w-0" data-testid="inv-art-costo-referencia">
+                            <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Costo de referencia</dt>
+                            <dd className={cn('mt-0.5 flex items-center gap-1 truncate text-[13px]', sinReferencia(sku.reference_cost) ? 'text-amber-700' : 'text-foreground')}>
+                              {textoReferencia(sku.reference_cost)}
+                              <CambiarCostoReferencia articulo={{ id: sku.id, code: sku.code, name: sku.name, unit: sku.unit, reference_cost: sku.reference_cost, revision: sku.profile_revision }} />
+                            </dd>
+                          </div>
+                        )}
                         <Field label="Proveedor habitual" value={sku.default_supplier} />
                         <Field label="Lotes con existencia" value={d.totals.lots} />
                       </dl>
+                      {/* AUD-16 (H-91): en el rendimiento manda la receta; el de la ficha es solo el valor sugerido al crear recetas.
+                          Aviso sin bloqueo cuando una receta vigente declara otro rendimiento para este artículo. */}
+                      {sku.yield_mismatches?.length > 0 && (
+                        <div role="note" data-testid="inv-art-rendimiento-difiere"
+                          className="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <div>
+                            <p className="font-medium">El rendimiento de la ficha ({fmtQty(sku.yield_per_unit)} {sku.yield_label} por {sku.unit}) difiere del de {sku.yield_mismatches.length === 1 ? 'una receta vigente' : `${sku.yield_mismatches.length} recetas vigentes`}.</p>
+                            <ul className="mt-1 list-disc pl-4">
+                              {sku.yield_mismatches.map((m) => (
+                                <li key={`${m.catalog_item_id}-${m.yield_pieces}`}>{m.product}: {fmtQty(m.yield_pieces)} por {sku.unit}</li>
+                              ))}
+                            </ul>
+                            <p className="mt-1">Para apartar material manda la receta; el de la ficha solo se sugiere al crear recetas. Revise cuál es el correcto en Producción › Recetas.</p>
+                          </div>
+                        </div>
+                      )}
                       {/* Hojas de seguridad, instructivos y otros documentos del artículo */}
                       <div className="mt-3"><Evidencias entidad="articulo" id={sku.id} puedeSubir={permisos.configurar} /></div>
                     </div>
@@ -119,10 +146,18 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                         <p className="mt-1 text-xl font-bold tabular-nums text-foreground">{fmtQty(d.totals.on_hand)} <span className="text-sm font-normal text-muted-foreground">{sku.unit}</span></p>
                         <p className="text-[11px] text-muted-foreground">Todas las posiciones (mismo artículo)</p>
                       </div>
-                      <div className="rounded-xl border bg-card p-3.5">
+                      {/* AUD-36: lo que no tiene costo no suma ni vale $0: si ninguna posición tiene costo, el valor es «Sin costo». */}
+                      <div className="rounded-xl border bg-card p-3.5" data-testid="inv-art-valor">
                         <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Valor total</p>
-                        <p className="mt-1 text-xl font-bold tabular-nums text-foreground">{conCostos ? fmtMoney(d.totals.value) : '—'}</p>
+                        <p className={cn('mt-1 text-xl font-bold tabular-nums', conCostos && d.totals.value === null ? 'text-amber-700' : 'text-foreground')}>
+                          {!conCostos ? '—' : d.totals.value === null ? 'Sin costo' : fmtMoney(d.totals.value)}
+                        </p>
                         <p className="text-[11px] text-muted-foreground">{conCostos ? `Método ${d.costs.method.replace(/_/g, ' ')}` : d.costs.visible ? 'Método de costeo sin configurar' : 'Requiere «Pagos y costos»'}</p>
+                        {conCostos && d.totals.sin_costo > 0 && (
+                          <p className="mt-1 text-[11px] text-amber-700" data-testid="inv-art-sin-costo">
+                            {d.totals.sin_costo === 1 ? 'Una posición sin costo no suma' : `${d.totals.sin_costo} posiciones sin costo no suman`}: el artículo no tiene costo de referencia (o lo tiene en cero) y nunca se toma como cero.
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -182,7 +217,9 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                             <StateBadge state={e.state} />
                             <div className="text-right">
                               <div className="font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, sku.unit)}</div>
-                              {conCostos && <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>}
+                              {conCostos && (e.value === null
+                                ? <div className="text-[10px] font-medium text-amber-700">Sin costo</div>
+                                : <div className="font-mono text-[10px] text-muted-foreground">{fmtMoney(e.value)}</div>)}
                             </div>
                           </div>
                         </button>
@@ -211,7 +248,7 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                               <span className="font-mono text-[10px] text-muted-foreground">{fmtDateTime(m.at)}</span>
                               <MovementBadge type={m.kind} />
                               <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{m.lot_code} · {m.warehouse_code}</span>
-                              <span className={cn('font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>{fmtSigned(m.quantity, m.unit)}</span>
+                              <span className={cn('font-mono text-[12px] tabular-nums', m.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>{fmtSigned(m.quantity, m.unit)}</span>
                             </li>
                           ))}
                         </ul>

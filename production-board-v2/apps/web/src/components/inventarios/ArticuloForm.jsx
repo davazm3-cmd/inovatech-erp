@@ -5,6 +5,7 @@ import {
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet';
 import { CampoSelect, CampoTexto, CampoNota, NoDisponible } from './ui';
+import { Faltan } from '@/components/ui/campo';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import { PHOTO_KEYS } from './shared';
 import { QUANTITY_RE } from './meta';
@@ -13,7 +14,8 @@ const limpio = (v) => (v === null || v === undefined ? '' : String(v).includes('
 const opcional = (v) => (v.trim() ? v.trim() : null);
 
 // Alta y edición de artículo (SKU + perfil). La unidad de existencia se elige al crear y no cambia (movimientos y recetas
-// la fijan). El costo de referencia solo lo ve y edita quien tiene inventario.costos.
+// la fijan). El costo de referencia solo lo ve y edita quien tiene inventario.costos. AUD-36: vacío o en cero es «sin
+// referencia» (el lote queda «sin costo», nunca en $0); el campo lo dice igual que el diálogo de Costos de referencia.
 export default function ArticuloForm({ open, onOpenChange, articulo = null, onSaved }) {
   const permisos = usePermisos();
   const catalogos = useInvQuery(open ? '/inventario/catalogos' : null);
@@ -34,6 +36,12 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
   const num = (v) => !v.trim() || QUANTITY_RE.test(v.trim());
   const coherente = (!!f.purchase_unit?.trim() === !!f.purchase_factor?.trim()) && (!!f.yield_per_unit?.trim() === !!f.yield_label?.trim());
   const valido = f.name?.trim() && (!nuevo || (f.code?.trim() && f.unit)) && num(f.purchase_factor ?? '') && num(f.yield_per_unit ?? '') && num(f.reference_cost ?? '') && coherente;
+  // H-51: el motivo de cada número inválido va junto a su campo y lo que falta, junto al botón apagado.
+  const FORMATO = 'Escribe un número con punto decimal (hasta 4 decimales, sin separadores de miles).';
+  const errNum = (k) => (f[k]?.trim() && !num(f[k]) ? FORMATO : null);
+  const falta = [nuevo && !f.code?.trim() && 'el código', !f.name?.trim() && 'el nombre', nuevo && !f.unit && 'la unidad de existencia',
+    (errNum('purchase_factor') || errNum('yield_per_unit') || errNum('reference_cost')) && 'corregir los números marcados',
+    !coherente && 'capturar juntos la unidad de compra y su factor, y el rendimiento y su etiqueta'];
 
   const guardar = async () => {
     const perfil = {
@@ -59,10 +67,10 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
           </SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
-          {nuevo && <CampoTexto label="Código" value={f.code} onChange={set('code')} placeholder="SKU-…" data-testid="inv-art-codigo" />}
-          <CampoTexto label="Nombre" value={f.name} onChange={set('name')} data-testid="inv-art-nombre" />
+          {nuevo && <CampoTexto label="Código" required value={f.code} onChange={set('code')} placeholder="SKU-…" data-testid="inv-art-codigo" />}
+          <CampoTexto label="Nombre" required value={f.name} onChange={set('name')} data-testid="inv-art-nombre" />
           {nuevo ? (
-            <CampoSelect label="Unidad de existencia" value={f.unit} onChange={set('unit')} testId="inv-art-unidad"
+            <CampoSelect label="Unidad de existencia" required value={f.unit} onChange={set('unit')} testId="inv-art-unidad"
               options={(cat?.unidades ?? []).filter((u) => u.active).map((u) => ({ value: u.code, label: `${u.label} (${u.code})` }))} />
           ) : (
             <NoDisponible>Unidad de existencia: <b>{articulo.unit}</b> (no cambia una vez creado el artículo).</NoDisponible>
@@ -75,16 +83,16 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
           </div>
           <div className="grid grid-cols-2 gap-3">
             <CampoTexto label="Unidad de compra" value={f.purchase_unit} onChange={set('purchase_unit')} placeholder="caja" />
-            <CampoTexto label="Factor a unidad de existencia" value={f.purchase_factor} onChange={set('purchase_factor')} placeholder="5" hint="Unidades de existencia por unidad de compra" />
+            <CampoTexto label="Factor a unidad de existencia" value={f.purchase_factor} onChange={set('purchase_factor')} placeholder="5" hint="Unidades de existencia por unidad de compra" error={errNum('purchase_factor')} />
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <CampoTexto label="Rendimiento por unidad" value={f.yield_per_unit} onChange={set('yield_per_unit')} placeholder="8" hint="Piezas por unidad física (unidades abiertas)" />
+            <CampoTexto label="Rendimiento por unidad" value={f.yield_per_unit} onChange={set('yield_per_unit')} placeholder="8" hint="Piezas por unidad física (unidades abiertas)" error={errNum('yield_per_unit')} />
             <CampoTexto label="Etiqueta del rendimiento" value={f.yield_label} onChange={set('yield_label')} placeholder="restauraciones" />
           </div>
           {!coherente && <p className="text-[11px] text-amber-700">Unidad de compra y factor, así como rendimiento y su etiqueta, se capturan juntos.</p>}
           {permisos.costos ? (
-            <CampoTexto label="Costo de referencia (MXN por unidad de existencia)" value={f.reference_cost} onChange={set('reference_cost')} placeholder="0.00"
-              hint="Base del método estándar y respaldo cuando una entrada no trae costo de compra." />
+            <CampoTexto label="Costo de referencia (MXN por unidad de existencia)" value={f.reference_cost} onChange={set('reference_cost')} placeholder="0.00" error={errNum('reference_cost')}
+              hint="Base del método estándar y respaldo cuando una entrada no trae costo de compra. Vacío o en cero: sin referencia, y esos lotes quedan «sin costo» (no suman al valor; nunca valen $0)." />
           ) : (
             <NoDisponible>El costo de referencia solo lo ve quien tiene «Pagos y costos».</NoDisponible>
           )}
@@ -93,7 +101,8 @@ export default function ArticuloForm({ open, onOpenChange, articulo = null, onSa
           <CampoSelect label="Ícono" value={f.photo_key} onChange={set('photo_key')} ninguno="Genérico" options={PHOTO_KEYS.map((k) => ({ value: k, label: k }))} />
           <CampoNota label="Notas" value={f.notes} onChange={set('notes')} />
         </div>
-        <SheetFooter className="px-4 pb-6">
+        <SheetFooter className="flex-col gap-2 px-4 pb-6 sm:flex-col sm:space-x-0">
+          {!valido && !busy && <Faltan lista={falta} />}
           <Button className="gap-1.5" disabled={!valido || busy} onClick={guardar} data-testid="inv-art-guardar">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {nuevo ? 'Crear artículo' : 'Guardar cambios'}
           </Button>

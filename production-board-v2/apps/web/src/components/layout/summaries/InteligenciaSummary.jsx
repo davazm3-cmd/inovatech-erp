@@ -4,7 +4,7 @@ import { describeError } from '@/lib/api';
 import { MetricTile, SectionLabel, InfoCard } from './shared';
 
 const money = (v) => Number(v).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const SEV_ICON = { critica: { icon: AlertCircle, tone: 'text-red-600' }, advertencia: { icon: AlertTriangle, tone: 'text-amber-600' }, info: { icon: Info, tone: 'text-sky-600' } };
+const SEV_ICON = { critica: { icon: AlertCircle, tone: 'text-red-700' }, advertencia: { icon: AlertTriangle, tone: 'text-amber-700' }, info: { icon: Info, tone: 'text-sky-700' } };
 
 // Resumen ejecutivo de Inteligencia en el panel lateral: lectura de solo consulta de /inteligencia/hoy (la misma que la
 // vista Hoy). Cada métrica abre su pestaña. Valores en línea; lo pendiente o restringido se muestra como tal.
@@ -63,7 +63,7 @@ const InteligenciaSummary = ({ activeKey, onNav }) => {
       </div>
 
       {data?.corte && (
-        <p className="pt-1 text-[10px] text-muted-foreground/70">
+        <p className="pt-1 text-[10px] text-muted-foreground">
           Datos en línea · corte {new Date(data.corte).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
         </p>
       )}

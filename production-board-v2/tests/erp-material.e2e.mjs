@@ -334,6 +334,9 @@ test('devolver parcialmente, recibir en cuarentena con medición, evaluar y libe
   let edlg = cal.page.getByRole('dialog').filter({hasText: 'Evaluar material en cuarentena'});
   await evaluarEnDialogo(cal.page, edlg, {resultado: 'apto', cantidad: '0.6', justificacion: `Empaque íntegro (e2e ${tag})`});
   await cal.page.getByText(/EV-\d+: 0\.6 disco liberados a ALMACEN-PRINCIPAL \(TR-\d+\) \(evaluación manual\)/).waitFor();
+  // Se espera a que la fila recargue (revisión nueva) antes de evaluar otra vez; si no, la segunda evaluación sale con la
+  // revisión anterior y el servidor responde 409 REVISION_CAMBIO.
+  await cuCal.getByTestId('mat-cu-pendiente').filter({hasText: /En evaluación 0\.4\b/}).waitFor();
   await cuCal.getByTestId('mat-cu-evaluar').click();
   edlg = cal.page.getByRole('dialog').filter({hasText: 'Evaluar material en cuarentena'});
   await evaluarEnDialogo(cal.page, edlg, {resultado: 'no_apto', cantidad: '0.4', justificacion: `Disco astillado (e2e ${tag})`});

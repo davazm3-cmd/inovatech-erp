@@ -19,14 +19,14 @@ import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
-import { command, describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { flowTrends, constraintTrend, fmtHours, fmtMXN, fmtDays, scoreTone, stationLabel } from '@/lib/flow';
 import { FLOW_COSTS, RESTRICCIONES, STATION_FLOW } from '@/data/flow';
 import {
   ESCENARIO_BASE, entradasSimulacion, cuelloDeBotella, simular, recomendaciones, describirPreset, REGLAS_RECOMENDACION, MAX_RECOMENDACIONES,
 } from '@/lib/simulacion';
-import { FlowKpi, SectionHeader, FlowNote, ChartTip, ScoreBar, Delta, CHART, TONE } from '@/components/flow/shared';
+import { FlowKpi, SectionHeader, FlowNote, ChartTip, ScoreBar, Delta, CHART, TONE, LEYENDA } from '@/components/flow/shared';
 import { Section, AvisoSinDatos, fechaCorta, instante, pct } from './shared.jsx';
 
 // ── Inteligencia Operacional ───────────────────────────────────────────────────────────────────────────
@@ -35,7 +35,7 @@ import { Section, AvisoSinDatos, fechaCorta, instante, pct } from './shared.jsx'
 // Lo que es estimación se rotula y declara su fórmula. BI solo recomienda; nada aquí escribe en Producción.
 
 const round1 = (n) => Math.round(n * 10) / 10;
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const Card = ({ children, className, ...rest }) => <div className={cn('rounded-xl border bg-card p-4', className)} {...rest}>{children}</div>;
 const kpiDe = (model, id) => model?.kpis?.find((k) => k.id === id);
 
@@ -67,7 +67,7 @@ const ThroughputAnalytics = ({ model, precision }) => {
                 <XAxis dataKey="day" tick={AXIS} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                 <YAxis tick={AXIS} tickLine={false} axisLine={false} domain={[0, 'dataMax + 1']} allowDecimals={false} />
                 <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ stroke: CHART.grid }} />
-                <Legend iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
+                <Legend iconType="plainline" {...LEYENDA} />
                 <Line type="monotone" dataKey="throughput" name="Producción Diaria" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                 <Line type="monotone" dataKey="ma7" name="Media móvil 7d" stroke={CHART.s2} strokeWidth={2} strokeDasharray="4 3" dot={false} activeDot={{ r: 4 }} />
               </LineChart>
@@ -167,7 +167,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
                   <XAxis dataKey="name" tick={AXIS} tickLine={false} axisLine={false} />
                   <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
                   <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ fill: 'hsl(214 24% 93% / 0.5)' }} />
-                  <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
+                  <Legend iconType="circle" {...LEYENDA} />
                   <Bar dataKey="total" name="Capacidad total" fill={CHART.s3} radius={[4, 4, 0, 0]} />
                   <Bar dataKey="utilizada" name="Utilizada" fill={CHART.s1} radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -203,7 +203,7 @@ const BottleneckIntelligence = ({ model }) => {
               <p className="mt-2 text-[11px] text-muted-foreground">En proceso {s.wip} · espera {fmtHours(s.waitH)} · riesgo de entrega {s.slaRisk}</p>
               {s.accion && (
                 <p className="mt-2 rounded-md border bg-muted/40 px-2 py-1.5 text-[11px] leading-snug">
-                  <Lightbulb className="mr-1 inline h-3 w-3 text-amber-600" />{s.accion.accion}
+                  <Lightbulb className="mr-1 inline h-3 w-3 text-amber-700" />{s.accion.accion}
                   {s.accion.impacto && s.accion.impacto !== '—' && <span className="font-mono text-emerald-700"> {s.accion.impacto}</span>}
                 </p>
               )}
@@ -297,6 +297,7 @@ const ReworkAnalytics = ({ model, activos, umbrales }) => {
 
 // ── (e) Pronóstico ───────────────────────────────────────────────────────────────────────────────────
 const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
+  const { enviarComando } = useCommand();
   const [busy, setBusy] = useState(false);
   const p = data.pronostico;
   const wip = kpiDe(model, 'wip').value;
@@ -308,7 +309,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
   const registrar = async () => {
     setBusy(true);
     try {
-      const r = await command('/inteligencia/pronosticos', { semana_inicio: p.proxima.inicio });
+      const r = await enviarComando('/inteligencia/pronosticos', { semana_inicio: p.proxima.inicio });
       toast.success(`Pronóstico registrado para la semana del ${fechaCorta(r.semana_inicio)}: ${r.pronostico} UP`);
       onChanged();
     } catch (e) {
@@ -519,7 +520,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                       <XAxis dataKey="day" tick={AXIS} tickLine={false} axisLine={false} interval={1} />
                       <YAxis tick={AXIS} tickLine={false} axisLine={false} />
                       <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ stroke: CHART.grid }} />
-                      <Legend iconType="plainline" wrapperStyle={{ fontSize: 11 }} />
+                      <Legend iconType="plainline" {...LEYENDA} />
                       <ReferenceLine y={result.wipBefore} stroke={CHART.muted} strokeDasharray="3 3" label={{ value: 'Hoy', fontSize: 10, fill: CHART.muted, position: 'insideTopRight' }} />
                       {/* La base (discontinua) se dibuja encima para seguir visible cuando el escenario coincide con ella. */}
                       <Line type="monotone" dataKey="escenario" name="Escenario" stroke={CHART.s3} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />

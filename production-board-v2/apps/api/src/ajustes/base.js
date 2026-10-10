@@ -21,8 +21,8 @@ export const AMBITOS = {
   'identidad.marca': {modulo: 'configuracion', titulo: 'Identidad visual', leer: LEER, escribir: GESTIONAR,
     esquema: z.strictObject({color_primario: z.string().regex(/^#[0-9a-fA-F]{6}$/), color_secundario: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       fuente: z.enum(['inter', 'plex', 'system'])})},
-  'identidad.contacto': {modulo: 'configuracion', titulo: 'Datos de contacto', leer: LEER, escribir: GESTIONAR,
-    esquema: z.strictObject({telefono: textoOpcional(40), correo: textoOpcional(200), direccion: textoOpcional(500), horario: textoOpcional(200)})},
+  // H-104 (restos de la etapa 6): «Datos de contacto» (identidad.contacto) se retiró: ninguna pantalla ni documento lo mostraba.
+  // Una versión ya guardada queda en settings_versions sin ámbito que la lea; nada la valida ni la usa.
   'accesos.politica': {modulo: 'configuracion', titulo: 'Política de acceso', leer: LEER, escribir: ['configuracion.usuarios'],
     esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean(), expira_sesion_horas: z.union([z.literal(4), z.literal(8), z.literal(24)])})},
   'clientes.matriz': {modulo: 'dentistas', titulo: 'Cuentas matriz', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,
@@ -35,7 +35,9 @@ export const AMBITOS = {
       z.strictObject({descripcion: texto(200), bloquea_aprobacion: z.boolean()})])))},
   'comercial.precios': {modulo: 'finanzas', titulo: 'Reglas de precio', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: GESTIONAR,
     // Sin cálculo de impuestos: `mostrar_iva_incluido` solo se guarda como preferencia de presentación [PEND fiscal].
-    esquema: z.strictObject({precio_por_segmento: z.boolean(), redondeo: z.enum(['ninguno', 'peso', 'decena']), mostrar_iva_incluido: z.boolean()})},
+    // Redondeo decidido (DP1, DEC-CAP-04; FIN-16 b sustituida): cada línea al centavo, mitad hacia arriba, y el total es la
+    // suma de las líneas, sin redondear. «ninguno» es el único valor: el total ya no se redondea a peso ni a decena (H-73).
+    esquema: z.strictObject({precio_por_segmento: z.boolean(), redondeo: z.enum(['ninguno']), mostrar_iva_incluido: z.boolean()})},
   'finanzas.credito': {modulo: 'finanzas', titulo: 'Política de crédito', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: [...GESTIONAR, 'finanzas.configurar'],
     esquema: z.strictObject({dias_credito_default: entero(0, 365), avisar_tope_credito: z.boolean(), bloquear_con_vencido: z.boolean()})},
   'produccion.tablero': {modulo: 'produccion', titulo: 'Reglas del tablero', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],

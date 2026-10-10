@@ -16,7 +16,9 @@
     --secondary: 214 26% 92%;
     --secondary-foreground: 220 30% 22%;
     --muted: 214 24% 93%;
-    --muted-foreground: 217 13% 45%;
+    /* H-109 (auditoría 2026-10-06): 38 % en lugar de 45 % para que el texto gris cumpla 4.5:1 (WCAG AA) también sobre
+       --muted, --secondary y --accent (con 45 % quedaba en 4.2–4.3:1); sobre la tarjeta blanca queda en 6.6:1. */
+    --muted-foreground: 217 13% 38%;
     --accent: 213 80% 94%;
     --accent-foreground: 213 88% 36%;
     --destructive: 4 74% 50%;
@@ -46,7 +48,8 @@
     --secondary: 220 18% 18%;
     --secondary-foreground: 210 30% 96%;
     --muted: 220 18% 16%;
-    --muted-foreground: 217 12% 62%;
+    /* H-109: 66 % (antes 62 %): 4.5:1 o más también sobre --muted y --secondary del modo oscuro. */
+    --muted-foreground: 217 12% 66%;
     --accent: 220 18% 18%;
     --accent-foreground: 210 30% 96%;
     --destructive: 0 62% 45%;
@@ -74,6 +77,8 @@
     font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
+    /* H-117: el equivalente de Firefox en macOS (sin él, el texto se ve más grueso que en Chrome o Safari). */
+    -moz-osx-font-smoothing: grayscale;
   }
 }
 
@@ -84,6 +89,41 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* H-117 (etapa 6, Firefox es el navegador de David): pista de «hay más a la derecha (o a la izquierda)» donde no se ve la barra.
+   Sombras en los bordes que solo aparecen si queda contenido de ese lado: dos tapas del color de la tarjeta que se desplazan
+   con el contenido (background-attachment: local) cubren la sombra fija del borde (scroll) cuando ya se llegó a ese extremo.
+   Solo propiedades estándar (fondos con degradado, sin ::-webkit-scrollbar ni scroll-timeline), iguales en Firefox, Chrome y
+   Safari. Se escriben por separado (background-image, -size…) para no pisar el color de fondo que pone cada contenedor.
+   · .no-scrollbar oculta la barra en todos los navegadores: la pista va siempre.
+   · .tabs-scroll y el contenedor de las tablas (components/ui/table.jsx: div.relative.w-full.overflow-auto) muestran barra
+     propia con ::-webkit-scrollbar; en Firefox para Mac la barra estándar se esconde mientras no se desplaza: la pista va
+     solo donde no existe ::-webkit-scrollbar. */
+.no-scrollbar {
+  background-image:
+    linear-gradient(to right, hsl(var(--card)), hsl(var(--card) / 0)),
+    linear-gradient(to left, hsl(var(--card)), hsl(var(--card) / 0)),
+    linear-gradient(to right, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0)),
+    linear-gradient(to left, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0));
+  background-position: left center, right center, left center, right center;
+  background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .tabs-scroll,
+  .relative.w-full.overflow-auto {
+    background-image:
+      linear-gradient(to right, hsl(var(--card)), hsl(var(--card) / 0)),
+      linear-gradient(to left, hsl(var(--card)), hsl(var(--card) / 0)),
+      linear-gradient(to right, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0)),
+      linear-gradient(to left, hsl(var(--foreground) / 0.16), hsl(var(--foreground) / 0));
+    background-position: left center, right center, left center, right center;
+    background-size: 2rem 100%, 2rem 100%, 0.75rem 100%, 0.75rem 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
+  }
 }
 
 /* En Chrome/Edge/Safari, si se declara scrollbar-width o scrollbar-color se

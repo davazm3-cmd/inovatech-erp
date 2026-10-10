@@ -12,6 +12,7 @@ import {
 import { EQUIPO_STATUS, EQUIPO_STATUS_ORDER } from './meta';
 import { useEquipos } from './datos';
 import { EquipoFormSheet } from './dialogos';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import {
   EmptyState,
   StatusBadge,
@@ -96,11 +97,18 @@ const Catalogo = ({ onSelect }) => {
       </div>
 
       {lista.length === 0 ? (
-        <EmptyState
-          icon={Cog}
-          title="Aún no hay equipos registrados"
-          description={puedeGestionar ? 'Registra el primer equipo con «Nuevo equipo».' : 'Cuando se registren equipos aparecerán aquí.'}
-        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* H-48 (AUD-19): el catálogo vacío de una instalación nueva dice que los equipos los da el laboratorio. */}
+          <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-6" testId="aviso-datos-equipos"
+            mientras="no hay mantenimientos, bloqueos ni alertas de equipos que evaluar.">
+            Los equipos del laboratorio (código, tipo, sede, responsable y fechas de compra o instalación) los da el laboratorio.
+          </AvisoDatosLaboratorio>
+          <EmptyState
+            icon={Cog}
+            title="Aún no hay equipos registrados"
+            description={puedeGestionar ? 'Registra el primer equipo con «Nuevo equipo».' : 'Cuando se registren equipos aparecerán aquí.'}
+          />
+        </div>
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Cog}
@@ -128,7 +136,7 @@ const Catalogo = ({ onSelect }) => {
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{e.name}</p>
                     <p className="text-[11px] text-muted-foreground">{[e.brand, e.model].filter(Boolean).join(' · ') || 'Sin marca/modelo'}</p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
                 <div className="mt-3 flex items-center justify-between">
                   <StatusBadge status={e.status} />

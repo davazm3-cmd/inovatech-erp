@@ -8,6 +8,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { FLOW_COSTS } from '@/data/flow';
 import { fmtMXN, fmtHours } from '@/lib/flow';
 import { FlowKpi, SectionHeader, FlowNote, ChartTip, CHART, SlaChip } from '@/components/flow/shared';
+import { filaEconomia } from './economiaFlujo';
 
 // ── Economía de Flujo · Rentabilidad por Unidad de Producción ────────────────────────────────────────────────────
 // Lee el flujo REAL (UP del servidor: ingreso = importe congelado de su trabajo, retrabajos registrados, riesgo de
@@ -16,11 +17,10 @@ import { FlowKpi, SectionHeader, FlowNote, ChartTip, CHART, SlaChip } from '@/co
 // calculadas, GET /finanzas/rentabilidad/unidades); si no, se estiman con finanzas.estimaciones_flujo y se rotulan
 // «est.». Sin permiso o sin configuración, el valor se muestra como «—» (nunca un supuesto).
 
-const AXIS = { fontSize: 10, fill: CHART.muted };
+const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const v = (n) => (n === null || n === undefined || Number.isNaN(n) ? '—' : fmtMXN(n));
-const lineaDe = (u) => u.line || 'otros';
 const Origen = ({ real }) => (
-  <span className={cn('ms-1 rounded px-1 text-[9px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
+  <span className={cn('ms-1 rounded px-1 text-[10px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
     title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada (finanzas.estimaciones_flujo)'}>{real ? 'real' : 'est.'}</span>
 );
 
@@ -33,23 +33,10 @@ const FlowEconomics = ({ model, onConfigurar }) => {
   const reales = useApiQuery('/finanzas/rentabilidad/unidades');
   const realPorUp = useMemo(() => new Map((reales.data?.items || []).map((x) => [x.unit_id, x])), [reales.data]);
 
-  const rows = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered).map((u) => {
-    const ingreso = u.monto;
-    const pct = estimaciones ? (estimaciones.material_pct_por_linea[lineaDe(u)] ?? estimaciones.material_pct_por_linea.otros) : null;
-    const real = realPorUp.get(u.uuid) || null;
-    const materialReal = Boolean(real?.material_completo && real.material !== null);
-    const manoReal = Boolean(real?.mano_obra_completa && real.mano_obra !== null);
-    const material = materialReal ? Number(real.material) : ingreso != null && pct != null ? Math.round((ingreso * pct) / 100) : null;
-    const mano = manoReal ? Number(real.mano_obra) : estimaciones ? Math.round(u.capacidadConsumidaMin * estimaciones.mano_obra_por_minuto) : null;
-    const retrabajo = costos ? u.retrabajos * costos.costoRetrabajoPU : null;
-    // Retraso: días de atraso × costo de demora por UP/día; en riesgo, la mitad (mismo criterio que el costo de demora del tablero).
-    const demora = !costos ? null : u.bufferH != null && u.bufferH < 0 ? Math.round((Math.abs(u.bufferH) / 24) * costos.costoDemoraPorPUDia)
-      : u.sla === 'en-riesgo' ? Math.round(costos.costoDemoraPorPUDia * 0.5) : 0;
-    const completo = [ingreso, material, mano, retrabajo, demora].every((x) => x !== null && x !== undefined);
-    const margen = completo ? ingreso - material - mano - retrabajo - demora : null;
-    const margenPct = completo && ingreso ? Math.round((margen / ingreso) * 100) : null;
-    return { u, ingreso, material, mano, retrabajo, demora, margen, margenPct, materialReal, manoReal };
-  }), [model, estimaciones, costos, realPorUp]);
+  // Cálculo de cada fila en economiaFlujo.js (probado sin navegador). Retraso: solo días de atraso real × costo de demora;
+  // una UP en riesgo no suma un costo supuesto (DEF-05, H-72).
+  const rows = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered)
+    .map((u) => filaEconomia(u, { estimaciones, costos, real: realPorUp.get(u.uuid) || null })), [model, estimaciones, costos, realPorUp]);
 
   const sorted = useMemo(() => [...rows].sort((a, b) => {
     const x = a.margen ?? -Infinity, y = b.margen ?? -Infinity;
@@ -113,7 +100,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FlowKpi label="Margen en proceso (real + est.)" value={v(totals.margen)} sub={totals.margen !== null ? `${totals.conMargen} UP · ${totals.margenPct ?? '—'}% del ingreso` : `${rows.length} UP · sin estimación`} icon={TrendingUp} tone="emerald" />
         <FlowKpi label="Costo del retrabajo" value={v(totals.retrabajo)} sub={costos ? `${fmtMXN(costos.costoRetrabajoPU)} por retrabajo` : 'Sin costos de referencia'} icon={RotateCcw} tone={totals.retrabajo > 0 ? 'amber' : undefined} />
-        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="UP fuera o en riesgo de entrega" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
+        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="UP con atraso · días × costo de demora" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
         <FlowKpi label="Costo de restricción" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} UP/día` : '—'} icon={AlertTriangle} tone="red" />
         <FlowKpi label="Costo de Retraso total" value={v(totals.cod)} sub="Σ estaciones · por día" icon={Coins} />
       </div>
@@ -298,6 +285,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
         Material «real» = consumos de la UP valorados con el método de Inventarios (todos con costo); mano de obra «real» = líneas de nómina de destajo de sus participaciones
         (todas calculadas). Ambos son a la fecha: la UP sigue en proceso. Donde aún no hay costo registrado se estima («est.»): material = % del ingreso por línea y mano de
         obra = minutos de proceso × costo por minuto (finanzas.estimaciones_flujo); retrabajo, retraso y restricción con los costos de referencia de produccion.costos.
+        Retraso = días de atraso × costo de demora por UP y día; una UP en riesgo sin atraso no suma, porque el costo esperado de su retraso no está configurado.
         No es conciliación contable; el margen con costos reales de órdenes completas está en «Rentabilidad por orden».
       </FlowNote>
     </div>

@@ -3,6 +3,7 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { EquiposProvider, useEquipos } from './datos';
 import { EstadoConsulta } from './shared';
 import Catalogo from './Catalogo';
@@ -45,7 +46,7 @@ const EquiposPage = (props) => (
   </EquiposProvider>
 );
 
-const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
+const EquiposContenido = ({ volver, onNavigateModule, quickNav }) => {
   const { equipos, resumen, lista, puedeGestionar, refresh } = useEquipos();
   const [tab, setTab] = useState('catalogo');
   const [selectedId, setSelectedId] = useState(null);
@@ -72,6 +73,8 @@ const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
   const abrirFicha = (id) => { setSelectedId(id); setTab('ficha'); };
   const abrirMantenimiento = (id) => { setSelectedId(id); setTab('mantenimiento'); };
   const comun = { selectedId, setSelectedId, onOpenFicha: abrirFicha, onOpenMantenimiento: abrirMantenimiento };
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -86,10 +89,14 @@ const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Equipos</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -113,7 +120,7 @@ const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Equipos" testId="barra-pestanas-equipos">
         {TABS.map((t) => {
           const active = t.id === tab;
           const count = counts[t.id];
@@ -141,7 +148,7 @@ const EquiposContenido = ({ onBack, onNavigateModule, quickNav }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Contenido: estados reales (cargando, error, sin permiso) del catálogo compartido. */}
       <div className="flex min-h-0 flex-1 flex-col">

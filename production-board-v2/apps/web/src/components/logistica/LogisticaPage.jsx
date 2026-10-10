@@ -3,7 +3,10 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { pestanaVisible } from '@/lib/orderConfig';
 import Centro from './Centro';
 import Consolidador from './Consolidador';
 import Empaque from './Empaque';
@@ -49,15 +52,18 @@ const ICONS = {
 // Logística conectada al API (/api/v1/logistica/*). Los permisos y estados vienen del servidor: la interfaz solo
 // presenta (oculta o deshabilita) y cada acción se vuelve a autorizar. Sin selectores de rol ni de estado simulados.
 // `flowModel` se conserva en la firma (DashboardPage lo entrega) pero el flujo logístico lee sus propios datos reales.
-const LogisticaPage = ({ onBack, quickNav }) => {
+// Las pestañas visibles salen de lib/orderConfig.js (pestanaVisible, AUD-65): Caja, para quien custodia el efectivo o lo recibe en
+// Finanzas, el mismo criterio del servidor; son las reglas que consultan los botones de otros módulos que llevan a Logística.
+const LogisticaPage = ({ volver, quickNav }) => {
+  const { can } = useSession();
   const [tab, setTab] = useState('centro');
   const opciones = useApiQuery('/logistica/opciones');
   const resumen = useApiQuery('/logistica/resumen');
   const reloadResumen = resumen.reload;
 
-  // Navegación rápida desde el sidebar contextual global.
+  // Navegación rápida desde el sidebar contextual global (solo hacia una pestaña que la sesión puede abrir).
   useEffect(() => {
-    if (quickNav && quickNav.module === 'logistica' && quickNav.key) setTab(quickNav.key);
+    if (quickNav && quickNav.module === 'logistica' && quickNav.key && pestanaVisible('logistica', quickNav.key, can)) setTab(quickNav.key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickNav?.nonce]);
 
@@ -83,6 +89,8 @@ const LogisticaPage = ({ onBack, quickNav }) => {
     mensajero: r.mensajero, recepcion: r.recepcion, custodia: r.custodia, caja: r.caja ?? undefined, alertas: r.alertas,
   } : {};
   const operar = Boolean(ctx.permisos.operar);
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -97,10 +105,14 @@ const LogisticaPage = ({ onBack, quickNav }) => {
       {/* Encabezado del módulo */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Logística</h1>
             <p className="text-[11px] text-muted-foreground">
@@ -123,8 +135,8 @@ const LogisticaPage = ({ onBack, quickNav }) => {
       </div>
 
       {/* Sub-navegación */}
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
-        {TABS.filter((t) => t.id !== 'caja' || ctx.permisos.caja_leer || !opciones.data).map((t) => {
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Logística" testId="barra-pestanas-logistica">
+        {TABS.filter((t) => pestanaVisible('logistica', t.id, can)).map((t) => {
           const active = t.id === tab;
           const count = counts[t.id];
           const Icon = ICONS[t.icon];
@@ -152,7 +164,7 @@ const LogisticaPage = ({ onBack, quickNav }) => {
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       {/* Contenido */}
       <div className="flex min-h-0 flex-1 flex-col">

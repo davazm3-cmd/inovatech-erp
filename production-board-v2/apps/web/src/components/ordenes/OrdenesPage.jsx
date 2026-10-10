@@ -27,6 +27,7 @@ import {
   RefreshCw,
   Maximize2,
   Hourglass,
+  Columns3,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,10 +46,14 @@ import {
 } from '@/components/ui/popover';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { claseColumna, columnasOpcionales, guardarColumnas, leerColumnas } from './columnas';
 import {
   Table,
   TableBody,
@@ -83,10 +88,13 @@ import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
-import { download, describeError } from '@/lib/api';
+import { api, download, describeError } from '@/lib/api';
+import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { OrdenesSinAvance } from '@/components/ordenes/OrdenesSinAvance';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import { estadoVacioOrdenes } from '@/lib/estadosVacios';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
@@ -111,12 +119,39 @@ const stationLabel = (stationId) => {
   return s ? s.label : '—';
 };
 const adminDe = (o) => (o.economiaVisible ? ESTADOS_ADMIN[o.estadoAdmin] || ESTADOS_ADMIN['sin-cargo'] : ESTADO_ADMIN_OCULTO);
+// Color del saldo: rojo solo si está vencido. AUD-87 (David, 2026-10-08): el saldo por decidir (orden cancelada antes de
+// producción, sin «se cobra») va en ámbar, no en rojo; el servidor ya no lo llama «vencido».
+const saldoClase = (o, vencido) => (o.estadoAdmin === 'vencido' ? vencido : ESTADOS_ADMIN[o.estadoAdmin]?.saldo);
+// Chip del estado de cobranza: el punto de color y la etiqueta; AUD-99 (David, 2026-10-08): el estado con `icono` («Por decidir»)
+// lleva el icono delante en lugar del punto y su borde punteado (orderConfig). Mismo chip en la lista, las tarjetas, el filtro y
+// el detalle; `className` da el tamaño de cada lugar.
+const ChipCobranza = ({ ad, className, ...props }) => {
+  const Icono = ad.icono;
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 rounded-full border font-medium', className, ad.chip)} {...props}>
+      {Icono ? <Icono className="h-2.5 w-2.5 shrink-0" aria-hidden="true" data-icono="pausa" /> : <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />}
+      {ad.label}
+    </span>
+  );
+};
 
-const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits }) => {
-  const { can } = useSession();
+// `onOpenConfiguracion` (H-113): abre Configuración desde el estado vacío; sin él (la sesión no la ve) el botón no aparece.
+const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits, onOpenConfiguracion, hayOrdenes = null }) => {
+  const { can, session } = useSession();
   // Acciones de captura (nueva orden, duplicar): solo con contexto de captura (ACC-01), como en la página de captura.
   const captura = useContextosCaptura();
   const economia = orders.some((o) => o.economiaVisible) || can('ordenes.economia', 'finanzas.leer');
+  // AUD-125: columnas que la persona eligió mostrar debajo de 1440 px (columnas.js), recordadas en su navegador.
+  const usuario = session?.user_id;
+  const [columnasElegidas, setColumnasElegidas] = useState(() => leerColumnas(usuario));
+  useEffect(() => { setColumnasElegidas(leerColumnas(usuario)); }, [usuario]);
+  const alternarColumna = (id) => setColumnasElegidas((antes) => {
+    const siguiente = antes.includes(id) ? antes.filter((x) => x !== id) : [...antes, id];
+    guardarColumnas(usuario, siguiente);
+    return siguiente;
+  });
+  const col = (id, clase = '') => cn(claseColumna(id, columnasElegidas), clase);
+  const elegidasVisibles = columnasOpcionales(economia).filter((c) => columnasElegidas.includes(c.id)).length;
   const doctores = useMemo(() => dentistasDe(orders), [orders]);
   const clinicasFiltro = useMemo(() => filtrosDeClinica(orders), [orders]);
   // Unidades de Producción por orden (contexto operacional derivado del comercial).
@@ -135,6 +170,27 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // AUD-98 (David, 2026-10-08): con el filtro Cobranza › Por decidir, Órdenes trae todas las canceladas que siguen por decidir,
+  // aunque tengan más de 60 días: el servidor da ese conjunto sin ventana (`cobranza=por-decidir`, solo con economía) y se suma a
+  // la lista operativa (la de 60 días, que no cambia). Sin ese filtro no se pide nada; se vuelve a leer con cada recarga.
+  const pedirPorDecidir = economia && admin === 'por-decidir';
+  const [porDecidir, setPorDecidir] = useState(null);
+  useEffect(() => {
+    if (!pedirPorDecidir) { setPorDecidir(null); return undefined; }
+    let vigente = true;
+    api('/tablero/ordenes?cobranza=por-decidir').then(
+      (r) => { if (vigente) setPorDecidir({ items: (r.items || []).map((o) => ordenDesdeApi(o, r.today)), truncated: Boolean(r.truncated) }); },
+      (e) => { if (vigente) { setPorDecidir({ items: [], truncated: false, error: true }); toast.error(describeError(e)); } },
+    );
+    return () => { vigente = false; };
+  }, [pedirPorDecidir, loadedAt]);
+  // Lista de la página: la operativa más las por decidir de fuera de su ventana (sin repetir; gana la de la lista operativa).
+  const lista = useMemo(() => {
+    if (!porDecidir?.items.length) return orders;
+    const ids = new Set(orders.map((o) => o.id));
+    const fuera = porDecidir.items.filter((o) => !ids.has(o.id));
+    return fuera.length ? [...orders, ...fuera].sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt))) : orders;
+  }, [orders, porDecidir]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
   // En móvil la vista de tarjetas es la principal.
@@ -172,17 +228,17 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   }, [orderFilter]);
 
   const counts = useMemo(() => {
-    const c = { all: orders.length, historial: 0 };
-    for (const o of orders) {
+    const c = { all: lista.length, historial: 0 };
+    for (const o of lista) {
       if (o.estadoGeneral === 'entregada') c.historial += 1;
       c[o.estadoGeneral] = (c[o.estadoGeneral] || 0) + 1;
     }
     return c;
-  }, [orders]);
+  }, [lista]);
 
   const filtered = useMemo(() => {
     const q = normalizarTexto(search.trim());
-    return orders.filter((o) => {
+    return lista.filter((o) => {
       if (tab === 'historial') {
         if (o.estadoGeneral !== 'entregada') return false;
       } else if (tab !== 'all') {
@@ -207,14 +263,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
       }
       return true;
     });
-  }, [orders, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
+  }, [lista, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
 
-  // Estado de materiales por orden (reservas reales de la demanda congelada).
+  // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
+  // entregada o cancelada (`materials_status: null`, «no aplica»); el detalle de la orden sí.
   const materialMap = useMemo(() => {
     const m = {};
-    for (const o of orders) m[o.code] = { estado: o.materialsStatus || 'sin-demanda', tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
+    for (const o of lista) m[o.code] = { estado: o.materialsStatus ?? null, tieneMateriales: Boolean(o.materialsStatus && o.materialsStatus !== 'sin-demanda') };
     return m;
-  }, [orders]);
+  }, [lista]);
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -225,6 +282,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     clinica !== 'all' ||
     onlyHighPriority ||
     onlyToday;
+
+  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes.
+  const vacio = estadoVacioOrdenes({ total: lista.length, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
 
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
@@ -246,11 +306,19 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   // Nueva orden: la captura real (contrato v2, cliente responsable explícito) vive en /ordenes.
   const handleNewOrder = () => { window.location.href = '/ordenes'; };
 
-  // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía) e impresión/PDF del listado.
+  // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía; la columna Paciente solo con
+  // `ordenes.exportar_pacientes`, TRV-05 y CLI-05) e impresión/PDF del listado, con la misma regla para la columna Paciente
+  // (AUD-24, David, 2026-10-06). La hoja de una orden («Imprimir» en su detalle) no cambia.
+  const exportaPacientes = can('ordenes.exportar_pacientes');
   const handleExport = async (kind) => {
-    if (kind === 'PDF') { imprimirListado(filtered, { economia, titulo: activeTabLabel }); return; }
+    if (kind === 'PDF') {
+      imprimirListado(filtered, { economia, pacientes: exportaPacientes, titulo: activeTabLabel });
+      if (!exportaPacientes) toast.message('Listado sin la columna Paciente', { description: 'Imprimir el listado con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
+      return;
+    }
     try {
       await download('/tablero/ordenes.csv', 'ordenes.csv');
+      if (!exportaPacientes) toast.message('CSV sin la columna Paciente', { description: 'Exportar con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
     } catch (e) {
       toast.error(describeError(e));
     }
@@ -265,8 +333,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
   const selected = useMemo(
-    () => orders.find((o) => o.id === selectedId) || null,
-    [orders, selectedId],
+    () => lista.find((o) => o.id === selectedId) || null,
+    [lista, selectedId],
   );
 
   const retry = () => onReload?.();
@@ -298,13 +366,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
       {economia && <div className="space-y-1.5">
         <p className="text-[11px] text-muted-foreground">Cobranza</p>
         <Select value={admin} onValueChange={setAdmin}>
-          <SelectTrigger className="h-9 bg-card">
+          <SelectTrigger className="h-9 bg-card" aria-label="Cobranza">
             <SelectValue placeholder="Cobranza" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Toda cobranza</SelectItem>
             {Object.entries(ESTADOS_ADMIN).map(([k, v]) => (
-              <SelectItem key={k} value={k}>{v.label}</SelectItem>
+              <SelectItem key={k} value={k}>
+                {v.icono ? <ChipCobranza ad={v} className="px-2 py-0.5 text-[11px]" data-testid="filtro-cobranza-chip" /> : v.label}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -426,6 +496,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label="Filtros adicionales"
                   className={cn(
                     'h-9 shrink-0 gap-1.5 rounded-full bg-card px-3 text-xs',
                     extraFiltersCount > 0 && 'border-primary/40 text-primary',
@@ -479,7 +550,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <span
                   className={cn(
                     'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                    tab === t.id ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-muted text-muted-foreground',
+                    // H-109: el contador de la pestaña activa, blanco con texto primario (con blanco translúcido quedaba en 3.3:1).
+                    tab === t.id ? 'bg-primary-foreground text-primary' : 'bg-muted text-muted-foreground',
                   )}
                 >
                   {counts[t.id] ?? 0}
@@ -516,6 +588,13 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           <p className="text-xs font-semibold">
             {filtered.length} {filtered.length === 1 ? 'orden' : 'órdenes'}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
+            {pedirPorDecidir && (
+              <span className="ml-1.5 font-normal text-muted-foreground" data-testid="por-decidir-sin-ventana">
+                · {!porDecidir ? 'buscando las por decidir de más de 60 días…'
+                  : porDecidir.error ? 'no se pudieron traer las por decidir de más de 60 días; solo las de los últimos 60'
+                    : `todas las por decidir, también las canceladas hace más de 60 días${porDecidir.truncated ? ' (primeras 3000)' : ''}`}
+              </span>
+            )}
           </p>
           <div className="flex items-center gap-1">
             {/* Alternar vista: tabla / tarjetas */}
@@ -549,6 +628,32 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <Trello className="h-3.5 w-3.5" />
               </button>
             </div>
+            {/* AUD-125: debajo de 1440 px, «Columnas» muestra u oculta las columnas que no son fijas (solo en la vista tabla). */}
+            {viewMode === 'table' && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" data-testid="ordenes-columnas"
+                    className="hidden h-7 gap-1.5 px-2 text-[11px] text-muted-foreground md:inline-flex min-[1440px]:hidden">
+                    <Columns3 className="h-3.5 w-3.5" />
+                    Columnas
+                    {/* Solo cuenta las que esta sesión puede ver: una de dinero recordada de antes no suma sin economía (DEC-5). */}
+                    {elegidasVisibles > 0 && <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-foreground">+{elegidasVisibles}</span>}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                    Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {columnasOpcionales(economia).map((c) => (
+                    <DropdownMenuCheckboxItem key={c.id} checked={columnasElegidas.includes(c.id)} data-testid={`ordenes-columna-${c.id}`}
+                      onSelect={(e) => e.preventDefault()} onCheckedChange={() => alternarColumna(c.id)}>
+                      {c.label}
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[11px] text-muted-foreground">
@@ -557,14 +662,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => handleExport('PDF')}>
-                  <Printer className="mr-2 h-4 w-4" /> Imprimir / PDF (filtro actual)
+                <DropdownMenuItem onClick={() => handleExport('PDF')} data-testid="ordenes-imprimir-listado">
+                  <Printer className="mr-2 h-4 w-4" /> {exportaPacientes ? 'Imprimir / PDF (filtro actual)' : 'Imprimir / PDF (filtro actual, sin paciente)'}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleExport('Excel')}>
-                  <FileText className="mr-2 h-4 w-4" /> Exportar CSV (Excel)
+                <DropdownMenuItem onClick={() => handleExport('Excel')} data-testid="ordenes-exportar-csv">
+                  <FileText className="mr-2 h-4 w-4" /> {exportaPacientes ? 'Exportar CSV (Excel)' : 'Exportar CSV (Excel, sin paciente)'}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            {/* AUD-65: DashboardPage solo pasa onOpenProduccion a quien puede abrir Producción. */}
             {onOpenProduccion && (
               <Button
                 variant="ghost"
@@ -584,12 +690,12 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           {/* Estado de error */}
           {error ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-500">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-700">
                 <AlertTriangle className="h-5 w-5" />
               </div>
               <p className="mt-4 text-sm font-semibold">No se pudieron cargar las órdenes</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Revisa tu conexión e inténtalo de nuevo. Datos de ejemplo.
+                Revisa tu conexión e inténtalo de nuevo.
               </p>
               <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={retry}>
                 <RotateCcw className="h-3.5 w-3.5" /> Reintentar
@@ -607,19 +713,69 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            /* Estado vacío / sin resultados */
-            <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
-                <SearchX className="h-5 w-5" />
+            /* Estado vacío (H-113 y AUD-19): laboratorio sin órdenes, filtros sin coincidencias o estado general sin órdenes. */
+            vacio === 'sin-ordenes' ? (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-sin-ordenes">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">Todavía no hay órdenes</p>
+                <p className="mt-1 text-xs text-muted-foreground">No hay órdenes en curso ni entregadas o canceladas en los últimos 60 días.</p>
+                <AvisoDatosLaboratorio testId="aviso-datos-ordenes" className="mt-4 max-w-xl text-left"
+                  mientras="no hay para quién ni qué capturar, y esta lista sigue vacía.">
+                  Para recibir órdenes hacen falta los clientes del laboratorio (dentistas y clínicas) y su catálogo de trabajos; para
+                  incorporarlas a Producción, la ruta de cada trabajo.
+                </AvisoDatosLaboratorio>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  {captura.puedeCapturar && (
+                    <Button size="sm" className="gap-1.5" onClick={handleNewOrder}><Plus className="h-3.5 w-3.5" /> Nueva orden</Button>
+                  )}
+                  {onOpenConfiguracion && (
+                    <Button variant="outline" size="sm" className="gap-1.5" onClick={onOpenConfiguracion} data-testid="ordenes-vacio-configuracion">
+                      Ir a Configuración <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
-              <p className="mt-4 text-sm font-semibold">Ninguna orden coincide con los filtros</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Ajusta la búsqueda, cambia de estado general o limpia los filtros.
-              </p>
-              <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={clearFilters}>
-                <RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros
-              </Button>
-            </div>
+            ) : vacio === 'sin-recientes' ? (
+              // H-113 (restos de la etapa 6): el laboratorio sí tiene órdenes, pero ninguna en curso ni cerrada en los últimos 60 días.
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-sin-recientes">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <FileText className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">No hay órdenes recientes</p>
+                <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                  Ninguna orden está en curso, y ninguna se entregó o canceló en los últimos 60 días. Las anteriores no se muestran en esta lista.
+                </p>
+                {captura.puedeCapturar && (
+                  <Button size="sm" className="mt-4 gap-1.5" onClick={handleNewOrder}><Plus className="h-3.5 w-3.5" /> Nueva orden</Button>
+                )}
+              </div>
+            ) : vacio === 'estado-vacio' ? (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-estado">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <SearchX className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">No hay órdenes en «{ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label ?? tab}»</p>
+                <p className="mt-1 text-xs text-muted-foreground">Ninguna orden de la lista está en ese estado general.</p>
+                <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={() => { setTab('all'); onClearSummaryFilter?.(); }}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Ver todas
+                </Button>
+              </div>
+            ) : (
+              <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center" data-testid="ordenes-vacio-filtros">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-muted-foreground">
+                  <SearchX className="h-5 w-5" />
+                </div>
+                <p className="mt-4 text-sm font-semibold">Ninguna orden coincide con los filtros</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Ajusta la búsqueda, cambia de estado general o limpia los filtros.
+                </p>
+                <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={clearFilters}>
+                  <RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros
+                </Button>
+              </div>
+            )
           ) : viewMode === 'cards' ? (
             <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} />
           ) : (
@@ -630,19 +786,21 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="w-[88px]">Orden</TableHead>
-                        <TableHead>Paciente</TableHead>
-                        <TableHead className="hidden md:table-cell">Trabajo</TableHead>
-                        <TableHead className="hidden lg:table-cell">UP</TableHead>
-                        <TableHead className="hidden lg:table-cell">Dentista</TableHead>
-                        <TableHead className="hidden xl:table-cell">Clínica</TableHead>
-                        <TableHead className="hidden sm:table-cell">Tipo</TableHead>
-                        <TableHead>Estado general</TableHead>
-                        {economia && <TableHead className="hidden md:table-cell">Cobranza</TableHead>}
-                        <TableHead className="hidden lg:table-cell">Materiales</TableHead>
-                        {economia && <TableHead className="text-right">Monto</TableHead>}
-                        {economia && <TableHead className="text-right">Saldo</TableHead>}
-                        <TableHead className="hidden xl:table-cell">Ingreso</TableHead>
+                        {/* AUD-125: cada columna con su clase de columnas.js (fija, elegida u oculta hasta 1440 px). */}
+                        <TableHead className={col('folio', 'w-[88px]')} data-columna="folio">Orden</TableHead>
+                        <TableHead className={col('paciente')} data-columna="paciente">Paciente</TableHead>
+                        <TableHead className={col('trabajo')} data-columna="trabajo">Trabajo</TableHead>
+                        <TableHead className={col('up')} data-columna="up">UP</TableHead>
+                        <TableHead className={col('dentista')} data-columna="dentista">Dentista</TableHead>
+                        <TableHead className={col('clinica')} data-columna="clinica">Clínica</TableHead>
+                        <TableHead className={col('tipo')} data-columna="tipo">Tipo</TableHead>
+                        <TableHead className={col('estado')} data-columna="estado">Estado general</TableHead>
+                        <TableHead className={col('compromiso')} data-columna="compromiso">Compromiso</TableHead>
+                        {economia && <TableHead className={col('cobranza')} data-columna="cobranza">Cobranza</TableHead>}
+                        <TableHead className={col('materiales')} data-columna="materiales">Materiales</TableHead>
+                        {economia && <TableHead className={col('monto', 'text-right')} data-columna="monto">Monto</TableHead>}
+                        {economia && <TableHead className={col('saldo', 'text-right')} data-columna="saldo">Saldo</TableHead>}
+                        <TableHead className={col('ingreso')} data-columna="ingreso">Ingreso</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -656,57 +814,59 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             className="cursor-pointer text-xs"
                             onClick={() => setSelectedId(o.id)}
                           >
-                            <TableCell className="font-mono font-semibold">{o.code}</TableCell>
-                            <TableCell>
+                            <TableCell className={col('folio', 'font-mono font-semibold')}>{o.code}</TableCell>
+                            <TableCell className={col('paciente')}>
                               <div className="flex items-center gap-1.5">
                                 <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                                 <span className="font-medium text-foreground">{o.patient}</span>
                               </div>
                             </TableCell>
-                            <TableCell className="hidden max-w-[220px] text-muted-foreground md:table-cell">
+                            <TableCell className={col('trabajo', 'max-w-[220px] text-muted-foreground')}>
                               <span className="line-clamp-1">{o.work}</span>
                             </TableCell>
-                            <TableCell className="hidden lg:table-cell">
+                            <TableCell className={col('up')}>
                               <PuCell units={unitsByOrder[o.id]} />
                             </TableCell>
-                            <TableCell className="hidden text-muted-foreground lg:table-cell">
+                            <TableCell className={col('dentista', 'text-muted-foreground')}>
                               <span className="inline-flex items-center gap-1.5">
                                 <Stethoscope className="h-3 w-3 shrink-0" />
                                 <span className="line-clamp-1">{o.doctor}</span>
                               </span>
                             </TableCell>
-                            <TableCell className="hidden xl:table-cell">
+                            <TableCell className={col('clinica')}>
                               <ClinicaCell order={o} />
                             </TableCell>
-                            <TableCell className="hidden sm:table-cell">
+                            <TableCell className={col('tipo')}>
                               <SpecialtyBadge category={o.category} />
                             </TableCell>
-                            <TableCell>
-                              <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
+                            <TableCell className={col('estado')}>
+                              <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', eg.chip)}>
                                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
                                 {eg.label}
                               </span>
                             </TableCell>
-                            {economia && (
-                              <TableCell className="hidden md:table-cell">
-                                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)}>
-                                  <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />
-                                  {ad.label}
-                                </span>
-                              </TableCell>
-                            )}
-                            <TableCell className="hidden lg:table-cell">
-                              <MaterialStatusChip estado={materialMap[o.code]?.estado || 'sin-demanda'} />
+                            <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
+                              {o.committedDueDate || '—'}
                             </TableCell>
                             {economia && (
-                              <TableCell className="text-right font-mono font-medium">
+                              <TableCell className={col('cobranza')}>
+                                <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="orden-cobranza" />
+                              </TableCell>
+                            )}
+                            <TableCell className={col('materiales')}>
+                              {materialMap[o.code]?.estado
+                                ? <MaterialStatusChip estado={materialMap[o.code].estado} />
+                                : <span className="text-muted-foreground" title="No aplica: la orden está entregada o cancelada (su detalle muestra el estado de materiales)" data-testid="orden-materiales-no-aplica">—</span>}
+                            </TableCell>
+                            {economia && (
+                              <TableCell className={col('monto', 'text-right font-mono font-medium')}>
                                 {o.monto != null ? formatCurrency(o.monto) : <span className="text-muted-foreground">—</span>}
                               </TableCell>
                             )}
                             {economia && (
-                              <TableCell className="text-right font-mono">
+                              <TableCell className={col('saldo', 'text-right font-mono')}>
                                 {o.saldo > 0 ? (
-                                  <span className={o.estadoAdmin === 'vencido' ? 'font-semibold text-red-600' : 'text-foreground'}>
+                                  <span className={saldoClase(o, 'font-semibold text-red-700') || 'text-foreground'}>
                                     {formatCurrency(o.saldo)}
                                   </span>
                                 ) : (
@@ -714,7 +874,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                                 )}
                               </TableCell>
                             )}
-                            <TableCell className="hidden text-muted-foreground xl:table-cell">{o.entered}</TableCell>
+                            <TableCell className={col('ingreso', 'whitespace-nowrap text-muted-foreground')}>{o.entered}</TableCell>
                           </TableRow>
                         );
                       })}
@@ -761,9 +921,12 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             <DropdownMenuItem onClick={() => setSelectedId(o.id)}>
                               <FileText className="mr-2 h-4 w-4" /> Ver detalle
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onOpenProduccion?.()}>
-                              <LayoutGrid className="mr-2 h-4 w-4" /> Ver en producción
-                            </DropdownMenuItem>
+                            {/* AUD-65: solo si la sesión puede abrir Producción (DashboardPage no pasa onOpenProduccion sin ella). */}
+                            {onOpenProduccion && (
+                              <DropdownMenuItem onClick={() => onOpenProduccion()}>
+                                <LayoutGrid className="mr-2 h-4 w-4" /> Ver en producción
+                              </DropdownMenuItem>
+                            )}
                             {captura.puedeCapturarPara(o.customerId) && (
                               <DropdownMenuItem onClick={() => handleDuplicate(o)}>
                                 <Copy className="mr-2 h-4 w-4" /> Duplicar orden
@@ -794,10 +957,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                           {eg.label}
                         </span>
                         {economia && (
-                          <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', ad.chip)}>
-                            <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />
-                            {ad.label}
-                          </span>
+                          <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
                         )}
                       </div>
 
@@ -826,7 +986,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <div className="text-right">
                           <p className="text-[10px] text-muted-foreground">Saldo</p>
                           {o.saldo > 0 ? (
-                            <p className={cn('font-mono text-xs font-medium', o.estadoAdmin === 'vencido' && 'text-red-600')}>
+                            <p className={cn('font-mono text-xs font-medium', saldoClase(o, 'text-red-700'))}>
                               {formatCurrency(o.saldo)}
                             </p>
                           ) : (
@@ -843,7 +1003,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           )}
         </div>
 
-        <p className="mt-3 text-[10px] text-muted-foreground/60">
+        <p className="mt-3 text-[10px] text-muted-foreground">
           Entregado ≠ pagado · saldo de cuentas por cobrar, no conciliación contable.
         </p>
       </div>
@@ -872,7 +1032,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
           <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
           {completoId && (
-            <OrdenDetalle orders={orders} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={onReload} onEntregar={abrirEntrega} />
+            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={onReload} onEntregar={abrirEntrega} />
           )}
         </SheetContent>
       </Sheet>
@@ -996,9 +1156,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
             <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{eg.label}
           </span>
           {economia && (
-            <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', ad.chip)}>
-              <span className={cn('h-1.5 w-1.5 rounded-full', ad.dot)} />{ad.label}
-            </span>
+            <ChipCobranza ad={ad} className="px-2.5 py-1 text-[11px]" data-testid="detalle-cobranza" />
           )}
           <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', pr.chip)}>
             <span className={cn('h-1.5 w-1.5 rounded-full', pr.dot)} />{pr.label}
@@ -1060,12 +1218,12 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <dl className="mt-3 divide-y rounded-xl border">
             <Fila icon={Wallet} label="Monto" value={order.monto != null ? formatCurrency(order.monto) : 'Se congela al aprobar'} mono />
             <Fila icon={Wallet} label="Saldo por cobrar" value={order.saldo > 0 ? formatCurrency(order.saldo) : 'Sin saldo'} mono
-              valueClass={order.saldo > 0 && order.estadoAdmin === 'vencido' ? 'text-red-600 font-semibold' : undefined} />
+              valueClass={order.saldo > 0 ? saldoClase(order, 'text-red-700 font-semibold') : undefined} />
             <Fila icon={Wallet} label="Cobranza" value={`${ad.label}${order.chargeFolio ? ` · ${order.chargeFolio}` : ''}${order.dueDate ? ` · vence ${order.dueDate}` : ''}`} />
           </dl>
         )}
 
-        <p className="mt-3 text-[10px] text-muted-foreground/60">Saldo de cuentas por cobrar, no conciliación contable.</p>
+        <p className="mt-3 text-[10px] text-muted-foreground">Saldo de cuentas por cobrar, no conciliación contable.</p>
       </div>
 
       <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1131,7 +1289,7 @@ const RelacionClinica = ({ order }) => {
   return (
     <div className="mt-3 rounded-xl border bg-card p-3">
       <div className="flex items-center gap-1.5">
-        {en.cuentaMatriz ? <ShieldCheck className="h-3.5 w-3.5 text-sky-600" /> : <Stethoscope className="h-3.5 w-3.5 text-muted-foreground" />}
+        {en.cuentaMatriz ? <ShieldCheck className="h-3.5 w-3.5 text-sky-700" /> : <Stethoscope className="h-3.5 w-3.5 text-muted-foreground" />}
         <h4 className="text-[12px] font-semibold text-foreground">Cliente responsable</h4>
       </div>
       <dl className="mt-2.5 grid gap-x-4 gap-y-2 sm:grid-cols-2">

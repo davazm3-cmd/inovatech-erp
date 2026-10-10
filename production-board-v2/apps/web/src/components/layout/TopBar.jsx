@@ -14,9 +14,17 @@ import NotificationsPanel from './NotificationsPanel';
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 
+// Rótulo bajo el nombre (H-47): puesto o roles para el personal del laboratorio; una cuenta sin permisos del laboratorio ya no se
+// presenta como «Usuario del laboratorio»: si está vinculada a un dentista es «Dentista» y, si no, «Sin permisos del laboratorio».
+export function rotuloCuenta(session) {
+  if (session?.lab_capabilities?.length) return session.position || session.roles?.join(' · ') || 'Usuario del laboratorio';
+  return session?.linked_dentist_ids?.length ? 'Dentista' : 'Sin permisos del laboratorio';
+}
+
 // `modules`: solo los módulos que la sesión puede consultar (el servidor vuelve a autorizar cada lectura).
 const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpenCuenta }) => {
   const { session, logout } = useSession();
+  const delLaboratorio = Boolean(session?.lab_capabilities?.length);
   const scrollRef = useRef(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
@@ -56,12 +64,14 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
         <Menu className="h-5 w-5" />
       </button>
 
+      {/* H-114 (restos de la etapa 6): las flechas tapan el texto con un fondo opaco que se desvanece (antes «E‹quipos» se
+          encimaba) y miden 36 px de alto para el dedo. */}
       <div className="relative flex h-full min-w-0 flex-1 items-center">
         {canLeft && (
           <button
             type="button"
             onClick={() => scrollBy(-1)}
-            className="absolute left-0 top-1/2 z-10 flex h-7 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-gradient-to-r from-card to-card/0 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute left-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-start bg-gradient-to-r from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
             aria-label="Desplazar módulos a la izquierda"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -79,7 +89,10 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
             return (
               <button
                 key={m.id}
+                type="button"
                 onClick={() => onModuleChange(m.id)}
+                // H-108: el módulo activo se anuncia (no solo con el color y la barra inferior).
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative flex h-full shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-medium transition-colors xl:px-3',
                   active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
@@ -99,7 +112,7 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
           <button
             type="button"
             onClick={() => scrollBy(1)}
-            className="absolute right-0 top-1/2 z-10 flex h-7 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-gradient-to-l from-card to-card/0 text-muted-foreground transition-colors hover:text-foreground"
+            className="absolute right-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-end bg-gradient-to-l from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
             aria-label="Desplazar módulos a la derecha"
           >
             <ChevronRight className="h-4 w-4" />
@@ -107,7 +120,8 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
         )}
       </div>
 
-      <NotificationsPanel />
+      {/* H-47: los avisos son del laboratorio (el servidor responde 403 sin un permiso de laboratorio): sin permisos no se piden. */}
+      {delLaboratorio && <NotificationsPanel />}
 
       <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
 
@@ -120,7 +134,7 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
             <span className="hidden text-left md:block">
               <span className="block max-w-[11rem] truncate text-[13px] font-semibold leading-tight">{session?.display_name}</span>
               <span className="block max-w-[11rem] truncate text-[11px] leading-tight text-muted-foreground">
-                {session?.position || session?.roles?.join(' · ') || 'Usuario del laboratorio'}
+                {rotuloCuenta(session)}
               </span>
             </span>
             <ChevronDown className="hidden h-4 w-4 text-muted-foreground md:block" />

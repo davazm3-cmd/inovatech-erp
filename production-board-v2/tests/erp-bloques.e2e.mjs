@@ -352,7 +352,7 @@ async function ajuste(page, scope, cambios, motivo) {
 }
 const cssVar = (page, nombre) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), nombre);
 async function recargar(page) {
-  await page.reload();
+  await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
 }
 
@@ -368,7 +368,7 @@ test('G · nombre e identidad visual: Administración los cambia en Configuraci�
     await adm.page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio').fill(nombre);
     await guardarConfiguracion(adm.page, `Nombre en la cabecera (e2e ${tag})`);
     await adm.page.getByTestId('nombre-laboratorio').filter({hasText: nombre}).waitFor();
-    await irAConfiguracion(adm.page, 'Identidad y contacto');
+    await irAConfiguracion(adm.page, 'Identidad visual');
     const visual = adm.page.getByRole('region', {name: 'Identidad visual'});
     await visual.getByLabel('Color primario').fill('#aa3300');
     await visual.getByLabel('Tipografía').selectOption('system');
@@ -481,6 +481,9 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     await dlg.getByLabel(/^Nombre( \*)?$/).fill(nombre);
     await dlg.getByTestId('doctor-exige-clinica').waitFor();
     const registrar = dlg.getByRole('button', {name: 'Registrar doctor'});
+    // El estado del botón se lee después de que la pantalla lo calcula: con la máquina cargada, la lectura inmediata llegaba
+    // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 409).
+    await rec.page.waitForFunction(b => b.disabled, await registrar.elementHandle(), {timeout: 5000}).catch(() => {});
     assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
     await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
     assert.equal(await registrar.isDisabled(), false, 'con una clínica sí');
@@ -510,7 +513,9 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
-  await coord.page.getByText('Configuración pendiente: produccion.plazos, produccion.restricciones.').waitFor();
+  // H-49: el aviso nombra los ajustes como Configuración (sin claves técnicas) y Coordinación (produccion.configurar) los abre.
+  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Restricción y saturación').waitFor();
+  assert.doesNotMatch(await coord.page.getByTestId('aviso-configuracion').innerText(), /produccion\./);
   const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
   await estacion.locator('p').filter({hasText: 'Índice de Restricción —'}).first().waitFor();
   await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
@@ -520,7 +525,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
-  assert.equal(await coord.page.getByText('Configuración pendiente: produccion.plazos').count(), 0);
+  assert.equal(await coord.page.getByText('Plazos sugeridos de compromiso').count(), 0);
   assert.match(await coord.page.locator('section[aria-label^="Estación"]').first().locator('p').filter({hasText: 'Índice de Restricción'}).first().innerText(), /Índice de Restricción \d+/);
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
@@ -591,7 +596,9 @@ test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Dupl
   await coord.page.reload();
   await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
   await abrirOrden(coord.page, orden.folio);
-  await coord.page.getByRole('button', {name: 'Revisar'}).waitFor();
+  // AUD-06 (David, 2026-10-06): una orden devuelta ya no ofrece «Revisar» (aprobar o devolver solo desde «En revisión»).
+  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByRole('button', {name: /Cambiar fechas/}).first().waitFor();
+  assert.equal(await coord.page.getByRole('button', {name: 'Revisar', exact: true}).count(), 0, 'sin «Revisar» en una orden devuelta');
   assert.equal(await coord.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
   const hoja = coord.page.getByRole('dialog').filter({hasText: orden.folio});
   assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');

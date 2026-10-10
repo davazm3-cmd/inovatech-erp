@@ -115,8 +115,8 @@ const OrdenDetalle = ({ orders = [], orderId: fijo, onBack, canSeeCosts, onOpenI
             {tab === 'resumen' && <Resumen detalle={d} orden={orden} onGoTab={setTab} onChanged={recargar} onEntregar={onEntregar} />}
             {tab === 'materiales' && <MaterialesPartida detalle={d} canSeeCosts={canSeeCosts} onOpenLote={onOpenInventarios} />}
             {tab === 'actividad' && <Actividad ordenId={d.order_id} />}
-            {tab === 'notas' && <NotasInternas ordenId={d.order_id} onChanged={recargar} />}
-            {tab === 'archivos' && <Archivos ordenId={d.order_id} economia={d.economy?.visible} onChanged={recargar} />}
+            {tab === 'notas' && <NotasInternas ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} onChanged={recargar} />}
+            {tab === 'archivos' && <Archivos ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} economia={d.economy?.visible} onChanged={recargar} />}
           </>
         )}
       </div>

@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useSession } from '@/lib/session';
 import { useApiQuery } from '@/lib/useApi';
 import { DrilldownPanel } from './shared.jsx';
@@ -51,7 +52,7 @@ const PERIODOS_BASE = [
 // flujo real del tablero (`flowModel`). Permisos: inteligencia.leer para ver; inteligencia.gestionar para metas,
 // estrategias y pronósticos; la economía de ventas solo con ordenes.economia o finanzas.leer y los costos de inventario
 // solo con inventario.costos (el servidor los omite sin el permiso que corresponde).
-const InteligenciaPage = ({ onBack, quickNav, flowModel, onNavigateModule }) => {
+const InteligenciaPage = ({ volver, quickNav, flowModel, onNavigateModule }) => {
   const { can } = useSession();
   const [tab, setTab] = useState('operacional');
   const [periodo, setPeriodo] = useState(null);
@@ -73,6 +74,8 @@ const InteligenciaPage = ({ onBack, quickNav, flowModel, onNavigateModule }) => 
 
   const openDrill = (kpi, filtros = null) => setDrill({ kpi, open: true, filtros });
   const props = { periodo: periodoActual, onDrilldown: openDrill, resumen: resumen.data, economia, costos, gestionar, onNavigateModule };
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
 
   const renderTab = () => {
     // Las pestañas con periodo esperan el periodo por defecto configurado (o el elegido) antes de consultar.
@@ -106,10 +109,14 @@ const InteligenciaPage = ({ onBack, quickNav, flowModel, onNavigateModule }) => 
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Inteligencia de Negocios</h1>
             <p className="text-[11px] text-muted-foreground">Inteligencia Operacional · capa transversal derivada · datos en línea del laboratorio</p>
@@ -148,7 +155,7 @@ const InteligenciaPage = ({ onBack, quickNav, flowModel, onNavigateModule }) => 
         </div>
       </div>
 
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Vistas de Inteligencia">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Vistas de Inteligencia" testId="barra-pestanas-inteligencia">
         {TABS.map((t) => {
           const active = t.id === tab;
           return (
@@ -166,7 +173,7 @@ const InteligenciaPage = ({ onBack, quickNav, flowModel, onNavigateModule }) => 
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground sm:px-6">
         <Eye className="h-3.5 w-3.5 shrink-0" />

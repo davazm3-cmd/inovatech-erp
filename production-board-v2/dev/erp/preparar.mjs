@@ -25,6 +25,17 @@ const realm = {
   loginWithEmailAllowed: false,
   duplicateEmailsAllowed: false,
   rememberMe: false,
+  // Bloqueo por intentos fallidos (AUD-18, SEG-07): temporal y creciente, nunca permanente. Solo cuentan los intentos
+  // fallidos (ninguna prueba de navegador escribe una contraseña equivocada). Referencia para el proveedor de producción
+  // (docs/ERP-PRODUCCION.md §4). Se aplica al crear el realm: un Keycloak ya levantado no lo vuelve a importar.
+  bruteForceProtected: true,
+  permanentLockout: false,
+  failureFactor: 10,
+  waitIncrementSeconds: 60,
+  maxFailureWaitSeconds: 900,
+  maxDeltaTimeSeconds: 43200,
+  quickLoginCheckMilliSeconds: 1000,
+  minimumQuickLoginWaitSeconds: 60,
   clients: [{
     clientId: 'innovatech-web',
     name: 'Innovatech BFF · ensayo local erp',

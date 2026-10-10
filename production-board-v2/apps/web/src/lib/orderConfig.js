@@ -1,6 +1,7 @@
 import {
   ScanLine,
   Inbox,
+  Pause,
   PenTool,
   Factory,
   Sparkles,
@@ -28,7 +29,7 @@ const ESTILO_ESTACION = [
     index: '01',
     label: 'Escaneo',
     icon: ScanLine,
-    tile: 'border-sky-100 bg-sky-50 text-sky-600',
+    tile: 'border-sky-100 bg-sky-50 text-sky-700',
     bar: 'bg-sky-400',
   },
   {
@@ -52,7 +53,7 @@ const ESTILO_ESTACION = [
     index: '04',
     label: 'Producción',
     icon: Factory,
-    tile: 'border-amber-100 bg-amber-50 text-amber-600',
+    tile: 'border-amber-100 bg-amber-50 text-amber-700',
     bar: 'bg-amber-400',
   },
   {
@@ -60,7 +61,7 @@ const ESTILO_ESTACION = [
     index: '05',
     label: 'Acabado',
     icon: Sparkles,
-    tile: 'border-teal-100 bg-teal-50 text-teal-600',
+    tile: 'border-teal-100 bg-teal-50 text-teal-700',
     bar: 'bg-teal-400',
   },
   {
@@ -76,7 +77,7 @@ const ESTILO_ESTACION = [
     index: '07',
     label: 'Entrega',
     icon: Truck,
-    tile: 'border-emerald-100 bg-emerald-50 text-emerald-600',
+    tile: 'border-emerald-100 bg-emerald-50 text-emerald-700',
     bar: 'bg-emerald-500',
   },
 ];
@@ -185,10 +186,15 @@ export const ESTADOS_ADMIN = {
   pagado: { label: 'Pagado', chip: 'border-emerald-200 bg-emerald-50 text-emerald-700', dot: 'bg-emerald-500' },
   pendiente: { label: 'Por cobrar', chip: 'border-amber-200 bg-amber-50 text-amber-700', dot: 'bg-amber-500' },
   vencido: { label: 'Vencido', chip: 'border-red-200 bg-red-50 text-red-700', dot: 'bg-red-500' },
+  // AUD-87 (David, 2026-10-08): orden cancelada antes de producción con saldo sin decidir (sin «se cobra»). Ámbar, no rojo: no es
+  // vencida ni entra en el filtro ni en el contador de vencidas; tiene su propio filtro. Tras «se cobra» vuelve a su estado normal.
+  // AUD-99 (David, 2026-10-08): para distinguirlo de «Por cobrar» (que no cambia), ámbar con borde punteado de 2 px y un icono de
+  // pausa delante (`icono`, en lugar del punto), igual en la lista, las tarjetas, el filtro y el detalle (ChipCobranza).
+  'por-decidir': { label: 'Por decidir', chip: 'border-2 border-dotted border-amber-500 bg-amber-100 text-amber-800', dot: 'bg-amber-600', saldo: 'text-amber-700', icono: Pause },
   'sin-cargo': { label: 'Sin cargo', chip: 'border-slate-200 bg-slate-50 text-slate-600', dot: 'bg-slate-400' },
 };
 // Sin permiso de economía: el estado de cobranza no se proyecta.
-export const ESTADO_ADMIN_OCULTO = { label: '—', chip: 'border-slate-200 bg-slate-50 text-slate-400', dot: 'bg-slate-300' };
+export const ESTADO_ADMIN_OCULTO = { label: '—', chip: 'border-slate-200 bg-slate-50 text-slate-600', dot: 'bg-slate-300' };
 
 // Especialidades / tipos de trabajo — sistema de badges consistente en toda la app.
 // Colores sutiles tipo SaaS premium, distintos entre sí para escaneo visual.
@@ -231,7 +237,10 @@ export const MODULES = [
   { id: 'produccion', label: 'Producción', icon: ProduccionIcon, read: ['produccion.leer', 'calidad.leer'] },
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer'] },
-  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer'] },
+  // AUD-21 (David, 2026-10-06): quien tiene el permiso de costos sin inventario.leer («Pagos y costos») entra solo a la pestaña
+  // Compras (InventariosPage la deja como única pestaña). AUD-76 (David, 2026-10-08), coherente con AUD-65: igual quien abre Compras
+  // por comprar o por aprobar compras (los permisos de esa pestaña en PERMISO_PESTANA). Hoy no afecta a ningún rol de fábrica.
+  { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
   { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
@@ -242,3 +251,80 @@ export const MODULES = [
     'calidad.configurar', 'destajo.configurar', 'equipos.configurar', 'finanzas.configurar', 'inventario.configurar', 'logistica.configurar', 'produccion.configurar',
     'inteligencia.gestionar'] },
 ];
+
+// Módulo visible para la sesión: basta uno de sus permisos de lectura (`read`). `can` es el de la sesión (useSession).
+export function canSeeModule(modulo, can) {
+  const m = MODULES.find((x) => x.id === modulo);
+  return Boolean(m && can(...m.read));
+}
+
+// Reglas de las pestañas (AUD-65, David, 2026-10-07): cada página filtra su barra con pestanaVisible() y todo botón o enlace
+// que lleva a otra pestaña o a otro módulo se muestra solo si puedeAbrir() lo permite. Una sola regla por pestaña, sin copias en
+// cada botón: nadie cae en una pantalla distinta de la que pidió. Un módulo sin reglas aquí (Órdenes, Equipos, Inteligencia,
+// Dentistas) abre todas sus pestañas a quien lo ve.
+//  - BASE_PESTANAS: lectura que exige toda pestaña del módulo, salvo las de `salvo`.
+//  - PERMISO_PESTANA: permisos (basta uno) que la pestaña exige además de la base.
+// AUD-76 (David, 2026-10-08): quien puede abrir una pestaña de `salvo` ve el módulo con solo esas pestañas, así que los permisos de
+// esas pestañas están también en MODULES.read (tests/navegacion-aud76.test.mjs lo comprueba).
+const BASE_PESTANAS = {
+  // AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de costos) Inventarios muestra solo Compras.
+  // AUD-76: también a quien solo compra o solo aprueba compras.
+  inventarios: { permisos: ['inventario.leer'], salvo: ['compras'] },
+  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la valuación.
+  finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina', 'inventario'] },
+};
+const PERMISO_PESTANA = {
+  inventarios: {
+    valor: ['inventario.costos'], // AUD-03: Almacén no ve costos de compra.
+    recepcion: ['inventario.recibir', 'inventario.leer'],
+    'carga-inicial': ['inventario.ajustar', 'inventario.leer'],
+    compras: ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'],
+    equipos: ['equipos.leer'],
+  },
+  // Activos y reposición lee Equipos y exige además finanzas.leer (la base).
+  finanzas: { nomina: ['nomina.leer'], inventario: ['inventario.costos'], activos: ['equipos.leer'] },
+  // DEC-5: Destajo, para quien lo lee o lo registra (Coordinación lo registra sin ver montos).
+  produccion: { destajo: ['destajo.leer', 'destajo.registrar'] },
+  // Caja: quien custodia el efectivo o lo recibe en Finanzas (el mismo criterio del servidor, CAJA_LEER de Logística).
+  logistica: { caja: ['logistica.caja', 'finanzas.leer'] },
+};
+
+export function pestanaVisible(modulo, pestana, can) {
+  const base = BASE_PESTANAS[modulo];
+  if (base && !base.salvo.includes(pestana) && !can(...base.permisos)) return false;
+  const exige = PERMISO_PESTANA[modulo]?.[pestana];
+  return !exige || can(...exige);
+}
+
+// ¿La sesión puede abrir el módulo y, si se indica, esa pestaña? Las categorías de Configuración dependen de las listas del
+// servidor (components/configuracion/visibilidad.js): aquí solo se responde por el módulo y por «Mi cuenta», y ninguna otra
+// categoría se da por abrible.
+export function puedeAbrir(modulo, pestana, can) {
+  if (!canSeeModule(modulo, can)) return false;
+  if (!pestana) return true;
+  if (modulo === 'configuracion') return pestana === 'mi-cuenta';
+  return pestanaVisible(modulo, pestana, can);
+}
+
+// Pantalla de inicio de la sesión: `module` y, si hace falta, la pestaña (`tab`). La barra conserva el orden de MODULES para
+// todos y se abre el primer módulo visible. AUD-53 (David, 2026-10-07): quien solo tiene «Pagos y costos» abre en Finanzas ›
+// Nómina productiva. Se decide con los permisos de la sesión, no con el nombre del rol: el primer módulo visible es Inventarios
+// solo por un permiso de Compras (costos, comprar o aprobar compras; sin inventario.leer, Inventarios le muestra solo Compras,
+// AUD-21 y AUD-76) y la sesión ve Nómina productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción,
+// Equipos, Logística), con inventario.leer o sin nomina.leer, la entrada no cambia.
+export function pantallaInicio(can) {
+  const primero = MODULES.find((m) => canSeeModule(m.id, can));
+  if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
+  return { module: primero?.id ?? 'cuenta', tab: null };
+}
+
+// Botón de volver de cada módulo (AUD-66, David, 2026-10-07): quien ve Órdenes vuelve a Órdenes («← Órdenes»), como siempre.
+// Quien no la ve vuelve a su pantalla de inicio («← Inicio»: la de AUD-53 o el primer módulo de su barra) y, si ya está en ella,
+// el botón no aparece. Una pantalla de inicio con pestaña (Finanzas › Nómina productiva) es esa pestaña: desde otra pestaña del
+// mismo módulo el botón lleva a ella. Devuelve `{ etiqueta, destino: { module, tab } }` o null.
+export function botonVolver(modulo, pestana, can) {
+  if (canSeeModule('ordenes', can)) return modulo === 'ordenes' ? null : { etiqueta: 'Órdenes', destino: { module: 'ordenes', tab: null } };
+  const inicio = pantallaInicio(can);
+  if (modulo === inicio.module && (!inicio.tab || pestana === inicio.tab)) return null;
+  return { etiqueta: 'Inicio', destino: inicio };
+}

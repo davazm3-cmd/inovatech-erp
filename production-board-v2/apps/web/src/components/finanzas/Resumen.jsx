@@ -6,23 +6,23 @@ import { money, ApiEstado, toneDot, TONE_BAR, toneTramo, EstadoPagoBadge, METODO
 const TONE_TILE = {
   slate: 'border-slate-200 bg-slate-50 text-slate-600',
   blue: 'border-blue-200 bg-blue-50 text-blue-600',
-  red: 'border-red-200 bg-red-50 text-red-600',
-  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-600',
+  red: 'border-red-200 bg-red-50 text-red-700',
+  emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   violet: 'border-violet-200 bg-violet-50 text-violet-600',
-  amber: 'border-amber-200 bg-amber-50 text-amber-600',
+  amber: 'border-amber-200 bg-amber-50 text-amber-700',
 };
 
-const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick }) => (
-  <button onClick={onClick} className="group flex flex-col rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40">
+const StatCard = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
+  <button onClick={onClick} className="group flex flex-col rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40" data-testid={testid}>
     <div className="flex items-center justify-between">
       <span className={cn('flex h-9 w-9 items-center justify-center rounded-lg border', TONE_TILE[tone] || TONE_TILE.slate)}>
         <Icon className="h-4 w-4" strokeWidth={1.8} />
       </span>
-      <ArrowRight className="h-4 w-4 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+      <ArrowRight className="h-4 w-4 text-muted-foreground transition-colors group-hover:text-primary" />
     </div>
     <p className="mt-3 text-2xl font-bold tracking-tight tabular-nums">{value}</p>
     <p className="text-[11px] text-muted-foreground">{label}</p>
-    {sub && <p className="mt-1 text-[11px] text-muted-foreground/80">{sub}</p>}
+    {sub && <p className="mt-1 text-[11px] text-muted-foreground">{sub}</p>}
   </button>
 );
 
@@ -30,7 +30,8 @@ const nombreMes = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('es-M
 
 // Resumen financiero con datos del servidor: saldo por cobrar y vencido a la fecha del laboratorio, pagos del mes en
 // curso, cuentas con saldo, tendencia de 6 meses (cargos, notas de crédito, pagos netos y saldo neto al cierre),
-// antigüedad resumida y pagos recientes.
+// antigüedad resumida y pagos recientes. AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada antes de producción
+// con saldo, AUD-59); su parte vencida se dice aparte en la tarjeta, como en la antigüedad.
 const Resumen = ({ onNavigate, onConfigurar }) => {
   const q = useApiQuery('/finanzas/resumen');
   useAlCambiarFinanzas(q.reload);
@@ -46,8 +47,9 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <StatCard icon={Wallet} label="Saldo total por cobrar" value={money(r.saldo_total)}
                 sub={`Cargos abiertos · anticipos sin aplicar ${money(r.anticipos_total)}`} tone="blue" onClick={() => onNavigate('cxc')} />
-              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(r.vencido_total)}
-                sub={r.pct_vencido != null ? `${r.pct_vencido}% del saldo · ${r.cuentas_vencidas} cuenta(s)` : 'Sin saldo por cobrar'} tone="red" onClick={() => onNavigate('aging')} />
+              <StatCard icon={AlertTriangle} label="Saldo vencido" value={money(r.vencido_total)} testid="fin-resumen-vencido"
+                sub={`${r.pct_vencido != null ? `${r.pct_vencido}% del saldo · ${r.cuentas_vencidas} cuenta(s)` : 'Sin saldo por cobrar'}${r.vencido_por_decidir?.cargos > 0
+                  ? ` · aparte, ${r.vencido_por_decidir.etiqueta.toLowerCase()}: ${money(r.vencido_por_decidir.monto)} vencido` : ''}`} tone="red" onClick={() => onNavigate('aging')} />
               <StatCard icon={Banknote} label="Pagos del mes en curso" value={money(r.pagos_mes)}
                 sub={`${r.pagos_mes_n} pago(s) desde ${r.mes_desde} · sin reversados`} tone="emerald" onClick={() => onNavigate('pagos')} />
               <StatCard icon={Building2} label="Cuentas con saldo" value={r.cuentas_con_saldo} sub="Clientes responsables (clínicas y dentistas independientes)"
@@ -77,7 +79,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                         <div className="w-3 rounded-t bg-emerald-500/80" style={{ height: `${(Math.max(0, Number(t.pagos)) / maxTend) * 100}%` }} title={`Pagos netos: ${money(t.pagos)}`} />
                       </div>
                       <span className="text-[10px] text-muted-foreground">{nombreMes(t.mes)}</span>
-                      <span className="font-mono text-[9px] text-muted-foreground" title="Saldo neto al cierre">{money(t.saldo_cierre)}</span>
+                      <span className="font-mono text-[10px] text-muted-foreground" title="Saldo neto al cierre">{money(t.saldo_cierre)}</span>
                     </div>
                   ))}
                 </div>
@@ -91,7 +93,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Hourglass className="h-4 w-4 text-primary" />
-                    <h2 className="text-sm font-semibold">Aging por vencimiento</h2>
+                    <h2 className="text-sm font-semibold">Antigüedad de saldos</h2>
                   </div>
                   <button onClick={() => onNavigate('aging')} className="text-[11px] font-medium text-primary hover:underline">Ver detalle</button>
                 </div>
@@ -111,6 +113,13 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                         </div>
                       );
                     })}
+                    {/* AUD-59: aparte de los tramos; tramos + por decidir = saldo total por cobrar. */}
+                    {r.aging_por_decidir?.cargos > 0 && (
+                      <div className="flex items-center justify-between gap-2 border-t pt-2 text-[11px]" data-testid="fin-resumen-por-decidir">
+                        <span className="text-amber-800">{r.aging_por_decidir.etiqueta} · {r.aging_por_decidir.cargos} cargo(s), aparte de los tramos</span>
+                        <span className="shrink-0 font-mono tabular-nums text-foreground">{money(r.aging_por_decidir.monto)}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
@@ -140,7 +149,7 @@ const Resumen = ({ onNavigate, onConfigurar }) => {
                       <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">{p.customer_name}</span>
                       <span className="hidden text-[11px] text-muted-foreground sm:inline">{METODO_PAGO[p.method] || p.method}</span>
                       <EstadoPagoBadge estado={p.status} />
-                      <span className="w-24 shrink-0 text-right font-mono text-[12px] tabular-nums text-emerald-600">{money(p.amount)}</span>
+                      <span className="w-24 shrink-0 text-right font-mono text-[12px] tabular-nums text-emerald-700">{money(p.amount)}</span>
                     </div>
                   ))}
                 </div>

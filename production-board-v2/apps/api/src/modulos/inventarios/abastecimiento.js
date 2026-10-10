@@ -2,9 +2,10 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
-import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
-import {MODULO, LEER, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos, ajustesOpcionales,
-  existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
+import {almacenPredeterminado} from '../../almacen.js';
+import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
+import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
+  ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 
@@ -16,6 +17,87 @@ const idParam = z.strictObject({id: uuid});
 const COMPRAR = ['inventario.comprar'];
 const APROBAR = ['inventario.aprobar_compras'];
 const LEER_COMPRAS = ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'];
+// AUD-03 (David, 2026-10-06; H-74, SEG-11): Almacén no ve costos de compra y el precio de una OC lo captura quien tiene el
+// permiso de costos. Comprar ya no basta para ver precios: costos unitarios, totales y el orden por precio de las
+// cotizaciones se proyectan con inventario.costos y, por AUD-21, a quien aprueba compras (verPreciosCompra). Almacén
+// prepara solicitudes y OC (sin precio) y recibe; quien tiene el permiso de costos registra las cotizaciones (cada una
+// lleva su precio) y captura los precios que falten en el borrador; la cotización la elige quien ve precios. Una OC no
+// se aprueba ni se envía con precios pendientes (la base repite lo segundo, 061). El servidor rechaza un precio enviado por
+// quien no tiene el permiso. Cambiar el proveedor de un borrador deja pendientes todos sus precios (R16/R25) y una OC con
+// precios pendientes avisa a quien tiene el permiso (R14).
+const PRECIOS = [COSTOS];
+// AUD-21 (David, 2026-10-06; R13, R26): excepción acotada de DEC-5 y de AUD-03. Quien aprueba compras (de fábrica,
+// Administración) ve el precio y el total de lo que aprueba: en cada solicitud, el precio y el total de sus cotizaciones y
+// cuál está seleccionada; en cada OC, el precio de cada línea y el total; en las listas y en el detalle de Compras. No abre
+// nada más: la valuación, el costo de lotes, recepciones y kardex, el costo de referencia de los artículos, la carga
+// inicial y la bitácora siguen solo con inventario.costos, y capturar precios o registrar cotizaciones también. AUD-34
+// (2026-10-07): la excepción se queda en Compras; los totales de compras de Inteligencia › Inventario siguen con el permiso
+// de costos (dominio/inteligencia-modulos.js). AUD-40: la bitácora muestra los precios de compra también a quien tiene el
+// permiso de cuentas por pagar (configuracion.js).
+const verPreciosCompra = auth => verCostos(auth) || labScope(auth, APROBAR[0]);
+// AUD-21: la cotización la elige quien ve los precios (permiso de costos o de aprobar compras), no Almacén. AUD-33 (David,
+// 2026-10-07): con «aprobador distinto», quien la eligió no aprueba la solicitud (tampoco quien la pidió), así el precio que se
+// compromete lo ven dos personas. La solicitud guarda quién la eligió (selected_by, 067).
+const SELECCIONAR = [COSTOS, ...APROBAR];
+// AUD-33: por qué quien consulta no puede aprobar la solicitud (null si puede, o si la política no lo exige). Lo usa la lista
+// para deshabilitar «Aprobar» con su explicación; la decisión lo vuelve a comprobar con la solicitud bloqueada.
+const bloqueoAprobacion = (r, politica, userId) => {
+  if (!politica?.aprobador_distinto || r.status !== 'en_aprobacion') return null;
+  if (r.requested_by_id === userId) return 'solicitante';
+  if (r.selected_by_id === userId) return 'eligio_cotizacion';
+  return null;
+};
+const SIN_PERMISO_PRECIO = 'el precio de compra lo captura quien tiene el permiso de costos («Pagos y costos»)';
+const exigirPermisoPrecio = (auth, lines) => {
+  if (lines?.some(l => l.unit_cost !== undefined && l.unit_cost !== null) && !verCostos(auth)) throw new ApiError(403, 'NO_AUTORIZADO', `NO_AUTORIZADO: ${SIN_PERMISO_PRECIO}`);
+};
+// Líneas de una OC con precio pendiente (lo ven todos los que leen la OC; el precio, solo con el permiso de costos).
+const PENDIENTES_SQL = `(SELECT count(*) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id
+  AND l.unit_cost IS NULL)::int`;
+async function preciosPendientes(c, config, id) {
+  return (await c.query('SELECT line FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 AND unit_cost IS NULL ORDER BY line',
+    [config.labId, id])).rows.map(r => r.line);
+}
+const faltanPrecios = (folioOc, lineas, para) => fail(409, 'PRECIOS_INCOMPLETOS',
+  `${folioOc} tiene ${lineas.length} línea(s) sin precio (${lineas.join(', ')}): quien tiene el permiso de costos los captura antes de ${para}`);
+// R14 (revisión de la etapa 3): una OC que queda con precios pendientes avisa a quien tiene el permiso de costos, que es quien
+// los captura. Mientras falten, el aviso «por aprobar» no sale (quien aprueba recibiría PRECIOS_INCOMPLETOS): lo manda la
+// captura que completa los precios. Tipo propio: una regla configurada para «inventario.compra» (la semilla de desarrollo
+// tiene una) fija la audiencia de todo ese tipo, y este aviso no es para quien aprueba.
+const AVISO_PRECIOS = 'inventario.compra_precios';
+const avisarPreciosPendientes = (c, config, {id, folioOc, lineas, motivo = null}) => notify(c, config, {kind: AVISO_PRECIOS, severity: 'advertencia',
+  module: MODULO, title: `${folioOc}: precios por capturar`,
+  body: `${motivo ? `${motivo} ` : ''}Orden de compra en borrador con ${lineas} línea(s) sin precio: quien tiene el permiso de costos los captura en Inventarios › Compras › Órdenes de compra («Capturar precios») antes de aprobarla y enviarla.`,
+  entity: 'orden_compra', entityId: id, audience: COSTOS});
+// AUD-61 (David, 2026-10-07): dos tipos de aviso de compras, cada uno con su regla en Configuración › Avisos. «Compra por aprobar»
+// (la solicitud o la OC que espera aprobación) va a quien aprueba compras y conserva el código de antes, así una regla de
+// «inventario.compra» que el laboratorio ya ajustó sigue valiendo para él. «OC aprobada» va a quien compra, que la envía.
+const AVISO_POR_APROBAR = 'inventario.compra';
+const AVISO_OC_APROBADA = 'inventario.oc_aprobada';
+// AUD-62 (David, 2026-10-07): igual que AUD-51 con la solicitud, con «aprobador distinto» el aviso «OC-… por aprobar» deja fuera a
+// quien creó la orden de compra y a quien hizo su último cambio relevante (edited_by), que no pueden aprobarla (aprobarOrdenCompra
+// lo vuelve a comprobar). Son dos personas como máximo, las que admite notify() (068). Con la política apagada llega, como antes, a
+// todos los que aprueban compras.
+// AUD-77 (David, 2026-10-08): cada «OC-… por aprobar» nuevo deja leídos, para todos sus destinatarios, los anteriores de la misma
+// OC, con el mecanismo de AUD-48 (marcarLeidoParaTodos, antes de registrar el nuevo, que así nace sin leer). Nadie ve sin leer un
+// aviso viejo de algo que ya no puede aprobar, como quien recibió el anterior y ahora hizo el último cambio. Como en AUD-48, los
+// anteriores quedan leídos aunque la regla de «Compra por aprobar» no registre el nuevo; cada quien puede volver a dejarlos «no leído».
+// AUD-85 (David, 2026-10-08): también quedan leídos para todos, sin aviso nuevo, cuando una edición deja la OC en «precios por
+// capturar» y cuando la OC se aprueba o se cancela: nadie ve un aviso viejo de algo que ya no puede aprobar.
+const leidosPorAprobarOc = (c, config, id) => marcarLeidoParaTodos(c, config, {kind: AVISO_POR_APROBAR, entity: 'orden_compra', entityId: id});
+// AUD-92 (David, 2026-10-08): con «Aprobar solicitudes de compra» apagada, ni la edición ni completar precios mandan «OC-… por
+// aprobar» (al crearla ya se revisaba). Los anteriores de esa OC igual quedan leídos (AUD-77/AUD-85): describen un contenido que
+// cambió. Encendida, todo sigue como antes.
+const avisarOcPorAprobarSiExige = async (c, config, datos) => {
+  const politica = await politicaCompras(c, config);
+  if (!politica.requiere_aprobacion) return leidosPorAprobarOc(c, config, datos.id);
+  return avisarOcPorAprobar(c, config, politica, datos);
+};
+const avisarOcPorAprobar = async (c, config, politica, {id, title, body, creo, edito = null}) => {
+  await leidosPorAprobarOc(c, config, id);
+  return notify(c, config, {kind: AVISO_POR_APROBAR, severity: 'info', module: MODULO, title, body, entity: 'orden_compra', entityId: id,
+    audience: 'inventario.aprobar_compras', exceptUserIds: politica.aprobador_distinto ? [creo, edito] : []});
+};
 const PLANIFICAR = ['inventario.configurar', 'inventario.comprar'];
 const lotCode = z.string().min(1).max(60).regex(/^[A-Za-z0-9][A-Za-z0-9._\-/]*$/);
 const MAX_ON_HAND = '9999999999.9999';
@@ -34,7 +116,7 @@ const ordenReceipt = receiptFrom({operation_id: z.string(), purchase_order_id: z
 
 async function solicitud(c, config, id) {
   const r = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.sku_id,r.unit,r.warehouse_id,r.quantity::text AS quantity,r.status,r.selected_quote_id,
-    r.requested_by,r.revision::text AS revision FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
+    r.requested_by,r.selected_by,r.revision::text AS revision FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE`, [config.labId, id])).rows[0];
   if (!r) fail(404, 'NO_ENCONTRADO');
   return r;
 }
@@ -61,8 +143,11 @@ async function aprobacionHeredada(c, config, solicitudes, auth, politica) {
 }
 const revisa = (actual, esperada, que) => {if (actual !== esperada) fail(409, 'REVISION_CAMBIO', `${que} cambió (revisión vigente ${actual})`);};
 
+// AUD-50 (David, 2026-10-07): una solicitud nueva (manual o sugerida por reorden) avisa en el panel a quien tiene el permiso de
+// costos, que es quien registra sus cotizaciones (AUD-03): «SOL-… espera cotizaciones». Tipo propio, configurable en
+// Configuración › Avisos como los demás (avisos-catalogo.js); sin precios ni cantidades.
 async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, reason, auth, key}) {
-  const s = (await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
+  const s = (await c.query('SELECT id,code,display_name,unit,active FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, skuId])).rows[0];
   if (!s) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
   if (!s.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${s.code} está inactivo`);
   await almacenActivo(c, config, warehouseId);
@@ -71,6 +156,9 @@ async function crearSolicitud(c, config, {skuId, warehouseId, cantidad, origin, 
     VALUES($1,$2,$3,$4,$5,$6::numeric,$7,$8,$9,$10) RETURNING ${folio('SOL', 'number')} AS folio`, [config.labId, id, s.id, s.unit, warehouseId, cantidad, origin, reason, auth.user_id, key])).rows[0];
   await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: id, action: 'solicitud_creada',
     data: {folio: r.folio, sku: s.code, quantity: cantidad, origin}});
+  await notify(c, config, {kind: 'inventario.solicitud_por_cotizar', severity: 'info', module: MODULO, title: `${r.folio} espera cotizaciones`,
+    body: `Solicitud de compra de ${s.code} · ${s.display_name}: quien tiene el permiso de costos registra las cotizaciones en Inventarios › Compras › Solicitudes y cotizaciones.`,
+    entity: 'solicitud_compra', entityId: id, audience: COSTOS});
   return {id, folio: r.folio};
 }
 
@@ -185,26 +273,50 @@ export function registrarAbastecimiento({read, command, config}) {
   });
 
   // ── Compras: solicitudes y cotizaciones ─────────────────────────────────────────────────────────────────────────────
-  read('/api/v1/inventario/compras/solicitudes', LEER_COMPRAS, async (c, req) => {
+  read('/api/v1/inventario/compras/solicitudes', LEER_COMPRAS, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_aprobacion', 'aprobada', 'rechazada', 'cancelada', 'convertida']).optional(),
       etapa: z.enum([...ETAPAS, 'rechazada', 'cancelada']).optional(), q: z.string().trim().max(100).optional()}), req.query ?? {});
     const items = (await c.query(`SELECT * FROM (SELECT r.id,${folio('SOL', 'r.number')} AS folio,r.status,${ETAPA_SQL} AS stage,r.origin,r.reason,r.quantity::text AS quantity,r.unit,
         r.revision::text AS revision,${isoText('r.created_at')} AS created_at,u.display_name AS requested_by,r.requested_by AS requested_by_id,
         s.id AS sku_id,s.code AS sku_code,s.display_name AS sku_name,w.id AS warehouse_id,w.code AS warehouse_code,r.selected_quote_id,
+        r.selected_by AS selected_by_id,eu.display_name AS selected_by,
         ${isoText('r.decided_at')} AS decided_at,du.display_name AS decided_by,r.decision_note,r.purchase_order_id,${folio('OC', 'po.number')} AS po_folio,po.status AS po_status,
-        (SELECT coalesce(json_agg(json_build_object('id',q.id,'supplier_id',q.supplier_id,'supplier',sp.name,'unit_cost',q.unit_cost::text,
-          'total',round(q.unit_cost*r.quantity,2)::text,'lead_time_days',q.lead_time_days,'valid_until',q.valid_until::text,'note',q.note,
-          'selected',q.id=r.selected_quote_id) ORDER BY q.unit_cost,q.created_at),'[]'::json)
+        (SELECT coalesce(json_agg(json_build_object('id',q.id,'supplier_id',q.supplier_id,'supplier',sp.name,'unit_cost',CASE WHEN $5 THEN q.unit_cost::text END,
+          'total',CASE WHEN $5 THEN round(q.unit_cost*r.quantity,2)::text END,'lead_time_days',q.lead_time_days,'valid_until',q.valid_until::text,'note',q.note,
+          'selected',q.id=r.selected_quote_id) ORDER BY CASE WHEN $5 THEN q.unit_cost END,q.created_at),'[]'::json)
           FROM inventory_purchase_quotes q JOIN inventory_suppliers sp ON (sp.laboratory_id,sp.id)=(q.laboratory_id,q.supplier_id)
           WHERE q.laboratory_id=r.laboratory_id AND q.request_id=r.id) AS quotes
       FROM inventory_purchase_requests r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN warehouses w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.warehouse_id)
       JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by) LEFT JOIN users du ON (du.laboratory_id,du.id)=(r.laboratory_id,r.decided_by)
+      LEFT JOIN users eu ON (eu.laboratory_id,eu.id)=(r.laboratory_id,r.selected_by)
       LEFT JOIN inventory_purchase_orders po ON (po.laboratory_id,po.id)=(r.laboratory_id,r.purchase_order_id)
       WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2)
         AND ($4::text IS NULL OR ${folio('SOL', 'r.number')} ILIKE $4 OR s.code ILIKE $4 OR s.display_name ILIKE $4 OR coalesce(${folio('OC', 'po.number')},'') ILIKE $4 OR u.display_name ILIKE $4)) x
-      WHERE ($3::text IS NULL OR x.stage=$3) ORDER BY x.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.etapa ?? null, q.q ? `%${q.q}%` : null])).rows;
+      WHERE ($3::text IS NULL OR x.stage=$3) ORDER BY x.created_at DESC LIMIT 300`, [config.labId, q.estado ?? null, q.etapa ?? null, q.q ? `%${q.q}%` : null,
+      verPreciosCompra(auth)])).rows;
     const ajustes = await ajustesOpcionales(c, config, 'inventario.compras');
-    return {items, stages: ETAPAS, settings: ajustes, configured: !!ajustes};
+    // AUD-33: approval_blocked dice por qué quien consulta no aprobaría cada solicitud en aprobación (la pidió o eligió su
+    // cotización, con «aprobador distinto»); la interfaz deshabilita «Aprobar» y lo explica.
+    return {items: items.map(r => ({...r, approval_blocked: bloqueoAprobacion(r, ajustes, auth.user_id)})), stages: ETAPAS, settings: ajustes, configured: !!ajustes,
+      prices_visible: verPreciosCompra(auth)};
+  });
+
+  // Opciones de los formularios de Compras (AUD-21): proveedores, almacenes y artículos con lo que piden la solicitud, la
+  // cotización y la OC. Las lee quien entra a Compras (comprar, costos o aprobar compras): «Pagos y costos» registra
+  // cotizaciones sin inventario.leer, que le abriría existencias, lotes y movimientos (/inventario/catalogos lo exige).
+  // AUD-35 (David, 2026-10-07): con el permiso de costos, cada artículo trae su costo de referencia y la revisión de su perfil,
+  // para capturarlo desde Compras (fijarCostoReferencia). A nadie más: la excepción de AUD-21 no abre la referencia.
+  read('/api/v1/inventario/compras/catalogos', LEER_COMPRAS, async (c, req, auth) => {
+    const costos = verCostos(auth);
+    const proveedores = (await c.query('SELECT id,code,name,active FROM inventory_suppliers WHERE laboratory_id=$1 ORDER BY active DESC,name', [config.labId])).rows;
+    const almacenes = (await c.query(`SELECT w.id,w.code,w.display_name AS name,w.active,wp.kind FROM warehouses w
+      LEFT JOIN inventory_warehouse_profiles wp ON (wp.laboratory_id,wp.warehouse_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 ORDER BY w.active DESC,w.code`,
+    [config.labId])).rows;
+    const articulos = (await c.query(`SELECT s.id,s.code,s.display_name AS name,s.unit,s.active,sp.purchase_unit,sp.purchase_factor::text AS purchase_factor
+        ${costos ? ',sp.reference_cost::text AS reference_cost,coalesce(sp.revision,0)::text AS profile_revision' : ''}
+      FROM skus s LEFT JOIN inventory_sku_profiles sp ON (sp.laboratory_id,sp.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.code`,
+    [config.labId])).rows;
+    return {proveedores, almacenes, articulos, default_warehouse_id: await almacenPredeterminado(c, config), costs_visible: costos};
   });
 
   command('/api/v1/inventario/compras/solicitudes', {
@@ -218,7 +330,7 @@ export function registrarAbastecimiento({read, command, config}) {
   });
 
   command('/api/v1/inventario/compras/solicitudes/:id/cotizaciones', {
-    name: 'registrarCotizacion', params: idParam, permissions: COMPRAR,
+    name: 'registrarCotizacion', params: idParam, permissions: PRECIOS,
     schema: z.strictObject({expected_revision: revision, supplier_id: uuid, unit_cost: quantity, lead_time_days: z.number().int().min(0).max(365).nullable().optional().default(null),
       valid_until: z.iso.date().nullable().optional().default(null), note: optionalText(500)}),
     receipt: receiptFrom({operation_id: z.string(), request_id: z.string(), quote_id: z.string(), revision: z.string()}),
@@ -240,8 +352,10 @@ export function registrarAbastecimiento({read, command, config}) {
     },
   });
 
+  // AUD-21: elige quien compara precios (permiso de costos o de aprobar compras); Almacén, solo con comprar, recibe 403.
+  // AUD-33: queda quién la eligió (selected_by); con «aprobador distinto», esa persona no aprueba la solicitud.
   command('/api/v1/inventario/compras/solicitudes/:id/seleccion', {
-    name: 'seleccionarCotizacion', params: idParam, permissions: COMPRAR,
+    name: 'seleccionarCotizacion', params: idParam, permissions: SELECCIONAR,
     schema: z.strictObject({expected_revision: revision, quote_id: uuid}),
     receipt: solicitudReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
@@ -254,13 +368,17 @@ export function registrarAbastecimiento({read, command, config}) {
       if (!q) fail(422, 'DATOS_INVALIDOS', 'la cotización no pertenece a la solicitud');
       if (!q.active) fail(409, 'REFERENCIA_INACTIVA', 'el proveedor de la cotización está inactivo');
       const status = ajustes.requiere_aprobacion ? 'en_aprobacion' : 'aprobada';
-      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=$4,decided_by=CASE WHEN $3='aprobada' THEN $5::uuid ELSE NULL END,
+      const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=$4,selected_by=$5,decided_by=CASE WHEN $3='aprobada' THEN $5::uuid ELSE NULL END,
         decided_at=CASE WHEN $3='aprobada' THEN clock_timestamp() ELSE NULL END,decision_note=CASE WHEN $3='aprobada' THEN 'La configuración no exige aprobación.' ELSE NULL END,
         approval_kind=CASE WHEN $3='aprobada' THEN 'no_requerida' END,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
       [config.labId, r.id, status, q.id, auth.user_id])).rows[0].r;
       if (status === 'en_aprobacion') {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
-          body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras'});
+        // AUD-51 (David, 2026-10-07): con «aprobador distinto», el aviso deja fuera a quien pidió la solicitud y a quien eligió la
+        // cotización (quien elige ahora), que no pueden aprobarla (AUD-33), como el de la cancelación de nómina (AUD-31; 068 admite a
+        // dos personas fuera). Con la política apagada llega a todos los que aprueban compras, como antes.
+        await notify(c, config, {kind: AVISO_POR_APROBAR, severity: 'info', module: MODULO, title: `Solicitud ${r.folio} por aprobar`,
+          body: 'Cotización seleccionada; pendiente de aprobación.', entity: 'solicitud_compra', entityId: r.id, audience: 'inventario.aprobar_compras',
+          exceptUserIds: ajustes.aprobador_distinto ? [r.requested_by, auth.user_id] : []});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: 'cotizacion_seleccionada',
         data: {folio: r.folio, quote_id: q.id, status}});
@@ -277,11 +395,18 @@ export function registrarAbastecimiento({read, command, config}) {
       const r = await solicitud(c, config, params.id);
       revisa(r.revision, body.expected_revision, 'la solicitud');
       if (r.status !== 'en_aprobacion') fail(409, 'TRANSICION_INVALIDA', `la solicitud está ${r.status}`);
-      if (ajustes.aprobador_distinto && r.requested_by === auth.user_id && body.decision === 'aprobar') {
-        fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien solicitó');
+      // Con «aprobador distinto», no aprueba quien pidió la solicitud ni, desde AUD-33, quien eligió la cotización. Devolver y
+      // rechazar no cambian.
+      if (ajustes.aprobador_distinto && body.decision === 'aprobar') {
+        if (r.requested_by === auth.user_id) fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien solicitó');
+        if (r.selected_by === auth.user_id) {
+          fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien eligió la cotización: así el precio que se compromete lo ven dos personas');
+        }
       }
       const status = {aprobar: 'aprobada', rechazar: 'rechazada', devolver: 'abierta'}[body.decision];
+      // Devolver la deja de nuevo en cotización: sin cotización elegida ni quien la eligió (AUD-33).
       const rev = (await c.query(`UPDATE inventory_purchase_requests SET status=$3,selected_quote_id=CASE WHEN $3='abierta' THEN NULL ELSE selected_quote_id END,
+        selected_by=CASE WHEN $3='abierta' THEN NULL ELSE selected_by END,
         decided_by=$4,decided_at=clock_timestamp(),decision_note=$5,approval_kind=CASE WHEN $3='aprobada' THEN 'explicita' END,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, r.id, status, auth.user_id, body.note])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'solicitud_compra', entityId: r.id, action: `solicitud_${status}`,
@@ -314,7 +439,8 @@ export function registrarAbastecimiento({read, command, config}) {
       eu.display_name AS edited_by,${isoText('o.edited_at')} AS edited_at,o.send_policy,o.created_by AS created_by_id,o.edited_by AS edited_by_id,
       (o.approval_status='aprobada' AND o.approval_fingerprint IS DISTINCT FROM inventory_purchase_order_fingerprint(o.laboratory_id,o.id)) AS approval_stale,
       sp.id AS supplier_id,sp.code AS supplier_code,sp.name AS supplier,sp.email AS supplier_email,w.id AS warehouse_id,w.code AS warehouse_code,w.display_name AS warehouse_name,
-      (SELECT round(sum(l.quantity*l.unit_cost),2)::text FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id) AS total,
+      (SELECT CASE WHEN bool_or(l.unit_cost IS NULL) THEN NULL ELSE round(sum(l.quantity*l.unit_cost),2)::text END FROM inventory_purchase_order_lines l
+        WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id) AS total,${PENDIENTES_SQL} AS missing_prices,
       (SELECT count(*) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id)::int AS lines,
       (SELECT count(*) FROM inventory_purchase_order_lines l WHERE l.laboratory_id=o.laboratory_id AND l.purchase_order_id=o.id AND l.received_qty>=l.quantity)::int AS lines_received
     FROM inventory_purchase_orders o JOIN inventory_suppliers sp ON (sp.laboratory_id,sp.id)=(o.laboratory_id,o.supplier_id)
@@ -322,24 +448,27 @@ export function registrarAbastecimiento({read, command, config}) {
     LEFT JOIN users su ON (su.laboratory_id,su.id)=(o.laboratory_id,o.sent_by) LEFT JOIN users au ON (au.laboratory_id,au.id)=(o.laboratory_id,o.approved_by)
     LEFT JOIN users eu ON (eu.laboratory_id,eu.id)=(o.laboratory_id,o.edited_by)`;
 
-  read('/api/v1/inventario/compras/ordenes', LEER_COMPRAS, async (c, req) => {
+  read('/api/v1/inventario/compras/ordenes', LEER_COMPRAS, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['borrador', 'enviada', 'parcial', 'recibida', 'cerrada', 'cancelada']).optional(), q: z.string().trim().max(100).optional(),
       supplier_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND ($2::text IS NULL OR o.status=$2) AND ($3::uuid IS NULL OR o.supplier_id=$3)
       AND ($4::text IS NULL OR ${folio('OC', 'o.number')} ILIKE $4 OR sp.name ILIKE $4) ORDER BY o.created_at DESC LIMIT 300`,
     [config.labId, q.estado ?? null, q.supplier_id ?? null, q.q ? `%${q.q}%` : null])).rows;
-    return {items, policy: await politicaCompras(c, config)};
+    const precios = verPreciosCompra(auth);
+    return {items: precios ? items : items.map(o => ({...o, total: null})), policy: await politicaCompras(c, config), prices_visible: precios};
   });
 
   read('/api/v1/inventario/compras/ordenes/:id', [...LEER_COMPRAS, 'inventario.recibir'], async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     const o = (await c.query(`${OC_SQL} WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, id])).rows[0];
     if (!o) throw new ApiError(404, 'NO_ENCONTRADO');
-    // Quien solo recibe (sin compras ni costos) ve cantidades, no precios.
-    const precios = labScope(auth, 'inventario.comprar') || labScope(auth, 'inventario.costos');
+    // AUD-03 y AUD-21: costos unitarios, importes y total con el permiso de costos o con el de aprobar compras (Almacén o
+    // quien solo recibe ve cantidades). Todos ven qué líneas tienen el precio pendiente; capturarlo sigue con costos.
+    const precios = verPreciosCompra(auth);
     if (!precios) o.total = null;
     o.lines_list = (await c.query(`SELECT l.line,l.sku_id,s.code AS sku_code,s.display_name AS sku_name,l.unit,l.quantity::text AS quantity,
         ${precios ? 'l.unit_cost::text' : 'NULL::text'} AS unit_cost,${precios ? 'round(l.quantity*l.unit_cost,2)::text' : 'NULL::text'} AS amount,
+        l.unit_cost IS NOT NULL AS priced,
         l.received_qty::text AS received_qty,greatest(0,l.quantity-l.received_qty)::text AS pending
       FROM inventory_purchase_order_lines l JOIN skus s ON (s.laboratory_id,s.id)=(l.laboratory_id,l.sku_id) WHERE l.laboratory_id=$1 AND l.purchase_order_id=$2 ORDER BY l.line`,
     [config.labId, id])).rows;
@@ -356,6 +485,7 @@ export function registrarAbastecimiento({read, command, config}) {
     o.requests = (await c.query(`SELECT r.id,${folio('SOL', 'r.number')} AS folio FROM inventory_purchase_requests r WHERE r.laboratory_id=$1 AND r.purchase_order_id=$2 ORDER BY r.number`,
       [config.labId, id])).rows;
     o.prices_visible = precios;
+    o.can_capture_prices = verCostos(auth) && o.status === 'borrador';
     o.policy = await politicaCompras(c, config);
     return o;
   });
@@ -365,9 +495,10 @@ export function registrarAbastecimiento({read, command, config}) {
     schema: z.union([
       z.strictObject({request_ids: z.array(uuid).min(1).max(50), expected_date: z.iso.date().nullable().optional().default(null), notes: optionalText(1000)}),
       z.strictObject({supplier_id: uuid, warehouse_id: uuid, expected_date: z.iso.date().nullable().optional().default(null), notes: optionalText(1000),
-        lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity})).min(1).max(100)}),
+        lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity.nullable().optional()})).min(1).max(100)}),
     ]),
     receipt: ordenReceipt,
+    authorize: async ({auth, body}) => exigirPermisoPrecio(auth, body.lines),
     execute: async ({client: c, auth, key, body}) => {
       let supplierId, warehouseId, lineas, solicitudes = [];
       if (body.request_ids) {
@@ -401,7 +532,7 @@ export function registrarAbastecimiento({read, command, config}) {
           if (!s) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
           if (!s.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${s.code} está inactivo`);
         }
-        lineas = body.lines.map(l => ({sku_id: l.sku_id, unit: skus.get(l.sku_id).unit, quantity: l.quantity, unit_cost: l.unit_cost}));
+        lineas = body.lines.map(l => ({sku_id: l.sku_id, unit: skus.get(l.sku_id).unit, quantity: l.quantity, unit_cost: l.unit_cost ?? null}));
       }
       await existeActivo(c, config, 'suppliers', supplierId, 'proveedor');
       await almacenActivo(c, config, warehouseId);
@@ -420,36 +551,48 @@ export function registrarAbastecimiento({read, command, config}) {
       // Aprobación: heredada de solicitudes aprobadas explícitamente (mismo contenido), o pendiente.
       const politica = await politicaCompras(c, config);
       const heredada = await aprobacionHeredada(c, config, solicitudes, auth, politica);
+      const pendientes = lineas.filter(l => l.unit_cost === null).length;
       let rev = o.revision, aprobacion = 'pendiente';
       if (heredada) {
         rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='solicitudes',approved_at=$3::timestamptz,
             approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`,
         [config.labId, id, heredada])).rows[0].r;
         aprobacion = 'aprobada';
-      } else if (politica.requiere_aprobacion) {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar`,
-          body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.', entity: 'orden_compra', entityId: id, audience: 'inventario.aprobar_compras'});
+      }
+      // R14: con precios pendientes avisa a quien los captura; con todos, a quien aprueba (si la política lo exige). AUD-62: sin quien
+      // la crea (aún nadie la editó).
+      if (pendientes) await avisarPreciosPendientes(c, config, {id, folioOc: o.folio, lineas: pendientes});
+      else if (!heredada && politica.requiere_aprobacion) {
+        await avisarOcPorAprobar(c, config, politica, {id, title: `${o.folio} por aprobar`, body: 'Orden de compra en borrador: requiere aprobación antes de enviarse.',
+          creo: auth.user_id});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: id, action: 'orden_compra_creada',
-        data: {folio: o.folio, supplier_id: supplierId, lines: String(lineas.length), requests: solicitudes.map(r => r.folio), approval: aprobacion}});
+        data: {folio: o.folio, supplier_id: supplierId, lines: String(lineas.length), requests: solicitudes.map(r => r.folio), approval: aprobacion,
+          missing_prices: String(pendientes)}});
       return {status: 201, result: {operation_id: key, purchase_order_id: id, folio: o.folio, status: 'borrador', revision: rev, approval_status: aprobacion}};
     },
   });
 
   // Editar el borrador (Compras). Cambiar proveedor, almacén o líneas invalida la aprobación: vuelve a «pendiente» y queda
   // registrado quién hizo el cambio (con aprobador distinto, esa persona ya no puede aprobarla). Fecha y notas no la invalidan.
+  // Un cambio de cantidad conserva el precio unitario capturado (la aprobación vence por la huella). Cambiar el proveedor deja
+  // pendientes los precios de todas las líneas (R16/R25): se capturaron para el proveedor anterior, y AUD-03 los deja a quien
+  // tiene el permiso de costos; solo vale un precio enviado en este mismo cambio (que exige ese permiso).
   command('/api/v1/inventario/compras/ordenes/:id', {
     name: 'editarOrdenCompra', params: idParam, permissions: COMPRAR,
     schema: z.strictObject({expected_revision: revision, supplier_id: uuid.optional(), warehouse_id: uuid.optional(),
       expected_date: z.iso.date().nullable().optional(), notes: optionalText(1000).nullable().optional(),
-      lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity})).min(1).max(100).optional()}),
+      lines: z.array(z.strictObject({sku_id: uuid, quantity: positiveQuantity, unit_cost: quantity.nullable().optional()})).min(1).max(100).optional()}),
     receipt: ordenReceipt,
+    authorize: async ({auth, body}) => exigirPermisoPrecio(auth, body.lines),
     execute: async ({client: c, auth, key, params, body}) => {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `solo se edita una OC en borrador (está ${o.status})`);
       if (body.supplier_id) await existeActivo(c, config, 'suppliers', body.supplier_id, 'proveedor');
       if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
+      // La interfaz manda siempre el proveedor: cambia solo si es otro.
+      const cambiaProveedor = body.supplier_id !== undefined && body.supplier_id !== o.supplier_id;
       if (body.lines) {
         if (new Set(body.lines.map(l => l.sku_id)).size !== body.lines.length) fail(422, 'DATOS_INVALIDOS', 'artículo repetido en la OC');
         const skus = new Map((await c.query('SELECT id,code,unit,active FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, body.lines.map(l => l.sku_id)])).rows
@@ -459,14 +602,24 @@ export function registrarAbastecimiento({read, command, config}) {
           if (!x) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
           if (!x.active) fail(409, 'ARTICULO_INACTIVO', `el artículo ${x.code} está inactivo`);
         }
+        // Una línea sin precio conserva el que ya tenía su artículo (quien no ve precios edita cantidades sin borrarlos), salvo
+        // si cambia el proveedor: entonces queda pendiente (R16/R25).
+        const previos = cambiaProveedor ? new Map()
+          : new Map((await c.query('SELECT sku_id,unit_cost::text AS unit_cost FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2',
+            [config.labId, o.id])).rows.map(x => [x.sku_id, x.unit_cost]));
         await c.query('DELETE FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2', [config.labId, o.id]);
         let n = 0;
         for (const l of body.lines) {
           await c.query(`INSERT INTO inventory_purchase_order_lines(laboratory_id,purchase_order_id,line,sku_id,unit,quantity,unit_cost) VALUES($1,$2,$3,$4,$5,$6::numeric,$7::numeric)`,
-            [config.labId, o.id, n += 1, l.sku_id, skus.get(l.sku_id).unit, l.quantity, l.unit_cost]);
+            [config.labId, o.id, n += 1, l.sku_id, skus.get(l.sku_id).unit, l.quantity, l.unit_cost ?? previos.get(l.sku_id) ?? null]);
         }
+      } else if (cambiaProveedor) {
+        // Sin líneas en el cuerpo, las líneas siguen, pero ninguna conserva el precio del proveedor anterior (R16/R25).
+        await c.query('UPDATE inventory_purchase_order_lines SET unit_cost=NULL WHERE laboratory_id=$1 AND purchase_order_id=$2 AND unit_cost IS NOT NULL',
+          [config.labId, o.id]);
       }
-      const huella = (await c.query(`SELECT md5($3::text||'|'||$4::text||'|'||coalesce((SELECT string_agg(l.sku_id::text||':'||l.quantity::text||':'||l.unit_cost::text,';' ORDER BY l.sku_id::text)
+      // Misma huella que inventory_purchase_order_fingerprint (061: un precio pendiente cuenta como «pendiente»).
+      const huella = (await c.query(`SELECT md5($3::text||'|'||$4::text||'|'||coalesce((SELECT string_agg(l.sku_id::text||':'||l.quantity::text||':'||coalesce(l.unit_cost::text,'pendiente'),';' ORDER BY l.sku_id::text)
         FROM inventory_purchase_order_lines l WHERE l.laboratory_id=$1 AND l.purchase_order_id=$2),'')) AS h`,
       [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id])).rows[0].h;
       const relevante = huella !== o.fingerprint;
@@ -476,17 +629,71 @@ export function registrarAbastecimiento({read, command, config}) {
           approved_by=CASE WHEN $9 THEN NULL ELSE approved_by END,approved_at=CASE WHEN $9 THEN NULL ELSE approved_at END,
           approval_note=CASE WHEN $9 THEN NULL ELSE approval_note END,approval_fingerprint=CASE WHEN $9 THEN NULL ELSE approval_fingerprint END,
           edited_by=CASE WHEN $9 THEN $10::uuid ELSE edited_by END,edited_at=CASE WHEN $9 THEN clock_timestamp() ELSE edited_at END,revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status`,
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status,edited_by`,
       [config.labId, o.id, body.supplier_id ?? o.supplier_id, body.warehouse_id ?? o.warehouse_id, body.expected_date !== undefined, body.expected_date ?? null,
         body.notes !== undefined, body.notes ?? null, relevante, auth.user_id])).rows[0];
       const invalidada = relevante && o.approval_status === 'aprobada';
-      if (relevante) {
-        await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
+      const pendientes = await preciosPendientes(c, config, o.id);
+      // R14: si quedan precios pendientes avisa a quien los captura; si no, a quien aprueba. AUD-62: sin quien la creó ni quien
+      // hizo este cambio (edited_by).
+      // AUD-85: si quedan precios por capturar, los «por aprobar» anteriores quedan leídos para todos (ya no puede aprobarse).
+      // AUD-92: el «por aprobar» solo sale si la política exige aprobar.
+      if (relevante && pendientes.length) {
+        await leidosPorAprobarOc(c, config, o.id);
+        await avisarPreciosPendientes(c, config, {id: o.id, folioOc: o.folio, lineas: pendientes.length,
+          motivo: cambiaProveedor ? 'Cambió el proveedor: los precios capturados para el anterior dejaron de valer.' : null});
+      } else if (relevante) {
+        await avisarOcPorAprobarSiExige(c, config, {id: o.id, title: `${o.folio} por aprobar${invalidada ? ' de nuevo' : ''}`,
           body: invalidada ? 'Cambió proveedor, almacén o líneas: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador modificada.',
-          entity: 'orden_compra', entityId: o.id, audience: 'inventario.aprobar_compras'});
+          creo: o.created_by, edito: r.edited_by});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_editada',
-        data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null}});
+        data: {folio: o.folio, relevant: relevante, approval_invalidated: invalidada, lines: body.lines ? String(body.lines.length) : null,
+          supplier_changed: cambiaProveedor, missing_prices: String(pendientes.length)}});
+      return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: r.r, approval_status: r.approval_status}};
+    },
+  });
+
+  // Capturar precios del borrador (AUD-03): quien tiene el permiso de costos fija el costo unitario de las líneas indicadas
+  // (las demás no cambian). Es una edición del borrador (comando editarOrdenCompra, que la consistencia de Inventarios ya
+  // vigila; en la bitácora, «orden_compra_precios_capturados»): si cambia la huella, la aprobación vigente deja de valer y
+  // queda quién lo hizo (con aprobador distinto, esa persona ya no puede aprobarla).
+  command('/api/v1/inventario/compras/ordenes/:id/precios', {
+    name: 'editarOrdenCompra', params: idParam, permissions: PRECIOS,
+    schema: z.strictObject({expected_revision: revision,
+      lines: z.array(z.strictObject({line: z.number().int().min(1).max(1000), unit_cost: quantity})).min(1).max(100)})
+      .refine(v => new Set(v.lines.map(l => l.line)).size === v.lines.length, 'línea repetida'),
+    receipt: ordenReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const o = await orden(c, config, params.id);
+      revisa(o.revision, body.expected_revision, 'la orden de compra');
+      if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `los precios se capturan en el borrador (la OC está ${o.status})`);
+      const lineas = new Set((await c.query('SELECT line FROM inventory_purchase_order_lines WHERE laboratory_id=$1 AND purchase_order_id=$2 FOR UPDATE',
+        [config.labId, o.id])).rows.map(r => r.line));
+      const ajena = body.lines.find(l => !lineas.has(l.line));
+      if (ajena) fail(422, 'DATOS_INVALIDOS', `la OC no tiene la línea ${ajena.line}`);
+      for (const l of body.lines) {
+        await c.query('UPDATE inventory_purchase_order_lines SET unit_cost=$4::numeric WHERE laboratory_id=$1 AND purchase_order_id=$2 AND line=$3',
+          [config.labId, o.id, l.line, l.unit_cost]);
+      }
+      const relevante = (await c.query('SELECT inventory_purchase_order_fingerprint($1,$2) AS h', [config.labId, o.id])).rows[0].h !== o.fingerprint;
+      const r = (await c.query(`UPDATE inventory_purchase_orders SET
+          approval_status=CASE WHEN $3 THEN 'pendiente' ELSE approval_status END,approval_basis=CASE WHEN $3 THEN NULL ELSE approval_basis END,
+          approved_by=CASE WHEN $3 THEN NULL ELSE approved_by END,approved_at=CASE WHEN $3 THEN NULL ELSE approved_at END,
+          approval_note=CASE WHEN $3 THEN NULL ELSE approval_note END,approval_fingerprint=CASE WHEN $3 THEN NULL ELSE approval_fingerprint END,
+          edited_by=CASE WHEN $3 THEN $4::uuid ELSE edited_by END,edited_at=CASE WHEN $3 THEN clock_timestamp() ELSE edited_at END,revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r,approval_status,edited_by`, [config.labId, o.id, relevante, auth.user_id])).rows[0];
+      const invalidada = relevante && o.approval_status === 'aprobada';
+      const pendientes = await preciosPendientes(c, config, o.id);
+      // AUD-62: sin quien la creó ni quien capturó los precios (edited_by). AUD-92: solo si la política exige aprobar.
+      if (relevante && !pendientes.length) {
+        await avisarOcPorAprobarSiExige(c, config, {id: o.id, title: `${o.folio} con precios: por aprobar${invalidada ? ' de nuevo' : ''}`,
+          body: invalidada ? 'Cambiaron los precios: la aprobación anterior dejó de valer.' : 'Orden de compra en borrador con todos sus precios.',
+          creo: o.created_by, edito: r.edited_by});
+      }
+      await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_precios_capturados',
+        data: {folio: o.folio, lines: body.lines.map(l => ({line: String(l.line), unit_cost: l.unit_cost})), approval_invalidated: invalidada,
+          missing_prices: String(pendientes.length)}});
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: r.r, approval_status: r.approval_status}};
     },
   });
@@ -502,6 +709,10 @@ export function registrarAbastecimiento({read, command, config}) {
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `solo se aprueba una OC en borrador (está ${o.status})`);
       if (o.approval_status === 'aprobada' && o.approval_fingerprint === o.fingerprint) fail(409, 'YA_APROBADA', `${o.folio} ya tiene una aprobación vigente`);
+      // La aprobación ampara proveedor, almacén y líneas con su costo: con precios pendientes no hay qué aprobar (capturarlos
+      // después la vencería).
+      const pendientes = await preciosPendientes(c, config, o.id);
+      if (pendientes.length) faltanPrecios(o.folio, pendientes, 'aprobarla');
       const politica = await politicaCompras(c, config);
       if (politica.aprobador_distinto && (o.created_by === auth.user_id || o.edited_by === auth.user_id)) {
         fail(409, 'APROBADOR_DISTINTO', 'la configuración exige que apruebe una persona distinta de quien creó o modificó la orden');
@@ -509,9 +720,15 @@ export function registrarAbastecimiento({read, command, config}) {
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET approval_status='aprobada',approval_basis='orden',approved_by=$3,approved_at=clock_timestamp(),
           approval_note=$4,approval_fingerprint=inventory_purchase_order_fingerprint(laboratory_id,id),revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.note])).rows[0].r;
+      // R17 (revisión de la etapa 3): la bitácora no guarda la huella. Es un md5 sin secreto de proveedor, almacén, artículos,
+      // cantidades y costos: con lo demás a la vista, el costo se recuperaba por fuerza bruta. Lo aprobado lo ampara la huella
+      // guardada en la OC (approval_fingerprint), que ninguna lectura proyecta.
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_aprobada',
-        data: {folio: o.folio, note: body.note, fingerprint: o.fingerprint}});
-      await notify(c, config, {kind: 'inventario.compra', severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
+        data: {folio: o.folio, note: body.note}});
+      // AUD-85: aprobada, sus «OC-… por aprobar» quedan leídos para todos sus destinatarios.
+      await leidosPorAprobarOc(c, config, o.id);
+      // AUD-61: «OC aprobada», con su propia regla, a quien compra.
+      await notify(c, config, {kind: AVISO_OC_APROBADA, severity: 'info', module: MODULO, title: `${o.folio} aprobada`, body: 'Ya puede enviarse al proveedor.',
         entity: 'orden_compra', entityId: o.id, audience: 'inventario.comprar'});
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'borrador', revision: rev, approval_status: 'aprobada'}};
     },
@@ -526,6 +743,8 @@ export function registrarAbastecimiento({read, command, config}) {
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (o.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}`);
       await existeActivo(c, config, 'suppliers', o.supplier_id, 'proveedor');
+      const pendientes = await preciosPendientes(c, config, o.id);
+      if (pendientes.length) faltanPrecios(o.folio, pendientes, 'enviarla');
       const pol = (await c.query('SELECT inventory_purchase_policy($1) AS p', [config.labId])).rows[0].p;
       const vigente = o.approval_status === 'aprobada' && o.approval_fingerprint === o.fingerprint;
       if (o.approval_status === 'aprobada' && !vigente) fail(409, 'APROBACION_VENCIDA', `${o.folio} cambió después de aprobarse: requiere aprobarse de nuevo`);
@@ -537,6 +756,10 @@ export function registrarAbastecimiento({read, command, config}) {
         revision: pol.revision ?? null})])).rows[0];
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_enviada',
         data: {folio: o.folio, canal: 'registro interno (este entorno no envía correo)', approval: rev.approval_status, policy_revision: pol.revision ?? null}});
+      // AUD-95 (David, 2026-10-08): enviada con la política apagada, sus «OC-… por aprobar» (p. ej., de cuando estaba encendida)
+      // quedan leídos para todos, como al aprobarla o cancelarla (AUD-85). Encendida no cambia nada: no se envía sin aprobación
+      // vigente, y la aprobación ya los dejó leídos.
+      if (pol.requiere_aprobacion === false) await leidosPorAprobarOc(c, config, o.id);
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'enviada', revision: rev.r, approval_status: rev.approval_status}};
     },
   });
@@ -549,9 +772,17 @@ export function registrarAbastecimiento({read, command, config}) {
       const o = await orden(c, config, params.id);
       revisa(o.revision, body.expected_revision, 'la orden de compra');
       if (!['borrador', 'enviada'].includes(o.status)) fail(409, 'TRANSICION_INVALIDA', `la OC está ${o.status}: con recepciones se cierra, no se cancela`);
+      // AUD-14 (b) (David, 2026-10-06; H-102): una OC con factura de proveedor vigente no se cancela; primero Finanzas anula la
+      // factura. La OC ya está bloqueada (FOR UPDATE): una factura en curso (que la lee FOR SHARE) se confirma antes y aquí se ve.
+      // La base repite la regla (inventory_purchase_order_invoiced, 074).
+      const factura = (await c.query(`SELECT folio FROM supplier_invoices WHERE laboratory_id=$1 AND purchase_order_id=$2 AND cancelled_at IS NULL
+        ORDER BY invoice_number LIMIT 1`, [config.labId, o.id])).rows[0];
+      if (factura) fail(409, 'OC_CON_FACTURA', `la ${o.folio} tiene la factura de proveedor ${factura.folio} vigente: Finanzas la anula primero y después se cancela la OC`);
       const rev = (await c.query(`UPDATE inventory_purchase_orders SET status='cancelada',cancelled_by=$3,cancelled_at=clock_timestamp(),cancel_reason=$4,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r`, [config.labId, o.id, auth.user_id, body.reason])).rows[0].r;
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'orden_compra', entityId: o.id, action: 'orden_compra_cancelada', data: {folio: o.folio, reason: body.reason}});
+      // AUD-85: cancelada, sus «OC-… por aprobar» quedan leídos para todos sus destinatarios.
+      await leidosPorAprobarOc(c, config, o.id);
       return {status: 200, result: {operation_id: key, purchase_order_id: o.id, folio: o.folio, status: 'cancelada', revision: rev}};
     },
   });

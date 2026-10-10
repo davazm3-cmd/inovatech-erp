@@ -5,6 +5,7 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fail, audit, notify, currentSettings, requireSettings,
   labToday, isoText, atText, guarded, isoDate, quantity, cursorFor, page, AT, INT, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 
 // Equipos del laboratorio (027). Catálogo con baja lógica, ficha técnica, planes preventivos con periodicidad configurable,
 // órdenes de trabajo (preventivas/correctivas) con cierre con evidencia, refacciones y costos como líneas append-only,
@@ -1016,19 +1017,23 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // Evalúa las alertas de calendario y uso y emite los avisos pendientes (una vez por alerta). Sin cron en este entorno:
-  // la interfaz lo invoca al abrir Alertas (usuarios que gestionan) y el registro de uso evalúa su propio equipo.
+  // Evalúa las alertas de calendario y uso y emite los avisos pendientes (una vez por alerta). La interfaz lo invoca al abrir
+  // Alertas (usuarios que gestionan) y el registro de uso evalúa su propio equipo. AUD-100: también lo corre el planificador
+  // (planificador.js); AUD-121: a nombre de la cuenta del sistema, y su auditoría lleva además `bitacora` (origen planificador y
+  // quién lo encendió).
+  const notificarAlertasEquipos = async ({client: c, actor, key, bitacora = null}) => {
+    const cfg = (await requireSettings(c, config, 'equipos.mantenimiento')).payload;
+    const today = await labToday(c, config);
+    const alertas = (await calcularAlertas(c, cfg, today)).filter(a => a.origin === 'calendario' || a.origin === 'uso');
+    const nuevas = await emitirAvisos(c, alertas, actor, key);
+    await audit(c, config, {actor, operation: key, module: 'equipos', entity: 'alertas_equipos', action: 'alertas_evaluadas',
+      data: {evaluadas: String(alertas.length), nuevas: String(nuevas), ...(bitacora ?? {})}});
+    return {evaluadas: String(alertas.length), nuevas: String(nuevas)};
+  };
+  registrarTareaPlanificador(app, {id: 'equipos.alertas', etiqueta: 'Alertas de Equipos', comando: 'notificarAlertasEquipos', ejecutar: notificarAlertasEquipos});
   command('/api/v1/equipos/alertas/avisos', {
     name: 'notificarAlertasEquipos', permissions: GESTIONAR, schema: z.strictObject({}),
     receipt: receiptFrom({operation_id: z.string(), evaluadas: z.string(), nuevas: z.string()}),
-    execute: async ({client: c, auth, key}) => {
-      const cfg = (await requireSettings(c, config, 'equipos.mantenimiento')).payload;
-      const today = await labToday(c, config);
-      const alertas = (await calcularAlertas(c, cfg, today)).filter(a => a.origin === 'calendario' || a.origin === 'uso');
-      const nuevas = await emitirAvisos(c, alertas, auth.user_id, key);
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'equipos', entity: 'alertas_equipos', action: 'alertas_evaluadas',
-        data: {evaluadas: String(alertas.length), nuevas: String(nuevas)}});
-      return {status: 200, result: {operation_id: key, evaluadas: String(alertas.length), nuevas: String(nuevas)}};
-    },
+    execute: async ({client, auth, key}) => ({status: 200, result: {operation_id: key, ...(await notificarAlertasEquipos({client, actor: auth.user_id, key}))}}),
   });
 }

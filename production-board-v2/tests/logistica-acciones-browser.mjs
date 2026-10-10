@@ -98,7 +98,7 @@ try {
   await dialogo(p).getByText('Mapas, navegación GPS y rastreo: no disponibles en este entorno').waitFor();
   await foto(p, 'a01-navegar');
   // Cerrar con su botón: un Escape enviado mientras la hoja aún se abre se pierde (fallaba sin carpeta de capturas).
-  await dialogo(p).getByRole('button', {name: 'Close'}).click();
+  await dialogo(p).getByRole('button', {name: 'Cerrar', exact: true}).click();
   await dialogo(p).waitFor({state: 'hidden'});
   log('Mensajero: «Navegar» muestra dirección y ventana; mapas y GPS fuera de alcance');
 
@@ -114,6 +114,7 @@ try {
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND d.id=$2 AND d.status='devuelto'`, [pre.id, acu.id]);
   assert.deepEqual(dev, {status: 'abierta', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
   await filaAcuse.getByTestId(`cerrar-${acu.code}`).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acu.code} cerrado`);
   assert.ok((await esperarFila('SELECT closed_at FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acu.id])).closed_at);
   log('BD:', pre.code, 'devuelto desde Recepción · salida (vuelve a «abierta», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
@@ -125,6 +126,7 @@ try {
   for (const r of enCurso) {
     await opcion(p, p.getByTestId('ruta-selector'), new RegExp(`^${r.code}`));
     await p.getByTestId(`ruta-${r.code}`).getByRole('button', {name: 'Cerrar ruta'}).click();
+    await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
     await toast(p, `Ruta ${r.code} cerrada`);
     await esperarFila("SELECT 1 AS ok FROM logistics_routes WHERE id=$1 AND status='cerrada' AND closed_at IS NOT NULL", [r.id]);
   }
@@ -157,6 +159,7 @@ try {
   await toast(p, `${up.code} → ${bulto1.code}`);
   await esperarFila('SELECT 1 AS ok FROM logistics_shipment_units WHERE shipment_id=$1 AND unit_id=$2 AND removed_at IS NULL AND package_id=$3', [pre.id, up.unit_id, bulto1.id]);
   await tarjeta.getByRole('button', {name: 'Descartar bulto vacío'}).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${nuevo.code} descartado`);
   // El aviso llega antes de que la vista recargue: se espera a que la tarjeta refleje el descarte antes de abrir otro formulario.
   await tarjeta.getByRole('button', {name: 'Descartar bulto vacío'}).waitFor({state: 'detached'});
@@ -265,7 +268,7 @@ try {
   const tarjetaB3 = p.getByTestId(`bulto-${b3.code}`);
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).click();
-    await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).locator('svg.text-emerald-600').waitFor();
+    await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).locator('svg.text-emerald-700').waitFor();
   }
   await tarjetaB3.getByTestId(`sello-${b3.code}`).fill('SEL-UI-2');
   await tarjetaB3.getByTestId(`sellar-${b3.code}`).click();
@@ -286,6 +289,7 @@ try {
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(`^${ruta2.code}`));
   await p.getByTestId(`ruta-${ruta2.code}`).getByText(`${envio3.code} · por cargar`).waitFor();
   await p.getByTestId('publicar-ruta').click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `Ruta ${ruta2.code} publicada`);
   await esperarFila("SELECT 1 AS ok FROM logistics_routes WHERE id=$1 AND status='publicada'", [ruta2.id]);
   await tab(p, 'mensajero');

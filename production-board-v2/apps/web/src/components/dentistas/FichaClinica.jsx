@@ -5,9 +5,10 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { Cajon } from '@/components/ui/cajon';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO } from './catalogos';
+import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
 import { ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, QueryState, Badge, EstadoCobroBadge, Restringido } from './shared';
 import { SeccionNotas, SeccionArchivos } from './Secciones';
 import { ClienteFormDialog, CambiarEstadoDialog, ContactoDialog, PortalConfigDialog, VincularDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
@@ -28,8 +29,8 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
   const refrescar = () => { q.reload(); onChanged?.(); };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="flex h-full w-full max-w-lg flex-col border-l bg-card shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Ficha de clínica">
+    // H-52: cajón con Escape, foco dentro y regreso al cerrar (components/ui/cajon.jsx).
+    <Cajon onClose={onClose} etiqueta="Ficha de clínica">
         <QueryState query={q} loadingLabel="Cargando ficha de la clínica…">
           {(c) => {
             const esClinica = c.tipo === 'clinic';
@@ -166,7 +167,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                               </button>
                             ) : <span className="shrink-0 text-[11px] text-muted-foreground">{d.casos_activos} {d.casos_activos === 1 ? 'caso' : 'casos'}</span>}
                             {perms.gestionar && d.vinculo_activo && (
-                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-600" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
+                              <Button variant="ghost" size="sm" className="h-7 shrink-0 px-1.5 text-[11px] text-red-700" onClick={() => { envio.setError(null); setDesvincular(d); }} aria-label={`Desvincular ${d.nombre}`}><Unlink className="h-3 w-3" /></Button>
                             )}
                           </div>
                         ))}
@@ -182,7 +183,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       <Separator className="my-4" />
                       <section>
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-sky-600" /><h4 className="text-sm font-semibold">Cuenta matriz</h4></div>
+                          <div className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-sky-700" /><h4 className="text-sm font-semibold">Cuenta matriz</h4></div>
                           <div className="flex items-center gap-2">
                             {perms.gestionar && <button type="button" onClick={() => setPortal(true)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"><ShieldCheck className="h-3 w-3" /> Permisos</button>}
                             <button type="button" onClick={() => onOpenPortal?.(c.id)} className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline">Abrir portal <ExternalLink className="h-3 w-3" /></button>
@@ -217,11 +218,17 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                         <>
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] text-muted-foreground">Saldo por cobrar (CxC)</span>
-                            <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-red-600' : 'text-foreground')}>{money(c.economia.saldo)}</span>
+                            <span className={cn('font-mono text-[13px] font-semibold tabular-nums', vencido ? 'text-red-700' : 'text-foreground')}>{money(c.economia.saldo)}</span>
                           </div>
                           <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
                             <Field label="Vencido" value={money(c.economia.vencido)} />
+                            {/* AUD-73: lo por decidir (orden cancelada antes de producción con saldo) sigue en el saldo, pero no es vencido: va aparte. */}
+                            {Number(c.economia.por_decidir) > 0 && <Field label={POR_DECIDIR} value={`${money(c.economia.por_decidir)} aparte del vencido`} />}
                             <Field label="Facturado (año)" value={money(c.economia.facturado_anio)} />
+                            {/* AUD-37: las canceladas antes de producción quedan fuera del facturado; las canceladas en producción, dentro por su neto. */}
+                            <Field label="Canceladas antes de producción (año)" value={`${c.economia.canceladas_anio.ordenes} · ${money(c.economia.canceladas_anio.importe)} fuera del facturado`} />
+                            <Field label="Canceladas en producción (año)"
+                              value={`${c.economia.canceladas_en_produccion_anio.ordenes} · ${money(c.economia.canceladas_en_produccion_anio.neto)} neto en el facturado`} />
                             <Field label="Límite de crédito" value={c.condiciones.limite_credito ? money(c.condiciones.limite_credito) : 'Sin límite registrado'} />
                             <Field label="Días de crédito" value={c.condiciones.dias_credito ?? 'Valor por defecto'} />
                           </dl>
@@ -282,8 +289,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
             );
           }}
         </QueryState>
-      </div>
-    </div>
+    </Cajon>
   );
 };
 

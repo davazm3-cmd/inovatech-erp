@@ -49,20 +49,96 @@ Detalles:
   `{client: c, auth, key, params, body}` y devuelve `{status, result}`. `receipt` = `receiptFrom({...})` y define las
   claves del acuse. **No uses la clave `code` en un acuse exitoso**: `code` está reservada para rechazos.
   Errores de negocio con `fail(status, CODIGO, detalle)`; restricciones de BD conocidas con `guarded(map, fn)`.
-- Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso).
-- Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`.
+- Registra `audit(...)` en cada comando y `notify(...)` cuando el evento merezca un aviso (audiencia = permiso), o a una
+  sola persona con `audienceUserId` (065, AUD-23), sin montos. Un aviso va a un permiso o a una persona, nunca a los dos.
+  Un aviso por permiso puede dejar fuera a una persona con `exceptUserId` (066, AUD-31; p. ej., quien originó el hecho):
+  no lo ve, no lo cuenta ni lo marca, aunque la regla del aviso cambie el destinatario. Desde la 068 (AUD-48 y AUD-51)
+  puede dejar fuera a dos con `exceptUserIds` (p. ej., quien pidió una solicitud de compra y quien eligió su cotización;
+  `exceptUserId` sigue valiendo). Una persona repetida cuenta una vez, y una tercera es un error del código que llama.
+  Cuando los avisos de un tipo sobre una entidad ya no piden nada, `marcarLeidoParaTodos` (`comun.js`, AUD-48) los deja
+  leídos para sus destinatarios de hoy, con la marca de lectura de cada persona. Desde la 071 (AUD-96) también registra
+  su resolución (`notification_resolutions`, solo de alta) y retira los «no leído» que había en ellos
+  (`notification_unread_marks`). `GET /api/v1/avisos` muestra leído un aviso resuelto a cualquiera que lo vea, también a
+  quien recibe el permiso después, salvo que esa persona lo haya dejado «no leído» (`POST /api/v1/avisos/lectura`). Un
+  módulo que resuelve avisos llama a `marcarLeidoParaTodos` en la transacción de su comando; no inserta resoluciones por
+  su cuenta. Un aviso que reemplaza a otros del mismo tipo sobre la misma entidad los deja leídos antes de registrarse
+  (AUD-77: «OC-… por aprobar», en `avisarOcPorAprobar` de `abastecimiento.js`): el nuevo nace sin leer.
+- **Todo tipo de aviso nuevo se declara en el catálogo** `apps/api/src/avisos-catalogo.js` (AUD-47), con su audiencia de
+  fábrica igual a la que pasa `notify()`, o con su forma especial: `dirigido` (a una persona), `audiencias` (el código usa
+  varios permisos; hoy ningún tipo la usa: AUD-61 separó `inventario.compra`) o `base` (lo escribe la base, no
+  `notify()`). Del catálogo salen las reglas de fábrica que crean `npm run instalar` y la semilla `010_base_erp.js`; al
+  actualizar, `migrate.js` crea las que falten (AUD-64). Ninguna otra semilla crea reglas. El tipo lleva además su
+  etiqueta en `AVISOS` (`apps/web/src/components/configuracion/estructura.js`), y `AVISOS_DESTINATARIO_FIJO` si es
+  dirigido o de la base, o `AVISOS_NOTA` si va a varios permisos. `tests/avisos-catalogo.test.mjs` (en `npm test`) falla
+  si una llamada a `notify()` usa un tipo fuera del catálogo o con otra audiencia, y
+  `tests/configuracion-formularios.test.mjs`, si falta la etiqueta, el destinatario fijo o la nota.
+- Fechas del laboratorio con `labToday` y `config.laboratoryTimezone`; instantes con `isoText(col)`. Desde la 074
+  (AUD-15), cada comando fija `innovatech.zona_laboratorio` en su transacción (`commands.js`), y los disparadores de la
+  base que necesitan el día del laboratorio la leen de ahí (p. ej., el año de los folios de Calidad). Nunca uses la zona
+  de la sesión de PostgreSQL.
+- **Orden de bloqueo** (etapa 5). Un comando nuevo que toque estas filas las bloquea en el mismo orden, para no
+  interbloquearse con los demás:
+  - **Logística y órdenes:** envíos → orden (`order_admin`) → unidades. Primero `bloquearEnviosDe` (`dominio/flujo.js`)
+    bloquea los envíos de las partidas; después la orden y las unidades; al final `partidasConBloqueo` lee partidas,
+    envíos y bultos ya bloqueados, y bloquea y vuelve a leer si apareció un envío nuevo. Lo usan `cancelarOrden` (H-43) y
+    el regreso de una unidad (AUD-05). El avance de una unidad la bloquea antes que la orden; por eso la marca de
+    «Terminada» vive en `order_terminations` y no en `order_admin` (072);
+  - **Dinero:** la cuenta del cliente (`customer_account_state`, `bloquearCuenta` de `dominio/finanzas.js`) antes que lo
+    demás. En Caja, cuenta → efectivo: conciliar y reabrir una conciliación bloquean la cuenta y después la custodia
+    (AUD-02).
+- **Unidad que maneja Logística:** antes de decidir sobre una unidad (cancelarla, regresarla), llama a
+  `rechazarSiLogistica(partidas, {enRuta, sellado})` (`dominio/flujo.js`) con las partidas de `partidasConBloqueo`. Rechaza
+  con 409 `UNIDAD_EN_RUTA` si va en un envío que no está abierto y con 409 `BULTO_SELLADO` si está en un bulto que no está
+  abierto. Los dos textos dicen qué hace Logística antes. Si procede, saca la unidad de su envío abierto con
+  `retirarDeEnvios` (`dominio/flujo.js`), la única forma de sacar partidas de envíos desde Órdenes o Producción: deja el
+  motivo en la partida, `unidad_retirada` en la custodia del bulto abierto y sube la revisión del envío. La usan la
+  cancelación (D27) y el regreso de una unidad (AUD-104).
+- **Orden cerrada:** lo que escribe en una orden (notas, archivos) llama antes a `ordenAbierta`
+  (`modulos/tablero-ordenes.js`): lee `order_admin` `FOR SHARE` y responde 409 `ORDEN_CERRADA` si está entregada o
+  cancelada (H-55, R-185). Leer sigue permitido. Una entidad de archivos lo hace en sus ganchos `existe` (subir) y
+  `alCambiar` (retirar).
+- **Folios internos** (CAR-, NCA-, NCR-, PAG-, FP-; CJ- en Caja; NC- y RT- en Calidad): salen de secuencias o contadores
+  de la base y pueden tener huecos cuando una operación se rechaza o se reintenta. Se aceptan porque no son fiscales
+  (AUD-15). Las notas de crédito de CxC usan «NCR-» desde la 073; «NC-» es de Calidad. Los de Calidad llevan el año del
+  laboratorio y reinician cada año (`quality_folio_counters`, 074).
+- **Tareas periódicas** (076, AUD-100): no se crea otro temporizador ni un cron. Un módulo que necesita una evaluación
+  periódica registra su tarea en el planificador con `registrarTareaPlanificador(app, {id, etiqueta, comando, ejecutar})`
+  (`src/planificador.js`), con la **misma** función que ejecuta su comando (ver `finanzas.vencidos` en
+  `modulos/finanzas.js`). El planificador le da `{client, actor, key, bitacora}` y crea su operación en `operations`.
+  Desde la 078 (AUD-121), `actor` es la cuenta «Sistema (planificador)» (`src/usuario-sistema.js`) y `bitacora` trae
+  `origen: 'planificador'`, `encendido_por`, `encendido_por_id` y `revision_planificador`: la auditoría debe ser la del
+  comando, con esos datos agregados. Un rechazo del comando (`fail`, p. ej. `CONFIGURACION_PENDIENTE`) deja la tarea
+  «omitida»; un error inesperado revierte solo esa tarea. Cada tarea tiene su interruptor, apagado de fábrica
+  (`scheduler_settings_versions.tasks`, AUD-122): una tarea nueva no corre hasta que el laboratorio la encienda. Si el
+  comando también se puede pulsar a mano, toma `pg_advisory_xact_lock(hashtext('<id de la tarea>'))` antes de buscar los
+  avisos del día, para no duplicarlos (ver `finanzas.vencidos`). El planificador viene apagado y la frecuencia la pone el
+  laboratorio; las pruebas lo exponen sin arrancarlo con `{planificador: {iniciar: false}}` y llaman a
+  `app.planificador.tick({ahora})` (`test-erp/planificador.test.js`).
+- **Cuentas del sistema** (078, AUD-121): `users.system_kind` no nulo marca una cuenta que no es una persona. Una lista
+  de personas (Usuarios, Personal) filtra `system_kind IS NULL`; los selectores que filtran por activos o por permiso ya
+  la dejan fuera, porque nace inactiva y sin permisos.
 - Listas largas: cursores opacos (`cursorFor`, `page`) como en `modulos/avisos.js`.
 - Archivos adjuntos: registra tu entidad con `registrarEntidadArchivo('<entidad>', {...})` (ver `modulos/calidad.js`)
   y usa `/api/v1/archivos` (subida binaria, lectura reautorizada).
 - Configuración: lectura/escritura genérica en `/api/v1/configuracion/ajustes/:scope` (validada con tu esquema zod).
+  Un ámbito puede declarar `apagarExige` (`{permiso, etiqueta, reglas, sinValorDeFabrica}`, ver `nomina.politica` en
+  `ajustes/destajo.js`): apagar una de esas reglas booleanas exige además ese permiso (403
+  `APAGAR_REGLA_NO_AUTORIZADO`); encenderla o editar otro campo, no. Una regla ausente en la versión guardada cuenta como
+  encendida, salvo las de `sinValorDeFabrica`, que cuentan como apagadas (065, AUD-23; AUD-32). La lectura del ámbito lo
+  informa en `apagar_exige`, y Configuración pone el candado (`bloqueosDeApagado`, `Ambitos.jsx`).
 
 Permisos disponibles (catálogo en `020_administracion_accesos.sql`): `configuracion.leer|gestionar|usuarios`,
 `auditoria.leer`, `ordenes.leer|crear|revisar|gestionar|economia`, `produccion.leer|operar|supervisar|configurar`,
-`calidad.leer|inspeccionar|gestionar|configurar`, `destajo.leer|registrar|configurar`, `nomina.leer|aprobar|pagar`,
+`calidad.leer|inspeccionar|gestionar|configurar`, `destajo.leer|registrar|configurar`, `nomina.leer|aprobar|pagar|politica`,
 `inventario.leer|ajustar|comprar|configurar|costos` (+ permisos heredados de inventario), `equipos.leer|gestionar|configurar`,
 `logistica.leer|operar|caja|configurar`, `finanzas.leer|facturar|cobranza|cxp|activos|reversar|configurar`,
-`dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. Si necesitas uno nuevo, insértalo en tu migración
-(`INSERT INTO permissions(code) VALUES …`) y asígnalo a los roles de la semilla en tu propia semilla.
+`dentistas.leer|gestionar|notas`, `inteligencia.leer|gestionar`. `nomina.politica` lo agrega la 065 (AUD-23): apagar
+una regla de cuatro ojos de la nómina. `ordenes.administrar` lo agrega la 072 («Regresar a revisión», T19, AUD-06) e
+`inventario.politica_conteos`, la 074 (escribir la política de conteos, AUD-09). `finanzas.politica_pagos_manuales` lo
+agrega la 075 (apagar la regla de autoconcesión de pagos manuales, AUD-107). Las migraciones no los dan a ningún rol;
+en una instalación nueva los trae Administración, y en una existente se asignan a mano (`ERP-PRODUCCION.md` §4.21 y
+§4.22). Si necesitas uno nuevo, insértalo en tu migración (`INSERT INTO permissions(code) VALUES …`) y asígnalo
+a los roles de la semilla en tu propia semilla.
 
 Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab` (Administración), `coordinador`,
 `tecnico`, `calidad`, `almacen`, `logistica`, `finanzas`, `direccion`, `recepcion`; además `dentista-a`, `dentista-b`
@@ -80,13 +156,24 @@ Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab`
   complejidad, evidencia, completitud, tiempo) y queda en `production_unit_events.data.participacion` del evento `salida`.
 - Calidad: `quality_checklists`, `quality_inspections`, `nonconformities`, `reworks` (023).
 - Cuentas por cobrar: `charges` (cargo al aprobar la orden), `charge_credits`, `payments` (efectivo/transferencia,
-  contexto `payments.manual.record`), `payment_applications`, `customer_account_state` (024).
+  contexto `payments.manual.record`), `payment_applications`, `customer_account_state` (024), `collection_decisions`
+  (069: decisión de cobranza sobre una orden cancelada por decidir, AUD-69; solo alta, mediante
+  `registrarDecisionCobranza`; la guarda exige un cargo por decidir, todo su saldo y, en «se acredita», su nota de crédito
+  de la misma operación).
 - Base: `sites`, `staff_members`, `user_profiles`, `user_preferences`, `tech_catalog_items`, `audit_entries`,
   `notifications`, `notification_rules`, `attachments`, `settings_versions/current` (019).
 - Inventario heredado (001–018): `skus`, `lots`, existencias, recepción, cuarentena, surtido, `stock_reservations`.
 
 Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entregarUnidades`, `avanzarUnidad`…),
-`dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…).
+`dominio/ordenes.js` (`cotizar`, `crearCargoDeOrden`, `estadoCobro`…), `dominio/ingreso-neto.js` (`porDecidir`,
+`fueraDelDso`, `decididoSeCobra`…), `dominio/rentabilidad.js` (`costoCanceladas`, `costoPosteriorCanceladas`).
+`porDecidir` es la única definición de «por decidir»: la usan Finanzas, Inteligencia, Dentistas (`CARGOS_SQL.por_decidir`,
+AUD-73) y la aprobación de órdenes (AUD-72). Órdenes y la marca por orden del portal la usan mediante `POR_DECIDIR_SQL`
+(`dominio/ordenes.js`, AUD-87 y AUD-89), y `estadoCobro` da `economy.payment_status`: `sin-cargo`, `pagado`,
+`por-decidir`, `vencido` o `pendiente`. Un vencido nuevo, en cualquier módulo, lo excluye con ella y lo informa aparte.
+Lo que ve la clínica de una orden (captura, su detalle y el portal) se calcula con `estadoParaClinica(estado_general,
+review_status)` (`dominio/crm.js`, AUD-106), nunca con `ESTADO_EXTERNO` solo: separa «devuelta» y «aceptada» de «en
+revisión». El tablero no la usa.
 
 ## 4. Frontend
 
@@ -98,7 +185,71 @@ Dominio reutilizable (solo importar, no modificar): `dominio/flujo.js` (`entrega
   sin permiso (403). Quita los datos mock del módulo (`@/data/*.js`) de tus componentes; no borres archivos de
   `@/data` que usen otros módulos.
 - Conserva el diseño y los flujos del prototipo; cambia solo lo necesario y explica los ajustes en tu informe.
-- Props que `DashboardPage` entrega a cada módulo (no cambian): `onBack`, `quickNav`, `onNavigateModule`,
+- Si una regla del servidor impide una acción a quien consulta, la lectura dice por qué (p. ej., `approval_blocked` en
+  Compras, AUD-33; `cancelacion.autorizacion_bloqueada` en Nómina, AUD-30) y la interfaz no repite la regla. El control
+  queda deshabilitado con la explicación a la vista, junto a él, no solo en `title`: en Firefox, un botón deshabilitado
+  puede no mostrar su título. Si se puede, se liga con `aria-describedby`.
+- La pantalla de inicio la decide `pantallaInicio(can)` (`@/lib/orderConfig`, AUD-53): el primer módulo visible, salvo
+  quien entra a Inventarios solo por un permiso de Compras (costos, comprar o aprobar compras; AUD-76) y ve Nómina
+  productiva, que abre en Finanzas › Nómina productiva.
+- Pestañas y botones que navegan (AUD-65): las pestañas con permiso propio se declaran en `@/lib/orderConfig`
+  (`BASE_PESTANAS` y `PERMISO_PESTANA`). Cada página filtra su barra con `pestanaVisible(módulo, pestaña, can)` y todo
+  botón o enlace hacia otra pestaña o módulo se muestra solo si `puedeAbrir(módulo, pestaña, can)` lo permite: la regla
+  no se copia en el botón. Si el destino es una pestaña concreta de Finanzas o Inventarios, el botón se condiciona con
+  esa pestaña aunque abra el módulo sin indicarla: quien ve el módulo solo por otra pestaña caería en ella (p. ej.
+  «Ir a Finanzas» de Dentistas exige `estados` y el de la cartera vencida de Inteligencia › Hoy lleva a `resumen`).
+  `navegarA` (`DashboardPage`) tampoco abre un destino que la sesión no puede abrir. La prueba
+  `tests/navegacion-pestanas.test.mjs` compara la barra de cada página con `puedeAbrir`, revisa que cada destino exista
+  y que el «Ir a …» de las alertas de Hoy lleve a todos a la misma pantalla. Un módulo con pestañas fuera de su base
+  (`salvo` de `BASE_PESTANAS`) lo ve también quien solo puede abrir una de ellas (AUD-76): los permisos de esas pestañas
+  van además en `MODULES.read`, y `tests/navegacion-aud76.test.mjs` exige esa coherencia (quien abre una pestaña ve el
+  módulo, y quien ve el módulo abre al menos una).
+- Botón de volver de cada módulo (AUD-66): la página recibe `volver` y lo llama con su pestaña actual; `volver(pestaña)`
+  da `{ etiqueta, ir }` («Órdenes» a quien ve Órdenes; «Inicio» a quien no) o `null` en la pantalla de inicio, y entonces
+  el botón no se dibuja (`botonVolver` en `@/lib/orderConfig`).
+- **El lugar en la dirección** (H-45): el módulo y la pestaña viven en `/?modulo=…&pestana=…` (`@/lib/navegacion`).
+  Cambiar de módulo agrega una entrada al historial y cambiar de pestaña reemplaza la actual. La página no escribe la
+  dirección: basta con que llame a `volver(pestaña)` al dibujarse (AUD-66). Una pestaña nueva se agrega a `TABS` de su
+  página y a `PESTANAS` de `navegacion.js`; `tests/navegacion-etapa6.test.mjs` exige que coincidan. La dirección se
+  valida con `canSeeModule`, `puedeAbrir` y esa lista; lo que no pasa cae en la pantalla de inicio. Para pruebas de
+  navegador: desde H-45, `page.reload()` conserva el módulo y la pestaña; para volver al inicio se usa
+  ``page.goto(`${BASE}/`)``.
+- **Barras que no caben** (H-44, AUD-101): una barra horizontal de pestañas o indicadores se envuelve en
+  `BarraDesplazable` (`@/components/ui/barra-desplazable`), sin cambiar sus pestañas. Pone flechas con «+N» y degradado
+  solo cuando hay más, convierte la rueda vertical (también la de Firefox, en líneas) y trae a la vista la pestaña activa
+  (`aria-selected`, `aria-current` o `data-activa`). No depende de `::-webkit-scrollbar`.
+- **Datos que da el laboratorio** (AUD-19): toda pantalla que en una instalación nueva aparezca vacía y pida datos que
+  solo da el laboratorio lleva `AvisoDatosLaboratorio` (`@/components/shared/AvisoDatosLaboratorio`). En Configuración,
+  la sección declara `datosLaboratorio: {texto, mientras}` en `estructura.js` y `ConfigSection` lo pinta.
+  `tests/erp-instalacion-datos-laboratorio.e2e.mjs` (con `--instalar`) lo vigila.
+- **Ajustes pendientes** (H-49): el aviso del tablero lo dibuja `AvisoConfiguracion` (`components/layout/`) con
+  `configuracionPendiente()` (`@/lib/operacion`), con los nombres de Configuración y enlace solo para quien puede
+  guardar. Un ajuste nuevo del tablero lleva en `escribir` los mismos permisos que su ámbito en `AMBITOS` del servidor;
+  `tests/navegacion-etapa6.test.mjs` lo compara.
+- **Formularios** (H-50 y H-51): el nombre de cada campo se conecta con su control mediante `Campo` (Inventarios,
+  Logística, Equipos) o `useControlAsociado` (`@/components/ui/campo`), con `required` y `error` bajo el campo. Un botón
+  apagado dice qué falta con `<Faltan lista={…} />` junto a él. Un filtro sin etiqueta visible lleva `aria-label`.
+- **Diálogos y paneles** (H-52, H-107 y H-116): un panel lateral propio usa `<Cajon>` (`@/components/ui/cajon`), no un
+  `div` con `role="dialog"`. Dialog, Sheet, AlertDialog y Cajon devuelven el foco al botón que los abrió
+  (`useRetornoFoco`, `@/components/ui/foco`). Una acción de un clic que no se deshace pide confirmación con
+  `useConfirmar` (`@/components/ui/confirmar`).
+- **Mensajes de error** (AUD-123): el texto que se muestra sale de `ApiError.message` (`@/lib/mensajesError`), que ya
+  llega sin el código técnico. No se pinta `error.code` en un aviso: queda en `ApiError.code` para soporte (o en un
+  `data-code`). Un campo nuevo que el servidor pueda nombrar en un 400 `DATOS_INVALIDOS` se agrega a `NOMBRES_CAMPO`.
+- **Conflictos de revisión** (H-111): un formulario de edición que recibe 409 `REVISION_CAMBIO` usa `useVersionVigente`
+  y `AvisoVersionVigente`: relee el registro, adopta su revisión, conserva lo escrito y dice qué cambió. No pide «Cierra
+  y vuelve a abrir».
+- **Contraste y tamaño** (H-109): el texto secundario usa `text-muted-foreground` sin opacidad, sin `text-[8px]` ni
+  `text-[9px]` (mínimo 10 px) y sin los tonos 400–600 de bajo contraste; `tests/ux-resto-etapa6.test.mjs` lo impide.
+- **Teléfono** (AUD-128, H-114): por debajo de 768 px la barra ejecutiva va compacta y fija (`usePantallaTelefono`,
+  `components/layout/ExecutiveBar.jsx`); por debajo de 640 px, la barra plegable no se muestra fuera de Producción y
+  Órdenes. Revisa tu módulo a 390×844.
+- **Preferencias por persona** (AUD-125): lo que se recuerda en el navegador (columnas, barra) se lee y escribe con
+  `try/catch` y la pantalla funciona sin almacenamiento (ver `components/ordenes/columnas.js`).
+- **Sesión propia** (H-112): una pantalla que guarda su propia copia de la sesión (p. ej., Recepción y Surtido) manda la
+  cabecera CSRF con `await csrfVigente(session.csrf_token)` (`@/lib/api`), nunca con la copia directa: tras volver a
+  entrar en otra pestaña, la copia trae el valor de la sesión vencida.
+- Props que `DashboardPage` entrega a cada módulo: `volver`, `quickNav`, `onNavigateModule`,
   `flowModel`, `orders` (según el módulo). En el modelo real:
   - `order.id` = UUID de la orden; `order.code` = folio; `order.doctorId` = UUID del dentista;
     `order.customerId` = UUID del cliente; `order.clinicaId` = UUID del cliente si es clínica, si no `null`.

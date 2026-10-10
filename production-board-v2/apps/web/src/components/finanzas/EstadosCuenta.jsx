@@ -39,7 +39,7 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;pad
 <tr><td class="n">${esc(money(e.saldo_inicial))}</td><td class="n">${esc(money(e.cargosTotal))}</td><td class="n">${esc(money(e.notas_credito))}</td><td class="n">${esc(money(e.pagosNetos))}</td><td class="n"><strong>${esc(money(e.saldo_final))}</strong></td></tr></table>
 <h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Concepto</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${filas || '<tr><td colspan="6">Sin movimientos en el periodo.</td></tr>'}</table>
 <h2>Aplicaciones de pagos del periodo</h2><table><tr><th>Fecha</th><th>Pago</th><th>Cargo</th><th class="n">Importe</th></tr>${apl || '<tr><td colspan="4">Sin aplicaciones en el periodo.</td></tr>'}</table>
-<p>A hoy: saldo por cobrar ${esc(money(e.a_hoy.saldo_por_cobrar))} · vencido ${esc(money(e.a_hoy.vencido))} · anticipos sin aplicar ${esc(money(e.a_hoy.anticipos))}.</p>
+<p>A hoy: saldo por cobrar ${esc(money(e.a_hoy.saldo_por_cobrar))} · vencido ${esc(money(e.a_hoy.vencido))}${Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${esc(money(e.a_hoy.por_decidir))} (aparte)` : ''} · anticipos sin aplicar ${esc(money(e.a_hoy.anticipos))}.</p>
 <p class="nota">Documento informativo interno. No es un comprobante fiscal (CFDI).</p></body></html>`);
   w.document.close();
   w.focus();
@@ -55,6 +55,8 @@ const SummaryCell = ({ label, value, tone, strong }) => (
 
 // Estado de cuenta por cliente y periodo: saldo inicial, movimientos con signo y saldo corrido, saldo final (el
 // servidor comprueba saldo final = inicial + Σ movimientos), aplicaciones de pagos y situación a hoy. Imprimible.
+// `foco.customerId` llega de la navegación (Cuentas por cobrar, el estado de cuenta de Dentistas y, desde AUD-75, la ficha del
+// doctor con la clínica elegida) y deja ese cliente seleccionado.
 const EstadosCuenta = ({ foco }) => {
   const cuentas = useApiQuery('/finanzas/cuentas');
   const [selected, setSelected] = useState('');
@@ -72,6 +74,17 @@ const EstadosCuenta = ({ foco }) => {
   if (hasta) qs.set('hasta', hasta);
   const estado = useApiQuery(selected && hoy ? `/finanzas/estados-cuenta/${selected}?${qs}` : null, { keepPrevious: false });
   useAlCambiarFinanzas(estado.reload);
+  // AUD-75: el cliente que llega de la navegación puede no tener cargos ni pagos (la lista solo trae cuentas con movimientos): el
+  // selector lo muestra con los datos de su estado de cuenta, que el servidor ya autorizó, y lo conserva mientras la pestaña siga
+  // abierta (al cambiar el periodo o elegir otro cliente).
+  const [fueraDeLista, setFueraDeLista] = useState(null);
+  const clienteEstado = estado.data?.cliente;
+  useEffect(() => {
+    if (clienteEstado && !lista.some((x) => x.customer_id === clienteEstado.customer_id)) {
+      setFueraDeLista({ customer_id: clienteEstado.customer_id, code: clienteEstado.code, name: clienteEstado.name });
+    }
+  }, [clienteEstado, lista]);
+  const opciones = fueraDeLista && !lista.some((x) => x.customer_id === fueraDeLista.customer_id) ? [...lista, fueraDeLista] : lista;
   const qTexto = search.trim().toLowerCase();
   const clear = () => { setSearch(''); setPeriodo('todo'); setLibre({ desde: '', hasta: '' }); };
 
@@ -80,7 +93,7 @@ const EstadosCuenta = ({ foco }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <Select value={selected} onValueChange={setSelected}>
           <SelectTrigger className="h-8 w-[280px] text-xs" aria-label="Cliente del estado de cuenta"><SelectValue placeholder={cuentas.loading ? 'Cargando clientes…' : 'Selecciona el cliente'} /></SelectTrigger>
-          <SelectContent>{lista.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
+          <SelectContent>{opciones.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo"><SelectValue /></SelectTrigger>
@@ -106,7 +119,7 @@ const EstadosCuenta = ({ foco }) => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-6">
-        {cuentas.data && lista.length === 0 ? (
+        {cuentas.data && lista.length === 0 && !selected ? (
           <EmptyState icon={ScrollText} title="Sin cuentas con movimientos" description="Los estados de cuenta aparecen cuando un cliente tiene cargos o pagos." />
         ) : !selected ? null : (
           <ApiEstado query={estado} loadingLabel="Generando estado de cuenta…" restrictedTitle="Montos restringidos">
@@ -134,7 +147,7 @@ const EstadosCuenta = ({ foco }) => {
                     <SummaryCell label="Saldo inicial" value={money(e.saldo_inicial)} />
                     <SummaryCell label="Cargos y notas de cargo" value={money(cargosTotal)} tone="text-blue-600" />
                     <SummaryCell label="Notas de crédito" value={money(e.notas_credito)} tone="text-violet-600" />
-                    <SummaryCell label="Pagos netos" value={money(pagosNetos)} tone="text-emerald-600" />
+                    <SummaryCell label="Pagos netos" value={money(pagosNetos)} tone="text-emerald-700" />
                     <SummaryCell label="Saldo final" value={money(e.saldo_final)} strong />
                   </div>
                   <div className="divide-y">
@@ -149,7 +162,7 @@ const EstadosCuenta = ({ foco }) => {
                         <span className="w-32"><MovTipoBadge tipo={m.tipo} /></span>
                         <span className="w-24 font-mono text-[11px]">{m.folio}</span>
                         <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={m.concepto}>{m.concepto}</span>
-                        <span className={cn('w-28 text-right font-mono text-[12px] tabular-nums', Number(m.importe) < 0 ? 'text-emerald-600' : 'text-blue-600')}>{money(m.importe)}</span>
+                        <span className={cn('w-28 text-right font-mono text-[12px] tabular-nums', Number(m.importe) < 0 ? 'text-emerald-700' : 'text-blue-600')}>{money(m.importe)}</span>
                         <span className="w-28 text-right font-mono text-[12px] tabular-nums text-foreground">{money(m.saldo)}</span>
                       </div>
                     ))}
@@ -159,7 +172,7 @@ const EstadosCuenta = ({ foco }) => {
                       <p className="text-[11px] font-semibold">Aplicaciones de pagos del periodo</p>
                       <div className="mt-1.5 grid gap-1 sm:grid-cols-2">
                         {e.aplicaciones.map((a, i) => (
-                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{a.fecha} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-red-600' : 'text-foreground'}>{money(a.importe)}</span></p>
+                          <p key={i} className="font-mono text-[11px] text-muted-foreground">{a.fecha} · {a.pago_folio} → {a.cargo_folio} · <span className={Number(a.importe) < 0 ? 'text-red-700' : 'text-foreground'}>{money(a.importe)}</span></p>
                         ))}
                       </div>
                     </div>
@@ -167,7 +180,7 @@ const EstadosCuenta = ({ foco }) => {
                   <div className={cn('flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5', vencido ? 'bg-red-50/60' : 'bg-muted/20')}>
                     <span className={cn('flex items-center gap-1.5 text-[11px] font-medium', vencido ? 'text-red-700' : 'text-muted-foreground')}>
                       {vencido ? <AlertTriangle className="h-3.5 w-3.5" /> : <ArrowDownToLine className="h-3.5 w-3.5" />}
-                      A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
+                      A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
                     </span>
                     <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-red-700')}>
                       <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'Cuadra: saldo inicial + movimientos = saldo final' : 'No cuadra: revisar'}

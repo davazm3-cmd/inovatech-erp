@@ -6,6 +6,8 @@ import {resolve} from 'node:path';
 import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
 import {ROLES, permisosAdministracion} from './roles-propuestos.js';
+import {crearReglasDeFabrica} from './avisos-catalogo.js';
+import {asegurarUsuarioSistema} from './usuario-sistema.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
@@ -14,7 +16,15 @@ import {ROLES, permisosAdministracion} from './roles-propuestos.js';
 //  · «Administración del laboratorio» y los 9 roles PROPUESTOS, rotulados «· propuesta» para que el laboratorio los ajuste;
 //  · el primer administrador, con su identidad del proveedor OIDC configurado (issuer + subject), el rol de Administración,
 //    la concesión directa de administrar accesos y su contexto interno para delegar pagos manuales;
-//  · el almacén predeterminado («Almacén principal», renombrable) y el modo de incorporación inicial (orden completa).
+//  · el almacén predeterminado («Almacén principal», renombrable) y el modo de incorporación inicial (orden completa);
+//  · AUD-47 (David, 2026-10-07): una regla por cada tipo de aviso que emite el código (avisos-catalogo.js), con el comportamiento
+//    de hoy: panel encendido, correo apagado y la audiencia de fábrica. No es un dato del laboratorio: solo hace visible y
+//    ajustable en Configuración › Avisos lo que ya pasa;
+//  · AUD-121 (David, 2026-10-08): la cuenta «Sistema (planificador)», a cuyo nombre corre el planificador; no inicia sesión ni
+//    tiene roles, y no aparece en Usuarios ni en los selectores de personas (usuario-sistema.js, 078);
+//  · su entrada en la bitácora («laboratorio_instalado»).
+// El resto del personal se da de alta por invitación desde Configuración › Usuarios (AUD-18, 057): ninguna herramienta del
+// dueño crea usuarios.
 export async function instalar(config, {adminNombre, adminSubject, adminCorreo = null} = {}) {
   if (!adminNombre?.trim() || adminNombre.trim().length > 120) throw new Error('--admin-nombre es obligatorio (1 a 120 caracteres).');
   if (!adminSubject?.trim() || adminSubject.length > 255) throw new Error('--admin-subject es obligatorio: el «sub» de la cuenta en el proveedor OIDC.');
@@ -66,9 +76,21 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa',$2)",
       [lab, 'Valor inicial de la instalación; el laboratorio lo cambia en Configuración']);
     await c.query('INSERT INTO incorporation_config VALUES($1,1)', [lab]);
+    // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)», sin inicio de sesión ni roles (usuario-sistema.js).
+    const sistema = (await asegurarUsuarioSistema(c, lab)).id;
+    // AUD-47: reglas de aviso de fábrica (las mismas que crean las semillas de desarrollo, sin la preferencia de correo de ejemplo).
+    // crearReglasDeFabrica devuelve los tipos creados (AUD-64 los anota al actualizar); aquí basta cuántas.
+    const reglasAviso = (await crearReglasDeFabrica(c, lab)).length;
+    // Rastro de la instalación (OPE-16): la bitácora exige un actor del laboratorio; es el primer administrador, y
+    // `ejecutada_por` dice qué rol de la base la corrió.
+    const dueno = (await c.query('SELECT current_user AS u')).rows[0].u;
+    await c.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+      VALUES($1,$2,$3,NULL,'configuracion','laboratorio',$1,'laboratorio_instalado',$4)`, [lab, randomUUID(), admin, {
+      herramienta: 'instalar', ejecutada_por: `${dueno} (dueño de la base)`, entorno: config.environment, issuer: config.issuer,
+      subject_administrador: adminSubject.trim(), roles: String(Object.keys(roles).length), reglas_aviso: String(reglasAviso), usuario_sistema: sistema}]);
     await checkRuntimePrivilegeBoundary(c);
     await c.query('COMMIT');
-    return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length};
+    return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length, reglas_aviso: reglasAviso, usuario_sistema: sistema};
   } catch (e) {
     if (c) await c.query('ROLLBACK').catch(() => {});
     throw e;
@@ -81,6 +103,9 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const {values} = parseArgs({options: {'admin-nombre': {type: 'string'}, 'admin-subject': {type: 'string'}, 'admin-correo': {type: 'string'}}});
   const r = await instalar(cargarConfig(), {adminNombre: values['admin-nombre'], adminSubject: values['admin-subject'], adminCorreo: values['admin-correo'] ?? null});
-  console.log(`Laboratorio instalado (${r.laboratory_id}): ${r.roles} roles (9 propuestos), administrador ${r.admin_user_id}, almacén predeterminado ${r.warehouse_id}.`);
-  console.log('Siguiente: el administrador entra con su cuenta y completa Configuración (laboratorio, catálogo, clientes, usuarios).');
+  console.log(`Laboratorio instalado (${r.laboratory_id}): ${r.roles} roles (9 propuestos), administrador ${r.admin_user_id}, almacén predeterminado ${r.warehouse_id},`
+    + ` ${r.reglas_aviso} reglas de aviso de fábrica (Configuración › Avisos).`);
+  console.log('Siguiente: el administrador entra con su cuenta y completa Configuración (laboratorio, catálogo, clientes).');
+  console.log('Alta del personal: en Configuración › Política de acceso, «Permitir invitaciones»; después, en Usuarios › «Invitar usuario», con sus roles.');
+  console.log('El sistema muestra una sola vez un enlace de un solo uso (vence en 72 h) que Administración entrega a mano; la persona lo abre, entra con su cuenta del proveedor de identidad y queda vinculada.');
 }

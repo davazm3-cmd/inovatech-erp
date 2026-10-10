@@ -16,8 +16,10 @@ import {
   Activity,
   Timer,
   LineChart,
+  RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { estadoVacioTablero } from '@/lib/estadosVacios';
 import { cn } from '@/lib/utils';
 import { normalizarTexto } from '@/lib/texto';
 import { enrichOrden, filtrosDeClinica, dentistasDe } from '@/lib/clientesOrden';
@@ -31,6 +33,7 @@ import { SLA_META } from '@/lib/flow';
 import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { useApiQuery } from '@/lib/useApi';
+import { pestanaVisible } from '@/lib/orderConfig';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -69,7 +72,7 @@ const TABS = [
 ];
 
 const ProduccionPage = ({
-  onBack,
+  volver,
   quickNav,
   orders = [],
   flowModel,
@@ -85,6 +88,8 @@ const ProduccionPage = ({
   orderFilter,
   onClearOrderFilter,
   mostrarEntregadas = false,
+  hayOrdenes = null,
+  onOpenOrdenes,
 }) => {
   const { can } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
@@ -93,8 +98,9 @@ const ProduccionPage = ({
   const canSeeCosts = FLOW_COSTS.disponible;
   // Destajo solo para quien puede leerlo (el servidor responde 403 a los demás): la pestaña no se ofrece ni se consulta.
   // DEC-5 (David, 2026-10-05): quien registra el destajo (Coordinación) entra a Destajo sin ver montos; los ve «Pagos y costos».
-  const verDestajo = can('destajo.leer', 'destajo.registrar');
-  const tabsVisibles = useMemo(() => TABS.filter((t) => t.id !== 'destajo' || verDestajo), [verDestajo]);
+  // La regla vive en lib/orderConfig.js (pestanaVisible, AUD-65), la misma que consultan los botones que llevan a una pestaña.
+  const verDestajo = pestanaVisible('produccion', 'destajo', can);
+  const tabsVisibles = useMemo(() => TABS.filter((t) => pestanaVisible('produccion', t.id, can)), [can]);
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
   const [timelineUnit, setTimelineUnit] = useState(null); // UP abierta en la línea de tiempo
@@ -138,6 +144,13 @@ const ProduccionPage = ({
   useEffect(() => {
     if (!quickNav || quickNav.module !== 'produccion' || !quickNav.key) return;
     const key = quickNav.key;
+    // H-45: una pestaña pedida por la dirección (Recargar, Atrás, un enlace) se abre tal cual, sin el filtro de la navegación
+    // rápida del panel lateral; así se restauran las 13 pestañas (Detalle de orden abre la primera orden activa, como al entrar).
+    if (quickNav.desdeDireccion && TABS.some((t) => t.id === key)) {
+      setSummaryKey(null);
+      setTab(key === 'destajo' && !verDestajo ? 'tablero' : key);
+      return;
+    }
     const tabMap = {
       nc: 'no-conformidades', retrabajos: 'retrabajos', tablero: 'tablero', destajo: 'destajo',
       capacidad: 'capacidad', restricciones: 'restricciones', 'riesgo-sla': 'riesgo-sla', analitica: 'analitica',
@@ -204,6 +217,16 @@ const ProduccionPage = ({
     });
   }, [flowModel, kbSearch, kbCategory, kbPriority, kbDoctor, kbClinica, kbSla, kbOnlyUrgent, kbOnlyToday, mostrarEntregadas]);
 
+  // H-113: UP del tablero antes de los filtros (solo la regla de entregadas) y por qué está vacío (lib/estadosVacios.js).
+  const unidadesTablero = useMemo(() => (flowModel?.units ?? []).filter((u) => !u.delivered || mostrarEntregadas), [flowModel, mostrarEntregadas]);
+  const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
+    || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
+  const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
+  const limpiarFiltrosTablero = () => {
+    setKbSearch(''); setKbPriority('all'); setKbCategory('all'); setKbDoctor('all'); setKbClinica('all'); setKbSla('all');
+    setKbOnlyUrgent(false); setKbOnlyToday(false); onClearOrderFilter?.();
+  };
+
   const clearKbAdvanced = () => {
     setKbDoctor('all');
     setKbClinica('all');
@@ -233,6 +256,9 @@ const ProduccionPage = ({
     setSummaryKey(null);
   };
 
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
+
   const slaFilters = [
     { id: 'all', label: 'Todo estado' },
     { id: 'ok', label: SLA_META.ok.label },
@@ -258,9 +284,10 @@ const ProduccionPage = ({
         onChange={(id) => { setTab(id); setSummaryKey(null); }}
         counts={counts}
         compact={headerCompact}
-        left={(
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={onBack} title="Volver a Órdenes de trabajo">
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">Órdenes</span>
+        left={regreso && (
+          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
+            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
+            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
           </Button>
         )}
         right={(
@@ -322,12 +349,32 @@ const ProduccionPage = ({
                 </FilterBar>
               )}
               {boardUnits.length === 0 ? (
-                <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-10">
-                  <div className="text-center">
-                    <p className="text-sm font-semibold">Sin Unidades de Producción en el Tablero de Flujo</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Ajusta los filtros o aprueba e incorpora órdenes desde Órdenes de trabajo.
-                    </p>
+                // H-113 (restos de la etapa 6): el vacío dice por qué: filtros sin resultado, laboratorio sin órdenes o sin UP.
+                <div className="flex min-h-0 flex-1 items-center justify-center px-6 pb-10" data-testid={`tablero-vacio-${vacioTablero}`}>
+                  <div className="max-w-md text-center">
+                    {vacioTablero === 'sin-coincidencias' ? (
+                      <>
+                        <p className="text-sm font-semibold">Ninguna Unidad de Producción coincide con los filtros</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Hay {unidadesTablero.length} UP en el tablero; ajusta la búsqueda o limpia los filtros.</p>
+                        <Button variant="outline" size="sm" className="mt-4 gap-1.5" onClick={limpiarFiltrosTablero}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button>
+                      </>
+                    ) : vacioTablero === 'sin-ordenes' ? (
+                      <>
+                        <p className="text-sm font-semibold">Todavía no hay órdenes</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Las Unidades de Producción aparecen aquí cuando una orden se aprueba y se incorpora a Producción.
+                        </p>
+                        {onOpenOrdenes && <Button variant="outline" size="sm" className="mt-4" onClick={onOpenOrdenes}>Ir a Órdenes de trabajo</Button>}
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold">Sin Unidades de Producción en el Tablero de Flujo</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Ninguna orden está aprobada e incorporada a Producción en este momento{mostrarEntregadas ? '' : ' (las UP entregadas no se muestran)'}.
+                        </p>
+                        {onOpenOrdenes && <Button variant="outline" size="sm" className="mt-4" onClick={onOpenOrdenes}>Ir a Órdenes de trabajo</Button>}
+                      </>
+                    )}
                   </div>
                 </div>
               ) : (

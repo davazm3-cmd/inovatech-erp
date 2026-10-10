@@ -4,7 +4,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { api, describeError, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useInventarios } from './InventariosContext';
-import { sinCodigo, fijarZonaHoraria } from './meta';
+import { fijarZonaHoraria } from './meta';
 
 // Consulta del inventario que se vuelve a pedir cuando otro comando del módulo cambia datos (versión del contexto).
 export function useInvQuery(path) {
@@ -19,40 +19,32 @@ export function useInvQuery(path) {
   return query;
 }
 
-// Mensaje para la interfaz a partir de un error del API (sin el prefijo técnico del código).
+// Mensaje para la interfaz a partir de un error del API (sin el prefijo técnico del código). Un resultado incierto (red o
+// 5xx en un comando) dice que pudo quedar hecho y que reintentar no lo duplica (describeError).
 export function mensajeError(error) {
-  if (error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return sinCodigo(error.message) || describeError(error);
+  if (!error?.incierto && error instanceof ApiError && error.status && ![401, 403, 503].includes(error.status)) return error.message || describeError(error);
   return describeError(error);
 }
-
-// Sin respuesta definitiva del servidor: falla de red o 5xx (la transacción no se confirmó o no se sabe si se confirmó).
-const sinRespuestaDefinitiva = (error) => !(error instanceof ApiError) || !error.status || error.status >= 500;
 
 // Comando del inventario: idempotente, avisa el resultado e invalida las vistas abiertas. La clave de operación se conserva
 // para el MISMO comando (ruta y cuerpo) hasta tener una respuesta definitiva (DEF-INV-02): si la respuesta se pierde (red o
 // 5xx) y se vuelve a enviar lo mismo, o se envía dos veces seguidas, el servidor reproduce el resultado en vez de aplicarlo
-// otra vez. Un acuse o un rechazo del servidor (4xx) cierran el intento: el siguiente envío es una operación nueva.
+// otra vez. Un acuse o un rechazo del servidor (4xx) cierran el intento: el siguiente envío es una operación nueva. La
+// retención es la común de useCommand (lib/intentos.js).
 export function useInvCommand() {
   const { invalidate } = useInventarios();
   const { run, busy } = useCommand();
-  const intentos = useRef(new Map());
   const ejecutar = useCallback(async (path, body, { success, onError, key } = {}) => {
-    const firma = `${path} ${JSON.stringify(body ?? {})}`;
-    if (!key && !intentos.current.has(firma)) intentos.current.set(firma, crypto.randomUUID());
-    const clave = key ?? intentos.current.get(firma);
     const r = await run(path, body, {
       success,
-      key: clave,
+      key,
       onError: (error) => {
-        if (!key && !sinRespuestaDefinitiva(error)) intentos.current.delete(firma);
         if (onError) onError(error);
-        else toast.error(mensajeError(error), { description: error.code && error.code !== 'DATOS_INVALIDOS' ? error.code : undefined });
+        // H-110: el aviso no muestra el código interno del rechazo; el mensaje ya lo explica.
+        else toast.error(mensajeError(error));
       },
     });
-    if (r) {
-      if (!key) intentos.current.delete(firma);
-      invalidate();
-    }
+    if (r) invalidate();
     return r;
   }, [run, invalidate]);
   return { run: ejecutar, busy };
@@ -82,7 +74,6 @@ export function usePermisos() {
     inutilizar: ok('calidad.gestionar', 'produccion.supervisar'),
     planificar: ok('inventario.configurar', 'inventario.comprar'),
     proveedores: ok('inventario.comprar', 'inventario.configurar'),
-    verCompras: ok('inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'),
     ubicar: ok('inventario.ajustar', 'inventario.recibir', 'inventario.configurar'),
     equipos: ok('equipos.leer'),
     equiposGestionar: ok('equipos.gestionar'),

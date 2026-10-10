@@ -21,8 +21,34 @@ export function hexAHsl(hex) {
   let h = 0;
   const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
   if (d !== 0) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  h = Math.round(h * 60 < 0 ? h * 60 + 360 : h * 60);
-  return `${h} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
+  // H-109: con dos decimales (antes enteros) el color aplicado es el que eligió el laboratorio: el redondeo aclaraba #1a73e8 y su
+  // contraste con el texto blanco bajaba de 4.51:1 a 4.45:1.
+  const d2 = (v) => Math.round(v * 100) / 100;
+  h = d2(h * 60 < 0 ? h * 60 + 360 : h * 60);
+  return `${h} ${d2(s * 100)}% ${d2(l * 100)}%`;
+}
+
+// H-109: contraste WCAG entre dos colores #rrggbb (null si alguno no es válido). Configuración › Identidad visual lo usa para
+// avisar (sin impedir guardar) cuando el color primario deja el texto blanco de los botones por debajo de 4.5:1, o el secundario
+// no se lee sobre el fondo de la pantalla.
+export function contrasteHex(a, b) {
+  const lum = (hex) => {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
+    if (!m) return null;
+    const [r, g, bl] = m.slice(1).map((x) => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const x = lum(a), y = lum(b);
+  if (x === null || y === null) return null;
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+// Fondos contra los que se mide: el primario es el fondo de los botones (texto blanco) y el color de los enlaces sobre la tarjeta
+// o sobre el gris de las filas (--muted); el secundario, el de los títulos sobre el fondo de la pantalla (--background).
+export const CONTRA = { blanco: ['#ffffff', '#e9edf1'], fondo: ['#f2f4f8'] };
+// El contraste más bajo del color contra esos fondos (null si el color no es válido).
+export function contrasteMinimo(hex, fondos) {
+  const r = fondos.map((f) => contrasteHex(hex, f));
+  return r.some((x) => x === null) ? null : Math.min(...r);
 }
 
 // Hoja de estilo con las reglas de la marca; sin ajustes no hay reglas.

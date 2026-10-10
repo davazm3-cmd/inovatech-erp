@@ -3,13 +3,17 @@ import { Truck, Banknote, AlertCircle, Loader2, RotateCcw } from 'lucide-react';
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { formatCurrency } from '@/lib/format';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { EVENTO_CAMBIO, ETAPAS, ETAPA_ORDER } from '@/components/logistica/constantes';
 import { MetricTile, SectionLabel, InfoCard } from './shared';
 
 // Resumen de Logística con datos del servidor (/api/v1/logistica/resumen). Cada métrica abre su vista del módulo.
 // Se actualiza al cambiar algo en Logística (evento del módulo) y cada minuto. Lo que el usuario no puede ver
-// (efectivo en custodia sin permiso de caja) no se muestra: el servidor lo devuelve vacío.
+// (efectivo en custodia sin permiso de caja) no se muestra: el servidor lo devuelve vacío. AUD-65: «Cobros en custodia» abre Caja
+// solo si la sesión puede abrir esa pestaña.
 const LogisticaSummary = ({ activeKey, onNav }) => {
+  const { can } = useSession();
   const { data: m, loading, error, reload } = useApiQuery('/logistica/resumen');
   useEffect(() => {
     window.addEventListener(EVENTO_CAMBIO, reload);
@@ -48,7 +52,7 @@ const LogisticaSummary = ({ activeKey, onNav }) => {
         <MetricTile value={v(m?.despacho)} label="Despacho pendiente" tone="violet" active={activeKey === 'despacho'} onClick={() => click('despacho')} />
         <MetricTile value={v(m?.recepcion)} label="Recepciones pendientes" tone="orange" active={activeKey === 'recepcion'} onClick={() => click('recepcion')}
           hint={m ? `${m.recolecciones_pendientes} recolecciones y ${m.acuses_abiertos} acuses abiertos` : undefined} />
-        {m?.caja !== null && m?.caja !== undefined && (
+        {m?.caja !== null && m?.caja !== undefined && puedeAbrir('logistica', 'caja', can) && (
           <MetricTile value={m.caja} label="Cobros en custodia" tone="emerald" active={activeKey === 'caja'} onClick={() => click('caja')} />
         )}
         <MetricTile value={v(m?.alertas)} label="Alertas críticas" tone="red" active={activeKey === 'alertas'} onClick={() => click('alertas')} />
@@ -78,7 +82,7 @@ const LogisticaSummary = ({ activeKey, onNav }) => {
         {m?.por_vincular > 0 && <p className="mt-1 text-amber-700">{m.por_vincular} recolección(es) recibida(s) sin orden vinculada.</p>}
       </InfoCard>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del laboratorio{m?.today ? ` · ${m.today}` : ''}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground">Datos del laboratorio{m?.today ? ` · ${m.today}` : ''}</p>
     </div>
   );
 };

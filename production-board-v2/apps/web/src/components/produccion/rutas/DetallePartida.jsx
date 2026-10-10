@@ -78,7 +78,7 @@ const DetallePartida = ({ onOpenInventarios }) => {
                     {n.estado === 'omitido' && <SkipForward className="h-3 w-3" />}
                     {n.label}
                   </span>
-                  {i < d.nodes.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground/40" />}
+                  {i < d.nodes.length - 1 && <ChevronRight className="h-3 w-3 text-muted-foreground" />}
                 </span>
               ))}
             </div>
@@ -108,7 +108,7 @@ const DetallePartida = ({ onOpenInventarios }) => {
                     {n.real_minutes !== null && (
                       <span className={cn('inline-flex items-center gap-1 font-mono', sobreEstimado(n) ? 'text-red-700' : 'text-muted-foreground')}>
                         <Clock className="h-3 w-3" /> {n.real_minutes} min{n.estimated_minutes !== null ? ` / ${n.estimated_minutes} est.` : ''}
-                        {sobreEstimado(n) && <span className="text-red-600">(sobre estimado)</span>}
+                        {sobreEstimado(n) && <span className="text-red-700">(sobre estimado)</span>}
                       </span>
                     )}
                   </div>
@@ -137,7 +137,7 @@ const DetallePartida = ({ onOpenInventarios }) => {
               </div>
             </div>
             <div className="rounded-lg border bg-card p-3.5">
-              <h4 className="flex items-center gap-1.5 text-sm font-semibold"><Wrench className="h-4 w-4 text-orange-600" /> Retrabajos reales</h4>
+              <h4 className="flex items-center gap-1.5 text-sm font-semibold"><Wrench className="h-4 w-4 text-orange-700" /> Retrabajos reales</h4>
               <p className="mt-0.5 text-[11px] text-muted-foreground">Decisión independiente de producción/calidad. Se registra aparte del regreso de ruta.</p>
               <div className="mt-2.5 space-y-2">
                 {d.retrabajos.length === 0 && <p className="text-[11px] text-muted-foreground">Sin retrabajos registrados.</p>}

@@ -53,7 +53,7 @@ const Pipeline = ({ d }) => {
             </span>
             <span className={cn('mt-0.5 text-xs font-medium', s.rejected ? 'text-red-700' : s.done ? 'text-emerald-700' : 'text-foreground/80')}>{s.sub}</span>
           </div>
-          {i < steps.length - 1 && <ChevronRight className="my-auto h-4 w-4 shrink-0 text-muted-foreground/50" />}
+          {i < steps.length - 1 && <ChevronRight className="my-auto h-4 w-4 shrink-0 text-muted-foreground" />}
         </div>
       ))}
     </div>
@@ -96,7 +96,8 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         <Field label="Fecha solicitada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : null} />
         <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(`${d.committed_due_date}T12:00:00`) : 'Se confirma al aprobar'} />
         <Field label="Sede" value={d.site_name} />
-        <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar', reservado: 'Reservado', incompleto: 'Faltante',
+        <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar',
+          'demanda-pendiente': 'Demanda en proceso o en cuarentena (Inventarios aún no la reserva)', reservado: 'Reservado', incompleto: 'Faltante',
           surtido: 'Entregado a producción', consumido: 'Consumido' }[d.materials_status]} />
         {economia && <Field label="Importe" value={economia.amount != null ? `${formatCurrency(Number(economia.amount))}${economia.charge_folio ? ` · ${economia.charge_folio}` : ''}` : 'Se congela al aprobar'} />}
         {economia && <Field label="Saldo" value={economia.balance != null ? `${formatCurrency(Number(economia.balance))} · vence ${economia.due_date || '—'}` : '—'} />}
@@ -108,7 +109,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           <div>
             <p className="font-medium">Cancelada · {d.cancellation.actor ?? '—'} · {fmtFechaHora(d.cancellation.at)}</p>
             <p className="mt-0.5">{d.cancellation.reason}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Sus reservas se liberaron y lo entregado quedó por resolver en Almacén.</p>
+            <p className="mt-0.5 text-[11px] text-slate-600">Sus reservas se liberaron y lo entregado quedó por resolver en Almacén.</p>
           </div>
         </div>
       )}

@@ -139,7 +139,7 @@ test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servi
   for (const who of ['admin', 'coordinador']) {
     const b = (await http.get(S[who], '/api/v1/destajo/unidades')).body;
     assert.equal(b.montos_visibles, false, who);
-    assert.ok(b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
+    assert.ok(b.items.length > 0 && b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
   }
   for (const who of ['tecnico', 'calidad', 'finanzas', 'direccion']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 403, who);
   assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 200);
@@ -368,9 +368,11 @@ test('motor de cálculo: aritmética exacta, saldo negativo explícito e inciden
     responsible_staff_id: 'r', collaborators: [{staff_id: 'c', percent: '30'}]};
   const c = await new pg.Pool(config.db).connect();
   try {
-    // 45 × 1.15 = 51.75; 70 % = 36.225 (exacto, sin flotante); 30 % = 15.525.
+    // 45 × 1.15 = 51.75; 70 % = 36.225 (bruto exacto, sin flotante); 30 % = 15.525. AUD-16 (David, 2026-10-06): una versión
+    // anterior con redondeo «exacto» se paga al centavo (el importe a pagar siempre va en centavos).
     let [e] = await conMontos(c, [evaluar(h, cfg)]);
-    assert.deepEqual(e.lines.map(l => l.amount), ['36.2250', '15.5250']);
+    assert.deepEqual(e.lines.map(l => l.gross), ['36.2250', '15.5250']);
+    assert.deepEqual(e.lines.map(l => [l.amount, l.rounding]), [['36.2300', 'centavo'], ['15.5300', 'centavo']]);
     assert.equal(e.settings.reglas_estacion, '1', 'versión vigente a la fecha del trabajo');
     // Con la versión de junio (redondeo a centavo) y penalizaciones de 150 % al responsable: 36.225 × (1 − 1.5) = −18.11 (negativo explícito).
     [e] = await conMontos(c, [evaluar({...h, work_date: '2026-07-01', marks: ['penalizacion_nc', 'penalizacion_retrabajo']}, cfg)]);
@@ -444,7 +446,11 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   assert.equal(r.status, 200);
   det = await leerPeriodo(p.id);
   assert.equal(det.frescura.cambiadas, 1);
+  // AUD-09: Finanzas registró ajustes de este periodo, así que no lo aprueba; quien no los registró (Recepción) choca con el
+  // cálculo desactualizado.
   r = await http.post(S.finanzas, `${url}/aprobacion`, {expected_revision: det.periodo.revision});
+  assert.deepEqual([r.status, r.body.code], [409, 'SEGREGACION_FUNCIONES']);
+  r = await http.post(S.recepcion, `${url}/aprobacion`, {expected_revision: det.periodo.revision});
   assert.equal(r.status, 409); assert.equal(r.body.code, 'CALCULO_DESACTUALIZADO');
   r = await http.post(S.finanzas, `${url}/reapertura`, {expected_revision: det.periodo.revision, motivo: 'Recalcular tras corrección'});
   r = await http.post(S.finanzas, `${url}/calculo`, {expected_revision: r.body.revision});

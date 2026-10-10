@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText} from '../comun.js';
-import {unidadParaActualizar, eventoUnidad, avanzarUnidad, regresarUnidad, nodosRuta} from '../dominio/flujo.js';
+import {unidadParaActualizar, eventoUnidad, avanzarUnidad, regresarUnidad, nodosRuta, bloquearEnviosDe} from '../dominio/flujo.js';
 import {eventoOrden} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {RESERVA_SATISFECHA_SQL} from '../dominio/inventarios.js';
@@ -15,6 +15,10 @@ const LEER = ['calidad.leer', 'produccion.leer'];
 const idParam = z.strictObject({id: uuid});
 const ncSchema = z.strictObject({severity: z.enum(['menor', 'mayor', 'critica']), category_code: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
   description: shortText(4000)});
+// AUD-15 (David, 2026-10-06; H-90, migración 074): el folio de una no conformidad (NC-AAAA-NNN) toma el año en la hora del
+// laboratorio y reinicia cada año. La base lo calcula con la zona que le fija la API en la transacción (la de su configuración,
+// nunca la del navegador). Los folios internos pueden tener huecos: no son fiscales.
+const fijarZonaLaboratorio = (c, config) => c.query("SELECT set_config('innovatech.zona_laboratorio',$1,true)", [config.laboratoryTimezone]);
 const itemSchema = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/), label: z.string().trim().min(1).max(200),
   type: z.enum(['check', 'text']), required: z.boolean()});
 
@@ -23,11 +27,14 @@ const itemSchema = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,3
 // satisface, menos lo inutilizado por retrabajo). Una reserva atendida por una unidad abierta cuenta como satisfecha: el
 // consumo por rendimiento nunca completa una unidad entera (DEF-INV-08; la demanda en fracción sigue pendiente de decisión,
 // DEC-INV-4). Además, ningún material entregado al trabajo puede seguir pendiente de evaluación o de baja (041).
+// H-13 (FUN-01, auditoría del 2026-10-06): una demanda que Inventarios aún no procesa (en curso, en reintento o en cuarentena;
+// vista inventory_pending_demand, 055) no es «sin demanda»: los materiales están incompletos hasta que se procese.
 async function materialesCompletos(c, config, unit) {
   const r = (await c.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE ${RESERVA_SATISFECHA_SQL})::int AS atendidas,
-    (SELECT count(*) FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=$2 AND (k.pending>0 OR k.rejected>0))::int AS por_evaluar
+    (SELECT count(*) FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=$2 AND (k.pending>0 OR k.rejected>0))::int AS por_evaluar,
+    EXISTS(SELECT 1 FROM inventory_pending_demand pd WHERE pd.laboratory_id=$1 AND pd.work_id=$2) AS demanda_pendiente
     FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.work_id=$2 AND sr.status<>'cancelada'`, [config.labId, unit.work_id])).rows[0];
-  return r.total === r.atendidas && r.por_evaluar === 0;
+  return {completos: !r.demanda_pendiente && r.total === r.atendidas && r.por_evaluar === 0, demandaPendiente: r.demanda_pendiente};
 }
 
 export async function registrar({app, pool, config}) {
@@ -94,10 +101,12 @@ export async function registrar({app, pool, config}) {
       const faltantes = cl.items.filter(i => i.required && !(i.type === 'check' ? byId.get(i.id)?.checked === true : byId.get(i.id)?.value?.trim()));
       if (body.outcome === 'aprobada' && faltantes.length) fail(422, 'CRITERIOS_INCOMPLETOS', `faltan criterios obligatorios: ${faltantes.map(i => i.label).join(', ')}`);
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
-      const materiales = await materialesCompletos(c, config, unit);
+      const {completos: materiales, demandaPendiente} = await materialesCompletos(c, config, unit);
       if (body.outcome === 'aprobada' && !materiales) {
-        if (politica?.materiales_incompletos === 'bloquear') fail(409, 'MATERIALES_INCOMPLETOS', 'la trazabilidad de materiales está incompleta');
-        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', 'materiales incompletos: registre la justificación');
+        const motivo = demandaPendiente ? 'Inventarios aún no procesa la demanda de material del trabajo (en curso, en reintento o en cuarentena)'
+          : 'la trazabilidad de materiales está incompleta';
+        if (politica?.materiales_incompletos === 'bloquear') fail(409, 'MATERIALES_INCOMPLETOS', motivo);
+        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', `${demandaPendiente ? motivo : 'materiales incompletos'}: registre la justificación`);
       }
       const attempt = (await c.query('SELECT coalesce(max(attempt),0)+1 AS a FROM quality_inspections WHERE laboratory_id=$1 AND unit_id=$2', [config.labId, unit.id])).rows[0].a;
       const inspectionId = randomUUID();
@@ -107,6 +116,7 @@ export async function registrar({app, pool, config}) {
       let ncCode = null;
       if (body.outcome === 'rechazada') {
         if (politica?.exigir_causa && !body.nc.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
+        await fijarZonaLaboratorio(c, config);
         ncCode = (await c.query(`INSERT INTO nonconformities(laboratory_id,id,unit_id,order_id,inspection_id,severity,category_code,description,station_id,detected_by,operation_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING code`, [config.labId, randomUUID(), unit.id, unit.order_id, inspectionId, body.nc.severity,
           body.nc.category_code ?? null, body.nc.description, unit.station_id, auth.user_id, key])).rows[0].code;
@@ -137,15 +147,18 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // AUD-10 (H-98): cada no conformidad dice si su orden está cancelada (se cerró sola con «Orden cancelada») y su última reapertura.
   read('/api/v1/calidad/no-conformidades', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_revision', 'cerrada']).optional(), unit_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
       ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
-      u.display_name AS detected_by,cb.display_name AS closed_by,
+      u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
+      ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
       (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
       FROM nonconformities x JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id)
       JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id)
       JOIN users u ON (u.laboratory_id,u.id)=(x.laboratory_id,x.detected_by) LEFT JOIN users cb ON (cb.laboratory_id,cb.id)=(x.laboratory_id,x.closed_by)
+      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reopened_by)
       WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2) AND ($3::uuid IS NULL OR x.unit_id=$3) ORDER BY x.created_at DESC LIMIT 500`,
       [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
     return {items};
@@ -160,6 +173,7 @@ export async function registrar({app, pool, config}) {
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
       if (politica?.exigir_causa && !body.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
       const id = randomUUID();
+      await fijarZonaLaboratorio(c, config);
       const code = (await c.query(`INSERT INTO nonconformities(laboratory_id,id,unit_id,order_id,severity,category_code,description,station_id,detected_by,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING code`, [config.labId, id, unit.id, unit.order_id, body.severity, body.category_code ?? null,
         body.description, unit.station_id, auth.user_id, key])).rows[0].code;
@@ -190,6 +204,30 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // AUD-10 (David, 2026-10-06; H-98, migración 074): Calidad reabre una no conformidad cerrada, también la que se cerró sola al
+  // cancelarse su orden, con motivo. Queda abierta, sin resolución ni cierre; la fila guarda quién, cuándo y por qué la reabrió, y
+  // la bitácora, la resolución y el cierre anteriores.
+  command('/api/v1/calidad/no-conformidades/:id/reapertura', {
+    name: 'reabrirNoConformidad', params: idParam, permissions: ['calidad.gestionar'],
+    schema: z.strictObject({expected_revision: revision, reason: shortText(1000)}),
+    receipt: receiptFrom({operation_id: z.string(), nc_id: z.string(), status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query(`SELECT x.status,x.revision::text AS revision,x.code,x.order_id,x.unit_id,x.resolution,x.closed_by,${isoText('x.closed_at')} AS closed_at
+        FROM nonconformities x WHERE x.laboratory_id=$1 AND x.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la no conformidad cambió (revisión vigente ${cur.revision})`);
+      if (cur.status !== 'cerrada') fail(409, 'TRANSICION_INVALIDA', `solo se reabre una no conformidad cerrada (${cur.code} está ${cur.status})`);
+      const r = (await c.query(`UPDATE nonconformities SET status='abierta',resolution=NULL,closed_by=NULL,closed_at=NULL,reopened_at=clock_timestamp(),reopened_by=$3,
+        reopen_reason=$4,reopen_operation_id=$5,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`,
+      [config.labId, params.id, auth.user_id, body.reason, key])).rows[0];
+      await eventoOrden(c, config, {orderId: cur.order_id, actor: auth.user_id, type: 'nc_reabierta', title: `No conformidad ${cur.code} reabierta`,
+        detail: body.reason.slice(0, 200), unitId: cur.unit_id});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'no_conformidad', entityId: params.id, action: 'nc_reabierta',
+        data: {code: cur.code, reason: body.reason, previous_resolution: cur.resolution, previous_closed_by: cur.closed_by, previous_closed_at: cur.closed_at}});
+      return {status: 200, result: {operation_id: key, nc_id: params.id, status: 'abierta', revision: r.revision}};
+    },
+  });
+
   read('/api/v1/calidad/retrabajos', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['pendiente', 'en_proceso', 'completado']).optional(), unit_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT r.id,r.code,r.origin,r.reason,r.status,${isoText('r.created_at')} AS created_at,${isoText('r.started_at')} AS started_at,
@@ -207,21 +245,43 @@ export async function registrar({app, pool, config}) {
     name: 'crearRetrabajo', permissions: ['calidad.gestionar', 'calidad.inspeccionar'],
     schema: z.strictObject({unit_id: uuid, expected_revision: revision, nonconformity_id: uuid.optional(), origin: z.enum(['no-conformidad', 'inspeccion', 'solicitud-clinica']),
       reason: shortText(2000), to_node: z.number().int().min(1).max(200), assigned_staff_id: uuid.optional()}),
-    receipt: receiptFrom({operation_id: z.string(), unit_id: z.string(), rework_code: z.string().nullable(), station: z.string()}),
+    receipt: receiptFrom({operation_id: z.string(), unit_id: z.string(), rework_code: z.string().nullable(), station: z.string(),
+      shipments: z.array(z.object({unit: z.string(), shipment: z.string(), package: z.string().nullable()}))}),
     execute: async ({client: c, auth, key, body}) => {
+      // AUD-05: el retrabajo regresa la unidad; sus envíos se bloquean antes que la unidad y regresarUnidad rechaza la que está en un
+      // bulto sellado o en ruta; de un envío abierto la saca con el motivo del retrabajo (AUD-104). AUD-103 (David, 2026-10-08): rehacer
+      // una unidad lista con su no conformidad y su motivo no pide supervisión; sin no conformidad sigue exigiendo produccion.supervisar
+      // (AUD-04, regresarUnidad). La no conformidad se valida antes: debe ser de la misma unidad.
+      // AUD-114 (David, 2026-10-08): y además abierta (abierta o en revisión: no cerrada) y sin retrabajo, como la pantalla. Reusar
+      // una no conformidad cerrada o que ya tiene su retrabajo da 409 con la explicación; la fila se bloquea para que dos retrabajos
+      // a la vez no usen la misma. Sin no conformidad (inspección o solicitud clínica) sigue pidiendo supervisar producción.
+      const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [body.unit_id]});
       const unit = await unidadParaActualizar(c, config, body.unit_id, body.expected_revision);
-      if (body.nonconformity_id && !(await c.query('SELECT 1 FROM nonconformities WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3', [config.labId, body.nonconformity_id, unit.id])).rowCount) {
-        fail(422, 'DATOS_INVALIDOS', 'la no conformidad no corresponde a la unidad');
+      if (body.nonconformity_id) {
+        const nc = (await c.query('SELECT code,status FROM nonconformities WHERE laboratory_id=$1 AND id=$2 AND unit_id=$3 FOR UPDATE',
+          [config.labId, body.nonconformity_id, unit.id])).rows[0];
+        if (!nc) fail(422, 'DATOS_INVALIDOS', 'la no conformidad no corresponde a la unidad');
+        if (nc.status === 'cerrada') {
+          fail(409, 'NC_CERRADA', `la no conformidad ${nc.code} está cerrada: no ampara un retrabajo nuevo. Reábrala con su motivo o cree el retrabajo sin ella `
+            + '(rehacer una unidad lista sin no conformidad exige supervisión de producción)');
+        }
+        const previo = (await c.query('SELECT code FROM reworks WHERE laboratory_id=$1 AND nonconformity_id=$2 ORDER BY created_at DESC LIMIT 1',
+          [config.labId, body.nonconformity_id])).rows[0];
+        if (previo) {
+          fail(409, 'NC_CON_RETRABAJO', `la no conformidad ${nc.code} ya tiene el retrabajo ${previo.code}: cada no conformidad ampara un solo retrabajo. Registre `
+            + 'una no conformidad nueva o cree el retrabajo sin ella (rehacer una unidad lista sin no conformidad exige supervisión de producción)');
+        }
       }
       if (body.assigned_staff_id && !(await c.query('SELECT 1 FROM staff_members WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.assigned_staff_id])).rowCount) {
         fail(422, 'DATOS_INVALIDOS', 'personal inexistente o inactivo');
       }
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: 'retrabajo', causa: body.reason.slice(0, 500),
-        retrabajo: {origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, assigned_staff_id: body.assigned_staff_id ?? null}});
+        retrabajo: {origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, assigned_staff_id: body.assigned_staff_id ?? null}, enviosBloqueados});
       await notify(c, config, {kind: 'calidad.retrabajo', severity: 'advertencia', module: 'calidad', title: `Retrabajo ${r.rework.code} · ${unit.code}`,
         body: body.reason.slice(0, 200), entity: 'unidad', entityId: unit.id, audience: 'produccion.leer'});
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'retrabajo', entityId: r.rework.id, action: 'retrabajo_creado', data: {code: r.rework.code, origin: body.origin}});
-      return {status: 201, result: {operation_id: key, unit_id: unit.id, rework_code: r.rework.code, station: r.to.station_code}};
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'retrabajo', entityId: r.rework.id, action: 'retrabajo_creado',
+        data: {code: r.rework.code, origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, shipments: r.shipments.map(x => x.shipment)}});
+      return {status: 201, result: {operation_id: key, unit_id: unit.id, rework_code: r.rework.code, station: r.to.station_code, shipments: r.shipments}};
     },
   });
 
@@ -230,6 +290,12 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({expected_revision: revision, status: z.enum(['en_proceso', 'completado'])}),
     receipt: receiptFrom({operation_id: z.string(), rework_id: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      // TRX-09 y TRX-05 (d) (auditoría del 2026-10-06): la UP antes que el retrabajo, como el avance (UP → retrabajos). Sin ese
+      // candado, completar el retrabajo y avanzar la misma UP calculaban el mismo seq de su bitácora (23505 → 503) o se
+      // interbloqueaban. La UP de un retrabajo no cambia: se lee sin bloqueo para saber cuál bloquear.
+      const unidad = (await c.query('SELECT unit_id FROM reworks WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
+      if (!unidad) fail(404, 'NO_ENCONTRADO');
+      await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, unidad.unit_id]);
       const cur = (await c.query('SELECT status,revision::text AS revision,code,unit_id,started_at FROM reworks WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el retrabajo cambió (revisión vigente ${cur.revision})`);

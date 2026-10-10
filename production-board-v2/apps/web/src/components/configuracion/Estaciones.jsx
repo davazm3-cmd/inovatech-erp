@@ -7,10 +7,12 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { command } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import {
-  Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, mensajeError, useRecargaAlCambiar,
+  Aviso, AvisoVersionVigente, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RowMenu, avisarCambio, leerDeLista, mensajeError,
+  useRecargaAlCambiar, useVersionVigente,
 } from './shared';
 
 // Estaciones y líneas de producción (API del módulo Rutas: /produccion/estaciones y /produccion/lineas). Las estaciones
@@ -19,9 +21,24 @@ import {
 const TIPOS = { operativa: 'Operativa', calidad: 'Calidad', entrega: 'Entrega' };
 const TIPOS_NODO = { obligatorio: 'Obligatorio', opcional: 'Opcional', condicional: 'Condicional', paralelo: 'Paralelo', decision: 'Decisión' };
 const CODIGO = /^[a-z][a-z0-9_]{1,30}$/;
-const conflicto = (e) => (e.status === 409 && e.code === 'REVISION_CAMBIO' ? `${mensajeError(e)}. Cierra y vuelve a abrir para ver la versión vigente.` : mensajeError(e));
+// H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente). En las
+// acciones de una fila (activar o desactivar) no hay nada escrito: se avisa y se vuelve a leer la lista.
+const conflictoFila = (e) => {
+  if (e.status === 409 && e.code === 'REVISION_CAMBIO') { avisarCambio(); return 'Otra persona la cambió; se actualizó la lista. Revisa y vuelve a intentarlo.'; }
+  return mensajeError(e);
+};
+const CAMPOS_ESTACION = [
+  { k: 'label', f: 'label', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
+  { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v }, { k: 'on_board', f: 'on_board', v: (s) => s.on_board, label: 'En el tablero', fmt: (v) => (v ? 'sí' : 'no') },
+  { k: 'responsible', f: 'responsible_user_id', v: (s) => s.responsible?.id ?? '', label: 'Responsable', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin responsable' },
+  { k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' },
+  { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
+];
+const CAMPOS_LINEA = [{ k: 'label', f: 'label', label: 'Nombre' }, { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') }];
 
 function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
+  const { enviarComando } = useCommand();
+  const version = useVersionVigente(estacion, { leer: leerDeLista('/produccion/estaciones', estacion?.id, 'stations'), campos: CAMPOS_ESTACION });
   const [form, setForm] = useState({
     code: '', label: estacion?.label ?? '', description: estacion?.description ?? '', kind: estacion?.kind ?? 'operativa',
     on_board: estacion?.on_board ?? true, responsible_user_id: estacion?.responsible?.id ?? '', site_id: estacion?.site?.id ?? '',
@@ -39,12 +56,12 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
     };
     try {
       const r = estacion
-        ? await command(`/produccion/estaciones/${estacion.id}`, { ...campos, expected_revision: estacion.revision })
-        : await command('/produccion/estaciones', { ...campos, ...(form.code.trim() ? { code: form.code.trim() } : {}) });
+        ? await enviarComando(`/produccion/estaciones/${estacion.id}`, { ...campos, expected_revision: version.revision })
+        : await enviarComando('/produccion/estaciones', { ...campos, ...(form.code.trim() ? { code: form.code.trim() } : {}) });
       toast.success(estacion ? 'Estación actualizada' : 'Estación agregada', { description: `${campos.label} · ${r.station_code}` });
       avisarCambio();
       onDone();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -54,6 +71,7 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
           <DialogDescription className="text-xs">La estación es común a todas las líneas; para usarla en un flujo, agrégala a la ruta en Producción → Rutas.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo label="Nombre" htmlFor="est-nombre"><Input id="est-nombre" value={form.label} onChange={set('label')} maxLength={80} className="h-8 text-xs" /></Campo>
           {!estacion && (
@@ -99,6 +117,7 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
 
 // Flujo por línea: nodos de la versión publicada (o del borrador si aún no hay publicada) de cada ruta de la línea.
 function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
+  const { can } = useSession();
   const lineas = useMemo(() => {
     const m = new Map();
     for (const r of rutas.routes) {
@@ -115,7 +134,8 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
     <div className="mt-4 rounded-lg border bg-background p-3">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground"><Route className="h-3.5 w-3.5 text-primary" /> Flujo por tipo de trabajo</p>
-        {onNavigateModule && (
+        {/* AUD-65: solo a quien puede abrir Producción › Rutas de producción. */}
+        {onNavigateModule && puedeAbrir('produccion', 'rutas', can) && (
           <Button size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'rutas')}
             title="Las rutas se editan en Producción, pestaña «Rutas de producción»">
             Abrir Producción <ExternalLink className="h-3 w-3" />
@@ -168,6 +188,7 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
 }
 
 export function EstacionesView({ onNavigateModule }) {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/produccion/estaciones');
   const rutas = useApiQuery('/produccion/rutas');
   useRecargaAlCambiar(() => { query.reload(); rutas.reload(); });
@@ -179,19 +200,19 @@ export function EstacionesView({ onNavigateModule }) {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      await command(`/produccion/estaciones/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
+      await enviarComando(`/produccion/estaciones/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
       toast.success(estado.active ? 'Estación desactivada' : 'Estación reactivada', { description: estado.label });
       setEstado(null);
       avisarCambio();
     } catch (e) {
-      toast.error(estado.active ? 'No se desactivó la estación' : 'No se reactivó la estación', { description: conflicto(e) });
+      toast.error(estado.active ? 'No se desactivó la estación' : 'No se reactivó la estación', { description: conflictoFila(e) });
     } finally { setOcupado(false); }
   };
   const guardarOrden = async (stations) => {
     setOcupado(true);
     try {
       const items = orden.map((id) => ({ id, expected_revision: stations.find((s) => s.id === id).revision }));
-      const r = await command('/produccion/estaciones/orden', { items });
+      const r = await enviarComando('/produccion/estaciones/orden', { items });
       toast.success('Orden de estaciones guardado', { description: `${r.updated} estación(es) cambiaron de posición` });
       setOrden(null);
       avisarCambio();
@@ -310,7 +331,9 @@ export function EstacionesView({ onNavigateModule }) {
 }
 
 function LineaDialog({ linea, onClose, onDone }) {
+  const { enviarComando } = useCommand();
   const [form, setForm] = useState({ code: '', label: linea?.label ?? '' });
+  const version = useVersionVigente(linea, { leer: leerDeLista('/produccion/lineas', linea?.id, 'lines'), campos: CAMPOS_LINEA });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const codigoOk = !form.code.trim() || CODIGO.test(form.code.trim());
@@ -319,12 +342,12 @@ function LineaDialog({ linea, onClose, onDone }) {
     setOcupado(true); setError('');
     try {
       const r = linea
-        ? await command(`/produccion/lineas/${linea.id}`, { expected_revision: linea.revision, label: form.label.trim() })
-        : await command('/produccion/lineas', { label: form.label.trim(), ...(form.code.trim() ? { code: form.code.trim() } : {}) });
+        ? await enviarComando(`/produccion/lineas/${linea.id}`, { expected_revision: version.revision, label: form.label.trim() })
+        : await enviarComando('/produccion/lineas', { label: form.label.trim(), ...(form.code.trim() ? { code: form.code.trim() } : {}) });
       toast.success(linea ? 'Línea actualizada' : 'Línea agregada', { description: `${form.label.trim()} · ${r.line_code}` });
       avisarCambio();
       onDone();
-    } catch (e) { setError(conflicto(e)); } finally { setOcupado(false); }
+    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
   };
   return (
     <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
@@ -334,6 +357,7 @@ function LineaDialog({ linea, onClose, onDone }) {
           <DialogDescription className="text-xs">El código identifica la línea en rutas, tarifas y plazos; no se edita después.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
+        <AvisoVersionVigente cambiados={version.cambiados} />
         <Campo label="Nombre" htmlFor="lin-nombre"><Input id="lin-nombre" value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} maxLength={80} className="h-8 text-xs" /></Campo>
         {!linea && (
           <Campo label="Código (opcional)" htmlFor="lin-code" hint="Vacío: se genera a partir del nombre." error={codigoOk ? null : 'Minúsculas, números y _ ; empieza con letra.'}>
@@ -350,6 +374,7 @@ function LineaDialog({ linea, onClose, onDone }) {
 }
 
 export function LineasView() {
+  const { enviarComando } = useCommand();
   const query = useApiQuery('/produccion/lineas');
   useRecargaAlCambiar(query.reload);
   const [dialogo, setDialogo] = useState(null);
@@ -358,12 +383,12 @@ export function LineasView() {
   const cambiarEstado = async () => {
     setOcupado(true);
     try {
-      await command(`/produccion/lineas/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
+      await enviarComando(`/produccion/lineas/${estado.id}`, { expected_revision: estado.revision, active: !estado.active });
       toast.success(estado.active ? 'Línea desactivada' : 'Línea reactivada', { description: estado.label });
       setEstado(null);
       avisarCambio();
     } catch (e) {
-      toast.error(estado.active ? 'No se desactivó la línea' : 'No se reactivó la línea', { description: conflicto(e) });
+      toast.error(estado.active ? 'No se desactivó la línea' : 'No se reactivó la línea', { description: conflictoFila(e) });
     } finally { setOcupado(false); }
   };
   return (

@@ -58,14 +58,14 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
           />
         </div>
         <Select value={warehouse} onValueChange={setWarehouse}>
-          <SelectTrigger className="h-8 w-[190px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por almacén" className="h-8 w-[190px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los almacenes</SelectItem>
             {almacenes.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}{w.active ? '' : ' (inactivo)'}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={state} onValueChange={setState}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estado" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {STOCK_STATE_ORDER.map((s) => <SelectItem key={s} value={s}>{STOCK_STATES[s].label}</SelectItem>)}
@@ -92,7 +92,7 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
 
       {!canMove && (
         <div className="flex shrink-0 items-center gap-2 border-b bg-amber-50 px-4 py-2 sm:px-5">
-          <Lock className="h-3.5 w-3.5 text-amber-600" />
+          <Lock className="h-3.5 w-3.5 text-amber-700" />
           <p className="text-[11px] text-amber-700">
             Perfil de solo lectura: puedes consultar existencias y abrir el detalle de lote. Las acciones de movimiento no están disponibles para tu perfil.
           </p>
@@ -146,8 +146,11 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
                     <TableCell><StateBadge state={e.state} /></TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtQty(e.on_hand, e.sku.unit)}</TableCell>
                     <TableCell className="text-right font-mono text-[11px] tabular-nums text-blue-700">{Number(e.reserved) > 0 ? fmtQty(e.reserved) : '—'}</TableCell>
-                    {conCostos && <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>}
-                    <TableCell className={cn('text-[11px]', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-red-600' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
+                    {/* AUD-36: una posición sin costo no vale $0: se dice «Sin costo». */}
+                    {conCostos && (e.value === null
+                      ? <TableCell className="text-right text-[11px] font-medium text-amber-700">Sin costo</TableCell>
+                      : <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>)}
+                    <TableCell className={cn('text-[11px]', e.lot.days_to_expiry !== null && e.lot.days_to_expiry < 0 ? 'text-red-700' : 'text-muted-foreground')}>{fmtCaducidad(e.lot.expires_at)}</TableCell>
                     <TableCell className="text-muted-foreground"><ChevronRight className="h-4 w-4" /></TableCell>
                   </TableRow>
                 ))}
@@ -160,7 +163,8 @@ const Existencias = ({ canMove, onSelectLot, onSelectSku, onRegisterMovimiento }
 
       <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
         <p className="text-[11px] text-muted-foreground" data-testid="inv-existencias-pie">
-          {lista.items.length} de {d?.total ?? 0} posiciones{conCostos ? ` · valor filtrado ${fmtMoney(d.value_total)}` : ''} · el stock no se edita directamente
+          {lista.items.length} de {d?.total ?? 0} posiciones{conCostos ? ` · valor filtrado ${fmtMoney(d.value_total)}` : ''}
+          {conCostos && d.sin_costo > 0 ? ` (${d.sin_costo === 1 ? 'una posición sin costo no suma' : `${d.sin_costo} posiciones sin costo no suman`})` : ''} · el stock no se edita directamente
         </p>
         <Button variant="outline" size="sm" className="h-8 gap-1.5" disabled={!canMove} onClick={() => canMove && onRegisterMovimiento && onRegisterMovimiento()}>
           {canMove ? <Plus className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Registrar movimiento

@@ -24,6 +24,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useConfirmar } from '@/components/ui/confirmar';
+import { useEntorno } from '@/lib/session';
 import { DotBadge, Badge, VistaApi, ReglasAviso, EmptyState, FormDialog, Campo, PrioridadBadge, useLogistica, useAccion } from './shared';
 import { CONTENIDO_MAX, errorContenido, errorPeso, cambiosBulto } from './datosBulto';
 import { PREFERIDA, franjaSugerida } from '@/lib/ventanas';
@@ -38,15 +40,18 @@ const ESTADO_CONS = {
 const estadoDe = (s) => (s.status === 'en_ruta' ? 'en_ruta' : s.status === 'entregada' ? 'entregada'
   : s.incidents.length || !s.preparacion.liberacion_tecnica ? 'excepcion' : s.preparacion.empacado ? 'consolidado' : 'parcial');
 
-// Ventana de entrega: fecha + franja de la configuración (logistica.despacho.ventanas) o franja manual.
-function VentanaCampos({ value, onChange, ventanas, sugerencia }) {
+// Ventana de entrega: fecha + franja de la configuración (logistica.despacho.ventanas) o franja manual. Las franjas son del
+// laboratorio; llamarlas «de ejemplo» solo vale en desarrollo, con la semilla (R11 de la revisión de la etapa 3).
+export function VentanaCampos({ value, onChange, ventanas, sugerencia }) {
+  const entorno = useEntorno();
   const franja = ventanas?.find((v) => v.inicio === value.start && v.fin === value.end)?.id ?? (value.start ? 'manual' : 'ninguna');
+  const pista = `${entorno === 'desarrollo' ? 'Franjas de ejemplo de la configuración' : 'Franjas de la configuración del laboratorio'}; el servidor valida inicio < fin.`;
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Campo label="Fecha de entrega">
         <Input type="date" value={value.date} onChange={(e) => onChange({ ...value, date: e.target.value })} className="h-9 text-xs" data-testid="ventana-fecha" />
       </Campo>
-      <Campo label="Franja" hint={sugerencia ?? 'Franjas de ejemplo de la configuración; el servidor valida inicio < fin.'}>
+      <Campo label="Franja" hint={sugerencia ?? pista}>
         <Select value={franja} onValueChange={(id) => {
           if (id === 'ninguna') onChange({ ...value, start: '', end: '' });
           else if (id !== 'manual') { const v = ventanas.find((x) => x.id === id); onChange({ ...value, start: v.inicio, end: v.fin }); }
@@ -68,6 +73,8 @@ const Consolidador = () => {
   const { opciones, permisos, today } = useLogistica();
   const query = useApiQuery('/logistica/envios');
   const { ejecutar, busy } = useAccion(query.reload);
+  // H-116: descartar un bulto vacío pide confirmación (no se deshace).
+  const { pedir, confirmacion } = useConfirmar();
   const [search, setSearch] = useState('');
   const [expandido, setExpandido] = useState(null);
   const [dialog, setDialog] = useState(null); // {tipo, ...}
@@ -97,6 +104,7 @@ const Consolidador = () => {
   };
 
   return (
+    <>
     <VistaApi query={query} label="Cargando consolidaciones…" restrictedTitle="Consolidación restringida">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -178,12 +186,12 @@ const Consolidador = () => {
                         <div className="flex shrink-0 items-center gap-3 text-center">
                           <div>
                             <p className="font-mono text-base font-bold tabular-nums text-foreground">{c.units.length}</p>
-                            <p className="text-[9px] uppercase tracking-wide text-muted-foreground">partidas</p>
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">partidas</p>
                           </div>
                           <div className="h-8 w-px bg-border" />
                           <div>
                             <p className="font-mono text-base font-bold tabular-nums text-foreground">{c.packages.length}</p>
-                            <p className="text-[9px] uppercase tracking-wide text-muted-foreground">bultos</p>
+                            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">bultos</p>
                           </div>
                         </div>
                       </button>
@@ -224,7 +232,7 @@ const Consolidador = () => {
                                             const destino = c.packages.find((p) => p.id === pid);
                                             if (destino) ejecutar(`/logistica/bultos/${destino.id}/unidades`, { expected_revision: destino.revision, unit_ids: [u.unit_id] }, { success: `${u.unit_code} → ${destino.code}` });
                                           }}>
-                                            <SelectTrigger className="h-6 flex-1 text-[10px]"><SelectValue /></SelectTrigger>
+                                            <SelectTrigger aria-label={`Bulto de ${u.unit_code}`} className="h-6 flex-1 text-[10px]"><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                               {!u.package_id && <SelectItem value="ninguno">Sin bulto</SelectItem>}
                                               {abiertos.map((p) => <SelectItem key={p.id} value={p.id}>{p.code}</SelectItem>)}
@@ -261,7 +269,12 @@ const Consolidador = () => {
                                           <Pencil className="h-3 w-3" /> Editar contenido y peso
                                         </Button>
                                         {!c.units.some((u) => u.package_id === b.id) && (
-                                          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => ejecutar(`/logistica/bultos/${b.id}/descarte`, { expected_revision: b.revision }, { success: `${b.code} descartado` })}>Descartar bulto vacío</Button>
+                                          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => pedir({
+                                            titulo: `¿Descartar el bulto ${b.code}?`,
+                                            descripcion: 'El bulto vacío queda cancelado y ya no se puede usar; si hace falta otro, se crea uno nuevo.',
+                                            confirmar: 'Descartar bulto', destructiva: true,
+                                            accion: () => ejecutar(`/logistica/bultos/${b.id}/descarte`, { expected_revision: b.revision }, { success: `${b.code} descartado` }),
+                                          })}>Descartar bulto vacío</Button>
                                         )}
                                       </div>
                                     )}
@@ -422,6 +435,8 @@ const Consolidador = () => {
         </div>
       )}
     </VistaApi>
+    {confirmacion}
+    </>
   );
 };
 

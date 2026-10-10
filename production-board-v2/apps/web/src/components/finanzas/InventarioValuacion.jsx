@@ -43,6 +43,8 @@ const InventarioValuacion = ({ onNavigateModule, canNavigate }) => {
 };
 
 function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModule, canNavigate }) {
+  // AUD-21 y AUD-65: «Ver en Inventarios» lleva a «Valor inventario»; se ofrece solo a quien puede abrir esa pestaña (consultar el
+  // inventario y sus costos). «Pagos y costos» entra a Inventarios solo por Compras: sin inventario.leer no lo ve.
   const almacenes = v.by_warehouse;
   const categorias = v.by_category;
   const celda = useMemo(() => new Map(v.cells.map((c) => [`${c.warehouse_id}|${c.category_code}`, c])), [v.cells]);
@@ -55,7 +57,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
           Valuación al {v.lab_date} con el método de Inventarios: <span className="font-medium text-foreground">{METODOS[v.method] || v.method}</span>. Cada posición
           (lote × almacén) vale existencia × costo, a centavos; el total coincide con «Valor inventario» de Inventarios. Finanzas no recalcula costos.
         </p>
-        {canNavigate?.('inventarios') && (
+        {canNavigate?.('inventarios', 'valor') && (
           <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => onNavigateModule?.('inventarios', 'valor')}>
             Ver en Inventarios <ArrowRight className="h-3.5 w-3.5" />
           </Button>
@@ -153,7 +155,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
                     <td className="px-3 py-2 font-medium">{c.category_label}<span className="block text-[10px] font-normal text-muted-foreground">{c.skus} artículo(s){c.sin_costo > 0 ? ` · ${c.sin_costo} posición(es) sin costo` : ''}</span></td>
                     {almacenes.map((w) => {
                       const x = celda.get(`${w.warehouse_id}|${c.category_code}`);
-                      return <td key={w.warehouse_id} className={cn('px-3 py-2 text-right font-mono tabular-nums', !x && 'text-muted-foreground/50')}>{x ? money(x.valor) : '—'}</td>;
+                      return <td key={w.warehouse_id} className={cn('px-3 py-2 text-right font-mono tabular-nums', !x && 'text-muted-foreground')}>{x ? money(x.valor) : '—'}</td>;
                     })}
                     <td className="px-3 py-2 text-right tabular-nums">{pct(c.valor, v.totals.total)}%</td>
                     <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">{money(c.valor)}</td>
@@ -198,7 +200,7 @@ function Contenido({ v, error, desde, hasta, setDesde, setHasta, onNavigateModul
             </tbody>
           </table>
         )}
-        {error && <p className="border-t px-4 py-2 text-[11px] text-red-600" role="alert">No se pudo consultar el periodo elegido ({mensajeServidor(error)}); se muestran los datos anteriores.</p>}
+        {error && <p className="border-t px-4 py-2 text-[11px] text-red-700" role="alert">No se pudo consultar el periodo elegido ({mensajeServidor(error)}); se muestran los datos anteriores.</p>}
         <p className="border-t px-4 py-2 text-[10px] text-muted-foreground">Periodo {v.movimientos.desde} a {v.movimientos.hasta} (fechas del laboratorio) · valorado con el mismo método de costeo.</p>
       </div>
     </div>

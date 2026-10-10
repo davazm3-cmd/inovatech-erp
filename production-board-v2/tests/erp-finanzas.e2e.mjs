@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -137,7 +138,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await page.fill('#nc-importe', '99.90');
   await page.fill('#nc-motivo', 'Ajuste por retraso (e2e)');
   await page.getByRole('button', {name: 'Registrar nota de crédito'}).click();
-  await page.waitForSelector('text=/NC-\\d{5} registrada/', {timeout: 15000});
+  await page.waitForSelector('text=/NCR-\\d{5} registrada/', {timeout: 15000});
   assert.equal((await q(SALDO_SQL, [cargo.id]))[0].saldo, '400.00');
 
   // 5. Reverso con motivo: el saldo del cargo se restituye y el pago queda reversado (no se borra).
@@ -194,7 +195,7 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   assert.match(await page.getByTestId(`fin-cobranza-E2E-${cliente.id.slice(0, 6)}`).innerText(), /Compromiso vigente[\s\S]*Confirmar el depósito/);
 
   // 8. Antigüedad de saldos: el saldo del cliente está en «Corriente» (vence en 30 días).
-  await pestana(page, 'Aging por vencimiento');
+  await pestana(page, 'Antigüedad de saldos');
   await page.waitForSelector('[data-testid="fin-aging-clientes"]');
   assert.match(await page.getByTestId('fin-aging-clientes').innerText(), new RegExp(`${cliente.nombre.slice(0, 20)}[\\s\\S]*\\$1,400\\.10`));
   assert.deepEqual(errores, []);
@@ -288,12 +289,16 @@ test('dirección: lee Finanzas sin facultades de escritura; el servidor responde
   await irAFinanzas(page);
   assert.match(await page.getByTestId('fin-facultades').innerText(), /Solo lectura/);
   // Panel lateral con datos del servidor; cada métrica abre su pestaña (navegación rápida).
-  const vencidas = (await q(`SELECT count(DISTINCT ch.customer_id)::int AS n FROM charges ch WHERE ch.due_date<(clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date
-    AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)`))[0].n;
+  // AUD-68: como el servidor (contadores de Finanzas), lo por decidir no cuenta como vencido; se usa la misma definición única
+  // (dominio/ingreso-neto.js porDecidir). Otras suites pueden dejar canceladas por decidir en la misma base.
+  const vencidas = (await q(`SELECT count(DISTINCT ch.customer_id)::int AS n FROM charges ch WHERE ch.laboratory_id=$1
+    AND ch.due_date<(clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date
+    AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)
+    AND NOT ${porDecidir('$1', 'ch.order_id', 'ch.id')}`, [LAB]))[0].n;
   const tile = page.getByTestId('fin-summary').getByRole('button', {name: /Cuentas vencidas/});
   await page.getByTestId('fin-summary').getByText(String(vencidas), {exact: true}).first().waitFor();
   await tile.click();
-  await page.getByRole('tab', {name: /Aging por vencimiento/, selected: true}).waitFor();
+  await page.getByRole('tab', {name: /Antigüedad de saldos/, selected: true}).waitFor();
   await pestana(page, 'Pagos y aplicaciones');
   await page.waitForSelector('table');
   assert.equal(await page.getByRole('button', {name: 'Registrar pago'}).isDisabled(), true);
@@ -358,14 +363,18 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   assert.equal(prv.status, 201, JSON.stringify(prv.body));
   const [{id: sku}] = await q("SELECT id FROM skus WHERE code='SKU-TORNILLO'");
   const [{id: almacen}] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
-  let r = await post(admin.page, '/inventario/compras/ordenes', {supplier_id: prv.body.supplier_id, warehouse_id: almacen, lines: [{sku_id: sku, quantity: '10', unit_cost: '92.5'}]});
+  let r = await post(admin.page, '/inventario/compras/ordenes', {supplier_id: prv.body.supplier_id, warehouse_id: almacen, lines: [{sku_id: sku, quantity: '10'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body;
+  // AUD-03: el precio lo captura quien tiene el permiso de costos (Finanzas, con «Pagos y costos» en esta suite).
+  const fin = await login('finanzas');
+  assert.equal((await post(fin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/precios`, {expected_revision: '1', lines: [{line: 1, unit_cost: '92.5'}]})).status, 200);
+  await fin.context.close();
   // Aprobación obligatoria de la OC (043; la semilla no exige aprobador distinto).
-  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: '1', note: 'Compra conforme (e2e)'})).status, 200);
-  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: '2'})).status, 200);
+  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/aprobacion`, {expected_revision: '2', note: 'Compra conforme (e2e)'})).status, 200);
+  assert.equal((await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/envio`, {expected_revision: '3'})).status, 200);
   const [{d: caduca}] = await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d");
-  r = await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/recepcion`, {expected_revision: '3', reference: `REM-E2E-${sufijo}`,
+  r = await post(admin.page, `/inventario/compras/ordenes/${oc.purchase_order_id}/recepcion`, {expected_revision: '4', reference: `REM-E2E-${sufijo}`,
     lines: [{line: 1, new_lot: {code: `LT-E2E-${sufijo}`, expires_at: caduca}, quantity: '10'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   await admin.context.close();
@@ -394,7 +403,24 @@ test('compras y CxP: factura del proveedor contra la OC, pago con aplicación, r
   const [f] = await q(`SELECT i.id,i.folio,i.amount::text,i.credit_days,i.due_date::text,i.invoice_date::text,(SELECT count(*)::int FROM supplier_invoice_receipts s WHERE s.invoice_id=i.id) AS rec,
     (SELECT count(*)::int FROM attachments t WHERE t.entity='factura_proveedor' AND t.entity_id=i.id) AS docs FROM supplier_invoices i WHERE i.purchase_order_id=$1`, [oc.purchase_order_id]);
   assert.deepEqual([f.amount, f.credit_days, f.due_date, f.invoice_date, f.rec, f.docs], ['1073.00', 30, vence, hoy, 1, 1]);
+  assert.match(await page.getByTestId('cxp-factura-excedente').innerText(), /\$148\.00/);
   await page.getByRole('button', {name: 'Listo'}).click();
+
+  // AUD-14 (b) (David, 2026-10-06; 074): lo que excede lo recibido ($148.00) no se paga sin la autorización de otra persona. Quien
+  // registró la factura no la autoriza (botón deshabilitado); Administración, con cuentas por pagar, la autoriza con motivo.
+  await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+  await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
+  await page.getByTestId(`cxp-excedente-${f.folio}`).waitFor({timeout: 15000});
+  assert.equal(await page.getByTestId(`cxp-autorizar-${f.folio}`).isDisabled(), true);
+  const adm = await login('admin-lab');
+  const [{revision: revProv}] = await q('SELECT revision::text AS revision FROM supplier_account_state WHERE supplier_id=$1', [prv.body.supplier_id]);
+  const aut = await post(adm.page, `/finanzas/cxp/facturas/${f.id}/autorizacion-excedente`, {reason: 'Fletes pactados con el proveedor (e2e)', expected_supplier_revision: revProv});
+  assert.equal(aut.status, 200, JSON.stringify(aut.body));
+  await adm.context.close();
+  await page.reload();
+  await page.waitForSelector('[data-testid="aviso-entorno"]');
+  await irAFinanzas(page);
+  await pestana(page, 'Compras y CxP');
 
   // 2. Pago desde la factura (transferencia con referencia): monto mayor al saldo → anticipo por la diferencia.
   await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();

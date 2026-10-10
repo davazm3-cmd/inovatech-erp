@@ -29,7 +29,7 @@ try {
     const { page, context, errores, nav } = await entrar('coordinador');
     console.log('coordinador ve:', nav.join(' | '));
     assert.ok(nav.includes('Estaciones y rutas'));
-    for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad y contacto', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
+    for (const c of ['Nómina por destajo', 'Usuarios, roles y permisos', 'Laboratorio', 'Identidad visual', 'Notificaciones', 'Seguridad y auditoría']) assert.ok(!nav.includes(c), c);
     await page.getByText('Puedes modificar lo de tu área', { exact: true }).waitFor();
     await page.getByText('Ves las secciones que tu perfil puede consultar; las que no puedes modificar se muestran con candado.').waitFor();
     const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
@@ -64,11 +64,22 @@ try {
     await irA(page, 'Nómina por destajo');
     await page.getByRole('region', { name: 'Tarifas por destajo' }).getByLabel('Solo lectura').waitFor();
     const pol = page.getByRole('region', { name: 'Política de nómina productiva' });
-    const antes = payload('nomina.politica').separar_aprobacion_y_pago;
-    await pol.getByRole('switch', { name: 'Quien aprueba no paga' }).click();
+    // AUD-23: sin «Política de nómina», Finanzas no apaga una regla de cuatro ojos encendida (interruptor fijo, con la explicación).
+    // AUD-32: tampoco «Quien calcula no aprueba»: apagada (así viene en la semilla), Finanzas la enciende y la guarda; ya encendida,
+    // queda fija con la explicación. Se queda encendida: sin el permiso no se restaura (es el último recorrido de la fase).
+    assert.equal(await pol.getByRole('switch', { name: 'Quien aprueba no paga' }).isDisabled(), true);
+    const calcula = pol.getByRole('switch', { name: 'Quien calcula no aprueba' });
+    assert.equal(payload('nomina.politica').separar_calculo_y_aprobacion, false, 'base recién creada: la semilla la trae apagada');
+    assert.equal(await calcula.isDisabled(), false, 'apagada, Finanzas la puede encender');
+    assert.equal(await pol.locator('[data-bloqueo="separar_calculo_y_aprobacion"]').count(), 0);
+    await calcula.click();
     await guardar(page, `Política finanzas ${sufijo}`);
     assert.match(vigente('nomina.politica'), new RegExp(` \\| ${USUARIO.finanzas} \\| Política finanzas ${sufijo}$`));
-    assert.equal(payload('nomina.politica').separar_aprobacion_y_pago, !antes);
+    assert.equal(payload('nomina.politica').separar_calculo_y_aprobacion, true);
+    const nota = pol.locator('[data-bloqueo="separar_calculo_y_aprobacion"]');
+    await nota.waitFor();
+    assert.match(await nota.innerText(), /Apagarla exige el permiso «Política de nómina», que asigna Administración\. Encenderla no lo exige\./);
+    assert.deepEqual([await calcula.getAttribute('aria-checked'), await calcula.isDisabled()], ['true', true], 'encendida, Finanzas no la apaga');
     await irA(page, 'Finanzas y cobranza');
     const ag = page.getByRole('region', { name: 'Tramos de antigüedad de saldos' });
     const tramos = payload('finanzas.aging').limites_dias;
@@ -77,7 +88,7 @@ try {
     await ag.getByLabel(`Límite del tramo (días) ${tramos.length + 1}`, { exact: true }).fill(String(extra));
     await guardar(page, `Tramos finanzas ${sufijo}`);
     assert.deepEqual(payload('finanzas.aging').limites_dias, [...tramos, extra]);
-    ok(`finanzas con «Pagos y costos»: ve Finanzas, Nómina e Inventarios; tarifas en solo lectura; guarda la política de nómina y el tramo ${extra} (BD, actor finanzas)`);
+    ok(`finanzas con «Pagos y costos»: ve Finanzas, Nómina e Inventarios; tarifas en solo lectura; enciende «Quien calcula no aprueba» (después fija, AUD-32) y guarda el tramo ${extra} (BD, actor finanzas)`);
     // Las líneas de «Estimaciones» se nombran aunque Finanzas no lea Producción (catálogo de Destajo como respaldo).
     const est = page.getByRole('region', { name: 'Estimaciones de la economía de flujo' });
     await page.waitForFunction(() => [...document.querySelectorAll('select[aria-label="Línea 1"] option')].some((o) => o.selected && o.textContent === 'Fija'));
@@ -94,12 +105,14 @@ try {
     console.log('almacén ve:', nav.join(' | '));
     await irA(page, 'Inventarios y almacenes');
     assert.equal(await page.getByRole('region', { name: 'Almacenes y ubicaciones' }).getByRole('button', { name: 'Agregar almacén' }).isEnabled(), true);
+    // AUD-09 (David, 2026-10-06; H-42, 074): la política de conteos la administra solo inventario.politica_conteos, fuera de
+    // Almacén: la ve en solo lectura, como la de compras (043).
     await page.getByRole('region', { name: 'Conteos cíclicos' }).locator('[data-scope]').waitFor();
-    assert.equal(await page.getByRole('region', { name: 'Conteos cíclicos' }).getByLabel('Solo lectura').count(), 0);
+    assert.ok(await page.getByRole('region', { name: 'Conteos cíclicos' }).getByLabel('Solo lectura').count() > 0);
     // La política de compras la administra solo inventario.politica_compras (043): Almacén compra, pero la ve en solo lectura.
     await page.getByRole('region', { name: 'Compras' }).locator('[data-scope]').waitFor();
     assert.ok(await page.getByRole('region', { name: 'Compras' }).getByLabel('Solo lectura').count() > 0);
-    ok('almacén: administra almacenes y edita las políticas de Inventarios, salvo la de compras (solo lectura)');
+    ok('almacén: administra almacenes y edita las políticas de Inventarios, salvo la de conteos y la de compras (solo lectura)');
     await context.close();
   }
   // 4. Dirección (configuracion.leer): todas las categorías, solo lectura.

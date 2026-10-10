@@ -118,7 +118,7 @@ const Bloqueos = () => {
                             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-800">
                               <AlertOctagon className="h-3.5 w-3.5" /> UP en riesgo · estación {b.station_label}
                             </p>
-                            <p className="mt-0.5 text-[10px] text-orange-700/80">
+                            <p className="mt-0.5 text-[10px] text-orange-700">
                               {b.unidades_afectadas} unidad(es) no entregadas están hoy en la estación{b.misma_sede !== null && ` (${b.misma_sede} de la misma sede del equipo)`}. Fuente: Producción; no se atribuyen a una máquina concreta.
                             </p>
                             {q.data.detalle_unidades ? (b.unidades.length > 0 && (
@@ -136,7 +136,7 @@ const Bloqueos = () => {
                                   </div>
                                 ))}
                               </div>
-                            )) : <p className="mt-1 text-[10px] text-orange-700/80">El detalle de las unidades requiere permiso de Producción u Órdenes.</p>}
+                            )) : <p className="mt-1 text-[10px] text-orange-700">El detalle de las unidades requiere permiso de Producción u Órdenes.</p>}
                           </div>
                         )}
                       </div>

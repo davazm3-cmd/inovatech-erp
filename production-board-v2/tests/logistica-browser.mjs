@@ -94,7 +94,7 @@ try {
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await card.getByTestId(`receta-${env.package_code}-${paso}`).click();
     await p.waitForTimeout(150);
-    await card.getByTestId(`receta-${env.package_code}-${paso}`).locator('svg.text-emerald-600').waitFor();
+    await card.getByTestId(`receta-${env.package_code}-${paso}`).locator('svg.text-emerald-700').waitFor();
   }
   await card.getByTestId(`sello-${env.package_code}`).fill('SEL-UI-1');
   await card.getByTestId(`sellar-${env.package_code}`).click();
@@ -120,7 +120,13 @@ try {
   await opcion(p, p.getByTestId(`asignar-${env.code}`), new RegExp(ruta.code));
   await toast(p, `${env.code} → ${ruta.code}`);
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(ruta.code));
+  // H-116: publicar pide confirmación; «Volver» no publica nada.
   await p.getByTestId('publicar-ruta').click();
+  await p.getByTestId('confirmar-volver').click();
+  await p.getByTestId('confirmar-accion').waitFor({state: 'hidden'});
+  assert.equal((await q1('SELECT status FROM logistics_routes WHERE id=$1', [ruta.id])).status, 'borrador', '«Volver» no publica la ruta');
+  await p.getByTestId('publicar-ruta').click();
+  await p.getByTestId('confirmar-si').click();
   await toast(p, `Ruta ${ruta.code} publicada`);
   assert.equal((await q1('SELECT status FROM logistics_routes WHERE id=$1', [ruta.id])).status, 'publicada');
   assert.equal((await q1('SELECT route_id FROM logistics_shipments WHERE id=$1', [env.id])).route_id, ruta.id);
@@ -158,6 +164,7 @@ try {
   await p.getByTestId('recepcion-salida').click();
   const acuse = await q1('SELECT code FROM logistics_dispatches WHERE shipment_id=$1', [env.id]);
   await p.getByTestId(`cerrar-${acuse.code}`).click();
+  await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acuse.code} cerrado`);
   assert.ok((await q1('SELECT closed_at FROM logistics_dispatches WHERE code=$1', [acuse.code])).closed_at);
   log('BD: acuse', acuse.code, 'cerrado');

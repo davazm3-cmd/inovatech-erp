@@ -67,7 +67,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por orden, UP, artículo, lote o responsable…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={kind} onValueChange={setKind}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Surtido, consumo y devolución</SelectItem>
             <SelectItem value="surtido">Surtido</SelectItem>
@@ -76,7 +76,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           </SelectContent>
         </Select>
         <Select value={station} onValueChange={setStation}>
-          <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filtrar por estación" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todas las estaciones</SelectItem>
             {(catalogos.data?.estaciones ?? []).map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}
@@ -127,16 +127,16 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                       <TableCell className="whitespace-nowrap text-[11px] text-foreground/80">{fmtDateTime(r.at)}</TableCell>
                       <TableCell>
                         <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(r.rework_code ? 'red' : meta.tone))}>{r.rework_code ? 'Consumo por retrabajo' : meta.label}</span>
-                        {r.kind === 'surtido' && <div className="mt-0.5 text-[9px] font-semibold uppercase text-violet-700" title="Entregado a la custodia de producción del trabajo: sigue siendo inventario hasta consumirse">a custodia</div>}
-                        {r.source === 'custodia' && <div className="mt-0.5 text-[9px] font-semibold uppercase text-violet-700" title="Consumido de lo entregado al trabajo: no mueve el almacén">de lo entregado</div>}
-                        {r.open_unit_folio && <div className="mt-0.5 font-mono text-[9px] text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
-                        {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-[9px] text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
+                        {r.kind === 'surtido' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700" title="Entregado a la custodia de producción del trabajo: sigue siendo inventario hasta consumirse">a custodia</div>}
+                        {r.source === 'custodia' && <div className="mt-0.5 text-[10px] font-semibold uppercase text-violet-700" title="Consumido de lo entregado al trabajo: no mueve el almacén">de lo entregado</div>}
+                        {r.open_unit_folio && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">{r.open_unit_folio}{r.pieces ? ` · ${fmtQty(r.pieces)} pza` : ''}</div>}
+                        {r.kind === 'correccion' && <div className="mt-0.5 font-mono text-[10px] text-muted-foreground" title={r.correction_reason ?? ''}>{r.correction_folio} · de {r.folio}</div>}
                       </TableCell>
                       <TableCell>
                         <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                         <div className="font-mono text-[10px] text-muted-foreground">{r.lot_code}</div>
                       </TableCell>
-                      <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', r.quantity.startsWith('-') ? 'text-red-600' : 'text-emerald-600')}>
+                      <TableCell className={cn('text-right font-mono text-[12px] tabular-nums', r.quantity.startsWith('-') ? 'text-red-700' : 'text-emerald-700')}>
                         {fmtQty(r.quantity)} <span className="text-muted-foreground">{r.unit}</span>
                         {r.kind === 'consumo' && Number(r.corrected) > 0 && (
                           <div className="whitespace-nowrap text-[10px] text-amber-700" data-testid="inv-sc-corregido">corregido {fmtQty(r.corrected)}</div>

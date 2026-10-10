@@ -6,6 +6,8 @@ import {fail, labScope, requireSettings, currentSettings, isoText} from '../../c
 // Piezas comunes del módulo Logística (src/modulos/logistica.js). Orden de bloqueo en TODOS los comandos para evitar
 // interbloqueos: rutas → envíos → bultos → celdas → order_admin → production_units → efectivo. Un comando que parte de
 // un envío y necesita su ruta la lee sin bloqueo, bloquea la ruta y después el envío, y verifica que no cambió.
+// AUD-02: conciliar y reabrir la conciliación del efectivo bloquean antes la cuenta del cliente (customer_account_state),
+// como los comandos de dinero de Finanzas: cuenta → efectivo.
 
 export const LEER = ['logistica.leer'];
 export const OPERAR = ['logistica.operar'];

@@ -1,10 +1,13 @@
 import {randomUUID, createHash} from 'node:crypto';
 import {z} from 'zod';
-import {ApiError} from '../security.js';
+import {ApiError, secret, digest} from '../security.js';
 import {parse, uuid} from '../contracts.js';
+import {commandRunner} from '../commands.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fail, audit, guarded, isoText, atText,
-  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings} from '../comun.js';
+  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
+import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
+import {registrarRutasPlanificador} from '../planificador.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -24,6 +27,8 @@ const ACCESOS_LEER = ['configuracion.leer', 'configuracion.usuarios'];
 const ACCESOS = ['configuracion.usuarios'];
 const AUDITORIA = ['auditoria.leer'];
 const ECONOMIA = ['finanzas.leer', 'ordenes.economia'];
+// AUD-107 (David, 2026-10-08; migración 075): permiso propio para apagar la regla de autoconcesión de la facultad de pago manual.
+const POLITICA_PAGOS_MANUALES = 'finanzas.politica_pagos_manuales';
 const COMERCIAL_LEER = ['configuracion.leer', 'finanzas.leer', 'dentistas.leer', 'ordenes.revisar'];
 // Copia de public.protected_permissions() (020), que el runtime no puede ejecutar. Solo se usa para PRESENTAR; la base
 // vuelve a imponerlo en cada función controlada.
@@ -56,6 +61,74 @@ export const CATALOGOS = Object.freeze({
 });
 
 const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
+
+// ── Importes en la bitácora (AUD-03, David 2026-10-06; H-07, SEG-01, REQ-11; AUD-40, 2026-10-07) ──────────────────────
+// La bitácora muestra cada importe solo a quien ya lo ve en su módulo: quién, qué y cuándo siguen visibles con
+// auditoria.leer, pero las claves de dinero o costo de `data` se retiran, en cualquier nivel (objetos y listas), si quien
+// lee no tiene el permiso del módulo. La entrada lo dice en `data.importes_ocultos` (sin el valor). Las reglas nombran
+// las claves que cada módulo escribe hoy con audit(); la última es una red para módulos futuros.
+const PAGOS_Y_COSTOS = 'requiere «Pagos y costos»';
+const CLAVE_COSTO = /(^|_)(cost|costs|costo|costos)(_|$)/;
+// AUD-40 (David, 2026-10-07; R18): otra excepción acotada de DEC-5, como AUD-21. Los precios de compra de Inventarios (el de cada
+// cotización de una solicitud y los capturados en una OC) los ve también quien tiene el permiso de cuentas por pagar: es el
+// precio de lo que paga, el mismo que ve en Finanzas › Compras y CxP. Los demás costos (la referencia de los artículos, los
+// lotes, la valuación) siguen solo con el permiso de costos.
+const PRECIOS_COMPRA = e => e.module === 'inventarios' && ['solicitud_compra', 'orden_compra'].includes(e.entity);
+const SIN_IMPORTE = new Set(['without_cost', 'con_importe', 'amount_source']);
+const DINERO_GENERICO = new Set(['amount', 'importe', 'importes', 'monto', 'montos', 'precio', 'price', 'unit_price', 'saldo', 'balance', 'tarifa', 'pagado']);
+const IMPORTES_BITACORA = Object.freeze([
+  // Nómina y destajo: con «Pagos y costos» (nomina.leer), DEC-5.
+  {aplica: e => e.module === 'nomina' || e.module === 'destajo', permisos: ['nomina.leer'], requiere: PAGOS_Y_COSTOS,
+    clave: k => DINERO_GENERICO.has(k) || k === 'total'},
+  // Costos (inventario): con el permiso de costos. Equipos tiene su propia regla.
+  {aplica: e => e.module !== 'equipos' && !PRECIOS_COMPRA(e), permisos: ['inventario.costos'], requiere: PAGOS_Y_COSTOS,
+    clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
+  // Precios de compra (solicitudes y OC): con el permiso de costos o con el de cuentas por pagar (AUD-40).
+  {aplica: PRECIOS_COMPRA, permisos: ['inventario.costos', 'finanzas.cxp'], requiere: 'requiere «Pagos y costos» o el permiso de cuentas por pagar',
+    clave: k => CLAVE_COSTO.test(k) || k === 'fingerprint'},
+  // Finanzas (cobranza, pagos, notas, CxP): con la lectura de Finanzas.
+  {aplica: e => e.module === 'finanzas', permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas',
+    clave: k => DINERO_GENERICO.has(k) || ['applied', 'unapplied', 'promise_amount', 'total'].includes(k)},
+  // Caja de Logística: con el permiso de caja (o la lectura de Finanzas), como /logistica/caja.
+  {aplica: e => e.module === 'logistica', permisos: ['logistica.caja', 'finanzas.leer'], requiere: 'requiere la Caja de Logística',
+    clave: k => DINERO_GENERICO.has(k) || ['declarado', 'contado', 'diferencia'].includes(k)},
+  // Importes de las órdenes (aprobación, cancelación con nota de crédito): con la economía de las órdenes.
+  {aplica: e => e.module === 'ordenes' || e.module === 'produccion', permisos: ECONOMIA, requiere: 'requiere ver la economía de las órdenes',
+    clave: k => DINERO_GENERICO.has(k)},
+  // Precios de lista (Configuración › Precios): con economía, como la lectura de precios.
+  {aplica: e => e.module === 'configuracion' && e.entity === 'lista_precios', permisos: ECONOMIA, requiere: 'requiere ver la economía de las órdenes',
+    clave: k => ['antes', 'despues', 'price', 'precio'].includes(k)},
+  // Equipos: importes con finanzas.leer o finanzas.activos (como el módulo).
+  {aplica: e => e.module === 'equipos', permisos: ['finanzas.leer', 'finanzas.activos'], requiere: 'requiere ver los importes de Equipos',
+    clave: k => DINERO_GENERICO.has(k) || CLAVE_COSTO.test(k)},
+  // Red para módulos sin regla propia: cualquier importe con la lectura de Finanzas.
+  {aplica: e => !['nomina', 'destajo', 'finanzas', 'logistica', 'ordenes', 'produccion', 'equipos'].includes(e.module),
+    permisos: ['finanzas.leer'], requiere: 'requiere ver Finanzas', clave: k => DINERO_GENERICO.has(k)},
+]);
+function retirarClaves(valor, esOculta, ocultas) {
+  if (Array.isArray(valor)) return valor.map(v => retirarClaves(v, esOculta, ocultas));
+  if (!valor || typeof valor !== 'object') return valor;
+  const out = {};
+  for (const [k, v] of Object.entries(valor)) {
+    if (!SIN_IMPORTE.has(k) && esOculta(k)) {ocultas.add(k); continue;}
+    out[k] = retirarClaves(v, esOculta, ocultas);
+  }
+  return out;
+}
+// Proyección de una entrada para quien lee: data sin los importes que no ve; `importes_ocultos` dice qué falta y por qué.
+export function proyectarBitacora(entrada, auth) {
+  const reglas = IMPORTES_BITACORA.filter(r => r.aplica(entrada) && !puede(auth, r.permisos));
+  if (!reglas.length || !entrada.data || typeof entrada.data !== 'object') return entrada;
+  const ocultas = new Set(), motivos = new Set();
+  const esOculta = k => {
+    const r = reglas.find(x => x.clave(k));
+    if (r) motivos.add(r.requiere);
+    return Boolean(r);
+  };
+  const data = retirarClaves(entrada.data, esOculta, ocultas);
+  if (ocultas.size) data.importes_ocultos = `${[...ocultas].sort().join(', ')}: ${[...motivos].join('; ')}`;
+  return {...entrada, data};
+}
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 const nulo = max => z.string().trim().max(max).nullable().optional().default(null).transform(v => (v === '' ? null : v));
 const correoNulo = max => nulo(max).refine(v => v === null || EMAIL.test(v), 'correo inválido');
@@ -73,7 +146,10 @@ const DB = {
 
 // Errores de las funciones controladas de 020 (RAISE EXCEPTION con el código al inicio del mensaje).
 const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERMISO_PROTEGIDO: 403, ROL_NO_ADMINISTRABLE: 403,
-  USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422};
+  USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422,
+  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409,
+  // AUD-121 (078): la cuenta del sistema no se reactiva ni recibe roles (guard_system_user, guard_system_user_link).
+  USUARIO_SISTEMA: 409};
 async function controlada(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' ? /^([A-Z_]+): ?([\s\S]*)$/.exec(String(e.message)) : null;
@@ -90,6 +166,8 @@ function firmaRol(label, permisos) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  // AUD-100: ajuste y ejecuciones del planificador (Configuración › Notificaciones › Planificador).
+  registrarRutasPlanificador({app, read, command, config});
   const lab = config.labId;
 
   // ── Configuración versionada: payload de una versión (consulta, comparación o «restaurar» como versión nueva) ───────
@@ -105,6 +183,9 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Usuarios ──────────────────────────────────────────────────────────────────────────────────────────────────────
+  // AUD-121 (David, 2026-10-08; 078): la cuenta «Sistema (planificador)» (users.system_kind) no aparece en Usuarios, ni en su
+  // resumen, ni entre las cuentas que se vinculan a una ficha de Personal. Los demás selectores de personas ya la dejan fuera:
+  // está inactiva y no tiene roles ni permisos.
   const usuariosQuery = z.strictObject({q: z.string().trim().max(120).optional(), estado: z.enum(['activos', 'suspendidos', 'todos']).optional().default('todos'),
     rol: uuid.optional(), cursor: cursorParam, limit: limitParam(200, 100)});
   read('/api/v1/configuracion/usuarios', ACCESOS_LEER, async (c, req, auth) => {
@@ -123,7 +204,7 @@ export async function registrar({app, pool, config}) {
         sm.employee_code AS personal_codigo
       FROM users u LEFT JOIN user_profiles p ON (p.laboratory_id,p.user_id)=(u.laboratory_id,u.id)
       LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id)
-      WHERE u.laboratory_id=$1
+      WHERE u.laboratory_id=$1 AND u.system_kind IS NULL
         AND ($2::text IS NULL OR u.display_name ILIKE $2 OR p.contact_email ILIKE $2)
         AND ($3::text='todos' OR ($3='activos' AND u.active) OR ($3='suspendidos' AND NOT u.active))
         AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM user_roles x WHERE x.laboratory_id=u.laboratory_id AND x.user_id=u.id AND x.role_id=$4))
@@ -131,7 +212,7 @@ export async function registrar({app, pool, config}) {
       ORDER BY lower(u.display_name),u.id LIMIT $7`,
     [lab, like(q.q), q.estado, q.rol ?? null, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1, PROTEGIDOS])).rows;
     const resumen = (await c.query(`SELECT count(*)::text AS total,count(*) FILTER (WHERE active)::text AS activos,count(*) FILTER (WHERE NOT active)::text AS suspendidos
-      FROM users WHERE laboratory_id=$1`, [lab])).rows[0];
+      FROM users WHERE laboratory_id=$1 AND system_kind IS NULL`, [lab])).rows[0];
     return {...page(rows, q.limit, codec, r => [r.k_name, r.id], ['k_name']), resumen, actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
   });
 
@@ -156,12 +237,15 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // ── Invitaciones: registran la intención; NO crean cuenta, identidad ni permisos. Crear la identidad en el proveedor
-  //    (Keycloak) y vincularla a `users` es un paso manual del propietario; después se asignan roles desde aquí. ──────
+  // ── Invitaciones (AUD-18, H-03): Administración invita y el sistema da un CÓDIGO de un solo uso (vence a las 72 h) que
+  //    Administración entrega a mano (no hay correo autorizado). La persona abre /auth/invitacion#<código>, entra con su
+  //    cuenta del proveedor de identidad y el callback la vincula con accept_user_invitation (057): usuario, identidad,
+  //    roles de la invitación, invitación «vinculada» y bitácora. La base guarda solo la huella del código. ──────────────
   read('/api/v1/configuracion/invitaciones', ACCESOS_LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['pendiente', 'cancelada', 'vinculada', 'todas']).optional().default('pendiente')}), req.query ?? {});
     const items = (await c.query(`SELECT i.id,i.email,i.display_name,i.status,${isoText('i.created_at')} AS created_at,${isoText('i.cancelled_at')} AS cancelled_at,
-        inv.display_name AS invited_by,can.display_name AS cancelled_by,i.linked_user_id,lu.display_name AS linked_user,
+        inv.display_name AS invited_by,can.display_name AS cancelled_by,i.linked_user_id,lu.display_name AS linked_user,${isoText('i.linked_at')} AS linked_at,
+        ${isoText('i.code_expires_at')} AS code_expires_at,coalesce(i.status='pendiente' AND i.code_expires_at>clock_timestamp(),false) AS codigo_vigente,
         coalesce((SELECT json_agg(json_build_object('id',r.id,'label',r.label) ORDER BY r.label) FROM roles r
           WHERE r.laboratory_id=i.laboratory_id AND r.id=ANY(i.proposed_role_ids)),'[]'::json) AS roles
       FROM user_invitations i JOIN users inv ON (inv.laboratory_id,inv.id)=(i.laboratory_id,i.invited_by)
@@ -169,15 +253,45 @@ export async function registrar({app, pool, config}) {
       LEFT JOIN users lu ON (lu.laboratory_id,lu.id)=(i.laboratory_id,i.linked_user_id)
       WHERE i.laboratory_id=$1 AND ($2::text='todas' OR i.status=$2) ORDER BY i.created_at DESC,i.id LIMIT 200`, [lab, q.estado])).rows;
     const politica = (await currentSettings(c, config, 'accesos.politica'))?.payload ?? null;
-    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS)};
+    return {items, politica: {configurada: Boolean(politica), invitar_usuarios: politica?.invitar_usuarios ?? null}, puede_gestionar: puede(auth, ACCESOS),
+      vigencia_codigo_horas: '72'};
   });
 
-  command('/api/v1/configuracion/invitaciones', {
-    name: 'invitarUsuario', permissions: ACCESOS,
+  // Comandos que entregan un código: el código viaja SOLO en la respuesta de la ejecución que lo generó. El resultado
+  // guardado de la operación (el que se reproduce si se repite la clave de idempotencia) no lo contiene y la base solo
+  // guarda su huella; una repetición o una respuesta perdida no lo vuelven a mostrar: se genera uno nuevo.
+  const runCommand = commandRunner(pool, config);
+  const invitacionReceipt = receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string(), vence_en: z.string()});
+  function comandoConCodigo(path, {name, schema, params: paramsSchema = z.strictObject({}), execute}) {
+    app.post(path, async (req, reply) => {
+      await preautorizar(pool, config, req, ACCESOS);
+      const params = parse(paramsSchema, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
+      let entregado = null;
+      return runCommand({req, reply, name, key, body: {params, body},
+        receipt: r => {
+          const base = invitacionReceipt(r);
+          return entregado && !base.code && base.invitation_id === entregado.invitation_id ? {...base, codigo: entregado.codigo, enlace: entregado.enlace} : base;
+        },
+        authorize: async ({auth}) => requireAny(auth, ...ACCESOS),
+        execute: async ctx => {
+          const codigo = secret();
+          const out = await execute({...ctx, params, body, huella: digest(codigo)});
+          entregado = {invitation_id: out.result.invitation_id, codigo, enlace: `${config.origin}/auth/invitacion#${codigo}`};
+          return out;
+        },
+      });
+    });
+  }
+  const emitirCodigo = async (c, auth, key, invitationId, huella) => {
+    const r = (await controlada(() => c.query('SELECT vence_en FROM admin_issue_invitation_code($1,$2,$3,$4)', [auth.user_id, key, invitationId, huella]))).rows[0];
+    return new Date(r.vence_en).toISOString();
+  };
+
+  comandoConCodigo('/api/v1/configuracion/invitaciones', {
+    name: 'invitarUsuario',
     schema: z.strictObject({email: z.string().trim().max(255).regex(EMAIL), display_name: shortText(160), role_ids: z.array(uuid).max(20).optional().default([])})
       .refine(v => unicos(v.role_ids), 'roles repetidos'),
-    receipt: receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string()}),
-    execute: async ({client: c, auth, key, body}) => {
+    execute: async ({client: c, auth, key, body, huella}) => {
       // Política de acceso del laboratorio (configuración versionada): sin versión vigente no se invita.
       const politica = (await requireSettings(c, config, 'accesos.politica')).payload;
       if (politica.invitar_usuarios !== true) fail(409, 'INVITACIONES_DESHABILITADAS', 'la política de acceso no permite invitar usuarios');
@@ -194,7 +308,18 @@ export async function registrar({app, pool, config}) {
           [lab, id, body.email, body.display_name, body.role_ids, auth.user_id, key]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'invitacion', entityId: id, action: 'usuario_invitado',
         data: {roles_propuestos: String(body.role_ids.length)}});
-      return {status: 201, result: {operation_id: key, invitation_id: id, status: 'pendiente'}};
+      const vence = await emitirCodigo(c, auth, key, id, huella);
+      return {status: 201, result: {operation_id: key, invitation_id: id, status: 'pendiente', vence_en: vence}};
+    },
+  });
+
+  // Código nuevo para una invitación pendiente (el anterior deja de servir): respuesta perdida, código vencido o entregado
+  // a quien no era.
+  comandoConCodigo('/api/v1/configuracion/invitaciones/:id/codigo', {
+    name: 'renovarCodigoInvitacion', params: idParam, schema: z.strictObject({}),
+    execute: async ({client: c, auth, key, params, huella}) => {
+      const vence = await emitirCodigo(c, auth, key, params.id, huella);
+      return {status: 200, result: {operation_id: key, invitation_id: params.id, status: 'pendiente', vence_en: vence}};
     },
   });
 
@@ -223,6 +348,10 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/configuracion/roles', ACCESOS_LEER, async (c, req, auth) => {
     const roles = await rolesDetalle(c);
     const permisos = (await c.query('SELECT code FROM permissions ORDER BY code')).rows.map(r => r.code);
+    // AUD-111: concesiones directas de alcance laboratorio por persona (aviso de «Política de conteos» y «Ajustar inventario»).
+    const directos = (await c.query(`SELECT g.user_id,u.display_name,array_agg(DISTINCT g.permission ORDER BY g.permission) AS permisos
+      FROM user_grants g JOIN users u ON (u.laboratory_id,u.id)=(g.laboratory_id,g.user_id)
+      WHERE g.laboratory_id=$1 AND g.scope='laboratorio' GROUP BY g.user_id,u.display_name ORDER BY u.display_name,g.user_id`, [lab])).rows;
     const items = roles.map(r => {
       const labPerms = r.permisos.filter(p => p.scope === 'laboratorio').map(p => p.permission);
       const otros = r.permisos.length - labPerms.length;
@@ -232,7 +361,7 @@ export async function registrar({app, pool, config}) {
       return {id: r.id, label: r.label, permisos: labPerms, otros_alcances: String(otros), miembros: r.miembros,
         administrable: !motivo, motivo_no_administrable: motivo, asignable: !protegido && !otros, firma: firmaRol(r.label, r.permisos)};
     });
-    return {items, permisos: permisos.map(code => ({code, protegido: PROTEGIDOS.includes(code)})), actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
+    return {items, permisos: permisos.map(code => ({code, protegido: PROTEGIDOS.includes(code)})), directos, actor_id: auth.user_id, puede_gestionar: puede(auth, ACCESOS)};
   });
 
   // Serializa las definiciones de roles (operación poco frecuente) para que la firma y la etiqueta única se comprueben
@@ -301,7 +430,8 @@ export async function registrar({app, pool, config}) {
       ORDER BY sm.active DESC,sm.employee_code`, [lab, q.estado, q.rol ?? null, like(q.q)])).rows;
     const sedes = (await c.query('SELECT id,code,display_name,active FROM sites WHERE laboratory_id=$1 ORDER BY active DESC,display_name', [lab])).rows;
     const usuarios = (await c.query(`SELECT u.id,u.display_name,u.active,sm.id AS staff_id FROM users u
-      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id) WHERE u.laboratory_id=$1 ORDER BY lower(u.display_name)`, [lab])).rows;
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id) WHERE u.laboratory_id=$1 AND u.system_kind IS NULL
+      ORDER BY lower(u.display_name)`, [lab])).rows;
     return {items, opciones: {roles_operativos: ROLES_OPERATIVOS, especialidades: ESPECIALIDADES, sedes, usuarios}, puede_gestionar: puede(auth, GESTIONAR)};
   });
 
@@ -487,7 +617,7 @@ export async function registrar({app, pool, config}) {
     accion: z.string().regex(/^[a-z_]{1,60}$/).optional(), actor: uuid.optional(), entidad_id: uuid.optional(),
     desde: z.iso.date().optional(), hasta: z.iso.date().optional(), cursor: cursorParam, limit: limitParam(100, 50)})
     .refine(v => !v.desde || !v.hasta || v.desde <= v.hasta, 'rango de fechas invertido');
-  read('/api/v1/configuracion/auditoria', AUDITORIA, async (c, req) => {
+  read('/api/v1/configuracion/auditoria', AUDITORIA, async (c, req, auth) => {
     const q = parse(auditoriaQuery, req.query ?? {});
     const filtros = {modulo: q.modulo, entidad: q.entidad, accion: q.accion, actor: q.actor, entidad_id: q.entidad_id, desde: q.desde, hasta: q.hasta};
     const codec = cursorFor({route: 'cfg-auditoria', ...filtros});
@@ -504,6 +634,8 @@ export async function registrar({app, pool, config}) {
     [lab, q.modulo ?? null, q.entidad ?? null, q.accion ?? null, q.actor ?? null, q.entidad_id ?? null, q.desde ?? null, q.hasta ?? null,
       config.laboratoryTimezone, after?.[0] ?? null, after?.[1] ?? null, q.limit + 1])).rows;
     const result = page(rows, q.limit, codec, r => [r.k_at, r.id], ['k_at']);
+    // AUD-03: cada importe solo para quien ya lo ve en su módulo (en todas las páginas).
+    result.items = result.items.map(e => proyectarBitacora(e, auth));
     // Opciones de filtro solo en la primera página (valores presentes en el registro).
     if (!q.cursor) {
       const op = (await c.query(`SELECT coalesce((SELECT json_agg(DISTINCT module) FROM audit_entries WHERE laboratory_id=$1),'[]'::json) AS modulos,
@@ -696,6 +828,48 @@ export async function registrar({app, pool, config}) {
             despues: x.price, motivo: body.reason}});
       }
       return {status: 200, result: {operation_id: key, aplicados: String(aplicados)}};
+    },
+  });
+
+  // AUD-09 (David, 2026-10-06), facultades: regla «nadie se concede ni se retira a sí mismo la facultad de pago manual»
+  // (manual-payment-grants.js). Viene encendida (sin versión guardada cuenta como encendida); si el laboratorio no tiene dos
+  // personas, se apaga, y se vuelve a encender, con motivo obligatorio: cada cambio es una versión inmutable de
+  // «facultades.pago_manual» (settings_versions, con su motivo) y una entrada de la bitácora.
+  // AUD-107 (David, 2026-10-08): apagarla exige además el permiso propio «Política de pagos manuales» (POLITICA_PAGOS_MANUALES,
+  // migración 075), como «Política de nómina» (AUD-23): quien solo gestiona la configuración puede ser la persona sujeta a la
+  // regla. Encenderla sigue con configuracion.gestionar. De fábrica lo tiene solo Administración. Dar a una segunda persona la
+  // facultad de delegar (payments.manual.delegate) sigue siendo del propietario: aquí no se toca.
+  read('/api/v1/configuracion/facultades/pago-manual', [...LEER, ...GESTIONAR], async (c, req, auth) => {
+    const regla = await reglaAutoconcesion(c, config);
+    const versiones = (await c.query(`SELECT v.revision::text AS revision,(v.payload->>$3)<>'false' AS activa,v.reason,${isoText('v.created_at')} AS created_at,
+      u.display_name AS actor FROM settings_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id)
+      WHERE v.laboratory_id=$1 AND v.scope=$2 ORDER BY v.revision DESC LIMIT 20`, [lab, REGLA_AUTOCONCESION.scope, REGLA_AUTOCONCESION.clave])).rows;
+    return {regla: REGLA_AUTOCONCESION.texto, activa: regla.activa, revision: regla.revision, versiones, puede_editar: puede(auth, GESTIONAR),
+      // AUD-107: apagarla exige además «Política de pagos manuales»; la interfaz no ofrece apagarla sin él (el servidor lo rechaza).
+      apagar_exige: {permiso: POLITICA_PAGOS_MANUALES, etiqueta: 'Política de pagos manuales', puede: labScope(auth, POLITICA_PAGOS_MANUALES)}};
+  });
+  command('/api/v1/configuracion/facultades/pago-manual', {
+    name: 'guardarReglaAutoconcesionPago', permissions: GESTIONAR,
+    schema: z.strictObject({expected_revision: revision, activa: z.boolean(), reason: shortText(500)}),
+    receipt: receiptFrom({operation_id: z.string(), activa: z.boolean(), revision: z.string()}),
+    execute: async ({client: c, auth, key, body}) => {
+      const cur = (await c.query('SELECT revision::text AS revision FROM settings_current WHERE laboratory_id=$1 AND scope=$2 FOR UPDATE',
+        [lab, REGLA_AUTOCONCESION.scope])).rows[0];
+      const actual = cur?.revision ?? '0';
+      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recargue`);
+      // AUD-107: pasar de encendida (la vigente, leída bajo el mismo bloqueo) a apagada exige «Política de pagos manuales».
+      if (!body.activa && (await reglaAutoconcesion(c, config)).activa && !labScope(auth, POLITICA_PAGOS_MANUALES)) {
+        fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar «${REGLA_AUTOCONCESION.texto}» exige el permiso «Política de pagos manuales» (${POLITICA_PAGOS_MANUALES}), `
+          + 'que asigna Administración en Configuración › Roles y permisos; encender la regla no lo exige');
+      }
+      const next = String(Number(actual) + 1);
+      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [lab, REGLA_AUTOCONCESION.scope, next, {[REGLA_AUTOCONCESION.clave]: body.activa}, auth.user_id, key, body.reason]);
+      if (cur) await c.query('UPDATE settings_current SET revision=$3 WHERE laboratory_id=$1 AND scope=$2', [lab, REGLA_AUTOCONCESION.scope, next]);
+      else await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [lab, REGLA_AUTOCONCESION.scope, next]);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'configuracion', action: 'configuracion_guardada',
+        data: {scope: REGLA_AUTOCONCESION.scope, revision: next, regla: REGLA_AUTOCONCESION.texto, activa: body.activa, reason: body.reason}});
+      return {status: 200, result: {operation_id: key, activa: body.activa, revision: next}};
     },
   });
 

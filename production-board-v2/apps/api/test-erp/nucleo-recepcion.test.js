@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
 // test/recepcion.test.js (R01–R18, Q1–Q5), test/recepcion-consultas.test.js (H2–H4) y test/recepcion-catalogo-cursor.test.js
@@ -53,6 +53,8 @@ before(async () => {
   for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'logistica']) S[u] = await sesion(u);
   // rec: recibe, lee y surte (Almacén). bob: segundo receptor (Administración). reader: solo lee inventario (Técnico).
   S.rec = {...S.almacen, name: await nombreDe(USERS.almacen)};
+  // Otra sesión del mismo usuario para las carreras (TRX-04): dos peticiones de una misma sesión corren en serie.
+  S.rec2 = {...(await sesion('almacen')), name: S.rec.name};
   S.bob = S.admin;
   S.reader = S.tecnico;
   // noPerm: crea órdenes sin ningún permiso de inventario (Atención a clientes).
@@ -112,22 +114,13 @@ const gate = () => {
   const opened = new Promise(r => open = r), arrived = new Promise(r => reached = r);
   return {opened, arrived, reach: () => reached(), open: () => open()};
 };
-const waitFor = async (fn, what, timeout = 5000) => {
-  const t0 = Date.now();
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() - t0 > timeout) throw new Error('timeout esperando ' + what);
-    await new Promise(r => setTimeout(r, 20));
-  }
-};
 // Respuesta cruda (inject) para comparar replays byte a byte, como el contrato heredado.
 const recibir = (s, key, payload) => app.inject({method: 'POST', url: '/api/v1/inventario/recepciones', headers: {...cabeceras(s), 'idempotency-key': key},
   payload: {contract_version: '1', warehouse_id: W, reference: 'REMISIÓN SINTÉTICA 001', ...payload}});
 const get = (s, url) => app.inject({method: 'GET', url, headers: s ? cabeceras(s) : {}});
 const cerrar = (s, key, reason = 'Respuesta perdida; se cierra la clave sin recibir') => app.inject({method: 'POST', url: `/api/v1/inventario/recepciones/intenciones/${key}/cerrar`,
   headers: cabeceras(s), payload: {contract_version: '1', reason}});
-const surtir = (key, payload) => app.inject({method: 'POST', url: '/api/v1/inventario/surtidos', headers: {...cabeceras(S.rec), 'idempotency-key': key},
+const surtir = (key, payload, s = S.rec) => app.inject({method: 'POST', url: '/api/v1/inventario/surtidos', headers: {...cabeceras(s), 'idempotency-key': key},
   payload: {contract_version: '1', warehouse_id: W, ...payload}});
 const newLot = (sku, code, expires_at = '2099-12-31', quantity = '10') => ({sku_id: sku.skuId ?? sku, new_lot: {code, expires_at}, quantity});
 const oldLot = (sku, lot, quantity = '10') => ({sku_id: sku.skuId ?? sku, lot_id: lot.id, quantity});
@@ -188,25 +181,42 @@ async function reservar(sku, porPieza) {
   assert.equal(rs.length, 1, 'una reserva del artículo propio');
   return {order_id: o.orderId, rs};
 }
-const BLOQUEADA = `SELECT pid FROM pg_stat_activity WHERE datname=current_database() AND usename=$2 AND pid<>$1 AND wait_event_type='Lock'
-  AND pg_blocking_pids(pid) @> ARRAY[$1::int]`;
-// Carrera: `first` se detiene tras su primer movimiento (con bloqueos tomados) mediante `slot`; la segunda debe quedar esperando
-// un bloqueo cuyo bloqueador es exactamente el pid de la primera.
-async function race(slot, first, second) {
+// Dónde espera la segunda petición de una carrera (TRX-04), según el protocolo de recepcion.js y surtido.js: en la clave de
+// inventario del artículo (stock_key_lock, consultivo); quien crea el MISMO lote, en el índice único de stock_lots (a que
+// confirme la primera); el cierre de una clave en curso, o un reintento de ella, en el bloqueo de intención de esa clave.
+const EN_CLAVE_INVENTARIO = {sentencia: /^SELECT stock_key_lock\(/, tabla: 'advisory'};
+const EN_LOTE = {sentencia: /^INSERT INTO stock_lots\(/, evento: 'transactionid'};
+const EN_CIERRE = {sentencia: /^SELECT public\.intent_key_lock\(/, tabla: 'advisory'};
+const EN_CLAVE_OPERACION = {sentencia: /^INSERT INTO operations\(/, tabla: 'advisory'};
+// Carrera: `primera` se detiene tras su primer movimiento (con bloqueos tomados) mediante `slot`; cada una de las `siguientes`,
+// siempre con OTRA sesión (con la misma esperaría en `sessions` y correría en serie), debe quedar esperando un bloqueo cuyo
+// bloqueador es exactamente el pid de la primera, en el candado de negocio `espera`.
+async function carrera(slot, primera, siguientes, espera, que) {
   const g = gate();
   let armed = true, pid = null;
   hooks[slot] = async ({client, index}) => {
     if (armed && index === 1) {armed = false; pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid; g.reach(); await g.opened;}
   };
   try {
-    const p1 = first();
+    const p1 = primera();
     await Promise.race([g.arrived, p1.then(r => {throw new Error(`la primera petición terminó sin detenerse: ${r.statusCode} ${r.body}`);})]);
-    const p2 = second();
-    const waiter = await waitFor(async () => (await owner.query(BLOQUEADA, [pid, config.db.user])).rows[0], 'segunda conexión bloqueada por la primera');
-    assert.notEqual(waiter.pid, pid);
+    const resto = siguientes.map(f => f());
+    const esperas = await esperarBloqueadas(e => e.por.includes(pid), {n: resto.length, ms: 5000, que: 'peticiones bloqueadas por la primera'});
+    for (const e of esperas) {
+      assert.notEqual(e.pid, pid);
+      afirmarEsperaEn(e, espera, que);
+    }
     g.open();
-    return await Promise.all([p1, p2]);
+    return await Promise.all([p1, ...resto]);
   } finally {g.open(); hooks[slot] = null;}
+}
+const race = (slot, first, second, espera) => carrera(slot, first, [second], espera, 'la segunda petición');
+// Reintento concurrente de la MISMA operación: n sesiones del mismo usuario (la clave es por usuario); las n−1 que llegan
+// después esperan el bloqueo de intención de la clave mientras la primera está detenida.
+async function replayConcurrente(n, enviar) {
+  const sesiones = [S.rec, S.rec2];
+  while (sesiones.length < n) sesiones.push({...(await sesion('almacen')), name: S.rec.name});
+  return carrera('after', () => enviar(sesiones[0]), sesiones.slice(1).map(s => () => enviar(s)), EN_CLAVE_OPERACION, 'el reintento');
 }
 // D1: SKU por el comando real o, si el código excede lo que admite el comando, fixture del propietario.
 async function skuComando(code) {
@@ -344,7 +354,9 @@ test('R05 vencimiento: solo lotes vigentes con fecha; reutilización del código
 test('R06 y R07 replay secuencial y ocho concurrentes: un único efecto; misma clave con otro payload se rechaza', async () => {
   const s = await articulo();
   const key = randomUUID(), payload = {lines: [newLot(s, 'REPLAY-' + key.slice(0, 8), '2099-12-31', '4')]};
-  const rs = await Promise.all(Array.from({length: 8}, () => recibir(S.rec, key, payload)));
+  // Ocho sesiones del mismo usuario (TRX-04): la primera se detiene con la clave reservada y las otras siete esperan esa clave.
+  const rs = await replayConcurrente(8, s2 => recibir(s2, key, payload));
+  assert.equal(rs.length, 8);
   for (const r of rs) assert.equal(r.statusCode, 201, r.body);
   assert.equal(new Set(rs.map(r => r.body)).size, 1);
   const again = await recibir(S.rec, key, payload);
@@ -390,7 +402,8 @@ test('R10 dos primeras recepciones concurrentes sobre una posición sin saldo pr
   const s = await articulo();
   const lot = await loteSinExistencia(s.skuId);
   assert.equal(await onHand(lot.id), 'none');
-  const [r1, r2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, lot, '3')]}), () => recibir(S.bob, randomUUID(), {lines: [oldLot(s, lot, '4')]}));
+  const [r1, r2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, lot, '3')]}), () => recibir(S.bob, randomUUID(), {lines: [oldLot(s, lot, '4')]}),
+    EN_CLAVE_INVENTARIO);
   assert.equal(r1.statusCode, 201, r1.body); assert.equal(r2.statusCode, 201, r2.body); assert.equal(await onHand(lot.id), '7.0000');
   assert.equal((await owner.query("SELECT count(*)::int AS n FROM stock_movements WHERE laboratory_id=$1 AND lot_id=$2 AND movement_type='recepcion'", [lab, lot.id])).rows[0].n, 2);
 });
@@ -398,10 +411,11 @@ test('R10 dos primeras recepciones concurrentes sobre una posición sin saldo pr
 test('R11 recepciones concurrentes al mismo lote y almacén con saldo previo, y lotes múltiples en orden inverso', async () => {
   const s = await articulo(), t = await articulo();
   const a = await loteConExistencia(s, '10'), b = await loteConExistencia(t, '10');
-  const [r1, r2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, a, '1')]}), () => recibir(S.bob, randomUUID(), {lines: [oldLot(s, a, '2')]}));
+  const [r1, r2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, a, '1')]}), () => recibir(S.bob, randomUUID(), {lines: [oldLot(s, a, '2')]}),
+    EN_CLAVE_INVENTARIO);
   assert.equal(r1.statusCode, 201); assert.equal(r2.statusCode, 201); assert.equal(await onHand(a.id), '13.0000');
   const [x, y] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, a, '1'), oldLot(t, b, '1')]}),
-    () => recibir(S.bob, randomUUID(), {lines: [oldLot(t, b, '2'), oldLot(s, a, '2')]}));
+    () => recibir(S.bob, randomUUID(), {lines: [oldLot(t, b, '2'), oldLot(s, a, '2')]}), EN_CLAVE_INVENTARIO);
   assert.equal(x.statusCode, 201, x.body); assert.equal(y.statusCode, 201, y.body); assert.equal(await onHand(a.id), '16.0000'); assert.equal(await onHand(b.id), '13.0000');
 });
 
@@ -412,7 +426,7 @@ test('R12 y R18 recepción concurrente con surtido: resultados según el orden d
   const o = await reservar(s, '5');
   assert.equal(o.rs[0].status, 'faltante');
   const [rr, ri] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [oldLot(s, lot, '10')]}),
-    () => surtir(randomUUID(), {order_id: o.order_id, lines: [{reservation_id: o.rs[0].id, lot_id: lot.id, quantity: '5'}]}));
+    () => surtir(randomUUID(), {order_id: o.order_id, lines: [{reservation_id: o.rs[0].id, lot_id: lot.id, quantity: '5'}]}, S.rec2), EN_CLAVE_INVENTARIO);
   assert.equal(rr.statusCode, 201, rr.body); assert.equal(ri.statusCode, 201, ri.body); assert.equal(await onHand(lot.id), '5.0000');
   assert.deepEqual(await reservaDe(o.rs[0].id), {status: 'surtida', f: '5.0000'});
   // B) El surtido confirma primero con existencia previa; la recepción espera y se suma después.
@@ -421,7 +435,7 @@ test('R12 y R18 recepción concurrente con surtido: resultados según el orden d
   const o2 = await reservar(t, '5');
   assert.equal(o2.rs[0].status, 'reservada');
   const [si, sr] = await race('issue', () => surtir(randomUUID(), {order_id: o2.order_id, lines: [{reservation_id: o2.rs[0].id, lot_id: lot2.id, quantity: '5'}]}),
-    () => recibir(S.rec, randomUUID(), {lines: [oldLot(t, lot2, '10')]}));
+    () => recibir(S.rec2, randomUUID(), {lines: [oldLot(t, lot2, '10')]}), EN_CLAVE_INVENTARIO);
   assert.equal(si.statusCode, 201, si.body); assert.equal(sr.statusCode, 201, sr.body); assert.equal(await onHand(lot2.id), '10.0000');
   // R18: una recepción sin surtido no convierte la faltante en reservada.
   const u = await articulo();
@@ -436,7 +450,7 @@ test('R13 creación concurrente del mismo lote en almacenes distintos: una ident
   const w2 = await almacen();
   const code = 'CONC-' + randomUUID().slice(0, 8);
   const [r1, r2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [newLot(s, code, '2099-12-31', '1')]}),
-    () => recibir(S.bob, randomUUID(), {warehouse_id: w2, lines: [newLot(s, code, '2099-12-31', '2')]}));
+    () => recibir(S.bob, randomUUID(), {warehouse_id: w2, lines: [newLot(s, code, '2099-12-31', '2')]}), EN_LOTE);
   assert.equal(r1.statusCode, 201, r1.body); assert.equal(r2.statusCode, 201, r2.body);
   const lots = await lotByCode(s.skuId, code);
   assert.equal(lots.length, 1);
@@ -445,7 +459,7 @@ test('R13 creación concurrente del mismo lote en almacenes distintos: una ident
   assert.equal(await onHand(lots[0].id, W), '1.0000'); assert.equal(await onHand(lots[0].id, w2), '2.0000');
   const code2 = 'CONC-' + randomUUID().slice(0, 8);
   const [c1, c2] = await race('after', () => recibir(S.rec, randomUUID(), {lines: [newLot(s, code2, '2099-12-31', '1')]}),
-    () => recibir(S.bob, randomUUID(), {warehouse_id: w2, lines: [newLot(s, code2, '2098-06-30', '2')]}));
+    () => recibir(S.bob, randomUUID(), {warehouse_id: w2, lines: [newLot(s, code2, '2098-06-30', '2')]}), EN_LOTE);
   assert.equal(c1.statusCode, 201, c1.body); assert.equal(c2.statusCode, 409, c2.body); assert.equal(c2.json().code, 'LOTE_INCOMPATIBLE');
   const l2 = await lotByCode(s.skuId, code2);
   assert.deepEqual(l2.map(l => l.expires_at), ['2099-12-31']); assert.equal(await onHand(l2[0].id, w2), 'none');
@@ -518,7 +532,9 @@ test('R17 recuperación de respuesta perdida y cierre seguro sin payload, inclui
   assert.equal((await cerrar(S.reader, randomUUID())).statusCode, 403);
   // Carrera: la recepción en curso tiene la clave; el cierre espera ese bloqueo y encuentra la recepción confirmada.
   const racing = randomUUID();
-  const [posted, closing] = await race('after', () => recibir(S.rec, racing, {lines: [newLot(s, 'CARRERA-' + racing.slice(0, 8))]}), () => cerrar(S.rec, racing));
+  // El cierre, con otra sesión del mismo usuario (la clave es por usuario), espera el bloqueo de intención de esa clave.
+  const [posted, closing] = await race('after', () => recibir(S.rec, racing, {lines: [newLot(s, 'CARRERA-' + racing.slice(0, 8))]}), () => cerrar(S.rec2, racing),
+    EN_CIERRE);
   assert.equal(posted.statusCode, 201, posted.body); assert.equal(closing.statusCode, 200, closing.body); assert.equal(closing.json().status, 'confirmed');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM recepcion_intent_closures WHERE laboratory_id=$1 AND operation_id=$2', [lab, racing])).rows[0].n, 0);
   // La otra dirección: el cierre confirma primero dentro de su transacción (el mismo SQL del cierre, con el rol del runtime) y la
@@ -531,7 +547,8 @@ test('R17 recuperación de respuesta perdida y cierre seguro sin payload, inclui
     await c.query("INSERT INTO recepcion_intent_closures(laboratory_id,actor_id,operation_id,reason) VALUES($1,$2,$3,'cierre manual en transacción')", [lab, S.rec.user, second]);
     const pid = (await c.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
     const posting = recibir(S.rec, second, {lines: [newLot(s, 'ESPERA-' + second.slice(0, 8))]});
-    await waitFor(async () => (await owner.query(BLOQUEADA, [pid, config.db.user])).rowCount, 'recepción bloqueada por el cierre');
+    const [espera] = await esperarBloqueadas(e => e.por.includes(pid), {ms: 5000, que: 'recepción bloqueada por el cierre'});
+    afirmarEsperaEn(espera, EN_CLAVE_OPERACION, 'la recepción');
     await c.query('COMMIT');
     const r = await posting;
     assert.equal(r.statusCode, 409, r.body); assert.equal(r.json().code, 'OPERACION_CERRADA');

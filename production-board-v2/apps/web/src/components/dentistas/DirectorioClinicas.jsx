@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { describeError } from '@/lib/api';
+import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
 import { CLINICA_ESTADO, CLINICA_ESTADO_ORDER } from './catalogos';
 import {
   EmptyState, ErrorState, LoadingState, RestrictedState, ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, useDebounced, useListaPaginada, CargarMas,
-  Restringido, EstadoCobroBadge,
+  Restringido, EstadoCobroBadge, Badge,
 } from './shared';
 
 const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenPortal }) => {
@@ -57,9 +58,18 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
       ) : !lista.meta ? (
         <LoadingState label="Cargando clínicas…" />
       ) : lista.items.length === 0 ? (
-        <EmptyState icon={Building2} title={hasFilters ? 'Ninguna clínica coincide con los filtros' : 'Sin clínicas registradas'}
-          description={hasFilters ? 'Ajusta la búsqueda o limpia los filtros para ver el directorio completo de clínicas.' : 'Registra la primera clínica con «Nueva clínica».'}
-          action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* H-48 (AUD-19): el directorio vacío de una instalación nueva dice que las clínicas las da el laboratorio. */}
+          {!hasFilters && (
+            <AvisoDatosLaboratorio className="mx-4 mt-4 sm:mx-6" testId="aviso-datos-clinicas"
+              mientras="no se pueden capturar órdenes: cada orden pertenece a una clínica o a un doctor registrado.">
+              Las clínicas con las que trabaja el laboratorio (nombre, contacto, condiciones de crédito y lista de precios) las da el laboratorio.
+            </AvisoDatosLaboratorio>
+          )}
+          <EmptyState icon={Building2} title={hasFilters ? 'Ninguna clínica coincide con los filtros' : 'Sin clínicas registradas'}
+            description={hasFilters ? 'Ajusta la búsqueda o limpia los filtros para ver el directorio completo de clínicas.' : 'Registra la primera clínica con «Nueva clínica».'}
+            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+        </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -79,7 +89,7 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                     <p className="mt-1 line-clamp-1 text-[13px] font-semibold text-foreground">{c.nombre}</p>
                     <p className="line-clamp-1 text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                   </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-colors group-hover:text-primary" />
+                  <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" />
                 </div>
                 <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground"><MapPin className="h-3 w-3 shrink-0" /><span className="line-clamp-1">{c.direccion || 'Sin dirección'}</span></div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t pt-3">
@@ -91,6 +101,8 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   {c.canales.map((ch) => <CanalBadge key={ch} canal={ch} />)}
                   {c.economia.visible && <EstadoCobroBadge estado={c.economia.estado_cobro} />}
+                  {/* AUD-73: lo por decidir no cuenta en el estado de cobro: se dice aparte. */}
+                  {c.economia.visible && Number(c.economia.por_decidir) > 0 && <Badge tone="amber">Por decidir {money(c.economia.por_decidir)}</Badge>}
                 </div>
                 <div className="mt-3 flex items-center gap-2 border-t pt-3">
                   <Button size="sm" variant="outline" className="h-7 flex-1 gap-1.5 text-[11px]" onClick={(e) => { e.stopPropagation(); onOpenPortal(c.id); }}>

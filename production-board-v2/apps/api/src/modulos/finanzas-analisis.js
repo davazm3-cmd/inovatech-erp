@@ -4,13 +4,16 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, labScope, fail, isoDate, labToday, currentSettings, isoText} from '../comun.js';
 import {COSTOS, metodoCosteo, fechaLaboratorio, POSICIONES_SQL, PARTES_SQL, ESTADOS, ESTADOS_APTOS, ESTADOS_PERDIDA, TIPO_MOVIMIENTO_SQL,
   TIPO_MOVIMIENTO_JOINS} from '../dominio/inventarios.js';
-import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden} from '../dominio/rentabilidad.js';
+import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, ajustesIngreso, canceladasDelPeriodo, costoCanceladas,
+  costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
+import {fechaNota, llegoAProduccion} from '../dominio/ingreso-neto.js';
 import {patronBusqueda} from '../dominio/finanzas.js';
 
 // Finanzas · análisis (fase 2): rentabilidad por orden y por UP, valuación de inventario y activos (depreciación). Solo
 // lecturas; ninguna cifra se supone. Fuentes (sin copiar datos):
-//  · Rentabilidad: cargos y notas (024), movimientos de Inventarios valorados con SU función de costeo (026) y líneas de
-//    nómina de Destajo (025). Fórmulas en dominio/rentabilidad.js.
+//  · Rentabilidad: cargos y notas (024) con el cálculo único de ingreso neto (dominio/ingreso-neto.js, AUD-25), movimientos
+//    de Inventarios valorados con SU función de costeo (026) y líneas de nómina de Destajo (025). Fórmulas en
+//    dominio/rentabilidad.js.
 //  · Valuación: las mismas posiciones y valor de Inventarios (POSICIONES_SQL con el método de inventario.costeo), solo
 //    agrupadas por almacén y categoría; el total coincide con GET /api/v1/inventario/valor.
 //  · Activos: equipos de Equipos (027: costo, fechas, vida útil, baja) con la depreciación configurada en
@@ -61,20 +64,55 @@ export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config);
 
   // ── Rentabilidad por orden ──────────────────────────────────────────────────────────────────────────────────────
+  // AUD-25: cada orden en el periodo de su cargo con las notas de crédito registradas en el periodo; las notas de periodos
+  // posteriores cuentan en el suyo como ajuste aparte, junto con las notas de cargo (cargos sin orden). Órdenes + ajustes =
+  // ingreso neto del periodo, el mismo de Inteligencia y Dentistas. Las órdenes canceladas antes de producción no cuentan en
+  // ningún periodo (R-194) y se informan aparte, en el periodo de su cancelación; las canceladas en producción cuentan como
+  // venta (son filas) y también se informan aparte (AUD-37). `costo_canceladas` (AUD-38): el costo de las canceladas que no son
+  // filas; cada costo en la fecha en que se conoce, y lo conocido hasta la cancelación, en la de la cancelación (AUD-57, AUD-70).
+  // `costo_posterior_canceladas_en_produccion` (AUD-70): lo que se registra o se conoce de una cancelada en producción (fila, con el
+  // costo que se conocía al cancelarse) después de su cancelación, en el periodo en que se conoce. AUD-71 y AUD-81: lo que cobranza
+  // decidió cobrar en el periodo de canceladas antes de producción (menos lo revertido en él) es venta: va en `ajustes.se_cobra`
+  // (órdenes + ajustes = ingreso neto) y, con sus decisiones y reversiones, aparte en `canceladas_se_cobra`.
   read('/api/v1/finanzas/rentabilidad/ordenes', LEER, async (c, req, auth) => {
     const q = parse(rango, req.query ?? {});
     const p = await periodo(c, config, q);
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
-    const r = await rentabilidadOrdenes(c, {lab: config.labId, desde: p.desde, hasta: p.hasta, busqueda: patronBusqueda(q.q), vis, orden: q.orden});
-    return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta, criterio: 'fecha de emisión del cargo de la orden'}, visibilidad: vis, ...r};
+    const ventana = {lab: config.labId, tz: config.laboratoryTimezone, desde: p.desde, hasta: p.hasta, busqueda: patronBusqueda(q.q)};
+    const r = await rentabilidadOrdenes(c, {...ventana, vis, orden: q.orden});
+    const {ingreso_neto, ...ajustes} = await ajustesIngreso(c, ventana);
+    const k = await canceladasDelPeriodo(c, ventana);
+    // `busqueda`: la que se aplicó a filas, ajustes y canceladas (null sin búsqueda). Con ella el ingreso neto es solo de lo que
+    // coincide y ya no es el total de Inteligencia y Dentistas; la pantalla lo dice con el mismo dato que recibió.
+    return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
+      criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
+    busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion,
+    canceladas_se_cobra: k.se_cobra,
+    costo_canceladas: await costoCanceladas(c, {...ventana, vis}), costo_posterior_canceladas_en_produccion: await costoPosteriorCanceladas(c, {...ventana, vis})};
   });
 
+  // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de
+  // crédito registradas fuera de él se informan aparte (cuentan en su propio periodo); sin ellos, la orden completa a la fecha.
+  // Una orden cancelada antes de producción no tiene rentabilidad: no cuenta en ningún periodo (R-194, AUD-25); la cancelada en
+  // producción sí, como cualquier orden (AUD-37). Lo que cobranza decide cobrar de ella (AUD-71) es un ajuste aparte del periodo de
+  // la decisión, no una fila: el desglose la sigue rechazando.
   read('/api/v1/finanzas/rentabilidad/ordenes/:orderId', LEER, async (c, req, auth) => {
     const {orderId} = parse(z.strictObject({orderId: uuid}), req.params);
+    const q = parse(z.strictObject({desde: isoDate.optional(), hasta: isoDate.optional()}), req.query ?? {});
+    const desde = q.desde ?? '1900-01-01', hasta = q.hasta ?? '2999-12-31';
+    if (desde > hasta) fail(400, 'DATOS_INVALIDOS', 'rango de fechas invertido');
+    const oa = (await c.query(`SELECT oa.folio,oa.cancelled_at IS NOT NULL AND NOT ${llegoAProduccion('oa.laboratory_id', 'oa.order_id')} AS fuera FROM order_admin oa
+      WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [config.labId, orderId])).rows[0];
+    if (oa?.fuera) {
+      fail(409, 'ORDEN_CANCELADA', `la orden ${oa.folio} se canceló antes de producción: no cuenta para la rentabilidad en ningún periodo; su costo está en «costo de órdenes canceladas»: lo registrado hasta su cancelación, en el periodo de la cancelación, y lo registrado después, en el de su registro`);
+    }
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
-    const r = await rentabilidadOrdenes(c, {lab: config.labId, desde: '1900-01-01', hasta: '2999-12-31', orderIds: [orderId], vis, limite: 1});
-    if (!r.items.length) throw new ApiError(404, 'NO_ENCONTRADO', 'NO_ENCONTRADO: la orden no existe o aún no tiene cargo (se emite al aprobarla)');
-    return {visibilidad: vis, orden: r.items[0], ...(await detalleOrden(c, {lab: config.labId, orderId, vis}))};
+    const r = await rentabilidadOrdenes(c, {lab: config.labId, tz: config.laboratoryTimezone, desde, hasta, orderIds: [orderId], vis, limite: 1});
+    if (!r.items.length) throw new ApiError(404, 'NO_ENCONTRADO', 'NO_ENCONTRADO: la orden no existe, aún no tiene cargo (se emite al aprobarla) o su cargo es de otro periodo');
+    const fuera = (await c.query(`SELECT coalesce(sum(x.amount),0)::numeric(14,2)::text AS importe,count(*)::int AS notas FROM charge_credits x
+      WHERE x.laboratory_id=$1 AND x.charge_id=$2 AND ${fechaNota('x', '$5')} NOT BETWEEN $3::date AND $4::date`,
+    [config.labId, r.items[0].charge_id, desde, hasta, config.laboratoryTimezone])).rows[0];
+    return {visibilidad: vis, orden: r.items[0], notas_fuera_del_periodo: fuera, ...(await detalleOrden(c, {lab: config.labId, orderId, vis}))};
   });
 
   // Rentabilidad REAL a la fecha por UP en proceso (para la economía del flujo): costo de material ya consumido y mano

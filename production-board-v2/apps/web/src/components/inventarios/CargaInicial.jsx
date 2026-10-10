@@ -5,30 +5,52 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { consultaPost } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio';
-import { fmtCaducidad, fmtDateTime } from './meta';
+import { fmtCaducidad, fmtDateTime, fmtMoney, sinCodigo } from './meta';
 import { QueryState, Vacio, CampoTexto } from './ui';
 import { useInvCommand, useInvQuery, usePermisos, mensajeError } from './useInventario';
 
 // D17 (David, 2026-10-04): carga inicial de inventario por CSV validada. El servidor valida línea por línea (sin efectos) y
 // la carga aplica todo o nada; una posición (artículo, almacén) con movimientos no admite carga inicial.
-const COLUMNAS = [
+// AUD-22 (David, 2026-10-06): Almacén carga cantidades, lotes y caducidades. El costo de cada lote lo captura quien tiene el
+// permiso de costos o sale del costo de referencia del artículo (congelado al registrar); sin referencia, queda desconocido.
+// Sin el permiso de costos, la plantilla no trae la columna costo_unitario, la vista previa no muestra montos (solo de dónde
+// saldrá el costo) y el servidor rechaza con 403 un archivo que traiga algún costo.
+const columnas = (costos) => [
   ['articulo', 'Código del artículo, como en el catálogo.'],
   ['almacen', 'Código del almacén.'],
   ['lote', 'Código del lote.'],
   ['caducidad', 'AAAA-MM-DD. Vacía solo si la categoría del artículo está configurada como «no caduca».'],
   ['cantidad', 'En la unidad del artículo, con punto decimal.'],
-  ['costo_unitario', 'Opcional. Vacío = desconocido (nunca cero).'],
+  ...(costos ? [['costo_unitario', 'Opcional. Vacío = costo de referencia del artículo; sin referencia, desconocido (nunca cero).']] : []),
   ['documento', 'Opcional: factura o documento de origen de la línea.'],
 ];
-const PLANTILLA = 'articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\nCODIGO-ARTICULO,ALMACEN-PRINCIPAL,LOTE-0001,2027-12-31,10,125.50,FACTURA-0001\r\n';
+const plantilla = (costos) => (costos
+  ? 'articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\nCODIGO-ARTICULO,ALMACEN-PRINCIPAL,LOTE-0001,2027-12-31,10,125.50,FACTURA-0001\r\n'
+  : 'articulo,almacen,lote,caducidad,cantidad,documento\r\nCODIGO-ARTICULO,ALMACEN-PRINCIPAL,LOTE-0001,2027-12-31,10,FACTURA-0001\r\n');
 const MAX_BYTES = 250000;
+// De dónde sale el costo del lote (cost_origin del servidor); sin el permiso de costos se muestra esto en lugar del monto.
+const PROCEDENCIA = { capturado: 'Capturado', referencia: 'De referencia', sin_costo: 'Desconocido' };
 
-function descargarPlantilla() {
-  const url = URL.createObjectURL(new Blob([`﻿${PLANTILLA}`], { type: 'text/csv;charset=utf-8' }));
+function descargarPlantilla(costos) {
+  const url = URL.createObjectURL(new Blob([`\uFEFF${plantilla(costos)}`], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
-  a.href = url; a.download = 'plantilla-carga-inicial.csv'; a.click();
-  URL.revokeObjectURL(url);
+  a.href = url; a.download = 'plantilla-carga-inicial.csv';
+  // Como download() de lib/api.js: el enlace en el documento y la URL viva un momento (Firefox cancela la descarga si se
+  // revoca enseguida).
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Costo de la línea en la vista previa: con el permiso, el monto y su procedencia; sin él, solo la procedencia.
+const costoLinea = (l, costos) => {
+  if (!l.cost_origin) return l.costo_unitario || '—';
+  const origen = PROCEDENCIA[l.cost_origin];
+  return costos && l.unit_cost ? `${fmtMoney(l.unit_cost)} · ${origen.toLowerCase()}` : origen;
+};
+// Un 403 por costos trae su motivo: se muestra tal cual (el genérico «sin permiso» no dice qué quitar del archivo).
+const mensajeCarga = (e) => {
+  const detalle = sinCodigo(e?.message);
+  return e?.status === 403 && detalle && detalle !== e.code ? detalle : mensajeError(e);
+};
 
 const Estado = ({ l }) => (l.errors.length
   ? <span className="inline-flex items-center gap-1 text-red-700"><XCircle className="h-3.5 w-3.5" />{l.errors.join(' ')}</span>
@@ -49,7 +71,7 @@ function Detalle({ id }) {
               <TableCell>{l.line}</TableCell><TableCell className="font-mono">{l.sku_code}</TableCell><TableCell className="font-mono">{l.lot_code}</TableCell>
               <TableCell>{fmtCaducidad(l.expires_at)}</TableCell><TableCell>{l.warehouse_code}</TableCell>
               <TableCell className="text-right">{l.quantity} {l.unit}</TableCell>
-              <TableCell className="text-right">{l.without_cost ? 'Desconocido' : l.unit_cost ?? '—'}</TableCell><TableCell>{l.document ?? '—'}</TableCell>
+              <TableCell className="text-right">{l.without_cost ? 'Desconocido' : l.unit_cost ?? 'Con costo'}</TableCell><TableCell>{l.document ?? '—'}</TableCell>
             </TableRow>
           ))}</TableBody>
         </Table>
@@ -80,11 +102,12 @@ export default function CargaInicial() {
   const cuerpo = () => ({ csv: archivo.csv, reference: referencia.trim(), file_name: archivo.nombre });
   const validar = async () => {
     setValidando(true); setError('');
-    try { setValidacion(await consultaPost('/inventario/carga-inicial/validacion', cuerpo())); } catch (e) { setValidacion(null); setError(mensajeError(e)); }
+    try { setValidacion(await consultaPost('/inventario/carga-inicial/validacion', cuerpo())); } catch (e) { setValidacion(null); setError(mensajeCarga(e)); }
     setValidando(false);
   };
   const cargar = async () => {
-    const r = await run('/inventario/carga-inicial', cuerpo(), { success: (x) => `${x.folio}: ${x.line_count} líneas cargadas; ${x.created_lots} lotes nuevos` });
+    const r = await run('/inventario/carga-inicial', cuerpo(), { success: (x) => `${x.folio}: ${x.line_count} líneas cargadas; ${x.created_lots} lotes nuevos`,
+      onError: (e) => setError(mensajeCarga(e)) });
     if (r) { setArchivo(null); setValidacion(null); setReferencia(''); historial.reload(); }
   };
   const lista = validacion?.general_errors.length === 0;
@@ -95,7 +118,8 @@ export default function CargaInicial() {
       <div className="grid gap-4 px-4 py-4 sm:px-5">
         <AvisoDatosLaboratorio testId="aviso-datos-carga-inicial"
           mientras="los almacenes empiezan sin existencias: no hay nada que surtir ni consumir, y las órdenes quedan con faltantes.">
-          El archivo de existencias iniciales (lo que hay en cada almacén el primer día: artículo, lote, caducidad, cantidad y costo) lo da el laboratorio.
+          El archivo de existencias iniciales (lo que hay en cada almacén el primer día: artículo, lote, caducidad y cantidad) lo da el laboratorio.
+          El costo de cada lote lo captura quien tiene el permiso de costos o sale del costo de referencia del artículo.
         </AvisoDatosLaboratorio>
 
         {permisos.ajustar && (
@@ -106,13 +130,20 @@ export default function CargaInicial() {
                 <p className="text-[11px] text-muted-foreground">Primero se valida cada línea sin registrar nada; la carga entra completa o no entra.
                   Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: use una recepción o un conteo.</p>
               </div>
-              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={descargarPlantilla} data-testid="inv-carga-plantilla">
+              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => descargarPlantilla(permisos.costos)} data-testid="inv-carga-plantilla">
                 <Download className="mr-1 h-3.5 w-3.5" />Plantilla CSV
               </Button>
             </div>
             <ul className="grid gap-0.5 text-[11px] text-muted-foreground sm:grid-cols-2">
-              {COLUMNAS.map(([c, d]) => <li key={c}><span className="font-mono text-foreground">{c}</span>: {d}</li>)}
+              {columnas(permisos.costos).map(([c, d]) => <li key={c}><span className="font-mono text-foreground">{c}</span>: {d}</li>)}
             </ul>
+            {!permisos.costos && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900" data-testid="inv-carga-sin-costos">
+                El costo de cada lote no se captura aquí: lo captura quien tiene el permiso de costos («Pagos y costos») o sale del costo de referencia
+                del artículo, que queda fijo al registrar la carga. Si el artículo no tiene costo de referencia, el lote queda con costo desconocido
+                (nunca cero). Un archivo con la columna costo_unitario llena se rechaza.
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <CampoTexto label="Referencia (documento de origen)" value={referencia} onChange={(v) => { setReferencia(v); setValidacion(null); }}
                 placeholder="Inventario físico del 1 de noviembre" data-testid="inv-carga-referencia" />
@@ -145,7 +176,8 @@ export default function CargaInicial() {
                   <>
                     <p className="text-[11px]" data-testid="inv-carga-resumen">
                       {validacion.summary.lines} líneas · <span className={cn(validacion.summary.with_errors ? 'font-semibold text-red-700' : 'text-emerald-700')}>{validacion.summary.with_errors} con errores</span>
-                      {' '}· {validacion.summary.with_warnings} con avisos · {validacion.summary.without_cost} sin costo · {validacion.summary.new_lots} lotes nuevos
+                      {' '}· {validacion.summary.with_warnings} con avisos · {validacion.summary.cost_from_reference} con costo de referencia
+                      {permisos.costos ? ` · ${validacion.summary.cost_captured} con costo capturado` : ''} · {validacion.summary.without_cost} sin costo · {validacion.summary.new_lots} lotes nuevos
                     </p>
                     <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <input type="checkbox" checked={soloErrores} onChange={(e) => setSoloErrores(e.target.checked)} />Solo líneas con errores
@@ -158,7 +190,8 @@ export default function CargaInicial() {
                           <TableRow key={l.line} className="text-[11px]" data-testid="inv-carga-linea" data-estado={l.errors.length ? 'error' : l.warnings.length ? 'aviso' : 'ok'}>
                             <TableCell>{l.line}</TableCell><TableCell className="font-mono">{l.articulo || '—'}</TableCell><TableCell>{l.almacen || '—'}</TableCell>
                             <TableCell className="font-mono">{l.lote || '—'}</TableCell><TableCell>{l.expires_at ? fmtCaducidad(l.expires_at) : l.caducidad || '—'}</TableCell>
-                            <TableCell className="text-right">{l.cantidad}</TableCell><TableCell className="text-right">{l.costo_unitario || 'Desconocido'}</TableCell>
+                            <TableCell className="text-right">{l.cantidad}</TableCell>
+                            <TableCell className="text-right" data-testid="inv-carga-linea-costo" data-origen={l.cost_origin ?? ''}>{costoLinea(l, permisos.costos)}</TableCell>
                             <TableCell className="max-w-[360px]"><Estado l={l} /></TableCell>
                           </TableRow>
                         ))}</TableBody>

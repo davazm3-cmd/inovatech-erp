@@ -19,15 +19,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { command, describeError } from '@/lib/api';
-import { useApiQuery } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
+import { useApiQuery, useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
+import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
 
 // Selector de UP activas (en flujo) del modelo real.
-const UnidadSelect = ({ units, value, onChange }) => (
+const UnidadSelect = ({ units, value, onChange, id }) => (
   <Select value={value} onValueChange={onChange}>
-    <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Selecciona la unidad de producción" /></SelectTrigger>
+    <SelectTrigger id={id} className="h-9 text-xs"><SelectValue placeholder="Selecciona la unidad de producción" /></SelectTrigger>
     <SelectContent className="max-h-72">
       {units.map((u) => (
         <SelectItem key={u.uuid} value={u.uuid}>{u.id} · {u.orderCode} · {u.tipo} · {stationLabel(u.station)}</SelectItem>
@@ -38,6 +39,7 @@ const UnidadSelect = ({ units, value, onChange }) => (
 
 // Registrar una no conformidad fuera de una inspección (p. ej. detectada en otra estación).
 export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
+  const { enviarComando } = useCommand();
   const cats = useApiQuery(open ? '/catalogos-tecnicos/categorias_nc' : null);
   const [unitId, setUnitId] = useState('');
   const [severity, setSeverity] = useState('menor');
@@ -48,7 +50,7 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
   const enviar = async () => {
     setBusy(true);
     try {
-      const r = await command('/calidad/no-conformidades', { unit_id: unitId, severity, ...(category ? { category_code: category } : {}), description: description.trim() });
+      const r = await enviarComando('/calidad/no-conformidades', { unit_id: unitId, severity, ...(category ? { category_code: category } : {}), description: description.trim() });
       toast.success(`No conformidad ${r.nc_code} registrada`);
       onOpenChange(false);
       onDone?.();
@@ -62,29 +64,30 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><XCircle className="h-4 w-4 text-red-600" /> Registrar no conformidad</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><XCircle className="h-4 w-4 text-red-700" /> Registrar no conformidad</DialogTitle>
           <DialogDescription>Queda ligada a la UP y a su orden. No inicia retrabajo automáticamente.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label className="text-xs">Unidad de producción</Label><UnidadSelect units={units} value={unitId} onChange={setUnitId} /></div>
+          {/* H-50: cada etiqueta queda conectada a su control (htmlFor e id). */}
+          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-unidad">Unidad de producción</Label><UnidadSelect id="nc-unidad" units={units} value={unitId} onChange={setUnitId} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label className="text-xs">Severidad</Label>
+              <Label className="text-xs" htmlFor="nc-severidad">Severidad</Label>
               <Select value={severity} onValueChange={setSeverity}>
-                <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="nc-severidad" className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>{Object.entries(SEVERIDAD_NC).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="grid gap-1.5">
-              <Label className="text-xs">Categoría</Label>
+              <Label className="text-xs" htmlFor="nc-categoria">Categoría</Label>
               <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
+                <SelectTrigger id="nc-categoria" className="h-9 text-xs"><SelectValue placeholder="Sin categoría" /></SelectTrigger>
                 <SelectContent>{(cats.data?.items || []).map((c) => <SelectItem key={c.code} value={c.code}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           </div>
-          <div className="grid gap-1.5"><Label className="text-xs">Descripción</Label>
-            <Textarea value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} className="min-h-[72px] text-xs" placeholder="Describe la no conformidad detectada…" /></div>
+          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-descripcion">Descripción</Label>
+            <Textarea id="nc-descripcion" value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} className="min-h-[72px] text-xs" placeholder="Describe la no conformidad detectada…" /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
@@ -98,7 +101,12 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
 }
 
 // Crear un retrabajo explícito: la UP regresa a un paso anterior de SU ruta y su inspección se reinicia.
+// AUD-103 (David, 2026-10-08): rehacer una unidad lista desde Calidad con su no conformidad no pide supervisión; sin no conformidad
+// la pide (produccion.supervisar), y el diálogo lo avisa antes de enviar (el servidor lo vuelve a comprobar). AUD-104: si la unidad
+// estaba en un envío abierto, el acuse dice de cuál salió.
 export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone, staff = [] }) {
+  const { enviarComando } = useCommand();
+  const { can } = useSession();
   const [unitId, setUnitId] = useState('');
   const [origin, setOrigin] = useState('no-conformidad');
   const [reason, setReason] = useState('');
@@ -115,15 +123,18 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
   }, [open, preset]);
   const unit = units.find((u) => u.uuid === unitId);
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
+  const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
+  const listaSinNc = unit?.estadoCodigo === 'COMPLETADA' && !conNc && !can('produccion.supervisar');
   const enviar = async () => {
     setBusy(true);
     try {
-      const r = await command('/calidad/retrabajos', {
+      const r = await enviarComando('/calidad/retrabajos', {
         unit_id: unitId, expected_revision: unit.revision, origin, reason: reason.trim(), to_node: Number(toNode),
         ...(preset?.ncId && origin === 'no-conformidad' ? { nonconformity_id: preset.ncId } : {}),
         ...(assigned ? { assigned_staff_id: assigned } : {}),
       });
-      toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}` });
+      const salida = (r.shipments || []).map((x) => `${x.shipment}${x.package ? ` (bulto ${x.package})` : ''}`).join(', ');
+      toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}${salida ? ` · sale del envío ${salida}` : ''}` });
       onOpenChange(false);
       onDone?.();
     } catch (e) {
@@ -137,7 +148,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Wrench className="h-4 w-4 text-amber-600" /> Crear retrabajo</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Wrench className="h-4 w-4 text-amber-700" /> Crear retrabajo</DialogTitle>
           <DialogDescription>La UP vuelve al paso elegido de su ruta; al regresar a Calidad se inspecciona de nuevo.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -172,10 +183,15 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
           )}
           <div className="grid gap-1.5"><Label className="text-xs">Motivo</Label>
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
+          {listaSinNc && (
+            <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
+              {unit.id} está lista para entrega: se rehace desde su no conformidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrela ahí). Sin no conformidad, la regresa quien supervisa producción.
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !unit || !toNode || !reason.trim()} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
+          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Crear retrabajo
           </Button>
         </DialogFooter>

@@ -3,8 +3,10 @@ import { Helmet } from 'react-helmet';
 import { ArrowLeft, Lock, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import Resumen from './Resumen';
 import DirectorioClinicas from './DirectorioClinicas';
 import DirectorioDoctores from './DirectorioDoctores';
@@ -43,9 +45,10 @@ const ICONS = {
   FolderOpen: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2"/></svg>,
 };
 
-// Props de DashboardPage (no cambian): onBack, onNavigateModule, quickNav, orders (no se usa: el módulo lee sus datos del
-// API) y los filtros cruzados onOpenOrdenes / onOpenProduccion, que reciben UUID: {doctorId} y/o {clinicaId}.
-const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOpenProduccion }) => {
+// Props de DashboardPage: volver (AUD-66), onNavigateModule, quickNav, orders (no se usa: el módulo lee sus datos del API) y los
+// filtros cruzados onOpenOrdenes / onOpenProduccion, que reciben UUID: {doctorId} y/o {clinicaId} (solo llegan si la sesión puede
+// abrir ese módulo, AUD-65).
+const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOpenProduccion }) => {
   const { can, session } = useSession();
   const [tab, setTab] = useState('resumen');
   const [clinicaId, setClinicaId] = useState(null);
@@ -55,14 +58,16 @@ const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOp
   const resumen = useApiQuery('/dentistas/resumen');
   const opciones = useApiQuery('/dentistas/opciones');
 
-  // Permisos con alcance laboratorio (solo presentación: el servidor vuelve a autorizar cada lectura y comando).
+  // Permisos con alcance laboratorio (solo presentación: el servidor vuelve a autorizar cada lectura y comando). Los enlaces a otros
+  // módulos se muestran solo si la sesión puede abrir su destino (AUD-65, puedeAbrir): «Ver en Órdenes» y «Ver en Producción», si
+  // ve esos módulos; «Ir a Finanzas» y el estado de cuenta, si abre Finanzas › Estados de cuenta (finanzas.leer).
   const perms = useMemo(() => ({
     gestionar: can('dentistas.gestionar'),
     notas: can('dentistas.notas'),
     economia: can('ordenes.economia', 'finanzas.leer'),
-    ordenes: can('ordenes.leer', 'ordenes.revisar', 'ordenes.gestionar'),
-    produccion: can('produccion.leer', 'calidad.leer'),
-    finanzas: can('finanzas.leer'),
+    ordenes: puedeAbrir('ordenes', null, can),
+    produccion: puedeAbrir('produccion', null, can),
+    finanzas: puedeAbrir('finanzas', 'estados', can),
     zona: session?.laboratory_timezone,
   }), [can, session]);
 
@@ -80,6 +85,8 @@ const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOp
   }, [reloadResumen, reloadOpciones]);
   const irA = useCallback((id, filtro) => { if (id === 'historial') setFiltroHistorial(filtro ?? null); setTab(id); }, []);
   const conteos = resumen.data?.conteos ?? {};
+  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
+  const regreso = volver?.(tab);
   const comunes = { perms, opciones: opciones.data, version, onChanged: cambiado, onNavigateModule, onNavigateTab: irA, onOpenOrdenes, onOpenProduccion,
     onOpenClinica: setClinicaId, onOpenDoctor: setDoctorId, onOpenPortal: setPortalId };
 
@@ -92,10 +99,14 @@ const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOp
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" /> Órdenes
-          </Button>
-          <div className="hidden h-5 w-px bg-border sm:block" />
+          {regreso && (
+            <>
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+                <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+              </Button>
+              <div className="hidden h-5 w-px bg-border sm:block" />
+            </>
+          )}
           <div>
             <h1 className="text-base font-bold tracking-tight">Dentistas</h1>
             <p className="text-[11px] text-muted-foreground">Clínicas, doctores, preferencias e historial comercial</p>
@@ -114,7 +125,7 @@ const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOp
         </div>
       </div>
 
-      <div className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b bg-card px-3 sm:px-5" role="tablist">
+      <BarraDesplazable className="flex shrink-0 items-center gap-0.5 border-b bg-card px-3 sm:px-5" role="tablist" aria-label="Pestañas de Dentistas" testId="barra-pestanas-dentistas">
         {TABS.map((t) => {
           const active = t.id === tab;
           const count = conteos[t.id];
@@ -131,7 +142,7 @@ const DentistasPage = ({ onBack, onNavigateModule, quickNav, onOpenOrdenes, onOp
             </button>
           );
         })}
-      </div>
+      </BarraDesplazable>
 
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'resumen' && <Resumen query={resumen} {...comunes} />}

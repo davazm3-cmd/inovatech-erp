@@ -17,8 +17,8 @@ import { describeError } from '@/lib/api';
 import { MetricTile, SectionLabel, LoadBar, InfoCard, todayLabel } from './shared';
 
 const ALERT_STYLE = {
-  alta: { icon: AlertCircle, cls: 'text-red-600' },
-  media: { icon: AlertTriangle, cls: 'text-amber-600' },
+  alta: { icon: AlertCircle, cls: 'text-red-700' },
+  media: { icon: AlertTriangle, cls: 'text-amber-700' },
   baja: { icon: Info, cls: 'text-blue-600' },
 };
 
@@ -50,7 +50,7 @@ const EquiposSummary = ({ activeKey, onNav }) => {
           </button>
         )}
       </div>
-      <p className="-mt-3 text-[11px] capitalize text-muted-foreground/80">{todayLabel()}</p>
+      <p className="-mt-3 text-[11px] capitalize text-muted-foreground">{todayLabel()}</p>
     </>
   );
 
@@ -105,7 +105,7 @@ const EquiposSummary = ({ activeKey, onNav }) => {
             <LoadBar key={t.type_code} label={t.type_label} count={t.horas} max={maxUso} bar="bg-primary" />
           ))}
         </div>
-        <p className="mt-2 text-[10px] text-muted-foreground/70">Horas registradas en los últimos 30 días (registro de uso)</p>
+        <p className="mt-2 text-[10px] text-muted-foreground">Horas registradas en los últimos 30 días (registro de uso)</p>
       </div>
 
       <InfoCard icon={proximo?.vencido ? CalendarClock : Wrench} title="Próximo mantenimiento importante">
@@ -113,7 +113,7 @@ const EquiposSummary = ({ activeKey, onNav }) => {
           <>
             <p className="text-foreground/85">{proximo.name}</p>
             <p className="text-[10px]">{proximo.plan_name}</p>
-            <p className={cn('mt-0.5 font-mono', proximo.vencido ? 'text-red-600' : 'text-muted-foreground')}>
+            <p className={cn('mt-0.5 font-mono', proximo.vencido ? 'text-red-700' : 'text-muted-foreground')}>
               {proximo.next_due_on}
               {proximo.vencido && ' · vencido'}
             </p>
@@ -158,7 +158,7 @@ const EquiposSummary = ({ activeKey, onNav }) => {
         </ul>
       </div>
 
-      <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del laboratorio · fecha {m.today}</p>
+      <p className="pt-1 text-[10px] text-muted-foreground">Datos del laboratorio · fecha {m.today}</p>
     </div>
   );
 };

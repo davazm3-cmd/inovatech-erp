@@ -237,7 +237,11 @@ test('retrabajo que obliga a rehacer: el consumo inutilizado conserva historia y
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.deepEqual([r.body.need, r.body.additional_reservation.additional], ['1.0000', '1.0000'], 'lo que el trabajo necesita de nuevo se reserva');
   assert.deepEqual((await http.post(S.calidad, `/api/v1/inventario/trabajos/${o.workId}/inutilizacion`, body, {key})).body, r.body, 'reintento: mismo acuse');
-  assert.equal(await estado(o), 'surtido', 'el consumo inutilizado ya no satisface la demanda');
+  assert.equal((await owner.query('SELECT pending::text AS p FROM inventory_material_line($1,$2,$3)', [lab, o.workId, sku.id])).rows[0].p, '1.0000',
+    'el consumo inutilizado ya no satisface la demanda');
+  // H-13 (auditoría del 2026-10-06): la reposición espera en su evento a que Inventarios la procese; mientras tanto el estado de
+  // materiales lo dice («demanda-pendiente»), no lo da por entregado.
+  assert.equal(await estado(o), 'demanda-pendiente', 'la necesidad repuesta aún no la procesa Inventarios');
   await procesar(o.orderId);
   assert.equal(await estado(o), 'reservado', 'la reposición queda reservada');
   await surtir(o, 'SKU-ZIR-DISCO', lote, '1');
@@ -265,7 +269,8 @@ test('devolución según la demanda vigente: por sustitución deja pendiente lo 
   r = await http.post(S.almacen, '/api/v1/inventario/devoluciones', {unit_id: b.unitId, lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5', motivo: 'excedente'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.additional_reservation, null);
-  assert.ok((await reservas(b, 'SKU-ZIR-DISCO')).every(x => x.status !== 'reservada'), 'un excedente no genera necesidad adicional');
+  const tras = await reservas(b, 'SKU-ZIR-DISCO');
+  assert.ok(tras.length > 0 && tras.every(x => x.status !== 'reservada'), 'un excedente no genera necesidad adicional');
   // No se devuelve lo consumido ni más de lo asignado.
   assert.equal((await http.post(S.almacen, '/api/v1/inventario/devoluciones', {unit_id: b.unitId, lot_id: lote, warehouse_id: PRINCIPAL, quantity: '0.5'})).body.code,
     'DEVOLUCION_EXCEDE');

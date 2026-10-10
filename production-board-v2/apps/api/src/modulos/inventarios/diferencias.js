@@ -36,7 +36,8 @@ const ESTADOS = ['por_cerrar', 'en_revision', 'aceptadas', 'no_confirmadas', 'co
 const DIF_COLS = `d.id,${folio('DIF', 'd.number')} AS folio,d.order_id,d.work_id,d.work_revision::text AS work_revision,d.sku_id,s.code AS sku_code,d.unit,d.cause,
   d.quantity::text AS quantity,d.estimated::text AS estimated,d.consumed::text AS consumed,d.pending_before::text AS pending_before,d.reason,d.status,
   d.review_reasons,d.requirements,d.requirements_confirmed,d.requested_by,ru.display_name AS requested_by_name,${isoText('d.requested_at')} AS requested_at,
-  d.reviewed_by,vu.display_name AS reviewed_by_name,${isoText('d.reviewed_at')} AS reviewed_at,d.review_result,d.review_reason,d.review_note,
+  d.reviewed_by,vu.display_name AS reviewed_by_name,${isoText('d.reviewed_at')} AS reviewed_at,d.review_result,d.review_reason,d.review_note,d.below_requirement_reason,
+  (d.return_entry_id IS NOT NULL) AS from_return,
   d.substitute_sku_id,ss.code AS substitute_sku_code,d.substitute_unit,
   d.requirement_note,d.previous_difference_id,(SELECT ${folio('DIF', 'p.number')} FROM inventory_demand_differences p
     WHERE p.laboratory_id=d.laboratory_id AND p.id=d.previous_difference_id) AS previous_folio,
@@ -52,7 +53,10 @@ const diferencia = r => ({
   quantity: r.quantity, estimated: r.estimated, consumed: r.consumed, pending_before: r.pending_before, reason: r.reason, status: r.status,
   review_reasons: r.review_reasons, requirements: r.requirements, requested_by: r.requested_by_name, requested_by_id: r.requested_by, requested_at: r.requested_at,
   review: r.reviewed_by ? {by: r.reviewed_by_name, by_id: r.reviewed_by, at: r.reviewed_at, result: r.review_result, reason: r.review_reason,
-    reason_label: r.review_reason ? MOTIVOS_NO_CONFIRMACION[r.review_reason] : null, note: r.review_note, requirements_confirmed: r.requirements_confirmed} : null,
+    reason_label: r.review_reason ? MOTIVOS_NO_CONFIRMACION[r.review_reason] : null, note: r.review_note, requirements_confirmed: r.requirements_confirmed,
+    below_requirement_reason: r.below_requirement_reason} : null,
+  // AUD-118: ligada a una devolución por excedente (aceptada en el paso, AUD-14 a, o parcial en revisión técnica).
+  from_return: r.from_return,
   substitution: r.substitute_sku_id ? {sku_id: r.substitute_sku_id, sku_code: r.substitute_sku_code, unit: r.substitute_unit, quantity: r.quantity,
     requirement_note: r.requirement_note, consumptions: r.substitute_consumptions} : null,
   previous: r.previous_difference_id ? {id: r.previous_difference_id, folio: r.previous_folio} : null,
@@ -209,22 +213,27 @@ export function registrarDiferencias({read, command, config}) {
   command('/api/v1/inventario/diferencias/:id/revision', {
     name: 'revisarDiferencia', params: idParam, permissions: REVISAR,
     schema: z.strictObject({result: z.enum(['confirmada', 'no_confirmada']), reason_code: z.enum(Object.keys(MOTIVOS_NO_CONFIRMACION)).nullable().optional().default(null),
-      note: shortText(1000), requirements_confirmed: z.array(codigo).max(50).optional().default([])})
-      .refine(b => (b.result === 'no_confirmada') === (b.reason_code !== null), 'no confirmar exige el motivo; confirmar no lo lleva'),
+      note: shortText(1000), requirements_confirmed: z.array(codigo).max(50).optional().default([]), below_requirement_reason: optionalText(1000)})
+      .refine(b => (b.result === 'no_confirmada') === (b.reason_code !== null), 'no confirmar exige el motivo; confirmar no lo lleva')
+      .refine(b => b.result === 'confirmada' || !b.below_requirement_reason, 'el motivo para confirmar debajo del requisito técnico solo va al confirmar'),
     receipt: receiptFrom({operation_id: z.string(), difference_id: z.string(), folio: z.string(), status: z.string(),
       reservation_released: z.object({reservation_id: z.string(), previous_status: z.string(), quantity: z.string()}).nullable(),
-      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable()}),
+      additional_reservation: z.object({sku_code: z.string(), quantity: z.string(), additional: z.string()}).nullable(),
+      below_requirement: z.array(z.string())}),
     execute: async ({client: c, auth, key, params, body}) => {
       const pre = (await c.query('SELECT work_id FROM inventory_demand_differences WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!pre) fail(404, 'NO_ENCONTRADO');
       const w = await trabajoBloqueado(c, config, pre.work_id);
       const d = (await c.query(`SELECT d.id,${folio('DIF', 'd.number')} AS folio,d.sku_id,s.code AS sku_code,d.unit,d.cause,d.quantity::text AS quantity,
-          d.consumed::text AS consumed,d.status,d.work_revision::text AS work_revision,d.requirements,d.substitute_sku_id,d.substitute_unit,ss.code AS substitute_code
+          d.consumed::text AS consumed,d.status,d.work_revision::text AS work_revision,d.requirements,d.substitute_sku_id,d.substitute_unit,ss.code AS substitute_code,
+          d.return_entry_id
         FROM inventory_demand_differences d LEFT JOIN skus ss ON (ss.laboratory_id,ss.id)=(d.laboratory_id,d.substitute_sku_id)
           JOIN skus s ON (s.laboratory_id,s.id)=(d.laboratory_id,d.sku_id) WHERE d.laboratory_id=$1 AND d.id=$2 FOR UPDATE OF d`, [config.labId, params.id])).rows[0];
       if (d.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `la diferencia ${d.folio} ya fue revisada (${d.status})`);
       const sku = {id: d.sku_id, code: d.sku_code, unit: d.unit};
       let efectos = {liberada: null, adicional: null};
+      const debajo = [];
+      const motivoDebajo = body.below_requirement_reason || null;
       if (body.result === 'confirmada') {
         if (d.work_revision !== w.work_revision) {
           fail(409, 'VERSION_DISTINTA', `el trabajo ${w.position} cambió de versión (${w.work_revision}); la diferencia ${d.folio} es de la versión ${d.work_revision}: `
@@ -238,20 +247,38 @@ export function registrarDiferencias({read, command, config}) {
         if (d.cause !== 'sustitucion' && !(await compara(c, l.consumed, '=', d.consumed))) {
           fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud se registró consumo (${d.consumed} → ${l.consumed}); no la confirme y solicite de nuevo`);
         }
-        await exigirCustodiaResuelta(c, config, w, sku);
+        // AUD-118: la diferencia ligada a una devolución parcial por excedente cubre lo devuelto (ya en el almacén), no lo que el
+        // trabajo conserva en su custodia: esa custodia es la del resto de la línea, que sigue pendiente (D20), y no impide confirmarla.
+        if (!d.return_entry_id) await exigirCustodiaResuelta(c, config, w, sku);
         if (d.cause === 'sustitucion') await exigirCustodiaResuelta(c, config, w, {id: d.substitute_sku_id, code: d.substitute_code, unit: d.substitute_unit}, 'sustituto');
         const faltan = d.requirements.map(r => r.codigo).filter(x => !body.requirements_confirmed.includes(x));
         if (faltan.length) fail(422, 'REQUISITOS_SIN_CONFIRMAR', `confirme el cumplimiento de los requisitos técnicos ${faltan.join(', ')} o no confirme la diferencia`);
+        // AUD-119 (David, 2026-10-08; migración 077): con el consumo debajo de un requisito técnico «mínimo», Calidad la confirma solo
+        // con el motivo obligatorio (below_requirement_reason); la diferencia y la bitácora guardan la marca «debajo del requisito
+        // técnico». Sin motivo, el rechazo de siempre. El motivo no se acepta si el consumo no queda debajo de ningún mínimo.
         if (d.cause !== 'sustitucion') {
           for (const r of d.requirements.filter(x => x.tipo === 'minimo')) {
-            if (!(await compara(c, l.consumed, '>=', r.minimo))) fail(409, 'REQUISITO_TECNICO', `${r.codigo}: exige al menos ${r.minimo} ${d.unit}; consumido ${l.consumed}`);
+            if (!(await compara(c, l.consumed, '>=', r.minimo))) {
+              if (!motivoDebajo) {
+                fail(409, 'REQUISITO_TECNICO', `${r.codigo}: exige al menos ${r.minimo} ${d.unit}; consumido ${l.consumed}. Para confirmarla debajo del requisito `
+                  + 'técnico, escriba el motivo');
+              }
+              debajo.push(r.codigo);
+            }
           }
         }
+        if (motivoDebajo && !debajo.length) {
+          fail(422, 'DATOS_INVALIDOS', `el consumo de ${d.sku_code} no queda debajo de ningún requisito técnico mínimo: confirme sin el motivo de «debajo del requisito técnico»`);
+        }
         await c.query(`UPDATE inventory_demand_differences SET status='aceptada',reviewed_by=$3,review_operation_id=$4,reviewed_at=clock_timestamp(),review_result='confirmada',
-          review_note=$5,requirements_confirmed=$6::text[] WHERE laboratory_id=$1 AND id=$2`, [config.labId, d.id, auth.user_id, key, body.note,
-          d.requirements.length ? d.requirements.map(r => r.codigo) : null]);
-        efectos = await aplicarCierre(c, config, {work: {id: w.id, order_id: w.order_id, position: w.position, retirado: false}, skuId: d.sku_id, folio: d.folio,
-          causa: d.cause, auth, key});
+          review_note=$5,requirements_confirmed=$6::text[],below_requirement_reason=$7 WHERE laboratory_id=$1 AND id=$2`, [config.labId, d.id, auth.user_id, key, body.note,
+          d.requirements.length ? d.requirements.map(r => r.codigo) : null, debajo.length ? motivoDebajo : null]);
+        // AUD-118: la diferencia ligada a una devolución parcial cierra la línea solo si cubre todo lo que sigue pendiente; si no, la
+        // reserva abierta de la línea (lo que falta entregar) sigue haciendo falta y no se toca, como en AUD-14 (a).
+        if (!d.return_entry_id || await compara(c, d.quantity, '=', l.pending)) {
+          efectos = await aplicarCierre(c, config, {work: {id: w.id, order_id: w.order_id, position: w.position, retirado: false}, skuId: d.sku_id, folio: d.folio,
+            causa: d.cause, auth, key});
+        }
       } else {
         // No confirmar: la solicitud regresa a quien la registró. Nada más cambia: ni la línea, ni la custodia, ni existencias.
         await c.query(`UPDATE inventory_demand_differences SET status='no_confirmada',reviewed_by=$3,review_operation_id=$4,reviewed_at=clock_timestamp(),review_result='no_confirmada',
@@ -261,9 +288,10 @@ export function registrarDiferencias({read, command, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'diferencia', entityId: d.id,
         action: estado === 'aceptada' ? 'diferencia_confirmada' : 'diferencia_no_confirmada',
         data: {folio: d.folio, order: w.folio, sku: d.sku_code, result: body.result, reason: body.reason_code, requirements_confirmed: body.requirements_confirmed,
-          reservation_released: efectos.liberada, additional_reservation: efectos.adicional}});
+          reservation_released: efectos.liberada, additional_reservation: efectos.adicional,
+          ...(debajo.length ? {below_requirement: true, below_requirement_codes: debajo, below_requirement_reason: motivoDebajo} : {})}});
       return {status: 200, result: {operation_id: key, difference_id: d.id, folio: d.folio, status: estado, reservation_released: efectos.liberada,
-        additional_reservation: efectos.adicional}};
+        additional_reservation: efectos.adicional, below_requirement: debajo}};
     },
   });
 
@@ -400,7 +428,7 @@ export function registrarDiferencias({read, command, config}) {
     const head = ['Folio', 'Orden', 'Trabajo', 'Versión', 'Vigente', 'Artículo', 'Unidad', 'Estimado', 'Consumido al solicitar', 'Cantidad cerrada', 'Causa', 'Motivo',
       'Solicitó', 'Fecha', 'Estado', 'Revisión requerida por', 'Revisó', 'Fecha de revisión', 'Resultado', 'Motivo de no confirmación', 'Nota de revisión',
       'Material utilizado', 'Consumos del material utilizado', 'Requisito sustituido', 'Requisitos técnicos', 'Reevalúa a',
-      'Cobertura duplicada de la línea (versión vigente)'];
+      'Cobertura duplicada de la línea (versión vigente)', 'Debajo del requisito técnico (motivo)'];
     const lineas = [head.map(celda).join(',')];
     for (const r of rows) {
       const x = diferencia(r);
@@ -409,7 +437,7 @@ export function registrarDiferencias({read, command, config}) {
         fechaHora(x.review?.at), x.review?.result ?? '', x.review?.reason_label ?? '', x.review?.note ?? '', x.substitution?.sku_code ?? '',
         (x.substitution?.consumptions ?? []).map(co => `${co.folio} (${co.quantity} ${co.unit})`).join(' | '), x.substitution?.requirement_note ?? '',
         x.requirements.map(q2 => `${q2.codigo}${q2.minimo ? ` ≥ ${q2.minimo}` : ''}`).join(' | '), x.previous?.folio ?? '',
-        x.vigente && x.status === 'aceptada' && Number(r.line_duplicated) > 0 ? r.line_duplicated : ''].map(celda).join(','));
+        x.vigente && x.status === 'aceptada' && Number(r.line_duplicated) > 0 ? r.line_duplicated : '', x.review?.below_requirement_reason ?? ''].map(celda).join(','));
     }
     const hoy = (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="diferencias-consumo-${hoy}.csv"`);

@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL} from './ordenes.js';
+import {porDecidir} from './ingreso-neto.js';
 
 // Dominio CRM (clínicas y dentistas). Catálogos cerrados que repiten los CHECK de 021, búsqueda insensible a acentos,
 // consultas DERIVADAS de órdenes y de cuentas por cobrar (solo lectura) y traducción de los rechazos de las funciones
@@ -60,25 +61,41 @@ export const CATEGORIAS_SQL = `(SELECT coalesce(array_agg(DISTINCT ci.category O
   WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL)`;
 
 // Cargos con saldo (importe − aplicaciones − notas de crédito) y facturado neto (importe − notas de crédito).
+// AUD-73 (David, 2026-10-08; Dentistas igual que Finanzas, AUD-68): `por_decidir` marca el cargo con saldo de una orden cancelada
+// antes de producción sin decisión «se cobra» (porDecidir, AUD-59 y AUD-69). Sigue en el saldo, pero no en ningún vencido de
+// Dentistas (economía, alerta del portal, estado de cobro y estado de cuenta): se informa aparte.
 // Dinero en numeric de PostgreSQL. $1 = laboratorio.
 export const CARGOS_SQL = `SELECT ch.id,ch.customer_id,ch.order_id,ch.kind,ch.folio,ch.concept,ch.amount,ch.issued_on,ch.due_date,ch.created_at,
-  coalesce(cr.total,0) AS credited,ch.amount-coalesce(ap.total,0)-coalesce(cr.total,0) AS balance
+  coalesce(cr.total,0) AS credited,ch.amount-coalesce(ap.total,0)-coalesce(cr.total,0) AS balance,
+  (ch.amount-coalesce(ap.total,0)-coalesce(cr.total,0)>0 AND ${porDecidir('$1', 'ch.order_id', 'ch.id')}) AS por_decidir
  FROM charges ch
  LEFT JOIN LATERAL (SELECT sum(a.amount) AS total FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id) ap ON true
  LEFT JOIN LATERAL (SELECT sum(x.amount) AS total FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id) cr ON true
  WHERE ch.laboratory_id=$1`;
 export const dinero = expr => `coalesce(${expr},0)::numeric(14,2)::text`;
 
-// Estado de cobro derivado (nunca almacenado): sin-cargos | al-corriente | pendiente | vencido.
+// Estado de cobro derivado (nunca almacenado): sin-cargos | al-corriente | pendiente | vencido. `vencido` llega sin lo por
+// decidir (AUD-73): un saldo que solo es por decidir da «pendiente».
 export function estadoCobro({cargos, saldo, vencido}) {
   if (!Number(cargos)) return 'sin-cargos';
   if (Number(vencido) > 0) return 'vencido';
   return Number(saldo) > 0 ? 'pendiente' : 'al-corriente';
 }
 
-// Estado que vería la clínica (vista previa del portal) a partir del estado general derivado.
-export const ESTADO_EXTERNO = {'en-revision': 'en_revision', aprobada: 'en_revision', 'en-proceso': 'en_produccion', terminada: 'terminada', entregada: 'entregada',
+// Estado que vería la clínica (vista previa del portal, captura y Dentistas) a partir del estado general derivado del tablero.
+// AUD-106 (David, 2026-10-08; R-188 y §9.6 de la SPEC): «Aceptada» (aprobada, sin producción) ya no sale como «En revisión», y la
+// orden devuelta con observaciones sale «Devuelta» (estadoParaClinica): «En revisión» solo mientras el laboratorio la revisa.
+export const ESTADO_EXTERNO = {'en-revision': 'en_revision', aprobada: 'aceptada', 'en-proceso': 'en_produccion', terminada: 'terminada', entregada: 'entregada',
   cancelada: 'cancelada'};
+export const ESTADOS_CLINICA = ['en_revision', 'devuelta', 'aceptada', 'en_produccion', 'terminada', 'entregada', 'cancelada'];
+// El tablero agrupa en «en-revision» la orden en revisión y la devuelta (review_status «requiere_correccion»); para la clínica se
+// separan con el estado de la revisión. Un estado general desconocido es un error del código, nunca un estado supuesto.
+export function estadoParaClinica(estadoGeneral, reviewStatus) {
+  if (estadoGeneral === 'en-revision' && reviewStatus === 'requiere_correccion') return 'devuelta';
+  const estado = ESTADO_EXTERNO[estadoGeneral];
+  if (!estado) throw new Error(`estado general desconocido: ${estadoGeneral}`);
+  return estado;
+}
 
 // ── Rechazos de la base ───────────────────────────────────────────────────────────────────────────────────────
 // Las funciones crm_* y el disparador de transición levantan 'CODIGO: detalle'; se convierten en rechazos terminales.

@@ -178,7 +178,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
           <button onClick={volver} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> Rutas
           </button>
-          <span className="text-muted-foreground/40">/</span>
+          <span className="text-muted-foreground">/</span>
           <Workflow className="h-4 w-4 shrink-0 text-primary" />
           <h2 className="truncate text-sm font-semibold">{esNueva ? 'Nueva ruta' : 'Editor de ruta'}</h2>
           {estadoVista && <Chip tone={ESTADO_VERSION[estadoVista]?.tone}>{ESTADO_VERSION[estadoVista]?.label}</Chip>}
@@ -284,8 +284,8 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
             {stations.filter((s) => s.active).map((s) => (
               <span key={s.id} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground" title={s.description || undefined}>
                 <MapPin className="h-3 w-3" /> {s.label}
-                {(s.kind !== 'operativa' && s.label !== TIPOS_ESTACION[s.kind].label) && <span className="text-muted-foreground/60">· {TIPOS_ESTACION[s.kind].label}</span>}
-                {s.description && <span className="text-muted-foreground/60">· {s.description}</span>}
+                {(s.kind !== 'operativa' && s.label !== TIPOS_ESTACION[s.kind].label) && <span className="text-muted-foreground">· {TIPOS_ESTACION[s.kind].label}</span>}
+                {s.description && <span className="text-muted-foreground">· {s.description}</span>}
               </span>
             ))}
           </div>
@@ -330,10 +330,10 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 font-mono text-[11px] font-semibold text-primary">{i + 1}</span>
                     {editableNodos && (
                       <div className="flex flex-col">
-                        <button onClick={() => moveNodo(n.key, -1)} disabled={i === 0} className="text-muted-foreground/60 transition-colors hover:text-foreground disabled:opacity-30" aria-label="Subir">
+                        <button onClick={() => moveNodo(n.key, -1)} disabled={i === 0} className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30" aria-label="Subir">
                           <ArrowLeft className="h-3 w-3 rotate-90" />
                         </button>
-                        <button onClick={() => moveNodo(n.key, 1)} disabled={i === nodos.length - 1} className="text-muted-foreground/60 transition-colors hover:text-foreground disabled:opacity-30" aria-label="Bajar">
+                        <button onClick={() => moveNodo(n.key, 1)} disabled={i === nodos.length - 1} className="text-muted-foreground transition-colors hover:text-foreground disabled:opacity-30" aria-label="Bajar">
                           <ArrowRight className="h-3 w-3 rotate-90" />
                         </button>
                       </div>
@@ -386,17 +386,17 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                 <div className="mt-2 flex flex-wrap items-center gap-2 pl-9 text-[10px]">
                   <Chip tone={tipo.tone}>{tipo.label}</Chip>
                   {st ? (
-                    <span className={cn('inline-flex items-center gap-1', st.active ? 'text-muted-foreground' : 'text-red-600')}>
+                    <span className={cn('inline-flex items-center gap-1', st.active ? 'text-muted-foreground' : 'text-red-700')}>
                       <MapPin className="h-3 w-3" /> Estación física: {st.label}{st.kind !== 'operativa' && st.label !== TIPOS_ESTACION[st.kind].label ? ` (${TIPOS_ESTACION[st.kind].label})` : ''}{st.active ? '' : ' · inactiva'}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-amber-600"><AlertCircle className="h-3 w-3" /> Nodo sin estación física asignada</span>
+                    <span className="inline-flex items-center gap-1 text-amber-700"><AlertCircle className="h-3 w-3" /> Nodo sin estación física asignada</span>
                   )}
                   {n.node_code
-                    ? <span className="font-mono text-muted-foreground/70" title="Código estable del nodo (lo usan las recetas)">{n.node_code}</span>
-                    : <span className="text-muted-foreground/70">código al guardar</span>}
+                    ? <span className="font-mono text-muted-foreground" title="Código estable del nodo (lo usan las recetas)">{n.node_code}</span>
+                    : <span className="text-muted-foreground">código al guardar</span>}
                 </div>
-                {errores[n.key] && <p className="mt-1.5 pl-9 text-[11px] text-red-600">{errores[n.key]}</p>}
+                {errores[n.key] && <p className="mt-1.5 pl-9 text-[11px] text-red-700">{errores[n.key]}</p>}
                 {mats.length > 0 && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-9">
                     <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground"><Package className="h-3 w-3" /> Material sugerido (recetas):</span>

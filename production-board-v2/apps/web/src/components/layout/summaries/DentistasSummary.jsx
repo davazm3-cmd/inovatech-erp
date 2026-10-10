@@ -7,8 +7,8 @@ import { MetricTile, SectionLabel, LoadBar, InfoCard } from './shared';
 
 const ESTADOS = [['activo', 'Activo'], ['inactivo', 'Inactivo'], ['prospecto', 'Prospecto'], ['suspendido', 'Suspendido']];
 const ALERT_STYLE = {
-  critica: { icon: AlertTriangle, cls: 'text-red-600' },
-  advertencia: { icon: AlertTriangle, cls: 'text-amber-600' },
+  critica: { icon: AlertTriangle, cls: 'text-red-700' },
+  advertencia: { icon: AlertTriangle, cls: 'text-amber-700' },
   info: { icon: Activity, cls: 'text-blue-600' },
 };
 const dinero = (v) => Number(v).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
@@ -46,7 +46,7 @@ const DentistasSummary = ({ activeKey, onNav }) => {
             <p className="flex items-start gap-2 text-[11px] text-muted-foreground"><Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Sin permiso para ver el resumen de dentistas.</p>
           ) : (
             <div className="space-y-2 text-[11px] text-muted-foreground">
-              <p className="flex items-start gap-2 text-red-600"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {describeError(q.error)}</p>
+              <p className="flex items-start gap-2 text-red-700"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {describeError(q.error)}</p>
               <button type="button" onClick={reload} className="inline-flex items-center gap-1 text-primary hover:underline"><RefreshCw className="h-3 w-3" /> Reintentar</button>
             </div>
           )
@@ -55,7 +55,7 @@ const DentistasSummary = ({ activeKey, onNav }) => {
         )
       ) : (
         <>
-          <p className="-mt-3 text-[11px] text-muted-foreground/80">Cifras al {m.today}</p>
+          <p className="-mt-3 text-[11px] text-muted-foreground">Cifras al {m.today}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Métricas de dentistas">
             <MetricTile value={m.clinicas.total} label="Clínicas registradas" tone="blue" active={activeKey === 'clinicas'} onClick={() => click('clinicas')} />
             <MetricTile value={m.doctores.total} label="Doctores registrados" tone="violet" active={activeKey === 'doctores'} onClick={() => click('doctores')} />
@@ -80,11 +80,19 @@ const DentistasSummary = ({ activeKey, onNav }) => {
             <>
               <InfoCard icon={TrendingUp} title="Facturación del año">
                 <p className="font-mono text-[11px]">{dinero(m.economia.facturado_anio)}</p>
-                <p className="mt-0.5">Cargos de CxC menos notas de crédito · {m.doctores.en_clinicas_activas} doctores en clínicas activas</p>
+                {/* AUD-25 y AUD-37: cargos y notas de crédito del año, cada uno en su fecha; las canceladas del año, aparte: las de antes de
+                    producción fuera del facturado y las de en producción dentro, por su neto. */}
+                <p className="mt-0.5">Cargos menos notas de crédito, cada uno en su fecha · fuera: {m.economia.canceladas_anio.ordenes} cancelada(s) antes de producción, {dinero(m.economia.canceladas_anio.importe)} · dentro: {m.economia.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, {dinero(m.economia.canceladas_en_produccion_anio.neto)} neto · {m.doctores.en_clinicas_activas} doctores en clínicas activas</p>
               </InfoCard>
               <InfoCard icon={Wallet} title="Saldo por cobrar">
                 <p className="font-mono text-[11px]">{dinero(m.economia.saldo)}</p>
-                <p className={cn('mt-0.5', Number(m.economia.vencido) > 0 && 'text-red-600')}>Vencido {dinero(m.economia.vencido)} · detalle en Finanzas</p>
+                <p className={cn('mt-0.5', Number(m.economia.vencido) > 0 && 'text-red-700')}>Vencido {dinero(m.economia.vencido)} · detalle en Finanzas</p>
+                {/* AUD-73: lo por decidir (orden cancelada antes de producción con saldo) no es vencido: su parte vencida va aparte, como en Finanzas. */}
+                {m.economia.vencido_por_decidir?.cargos > 0 && (
+                  <p className="mt-0.5 text-amber-800" data-testid="dentistas-summary-por-decidir">
+                    Aparte, {m.economia.vencido_por_decidir.etiqueta.toLowerCase()}: {dinero(m.economia.vencido_por_decidir.monto)} vencido
+                  </p>
+                )}
               </InfoCard>
             </>
           )}
@@ -107,7 +115,7 @@ const DentistasSummary = ({ activeKey, onNav }) => {
               )}
             </ul>
           </div>
-          <p className="pt-1 text-[10px] text-muted-foreground/60">Datos del servidor</p>
+          <p className="pt-1 text-[10px] text-muted-foreground">Datos del servidor</p>
         </>
       )}
     </div>

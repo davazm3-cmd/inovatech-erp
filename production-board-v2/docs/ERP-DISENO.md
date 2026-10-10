@@ -19,11 +19,15 @@ Este documento es la referencia de la implementación. La matriz de cobertura vi
 ## 2. Decisiones
 
 ### 2.1 Confirmadas por el usuario en esta intervención
-- **Cargo (CxC):** nace al **aprobar** la orden (revisión conforme). Importe = Σ(precio de lista vigente del cliente ×
-  cantidad) por trabajo, menos el descuento del segmento, **congelado** en la aprobación. Si falta algún precio, el
-  revisor captura el importe con motivo obligatorio. Los anticipos se registran como pagos sin aplicar y se aplican
-  automáticamente (por fecha) al nacer el cargo. Vencimiento = fecha del cargo + días de crédito del cliente
-  (o el valor por defecto configurado).
+- **Cargo (CxC):** nace al **aprobar** la orden (revisión conforme). Importe = Σ, por trabajo, de (precio de lista
+  vigente del cliente con el descuento del segmento, redondeado al centavo, mitad hacia arriba) × cantidad, con cada línea
+  al centavo; el total es la suma de las líneas (AUD-26, decidida por David el 2026-10-06; la lista propia del cliente no
+  lleva el descuento del segmento, H-05). Queda **congelado** en la aprobación. Si falta algún precio, el revisor con
+  permiso de economía captura el importe con motivo obligatorio, también en producción, y queda en la bitácora; puede
+  ser 0, y entonces la orden se aprueba sin cargo (AUD-27 y AUD-28, decididas por David el 2026-10-06). Ese importe manual
+  vale solo para el tablero actual: en la captura nueva manda la SPEC y se retira cuando F3 sustituya la aprobación
+  (AUD-41, 2026-10-07). Los anticipos se registran como pagos sin aplicar y se aplican automáticamente (por fecha) al
+  nacer el cargo. Vencimiento = fecha del cargo + días de crédito del cliente (o el valor por defecto configurado).
 - **Portal de clínica:** solo **vista interna** del laboratorio (lo que vería la clínica) y administración de sus
   permisos de visualización. Sin accesos externos en esta entrega.
   **Actualizado el 2026-10-04 (David):** el alcance de Captura de orden incluye los pedidos desde el portal de la
@@ -41,7 +45,7 @@ Este documento es la referencia de la implementación. La matriz de cobertura vi
 - Un trabajo es un conjunto que avanza unido: **una Unidad de Producción (UP) por trabajo**; la cantidad no crea
   ejecuciones (SPEC-02:251,332). Se corrige el prototipo, que dividía por «N uds.».
 - Revisión del laboratorio obligatoria antes de producción; incorporación «Orden completa» por defecto
-  (configurable a «Por trabajos»). Líneas de producción Fija, Removible e Implanto; el catálogo propone ruta y una
+  (el modo «Por trabajos» existe en la base, pero no se puede configurar ni está probado; AUD-102). Líneas de producción Fija, Removible e Implanto; el catálogo propone ruta y una
   persona autorizada la ajusta.
 - Estado de la orden **derivado** de revisión, incorporación, ejecución y entrega; «terminada» y «entregada» exigen
   registros explícitos, no mover tarjetas (SPEC-02:412-457).

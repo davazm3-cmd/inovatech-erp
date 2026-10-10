@@ -2,11 +2,11 @@ import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, canonical, orderBody} from '../contracts.js';
+import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
-import {validateWorkDetails} from '../dental-contract.js';
+import {validateWorkDetails, exigirCatalogoDentalPermitido} from '../dental-contract.js';
 import {demandSnapshot} from '../inventory.js';
 import {receiptFrom, revision, shortText, fail, audit, notify, preautorizar} from '../comun.js';
 import {eventoOrden} from '../dominio/ordenes.js';
@@ -41,7 +41,7 @@ const TEXTO = z.string().max(10000).nullable();
 const trabajo = z.strictObject({
   work_id: uuid, category: z.enum(['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios']),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),
-  quantity: z.string().regex(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/).max(100).refine(v => /[1-9]/.test(v)),
+  quantity: workQuantity,
   unit: z.string().min(1).max(100), details_schema_version: z.string().min(1).max(100),
   description: TEXTO.optional(), instructions: TEXTO.optional(), details: z.record(z.string(), z.unknown()).optional(),
 }).superRefine((w, ctx) => { if (w.details !== undefined) validateWorkDetails(w, ctx); });
@@ -95,6 +95,17 @@ export async function registrar({app, pool, config}) {
     if (!item) fail(422, 'DATOS_INVALIDOS', 'variante inexistente');
     if (item.current_version !== w.catalog_item_version) fail(409, 'CATALOGO_CAMBIO');
     if (!item.enabled || item.category !== w.category || item.unit !== w.unit || item.details_schema_version !== w.details_schema_version) {
+      fail(422, 'DATOS_INVALIDOS', 'variante, unidad o esquema incompatible');
+    }
+  }
+  // H-93 (SPEC R-59: las líneas existentes no se revalidan contra el catálogo activo): un trabajo corregido que conserva su variante
+  // y la versión del catálogo con que se capturó se compara con ESA versión (inmutable), no con la vigente; tampoco se le exige que
+  // la variante siga activa. Cambiar de variante o de versión sí pasa por el catálogo vigente (variante).
+  async function varianteConservada(c, w) {
+    const item = (await c.query(`SELECT i.category,v.* FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id)=(i.laboratory_id,i.id)
+      WHERE i.laboratory_id=$1 AND i.id=$2 AND v.version=$3`, [config.labId, w.catalog_item_id, w.catalog_item_version])).rows[0];
+    if (!item) fail(422, 'DATOS_INVALIDOS', 'variante inexistente');
+    if (item.category !== w.category || item.unit !== w.unit || item.details_schema_version !== w.details_schema_version) {
       fail(422, 'DATOS_INVALIDOS', 'variante, unidad o esquema incompatible');
     }
   }
@@ -172,10 +183,16 @@ export async function registrar({app, pool, config}) {
       if (cur.incorporado) fail(409, 'TRABAJO_YA_INCORPORADO', `el trabajo ${cur.position} ya está en producción`);
       return cur;
     };
+    // AUD-01: el mismo validador de cantidad que la captura (contracts.js), antes de comparar o escribir nada.
+    for (const nw of body.works) validarCantidadTrabajo(nw.quantity, `trabajo ${actuales.get(nw.work_id)?.position ?? 'corregido'}`);
+    body.added_works.forEach((nw, i) => validarCantidadTrabajo(nw.quantity, `trabajo agregado ${i + 1}`));
+    // FUN-12 (H-23): fuera de desarrollo no se corrige con datos dentales del catálogo de prueba.
+    exigirCatalogoDentalPermitido(config, [...body.works, ...body.added_works]);
     const cambios = [];
     for (const nw of body.works) {
       const cur = vigente(nw.work_id, 'corrige');
-      await variante(c, nw);
+      if (nw.catalog_item_id === cur.catalog_item_id && nw.catalog_item_version === cur.catalog_item_version) await varianteConservada(c, nw);
+      else await variante(c, nw);
       if (nw.details === undefined && nw.details_schema_version !== cur.details_schema_version) {
         fail(422, 'DATOS_INVALIDOS', `el trabajo ${cur.position} cambia de esquema de datos: capture de nuevo sus datos`);
       }

@@ -46,16 +46,18 @@ async function compra({proveedor = null, cantidad = '10', costo = '92.5', recibi
     prv = {id: r.body.supplier_id, code: r.body.supplier_code};
   }
   let r = await http.post(S.almacen, '/api/v1/inventario/compras/ordenes', {supplier_id: prv.id, warehouse_id: ALMACEN_PRINCIPAL,
-    lines: [{sku_id: await sku('SKU-TORNILLO'), quantity: cantidad, unit_cost: costo}]});
+    lines: [{sku_id: await sku('SKU-TORNILLO'), quantity: cantidad}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const oc = r.body.purchase_order_id;
+  // AUD-03: Almacén prepara la OC sin precio; lo captura quien tiene el permiso de costos (aquí Finanzas, con «Pagos y costos»).
+  assert.equal((await http.post(S.finanzas, `/api/v1/inventario/compras/ordenes/${oc}/precios`, {expected_revision: '1', lines: [{line: 1, unit_cost: costo}]})).status, 200);
   if (enviar) {
     // Aprobación obligatoria de la OC (043): la aprueba Administración, distinta de quien compra.
-    assert.equal((await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${oc}/aprobacion`, {expected_revision: '1', note: 'Compra conforme (prueba)'})).status, 200);
-    assert.equal((await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/envio`, {expected_revision: '2'})).status, 200);
+    assert.equal((await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${oc}/aprobacion`, {expected_revision: '2', note: 'Compra conforme (prueba)'})).status, 200);
+    assert.equal((await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/envio`, {expected_revision: '3'})).status, 200);
   }
   if (recibir) {
-    r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/recepcion`, {expected_revision: '3',
+    r = await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/recepcion`, {expected_revision: '4',
       lines: [{line: 1, new_lot: {code: codigo('LT'), expires_at: await masDias(await hoy(), 300)}, quantity: cantidad}]});
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }
@@ -95,7 +97,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes')).body;
   assert.equal(rl.visibilidad.material, false);
   assert.equal(rl.visibilidad.mano_obra, false);
-  assert.ok(rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
+  assert.ok(rl.items.length > 0 && rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
   // Parámetros inválidos → 400; detalle inexistente → 404.
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/cxp/facturas?estado=rara')).status, 400);
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?desde=2026-02-30')).status, 400);
@@ -192,6 +194,12 @@ test('CxP · pagos a proveedor: aplicaciones, anticipo, reverso con motivo, anul
   const fa = await factura(c, {supplier_folio: 'A-1'});
   const sinRecibir = await compra({proveedor: c.prv, recibir: false, cantidad: '5', costo: '100'});
   const fb = await factura(sinRecibir, {receipt_ids: [], supplier_folio: 'B-1', amount: '500.00'});
+  // AUD-14 (b) (David, 2026-10-06; 074): sin recepción, todo el importe de B excede lo recibido y no se paga sin la autorización de
+  // otra persona; Administración (con cuentas por pagar) la autoriza con motivo para seguir con el recorrido de pagos.
+  assert.deepEqual([fb.excess, fb.requires_authorization], ['500.00', true]);
+  const aut = await http.post(S.admin, `/api/v1/finanzas/cxp/facturas/${fb.invoice_id}/autorizacion-excedente`, {reason: 'Anticipo pactado antes de la entrega (prueba)',
+    expected_supplier_revision: await revision(c.prv.id)});
+  assert.equal(aut.status, 200, JSON.stringify(aut.body));
   const pagoBase = {supplier_id: c.prv.id, method: 'transferencia', reference: 'SPEI-PRUEBA-1', paid_on: await hoy()};
   // Transferencia sin referencia → 400; aplicaciones por encima del saldo o del pago → 422; factura de otro proveedor → 422.
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/cxp/pagos', {...pagoBase, reference: null, amount: '10', expected_supplier_revision: await revision(c.prv.id)})).status, 400);

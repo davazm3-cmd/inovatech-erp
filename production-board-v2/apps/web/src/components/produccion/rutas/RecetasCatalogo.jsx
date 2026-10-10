@@ -19,6 +19,8 @@ const SIN_PASO = '__sin_paso__';
 
 const Origen = ({ source }) => (source ? <Chip tone={ORIGEN[source]?.[1] ?? 'slate'}>{ORIGEN[source]?.[0] ?? source}</Chip> : <Chip tone="red">Sin receta</Chip>);
 const nuevaLinea = () => ({ key: crypto.randomUUID(), sku_id: '', modo: 'cantidad', valor: '', route_node: SIN_PASO, note: '' });
+// AUD-16 (H-91): el rendimiento de la ficha del artículo es el valor sugerido al crear la línea; en la orden manda el de la receta.
+const rendimientoFicha = (articulos, skuId) => articulos.find((a) => a.id === skuId)?.yield_per_unit?.replace(/\.?0+$/, '') ?? null;
 
 function Editor({ detalle, articulos, onPublicada }) {
   const { ejecutar, busy } = useAccion();
@@ -36,7 +38,8 @@ function Editor({ detalle, articulos, onPublicada }) {
     expected_version: detalle.recipe_version, reason: motivo.trim(), notes: null,
     lines: lineas.map((l) => ({ sku_id: l.sku_id, ...(l.modo === 'rendimiento' ? { yield_pieces: l.valor.trim() } : { quantity: l.valor.trim() }),
       route_node: l.route_node === SIN_PASO ? null : l.route_node, note: l.note.trim() || null })),
-  }, { success: (x) => `Receta publicada: versión ${x.recipe_version} (${x.lines} materiales)`, onConflict: onPublicada }).then((r) => { if (r) onPublicada(); });
+  }, { success: (x) => `Receta publicada: versión ${x.recipe_version} (${x.lines} materiales)${x.yield_warnings?.length ? ` · rendimiento distinto del de la ficha en ${x.yield_warnings.map((w) => w.sku_code).join(', ')}` : ''}`,
+    onConflict: onPublicada }).then((r) => { if (r) onPublicada(); });
   return (
     <section className="grid gap-2 rounded-lg border p-3" data-testid="receta-editor">
       <p className="text-[11px] text-muted-foreground">Nueva versión de la receta. La vigente sigue aplicando a las órdenes ya enviadas; la nueva aplica a las que se envíen después.
@@ -44,7 +47,11 @@ function Editor({ detalle, articulos, onPublicada }) {
       {lineas.map((l) => (
         <div key={l.key} className="grid grid-cols-12 items-end gap-2 text-xs" data-testid="receta-linea-editor">
           <div className="col-span-12 sm:col-span-3">
-            <Select value={l.sku_id} onValueChange={(v) => set(l.key, 'sku_id', v)}>
+            <Select value={l.sku_id} onValueChange={(v) => setLineas((xs) => xs.map((x) => {
+              if (x.key !== l.key) return x;
+              const sugerido = rendimientoFicha(articulos, v);
+              return sugerido && !x.valor.trim() ? { ...x, sku_id: v, modo: 'rendimiento', valor: sugerido } : { ...x, sku_id: v };
+            }))}>
               <SelectTrigger className="h-8 text-xs" aria-label="Material"><SelectValue placeholder="Material…" /></SelectTrigger>
               <SelectContent>{articulos.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{a.code} · {a.name} ({a.unit})</SelectItem>)}</SelectContent>
             </Select>
@@ -141,7 +148,8 @@ const RecetasCatalogo = () => {
                   <tr key={l.line} className="border-t">
                     <td className="py-1.5"><span className="font-mono">{l.sku_code}</span> <span className="text-muted-foreground">{l.sku_name}</span></td>
                     <td>{l.quantity.replace(/\.?0+$/, '')} {l.unit}</td>
-                    <td>{l.yield_pieces ? `${l.yield_pieces.replace(/\.?0+$/, '')} ${Number(l.yield_pieces) === 1 ? 'pieza' : 'piezas'} por ${l.unit}` : '—'}</td>
+                    <td>{l.yield_pieces ? `${l.yield_pieces.replace(/\.?0+$/, '')} ${Number(l.yield_pieces) === 1 ? 'pieza' : 'piezas'} por ${l.unit}` : '—'}
+                      {l.rendimiento_difiere && <span className="block text-[10px] text-amber-700" data-testid="receta-rendimiento-difiere">La ficha dice {l.yield_per_unit_ficha.replace(/\.?0+$/, '')}: manda la receta</span>}</td>
                     <td>{d.nodes.find((n) => n.code === l.route_node)?.label ?? l.route_node ?? '—'}</td>
                     <td className="max-w-[220px] truncate text-muted-foreground" title={l.note ?? ''}>{l.note ?? '—'}</td>
                   </tr>

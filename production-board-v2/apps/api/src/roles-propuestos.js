@@ -3,6 +3,9 @@
 // DEC-5 (David, 2026-10-05): ver pagos y costos es su propio rol, «Pagos y costos», que se asigna por usuario desde
 // Configuración. Incluye aprobar y pagar la nómina; ningún otro rol lo tiene. Las tarifas del destajo se configuran en
 // Configuración (Administración); Coordinación registra el destajo sin ver montos.
+// AUD-21 (David, 2026-10-06): con inventario.costos y sin inventario.leer, «Pagos y costos» entra solo a Inventarios › Compras
+// (registra cotizaciones, elige la cotización y captura precios); no recibe inventario.leer, que le abriría existencias, lotes
+// y movimientos.
 export const PAGOS_Y_COSTOS = ['destajo.leer', 'nomina.leer', 'nomina.aprobar', 'nomina.pagar', 'inventario.costos'];
 const LECTURAS = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer',
   'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer'];
@@ -15,6 +18,10 @@ export const ROLES = {
   tecnico: {label: 'Técnico de producción', permisos: ['ordenes.leer', 'produccion.leer', 'produccion.operar', 'calidad.leer', 'equipos.leer', 'inventario.leer']},
   calidad: {label: 'Calidad', permisos: ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'calidad.inspeccionar', 'calidad.gestionar', 'calidad.configurar', 'equipos.leer', 'inventario.leer',
     'calidad.liberar_material', 'calidad.revisar_diferencias']},
+  // AUD-03 (David, 2026-10-06): Almacén no ve costos de compra (sin inventario.costos). Prepara solicitudes y órdenes de
+  // compra sin precio y recibe; el precio de una OC lo captura quien tiene el permiso de costos («Pagos y costos»). AUD-21:
+  // la cotización la elige quien ve precios (costos o aprobar compras). AUD-22: su carga inicial lleva cantidades, lotes y
+  // caducidades, sin costos.
   almacen: {label: 'Almacén', permisos: ['inventario.leer', 'inventario.surtir', 'inventario.recibir', 'inventario.ajustar', 'inventario.comprar', 'inventario.configurar',
     'inventario.resolver', 'equipos.leer', 'equipos.gestionar', 'ordenes.leer', 'produccion.leer']},
   logistica: {label: 'Logística', permisos: ['logistica.leer', 'logistica.operar', 'logistica.caja', 'logistica.configurar', 'ordenes.leer', 'produccion.leer', 'dentistas.leer']},
@@ -28,7 +35,9 @@ export const ROLES = {
 
 // Permisos de «Administración»: todos menos administrar accesos (protegido: se concede directo, nunca por rol), liberar
 // material devuelto (Calidad o un responsable técnico, política del 2026-10-04), aceptar y revisar diferencias de material
-// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5).
+// (Coordinación y Calidad, D20) y los de «Pagos y costos» (DEC-5). Incluye exportar listados con el nombre del paciente
+// (`ordenes.exportar_pacientes`, TRV-05 y CLI-05, 061): nadie decidió qué otro rol lo recibe de fábrica, así que ningún rol
+// propuesto lo trae; el laboratorio lo concede en Configuración.
 export async function permisosAdministracion(c) {
   return (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
     'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);

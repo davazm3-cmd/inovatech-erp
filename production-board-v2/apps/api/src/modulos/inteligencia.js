@@ -1,17 +1,18 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {ApiError} from '../security.js';
+import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, requireAny, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
+import {readOnly, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, isoDate, fail, guarded, audit, transition, isoText} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
+import {registrarTareaPlanificador} from '../planificador.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
-  advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
+  advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
   kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, saludDato, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
-import {rentabilidadOrdenes} from '../dominio/rentabilidad.js';
+import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
 import {porPersona, consumoPorEstacion, rutasPeriodo, bultosEnRutaDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes, inventarioValor,
@@ -114,39 +115,82 @@ async function estrategiaParaActualizar(c, config, id, expected) {
 }
 
 // Costo directo y margen del periodo con el cálculo de Finanzas (dominio/rentabilidad.js): totales y las órdenes de menor
-// margen. Requiere ver costos de inventario (con método de costeo) y nómina; si no, se dice por qué.
+// margen. Requiere ver costos de inventario (con método de costeo) y nómina; si no, se dice por qué. `costo_canceladas`
+// (AUD-38): el costo de las órdenes canceladas que no cuentan como venta, aparte del costo directo (sin filas); cada costo en la
+// fecha en que se conoce y lo conocido hasta la cancelación, en la de la cancelación (AUD-57, AUD-70). `costo_posterior_canceladas`
+// (AUD-70): lo que se registra o se conoce de una cancelada en producción después de su cancelación, en el periodo en que se conoce
+// (su orden lleva el costo que se conocía al cancelarse). Tampoco entra al costo directo ni al margen.
 async function costosDelPeriodo(c, ctx, w) {
   if (!ctx.rent.material || !ctx.rent.mano_obra) {
     return {estado: !ctx.rent.metodo && ctx.costos ? 'configuracion_pendiente' : 'restringido',
       detalle: !ctx.rent.metodo && ctx.costos ? 'Falta el método de costeo de Inventarios (inventario.costeo).' : 'Lo ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).'};
   }
-  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 8, orden: 'margen'});
+  const r = await rentabilidadOrdenes(c, {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 8, orden: 'margen'});
+  const ventana = {lab: ctx.lab, tz: ctx.tz, desde: w.desde, hasta: w.hasta, vis: ctx.rent, limite: 0};
+  const {items, truncado, ...canceladas} = await costoCanceladas(c, ventana);
+  const {items: _i, truncado: _t, ...posterior} = await costoPosteriorCanceladas(c, ventana);
   return {estado: 'ok', totales: r.totales, menor_margen: r.items.filter(o => o.margen !== null).map(o => ({order_id: o.order_id, folio: o.folio,
-    cliente: o.customer_name, ingreso: o.ingreso, material: o.material, mano_obra: o.mano_obra, margen: o.margen, margen_pct: o.margen_pct}))};
+    cliente: o.customer_name, ingreso: o.ingreso, material: o.material, mano_obra: o.mano_obra, margen: o.margen, margen_pct: o.margen_pct})),
+  costo_canceladas: canceladas, costo_posterior_canceladas: posterior};
 }
 
-export async function registrar({app, pool, config}) {
-  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+// Lecturas de otros módulos sin anidar conexiones (H-11, ARQ-03). Inteligencia lee Inventarios y Equipos con su API (app.inject
+// con la sesión de quien consulta), y cada una de esas lecturas toma su propia conexión del pool. Antes se hacían con la
+// transacción de BI abierta: con tantas lecturas de BI simultáneas como conexiones, ninguna obtenía la segunda y el pool se
+// agotaba (503 para todos). Ahora ninguna se hace con la transacción de BI abierta:
+//  · cada intento corre la lectura de BI con las lecturas de módulo ya hechas; si pide una que falta, la recibe como «pendiente»,
+//    el intento termina y se descarta (ROLLBACK: la conexión vuelve al pool), se lee lo que faltó y se repite;
+//  · las lecturas que pidió la misma ruta (con los mismos parámetros) la última vez se hacen antes del primer intento, así que
+//    lo normal es un solo intento.
+// La respuesta es la misma: cada lectura de módulo sigue siendo la del módulo dueño, con sus permisos.
+const INTENTOS_BI = 4;
+const MAX_PREVISTAS = 200;
+const PENDIENTE = Object.freeze({estado: 'error', detalle: 'lectura pendiente'});
+class LecturaPendiente extends Error {}
 
-  // Lector de la API de lectura de otros módulos (Inventarios, Equipos) con la sesión de quien consulta: se aplican sus
-  // permisos, estados derivados y cálculos tal cual, sin replicarlos en BI. Una llamada por URL y petición; el dominio
-  // las hace una a una para no ocupar más de una conexión adicional del pool mientras la lectura de BI está abierta.
-  const lector = req => {
-    const memo = new Map();
-    return url => {
-      if (!memo.has(url)) {
-        memo.set(url, app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
-          let body = null;
-          try {body = res.json();} catch {body = null;}
-          if (res.statusCode === 200) return {estado: 'ok', datos: body};
-          if (res.statusCode === 401 || res.statusCode === 403) return {estado: 'restringido', detalle: body?.code ?? null};
-          if (res.statusCode === 409 && body?.code === 'CONFIGURACION_PENDIENTE') return {estado: 'configuracion_pendiente', detalle: body.message ?? null};
-          return {estado: 'error', detalle: `HTTP ${res.statusCode}${body?.code ? ` ${body.code}` : ''}`};
-        }, e => ({estado: 'error', detalle: String(e?.message ?? e).slice(0, 120)})));
+export async function registrar({app, pool, config}) {
+  const command = commandRoute(app, pool, config);
+  // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
+  const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
+    let body = null;
+    try {body = res.json();} catch {body = null;}
+    if (res.statusCode === 200) return {estado: 'ok', datos: body};
+    if (res.statusCode === 401 || res.statusCode === 403) return {estado: 'restringido', detalle: body?.code ?? null};
+    if (res.statusCode === 409 && body?.code === 'CONFIGURACION_PENDIENTE') return {estado: 'configuracion_pendiente', detalle: body.message ?? null};
+    return {estado: 'error', detalle: `HTTP ${res.statusCode}${body?.code ? ` ${body.code}` : ''}`};
+  }, e => ({estado: 'error', detalle: String(e?.message ?? e).slice(0, 120)}));
+  // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
+  const previstas = new Map();
+  // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
+  const read = (path, permissions, handler) => app.get(path, async (req, reply) => {
+    const leidas = new Map();
+    const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
+    await leerFuera(previstas.get(req.url) ?? []);
+    for (let intento = 1; ; intento++) {
+      const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
+      // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
+      req.lectorBI = url => {
+        usadas.add(url);
+        return leidas.has(url) ? Promise.resolve(leidas.get(url)) : ultimo ? inyectar(req, url) : (faltan.add(url), Promise.resolve(PENDIENTE));
+      };
+      try {
+        const res = await readOnly(pool, async c => {
+          const auth = await authFor(c, config, req.cookies.innovatech_session);
+          requireAny(auth, ...permissions);
+          const out = await handler(c, req, auth, reply);
+          if (faltan.size) throw new LecturaPendiente();
+          return out;
+        });
+        if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
+        previstas.set(req.url, [...usadas]);
+        return res;
+      } catch (e) {
+        if (!faltan.size) throw e;
       }
-      return memo.get(url);
-    };
-  };
+      await leerFuera(faltan);
+    }
+  });
+  const lector = req => req.lectorBI;
 
   // ── Resumen del módulo: periodo por defecto, permisos y estado de la configuración ──────────────
   read('/api/v1/inteligencia/resumen', LEER, async (c, req, auth) => {
@@ -249,12 +293,19 @@ export async function registrar({app, pool, config}) {
       por_persona: personas, equipos_estado: eq.estado === 'ok' ? 'ok' : eq.estado, fuentes: await fuentes(c, ctx)};
   });
 
+  // `canceladas` (AUD-25, R-194): órdenes canceladas antes de producción en el periodo (fecha de su cancelación) y el importe de
+  // su cargo, que no cuentan en el ingreso de ningún periodo. `canceladas_en_produccion` (AUD-37): las canceladas en producción
+  // en el periodo y su neto, que sí cuentan en el ingreso (cargo y notas, cada uno en su fecha). Las dos se muestran aparte.
+  // `canceladas_se_cobra` (AUD-71, AUD-81): las decisiones «se cobra» y sus reversiones registradas en el periodo y lo que suman al
+  // ingreso (ya dentro de él, aparte de las ventas normales).
   read('/api/v1/inteligencia/rentabilidad', LEER, async (c, req, auth) => {
     requireAny(auth, ...ECONOMIA);
     const q = parse(periodoQuery, req.query ?? {});
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
+    const k = await canceladasEn(c, ctx, w.desde, w.hasta);
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisRentabilidad(c, ctx, w), w), por_sede: await ingresoPorSede(c, ctx, w),
-      por_linea: await ingresoPorLinea(c, ctx, w), costos: await costosDelPeriodo(c, ctx, w), fuentes: await fuentes(c, ctx)};
+      por_linea: await ingresoPorLinea(c, ctx, w), canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion, canceladas_se_cobra: k.se_cobra,
+      costos: await costosDelPeriodo(c, ctx, w), fuentes: await fuentes(c, ctx)};
   });
 
   read('/api/v1/inteligencia/clientes', LEER, async (c, req, auth) => {
@@ -269,8 +320,12 @@ export async function registrar({app, pool, config}) {
     const q = parse(periodoQuery, req.query ?? {});
     const {ctx, w} = await contextoYVentana(c, config, auth, q.periodo, lector(req));
     const aging = await agingCartera(c, ctx);
+    // AUD-40 (David, 2026-10-07): lo que sale de los precios de compra (comprometido, recibido sin factura y por conciliar) solo con
+    // el permiso de cuentas por pagar o el de costos, como en Finanzas › Compras y CxP; quien solo lee Finanzas lo recibe nulo.
+    const cxp = ctx.cxp ? await resumenCxp(c, config, ctx.hoy) : null;
+    const preciosCompra = labScope(auth, 'finanzas.cxp') || labScope(auth, 'inventario.costos');
     return {...cabecera(ctx, w), kpis: await finalizar(c, ctx, await kpisFinanzas(c, ctx, w), w), aging, aging_estado: aging ? 'ok' : 'configuracion_pendiente',
-      mensual: await cargadoCobradoMensual(c, ctx), cxp: ctx.cxp ? {estado: 'ok', ...(await resumenCxp(c, config, ctx.hoy))}
+      mensual: await cargadoCobradoMensual(c, ctx), cxp: cxp ? {estado: 'ok', ...cxp, ...(preciosCompra ? {} : {comprometido: null, recibido_sin_factura: null, por_conciliar: null})}
         : {estado: 'restringido', detalle: 'Las cuentas por pagar requieren finanzas.leer o finanzas.cxp.'},
       fuentes: await fuentes(c, ctx)};
   });
@@ -510,26 +565,43 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Pronóstico semanal: instantánea inmutable para medir precisión cuando la semana cierre ──────
+  // AUD-122 (David, 2026-10-08): también es una tarea del planificador, con su interruptor apagado de fábrica: registra el
+  // pronóstico de la próxima semana con el mismo cálculo y la misma auditoría que el botón, a nombre de la cuenta del sistema
+  // (AUD-121), con `bitacora` (origen planificador y quién lo encendió). Si esa semana ya tiene pronóstico, no hace nada (el botón
+  // responde 409); sin configuración, el planificador la omite (CONFIGURACION_PENDIENTE), como el botón. Botón y planificador a la
+  // vez: toma un bloqueo consultivo antes de buscar el registrado, y la base repite «uno por semana».
+  async function registrarPronosticoSemanal(c, auth, key, {semana = null, bitacora = null} = {}) {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('inteligencia.pronostico'))");
+    const ctx = await contexto(c, config, auth);
+    const p = await pronostico(c, ctx);
+    if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
+    if (semana !== null && p.proxima.inicio !== semana) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${p.proxima.inicio})`);
+    if ((await c.query('SELECT 1 FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND method=$2 AND week_start=$3::date', [config.labId, METODO_PRONOSTICO, p.proxima.inicio])).rowCount) {
+      if (semana === null) return {registrado: false, semana_inicio: p.proxima.inicio};
+      fail(409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado');
+    }
+    const id = randomUUID();
+    await guarded({bi_forecast_one_per_week: [409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado']}, () => c.query(
+      `INSERT INTO bi_forecast_snapshots(laboratory_id,id,method,week_start,week_end,registered_on,predicted_units,base_weeks,inputs,created_by,operation_id)
+       VALUES($1,$2,$3,$4::date,$5::date,$6::date,$7,$8,$9,$10,$11)`,
+      [config.labId, id, METODO_PRONOSTICO, p.proxima.inicio, p.proxima.fin, ctx.hoy, p.promedio, p.semanas_base, {semanas: p.base, formula: p.formula}, auth.user_id, key]));
+    await audit(c, config, {actor: auth.user_id, operation: key, module: 'inteligencia', entity: 'pronostico', entityId: id, action: 'pronostico_registrado',
+      data: {semana_inicio: p.proxima.inicio, pronostico: p.promedio, semanas_base: String(p.semanas_base), ...(bitacora ?? {})}});
+    return {registrado: true, pronostico_id: id, semana_inicio: p.proxima.inicio, semana_fin: p.proxima.fin, pronostico: p.promedio};
+  }
+  registrarTareaPlanificador(app, {id: 'inteligencia.pronostico', etiqueta: 'Pronóstico semanal', comando: 'registrarPronostico',
+    ejecutar: async ({client, actor, key, bitacora}) => {
+      const r = await registrarPronosticoSemanal(client, {user_id: actor, grants: []}, key, {bitacora});
+      // Resultado como textos (lo guarda el registro de la ejecución).
+      return r.registrado ? {registrado: 'si', semana_inicio: r.semana_inicio, pronostico: r.pronostico} : {registrado: 'no', semana_inicio: r.semana_inicio, motivo: 'ya registrado'};
+    }});
   command('/api/v1/inteligencia/pronosticos', {
     name: 'registrarPronostico', permissions: GESTIONAR,
     schema: z.strictObject({semana_inicio: isoDate}),
     receipt: receiptFrom({operation_id: z.string(), pronostico_id: z.string(), semana_inicio: z.string(), semana_fin: z.string(), pronostico: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
-      const ctx = await contexto(c, config, auth);
-      const p = await pronostico(c, ctx);
-      if (!p.configurado) fail(409, 'CONFIGURACION_PENDIENTE', p.detalle);
-      if (p.proxima.inicio !== body.semana_inicio) fail(409, 'SEMANA_CAMBIO', `solo se registra el pronóstico de la próxima semana (inicia el ${p.proxima.inicio})`);
-      if ((await c.query('SELECT 1 FROM bi_forecast_snapshots WHERE laboratory_id=$1 AND method=$2 AND week_start=$3::date', [config.labId, METODO_PRONOSTICO, body.semana_inicio])).rowCount) {
-        fail(409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado');
-      }
-      const id = randomUUID();
-      await guarded({bi_forecast_one_per_week: [409, 'PRONOSTICO_YA_REGISTRADO', 'la semana ya tiene un pronóstico registrado']}, () => c.query(
-        `INSERT INTO bi_forecast_snapshots(laboratory_id,id,method,week_start,week_end,registered_on,predicted_units,base_weeks,inputs,created_by,operation_id)
-         VALUES($1,$2,$3,$4::date,$5::date,$6::date,$7,$8,$9,$10,$11)`,
-        [config.labId, id, METODO_PRONOSTICO, p.proxima.inicio, p.proxima.fin, ctx.hoy, p.promedio, p.semanas_base, {semanas: p.base, formula: p.formula}, auth.user_id, key]));
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'inteligencia', entity: 'pronostico', entityId: id, action: 'pronostico_registrado',
-        data: {semana_inicio: p.proxima.inicio, pronostico: p.promedio, semanas_base: String(p.semanas_base)}});
-      return {status: 201, result: {operation_id: key, pronostico_id: id, semana_inicio: p.proxima.inicio, semana_fin: p.proxima.fin, pronostico: p.promedio}};
+      const r = await registrarPronosticoSemanal(c, auth, key, {semana: body.semana_inicio});
+      return {status: 201, result: {operation_id: key, pronostico_id: r.pronostico_id, semana_inicio: r.semana_inicio, semana_fin: r.semana_fin, pronostico: r.pronostico}};
     },
   });
 }

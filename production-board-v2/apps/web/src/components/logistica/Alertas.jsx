@@ -19,13 +19,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import { useSession } from '@/lib/session';
+import { puedeAbrir } from '@/lib/orderConfig';
 import { cn } from '@/lib/utils';
 import { EmptyState, VistaApi, fechaHora, useLogistica, useAccion } from './shared';
 
 const SEVERIDAD = {
-  critica: { label: 'Crítica', tone: 'border-red-200 bg-red-50 text-red-700', icon: ShieldAlert, iconClass: 'text-red-600' },
-  advertencia: { label: 'Advertencia', tone: 'border-amber-200 bg-amber-50 text-amber-700', icon: AlertTriangle, iconClass: 'text-amber-600' },
-  info: { label: 'Info', tone: 'border-sky-200 bg-sky-50 text-sky-700', icon: Info, iconClass: 'text-sky-600' },
+  critica: { label: 'Crítica', tone: 'border-red-200 bg-red-50 text-red-700', icon: ShieldAlert, iconClass: 'text-red-700' },
+  advertencia: { label: 'Advertencia', tone: 'border-amber-200 bg-amber-50 text-amber-700', icon: AlertTriangle, iconClass: 'text-amber-700' },
+  info: { label: 'Info', tone: 'border-sky-200 bg-sky-50 text-sky-700', icon: Info, iconClass: 'text-sky-700' },
 };
 
 // Alertas calculadas en el servidor con hechos y umbrales de `logistica.alertas` (entregas atrasadas, bultos sin custodio
@@ -33,6 +35,7 @@ const SEVERIDAD = {
 // convierte las de umbral en avisos (una vez por día y entidad); no hay planificador automático en este entorno.
 const Alertas = () => {
   const { navegar } = useLogistica();
+  const { can } = useSession();
   const query = useApiQuery('/logistica/alertas');
   const { ejecutar, busy } = useAccion(query.reload);
   const [search, setSearch] = useState('');
@@ -80,7 +83,7 @@ const Alertas = () => {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar alerta…" className="h-8 pl-8 text-xs" />
             </div>
             <Select value={sevFiltro} onValueChange={setSevFiltro}>
-              <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filtrar por severidad" className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Toda severidad</SelectItem>
                 <SelectItem value="critica">Crítica</SelectItem>
@@ -116,12 +119,13 @@ const Alertas = () => {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="font-mono text-[10px] text-muted-foreground">{a.kind.replace('logistica.', '')}</span>
-                            <span className={cn('rounded-full border px-1.5 py-0.5 text-[9px] font-semibold', meta.tone)}>{meta.label}</span>
-                            {a.notificable && <span className="text-[9px] text-muted-foreground">con aviso</span>}
+                            <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-semibold', meta.tone)}>{meta.label}</span>
+                            {a.notificable && <span className="text-[10px] text-muted-foreground">con aviso</span>}
                           </div>
                           <p className="mt-1 text-[13px] font-semibold text-foreground">{a.titulo}</p>
                           <p className="mt-0.5 text-[11px] leading-relaxed text-foreground/80">{a.detalle}</p>
-                          {a.accion && (
+                          {/* AUD-65: la acción lleva a una pestaña de Logística; solo si la sesión puede abrirla (p. ej. Caja). */}
+                          {a.accion && puedeAbrir('logistica', a.accion.tab, can) && (
                             <div className="mt-2.5 flex items-center gap-2">
                               <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card text-[11px]" onClick={() => navegar(a.accion.tab)}>
                                 {a.accion.label} <ArrowRight className="h-3 w-3" />

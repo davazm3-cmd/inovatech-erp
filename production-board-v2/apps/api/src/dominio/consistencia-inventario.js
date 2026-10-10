@@ -1,4 +1,4 @@
-import {RESERVA_SATISFECHA_SQL, folio} from './inventarios.js';
+import {folio} from './inventarios.js';
 
 // Auditoría de consistencia de Inventarios (decisión del 2026-10-04: los datos nuevos deben permitir comprobar la
 // consistencia de cantidades y costos). Solo lectura: compara en PostgreSQL lo que cada registro dice con lo que sus
@@ -16,7 +16,7 @@ export const COMANDOS_INVENTARIO = Object.freeze([
   'abrirUnidad', 'aceptarDiferencia', 'aprobarOrdenCompra', 'asignarUbicacion', 'atribuirUnidad', 'cambiarEstadoAlmacen', 'cambiarEstadoArticulo', 'cancelarConteo',
   'cancelarOrdenCompra', 'cancelarReserva', 'cancelarSolicitudCompra', 'cargarInventarioInicial', 'cerrarOrdenCompra', 'cerrarRecall', 'cerrarUnidad',
   'consumirMaterial', 'conteoMovil', 'corregirCaptura', 'corregirConsumo', 'crearConteo', 'crearOrdenCompra', 'crearSolicitudCompra', 'cuantificarDevolucion', 'darDeBajaNoApto', 'decidirConteo', 'decidirSolicitudCompra',
-  'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
+  'devolverMaterial', 'editarOrdenCompra', 'enviarConteo', 'enviarOrdenCompra', 'evaluarMaterial', 'fijarCostoReferencia', 'guardarAlmacen', 'guardarArticulo', 'guardarProveedor',
   'guardarPuntoReorden', 'guardarUbicacion', 'iniciarRecall', 'inutilizarConsumo', 'liberarLote', 'protegerReservas', 'recibirDevolucion',
   'recibirOrdenCompra', 'registrarConteo', 'registrarCotizacion', 'registrarMerma', 'registrarRemanente', 'resolverMaterialEntregado', 'revisarReservas', 'retenerLote', 'revisarDiferencia',
   'seleccionarCotizacion', 'transferirMaterial',
@@ -94,12 +94,16 @@ const CHECKS = [
     SELECT ${folio('MC', 'e.number')} AS ref,e.id AS entry_id FROM inventory_custody_entries e
     WHERE e.laboratory_id=$1 AND e.kind='consumo_corregido' AND (SELECT count(*) FROM inventory_capture_corrections cc WHERE cc.laboratory_id=e.laboratory_id
       AND cc.custody_entry_id=e.id AND cc.kind='consumo' AND cc.consumption_id=e.consumption_id AND cc.quantity=e.quantity)<>1`],
+  // Lo surtido y lo consumido se suman una sola vez por reserva y se unen a ella (H-09): antes se buscaban por cada reserva en
+  // todo el libro (reservas × movimientos). El surtido nombra su reserva en `reason` ('surtido de reserva <id>', surtido.js).
   ['RESERVA_ATENDIDA', 'Lo atendido de cada reserva es lo surtido para ella más lo consumido directamente a su cuenta', `
-    SELECT ${trabajo('r.order_id', 'r.work_id', 'r.sku_id')}||': atendido '||r.fulfilled::text||', registros '||x.q::text AS ref,r.id AS reservation_id
-    FROM stock_reservations r CROSS JOIN LATERAL (SELECT
-        coalesce((SELECT -sum(m.quantity) FROM stock_movements m WHERE m.laboratory_id=r.laboratory_id AND m.movement_type='surtido' AND m.reason='surtido de reserva '||r.id),0)
-        +coalesce((SELECT sum(co.applied_to_reservation) FROM inventory_consumptions co WHERE co.laboratory_id=r.laboratory_id AND co.reservation_id=r.id),0) AS q) x
-    WHERE r.laboratory_id=$1 AND r.fulfilled<>x.q`],
+    WITH s AS (SELECT m.reason,-sum(m.quantity) AS q FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='surtido' GROUP BY m.reason),
+      co AS (SELECT co.reservation_id,sum(co.applied_to_reservation) AS q FROM inventory_consumptions co WHERE co.laboratory_id=$1 AND co.reservation_id IS NOT NULL
+        GROUP BY co.reservation_id),
+      x AS (SELECT r.order_id,r.work_id,r.sku_id,r.id,r.fulfilled,coalesce(s.q,0)+coalesce(co.q,0) AS q FROM stock_reservations r
+        LEFT JOIN s ON s.reason='surtido de reserva '||r.id LEFT JOIN co ON co.reservation_id=r.id WHERE r.laboratory_id=$1)
+    SELECT ${trabajo('x.order_id', 'x.work_id', 'x.sku_id')}||': atendido '||x.fulfilled::text||', registros '||x.q::text AS ref,x.id AS reservation_id
+    FROM x WHERE x.fulfilled<>x.q`],
   ['RESERVA_ESTADO', 'Una reserva está surtida exactamente cuando se atendió completa', `
     SELECT ${trabajo('r.order_id', 'r.work_id', 'r.sku_id')}||': '||r.status AS ref,r.id AS reservation_id FROM stock_reservations r
     WHERE r.laboratory_id=$1 AND r.status<>'cancelada' AND (r.status='surtida')<>(r.fulfilled=r.quantity)`],
@@ -108,12 +112,7 @@ const CHECKS = [
     LEFT JOIN business_events e ON (e.laboratory_id,e.id)=(r.laboratory_id,r.source_event_id)
     WHERE r.laboratory_id=$1 AND (e.id IS NULL OR e.type<>'orden_enviada' OR e.order_id<>r.order_id OR e.published_at IS NULL
       OR NOT EXISTS(SELECT 1 FROM event_deliveries d WHERE d.laboratory_id=e.laboratory_id AND d.event_id=e.id AND d.consumer='inventory_reservation_consumer'))`],
-  ['TRABAJO_ENTREGADO', 'Un trabajo entregado no conserva reservas pendientes y su demanda quedó satisfecha por consumo', `
-    SELECT ${trabajo('sr.order_id', 'sr.work_id', 'sr.sku_id')}||': '||sr.status AS ref,sr.id AS reservation_id,sr.work_id FROM stock_reservations sr
-    WHERE sr.laboratory_id=$1 AND sr.status<>'cancelada'
-      AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id)
-      AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id AND pu.status<>'entregada')
-      AND (sr.status IN ('reservada','faltante') OR NOT ${RESERVA_SATISFECHA_SQL})`],
+  ['TRABAJO_ENTREGADO', 'Un trabajo entregado no conserva reservas pendientes y su demanda quedó satisfecha por consumo', {grupo: 'LINEA_D20'}],
   ['VALOR_CUSTODIA', 'El inventario en proceso es lo asignado, por resolver, en devolución o no apto de cada custodia', `
     SELECT ${entrega('k')} AS ref,k.delivery_movement_id FROM inventory_delivery_custody k
     FULL JOIN inventory_custody_value($1,NULL) v ON v.delivery_movement_id=k.delivery_movement_id
@@ -162,15 +161,15 @@ const CHECKS = [
     WHERE o.laboratory_id=$1 AND ((o.sent_at IS NOT NULL AND o.approval_status NOT IN ('aprobada','no_requerida'))
         OR (o.approval_status='aprobada' AND o.approval_fingerprint IS DISTINCT FROM inventory_purchase_order_fingerprint(o.laboratory_id,o.id)))`],
   // Diferencias entre lo estimado y lo consumido (D20, migración 045), en la versión vigente de cada trabajo.
-  ['CONSUMO_SUPERIOR_SIN_MOTIVO', 'Todo lo consumido por encima del estimado tiene su motivo del catálogo', `
-    WITH l AS (SELECT co.work_id,co.sku_id,sum(co.excess_quantity) AS motivado FROM inventory_consumptions co JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id)
-      WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision GROUP BY co.work_id,co.sku_id)
-    SELECT ${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=l.work_id)', 'l.work_id', 'l.sku_id')}||': excede '||ml.excess::text
-      ||', con motivo '||l.motivado::text AS ref,l.work_id,l.sku_id
-    FROM l CROSS JOIN LATERAL inventory_material_line($1,l.work_id,l.sku_id) ml WHERE NOT ml.open_unit AND ml.excess>l.motivado`],
+  ['CONSUMO_SUPERIOR_SIN_MOTIVO', 'Todo lo consumido por encima del estimado tiene su motivo del catálogo', {grupo: 'LINEA_D20'}],
+  // Solo pueden fallar las líneas con una diferencia aceptada en la versión vigente: sin ella lo aceptado es 0, la cobertura
+  // duplicada (≤ lo aceptado) también y la constancia nunca es negativa (CHECK de 045). Las demás no se evalúan (H-09).
   ['COBERTURA_DUPLICADA_SIN_CONSTANCIA', 'Lo aceptado que un consumo posterior cubrió quedó con la constancia de quien consumió', `
     WITH l AS (SELECT co.work_id,co.sku_id,sum(co.covered_accepted_quantity) AS constancia FROM inventory_consumptions co
-      JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision GROUP BY co.work_id,co.sku_id)
+      JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision
+        AND EXISTS(SELECT 1 FROM inventory_demand_differences d WHERE d.laboratory_id=co.laboratory_id AND d.work_id=co.work_id AND d.sku_id=co.sku_id
+          AND d.status='aceptada' AND d.work_revision=w.work_revision)
+      GROUP BY co.work_id,co.sku_id)
     SELECT ${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=l.work_id)', 'l.work_id', 'l.sku_id')}||': cobertura duplicada '||ml.duplicated::text
       ||', con constancia '||l.constancia::text AS ref,l.work_id,l.sku_id
     FROM l CROSS JOIN LATERAL inventory_material_line($1,l.work_id,l.sku_id) ml WHERE ml.duplicated>l.constancia`],
@@ -205,6 +204,33 @@ const CHECKS = [
       AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=k.laboratory_id AND pu.work_id=k.work_id AND pu.status<>'entregada')
       AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=k.laboratory_id AND pu.work_id=k.work_id)`, 'aviso'],
 ];
+
+// Comprobaciones que comparten un cálculo caro (H-09): la línea de material D20 (inventory_material_line: estimado, satisfecho,
+// aceptado) se evalúa UNA vez por trabajo y artículo para las dos comprobaciones que la necesitan sobre toda la historia, en
+// lugar de una vez en cada una. Cada fila lleva el código de su comprobación y los campos de sus ejemplos.
+//  · TRABAJO_ENTREGADO: reservas vigentes de trabajos con todas sus UP entregadas, pendientes o sin la demanda satisfecha
+//    (pendiente de la línea = 0; la misma definición que RESERVA_SATISFECHA_SQL de dominio/inventarios.js, que la prueba
+//    lecturas-historia compara);
+//  · CONSUMO_SUPERIOR_SIN_MOTIVO: líneas con consumo en la versión vigente cuyo exceso supera lo registrado con motivo.
+const GRUPOS = {
+  LINEA_D20: {
+    campos: {TRABAJO_ENTREGADO: ['reservation_id', 'work_id'], CONSUMO_SUPERIOR_SIN_MOTIVO: ['work_id', 'sku_id']},
+    sql: `WITH entregadas AS (SELECT sr.order_id,sr.work_id,sr.sku_id,sr.id,sr.status FROM stock_reservations sr
+        WHERE sr.laboratory_id=$1 AND sr.status<>'cancelada'
+          AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id)
+          AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id AND pu.status<>'entregada')),
+      consumidas AS (SELECT co.work_id,co.sku_id,sum(co.excess_quantity) AS motivado FROM inventory_consumptions co
+        JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision GROUP BY co.work_id,co.sku_id),
+      lineas AS MATERIALIZED (SELECT x.work_id,x.sku_id,ml.pending,ml.excess,ml.open_unit FROM (SELECT work_id,sku_id FROM entregadas UNION SELECT work_id,sku_id FROM consumidas) x
+        CROSS JOIN LATERAL inventory_material_line($1,x.work_id,x.sku_id) ml)
+    SELECT 'TRABAJO_ENTREGADO' AS codigo,${trabajo('e.order_id', 'e.work_id', 'e.sku_id')}||': '||e.status AS ref,e.id AS reservation_id,e.work_id,NULL::uuid AS sku_id
+    FROM entregadas e JOIN lineas l ON (l.work_id,l.sku_id)=(e.work_id,e.sku_id) WHERE e.status IN ('reservada','faltante') OR NOT (l.pending=0)
+    UNION ALL
+    SELECT 'CONSUMO_SUPERIOR_SIN_MOTIVO',${trabajo('(SELECT w.order_id FROM works w WHERE w.laboratory_id=$1 AND w.id=c.work_id)', 'c.work_id', 'c.sku_id')}
+      ||': excede '||l.excess::text||', con motivo '||c.motivado::text,NULL::uuid,c.work_id,c.sku_id
+    FROM consumidas c JOIN lineas l ON (l.work_id,l.sku_id)=(c.work_id,c.sku_id) WHERE NOT l.open_unit AND l.excess>c.motivado`,
+  },
+};
 
 // Costos congelados (042): se comprueban cuando ya están congelados (al confirmar la transacción de cada movimiento).
 const CHECKS_COSTOS = [
@@ -259,8 +285,20 @@ const CHECKS_COSTOS = [
 ];
 
 export async function auditarInventario(c, config, {costos = true} = {}) {
-  const checks = [];
+  const checks = [], grupos = new Map();
   for (const [code, description, sql, level = 'error'] of [...CHECKS, ...(costos ? CHECKS_COSTOS : [])]) {
+    if (sql.grupo) {
+      // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
+      if (!grupos.has(sql.grupo)) {
+        grupos.set(sql.grupo, (await c.query(`SELECT * FROM (SELECT g.*,count(*) OVER (PARTITION BY g.codigo)::int AS total,
+            row_number() OVER (PARTITION BY g.codigo) AS n FROM (${GRUPOS[sql.grupo].sql}) g) x WHERE x.n<=5`, [config.labId])).rows);
+      }
+      const rows = grupos.get(sql.grupo).filter(r => r.codigo === code);
+      const campos = GRUPOS[sql.grupo].campos[code];
+      checks.push({code, description, level, failures: rows[0]?.total ?? 0,
+        examples: rows.map(r => Object.fromEntries([['ref', r.ref], ...campos.map(k => [k, r[k]])]))});
+      continue;
+    }
     const params = code === 'OPERACION_SIN_BITACORA' ? [config.labId, [...COMANDOS_INVENTARIO]] : [config.labId];
     const rows = (await c.query(`SELECT count(*) OVER ()::int AS total,q.* FROM (${sql}) q LIMIT 5`, params)).rows;
     checks.push({code, description, level, failures: rows[0]?.total ?? 0, examples: rows.map(({total, ...r}) => r)});

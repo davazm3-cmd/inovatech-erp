@@ -89,11 +89,11 @@ const PorCaducar = ({ onSelectLot }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <CalendarClock className="h-4 w-4 text-amber-600" />
+        <CalendarClock className="h-4 w-4 text-amber-700" />
         <h2 className="text-sm font-semibold">Materiales por caducar</h2>
         <span className="text-[11px] text-muted-foreground">· horizonte</span>
         <Select value={rango} onValueChange={setRango}>
-          <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Horizonte de caducidad" className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
             {RANGOS.map((r) => <SelectItem key={r.id} value={r.id}>{r.label}</SelectItem>)}
           </SelectContent>
@@ -107,7 +107,7 @@ const PorCaducar = ({ onSelectLot }) => {
           if (!d.configurado && rango === 'cfg') {
             return (
               <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-                <CalendarClock className="h-8 w-8 text-muted-foreground/40" />
+                <CalendarClock className="h-8 w-8 text-muted-foreground" />
                 <p className="text-sm font-medium text-foreground">La ventana de caducidad no está configurada</p>
                 <p className="text-[11px] text-muted-foreground">Define inventario.caducidad en Configuración o elige un horizonte manual arriba.</p>
               </div>
@@ -126,7 +126,7 @@ const PorCaducar = ({ onSelectLot }) => {
               <div className="min-h-0 flex-1 overflow-auto">
                 {rows.length === 0 ? (
                   <div className="flex flex-col items-center justify-center gap-2 px-6 py-16 text-center">
-                    <CalendarClock className="h-8 w-8 text-muted-foreground/40" />
+                    <CalendarClock className="h-8 w-8 text-muted-foreground" />
                     <p className="text-sm font-medium text-foreground">Ningún material por caducar en este horizonte</p>
                     <p className="text-[11px] text-muted-foreground">Amplía el rango para revisar un horizonte más largo.</p>
                   </div>
@@ -160,7 +160,9 @@ const PorCaducar = ({ onSelectLot }) => {
                             <TableCell className={cn('text-right font-mono text-[12px] font-semibold tabular-nums', TONE_TEXT[tono(dias, d.umbral_critico_dias)])}>
                               {dias < 0 ? 'Vencido' : `${dias} d`}
                             </TableCell>
-                            {conCostos && <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>}
+                            {conCostos && (e.value === null
+                              ? <TableCell className="text-right text-[11px] font-medium text-amber-700">Sin costo</TableCell>
+                              : <TableCell className="text-right font-mono text-[12px] tabular-nums text-foreground">{fmtMoney(e.value)}</TableCell>)}
                             <TableCell onClick={(ev) => ev.stopPropagation()}>
                               {dias < 0 && permisos.ajustar && (
                                 <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px] text-red-700" onClick={() => setBaja(e)} data-testid="inv-caducar-baja">
@@ -178,7 +180,7 @@ const PorCaducar = ({ onSelectLot }) => {
               <div className="flex shrink-0 items-center justify-between border-t bg-card px-4 py-2 sm:px-5">
                 <p className="text-[11px] text-muted-foreground">
                   {d.kpis.vencidos > 0 ? (
-                    <span className="inline-flex items-center gap-1 text-red-600">
+                    <span className="inline-flex items-center gap-1 text-red-700">
                       <AlertTriangle className="h-3 w-3" /> {d.kpis.vencidos} posición(es) vencida(s) con existencia — {permisos.ajustar ? 'dar de baja con «Dar de baja»' : 'requiere baja por un responsable de almacén'}.
                     </span>
                   ) : `${rows.length} posiciones en ventana`}

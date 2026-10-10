@@ -75,6 +75,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await s.context.close();
 
   // 2. Carga inicial (Almacén): dos artículos nuevos; el de aleaciones sin caducidad («no caduca» por su categoría, semilla).
+  //    AUD-22: Almacén no envía costos; sin costo de referencia, los dos lotes quedan sin costo y la vista previa lo avisa.
   s = await login('almacen');
   const codigos = [`ART-${sufijo}-A`, `ART-${sufijo}-B`];
   for (const [code, cat] of [[codigos[0], 'acrilicos'], [codigos[1], 'aleaciones']]) {
@@ -82,7 +83,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
     assert.equal(r.status, 201, JSON.stringify(r.body));
   }
   const [fecha] = (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d")).map(x => x.d);
-  const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${codigos[0]},ALMACEN-PRINCIPAL,L-${sufijo}-1,${fecha},12,45.5,FAC-${sufijo}\r\n`
+  const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${codigos[0]},ALMACEN-PRINCIPAL,L-${sufijo}-1,${fecha},12,,FAC-${sufijo}\r\n`
     + `${codigos[1]},ALMACEN-PRINCIPAL,L-${sufijo}-2,,4,,\r\n`;
   await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
   await s.page.getByTestId('inv-tab-carga-inicial').click();
@@ -92,7 +93,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   await s.page.getByTestId('inv-carga-validar').click();
   await s.page.getByTestId('inv-carga-resumen').waitFor();
   assert.match(await s.page.getByTestId('inv-carga-resumen').innerText(), /2 líneas · 0 con errores/);
-  assert.deepEqual(await s.page.getByTestId('inv-carga-linea').evaluateAll(f => f.map(x => x.dataset.estado)), ['ok', 'aviso']);
+  assert.deepEqual(await s.page.getByTestId('inv-carga-linea').evaluateAll(f => f.map(x => x.dataset.estado)), ['aviso', 'aviso']);
   assert.match(await s.page.getByTestId('inv-carga-linea').nth(1).innerText(), /No caduca[\s\S]*Desconocido/);
   await s.page.getByTestId('inv-carga-cargar').click();
   await s.page.waitForSelector('text=/CI-\\d{5}: 2 líneas cargadas/', {timeout: 15000});
@@ -100,7 +101,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   assert.equal(carga?.line_count, 2);
   const lineas = await q(`SELECT l.code AS lote,l.expires_at::text AS e,x.unit_cost::text AS c,x.movement_id FROM inventory_initial_load_lines x
     JOIN stock_lots l ON l.id=x.lot_id WHERE x.load_id=$1 ORDER BY x.line`, [carga.id]);
-  assert.deepEqual(lineas.map(l => [l.e === 'infinity', l.c]), [[false, '45.5000'], [true, null]]);
+  assert.deepEqual(lineas.map(l => [l.e === 'infinity', l.c]), [[false, null], [true, null]]);
   await s.page.getByTestId('inv-carga-historial-fila').first().waitFor();
 
   // 3. Corrección (D15): se cargaron 12 g de más 2; desde Movimientos se corrigen 2 con su motivo.
