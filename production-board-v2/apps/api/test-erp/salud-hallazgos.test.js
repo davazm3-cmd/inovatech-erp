@@ -155,8 +155,24 @@ test('la inclusión de instantáneas distingue commits con igual xmax sin depend
 });
 
 test('un lector antiguo no recibe datos de una evaluación futura',async()=>{
-  const cache=crearCacheSalud(),base=sinTecnico(await salud()),staff=await tecnico();
+  const base=sinTecnico(await salud()),staff=await tecnico(),trace=[];
   const writer=await owner.connect(),old=await owner.connect(),fresh=await owner.connect();
+  const native=new Map([[old,old.query],[fresh,fresh.query]]);
+  for(const c of [old,fresh])c.query=function(...args){
+    const sql=typeof args[0]==='string'?args[0]:args[0]?.text;
+    return native.get(c).apply(c,args).then(r=>{
+      if(sql?.startsWith('WITH tablas AS'))trace.push({lector:c===old?'antiguo':'nuevo',revision:r.rows[0]});
+      else if(sql?.includes(' AS incluye')||sql?.includes(' AS cambio'))trace.push({lector:c===old?'antiguo':'nuevo',sql,args:args[1],resultado:r.rows[0]});
+      return r;
+    });
+  };
+  const cache=crearCacheSalud({calcular:async(c,ctx)=>{
+    trace.push({calculo:c===old?'antiguo':'nuevo',...(await c.query(`SELECT pg_current_snapshot()::text AS snapshot,
+      current_setting('transaction_isolation') AS aislamiento,
+      (SELECT count(*)::int FROM production_unit_events WHERE laboratory_id=$1 AND type='salida' AND technician_staff_id IS NULL AND from_station_id IS NOT NULL) AS historia,
+      (SELECT sum(salidas_sin_tecnico)::int FROM health_production_facts WHERE laboratory_id=$1) AS proyeccion`,[config.labId])).rows[0]});
+    return saludDato(c,ctx);
+  }});
   try{
     await writer.query('BEGIN');await cambiarTecnico(writer,inserted[0],staff);
     // Terminar un xid posterior hace que ambas instantáneas tengan el mismo
@@ -171,8 +187,9 @@ test('un lector antiguo no recibe datos de una evaluación futura',async()=>{
     const ctxNew=await contexto(fresh,config,await authFor(fresh,config,admin.token));
     assert.equal(await incluyeInstantanea(fresh,antes,despues),false,'la instantánea anterior no incluye el commit');
     assert.equal(sinTecnico(await cache(fresh,ctxNew)),base-1);
-    assert.equal(sinTecnico(await cache(old,ctxOld)),base,'respeta la instantánea del lector antiguo');
+    assert.equal(sinTecnico(await cache(old,ctxOld)),base,'respeta la instantánea del lector antiguo: '+JSON.stringify(trace));
   }finally{
+    for(const [c,query] of native)c.query=query;
     await writer.query('ROLLBACK');await old.query('ROLLBACK');await fresh.query('ROLLBACK');
     writer.release();old.release();fresh.release();await restaurar([inserted[0]]);
   }
