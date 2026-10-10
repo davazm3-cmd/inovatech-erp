@@ -1103,6 +1103,15 @@ const COBERTURAS = [
   // Desde la API de Equipos (estado derivado del módulo): equipos operativos con estación asignada.
   {id: 'equipos_estacion', fuente: 'equipos', titulo: 'Equipos operativos con estación asignada', afecta: 'Disponibilidad de equipos por estación', api: true},
 ];
+// El conteo no necesita ordenar ni construir cientos de miles de ejemplos. Ambas
+// consultas usan la misma selección y la instantánea de la transacción de lectura.
+const hallazgoSalidas = condicion => {
+  const seleccion = `FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
+    JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
+    WHERE e.laboratory_id=$1 AND e.type='salida' AND ${condicion}`;
+  return {sql: `SELECT pu.code||' · '||s.label AS ref ${seleccion} ORDER BY e.at DESC`,
+    conteoSql: `SELECT count(*)::int AS total ${seleccion}`};
+};
 // Reglas de conciliación entre módulos: cada una es una consulta de registros contradictorios con ejemplos.
 const CONFLICTOS = [
   {id: 'up_entregada_sin_registro', severidad: 'alta', fuentes: 'Producción ↔ Entregas', descripcion: 'UP marcadas como entregadas sin registro de entrega',
@@ -1137,8 +1146,7 @@ const BRECHAS = [
     sql: `SELECT pu.code AS ref FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
       WHERE pu.laboratory_id=$1 AND pu.status='en_flujo' AND s.kind='calidad' AND pu.quality_status='pendiente' ORDER BY pu.unit_number`},
   {id: 'salidas_sin_tecnico', modulo: 'Producción', detalle: 'Salidas de estación sin técnico registrado', afecta: 'Productividad por persona y Destajo',
-    sql: `SELECT pu.code||' · '||s.label AS ref FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
-      JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id) WHERE e.laboratory_id=$1 AND e.type='salida' AND e.technician_staff_id IS NULL ORDER BY e.at DESC`},
+    ...hallazgoSalidas('e.technician_staff_id IS NULL')},
   {id: 'ordenes_sin_sede', modulo: 'Órdenes', detalle: 'Órdenes aprobadas sin sede asignada', afecta: 'Indicadores por sede',
     sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.site_id IS NULL ORDER BY oa.folio`},
   {id: 'entregas_sin_evidencia', modulo: 'Órdenes', detalle: 'Entregas registradas sin evidencia', afecta: 'Confirmación de entrega',
@@ -1166,10 +1174,8 @@ const BRECHAS = [
       WHERE ml.duplicated>0 ORDER BY oa.folio,w.position,s.code`},
   // Fase 2
   {id: 'salidas_sin_participacion', modulo: 'Producción ↔ Destajo', detalle: 'Salidas de estación sin participación registrada en Destajo', afecta: 'Productividad por persona',
-    sql: `SELECT pu.code||' · '||s.label AS ref FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
-      JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id) WHERE e.laboratory_id=$1 AND e.type='salida'
-      AND public.origen_sin_destajo(e.data) IS NULL
-      AND NOT EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id) ORDER BY e.at DESC`},
+    ...hallazgoSalidas(`public.origen_sin_destajo(e.data) IS NULL
+      AND NOT EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id)`)},
   {id: 'participaciones_sin_tiempo', modulo: 'Destajo', detalle: 'Participaciones sin tiempo de trabajo registrado', afecta: 'Tiempo trabajado por persona',
     sql: `SELECT p.code AS ref FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
       WHERE p.laboratory_id=$1 AND NOT v.voided AND v.work_minutes IS NULL ORDER BY p.work_at DESC`},
@@ -1193,9 +1199,16 @@ const BRECHAS_INVENTARIO = {
 async function hallazgos(c, ctx, reglas) {
   const out = [];
   for (const regla of reglas) {
-    const rows = await filas(c, `SELECT count(*) OVER ()::int AS total,ref FROM (${regla.sql}) q LIMIT 5`, [ctx.lab]);
-    const {sql, ...meta} = regla;
-    out.push({...meta, conteo: rows[0]?.total ?? 0, ejemplos: rows.map(x => x.ref)});
+    let rows, total;
+    if (regla.conteoSql) {
+      total = (await fila(c, regla.conteoSql, [ctx.lab])).total;
+      rows = total ? await filas(c, `${regla.sql} LIMIT 5`, [ctx.lab]) : [];
+    } else {
+      rows = await filas(c, `SELECT count(*) OVER ()::int AS total,ref FROM (${regla.sql}) q LIMIT 5`, [ctx.lab]);
+      total = rows[0]?.total ?? 0;
+    }
+    const {sql, conteoSql, ...meta} = regla;
+    out.push({...meta, conteo: total, ejemplos: rows.map(x => x.ref)});
   }
   return out;
 }

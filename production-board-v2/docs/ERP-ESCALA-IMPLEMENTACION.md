@@ -73,6 +73,33 @@ Crear el corte de órdenes tardó 983 ms en esa ejecución: aún incumple el pre
 
 ## Trabajo restante y orden
 
+### Integración y siguiente bloque · 2026-10-10
+
+El primer bloque se integró en `dev` (`1837fb3`) y en `main` mediante el
+[PR #6](https://github.com/davazm3-cmd/inovatech-erp/pull/6), commit `94b5c54`,
+con autorización de David y los cinco controles requeridos aprobados. Esto actualiza
+GitHub; no acredita un despliegue. El destino de instalación sigue por confirmar.
+
+La rama `feat/salud-hallazgos`, desde ese `dev`, separa conteos completos y selección
+de cinco ejemplos en dos brechas de Salud. Mantiene selección, permisos e instantánea
+transaccional. Evita ordenar el conjunto completo para contar. No introduce índices,
+migraciones ni precálculos. Dos ejecuciones aisladas aprobaron 17 pruebas cada una
+(con solapamiento entre suites); las 183 unitarias también pasaron.
+En la copia grande, cinco lecturas respondieron 200: mediana 7 376 ms y máximo
+15 070 ms. Sigue incumpliendo 2 000 ms; no se repitió concurrencia en este bloque.
+La comparación con los 8 452 ms anteriores es orientativa, no una prueba controlada.
+
+EXPLAIN en copias aisladas identifica el recorrido de visitas (1,73 millones de
+eventos) y la conciliación de materiales como costos pendientes. Los índices candidatos
+ensayados solo en una copia no demostraron una mejora suficiente y no se incorporaron.
+La copia histórica contiene numerosas discrepancias de surtidos: debe contrastarse
+la conservación de referencias de negocio durante su replicación antes de atribuirlas
+al producto o certificar representatividad. No se modificó la evidencia de origen.
+La reversión de este siguiente bloque consiste en retirar el cambio de API; no hay
+estado persistente nuevo que revertir. Lint y build pasaron; persiste el aviso de
+tamaño del paquete web. No se repitieron navegador, aislamiento ni la suite API
+completa para este bloque sin cambios de esquema o interfaz.
+
 Verificación del bloque: `npm test` 183/183; suite completa de API aislada 887/887
 (antes de las últimas optimizaciones de presentación y agregación de Diferencias);
 Chromium 5/5; `lint` y `build` aprobados. El build conserva el aviso de tamaño del
