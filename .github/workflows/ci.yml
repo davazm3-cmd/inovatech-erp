@@ -172,7 +172,8 @@ jobs:
     name: Recorridos de navegador (manual)
     if: github.event_name == 'workflow_dispatch' && inputs.navegador
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # Las suites tardan unos 75-85 min en el ejecutor (2026-10-09): margen para que no falle por tiempo.
+    timeout-minutes: 120
     env:
       ERP_COMPOSE_PROJECT: labden-erp-ci
     steps:
