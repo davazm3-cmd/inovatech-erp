@@ -1,5 +1,5 @@
 import {labScope} from '../comun.js';
-import {movimientosIngreso, ordenesCanceladas, resumenCanceladas, llegoAProduccion, decisionesSeCobra, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
+import {movimientosIngreso, cuentaEnVentas, ordenesCanceladas, resumenCanceladas, llegoAProduccion, decisionesSeCobra, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 
 // Rentabilidad DIRECTA por orden y por unidad de producción (Finanzas fase 2). Reutilizable (Inteligencia la usa para
 // su margen de contribución): las funciones reciben el cliente de la transacción y banderas explícitas de visibilidad,
@@ -59,9 +59,9 @@ const abiertaAl = (k, t) => `(${k}.created_at<=${t} AND ${k}.delivered-coalesce(
 // (opcional): condición extra sobre cada cargo de material (`ch`) y sobre cada entrega en custodia (`k`), como la ventana del
 // costo de canceladas (AUD-57). `donde.abiertaAl` (opcional): instante de cada entrega `k` (expresión; NULL = hoy) al que se evalúa
 // si tenía material en custodia, como el de la cancelación de una cancelada en producción que es fila (AUD-70).
-const materialCte = (col, filtro, metodo, donde = {}) => `mov AS (SELECT ch.${col} AS k,ch.quantity,ch.unit_cost FROM inventory_material_charges($1,${metodo}::text) ch
+const materialCte = (col, filtro, metodo, donde = {}) => `mov AS (SELECT ch.${col} AS k,ch.quantity,ch.unit_cost FROM inventory_material_charges($1,${metodo}::text) ch${donde.join ? ` JOIN ${donde.join === 'u' ? 'u' : 'b'} material_order ON material_order.k=ch.order_id` : ''}
     WHERE ch.${col} IN (${filtro})${donde.mov ? ` AND ${donde.mov}` : ''}),
-  custodia AS (SELECT k.${col} AS k,count(*)::int AS n FROM inventory_delivery_custody k WHERE k.laboratory_id=$1
+  custodia AS (SELECT k.${col} AS k,count(*)::int AS n FROM inventory_delivery_custody k${donde.join ? ` JOIN ${donde.join === 'u' ? 'u' : 'b'} material_order ON material_order.k=k.order_id` : ''} WHERE k.laboratory_id=$1
     AND ${donde.abiertaAl ? `CASE WHEN ${donde.abiertaAl} IS NULL THEN k.assigned+k.pending+k.in_return+k.rejected>0 ELSE ${abiertaAl('k', donde.abiertaAl)} END`
     : 'k.assigned+k.pending+k.in_return+k.rejected>0'} AND k.${col} IN (${filtro})${donde.custodia ? ` AND ${donde.custodia}` : ''} GROUP BY k.${col}),
   mat AS (SELECT coalesce(m.k,cu.k) AS k,count(m.k)::int AS movimientos,count(m.k) FILTER (WHERE m.unit_cost IS NULL)::int AS sin_costo,
@@ -182,19 +182,18 @@ const totales = `count(*)::int AS ordenes,coalesce(sum(x.ingreso),0.00)::text AS
 // registrado hasta la cancelación, lo entregado que seguía en custodia en ese instante y el destajo conocido entonces. Lo que se le
 // registra o se conoce después no cambia su fila (ya informada en el periodo de su cargo): cuenta como «costo posterior de órdenes
 // canceladas en producción» en el periodo en que se conoce (costoPosteriorCanceladas). Las demás filas no cambian.
-const hastaCancelacion = (orden, instante) => `(SELECT b_c.cancelled_at FROM b b_c WHERE b_c.k=${orden}) IS NULL
-      OR ${instante}<=(SELECT b_c.cancelled_at FROM b b_c WHERE b_c.k=${orden})`;
 function cteOrdenes({material, manoObra}) {
   return `WITH mv AS (${movimientosIngreso({lab: '$1', tz: '$7', desde: '$2', hasta: '$3'})}),
   nc AS (SELECT charge_id,-sum(importe) AS notas FROM mv WHERE es_cargo=0 AND kind<>'${KIND_SE_COBRA}' GROUP BY charge_id),
   b AS (SELECT ch.order_id AS k,ch.id AS charge_id,ch.folio AS charge_folio,ch.issued_on,ch.amount AS cargo,ch.customer_id,coalesce(nc.notas,0.00) AS notas,
       oa.folio,cu.display_name AS customer_name,oa.delivered_at,oa.cancelled_at
-    FROM mv JOIN charges ch ON (ch.laboratory_id,ch.id)=($1,mv.charge_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
+    FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
     JOIN customers cu ON (cu.laboratory_id,cu.id)=(ch.laboratory_id,ch.customer_id) LEFT JOIN nc ON nc.charge_id=ch.id
-    WHERE mv.es_cargo=1 AND mv.kind='orden' AND ($4::uuid[] IS NULL OR ch.order_id=ANY($4::uuid[]))
+    WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND ch.issued_on BETWEEN $2::date AND $3::date
+      AND ${cuentaEnVentas('$1', 'ch.order_id')} AND ($4::uuid[] IS NULL OR ch.order_id=ANY($4::uuid[]))
       AND ($6::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $6)),
-  ${material ? materialCte('order_id', 'SELECT k FROM b', '$5', {mov: hastaCancelacion('ch.order_id', 'ch.at'),
-    abiertaAl: '(SELECT b_c.cancelled_at FROM b b_c WHERE b_c.k=k.order_id)'}) : sinMaterial('$5')},
+  ${material ? materialCte('order_id', 'SELECT k FROM b', '$5', {join: true, mov: '(material_order.cancelled_at IS NULL OR ch.at<=material_order.cancelled_at)',
+    abiertaAl: 'material_order.cancelled_at'}) : sinMaterial('$5')},
   ${manoObra ? manoObraFilas : sinManoObra},
   f AS (SELECT b.*,b.cargo-b.notas AS ingreso,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,
       coalesce(mat.en_custodia,0) AS en_custodia,
@@ -210,12 +209,16 @@ export async function rentabilidadOrdenes(c, {lab, tz, desde, hasta, orderIds = 
   const cte = cteOrdenes({material: vis.material, manoObra: vis.mano_obra});
   const args = [lab, desde, hasta, orderIds, vis.material ? vis.metodo : null, busqueda, tz];
   const ord = {margen: 'x.margen ASC NULLS LAST,x.issued_on DESC,x.folio', fecha: 'x.issued_on DESC,x.folio', ingreso: 'x.ingreso DESC,x.folio'}[orden] ?? 'x.issued_on DESC';
-  const filas = (await c.query(`${cte} SELECT x.k AS order_id,x.folio,x.customer_id,x.customer_name,x.charge_id,x.charge_folio,x.issued_on::text AS issued_on,
+  // x se calcula una sola vez para la página y sus totales, en el mismo snapshot.
+  const compartido = cte.replace('x AS (SELECT', 'x AS MATERIALIZED (SELECT');
+  const result = (await c.query(`${compartido},
+    pagina AS (SELECT row_number() OVER (ORDER BY ${ord},x.k) AS __position,x.k AS order_id,x.folio,x.customer_id,x.customer_name,x.charge_id,x.charge_folio,x.issued_on::text AS issued_on,
       x.cargo::text AS cargo,x.notas::text AS notas_credito,${proyeccion},x.delivered_at IS NOT NULL AS entregada,
       (x.cancelled_at AT TIME ZONE $7)::date::text AS cancelada_el
-    FROM x ORDER BY ${ord} LIMIT ${Number(limite) + 1}`, args)).rows;
-  const t = (await c.query(`${cte} SELECT ${totales} FROM x`, args)).rows[0];
-  return {items: filas.slice(0, limite).map(conMotivos(vis)), truncado: filas.length > limite, totales: t};
+      FROM x ORDER BY ${ord},x.k LIMIT ${Number(limite) + 1}),
+    resumen AS (SELECT ${totales} FROM x)
+    SELECT coalesce((SELECT jsonb_agg(to_jsonb(p)-'__position' ORDER BY p.__position) FROM pagina p),'[]'::jsonb) AS filas,(SELECT to_jsonb(t) FROM resumen t) AS totales`, args)).rows[0];
+  return {items: result.filas.slice(0, limite).map(conMotivos(vis)), truncado: result.filas.length > limite, totales: result.totales};
 }
 
 // Totales del periodo (para indicadores): mismo cálculo, sin filas.
@@ -314,8 +317,8 @@ async function costoDeCanceladas(c, {lab, tz, desde, hasta, busqueda = null, vis
   if (!material && !manoObra) return {visible: false, material_motivo: vis.material_motivo, mano_obra_motivo: vis.mano_obra_motivo};
   // Material que cuenta en la ventana: el de una cancelada que no es fila, en su fecha efectiva (la mayor entre su registro y la
   // cancelación, AUD-57); el de una fila, solo lo registrado después de la cancelación, en la fecha de su registro (AUD-70).
-  const movVentana = filas ? `ch.at>(SELECT u.cancelled_at FROM u WHERE u.k=ch.order_id) AND (ch.at AT TIME ZONE $6)::date BETWEEN $2::date AND $3::date`
-    : `greatest((SELECT u.cancelada_el FROM u WHERE u.k=ch.order_id),(ch.at AT TIME ZONE $6)::date) BETWEEN $2::date AND $3::date`;
+  const movVentana = filas ? `ch.at>material_order.cancelled_at AND (ch.at AT TIME ZONE $6)::date BETWEEN $2::date AND $3::date`
+    : `greatest(material_order.cancelada_el,(ch.at AT TIME ZONE $6)::date) BETWEEN $2::date AND $3::date`;
   // u: las canceladas de la línea (no filas; o filas: en producción con cargo), canceladas hasta el fin de la ventana (lo que se les
   // registre o se conozca después de su cancelación puede caer en esta ventana).
   const cte = `WITH u AS (SELECT oa.order_id AS k,oa.folio,cu.display_name AS customer_name,ch.folio AS charge_folio,ch.issued_on AS cargo_emitido,oa.cancelled_at,
@@ -326,17 +329,17 @@ async function costoDeCanceladas(c, {lab, tz, desde, hasta, busqueda = null, vis
       WHERE oa.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND (oa.cancelled_at AT TIME ZONE $6)::date<=$3::date
         AND ${filas ? `ch.id IS NOT NULL AND ${llegoAProduccion('oa.laboratory_id', 'oa.order_id')}` : `(ch.id IS NULL OR NOT ${llegoAProduccion('oa.laboratory_id', 'oa.order_id')})`}
         AND ($5::text IS NULL OR concat_ws(' ',oa.folio,ch.folio,cu.display_name) ILIKE $5)),
-    ${material ? materialCte('order_id', 'SELECT k FROM u', '$4', {mov: movVentana,
+    ${material ? materialCte('order_id', 'SELECT k FROM u', '$4', {join: 'u', mov: movVentana,
     custodia: 'k.order_id IN (SELECT u.k FROM u WHERE u.cancelada_el BETWEEN $2::date AND $3::date)'}) : sinMaterial('$4')},
     ${manoObra ? destajoVentanaCte({ini: iniVentana('$2', '$6'), fin: finVentana('$3', '$6'), filas}) : sinManoObra},
-    x AS (SELECT u.*,u.cancelada_el<$2::date AS antes,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,
+    x AS MATERIALIZED (SELECT u.*,u.cancelada_el<$2::date AS antes,coalesce(mat.movimientos,0) AS movimientos,coalesce(mat.sin_costo,0) AS sin_costo,mat.material,
         coalesce(mat.en_custodia,0) AS en_custodia,coalesce(mo.participaciones,0) AS participaciones,coalesce(mo.pendientes,0) AS pendientes,mo.mano_obra
       FROM u LEFT JOIN mat ON mat.k=u.k LEFT JOIN mo ON mo.k=u.k
       WHERE coalesce(mat.movimientos,0)>0 OR coalesce(mat.en_custodia,0)>0 OR coalesce(mo.participaciones,0)>0)`;
   const args = [lab, desde, hasta, material ? vis.metodo : null, busqueda, tz];
   const dinero = (visible, expr) => (visible ? `coalesce(${expr},0.00)::numeric(14,2)::text` : 'NULL::text');
   const antes = expr => `${expr} FILTER (WHERE x.antes)`;
-  const {antes_ordenes: ordenesAntes, antes_material: materialAntes, antes_mano_obra: manoObraAntes, antes_total: totalAntes, ...t} = (await c.query(`${cte}
+  const resumenSql = `
     SELECT count(*)::int AS ordenes,${filas ? '' : 'count(*) FILTER (WHERE x.en_produccion)::int AS en_produccion_sin_cargo,'}
       ${dinero(material, 'sum(x.material)')} AS material,coalesce(sum(x.movimientos),0)::int AS movimientos,coalesce(sum(x.sin_costo),0)::int AS movimientos_sin_costo,
       count(*) FILTER (WHERE x.en_custodia>0)::int AS ordenes_con_material_en_custodia,
@@ -345,12 +348,17 @@ async function costoDeCanceladas(c, {lab, tz, desde, hasta, busqueda = null, vis
       count(*) FILTER (WHERE x.antes)::int AS antes_ordenes,${dinero(material, antes('sum(x.material)'))} AS antes_material,
       ${dinero(manoObra, antes('sum(x.mano_obra)'))} AS antes_mano_obra,
       ${dinero(material && manoObra, `coalesce(${antes('sum(x.material)')},0)+coalesce(${antes('sum(x.mano_obra)')},0)`)} AS antes_total
-    FROM x`, args)).rows[0];
-  const lista = (await c.query(`${cte} SELECT x.k AS order_id,x.folio,x.customer_name,x.charge_folio,${filas ? 'x.cargo_emitido::text AS cargo_emitido,' : ''}
+    FROM x`;
+  const paginaSql = `SELECT row_number() OVER (ORDER BY x.cancelled_at DESC,x.folio,x.k) AS __position,x.k AS order_id,x.folio,x.customer_name,x.charge_folio,${filas ? 'x.cargo_emitido::text AS cargo_emitido,' : ''}
       x.cancelada_el::text AS cancelada_el,x.en_produccion,x.antes AS cancelada_antes_del_periodo,${material ? 'x.material::text' : 'NULL::text'} AS material,x.movimientos,
       x.sin_costo AS movimientos_sin_costo,x.en_custodia AS material_en_custodia,${manoObra ? 'x.mano_obra::text' : 'NULL::text'} AS mano_obra,x.participaciones,
       x.pendientes AS participaciones_pendientes
-    FROM x ORDER BY x.cancelled_at DESC,x.folio LIMIT ${Number(limite) + 1}`, args)).rows;
+    FROM x ORDER BY x.cancelled_at DESC,x.folio,x.k LIMIT ${Number(limite) + 1}`;
+  const result = (await c.query(`${cte},resumen AS (${resumenSql}),pagina AS (${paginaSql})
+    SELECT (SELECT to_jsonb(r) FROM resumen r) AS totales,
+      coalesce((SELECT jsonb_agg(to_jsonb(p)-'__position' ORDER BY p.__position) FROM pagina p),'[]'::jsonb) AS filas`, args)).rows[0];
+  const {antes_ordenes: ordenesAntes, antes_material: materialAntes, antes_mano_obra: manoObraAntes, antes_total: totalAntes, ...t} = result.totales;
+  const lista = result.filas;
   return {visible: true, visibilidad: {material, mano_obra: manoObra}, material_motivo: vis.material_motivo, mano_obra_motivo: vis.mano_obra_motivo, ...t,
     canceladas_antes_del_periodo: {ordenes: ordenesAntes, material: materialAntes, mano_obra: manoObraAntes, total: totalAntes},
     items: lista.slice(0, limite), truncado: lista.length > limite};

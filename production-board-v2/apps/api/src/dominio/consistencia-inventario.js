@@ -221,8 +221,9 @@ const GRUPOS = {
           AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=sr.laboratory_id AND pu.work_id=sr.work_id AND pu.status<>'entregada')),
       consumidas AS (SELECT co.work_id,co.sku_id,sum(co.excess_quantity) AS motivado FROM inventory_consumptions co
         JOIN works w ON (w.laboratory_id,w.id)=(co.laboratory_id,co.work_id) WHERE co.laboratory_id=$1 AND co.work_revision=w.work_revision GROUP BY co.work_id,co.sku_id),
-      lineas AS MATERIALIZED (SELECT x.work_id,x.sku_id,ml.pending,ml.excess,ml.open_unit FROM (SELECT work_id,sku_id FROM entregadas UNION SELECT work_id,sku_id FROM consumidas) x
-        CROSS JOIN LATERAL inventory_material_line($1,x.work_id,x.sku_id) ml)
+      lineas AS MATERIALIZED (SELECT x.work_id,x.sku_id,ml.pending,ml.excess,ml.open_unit
+        FROM inventory_material_lines($1,NULL) ml JOIN (SELECT work_id,sku_id FROM entregadas UNION SELECT work_id,sku_id FROM consumidas) x
+          ON (ml.work_id,ml.sku_id)=(x.work_id,x.sku_id))
     SELECT 'TRABAJO_ENTREGADO' AS codigo,${trabajo('e.order_id', 'e.work_id', 'e.sku_id')}||': '||e.status AS ref,e.id AS reservation_id,e.work_id,NULL::uuid AS sku_id
     FROM entregadas e JOIN lineas l ON (l.work_id,l.sku_id)=(e.work_id,e.sku_id) WHERE e.status IN ('reservada','faltante') OR NOT (l.pending=0)
     UNION ALL

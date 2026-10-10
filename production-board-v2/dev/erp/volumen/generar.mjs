@@ -26,6 +26,9 @@ const N = Number(opcion('--ordenes', completar ? '0' : '100'));
 const P = Math.max(1, Number(opcion('--procesos', '1')));
 const ABIERTAS = Number(opcion('--abiertas', '0'));
 const SEMILLA = Number(opcion('--semilla', '7'));
+if (!Number.isInteger(N) || N < 0 || !Number.isInteger(P) || !Number.isInteger(ABIERTAS) || ABIERTAS < 0 || (!completar && (N < 1 || ABIERTAS > N))) {
+  throw new Error('Volumen, procesos y abiertas deben ser enteros válidos');
+}
 const lab = config.labId;
 
 await exigirBaseDePrueba(owner, config.db.database);
@@ -46,7 +49,7 @@ if (!hijo) {
 if (P > 1 && !hijo) {
   const t0 = performance.now();
   const yo = fileURLToPath(import.meta.url);
-  const resultados = await Promise.all(Array.from({length: P}, (_, i) => new Promise((ok, mal) => {
+  const ejecuciones = await Promise.allSettled(Array.from({length: P}, (_, i) => new Promise((ok, mal) => {
     const n = Math.floor(N / P) + (i < N % P ? 1 : 0), a = Math.floor(ABIERTAS / P) + (i < ABIERTAS % P ? 1 : 0);
     const hijoArgs = [yo, '--hijo', '--procesos', '1', '--semilla', String(SEMILLA + (i + 1) * 1000)];
     if (completar) hijoArgs.push('--completar', '--parte', String(i), '--partes', String(P));
@@ -60,11 +63,14 @@ if (P > 1 && !hijo) {
       else ok(JSON.parse(fin.slice(fin.indexOf('{'))));
     });
   })));
+  const resultados = ejecuciones.filter(r => r.status === 'fulfilled').map(r => r.value);
+  const fallos = ejecuciones.filter(r => r.status === 'rejected');
   const total = {};
   for (const r of resultados) for (const [k, v] of Object.entries(r)) total[k] = (total[k] ?? 0) + v;
   console.log('FIN', `${((performance.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(total));
   await owner.end();
-  process.exit(0);
+  if (fallos.length) console.error('Generación incompleta:', fallos.map(r => r.reason.message).join('; '));
+  process.exit(fallos.length || (!completar && total.ordenes !== N) ? 1 : 0);
 }
 
 // ── Un proceso generador ───────────────────────────────────────────────────────────────────────────────────────────
@@ -78,7 +84,13 @@ const runtime = new pg.Pool({...config.db, max: 2});
 runtime.on('error', () => {});
 owner.on('error', () => {});
 const S = {};
-for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas']) S[u] = await sesion(u);
+let renovadas = 0;
+async function renovarSesiones() {
+  if (Date.now() - renovadas < 20 * 60 * 1000) return;
+  for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas']) S[u] = await sesion(u);
+  renovadas = Date.now();
+}
+await renovarSesiones();
 
 // Clientes y variantes de la semilla de desarrollo (datos de ejemplo).
 const CLIENTES = ['CLN-001', 'CLN-002', 'CLN-003', 'CLN-004', 'IND-009', 'IND-010'];
@@ -203,11 +215,13 @@ if (completar) {
       WHERE oa.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND h.patient_reference=$2
       ORDER BY o.submitted_at, o.id`, [lab, PACIENTE])).rows.filter((_, i) => i % partes === parte);
   for (const {order_id} of abiertas) {
+    await renovarSesiones();
     try {await avanzar(order_id, r01() < 0.7 ? 'pagada' : 'entregada');} catch (e) {avisar('error_inesperado', e.message);}
   }
   cuenta('completadas', abiertas.length);
 } else {
   for (let i = 0; i < N; i++) {
+    await renovarSesiones();
     try {await unaOrden(i);} catch (e) {
       // Un fallo inesperado (p. ej. una sentencia que pasa el statement_timeout con la máquina cargada) no detiene el volumen:
       // se cuenta y se informa; la orden queda en el estado al que llegó.
@@ -237,3 +251,6 @@ async function unaOrden(i) {
 }
 console.log('FIN', `${((performance.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(stats));
 await app.close(); await runtime.end(); await owner.end();
+// avisar() registra rechazos y fallos; nunca convertir un lote incompleto en éxito del encadenamiento.
+const errores = Object.keys(stats).filter(k => /fallid|error|_(?:4|5)\d\d(?:_|$)/.test(k));
+if (errores.length || (!completar && stats.ordenes !== N)) process.exitCode = 1;

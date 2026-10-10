@@ -76,11 +76,12 @@ export function newKey() {
 
 // Comando idempotente. Las pantallas lo envían por `useCommand` (lib/useApi.js), que elige la clave: la conserva mientras
 // el resultado sea incierto (lib/intentos.js). La clave por omisión solo sirve a una llamada aislada.
-export async function command(path, body, { key = newKey(), headers = {} } = {}) {
+export async function command(path, body, { key = newKey(), headers = {}, signal } = {}) {
   const token = await tokenVigente();
   const response = await fetch(`/api/v1${path}`, {
     method: 'POST',
     credentials: 'same-origin',
+    signal,
     headers: {
       Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': token, 'Idempotency-Key': key, ...headers,
     },
@@ -119,6 +120,12 @@ export async function download(path, fallbackName = 'descarga') {
   revisar401(response.status, path);
   if (!response.ok) throw new ApiError(response.status, await parse(response));
   const blob = await response.blob();
+  const expectedHash = response.headers.get('x-content-sha256');
+  if (expectedHash) {
+    const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    const actualHash = [...new Uint8Array(hash)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    if (actualHash !== expectedHash) throw new ApiError(422, {code: 'DESCARGA_INCOMPLETA', message: 'La descarga está incompleta; vuelva a exportarla.'});
+  }
   const disposition = response.headers.get('content-disposition') || '';
   const match = /filename\*=UTF-8''([^;]+)|filename="([^"]+)"/.exec(disposition);
   const name = match ? decodeURIComponent(match[1] || match[2]) : fallbackName;

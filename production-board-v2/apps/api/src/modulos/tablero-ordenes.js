@@ -1,10 +1,13 @@
 import {randomUUID} from 'node:crypto';
 import {MONEY2} from './finanzas.js';
 import {z} from 'zod';
-import {ApiError} from '../security.js';
+import {ApiError, authFor} from '../security.js';
+import {prepararCsv} from '../csv.js';
+import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
+import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
-  isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos} from '../comun.js';
+  isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
@@ -53,7 +56,7 @@ const prioridad = z.enum(['normal', 'alta', 'urgente']);
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
 // entregada o cancelada no calcula su estado de materiales: sale `materials_status: null` («no aplica»; la lista ya la muestra
 // entregada o cancelada). El detalle (`materiales: true`) lo sigue calculando, con las correcciones posteriores incluidas.
-const baseSql = ({materiales = true} = {}) => `SELECT o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
+const baseSql = ({materiales = true, diaAlta = false} = {}) => `SELECT ${diaAlta ? '(o.submitted_at AT TIME ZONE $4)::date::text AS submitted_day,' : ''}o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
   oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
   ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
   d.id AS dentist_id,d.display_name AS dentist_name,cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
@@ -127,12 +130,12 @@ async function ordenAbierta(c, config, orderId) {
 // Conjunto operativo de la lista: lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias` días.
 const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
   OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
-  ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId, dias]);
+  ORDER BY o.submitted_at DESC,o.id`, [config.labId, dias]);
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
-  // §13.17: la lista de órdenes (la del tablero, 60 días de historial) calienta cada conexión del pool al arrancar.
-  app.calentarConexion?.(c => listaOrdenes(c, config, 60));
+  // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
+  app.calentarConexion?.(c => c.query('SELECT id FROM orders WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
   // H-55 (R-185): en una orden cerrada no se sube ni se retira ningún archivo. La subida lo comprueba al buscar la orden (`existe`);
   // el retiro, al registrar su evento en la orden (`alCambiar`), dentro de la misma transacción: el 409 la deshace.
@@ -155,6 +158,10 @@ export async function registrar({app, pool, config}) {
   // definición de AUD-87), aunque se cancelaran hace más de `dias_historial` días. Es un filtro económico: solo para quien ve
   // importes; sin economía, 403 y no se aplica (filtrar por él diría qué órdenes están por decidir). Sin el parámetro, nada cambia.
   read('/api/v1/tablero/ordenes', LEER, async (c, req, auth) => {
+    if (req.query?.consulta_id) {
+      const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
+      return paginaConsulta(c, config, auth, 'ordenes', q);
+    }
     const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
       cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
     if (q.cobranza && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
@@ -162,14 +169,43 @@ export async function registrar({app, pool, config}) {
     // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
     const rows = (q.cobranza
       ? await c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
-        ORDER BY o.submitted_at DESC,o.id LIMIT 3001`, [config.labId])
+        ORDER BY o.submitted_at DESC,o.id`, [config.labId])
       : await listaOrdenes(c, config, q.dias_historial)).rows;
     // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
     // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
     const hayOrdenes = rows.length > 0
       || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
-    return {items: rows.slice(0, 3000).map(r => proyectar(r, auth, today)), truncated: rows.length > 3000, today, economy_visible: verEconomia(auth),
+    return {items: rows.map(r => proyectar(r, auth, today)), truncated: false, today, economy_visible: verEconomia(auth),
       hay_ordenes: hayOrdenes};
+  });
+
+  const filtrosConsulta = z.strictObject({
+    dias_historial: z.coerce.number().int().min(0).max(3650).default(60), q: z.string().trim().max(200).default(''),
+    estado: z.enum(['all', 'en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada', 'historial']).default('all'),
+    categoria: z.enum(['all', 'fija', 'removible', 'implantologia', 'otros']).default('all'),
+    prioridad: z.enum(['all', 'normal', 'alta', 'urgente']).default('all'), dentista: uuid.optional(),
+    clinica: z.union([uuid, z.literal('independiente')]).optional(),
+    cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
+    solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
+  });
+  command('/api/v1/tablero/ordenes/consultas', {
+    name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
+    authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
+    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
+    execute: async ({client: c, auth, body: q, key}) => {
+      const today = await labToday(c, config);
+      const rows = (await c.query(`${baseSql({materiales: 'abiertas', diaAlta: true})} WHERE o.laboratory_id=$1 AND (
+        (oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
+        OR coalesce(oa.delivered_at,oa.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
+        OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))
+        ORDER BY o.submitted_at DESC,o.id`, [config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone])).rows;
+      const candidates = rows.map(r => proyectar(r, auth, today));
+      const items = candidates.filter(o => coincideOrden(o, q, today));
+      const hayOrdenes = rows.length > 0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+      const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {items,
+        summary: {counts: contarOrdenes(candidates), today, economy_visible: verEconomia(auth), hay_ordenes: hayOrdenes}});
+      return {status: 201, result: {operation_id: key, ...cut}};
+    },
   });
 
   read('/api/v1/tablero/ordenes/opciones', LEER, async (c) => {
@@ -918,27 +954,49 @@ export async function registrar({app, pool, config}) {
   // = + - @ se neutralizan para evitar inyección de fórmulas.
   // Sin el estado de materiales, que el archivo no lleva (H-12). `dia_desde` y `dia_hasta` (opcionales, día de alta en la zona del
   // laboratorio) acotan la exportación; sin ellos sale como siempre.
-  read('/api/v1/tablero/ordenes.csv', LEER, async (c, req, auth, reply) => {
-    const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
-    const today = await labToday(c, config);
-    const rows = (await c.query(`${baseSql({materiales: false})} WHERE o.laboratory_id=$1
-      AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
-      ORDER BY o.submitted_at DESC,o.id LIMIT 20000`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows.map(r => proyectar(r, auth, today));
-    const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
-    const cell = v => {
-      let s = v === null || v === undefined ? '' : String(v);
-      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-      return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const head = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Prioridad', 'Estado', 'Ingreso', 'Compromiso', 'Unidades',
-      ...(economia ? ['Importe', 'Saldo', 'Cobranza'] : [])];
-    const lines = [head.map(cell).join(',')];
-    for (const r of rows) {
-      lines.push([r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name, r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
-        new Date(r.submitted_at).toLocaleDateString('sv-SE', {timeZone: config.laboratoryTimezone}), r.committed_due_date, `${r.units_delivered}/${r.units_total}`,
-        ...(economia ? [r.economy.amount, r.economy.balance, r.economy.payment_status] : [])].map(cell).join(','));
-    }
-    reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ordenes-${today}.csv"`);
-    return reply.send(`\uFEFF${lines.join('\r\n')}\r\n`);
+  let exportando = false;
+  app.get('/api/v1/tablero/ordenes.csv', async (req, reply) => {
+    let artifact, acquired = false;
+    try {
+      artifact = await readOnly(pool, async c => {
+        const auth = await authFor(c, config, req.cookies.innovatech_session);
+        requireAny(auth, ...LEER);
+        const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
+        if (q.dia_desde && q.dia_hasta && q.dia_desde > q.dia_hasta) fail(400, 'DATOS_INVALIDOS', 'El intervalo de fechas es inválido.');
+        if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtelo al terminar.');
+        exportando = true; acquired = true;
+        const today = await labToday(c, config);
+        const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
+        await c.query(`DECLARE ordenes_csv NO SCROLL CURSOR FOR ${baseSql({materiales: false})} WHERE o.laboratory_id=$1
+          AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4))
+          AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
+          ORDER BY o.submitted_at DESC,o.id`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone]);
+        async function* filas() {
+          for (;;) {
+            if (req.raw.aborted) throw new Error('Exportación interrumpida por el cliente');
+            const batch = (await c.query('FETCH FORWARD 500 FROM ordenes_csv')).rows;
+            if (!batch.length) break;
+            for (const row of batch) {
+              const r = proyectar(row, auth, today);
+              yield [r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name,
+                r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
+                new Date(r.submitted_at).toLocaleDateString('sv-SE', {timeZone: config.laboratoryTimezone}), r.committed_due_date,
+                `${r.units_delivered}/${r.units_total}`, ...(economia ? [r.economy.amount, r.economy.balance, r.economy.payment_status] : [])];
+            }
+          }
+        }
+        const head = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Prioridad', 'Estado', 'Ingreso', 'Compromiso', 'Unidades',
+          ...(economia ? ['Importe', 'Saldo', 'Cobranza'] : [])];
+        const csv = await prepararCsv(head, filas());
+        artifact = csv;
+        await c.query('CLOSE ordenes_csv');
+        return {...csv, today};
+      });
+      // readOnly ya confirmó y liberó la conexión: una descarga lenta no ocupa el pool.
+      reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ordenes-${artifact.today}.csv"`)
+        .header('Content-Length', String(artifact.bytes)).header('X-Export-Rows', String(artifact.rows)).header('X-Content-SHA256', artifact.sha256);
+      return reply.send(artifact.abrir());
+    } catch (e) {await artifact?.limpiar().catch(() => {}); throw e;}
+    finally {if (acquired) exportando = false;}
   });
 }
