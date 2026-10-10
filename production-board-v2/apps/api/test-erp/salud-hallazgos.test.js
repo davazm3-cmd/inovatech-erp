@@ -155,6 +155,13 @@ test('la inclusión de instantáneas distingue commits con igual xmax sin depend
 });
 
 test('un lector antiguo no recibe datos de una evaluación futura',async()=>{
+  // Marca histórica de estrés, sin datos de negocio. Fuerza distinta cantidad
+  // de dígitos: ORDER BY el alias convertido a text puede elegir 9 por encima
+  // de un xid real de cinco/seis dígitos y ocultar el commit al lector antiguo.
+  // Solo en la base sintética del arnés; la bitácora es inmutable y se conserva.
+  await owner.query(`INSERT INTO health_changes(laboratory_id,id,instance_started,transaction_id)
+    VALUES($1,extract(epoch FROM pg_postmaster_start_time())::text||':9',pg_postmaster_start_time(),'9'::xid8)
+    ON CONFLICT DO NOTHING`,[config.labId]);
   const base=sinTecnico(await salud()),staff=await tecnico(),trace=[];
   const writer=await owner.connect(),old=await owner.connect(),fresh=await owner.connect();
   const native=new Map([[old,old.query],[fresh,fresh.query]]);

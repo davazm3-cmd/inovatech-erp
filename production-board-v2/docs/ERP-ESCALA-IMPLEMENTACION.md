@@ -108,11 +108,17 @@ David confirmó mantener el objetivo de 2 000 ms. Las mediciones históricas de 
 sección se conservan como antecedentes; no certifican el estado actual.
 
 El [PR #7](https://github.com/davazm3-cmd/inovatech-erp/pull/7) sigue abierto hacia
-`dev`. Cuatro controles de CI aprobaron; la suite de API falló 910/911 en la prueba
-de un lector con instantánea antigua (conteo esperado 299, recibido 298 después
-de una corrección). Se añadieron trazas de instantánea, historia, proyección y
-decisiones de caché; las 13 regresiones de Salud pasan aisladamente en el Mac.
-Falta identificar y corregir la causa antes de fusionar o cerrar este punto.
+`dev`. Cuatro controles de CI aprobaron; la suite de API falló 910/911, dos veces,
+en la prueba de un lector con instantánea antigua (conteo esperado 299, recibido
+298 después de una corrección). Las trazas identificaron una causa del producto:
+`transaction_id::text` también se llamaba `transaction_id`, y `ORDER BY transaction_id`
+ordenaba el alias textual; elegía 9996 por encima del xid nativo 30039. El horizonte
+subestimado permitía devolver una evaluación futura. En el Mac, todos los xids
+recientes tenían la misma longitud y la suite completa pasaba. Se reprodujo allí
+el fallo añadiendo una marca histórica de estrés 9, sin datos de negocio, solo en
+la base del arnés. Ahora se ordena `h.transaction_id`, de tipo xid8, antes de
+convertirlo a texto. Las 23 regresiones de caché, instantáneas y proyecciones pasan
+con ese caso; se repiten CI y rendimiento antes de fusionar o cerrar este punto.
 No se modifica el umbral de dos segundos ni se inicia el punto siguiente.
 
 Las migraciones agregadas en este bloque son 084–091. Además de las

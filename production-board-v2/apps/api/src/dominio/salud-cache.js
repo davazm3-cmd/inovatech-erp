@@ -5,6 +5,8 @@ import {saludDato} from './inteligencia.js';
 // El token y los datos se leen en la misma instantánea; las marcas nunca se borran.
 // El catálogo entra en la clave para detectar DDL, incluso desactivar/reactivar
 // disparadores entre dos lecturas. Si falta cobertura, se calcula sin reutilizar.
+// Ordenar h.transaction_id (xid8), no el alias de transaction_id::text: el orden
+// textual escogería 9996 por encima de 30039 y perdería el horizonte de datos.
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
@@ -15,7 +17,7 @@ const VERSION_SQL=`WITH tablas AS (
     LEFT JOIN pg_trigger h ON h.tgrelid=t.oid AND h.tgname='health_record_truncate')
  SELECT pg_postmaster_start_time()::text AS instancia,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS base,
    pg_current_snapshot()::text AS snapshot,
-   (SELECT transaction_id::text FROM public.health_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time() ORDER BY transaction_id DESC LIMIT 1) AS ultima_transaccion,
+   (SELECT h.transaction_id::text FROM public.health_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1) AS ultima_transaccion,
    coalesce((SELECT bool_and(coalesce(relkind='r' AND NOT relrowsecurity AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
      AND truncate_enabled='A' AND truncate_function='public.health_record_change()'::regprocedure,false)) FROM cobertura),false) AS completa,
    (SELECT g.xmin::text FROM pg_trigger g WHERE g.tgrelid='public.health_changes'::regclass AND g.tgname='health_changes_immutable'
