@@ -1,0 +1,28 @@
+const texto = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+const categoria = o => ({fija: 'fija', removible: 'removible', implanto: 'implantologia'}[o.works?.[0]?.line_code] ?? 'otros');
+
+// Los mismos filtros de la lista, evaluados en el servidor sobre el conjunto completo del corte.
+export function coincideOrden(o, q, today) {
+  const estado = q.estado === 'historial' ? 'entregada' : q.estado;
+  if (estado !== 'all' && o.estado_general !== estado) return false;
+  if (q.categoria !== 'all' && categoria(o) !== q.categoria) return false;
+  if (q.prioridad !== 'all' && o.priority !== q.prioridad) return false;
+  if (q.dentista && o.dentist_id !== q.dentista) return false;
+  if (q.cobranza !== 'all' && o.economy?.payment_status !== q.cobranza) return false;
+  if (q.clinica === 'independiente' && o.customer_kind === 'clinic') return false;
+  if (q.clinica && q.clinica !== 'independiente' && (o.customer_kind !== 'clinic' || o.customer_id !== q.clinica)) return false;
+  if (q.solo_prioritarias && o.priority === 'normal') return false;
+  if (q.solo_hoy && o.submitted_day !== today) return false;
+  const search = texto(q.q);
+  return !search || [o.folio, o.patient_reference, o.dentist_name, o.customer_name,
+    o.works?.map(w => w.name).join(' ')].some(v => texto(v).includes(search));
+}
+
+export function contarOrdenes(items) {
+  const counts = {all: items.length, historial: 0};
+  for (const o of items) {
+    counts[o.estado_general] = (counts[o.estado_general] ?? 0) + 1;
+    if (o.estado_general === 'entregada') counts.historial++;
+  }
+  return counts;
+}

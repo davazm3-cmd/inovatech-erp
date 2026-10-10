@@ -29,6 +29,8 @@ export async function calentarConexiones(pool, tareas, registrar = registrarErro
     let error = null;
     try {
       await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      // Las tareas son comprobaciones ligeras. Una base lenta no consume el plazo completo del hook de Fastify.
+      await c.query("SET LOCAL statement_timeout='1s'");
       for (const tarea of tareas) await tarea(c);
       await c.query('COMMIT');
     } catch (e) {

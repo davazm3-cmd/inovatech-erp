@@ -21,7 +21,7 @@ const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 // alguien registró «Iniciar en estación». Por UP: visitas, visitas con inicio, segundos de proceso = Σ (salida − inicio)
 // de las visitas con inicio, y segundos de ciclo = entrega − incorporación (solo entregadas). Los pasos que terminan en
 // regreso o en la entrega no son visitas: su tiempo cuenta en el ciclo y no en el proceso. Texto decimal de numeric.
-const MEDICION_FLUJO_SQL = `(SELECT json_build_object('visits',count(*)::int,'visits_started',count(v.inicio_at)::int,
+export const MEDICION_FLUJO_SQL = `(SELECT json_build_object('visits',count(*)::int,'visits_started',count(v.inicio_at)::int,
     'process_seconds',coalesce(sum(extract(epoch FROM v.at-v.inicio_at)),0)::text,
     'cycle_seconds',CASE WHEN pu.delivered_at IS NOT NULL THEN extract(epoch FROM pu.delivered_at-pu.created_at)::text END)
   FROM (SELECT s.at,(SELECT i.at FROM production_unit_events i WHERE i.laboratory_id=s.laboratory_id AND i.unit_id=s.unit_id AND i.type='inicio'
@@ -90,8 +90,23 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
 // sentencia preparada con nombre y con el plan genérico forzado SOLO para ella (SET LOCAL, que se devuelve a su valor
 // enseguida; si la consulta falla, la transacción se deshace y el ajuste con ella): cada conexión la planifica una vez (al
 // calentarse) y la reutiliza. El resultado no cambia; el plan genérico ejecuta en el mismo tiempo.
-const LISTA_UNIDADES_SQL = `${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
-  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2))) ORDER BY pu.unit_number`;
+const FILTRO_UNIDADES_SQL = `pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
+  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2)))`;
+// Un recorrido de eventos por conjunto sustituye las búsquedas anidadas por cada salida de cada UP.
+const MEDICIONES_SQL = `WITH elegibles AS MATERIALIZED (SELECT pu.id FROM production_units pu WHERE ${FILTRO_UNIDADES_SQL}),
+  eventos_medidos AS (SELECT e.unit_id,e.seq,e.type,e.at,
+    max(e.seq) FILTER (WHERE e.type='entrada') OVER prev AS entrada,
+    max(e.seq) FILTER (WHERE e.type='inicio') OVER prev AS inicio
+    FROM production_unit_events e JOIN elegibles u ON u.id=e.unit_id WHERE e.laboratory_id=$1 AND e.type IN ('entrada','inicio','salida')
+    WINDOW prev AS (PARTITION BY e.unit_id ORDER BY e.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),
+  mediciones AS (SELECT e.unit_id,count(*)::int AS visits,count(i.at)::int AS visits_started,
+    coalesce(sum(extract(epoch FROM e.at-i.at)),0)::text AS process_seconds
+    FROM eventos_medidos e LEFT JOIN production_unit_events i ON i.laboratory_id=$1 AND i.unit_id=e.unit_id
+      AND i.seq=e.inicio AND e.inicio>coalesce(e.entrada,0) WHERE e.type='salida' GROUP BY e.unit_id)`;
+const medicionConjunto = `json_build_object('visits',coalesce(md.visits,0),'visits_started',coalesce(md.visits_started,0),
+  'process_seconds',coalesce(md.process_seconds,'0'),'cycle_seconds',CASE WHEN pu.delivered_at IS NOT NULL THEN extract(epoch FROM pu.delivered_at-pu.created_at)::text END)`;
+const LISTA_UNIDADES_SQL = `${MEDICIONES_SQL} ${UNIDADES_SQL.replace(MEDICION_FLUJO_SQL, medicionConjunto)}
+  LEFT JOIN mediciones md ON md.unit_id=pu.id WHERE ${FILTRO_UNIDADES_SQL} ORDER BY pu.unit_number`;
 export async function listaUnidades(c, config, dias) {
   await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
   const r = await c.query({name: 'produccion-lista-unidades', text: LISTA_UNIDADES_SQL, values: [config.labId, dias, config.laboratoryTimezone]});
@@ -101,8 +116,8 @@ export async function listaUnidades(c, config, dias) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
-  // §13.17: la lista de unidades (la del tablero, 30 días) calienta cada conexión del pool al arrancar.
-  app.calentarConexion?.(c => listaUnidades(c, config, 30));
+  // Verifica acceso al laboratorio sin ejecutar el tablero completo durante el arranque.
+  app.calentarConexion?.(c => c.query('SELECT id FROM production_units WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
   read('/api/v1/produccion/estructura', LEER, async (c, req, auth) => {
     const stations = (await c.query(`SELECT s.id,s.code,s.label,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,u.display_name AS responsible,s.responsible_user_id

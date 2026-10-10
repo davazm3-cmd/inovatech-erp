@@ -81,8 +81,8 @@ import {
   ESTADO_ADMIN_OCULTO,
   STATIONS,
 } from '@/lib/orderConfig';
-import { normalizarTexto } from '@/lib/texto';
-import { enrichOrden as enrichOrdenConClinica, filtrosDeClinica, dentistasDe } from '@/lib/clientesOrden';
+import { useConsultaLista } from '@/lib/useConsultaLista';
+import { enrichOrden as enrichOrdenConClinica } from '@/lib/clientesOrden';
 import { SpecialtyBadge } from '@/components/shared/SpecialtyBadge';
 import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
@@ -136,7 +136,7 @@ const ChipCobranza = ({ ad, className, ...props }) => {
 };
 
 // `onOpenConfiguracion` (H-113): abre Configuración desde el estado vacío; sin él (la sesión no la ve) el botón no aparece.
-const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, loadedAt, refreshing, onDeliverUnits, onOpenConfiguracion, hayOrdenes = null }) => {
+const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, refreshing, onDeliverUnits, onOpenConfiguracion, hayOrdenes = null }) => {
   const { can, session } = useSession();
   // Acciones de captura (nueva orden, duplicar): solo con contexto de captura (ACC-01), como en la página de captura.
   const captura = useContextosCaptura();
@@ -152,8 +152,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   });
   const col = (id, clase = '') => cn(claseColumna(id, columnasElegidas), clase);
   const elegidasVisibles = columnasOpcionales(economia).filter((c) => columnasElegidas.includes(c.id)).length;
-  const doctores = useMemo(() => dentistasDe(orders), [orders]);
-  const clinicasFiltro = useMemo(() => filtrosDeClinica(orders), [orders]);
+  const [opciones, setOpciones] = useState(null);
+  useEffect(() => {let vigente = true; api('/tablero/ordenes/opciones').then(r => {if (vigente) setOpciones(r);}, e => toast.error(describeError(e))); return () => {vigente = false;};}, []);
+  const doctores = (opciones?.dentists || []).map(d => ({id: d.id, label: d.name}));
+  const clinicasFiltro = [{id: 'all', label: 'Todas las clínicas'}, {id: 'independiente', label: 'Clientes independientes'},
+    ...(opciones?.customers || []).filter(c => c.kind === 'clinic').map(c => ({id: c.id, label: c.name}))];
   // Unidades de Producción por orden (contexto operacional derivado del comercial).
   const unitsByOrder = useMemo(() => {
     const map = {};
@@ -170,27 +173,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // AUD-98 (David, 2026-10-08): con el filtro Cobranza › Por decidir, Órdenes trae todas las canceladas que siguen por decidir,
-  // aunque tengan más de 60 días: el servidor da ese conjunto sin ventana (`cobranza=por-decidir`, solo con economía) y se suma a
-  // la lista operativa (la de 60 días, que no cambia). Sin ese filtro no se pide nada; se vuelve a leer con cada recarga.
   const pedirPorDecidir = economia && admin === 'por-decidir';
-  const [porDecidir, setPorDecidir] = useState(null);
-  useEffect(() => {
-    if (!pedirPorDecidir) { setPorDecidir(null); return undefined; }
-    let vigente = true;
-    api('/tablero/ordenes?cobranza=por-decidir').then(
-      (r) => { if (vigente) setPorDecidir({ items: (r.items || []).map((o) => ordenDesdeApi(o, r.today)), truncated: Boolean(r.truncated) }); },
-      (e) => { if (vigente) { setPorDecidir({ items: [], truncated: false, error: true }); toast.error(describeError(e)); } },
-    );
-    return () => { vigente = false; };
-  }, [pedirPorDecidir, loadedAt]);
-  // Lista de la página: la operativa más las por decidir de fuera de su ventana (sin repetir; gana la de la lista operativa).
-  const lista = useMemo(() => {
-    if (!porDecidir?.items.length) return orders;
-    const ids = new Set(orders.map((o) => o.id));
-    const fuera = porDecidir.items.filter((o) => !ids.has(o.id));
-    return fuera.length ? [...orders, ...fuera].sort((a, b) => String(b.submittedAt).localeCompare(String(a.submittedAt))) : orders;
-  }, [orders, porDecidir]);
+  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab, categoria: category, q: search,
+    prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
+    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday});
+  const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
   // En móvil la vista de tarjetas es la principal.
@@ -204,8 +191,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [sinAvance, setSinAvance] = useState(false);
   const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
-  const loading = false;
-  const error = false;
+  const loading = pagina.loading;
+  const error = Boolean(pagina.error);
 
   // Navegación rápida desde el sidebar contextual: sincroniza el tab de
   // estado general con la métrica seleccionada.
@@ -227,43 +214,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     }
   }, [orderFilter]);
 
-  const counts = useMemo(() => {
-    const c = { all: lista.length, historial: 0 };
-    for (const o of lista) {
-      if (o.estadoGeneral === 'entregada') c.historial += 1;
-      c[o.estadoGeneral] = (c[o.estadoGeneral] || 0) + 1;
-    }
-    return c;
-  }, [lista]);
-
-  const filtered = useMemo(() => {
-    const q = normalizarTexto(search.trim());
-    return lista.filter((o) => {
-      if (tab === 'historial') {
-        if (o.estadoGeneral !== 'entregada') return false;
-      } else if (tab !== 'all') {
-        if (o.estadoGeneral !== tab) return false;
-      }
-      if (category !== 'all' && o.category !== category) return false;
-      if (priority !== 'all' && o.priority !== priority) return false;
-      if (doctor !== 'all' && o.doctorId !== doctor) return false;
-      if (admin !== 'all' && o.estadoAdmin !== admin) return false;
-      if (clinica !== 'all') {
-        const en = enrichOrdenConClinica(o);
-        if (clinica === 'independiente') {
-          if (en.clinicaId) return false;
-        } else if (en.clinicaId !== clinica) return false;
-      }
-      if (onlyHighPriority && o.priority === 'normal') return false;
-      if (onlyToday && !o.today) return false;
-      if (q) {
-        const en = enrichOrdenConClinica(o);
-        return [o.code, o.patient, o.doctor, en.customerName, o.work]
-          .some((v) => normalizarTexto(v).includes(q));
-      }
-      return true;
-    });
-  }, [lista, tab, category, search, priority, doctor, admin, clinica, onlyHighPriority, onlyToday]);
+  const counts = pagina.data?.counts || {all: 0};
+  const filtered = lista;
 
   // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
   // entregada o cancelada (`materials_status: null`, «no aplica»); el detalle de la orden sí.
@@ -284,7 +236,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     onlyToday;
 
   // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes.
-  const vacio = estadoVacioOrdenes({ total: lista.length, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
+  const vacio = estadoVacioOrdenes({ total: pagina.data?.total ?? 0, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
 
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
@@ -312,8 +264,17 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const exportaPacientes = can('ordenes.exportar_pacientes');
   const handleExport = async (kind) => {
     if (kind === 'PDF') {
-      imprimirListado(filtered, { economia, pacientes: exportaPacientes, titulo: activeTabLabel });
-      if (!exportaPacientes) toast.message('Listado sin la columna Paciente', { description: 'Imprimir el listado con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
+      try {
+        if (!pagina.cut || pagina.loading) return;
+        const rows = []; let cursor = null, total;
+        do {
+          const result = await api(`/tablero/ordenes?consulta_id=${pagina.cut.consulta_id}&limit=100${cursor ? `&cursor=${cursor}` : ''}`);
+          total = result.total; rows.push(...result.items.map(o => ordenDesdeApi(o, result.today))); cursor = result.next_cursor;
+        } while (cursor);
+        if (rows.length !== total) throw new Error('Listado incompleto');
+        imprimirListado(rows, { economia, pacientes: exportaPacientes, titulo: activeTabLabel });
+        if (!exportaPacientes) toast.message('Listado sin la columna Paciente', { description: 'Imprimir el listado con el nombre del paciente requiere el permiso «ordenes.exportar_pacientes».' });
+      } catch (e) {toast.error(describeError(e));}
       return;
     }
     try {
@@ -337,7 +298,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     [lista, selectedId],
   );
 
-  const retry = () => onReload?.();
+  const retry = () => {pagina.refresh(); onReload?.();};
 
   // Contenido de filtros adicionales (compartido por popover de escritorio
   // y sheet de móvil).
@@ -516,7 +477,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </PopoverContent>
             </Popover>
 
-            <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={onReload} title={loadedAt ? `Actualizado ${new Date(loadedAt).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
+            <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={retry} title={pagina.data?.corte ? `Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
               <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             </Button>
             {captura.puedeCapturar && (
@@ -586,13 +547,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
         <div className={`flex items-center justify-between gap-2 rounded-t-xl border border-b-0 bg-card px-4 py-2.5 ${doctor !== 'all' || clinica !== 'all' ? 'mt-2' : 'mt-3 sm:mt-4'}`}>
           <p className="text-xs font-semibold">
-            {filtered.length} {filtered.length === 1 ? 'orden' : 'órdenes'}
+            {pagina.data?.total ?? 0} {pagina.data?.total === 1 ? 'orden' : 'órdenes'}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (
               <span className="ml-1.5 font-normal text-muted-foreground" data-testid="por-decidir-sin-ventana">
-                · {!porDecidir ? 'buscando las por decidir de más de 60 días…'
-                  : porDecidir.error ? 'no se pudieron traer las por decidir de más de 60 días; solo las de los últimos 60'
-                    : `todas las por decidir, también las canceladas hace más de 60 días${porDecidir.truncated ? ' (primeras 3000)' : ''}`}
+                · todas las por decidir, también las canceladas hace más de 60 días
               </span>
             )}
           </p>
@@ -683,6 +642,16 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </Button>
             )}
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
+          <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={pagina.previous} disabled={loading || pagina.index === 0}>Anterior</Button>
+            <Button size="sm" variant="outline" onClick={pagina.next} disabled={loading || !pagina.data?.next_cursor}>Siguiente</Button>
+            <Button size="sm" variant="outline" onClick={retry} disabled={loading}>Actualizar listado</Button>
+          </div>
+          {pagina.error && <p role="alert">{describeError(pagina.error)}</p>}
         </div>
 
         {/* ───────── Cuerpo del listado ───────── */}
@@ -1020,7 +989,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
               onDuplicate={captura.puedeCapturarPara(selected.customerId) ? handleDuplicate : null}
               onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
-              onChanged={onReload}
+              onChanged={retry}
               onEntregar={abrirEntrega}
             />
           )}
@@ -1032,7 +1001,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
           <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
           {completoId && (
-            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={onReload} onEntregar={abrirEntrega} />
+            <OrdenDetalle orders={lista} orderId={completoId} canSeeCosts={can('inventario.costos')} onOpenInventarios={onOpenInventarios} onChanged={retry} onEntregar={abrirEntrega} />
           )}
         </SheetContent>
       </Sheet>

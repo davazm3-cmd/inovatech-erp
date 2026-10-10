@@ -35,11 +35,12 @@ export function commandRunner(pool,config) {
    }
   }
  };
- async function attemptCommand({req,reply,name,key,body,record={},authorize,execute,receipt,rejectionContext={}}) {
+ async function attemptCommand({req,reply,name,key,body,record={},authorize,execute,receipt,rejectionContext={},isolation=null}) {
   const hash=digest(canonical({command:name,body}));
   const c=await pool.connect();
   try {
-   await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
+   if (isolation !== null && isolation !== 'repeatable-read') throw new Error('Aislamiento de comando inválido');
+   await c.query(isolation === 'repeatable-read' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
    // AUD-15 (H-90, migración 074): la zona del laboratorio (configuración del servidor) para los folios de Calidad que calcula la base.
    await c.query("SELECT set_config('innovatech.zona_laboratorio',$1,true)",[config.laboratoryTimezone]);
    // 1. Autoridad sin locks y operación previa sin locks: nada se reserva aún.

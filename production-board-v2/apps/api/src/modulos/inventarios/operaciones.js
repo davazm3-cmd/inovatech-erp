@@ -502,46 +502,53 @@ export function registrarOperaciones({read, command, config}) {
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
     // pérdidas y bajas de su custodia). Costos con el método vigente.
-    const mats = workIds.length ? (await c.query(`WITH ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,kind,quantity,unit_cost,rework_id
-        FROM inventory_material_charges($1,$3::text,NULL) WHERE work_id=ANY($2::uuid[])),
-      mv AS (SELECT m.work_id,m.sku_id,m.lot_id,m.movement_type,m.quantity FROM stock_movements m
-        WHERE m.laboratory_id=$1 AND m.work_id=ANY($2::uuid[]) AND m.movement_type IN ('surtido','devolucion')),
-      co AS (SELECT work_id,sku_id,lot_id,quantity,rework_id FROM inventory_consumptions_net WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])),
-      cu AS (SELECT work_id,sku_id,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])
-        GROUP BY work_id,sku_id),
-      dem AS (SELECT r.work_id,r.sku_id,sum(r.quantity) FILTER (WHERE r.status<>'cancelada') AS demanda,string_agg(DISTINCT r.status,',') AS statuses
-        FROM stock_reservations r WHERE r.laboratory_id=$1 AND r.work_id=ANY($2::uuid[]) GROUP BY r.work_id,r.sku_id),
-      keys AS (SELECT work_id,sku_id FROM mv UNION SELECT work_id,sku_id FROM dem UNION SELECT work_id,sku_id FROM co UNION SELECT work_id,sku_id FROM ch)
-      SELECT k.work_id,k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,dem.demanda::text AS demand,dem.statuses AS reservation_status,
-        coalesce((SELECT -sum(x.quantity) FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.movement_type='surtido'),0)::numeric(14,4)::text AS surtido,
-        coalesce((SELECT sum(x.quantity) FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id)),0)::numeric(14,4)::text AS consumo,
-        coalesce((SELECT sum(x.quantity) FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.movement_type='devolucion'),0)::numeric(14,4)::text AS devuelto,
-        coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
-        coalesce((SELECT sum(x.quantity) FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id)),0)::numeric(14,4)::text AS neto,
-        coalesce((SELECT sum(x.quantity) FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.rework_id IS NOT NULL),0)::numeric(14,4)::text AS retrabajo,
-        (SELECT array_agg(DISTINCT l.code ORDER BY l.code) FROM stock_lots l WHERE l.laboratory_id=$1 AND l.id IN
-          (SELECT x.lot_id FROM mv x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) UNION SELECT x.lot_id FROM co x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id))) AS lots,
-        ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id))' : 'NULL::text'} AS costo,
-        ${metodo ? '(SELECT round(sum(x.quantity*x.unit_cost),2)::text FROM ch x WHERE (x.work_id,x.sku_id)=(k.work_id,k.sku_id) AND x.rework_id IS NOT NULL)' : 'NULL::text'} AS costo_retrabajo
-      FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN dem ON (dem.work_id,dem.sku_id)=(k.work_id,k.sku_id)
-      LEFT JOIN cu ON (cu.work_id,cu.sku_id)=(k.work_id,k.sku_id) ORDER BY s.code`, [config.labId, workIds, metodo])).rows : [];
+    const calculo = workIds.length ? (await c.query(`WITH
+      ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
+        WHERE work_id=ANY($2::uuid[])),
+      mv AS MATERIALIZED (SELECT work_id,sku_id,lot_id,movement_type,quantity FROM stock_movements WHERE laboratory_id=$1
+        AND work_id=ANY($2::uuid[]) AND movement_type IN ('surtido','devolucion')),
+      co AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,rework_id FROM inventory_consumptions_net
+        WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])),
+      cu AS (SELECT work_id,sku_id,sum(assigned+pending+in_return+rejected) AS q FROM inventory_delivery_custody
+        WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) GROUP BY work_id,sku_id),
+      dem AS (SELECT work_id,sku_id,sum(quantity) FILTER (WHERE status<>'cancelada') AS demanda,string_agg(DISTINCT status,',') AS statuses
+        FROM stock_reservations WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) GROUP BY work_id,sku_id),
+      mg AS (SELECT work_id,sku_id,-sum(quantity) FILTER (WHERE movement_type='surtido') AS surtido,
+        sum(quantity) FILTER (WHERE movement_type='devolucion') AS devuelto FROM mv GROUP BY work_id,sku_id),
+      cg AS (SELECT work_id,sku_id,sum(quantity) AS consumo,sum(quantity) FILTER (WHERE rework_id IS NOT NULL) AS retrabajo
+        FROM co GROUP BY work_id,sku_id),
+      chg AS (SELECT work_id,sku_id,sum(quantity) AS neto,round(sum(quantity*unit_cost),2)::text AS costo,
+        round(sum(quantity*unit_cost) FILTER (WHERE rework_id IS NOT NULL),2)::text AS costo_retrabajo FROM ch GROUP BY work_id,sku_id),
+      lk AS (SELECT work_id,sku_id,lot_id FROM mv UNION SELECT work_id,sku_id,lot_id FROM co),
+      lots AS (SELECT lk.work_id,lk.sku_id,array_agg(DISTINCT l.code ORDER BY l.code) AS codes FROM lk
+        JOIN stock_lots l ON l.laboratory_id=$1 AND l.id=lk.lot_id GROUP BY lk.work_id,lk.sku_id),
+      keys AS (SELECT work_id,sku_id FROM mv UNION SELECT work_id,sku_id FROM dem UNION SELECT work_id,sku_id FROM co UNION SELECT work_id,sku_id FROM ch),
+      materiales AS (SELECT k.work_id,k.sku_id,s.code AS sku_code,s.display_name AS sku_name,s.unit,dem.demanda::text AS demand,dem.statuses AS reservation_status,
+        coalesce(mg.surtido,0)::numeric(14,4)::text AS surtido,coalesce(cg.consumo,0)::numeric(14,4)::text AS consumo,
+        coalesce(mg.devuelto,0)::numeric(14,4)::text AS devuelto,coalesce(cu.q,0)::numeric(14,4)::text AS en_custodia,
+        coalesce(chg.neto,0)::numeric(14,4)::text AS neto,coalesce(cg.retrabajo,0)::numeric(14,4)::text AS retrabajo,lots.codes AS lots,
+        ${metodo ? 'chg.costo,chg.costo_retrabajo' : 'NULL::text AS costo,NULL::text AS costo_retrabajo'}
+        FROM keys k JOIN skus s ON (s.laboratory_id,s.id)=($1,k.sku_id) LEFT JOIN dem USING(work_id,sku_id)
+        LEFT JOIN cu USING(work_id,sku_id) LEFT JOIN mg USING(work_id,sku_id) LEFT JOIN cg USING(work_id,sku_id)
+        LEFT JOIN chg USING(work_id,sku_id) LEFT JOIN lots USING(work_id,sku_id)),
+      costo_up AS (SELECT work_id,round(sum(quantity*unit_cost),2)::text AS costo FROM ch GROUP BY work_id),
+      kpi AS (SELECT round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE pu.status IN ('en_flujo','lista')),2)::text AS en_proceso,
+        round(sum(ch.quantity*ch.unit_cost),2)::text AS total,round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE ch.rework_id IS NOT NULL),2)::text AS retrabajo,
+        count(DISTINCT pu.id)::int AS ups_con_material FROM production_units pu JOIN ch ON ch.work_id=pu.work_id
+        WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[])),
+      estacion AS (SELECT s.ordinal,jsonb_build_object('code',s.code,'label',s.label,'costo',round(sum(ch.quantity*ch.unit_cost),2)::text) AS payload
+        FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id) JOIN ch ON ch.work_id=pu.work_id
+        WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[]) AND pu.status IN ('en_flujo','lista') GROUP BY s.code,s.label,s.ordinal)
+      SELECT coalesce((SELECT jsonb_agg(m ORDER BY m.sku_code,m.work_id) FROM materiales m),'[]'::jsonb) AS mats,
+        coalesce((SELECT jsonb_agg(u) FROM costo_up u),'[]'::jsonb) AS costos,
+        (SELECT to_jsonb(k) FROM kpi k) AS kpi,
+        coalesce((SELECT jsonb_agg(e.payload ORDER BY e.ordinal) FROM estacion e),'[]'::jsonb) AS estaciones`, [config.labId, workIds, metodo])).rows[0] : null;
     const porTrabajo = new Map();
-    for (const m of mats) porTrabajo.set(m.work_id, [...(porTrabajo.get(m.work_id) ?? []), m]);
-    // Costo cargado por UP sumado en PostgreSQL (numeric), nunca en el navegador.
-    const costoUp = workIds.length && metodo ? new Map((await c.query(`SELECT work_id,round(sum(quantity*unit_cost),2)::text AS costo
-      FROM inventory_material_charges($1,$3::text,NULL) WHERE work_id=ANY($2::uuid[]) GROUP BY work_id`, [config.labId, workIds, metodo])).rows.map(r => [r.work_id, r.costo])) : new Map();
-    const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null, materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
-    // Agregados exactos en PostgreSQL sobre las mismas UP listadas.
-    const kpi = workIds.length && metodo ? (await c.query(`WITH ch AS (SELECT work_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
-        WHERE work_id=ANY($2::uuid[]))
-      SELECT round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE pu.status IN ('en_flujo','lista')),2)::text AS en_proceso,round(sum(ch.quantity*ch.unit_cost),2)::text AS total,
-        round(sum(ch.quantity*ch.unit_cost) FILTER (WHERE ch.rework_id IS NOT NULL),2)::text AS retrabajo,count(DISTINCT pu.id)::int AS ups_con_material
-      FROM production_units pu JOIN ch ON ch.work_id=pu.work_id WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[])`, [config.labId, workIds, metodo])).rows[0] : null;
-    const porEstacion = workIds.length && metodo ? (await c.query(`SELECT s.code,s.label,round(sum(ch.quantity*ch.unit_cost),2)::text AS costo
-      FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      JOIN inventory_material_charges($1,$3::text,NULL) ch ON ch.work_id=pu.work_id
-      WHERE pu.laboratory_id=$1 AND pu.work_id=ANY($2::uuid[]) AND pu.status IN ('en_flujo','lista')
-      GROUP BY s.code,s.label,s.ordinal ORDER BY s.ordinal`, [config.labId, workIds, metodo])).rows : [];
+    for (const m of calculo?.mats ?? []) porTrabajo.set(m.work_id, [...(porTrabajo.get(m.work_id) ?? []), m]);
+    const costoUp = new Map((calculo?.costos ?? []).map(r => [r.work_id, r.costo]));
+    const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null,
+      materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
+    const kpi = metodo ? calculo?.kpi : null, porEstacion = metodo ? calculo?.estaciones ?? [] : [];
     const lotes = workIds.length ? (await c.query(`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
       AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
     return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},

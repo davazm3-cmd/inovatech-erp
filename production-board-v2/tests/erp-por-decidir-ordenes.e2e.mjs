@@ -212,7 +212,10 @@ test('Sin permiso de economía: ni «Por decidir» en Órdenes ni el saldo por d
   await page.keyboard.press('Escape');
   // AUD-98: sin economía, la cancelada por decidir de hace 90 días no llega y el servidor no aplica el filtro.
   const pedidas = [];
-  page.on('request', r => {if (r.url().includes('cobranza=')) pedidas.push(r.url());});
+  page.on('request', r => {
+    const filtros = r.url().endsWith('/tablero/ordenes/consultas') && r.method() === 'POST' ? r.postDataJSON() : null;
+    if (r.url().includes('cobranza=') || (filtros?.cobranza && filtros.cobranza !== 'all')) pedidas.push(r.url());
+  });
   assert.equal(await page.evaluate(async () => (await fetch('/api/v1/tablero/ordenes?cobranza=por-decidir')).status), 403);
   const i403 = errores.findIndex(x => x.startsWith('http 403 /api/v1/tablero/ordenes?cobranza=por-decidir'));
   assert.ok(i403 >= 0);
@@ -293,7 +296,10 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
 test('Órdenes: con el filtro «Por decidir» llega la cancelada por decidir de hace 90 días; sin el filtro, la lista sigue con sus 60 días (AUD-98); «Por decidir» con borde punteado e icono de pausa, «Por cobrar» sin cambios (AUD-99)', async () => {
   const {context, page, errores} = await login('admin-lab');
   const pedidas = [];
-  page.on('request', r => {if (r.url().includes('cobranza=por-decidir')) pedidas.push(r.url());});
+  page.on('request', r => {
+    if (r.url().endsWith('/tablero/ordenes/consultas') && r.method() === 'POST'
+      && r.postDataJSON()?.cobranza === 'por-decidir') pedidas.push(r.url());
+  });
   await buscar(page, cli2.code);
   const filaP = fila(page, O.p.orden);
   await filaP.waitFor({timeout: 20000});

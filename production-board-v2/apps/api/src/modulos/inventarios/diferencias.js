@@ -298,7 +298,18 @@ export function registrarDiferencias({read, command, config}) {
   // ── Lecturas ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   // Líneas de material de los trabajos vigentes: las de su demanda, las que tienen consumo en la versión vigente (un artículo
   // sin estimado es todo exceso) y las que tienen diferencias registradas en cualquier versión.
-  const LINEAS_SQL = `WITH obras AS (
+  const unidadesLinea = work => `coalesce((SELECT jsonb_agg(jsonb_build_object('id',pu.id,'code',pu.code,'status',pu.status) ORDER BY pu.unit_number)
+    FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.work_id=${work}),'[]'::jsonb)`;
+  const custodiaLinea = (work, sku) => `(SELECT jsonb_build_object('assigned',coalesce(sum(k.assigned),0)::numeric(14,4)::text,
+    'pending',coalesce(sum(k.pending),0)::numeric(14,4)::text,'in_return',coalesce(sum(k.in_return),0)::numeric(14,4)::text,
+    'rejected',coalesce(sum(k.rejected),0)::numeric(14,4)::text) FROM inventory_delivery_custody k
+    WHERE k.laboratory_id=$1 AND k.work_id=${work} AND k.sku_id=${sku})`;
+  const lineasSql = (presentacion = true) => `WITH demandas AS MATERIALIZED (
+      SELECT DISTINCT ON (e.order_id,d->>'work_id') e.order_id,d
+      FROM business_events e CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+      WHERE e.laboratory_id=$1 AND e.type='orden_enviada' AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
+      ORDER BY e.order_id,d->>'work_id',e.sequence DESC), obras AS (
       SELECT w.laboratory_id,w.id AS work_id,w.order_id,w.position,w.work_revision,cv.display_name AS work_name,oa.folio
       FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
@@ -306,37 +317,36 @@ export function registrarDiferencias({read, command, config}) {
       WHERE w.laboratory_id=$1 AND w.retired_at IS NULL AND ($2::uuid IS NULL OR w.id=$2) AND ($3::uuid IS NULL OR w.order_id=$3)),
     pares AS (SELECT work_id,sku_id,max(route_node) AS route_node FROM (
         SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
-        CROSS JOIN LATERAL (SELECT d AS dem FROM business_events e
-          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-          WHERE e.laboratory_id=$1 AND e.order_id=o.order_id AND e.type='orden_enviada' AND d->>'work_id'=o.work_id::text
-            AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
-          ORDER BY e.sequence DESC LIMIT 1) u
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.dem->'lines')='array' THEN u.dem->'lines' ELSE '[]'::jsonb END
-          || CASE WHEN jsonb_typeof(u.dem->'material_coverage')='array' THEN u.dem->'material_coverage' ELSE '[]'::jsonb END) l
+        JOIN demandas u ON u.order_id=o.order_id AND u.d->>'work_id'=o.work_id::text
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.d->'lines')='array' THEN u.d->'lines' ELSE '[]'::jsonb END
+          || CASE WHEN jsonb_typeof(u.d->'material_coverage')='array' THEN u.d->'material_coverage' ELSE '[]'::jsonb END) l
         UNION ALL SELECT co.work_id,co.sku_id,NULL FROM inventory_consumptions co JOIN obras o ON o.work_id=co.work_id
           WHERE co.laboratory_id=$1 AND co.work_revision=o.work_revision
         UNION ALL SELECT d.work_id,d.sku_id,NULL FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id WHERE d.laboratory_id=$1) x
       WHERE ($4::uuid IS NULL OR sku_id=$4) GROUP BY work_id,sku_id),
-    base AS (SELECT o.*,p.sku_id,p.route_node,s.code AS sku_code,s.display_name AS sku_name,s.unit,ml.*,
-        coalesce((SELECT jsonb_agg(jsonb_build_object('id',pu.id,'code',pu.code,'status',pu.status) ORDER BY pu.unit_number) FROM production_units pu
-          WHERE pu.laboratory_id=$1 AND pu.work_id=o.work_id),'[]'::jsonb) AS units,
+    dif_agr AS (SELECT d.work_id,d.sku_id,
+      count(*) FILTER (WHERE d.work_revision=o.work_revision AND d.status='en_revision')::int AS en_revision,
+      count(*) FILTER (WHERE d.work_revision=o.work_revision AND d.status='aceptada')::int AS aceptadas,
+      (array_agg(d.status ORDER BY d.number DESC) FILTER (WHERE d.work_revision=o.work_revision))[1] AS ultimo,
+      count(*) FILTER (WHERE d.work_revision<o.work_revision AND d.status<>'no_confirmada')::int AS anteriores,
+      count(*)::int AS registros FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id
+      WHERE d.laboratory_id=$1 GROUP BY d.work_id,d.sku_id),
+    base AS (SELECT o.*,p.sku_id,p.route_node,s.code AS sku_code,s.display_name AS sku_name,s.unit,
+        coalesce(ml.estimated,0)::numeric(14,4) AS estimated,coalesce(ml.consumed,0)::numeric(14,4) AS consumed,
+        coalesce(ml.accepted,0)::numeric(14,4) AS accepted,coalesce(ml.accepted_effective,0)::numeric(14,4) AS accepted_effective,
+        coalesce(ml.duplicated,0)::numeric(14,4) AS duplicated,coalesce(ml.pending,0)::numeric(14,4) AS pending,
+        coalesce(ml.excess,0)::numeric(14,4) AS excess,coalesce(ml.open_unit,false) AS open_unit,
+        ${presentacion ? `${unidadesLinea('o.work_id')} AS units,` : ''}
         EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.work_id=o.work_id AND (pu.status<>'en_flujo'
           OR EXISTS(SELECT 1 FROM route_nodes rn WHERE (rn.laboratory_id,rn.route_id,rn.version)=(pu.laboratory_id,pu.route_id,pu.route_version)
             AND rn.node_code=p.route_node AND rn.ordinal<pu.node_ordinal))) AS node_passed,
-        (SELECT jsonb_build_object('assigned',coalesce(sum(k.assigned),0)::numeric(14,4)::text,'pending',coalesce(sum(k.pending),0)::numeric(14,4)::text,
-            'in_return',coalesce(sum(k.in_return),0)::numeric(14,4)::text,'rejected',coalesce(sum(k.rejected),0)::numeric(14,4)::text)
-          FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.work_id=o.work_id AND k.sku_id=p.sku_id) AS custody,
-        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
-          AND d.work_revision=o.work_revision AND d.status='en_revision')::int AS en_revision,
-        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
-          AND d.work_revision=o.work_revision AND d.status='aceptada')::int AS aceptadas,
-        (SELECT d.status FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
-          AND d.work_revision=o.work_revision ORDER BY d.number DESC LIMIT 1) AS ultimo,
-        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id
-          AND d.work_revision<o.work_revision AND d.status<>'no_confirmada')::int AS anteriores,
-        (SELECT count(*) FROM inventory_demand_differences d WHERE d.laboratory_id=$1 AND d.work_id=o.work_id AND d.sku_id=p.sku_id)::int AS registros
+        ${presentacion ? `${custodiaLinea('o.work_id', 'p.sku_id')} AS custody,` : ''}
+        coalesce(da.en_revision,0) AS en_revision,coalesce(da.aceptadas,0) AS aceptadas,da.ultimo,
+        coalesce(da.anteriores,0) AS anteriores,coalesce(da.registros,0) AS registros
       FROM obras o JOIN pares p ON p.work_id=o.work_id JOIN skus s ON (s.laboratory_id,s.id)=($1,p.sku_id)
-      CROSS JOIN LATERAL inventory_material_line($1,o.work_id,p.sku_id) ml),
+      LEFT JOIN inventory_material_lines($1,CASE WHEN $2::uuid IS NULL AND $3::uuid IS NULL THEN NULL
+        ELSE ARRAY(SELECT work_id FROM obras) END) ml ON (ml.work_id,ml.sku_id)=(o.work_id,p.sku_id)
+      LEFT JOIN dif_agr da ON (da.work_id,da.sku_id)=(o.work_id,p.sku_id)),
     lineas AS (SELECT b.*,CASE WHEN b.en_revision>0 THEN 'en_revision' WHEN b.open_unit THEN 'unidad_abierta'
         WHEN b.duplicated>0 THEN 'cobertura_duplicada' WHEN b.pending=0 AND b.accepted>0 THEN 'aceptada' WHEN b.pending=0 THEN 'completa'
         WHEN b.anteriores>0 AND b.aceptadas=0 AND b.ultimo IS NULL THEN 'reevaluar' WHEN b.ultimo='no_confirmada' THEN 'no_confirmada'
@@ -360,12 +370,24 @@ export function registrarDiferencias({read, command, config}) {
     const q = parse(z.strictObject({...filtrosLista, limit: limitParam(500, 100), cursor: cursorParam}), req.query ?? {});
     const codec = cursorFor({route: 'diferencias', ...q, limit: undefined, cursor: undefined});
     const cur = codec.decode(q.cursor, [KEY, KEY, KEY]);
-    const a = args(q);
-    const rows = (await c.query(`SELECT * FROM (${LINEAS_SQL}) x WHERE ($7::text IS NULL OR (x.folio,lpad(x.position::text,6,'0'),x.sku_code)>($7::text,$8::text,$9::text))
-      ORDER BY x.folio,x.position,x.sku_code LIMIT $10`, [...a, cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1])).rows;
-    const cuenta = (await c.query(`SELECT line_status,count(*)::int AS n,count(*) FILTER (WHERE excess>0)::int AS exceso,count(*) FILTER (WHERE duplicated>0)::int AS duplicada
-      FROM (${LINEAS_SQL}) x GROUP BY line_status`, args({...q, estado: 'todas'}))).rows;
-    const fuera = (await c.query(`SELECT count(*)::int AS n FROM (${LINEAS_SQL}) x`, args({...q, estado: 'fuera_d20'}))).rows[0].n;
+    const estadoSql = `CASE $5::text WHEN 'por_cerrar' THEN line_status IN ('por_cerrar','no_confirmada') WHEN 'en_revision' THEN line_status='en_revision'
+      WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
+      WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
+      WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
+    const data = (await c.query(`WITH base AS MATERIALIZED (${lineasSql(false)}),
+      seleccion AS (SELECT * FROM base WHERE ${estadoSql.replace('$5', '$11')}
+        AND ($7::text IS NULL OR (folio,lpad(position::text,6,'0'),sku_code)>($7::text,$8::text,$9::text))
+        ORDER BY folio,position,sku_code LIMIT $10),
+      presentadas AS (SELECT r.*,${unidadesLinea('r.work_id')} AS units,${custodiaLinea('r.work_id', 'r.sku_id')} AS custody FROM seleccion r),
+      cuenta AS (SELECT line_status,count(*)::int AS n,count(*) FILTER (WHERE excess>0)::int AS exceso,
+        count(*) FILTER (WHERE duplicated>0)::int AS duplicada FROM base WHERE ${estadoSql.replace('$5', "'todas'")} GROUP BY line_status)
+      SELECT coalesce((SELECT jsonb_agg(to_jsonb(r)||jsonb_build_object('estimated',r.estimated::text,'consumed',r.consumed::text,
+        'accepted',r.accepted::text,'accepted_effective',r.accepted_effective::text,'duplicated',r.duplicated::text,
+        'pending',r.pending::text,'excess',r.excess::text) ORDER BY r.folio,r.position,r.sku_code) FROM presentadas r),'[]'::jsonb) AS filas,
+        coalesce((SELECT jsonb_agg(cu) FROM cuenta cu),'[]'::jsonb) AS cuenta,
+        (SELECT count(*)::int FROM base WHERE open_unit) AS fuera`,
+      [...args({...q, estado: 'cualquiera'}), cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1, q.estado])).rows[0];
+    const rows = data.filas, cuenta = data.cuenta, fuera = data.fuera;
     const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
     return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
       excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0), excluded_lines: fuera,
@@ -376,7 +398,7 @@ export function registrarDiferencias({read, command, config}) {
   // (con su exceso y motivo), historia de sus diferencias y los consumos de otro artículo que podrían justificar una sustitución.
   read('/api/v1/inventario/diferencias/linea', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({work_id: uuid, sku_id: uuid}), req.query ?? {});
-    const [l] = (await c.query(`SELECT * FROM (${LINEAS_SQL}) x`, [config.labId, q.work_id, null, q.sku_id, 'cualquiera', null])).rows;
+    const [l] = (await c.query(`SELECT * FROM (${lineasSql()}) x`, [config.labId, q.work_id, null, q.sku_id, 'cualquiera', null])).rows;
     const w = (await c.query(`SELECT w.id,w.position,w.work_revision::text AS work_revision,v.catalog_item_id,v.quantity::text AS work_quantity,(w.retired_at IS NOT NULL) AS retirado
       FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.id=$2`,
     [config.labId, q.work_id])).rows[0];
