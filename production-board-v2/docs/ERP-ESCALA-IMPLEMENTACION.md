@@ -57,7 +57,7 @@ Resultados parciales, no una certificación de aceptación:
 | Consumo por UP | Cinco respuestas 200; mediana caliente 932 ms | p95 concurrente y recursos |
 | Rentabilidad | Cinco respuestas 200; mediana 250 ms después de unificar costos de canceladas | p95 concurrente y recursos |
 | Diferencias | Cinco respuestas 200; mediana 1 577 ms, máximo 2 906 ms tras agrupar revisiones y diferir presentación | p95 concurrente y recursos |
-| Salud | Primer bloque: mediana 8 452 ms; cierre local posterior: p95 1 190 ms sin caché y 1 214 ms tras cambio con veinte sesiones | Año independiente, carga mixta sostenida y AWS |
+| Salud | Primer bloque: mediana 8 452 ms; cierre local posterior: p95 hasta 1 570 ms sin caché y 1 153 ms tras cambio con veinte administradores | Año independiente, carga mixta sostenida y AWS |
 | Veinte sesiones | 277 errores de 336 peticiones en las tres ráfagas: 94, 92 y 91; p95 de 10,6–11 s | Corregir saturación y repetir después de completar lecturas |
 
 El evaluador sale con código 1 ante cualquier umbral incumplido. Omitir la carga mediante
@@ -100,15 +100,16 @@ estado persistente nuevo que revertir. Lint y build pasaron; persiste el aviso d
 tamaño del paquete web. No se repitieron navegador, aislamiento ni la suite API
 completa para este bloque sin cambios de esquema o interfaz.
 
-### Salud · rendimiento local bajo 2 segundos, integración pendiente
+### Salud · rendimiento local bajo 2 segundos e integración por CI
 
 #### Estado vigente del objetivo de 2 segundos
 
 David confirmó mantener el objetivo de 2 000 ms. Las mediciones históricas de esta
 sección se conservan como antecedentes; no certifican el estado actual.
 
-El [PR #7](https://github.com/davazm3-cmd/inovatech-erp/pull/7) sigue abierto hacia
-`dev`. Cuatro controles de CI aprobaron; la suite de API falló 910/911, dos veces,
+El [PR #7](https://github.com/davazm3-cmd/inovatech-erp/pull/7) contiene este bloque
+para `dev`; su integración exige los cinco controles de CI aprobados. En las
+verificaciones previas, cuatro controles aprobaron y la suite de API falló 910/911, dos veces,
 en la prueba de un lector con instantánea antigua (conteo esperado 299, recibido
 298 después de una corrección). Las trazas identificaron una causa del producto:
 `transaction_id::text` también se llamaba `transaction_id`, y `ORDER BY transaction_id`
@@ -118,7 +119,9 @@ recientes tenían la misma longitud y la suite completa pasaba. Se reprodujo all
 el fallo añadiendo una marca histórica de estrés 9, sin datos de negocio, solo en
 la base del arnés. Ahora se ordena `h.transaction_id`, de tipo xid8, antes de
 convertirlo a texto. Las 23 regresiones de caché, instantáneas y proyecciones pasan
-con ese caso; se repiten CI y rendimiento antes de fusionar o cerrar este punto.
+con ese caso; la repetición de rendimiento también pasó. CI verifica el arreglo
+completo antes de integrar. El estado de esos controles y la integración constan
+en el PR; el OK de David para el siguiente punto es independiente de esta verificación.
 No se modifica el umbral de dos segundos ni se inicia el punto siguiente.
 
 Las migraciones agregadas en este bloque son 084–091. Además de las
@@ -153,21 +156,23 @@ Esta ejecución previa incumplió la lectura fría. Después del último ajuste 
 recuperar el entorno, tres evaluaciones iniciales dieron **1 428, 1 058 y 1 122 ms**;
 veinte sesiones dieron p95 **1 095 ms** en frío, **115 ms** reutilizado y **1 152 ms**
 tras una corrección. Cero errores, una sola evaluación y veinte resultados actuales.
-La puerta final reproducible, después de corregir los productores, pasó:
+La puerta final reproducible, después de corregir productores y orden de xids, pasó:
 
 | Caso final | Latencia | Resultado |
 |---|---|---|
-| Tres primeras evaluaciones | 1 329 / 1 018 / 1 144 ms | Tres respuestas 200; una evaluación por apertura |
-| Veinte identidades, sin resultado en caché | p95 1 190 / 1 189 ms | Dos rondas, cero errores, una evaluación compartida |
-| Veinte identidades, reutilización | p95 43 / 50 ms | Dos rondas, cero errores, sin reevaluación |
-| Veinte identidades, corrección confirmada | p95 1 143 / 1 214 ms | Dos rondas, cero errores, los veinte resultados actuales |
-| Arranque habitual con calentamiento de conexiones | 83–236 ms; diagnóstico separado 249 ms | No se adelanta la auditoría al arranque |
+| Tres primeras evaluaciones | 1 479 / 1 061 / 1 493 ms | Tres respuestas 200; una evaluación por apertura |
+| Veinte administradores, sin resultado en caché | p95 1 570 / 1 383 ms | Dos rondas, cero errores, una evaluación compartida |
+| Veinte administradores, reutilización | p95 154 / 88 ms | Dos rondas, cero errores, sin reevaluación |
+| Veinte administradores, corrección confirmada | p95 1 153 / 1 130 ms | Dos rondas, cero errores, los veinte resultados actuales |
+| Arranque habitual con calentamiento de conexiones | 90–295 ms; diagnóstico separado 242 ms | No se adelanta la auditoría al arranque |
 
 **Salud cumple localmente los 2 000 ms en estas verificaciones.** Esta copia contiene
 26 468 órdenes históricas sintéticas y no demuestra un año de operaciones
 independientes ni la concurrencia mixta del ERP.
 
-Verificación final: suite completa de API **911/911**, sin omisiones ni fallos;
+Verificación local: suite completa de API **911/911**, sin omisiones ni fallos,
+anterior al último arreglo del orden de xids; después del arreglo, **23/23**
+regresiones afectadas. La suite completa del arreglo se valida en CI mediante el PR;
 clúster desechable **71/71** después del último arreglo (37 de privilegios, cuatro
 de instalación sin ejemplos y 30 del migrador). Unitarias **183/183**, lint y build
 aprobados; lint repetido después del script de rendimiento. El build conserva
@@ -202,9 +207,10 @@ como fallo separado, sin declararlo resuelto por el cierre de Salud.
 
 Recursos: PostgreSQL conservó dos CPU, 3 GiB y 256 MiB de memoria compartida.
 Las 256 muestras tomadas durante preparación, mediciones, comparación y exportación
-registraron máximo de CPU de 184,43 % (sobre dos CPU) y memoria de 23,83 % del límite.
+registraron máximo de CPU de 184,43 % (sobre dos CPU) y memoria de 23,83 % del límite
+en la ejecución anterior al último arreglo SQL.
 Son picos del conjunto de esa ejecución, no una medición aislada de Salud ni de
-carga sostenida. Node registró máximo RSS de 300 784 KiB en el benchmark de Salud.
+carga sostenida. Node registró máximo RSS de 213 424 KiB en el último benchmark de Salud.
 La API corre en el Mac y no tiene el límite de memoria del contenedor de PostgreSQL.
 No queda demostrada todavía la reserva de recursos para carga mixta o varias réplicas.
 
@@ -329,8 +335,9 @@ la suite financiera afectada también pasaron (ocho pruebas).
 La última comprobación de cortes y medición de flujo pasó nueve pruebas, incluida la
 comparación con la fórmula canónica después de filtrar eventos que no intervienen en ella.
 
-1. Salud: rendimiento local de 2 segundos demostrado; cierre pendiente del fallo
-   de consistencia en CI. Después informar y esperar OK antes de continuar.
+1. Salud: rendimiento local de 2 segundos demostrado y regresión de consistencia
+   corregida. Integrar con cinco controles de CI aprobados; informar y esperar OK
+   de David antes de continuar.
 2. Paginación de Producción, no conformidades y retrabajos; métricas globales en servidor,
    detalle bajo demanda y eliminación de descargas completas del modelo general.
 3. Completar navegador de paginación multipágina y caso antiguo; exportaciones con
