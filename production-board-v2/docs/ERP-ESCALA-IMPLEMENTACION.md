@@ -393,7 +393,8 @@ Las fórmulas existentes de flujo se trasladaron a `shared/flujo`, con una insta
 por cálculo y parámetros del laboratorio. No hay estado compartido entre peticiones.
 El servidor calcula el conjunto completo; las respuestas de resumen excluyen las
 colecciones de filas y conservan indicadores, contadores, series y validaciones
-completas. La presentación reincorpora iconos y estilos sin recalcular los totales
+completas. La presentación reincorpora iconos y estilos; Tailwind incluye el diccionario
+compartido para conservar su CSS. No recalcula los totales
 con la página. El cierre del día compromiso usa la zona del laboratorio.
 
 La carga general de Órdenes ahora recibe un resumen global. Los selectores de orden
