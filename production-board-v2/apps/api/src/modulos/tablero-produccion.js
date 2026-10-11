@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
-import {calcularTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda} from '../dominio/tablero-produccion.js';
+import {calcularTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades} from '../dominio/tablero-produccion.js';
 
 const LEER = ['produccion.leer','ordenes.leer'];
 const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
@@ -26,8 +26,8 @@ export async function registrar({app,pool,config}) {
     receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
     execute:async({client:c,auth,body,key})=>{
       const data=await calcularTablero(c,config,auth);
-      const items=data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone))
-        .sort((a,b)=>a.station.localeCompare(b.station) || a.createdTs-b.createdTs || (a.uuid ?? a.id).localeCompare(b.uuid ?? b.id))
+      const items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
+        data.motor,data.model.stations,body.vista)
         .map(u=>({...u,order:u.order ? {id:u.order.id,code:u.order.code,patient:u.order.patient,doctor:u.order.doctor,customerName:u.order.customerName,
           clinicaId:u.order.clinicaId,today:u.order.today} : null}));
       const cut=await guardarConsulta(c,config,auth,'produccion',body,{items,summary:resumenTablero(data)});

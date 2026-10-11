@@ -371,7 +371,7 @@ No fusionar en `main` ni desplegar sin el procedimiento y autorización del repo
 ## Punto 2 · Producción y Calidad · 2026-10-10
 
 Base del bloque: `dev` en `e0990d0a7fc5a3df0ff920481a52c1f476e32f38`.
-Rama de trabajo: `feat/paginacion-produccion-calidad`. Solo GitHub; sin despliegue,
+Rama de trabajo: `feat/paginacion-produccion-calidad`, PR #8 hacia `dev`. Solo GitHub; sin despliegue,
 servicios contratados ni acceso a datos reales.
 
 ### Información completa y contratos
@@ -379,7 +379,7 @@ servicios contratados ni acceso a datos reales.
 Las listas de NC y retrabajos recortaban a 500 filas. El tablero general descargaba
 UP, pendientes y NC y calculaba sus métricas en el navegador. Se añadieron cortes
 productivos y de Calidad sobre la infraestructura de 082: 50 filas por página,
-filtros en servidor, orden con desempate, actor/laboratorio/autorización ligados al
+filtros en servidor, orden con desempate y prioridad global antes de paginar, actor/laboratorio/autorización ligados al
 corte, caducidad explícita y resultados estables ante modificaciones posteriores.
 No se aumentaron los límites efectivos de las lecturas heredadas: ahora declaran
 `truncated` y la ruta del contrato completo. La interfaz usa los cortes completos.
@@ -411,8 +411,9 @@ comandos de negocio, migraciones publicadas ni las proyecciones de Salud.
 
 ### Evidencia y límites
 
-- Regresiones API nuevas: 13/13; última comprobación conjunta de lecturas y cortes:
-  34/34 antes de añadir la comprobación de posición/total de hermanas.
+- Regresiones API nuevas: 14/14, incluida la precedencia global al cruzar páginas; última comprobación conjunta de lecturas y cortes:
+  34/34 antes de añadir la comprobación de posición/total de hermanas. Tras el
+  último ajuste de orden pasaron 18 comprobaciones conjuntas (14 API + 4 navegador).
 - Unitarias: 183/183; lint sin avisos y build aprobados. El build conserva su aviso
   de tamaño de bundle, sin alterar el umbral para ocultarlo.
 - Clúster desechable: 37 pruebas de privilegios, 4 de instalación y 30 del migrador,

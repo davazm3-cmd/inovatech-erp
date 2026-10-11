@@ -107,3 +107,15 @@ export function coincideUnidad(u, f, today, motor, timezone) {
   }
   return !f.q || [u.id,u.tipo,u.orderCode,u.paciente,u.dentista,u.order?.customerName,u.order?.work].some(v => normal(v).includes(normal(f.q)));
 }
+
+// Mantiene el orden del tablero completo: UP en flujo, riesgo, prioridad y espera.
+// El ID resuelve empates antes del orden estable del motor; el riesgo usa buffer global.
+export function ordenarUnidades(items,motor,stations,vista) {
+  const key=u=>u.uuid ?? u.id;
+  const stable=[...items].sort((a,b)=>key(a).localeCompare(key(b)));
+  if (vista==='riesgo') return stable.sort((a,b)=>(a.bufferH ?? 0)-(b.bufferH ?? 0));
+  if (vista==='inspeccion') return items;
+  const grouped=motor.groupUnitsByStation(stable);
+  const known=new Set(stations.map(s=>s.id));
+  return [...stations.flatMap(s=>grouped[s.id] ?? []),...stable.filter(u=>!known.has(u.station))];
+}
