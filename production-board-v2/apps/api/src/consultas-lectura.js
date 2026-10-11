@@ -7,7 +7,7 @@ const autorizacion = auth => createHash('sha256').update(canonical({revision: St
   permisos: [...new Set(auth.grants.map(g => canonical(g)))].sort(), links: [...auth.links].sort(), factor: auth.second_factor})).digest('hex');
 
 // Se llama dentro del comando en REPEATABLE READ; ni los GET ni el navegador escriben estos cortes.
-export async function guardarConsulta(c, config, auth, resource, filters, {items, summary,chunkSize=1}) {
+export async function guardarConsulta(c, config, auth, resource, filters, {items, summary,chunkSize=1,encodeChunk=items=>({__items:items})}) {
   if(![1,50].includes(chunkSize))throw new Error('Tamaño interno de bloque inválido');
   const id = randomUUID();
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
@@ -22,13 +22,13 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   [config.labId, id, auth.user_id, resource, autorizacion(auth), filters,
     {...summary,total:items.length,...(chunkSize>1?{__chunk_size:chunkSize}:{})}])).rows[0];
   // Bloques privados: menos filas/FK/índices, con posiciones públicas por registro.
-  const payload=chunkSize===1 ? items : Array.from({length:Math.ceil(items.length/chunkSize)},(_,i)=>({__items:items.slice(i*chunkSize,(i+1)*chunkSize)}));
+  const payload=chunkSize===1 ? items : Array.from({length:Math.ceil(items.length/chunkSize)},(_,i)=>encodeChunk(items.slice(i*chunkSize,(i+1)*chunkSize)));
   await c.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
     SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x(p,n)`, [config.labId, id, JSON.stringify(payload)]);
   return {consulta_id: id, ...meta};
 }
 
-export async function paginaConsulta(c, config, auth, resource, {consulta_id, cursor, limit}) {
+export async function paginaConsulta(c, config, auth, resource, {consulta_id, cursor, limit},{decodeChunk=payload=>payload.__items}={}) {
   const query = (await c.query(`SELECT *,${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at_text,
     expires_at>clock_timestamp() AS vigente FROM read_queries WHERE laboratory_id=$1 AND id=$2 AND actor_id=$3 AND resource=$4`,
   [config.labId, consulta_id, auth.user_id, resource])).rows[0];
@@ -46,7 +46,7 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
     const chunks=(await c.query(`SELECT position::text AS position,payload FROM read_query_items
       WHERE laboratory_id=$1 AND query_id=$2 AND position>=$3::bigint ORDER BY read_query_items.position LIMIT $4`,
     [config.labId,consulta_id,first.toString(),needed])).rows;
-    rows=chunks.flatMap(r=>r.payload.__items.map((payload,i)=>({position:((BigInt(r.position)-1n)*50n+BigInt(i)+1n).toString(),payload})))
+    rows=chunks.flatMap(r=>decodeChunk(r.payload).map((payload,i)=>({position:((BigInt(r.position)-1n)*50n+BigInt(i)+1n).toString(),payload})))
       .filter(r=>BigInt(r.position)>after);
   }else rows = (await c.query(`SELECT position::text AS position,payload FROM read_query_items
     WHERE laboratory_id=$1 AND query_id=$2 AND position>$3::bigint ORDER BY read_query_items.position LIMIT $4`,

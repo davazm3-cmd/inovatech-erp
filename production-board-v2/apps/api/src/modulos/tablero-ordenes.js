@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {prepararCsv} from '../csv.js';
 import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
+import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
@@ -56,7 +57,7 @@ const prioridad = z.enum(['normal', 'alta', 'urgente']);
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
 // entregada o cancelada no calcula su estado de materiales: sale `materials_status: null` («no aplica»; la lista ya la muestra
 // entregada o cancelada). El detalle (`materiales: true`) lo sigue calculando, con las correcciones posteriores incluidas.
-const baseSql = ({materiales = true, diaAlta = false} = {}) => `SELECT ${diaAlta ? '(o.submitted_at AT TIME ZONE $4)::date::text AS submitted_day,' : ''}o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
+const baseSql = ({materiales = true, diaAlta = false,proyeccionD20=false,trabajosConjuntos=false} = {}) => `SELECT ${trabajosConjuntos?'co.position::text AS __order_position,':''}${diaAlta ? '(o.submitted_at AT TIME ZONE $4)::date::text AS submitted_day,' : ''}o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
   oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
   ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
   d.id AS dentist_id,d.display_name AS dentist_name,cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
@@ -64,29 +65,36 @@ const baseSql = ({materiales = true, diaAlta = false} = {}) => `SELECT ${diaAlta
   coalesce(u.total,0) AS units_total,coalesce(u.entregadas,0) AS units_delivered,coalesce(u.listas,0) AS units_ready,coalesce(u.en_flujo,0) AS units_in_flow,coalesce(u.canceladas,0) AS units_cancelled,
   coalesce(u.estaciones,'{}') AS stations,${isoText('oa.delivered_at')} AS delivered_at,
   (SELECT ${isoText('ot.terminated_at')} FROM order_terminations ot WHERE ot.laboratory_id=o.laboratory_id AND ot.order_id=o.id) AS terminated_at,
-  (SELECT coalesce(json_agg(json_build_object('work_id',w.id,'position',w.position,'name',cv.display_name,'category',ci.category,'catalog_item_id',v.catalog_item_id,
+  ${trabajosConjuntos ? "coalesce(cw.payload,'[]'::json)" : `(SELECT coalesce(json_agg(json_build_object('work_id',w.id,'position',w.position,'name',cv.display_name,'category',ci.category,'catalog_item_id',v.catalog_item_id,
      'quantity',v.quantity::text,'unit',v.unit,'line_code',(SELECT pl.code FROM catalog_item_routing r JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
        WHERE r.laboratory_id=v.laboratory_id AND r.catalog_item_id=v.catalog_item_id)) ORDER BY w.position),'[]') FROM works w
    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
    JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
    JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
-   WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL) AS works,
+   WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL)`} AS works,
   -- D1: antes de aprobar, la demanda congelada aún no compromete existencia («por reservar»).
   -- La demanda se busca solo para las órdenes sin aprobar ni cancelar, por su índice por orden: escrita como EXISTS, el
   -- planificador la volvía un conjunto con hash que leía el JSON de TODOS los eventos en cada lectura.
   ${materiales ? `CASE ${materiales === 'abiertas' ? 'WHEN oa.delivered_at IS NOT NULL OR oa.cancelled_at IS NOT NULL THEN NULL' : ''}
     WHEN oa.approved_at IS NULL AND oa.cancelled_at IS NULL AND (SELECT true FROM business_events e WHERE e.laboratory_id=o.laboratory_id
     AND e.order_id=o.id AND e.type='orden_enviada' AND jsonb_path_exists(e.content,'$.demand[*].lines[*]') LIMIT 1) THEN 'por-reservar'
-    ELSE ${estadoMaterialesSql('o', 'sr.order_id=o.id')} END AS materials_status,` : ''}
+    ELSE ${trabajosConjuntos ? `CASE
+      WHEN (SELECT true FROM inventory_pending_demand pd WHERE pd.laboratory_id=o.laboratory_id AND pd.order_id=o.id LIMIT 1) THEN 'demanda-pendiente'
+      WHEN cm.order_id IS NULL THEN 'sin-demanda' WHEN cm.faltante THEN 'incompleto'
+      WHEN NOT cm.surtidas THEN 'reservado' WHEN cm.consumidas THEN 'consumido' ELSE 'surtido' END`
+      : estadoMaterialesSql('o', 'sr.order_id=o.id',{proyeccionD20})} END AS materials_status,` : ''}
   oa.amount::text AS order_amount,cx.charge_id,cx.charge_folio,cx.amount::text AS charge_amount,cx.balance::text AS balance,cx.due_date::text AS due_date,
-  ${POR_DECIDIR_SQL} AS por_decidir
+  CASE WHEN oa.cancelled_at IS NULL THEN false ELSE ${POR_DECIDIR_SQL} END AS por_decidir
  FROM orders o
  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
  JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
  JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
  LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
  LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
- ${UNIDADES_LATERAL}
+ ${trabajosConjuntos ? 'JOIN corte_ordenes co ON co.order_id=o.id' : ''}
+ ${trabajosConjuntos ? 'LEFT JOIN corte_trabajos cw ON cw.order_id=o.id' : ''}
+ ${trabajosConjuntos ? 'LEFT JOIN corte_materiales cm ON cm.order_id=o.id' : ''}
+ ${trabajosConjuntos ? 'LEFT JOIN corte_unidades u ON u.order_id=o.id' : UNIDADES_LATERAL}
  ${COBRO_LATERAL}`;
 const BASE_SQL = baseSql();
 const LISTA_SQL = baseSql({materiales: 'abiertas'});
@@ -135,7 +143,7 @@ const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laborato
 export async function leerOrdenesTablero(c, config, req, auth) {
     if (req.query?.consulta_id) {
       const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
-      return paginaConsulta(c, config, auth, 'ordenes', q);
+      return expandirCorteOrdenes(await paginaConsulta(c, config, auth, 'ordenes', q,{decodeChunk:expandirBloqueOrdenes}));
     }
     const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
       cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
@@ -195,16 +203,67 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
     execute: async ({client: c, auth, body: q, key}) => {
       const today = await labToday(c, config);
-      const rows = (await c.query(`${baseSql({materiales: 'abiertas', diaAlta: true})} WHERE o.laboratory_id=$1 AND (
+      const {acceso}=(await c.query(`SELECT
+        has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
+        AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
+        AND has_table_privilege(current_user,'public.health_material_state','SELECT')
+        AND has_table_privilege(current_user,'public.health_material_facts','SELECT') AS acceso`)).rows[0];
+      const proyeccionD20=acceso && (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida;
+      await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
+      const rows = (await c.query({name:`ordenes-corte${proyeccionD20?'-d20':''}`,text:`WITH corte_ordenes AS MATERIALIZED (
+        SELECT a.order_id,a.delivered_at,a.cancelled_at,row_number() OVER (ORDER BY o.submitted_at DESC,o.id) AS position
+        FROM order_admin a JOIN orders o ON (o.laboratory_id,o.id)=(a.laboratory_id,a.order_id)
+        WHERE a.laboratory_id=$1 AND (
+          (a.delivered_at IS NULL AND a.cancelled_at IS NULL)
+          OR coalesce(a.delivered_at,a.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
+          OR ($3::boolean AND a.cancelled_at IS NOT NULL))),
+        corte_materiales AS MATERIALIZED (
+        SELECT sr.order_id,bool_or(sr.status='faltante') AS faltante,bool_and(sr.status='surtida') AS surtidas,
+          bool_and(${proyeccionD20 ? 'hf.pending=0' : '(SELECT pending=0 FROM inventory_material_line(sr.laboratory_id,sr.work_id,sr.sku_id))'}
+            AND NOT EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.laboratory_id=sr.laboratory_id
+              AND k.work_id=sr.work_id AND k.pending+k.in_return+k.rejected>0)) AS consumidas
+        FROM stock_reservations sr JOIN corte_ordenes co ON co.order_id=sr.order_id
+        ${proyeccionD20 ? 'LEFT JOIN health_material_facts hf ON (hf.laboratory_id,hf.work_id,hf.sku_id)=(sr.laboratory_id,sr.work_id,sr.sku_id)' : ''}
+        WHERE sr.laboratory_id=$1 AND sr.status<>'cancelada' AND co.delivered_at IS NULL AND co.cancelled_at IS NULL
+        GROUP BY sr.order_id),
+        corte_unidades AS MATERIALIZED (
+        SELECT pu.order_id,count(*)::int AS total,count(*) FILTER (WHERE pu.status='entregada')::int AS entregadas,
+          count(*) FILTER (WHERE pu.status='lista')::int AS listas,count(*) FILTER (WHERE pu.status='en_flujo')::int AS en_flujo,
+          count(*) FILTER (WHERE pu.status='cancelada')::int AS canceladas,
+          array_agg(DISTINCT st.code) FILTER (WHERE pu.status IN ('en_flujo','lista')) AS estaciones
+        FROM production_units pu JOIN corte_ordenes co ON co.order_id=pu.order_id
+        JOIN stations st ON (st.laboratory_id,st.id)=(pu.laboratory_id,pu.station_id)
+        WHERE pu.laboratory_id=$1 GROUP BY pu.order_id),
+        corte_trabajos AS MATERIALIZED (
+        SELECT w.order_id,json_agg(json_build_array(w.id,w.position,cv.display_name,
+          ci.category,v.catalog_item_id,v.quantity::text,v.unit,pl.code)
+          ORDER BY w.position) AS payload
+        FROM works w JOIN corte_ordenes co ON co.order_id=w.order_id
+        JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+        JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
+        JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+        LEFT JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
+        LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
+        WHERE w.laboratory_id=$1 AND w.retired_at IS NULL GROUP BY w.order_id)
+        ${baseSql({materiales: 'abiertas', diaAlta: true,proyeccionD20,trabajosConjuntos:true})} WHERE o.laboratory_id=$1 AND (
         (oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
         OR coalesce(oa.delivered_at,oa.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
-        OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))
-        ORDER BY o.submitted_at DESC,o.id`, [config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone])).rows;
+        OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))`, values:[config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone]})).rows;
+      await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
+      // Ordenar referencias por el ordinal exacto evita volcar a disco el JSON
+      // de miles de trabajos. PostgreSQL conserva desempates y microsegundos.
+      for(const row of rows)row.__order_position=BigInt(row.__order_position);
+      rows.sort((a,b)=>a.__order_position<b.__order_position?-1:a.__order_position>b.__order_position?1:0);
+      for(const row of rows){
+        delete row.__order_position;
+        row.works=row.works.map(([work_id,position,name,category,catalog_item_id,quantity,unit,line_code])=>
+          ({work_id,position,name,category,catalog_item_id,quantity,unit,line_code}));
+      }
       const candidates = rows.map(r => proyectar(r, auth, today));
       const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = rows.length > 0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
-      const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {items,
-        summary: {counts: contarOrdenes(candidates), today, economy_visible: verEconomia(auth), hay_ordenes: hayOrdenes}});
+      const compact=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
+      const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
       return {status: 201, result: {operation_id: key, ...cut}};
     },
   });
