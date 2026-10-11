@@ -650,3 +650,150 @@ Al cerrar este punto, informar a David y esperar su OK antes del punto 4, el pre
 de 600 ms de creación del corte de Órdenes. Los incumplimientos de concurrencia quedan
 registrados para el punto 6. AWS permanece al final; Firefox y recuperación coordinada
 en cuatro horas todavía no se han ejecutado.
+
+## Punto 4 · corte de Órdenes bajo 600 ms
+
+Base: `dev` en `9704a9a`, integración del punto 3 por
+[PR #9](https://github.com/davazm3-cmd/inovatech-erp/pull/9). Rama:
+`feat/ordenes-corte-600ms`. David autoriza continuar hasta el punto 7 sin
+pausas de aprobación; se informa al cerrar cada punto. AWS permanece al final.
+David confirma el calendario del punto 5: 260 días laborales, 100 órdenes por día,
+26 000 órdenes independientes. Es un escenario sintético de verificación.
+
+### Causa y cambios
+
+La medición HTTP con servidor listo, sin calentar lecturas de negocio, sobre
+una copia desechable de la evidencia sintética histórica reprodujo **1 407 ms**
+en la primera creación y **765/712 ms** después. El conjunto operativo tenía
+4 771 órdenes: leer su proyección consumía 942 ms en frío y guardar 4 771
+filas de corte otros 382 ms. No se mezcla el arranque con esta latencia.
+
+Órdenes calcula por conjuntos los trabajos, unidades y materiales de las órdenes
+elegibles en la misma transacción REPEATABLE READ. Conserva la lectura canónica
+cuando la proyección D20 existente no es válida o carece de privilegios. Los
+materiales de entregadas y canceladas siguen sin aplicar; se mantiene la demanda
+pendiente, el estado por reservar y la definición de custodia sin resolver.
+La condición «por decidir» se evalúa solo si la orden está cancelada, condición
+necesaria de su definición existente. No se altera una regla de cobranza.
+
+Los trabajos viajan de PostgreSQL como arreglos privados y se reconstruyen antes
+de filtrar y proyectar. El corte se almacena en bloques de 50 mediante el soporte
+ya publicado de `consultas-lectura.js`; este archivo compartido añade únicamente
+opciones internas de codificación/decodificación de bloques, con los formatos
+anteriores como valores predeterminados para los demás recursos. El
+codec de Órdenes comparte nombres de campos y valores repetidos. El diccionario
+admite 512 valores: los adicionales quedan completos en su fila, sin truncar
+registros. Página y cursor conservan posiciones por orden, permisos, actor,
+laboratorio, hash de autorización y expiración. El lector admite cortes planos
+anteriores y retira el metadato privado de las respuestas públicas. Órdenes
+comprime sus bloques con deflate nivel 1: PostgreSQL almacena y analiza un
+envoltorio pequeño, y se descomprimen solo los bloques necesarios de la página.
+Si un bloque supera 8 MiB sin comprimir o la compresión no reduce su tamaño,
+se guarda completo como JSON; no existe un nuevo límite de registros o contenido.
+
+EXPLAIN de la primera consulta encontró aproximadamente 114 ms en búsquedas de
+custodia descartada y 33 ms en reservas. La migración nueva 095 añade un índice
+parcial por trabajo para `pending+in_return+rejected>0` y un índice de reservas
+vigentes por orden que incluye trabajo, artículo y estado. Un tercer índice
+parcial resuelve la existencia de líneas de demanda sin leer el JSON completo
+del evento. En esta copia los dos primeros ocuparon
+16 KiB y 12,5 MiB. La visibilidad MVCC puede exigir heap fetches aun con el índice
+de cobertura: no se acredita una reducción de I/O que no aparezca en el plan.
+No se reescribe una migración publicada ni se añade un precálculo persistente.
+
+### Evidencia y puerta de aceptación
+
+`dev/erp/volumen/verificar-ordenes.mjs`, siempre hijo del arnés, verifica la primera
+creación y dos renovaciones a **600 ms cada una**, recorre todas las páginas sin
+duplicados y contrasta cada fila pública con la lectura canónica completa. Guarda
+latencias sin redondearlas, planes, hashes de fuentes y tamaño de índices. Una
+ejecución con `--explicar-primera` altera el costo medido al ejecutar EXPLAIN antes
+de la consulta: se identifica como diagnóstico y no acredita el presupuesto.
+
+Primer resultado aprobado con agregación completa: **559,75/365,14/411,52 ms**;
+4 771 filas idénticas a la lectura canónica. Arranque separado: 225,86 ms.
+Copias sobre PostgreSQL 18.6, dos CPU, 3 GiB y 256 MiB de memoria compartida;
+Node 22.23.3. La copia sigue siendo evidencia histórica replicada, no el año
+independiente del punto 5. Los ensayos intermedios conservaron incumplimientos
+en frío de 1 238, 1 121, 796, 766, 713, 829, 654, 691, 799 y 650 ms; no se
+ocultan ni se aumenta el presupuesto. Las repeticiones siguientes dieron 685,
+631 y 667 ms en frío: el resultado inicial aprobado no bastó para cerrar el punto.
+El ensayo de demanda pendiente materializada no mejoró el resultado y se retiró.
+También se retiró la transformación de UUID a base64: su costo de codificación
+no justificaba mantenerla una vez incorporada la compresión de bloques.
+El EXISTS de demanda pendiente en la proyección externa se transformaba en una
+lectura global de eventos JSON; el escalar con LIMIT 1 conserva semántica y fuerza
+la búsqueda por orden, siguiendo el patrón existente de demanda por reservar.
+
+Primer ensayo con bloques comprimidos: **566,05/262,94/265,73 ms** y guardado
+de 96 bloques en 34,61 ms. La repetición final y comparación con código anterior
+mediante el mismo cliente HTTP nativo se registran a continuación.
+
+### Medición final con el mismo protocolo
+
+Para evitar ordenar a disco el JSON completo, PostgreSQL asigna un ordinal por
+`submitted_at DESC,id` al conjunto de cabeceras. La API ordena referencias por
+ese ordinal BigInt y lo elimina antes de presentar o almacenar las filas. Esto
+conserva los microsegundos de la fecha pública, aunque JavaScript Date los reduzca
+a milisegundos; la nueva regresión incluye fechas iguales al convertirlas a Date, microsegundos distintos y
+el desempate por UUID. No se eleva work_mem ni se altera el orden del contrato.
+
+Dos copias nuevas, con **los mismos hashes de fuentes**, dieron primera creación
+**494,26 y 495,62 ms**. Sus renovaciones dieron 299,22/258,68 y 318,35/349,28 ms:
+las seis creaciones cumplen 600 ms. Cada recorrido devolvió las 4 771 filas
+en el orden del oráculo, sin omisiones ni duplicados, y todas sus propiedades
+coincidieron con la lectura canónica completa. Arranques separados: 231,58 y
+233,20 ms. Los payloads sumaron 1 145 504 bytes, en 96 bloques comprimidos.
+
+Control con código de `9704a9a`, más los archivos de compatibilidad de esquema
+095 y el mismo verificador HTTP nativo, sobre otra copia de la misma fuente:
+primera creación **1 348,29 ms**, renovaciones 564,91/634,01 ms. Los payloads
+sumaron 7 790 388 bytes en 4 771 filas. El control mantiene las consultas y el
+guardado anteriores; no representa exactamente el binario anterior sin 095.
+La primera creación mejoró aproximadamente 63 % y el tamaño de los payloads
+reportado por pg_column_size cayó 85 %. El ensayo previo sin ordinal dio
+603,98 ms y se conserva como incumplimiento. El resultado final no se elige
+solo entre repeticiones de ese mismo código: incorpora la eliminación del sort
+del JSON completo y vuelve a comprobarlo en copias nuevas.
+
+El tercer índice de 095 ocupó 1 343 488 bytes en esta evidencia. La memoria y
+CPU bajo veinte identidades y escrituras se validan en el punto 6; estas lecturas
+aisladas no certifican capacidad concurrente ni AWS.
+
+Regresiones nuevas: páginas de tamaños variables, cortes planos anteriores,
+materiales con D20 válido y fallback, ocultamiento económico y diccionario
+acotado sin pérdida de valores. Los casos existentes comprueban pendiente de
+400 días, orden estable ante inserciones, idempotencia, dueño, cursores,
+autorización cambiada y vencimiento explícito.
+
+Verificación intermedia antes de los ajustes finales de compresión: `npm ci`,
+build, lint y **187/187** unitarias aprobados; **934/934** API, **71/71** aislamiento
+de base e instalación, y Chromium **1/1**, con 53 órdenes y pendiente de 400 días.
+La primera API se ejecutó mientras se cambió un comentario de 095: el guardia de
+huellas rechazó los arranques posteriores (567 aprobadas, 350 fallidas, 44 canceladas).
+Fue un error del procedimiento de verificación, conservado; la repetición con
+archivos congelados pasó 934/934. No se modifica ni se omite el guardia de integridad.
+Estas cifras son intermedias: hay que repetir los controles afectados sobre
+el cambio final, que ahora incluye el helper compartido y el tercer índice.
+La primera repetición final dio 934 aprobadas y una fallida: la regresión nueva
+esperaba por error fechas públicas truncadas a milisegundos, pero isoText conserva
+microsegundos. Se corrige la expectativa: dos fechas públicas distintas, una fecha
+al convertirlas a JavaScript Date, y el orden completo del oráculo SQL. La repetición
+íntegra pasó **935/935**, sin canceladas ni omitidas; no se elimina ninguna comprobación de orden.
+La versión final también pasó build, lint, **189/189** unitarias, **71/71** de
+aislamiento/instalación y Chromium **1/1**. npm ci se ejecutó sin scripts, auditoría
+ni financiación; no cambiaron dependencias. La evidencia local completa se conserva
+en `_privado/propuestas/infraestructura-20261010/implementacion/punto4-ordenes/`,
+fuera de Git, incluidos los intentos fallidos y hashes de las dos mediciones finales.
+Persiste el aviso de tamaño del bundle web. No se ejecutan AWS ni recuperación
+en cuatro horas en este punto.
+
+### Reversión
+
+Conservar 095 y su declaración en el artefacto de reversión compatible con el
+esquema. Retirar el SQL optimizado no necesita borrar datos ni índices. Conservar
+el nuevo decodificador hasta que venzan los cortes compactos, cinco minutos con
+escritores detenidos, o incluirlo en el artefacto anterior compatible. Los índices
+añaden almacenamiento y costo de escritura que se contrastará en el punto 6;
+su creación exige considerar bloqueo de escrituras en la ventana de migración.
+No se aplica esta migración a una base real durante el trabajo local.
