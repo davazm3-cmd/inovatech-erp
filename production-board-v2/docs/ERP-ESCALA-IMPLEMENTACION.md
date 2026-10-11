@@ -797,3 +797,166 @@ escritores detenidos, o incluirlo en el artefacto anterior compatible. Los índi
 añaden almacenamiento y costo de escritura que se contrastará en el punto 6;
 su creación exige considerar bloqueo de escrituras en la ventana de migración.
 No se aplica esta migración a una base real durante el trabajo local.
+
+## Punto 5 · año independiente de 26 000 órdenes
+
+Base: `dev` en `4a4e4b9`, integración del punto 4 mediante
+[PR #10](https://github.com/davazm3-cmd/inovatech-erp/pull/10), con los cinco
+jobs requeridos aprobados sobre `54fcfde` y árbol equivalente. El punto 4 conserva
+494/496 ms en las copias históricas medidas; el año nuevo se contrasta aparte.
+Rama aislada: `feat/volumen-anual-26000`. Los cambios documentales y de herramientas
+de otras sesiones en el checkout principal se conservan fuera de este commit.
+
+### Preparación y fallos del arnés
+
+Calendario confirmado por David: 260 días laborales × 100 órdenes = 26 000.
+El reparto usa los últimos 260 días de lunes a viernes y no modela feriados.
+Se dejan 1 000 órdenes abiertas, equivalentes a diez días de altas, en distintos
+estados operativos. Es una distribución de prueba, sin configurar reglas reales.
+
+El piloto original creó 100 órdenes, pero dos trabajadores terminaron con
+`409 SALDO_CAMBIO`: dos pagos distintos actualizaron la misma cuenta. Es una
+protección válida del producto. El generador relee la cuenta y usa una nueva llave
+de idempotencia, hasta ocho intentos acotados. Conserva el conteo de conflictos;
+un rechazo distinto o un agotamiento siguen haciendo fallar el lote. El padre
+ahora suma también los conteos de los trabajadores fallidos, sin acreditar éxito.
+
+El repartidor original intentaba reescribir `health_changes.instance_started` y
+falló en su guardia inmutable incluso sin filas elegibles. Excluir esa tabla
+infraestructural conserva el mecanismo de invalidación. La recepción general
+precede a la primera captura: anclar solamente en esta dejaba entradas hoy y
+salidas en el pasado. El inicio toma la operación de recepción más antigua del
+laboratorio validado en el servidor. El primer ajuste omitió resolver el laboratorio
+en el script y produjo 507 errores cronológicos; se conserva ese fallo de prueba.
+
+El reparto completo y la reconstrucción de las proyecciones de producción,
+custodia y materiales ocurren en una transacción. Un ensayo que desplazó la semilla
+falló por una fecha de recogida nula: se corrigió el uso de un instante opcional como
+referencia, prefiriendo created_at y conservando fechas sin referencia. El rollback
+dejó intactas las altas, usadas para repetir en otra copia.
+
+`--semilla-anterior` sitúa el negocio de ejemplo antes del año generado, conserva
+su orden relativo y desplaza fechas en la zona del laboratorio. No modifica
+identidad de base, contexto de laboratorio, migraciones, sesiones ni marcas
+inmutables. Evita que el costeo del año sintético use cronológicamente una apertura
+de inventario situada después de sus movimientos. Los ejemplos no entran en una
+migración ni en una base real. Después se reconstruyen proyecciones y se ejecuta
+VACUUM ANALYZE en la copia.
+
+### Evidencia en curso
+
+El piloto corregido conservó los 100 recibos de captura, sus operaciones y todos
+sus trabajos; las proyecciones coincidieron con sus cálculos canónicos y todas las
+invariantes de nivel error de Inventarios tuvieron cero fallos, incluida cronología.
+Los avisos se conservan: diferencias aceptadas contradichas, eventos pendientes,
+sobrantes y costeo. El desplazamiento de la apertura redujo los avisos de costeo
+del piloto de 16 a uno; no se convierten automáticamente en errores del producto.
+
+El generador real completó **26 000 capturas independientes**, **132 036 trabajos**,
+24 119 entregas, 881 cancelaciones y 17 605 pagos. Registró **653 conflictos de saldo**,
+todos resueltos por consulta y reintento; sin rechazos agotados ni trabajadores
+fallidos. Duración: **14 361,2 s**, aproximadamente cuatro horas de generación.
+Esto no demuestra recuperación en cuatro horas. Se conservan 26 000 recibos en
+cuatro diarios privados, con IDs de orden, operación y trabajos. El original
+`innovatech_erp_local_test_p5_anual_altas` permanece intacto; el calendario y las
+lecturas se verifican en copias marcadas por el arnés.
+
+`verificar-anual.mjs` exige cantidad y unicidad de recibos, coteja cada operación
+confirmada y su huella con la orden y los trabajos, verifica 260 días con exactamente
+100 altas cada uno y compara en ambas direcciones las tres proyecciones con los
+cálculos canónicos completos. No acepta una etiqueta de volumen ni un grafo copiado
+como demostración de altas independientes. A continuación ejecuta la auditoría de
+Inventarios sin reducir sus reglas. Un incumplimiento guarda el informe y sale con 1.
+Los comandos de correr.mjs propagan las opciones de calendario y apertura.
+
+Node instalado: 22.23.3; pg 8.23.0; PostgreSQL 18.6. Context7 no está expuesto en
+esta sesión; se consultó documentación oficial de Node 22 para fs/process y de
+PostgreSQL 18 para fechas, ventanas y consultas. No se añaden dependencias. La
+validación de las APIs usadas en los scripts se realiza además en los pilotos reales.
+AWS, carga mixta de veinte identidades y recuperación coordinada quedan fuera de
+esta comprobación de generación: siguen pendientes de sus puntos respectivos.
+
+### Preparación física y primeras lecturas
+
+El backdate masivo en una transacción dejó espacio vacío aun después de VACUUM
+ANALYZE: hechos de producción pasó de 13,0 MiB en el original a 201,5 MiB (15,49×),
+eventos de producción de 401 a 802 MiB, hechos de material de 16,0 a 51,8 MiB y
+operaciones de 559,4 a 1 101,7 MiB. Las estimaciones de filas muertas ya eran cero.
+No equivale a una carga anual normal: es un efecto de reescribir el conjunto entero
+y ejecutar sus productores ALWAYS antes de la reconstrucción. Estos productores
+permanecieron activos: no se deshabilitaron guardias para obtener la evidencia.
+
+La primera copia no compactada incumplió: Salud 4 251 ms, resumen 3 183 ms,
+Órdenes 983 ms y Consumo por UP 1 808 ms. Se conserva ese informe con salida 1.
+Una copia separada se compactó mediante `compactar-evidencia.mjs`, exclusivamente
+en la instancia de pruebas, con todos sus lectores/escritores detenidos. La
+preparación tardó 54,17 s. VACUUM FULL cambia relfilenode y hace inválidas las
+huellas existentes: se reconstruyeron las tres proyecciones con las funciones
+del propietario y se repitieron recibos, calendario, comparación canónica e
+Inventarios. Todo conservó el resultado previo. La compactación es preparación
+del arnés; no se prescribe para producción ni sustituye su mantenimiento.
+
+Dos copias nuevas de ese año, sin cambiar código del producto ni presupuestos,
+pasaron las **35 mediciones HTTP cada una**, incluidas las primeras lecturas:
+
+| Recurso | Primera copia ms | Segunda copia ms | Presupuesto ms |
+|---|---:|---:|---:|
+| Salud | 1 605,72 | 1 544,65 | 2 000 |
+| Resumen de Producción | 1 757,50 | 1 678,86 | 2 000 |
+| Crear listado de Producción | 1 837,83 | 1 134,83 | 2 000 |
+| Crear corte de Órdenes | 522,09 | 401,50 | 600 |
+| Diferencias | 2 254,67 | 2 094,96 | 4 000 |
+| Rentabilidad | 333,81 | 297,49 | 1 500 |
+| Consumo por UP | 960,32 | 884,72 | 1 000 |
+
+Cada recurso abrió una aplicación nueva con calentarConexiones=true; no hubo una
+lectura de negocio previa de esa aplicación. Arranque separado: 76–283 ms.
+ANALYZE, la preparación y otros recursos pueden calentar almacenamiento: no se
+acredita disco físicamente frío. Las ventanas móviles siguieron usando la hora
+real; unas pocas entregas antiguas salieron de ellas entre mediciones. No son
+omisiones de paginación: los recorridos de 4 322 y 4 320 órdenes coincidieron
+íntegramente con sus oráculos contemporáneos, sin duplicados y con la pendiente
+de 400 días añadida en cada copia. El almacenamiento explica parte del
+incumplimiento inicial; estas dos mediciones no certifican carga concurrente.
+
+### Exportación, avisos y regresión
+
+CSV anual: **26 036 filas**, 8 288 377 bytes, **3 406 ms**, contra el oráculo de la
+base y el SHA-256 del archivo. Una captura y cambio de prioridad concurrentes
+quedaron fuera del corte esperado. El cliente lento no retuvo transacciones ni
+consultas activas de la API; los abortos de preparación y transferencia liberaron
+recursos en 199 y 3 ms. La prueba completa salió con 1 por el p95 financiero
+concurrente, **9 441 ms >1 500**, aunque las veinte sesiones respondieron 200 y
+las cinco lecturas individuales cumplieron. No se rebaja ni omite esa puerta.
+Son veinte sesiones de una misma identidad y CPU/RSS compartidos con el
+conductor; el punto 6 debe separar proceso, identidades, roles y carga sostenida.
+El informe se recuperó íntegro del stdout: el primer comando usó --salida, mientras
+que este verificador escribe su archivo con --resultado.
+
+La auditoría de solo lectura del original tuvo exactamente los mismos avisos que
+el año repartido: 1 744 COSTO_ORDEN, 1 062 eventos pendientes, una cobertura
+duplicada y un sobrante entregado. Los avisos de costeo no nacieron del backdate.
+Su causa sigue por reproducir y clasificar en el punto 6; no se corrigen precios
+ni se reescriben movimientos para borrar el aviso. Las invariantes de nivel error
+pasaron tanto en original como en las copias repartida y compactada.
+
+Build y lint pasaron; **189/189** unitarias y **935/935** API, sin omitidas ni
+canceladas. El primer intento unitario se lanzó antes de terminar el build del
+worktree y falló por dist/apps/web/assets ausente (188/189); la repetición después
+del build pasó íntegra. No se cambia la prueba. Producto, migraciones e instalador
+conservan el árbol verificado en el punto 4 (71 pruebas de aislamiento/instalación
+y Chromium de la pendiente de 400 días); el CI vuelve a verificarlo al integrar.
+Persiste el aviso de tamaño del bundle. El objetivo del punto 5 queda demostrado
+para generación, integridad, primeras lecturas individuales y exportación. La
+capacidad mixta de veinte identidades permanece abierta, junto con el aviso de
+costeo, AWS y recuperación coordinada.
+
+### Reversión y evidencia
+
+Retirar estos scripts no modifica el producto ni requiere una migración. Los
+originales de altas, año repartido y año compactado se mantienen separados y
+marcados por el arnés; los ensayos HTTP utilizan copias desechables. No repetir
+el backdate sobre la evidencia ya repartida: partir del original conservado.
+Logs, diarios de las cuatro capturas, hashes y resultados completos, incluidos
+fallos, se archivan fuera de Git en
+`_privado/propuestas/infraestructura-20261010/implementacion/punto5-anual-26000/`.
