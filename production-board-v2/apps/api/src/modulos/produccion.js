@@ -29,6 +29,15 @@ export const MEDICION_FLUJO_SQL = `(SELECT json_build_object('visits',count(*)::
         AND e.type='entrada' AND e.seq<s.seq),0) ORDER BY i.seq DESC LIMIT 1) AS inicio_at
     FROM production_unit_events s WHERE s.laboratory_id=pu.laboratory_id AND s.unit_id=pu.id AND s.type='salida' OFFSET 0) v)`;
 
+const INSPECCION_SQL=`(SELECT json_build_object('attempt',qi.attempt,'outcome',qi.outcome,'at',${isoText('qi.at')}) FROM quality_inspections qi
+    WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id ORDER BY qi.attempt DESC LIMIT 1)`;
+const EVIDENCIAS_SQL=`(SELECT count(*) FROM attachments a WHERE a.laboratory_id=pu.laboratory_id AND a.entity='unidad' AND a.entity_id=pu.id AND a.withdrawn_at IS NULL)::int`;
+const EVENTO_SQL=`(SELECT json_build_object('type',e.type,'at',${isoText('e.at')},'actor',eu.display_name,'station',coalesce(ets.code,efs.code),'cause',e.cause)
+    FROM production_unit_events e JOIN users eu ON (eu.laboratory_id,eu.id)=(e.laboratory_id,e.actor_id)
+    LEFT JOIN stations ets ON (ets.laboratory_id,ets.id)=(e.laboratory_id,e.to_station_id) LEFT JOIN stations efs ON (efs.laboratory_id,efs.id)=(e.laboratory_id,e.from_station_id)
+    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1)`;
+const TECNICO_SQL=`(SELECT sm.display_name FROM production_unit_events e JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
+    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1)`;
 const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
   cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,oa.priority,si.code AS site_code,
   pu.work_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
@@ -43,17 +52,10 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
   (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id AND r.status<>'completado')::int AS reworks_open,
   (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id)::int AS ncs_total,
   (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id AND x.status<>'cerrada')::int AS ncs_open,
-  (SELECT json_build_object('attempt',qi.attempt,'outcome',qi.outcome,'at',${isoText('qi.at')}) FROM quality_inspections qi
-    WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id ORDER BY qi.attempt DESC LIMIT 1) AS last_inspection,
+  ${INSPECCION_SQL} AS last_inspection,
   -- AUD-131: una UP entregada o cancelada no calcula su estado de materiales en la lista (null, «no aplica»).
   CASE WHEN pu.status IN ('entregada','cancelada') THEN NULL ELSE ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} END AS materials_status,
-  (SELECT count(*) FROM attachments a WHERE a.laboratory_id=pu.laboratory_id AND a.entity='unidad' AND a.entity_id=pu.id AND a.withdrawn_at IS NULL)::int AS evidence_count,
-  (SELECT json_build_object('type',e.type,'at',${isoText('e.at')},'actor',eu.display_name,'station',coalesce(ets.code,efs.code),'cause',e.cause)
-    FROM production_unit_events e JOIN users eu ON (eu.laboratory_id,eu.id)=(e.laboratory_id,e.actor_id)
-    LEFT JOIN stations ets ON (ets.laboratory_id,ets.id)=(e.laboratory_id,e.to_station_id) LEFT JOIN stations efs ON (efs.laboratory_id,efs.id)=(e.laboratory_id,e.from_station_id)
-    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id ORDER BY e.seq DESC LIMIT 1) AS last_event,
-  (SELECT sm.display_name FROM production_unit_events e JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
-    WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1) AS last_technician,
+  ${EVIDENCIAS_SQL} AS evidence_count,${EVENTO_SQL} AS last_event,${TECNICO_SQL} AS last_technician,
   pli.line_amount::text AS amount_share
  FROM production_units pu
  JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
@@ -92,25 +94,74 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
 // calentarse) y la reutiliza. El resultado no cambia; el plan genérico ejecuta en el mismo tiempo.
 const FILTRO_UNIDADES_SQL = `pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
   OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2)))`;
-// Un recorrido de eventos por conjunto sustituye las búsquedas anidadas por cada salida de cada UP.
+// El array de UP elegibles permite un recorrido del índice por conjuntos, en vez de
+// miles de búsquedas dispersas o dos recorridos de toda la historia. OFFSET 0 conserva
+// la búsqueda puntual del inicio por (laboratorio, UP, seq). Misma medición canónica.
 const MEDICIONES_SQL = `WITH elegibles AS MATERIALIZED (SELECT pu.id FROM production_units pu WHERE ${FILTRO_UNIDADES_SQL}),
   eventos_medidos AS (SELECT e.unit_id,e.seq,e.type,e.at,
     max(e.seq) FILTER (WHERE e.type='entrada') OVER prev AS entrada,
     max(e.seq) FILTER (WHERE e.type='inicio') OVER prev AS inicio
-    FROM production_unit_events e JOIN elegibles u ON u.id=e.unit_id WHERE e.laboratory_id=$1 AND e.type IN ('entrada','inicio','salida')
+    FROM production_unit_events e WHERE e.laboratory_id=$1
+      AND e.unit_id=ANY(ARRAY(SELECT id FROM elegibles)) AND e.type IN ('entrada','inicio','salida')
     WINDOW prev AS (PARTITION BY e.unit_id ORDER BY e.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)),
   mediciones AS (SELECT e.unit_id,count(*)::int AS visits,count(i.at)::int AS visits_started,
     coalesce(sum(extract(epoch FROM e.at-i.at)),0)::text AS process_seconds
-    FROM eventos_medidos e LEFT JOIN production_unit_events i ON i.laboratory_id=$1 AND i.unit_id=e.unit_id
-      AND i.seq=e.inicio AND e.inicio>coalesce(e.entrada,0) WHERE e.type='salida' GROUP BY e.unit_id)`;
-const medicionConjunto = `json_build_object('visits',coalesce(md.visits,0),'visits_started',coalesce(md.visits_started,0),
-  'process_seconds',coalesce(md.process_seconds,'0'),'cycle_seconds',CASE WHEN pu.delivered_at IS NOT NULL THEN extract(epoch FROM pu.delivered_at-pu.created_at)::text END)`;
-const LISTA_UNIDADES_SQL = `${MEDICIONES_SQL} ${UNIDADES_SQL.replace(MEDICION_FLUJO_SQL, medicionConjunto)}
-  LEFT JOIN mediciones md ON md.unit_id=pu.id WHERE ${FILTRO_UNIDADES_SQL} ORDER BY pu.unit_number`;
-export async function listaUnidades(c, config, dias) {
+    FROM eventos_medidos e LEFT JOIN LATERAL (SELECT i.at FROM production_unit_events i
+      WHERE i.laboratory_id=$1 AND i.unit_id=e.unit_id AND i.seq=e.inicio AND i.type='inicio'
+        AND e.inicio>coalesce(e.entrada,0) OFFSET 0) i ON true WHERE e.type='salida' GROUP BY e.unit_id)`;
+// Materializar la proyección antes de unir mediciones evita que ORDER BY anime
+// un bucle UP×visita de millones de pares. No cambia los planes de funciones de respaldo.
+// Las tablas de Calidad/evidencia y los nodos de ruta se cuentan una sola vez,
+// incluyendo las UP sin registros (coalesce a cero), dentro de la misma instantánea.
+const CONTEOS_SQL=`nodos AS MATERIALIZED (SELECT route_id,version,count(*)::int AS total
+    FROM route_nodes WHERE laboratory_id=$1 GROUP BY route_id,version),
+  retrabajos AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'completado')::int AS abiertos
+    FROM reworks WHERE laboratory_id=$1 GROUP BY unit_id),
+  no_conformidades AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'cerrada')::int AS abiertas
+    FROM nonconformities WHERE laboratory_id=$1 GROUP BY unit_id),
+  evidencias AS MATERIALIZED (SELECT entity_id,count(*)::int AS total FROM attachments
+    WHERE laboratory_id=$1 AND entity='unidad' AND withdrawn_at IS NULL GROUP BY entity_id),
+  materiales AS MATERIALIZED (SELECT w.id AS work_id,${estadoMaterialesSql('w','sr.work_id=w.id')} AS estado
+    FROM works w WHERE w.laboratory_id=$1 AND w.id=ANY(ARRAY(SELECT DISTINCT pu.work_id FROM production_units pu
+      WHERE ${FILTRO_UNIDADES_SQL} AND pu.status NOT IN ('entregada','cancelada'))))`;
+const baseUnidades=UNIDADES_SQL.replace(`${MEDICION_FLUJO_SQL} AS flow_measure,`,'')
+  .replace(estadoMaterialesSql('pu','sr.work_id=pu.work_id'),'cntm.estado')
+  .replace('(SELECT count(*) FROM route_nodes x WHERE x.laboratory_id=pu.laboratory_id AND x.route_id=pu.route_id AND x.version=pu.route_version)::int','coalesce(cntn.total,0)')
+  .replace("(SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int",'coalesce(cntr.total,0)')
+  .replace("(SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id AND r.status<>'completado')::int",'coalesce(cntr.abiertos,0)')
+  .replace("(SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id)::int",'coalesce(cntc.total,0)')
+  .replace("(SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=pu.laboratory_id AND x.unit_id=pu.id AND x.status<>'cerrada')::int",'coalesce(cntc.abiertas,0)')
+  .replace("(SELECT count(*) FROM attachments a WHERE a.laboratory_id=pu.laboratory_id AND a.entity='unidad' AND a.entity_id=pu.id AND a.withdrawn_at IS NULL)::int",'coalesce(cnte.total,0)')
+  + ` LEFT JOIN nodos cntn ON (cntn.route_id,cntn.version)=(pu.route_id,pu.route_version)
+      LEFT JOIN retrabajos cntr ON cntr.unit_id=pu.id LEFT JOIN no_conformidades cntc ON cntc.unit_id=pu.id
+      LEFT JOIN evidencias cnte ON cnte.entity_id=pu.id LEFT JOIN materiales cntm ON cntm.work_id=pu.work_id`;
+const proyeccionUnidades=baseUnidades
+  .replace(' FROM production_units pu',`,pu.unit_number AS __unit_number,
+    CASE WHEN pu.delivered_at IS NOT NULL THEN extract(epoch FROM pu.delivered_at-pu.created_at)::text END AS __cycle_seconds FROM production_units pu`);
+const LISTA_UNIDADES_SQL = `${MEDICIONES_SQL}, ${CONTEOS_SQL}, unidades AS MATERIALIZED (${proyeccionUnidades} WHERE ${FILTRO_UNIDADES_SQL})
+  SELECT u.*,json_build_object(
+    'visits',coalesce(md.visits,0),'visits_started',coalesce(md.visits_started,0),'process_seconds',coalesce(md.process_seconds,'0'),
+    'cycle_seconds',u.__cycle_seconds) AS flow_measure
+  FROM unidades u LEFT JOIN mediciones md ON md.unit_id=u.unit_id ORDER BY u.__unit_number`;
+const LISTA_UNIDADES_D20_SQL=LISTA_UNIDADES_SQL.replace(estadoMaterialesSql('w','sr.work_id=w.id'),
+  estadoMaterialesSql('w','sr.work_id=w.id',{proyeccionD20:true}));
+// Resumen/corte sin entregadas: conservan todas sus medidas globales, pero no
+// necesitan decisiones, operador ni último evento de las filas que no devolverán.
+const sinDetalleEntregadas=sql=>[INSPECCION_SQL,EVENTO_SQL,TECNICO_SQL].reduce((text,expr)=>
+  text.replace(expr,`CASE WHEN pu.status='entregada' THEN NULL ELSE ${expr} END`),sql);
+export async function listaUnidades(c, config, dias,{detalleEntregadas=true}={}) {
+  const {acceso}=(await c.query(`SELECT
+    has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
+    AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
+    AND has_table_privilege(current_user,'public.health_material_state','SELECT')
+    AND has_table_privilege(current_user,'public.health_material_facts','SELECT') AS acceso`)).rows[0];
+  const valida=acceso ? (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida : false;
   await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
-  const r = await c.query({name: 'produccion-lista-unidades', text: LISTA_UNIDADES_SQL, values: [config.labId, dias, config.laboratoryTimezone]});
+  const sql=valida ? LISTA_UNIDADES_D20_SQL : LISTA_UNIDADES_SQL;
+  const r = await c.query({name: `produccion-lista-unidades${valida?'-d20':''}${detalleEntregadas?'':'-metricas'}`,
+    text: detalleEntregadas ? sql : sinDetalleEntregadas(sql), values: [config.labId, dias, config.laboratoryTimezone]});
   await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
+  for(const row of r.rows){delete row.__unit_number;delete row.__cycle_seconds;}
   return r;
 }
 
@@ -150,10 +201,10 @@ export async function leerEstructura(c, config, req, auth) {
     return {stations, lines, routes, routing, settings, costs_visible: settings['produccion.costos'] !== undefined};
 }
 
-export async function leerUnidades(c, config, req, auth) {
+export async function leerUnidades(c, config, req, auth,opciones={}) {
     const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
     const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
-    const items = (await listaUnidades(c, config, q.dias_entregadas)).rows;
+    const items = (await listaUnidades(c, config, q.dias_entregadas,opciones)).rows;
     const economia = ECONOMIA.some(p => labScope(auth, p));
     if (!economia) for (const it of items) delete it.amount_share;
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.

@@ -200,7 +200,14 @@ test('hoy: una orden capturada y un pago recibido hoy mueven los indicadores del
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
   const h = (await http.get(S.direccion, '/api/v1/inteligencia/hechos?kpi=hoy.ordenes_ingresadas')).body;
   assert.ok(h.filas.some(f => f.folio === folio), 'la orden nueva aparece en los hechos del día');
-  assert.equal(String(h.filas.length), kpi(despues, 'hoy.ordenes_ingresadas').valor);
+  // La base compartida puede superar el tope de este detalle; el indicador sigue
+  // siendo completo y el contrato existente debe declarar el recorte.
+  const total=Number((await uno(`SELECT count(*)::int AS n FROM orders WHERE laboratory_id=$1
+    AND submitted_at>=((now() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
+    AND submitted_at<(((now() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2)`,[lab,tz])).n);
+  assert.equal(kpi(despues, 'hoy.ordenes_ingresadas').valor,String(total),'el indicador conserva el conteo completo');
+  assert.equal(h.filas.length,Math.min(total,TOPE_FILAS));
+  assert.equal(h.truncado,total>TOPE_FILAS,'el recorte nunca se presenta como detalle completo');
   assert.ok(despues.agenda.find(a => a.id === 'por_revisar').conteo >= 1);
 });
 

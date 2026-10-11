@@ -460,6 +460,193 @@ publicadas. No fusionar a `main`
 ni desplegar con este bloque. La preparación lenta y la prueba de carga final siguen
 siendo restricciones materiales antes de declarar capacidad productiva.
 
-Al cerrar la integración en `dev`, informar a David y esperar su OK antes del punto 3:
-navegador/exportaciones concurrentes/aborto/transferencia y nueva medición de
-Rentabilidad. AWS permanece al final.
+El punto 2 se integró en `dev` mediante el [PR #8](https://github.com/davazm3-cmd/inovatech-erp/pull/8),
+commit `3f6ecfe`, con los cinco controles requeridos aprobados. David autorizó el
+punto 3 y pidió resolver primero los dos segundos del resumen y la creación del
+listado. `main` continúa en `94b5c54`; actualizar significa exclusivamente GitHub.
+
+## Punto 3 · integridad del CSV, navegador y primera lectura de Producción
+
+Base: `dev` en `3f6ecfe`. Rama `feat/exportaciones-rentabilidad-frio`.
+Trabajo autorizado por David; sin despliegue ni cambios de datos reales. La puerta
+de rendimiento y la regresión se ejecutan solamente con el arnés aislado.
+
+### Cambio y compatibilidad
+
+La API ya preparaba el CSV completo antes de transferirlo. Este bloque añade pruebas
+HTTP que demuestran el corte ante una captura y un cambio de prioridad concurrentes,
+la respuesta explícita 429 a una segunda preparación, el aborto durante preparación
+y transferencia, la eliminación del temporal y la liberación de conexiones. No fue
+necesario cambiar el producto para esos casos. El lector de la prueba cuenta registros
+CSV interpretando comillas y saltos dentro de celdas; no confunde líneas con filas.
+
+El recorrido de Órdenes en Chromium crea 53 órdenes por comandos reales, deja una
+pendiente de 400 días en la segunda página y verifica 50+3 filas, búsqueda y recarga.
+Complementa los recorridos de Producción y Calidad del punto 2.
+
+Producción mantenía miles de subconsultas sobre eventos y conteos por UP. La lectura
+por conjuntos selecciona el historial mediante el índice de UP y busca cada inicio
+por secuencia; conserva la definición canónica ante fechas fuera de orden. La
+proyección de las filas se materializa antes de unir mediciones: evita el plan con
+millones de pares UP×visita. Nodos, retrabajos, NC y evidencias se cuentan una vez
+por conjunto; materiales se calcula una vez por trabajo, sin repetirlo por sus UP.
+No se pierden los ceros ni cambia la instantánea. La migración nueva
+094 incorpora dos índices parciales para regresos y último técnico. No modifica
+migraciones integradas ni introduce un precálculo persistente nuevo.
+
+El resumen y el corte que no muestra entregadas difieren únicamente su último evento,
+técnico e inspección. Conservan sus medidas y todos los indicadores globales. Mostrar
+entregadas, la lectura heredada de UP y el detalle bajo demanda recuperan todos los
+campos. La equivalencia compara el contrato JSON completo de indicadores a un instante
+fijo y las huellas de todas las filas activas, además de los casos de detalle entregado.
+
+La lectura reutiliza las líneas de materiales de 090 solo si tiene sus privilegios
+y la huella prueba validez dentro de la misma transacción. Ante falta de permisos,
+productores incompletos o estado inválido utiliza el cálculo directo. Las pruebas
+revocan permisos e invalidan el productor en una transacción que después se revierte;
+no se toleran datos desactualizados ni se eluden permisos.
+
+El corte de Producción guarda rutas, nombres de campos y estructuras repetidas de
+Calidad/destajo/ruta en diccionarios privados y filas en bloques de 50. Reduce
+serialización, filas, índices y comprobaciones FK
+al crearlo. Las posiciones públicas siguen siendo por registro: se puede cambiar
+el límite entre páginas sin duplicar ni omitir filas. El lector reconstruye el mismo
+contrato público y también acepta los cortes planos anteriores. Los otros recursos
+conservan su representación. Actor, laboratorio, hash de autorización, filtros,
+orden, vigencia de cinco minutos y límite de tres cortes permanecen comprobados.
+
+El cambio de los auxiliares compartidos se justifica por ese costo de almacenamiento;
+las regresiones cubren Producción y Calidad para detectar efectos en otros consumidores.
+No cambia comandos de negocio, cálculos monetarios ni reglas comerciales.
+
+### Puerta de medición y límites
+
+`verificar-produccion.mjs` usa HTTP nativo con el servidor listo antes del cronómetro;
+informa el arranque por separado y no calienta el negocio. Puede medir primero el
+resumen o primero la creación del listado (`--corte-primero`). Usa milisegundos sin
+redondear para exigir ≤2 000 ms, recorre todas las páginas y compara flujo, materiales
+y conteos de todas las UP elegibles con consultas canónicas independientes. «Frío»
+significa primera petición de negocio de un proceso nuevo; no se vacían las cachés
+de PostgreSQL ni del sistema operativo. No mide todavía carga inicial de pantalla,
+WAN ni recursos de AWS.
+
+La copia contiene 26 468 órdenes, 125 840 UP y 2 222 389 eventos. El copiador retira
+solamente del destino cuatro índices históricos de ensayo ajenos a las migraciones
+y alinea sus secuencias. El origen queda intacto. Esa copia histórica replicada no
+demuestra un año independiente de 100 órdenes diarias: sigue en el punto 5.
+
+La puerta final del código del bloque pasó en tres copias distintas:
+
+| Caso | Tiempo HTTP | Resultado |
+|---|---|---|
+| Resumen como primera petición | **1 426 ms** | 200, sin calentamiento del negocio |
+| Crear listado como primera petición | **1 791 / 1 754 ms** | Dos respuestas 201, dos copias distintas |
+| Crear listado después del resumen | **920 ms** | 201 |
+| Todas las páginas | p95 **11–15 ms**, máximo **24 ms** | 5 343 filas, 107 páginas por ejecución, sin omisiones/duplicados |
+| Veinte sesiones leyendo páginas | p95 **118–289 ms**, máximo **292 ms** | Cero errores; una identidad con veinte sesiones |
+| Arranque separado de esas mediciones | **211–214 ms** | No adelanta el cálculo al arranque |
+
+Las tres ejecuciones contrastaron 9 932 UP con la medición canónica, estado directo
+de materiales y conteos independientes. También comprobaron todos los indicadores
+y filas activas a un instante fijo, con y sin diferir el detalle de entregadas.
+Esto demuestra el objetivo local de dos segundos en esas ejecuciones, sin certificar
+capacidad sostenida, veinte identidades o tiempos de la pantalla completa.
+
+Comparación controlada adicional: código de `dev 3f6ecfe`, en otra copia con el mismo
+esquema 094 y transporte HTTP, dio **3 436 ms** de primer resumen y **1 965 ms** de
+creación posterior. El artefacto anterior recibió únicamente los archivos de migración
+y privilegios 094 para que el guardia admitiera ese esquema; sus consultas y lógica
+eran las anteriores. Por tanto, compara código con índices iguales y no reproduce
+exactamente el DDL ni el cronómetro de la medición histórica 3 441/2 111 ms.
+
+Se conservan los ensayos fallidos: primeras creaciones de 2 148–2 304 ms durante
+los ajustes y un índice de cobertura de 127 MiB que no alcanzó dos segundos.
+Ese índice no se incorpora. Un verificador se interrumpió antes de emitir resultado
+final, sin señal registrada; su causa no está confirmada. La comparación posterior
+usa huellas por UP para limitar su memoria y el copiador informa señales/error del
+proceso hijo. Las dos primeras expectativas del nuevo test comparaban funciones o
+campos `undefined` internos con JSON público: se corrigió el oráculo de transporte,
+sin rebajar indicadores ni comprobaciones. Ningún resultado caliente sustituye una
+primera lectura fallida; la puerta exige milisegundos sin redondear.
+
+`verificar-exportacion.mjs` exige >20 000 filas, orden/identidad/hash completos,
+concurrencia de escritura, desconexiones y recursos durante una descarga pausada.
+Incluye cinco lecturas individuales y veinte sesiones de Rentabilidad. Aplica
+1 500 ms a la latencia individual y p95 concurrente: una lectura correcta pero lenta
+termina con código 1. Las veinte sesiones de este ensayo pertenecen a una identidad;
+no sustituyen la carga mixta sostenida con veinte identidades del punto 6. CPU/RSS
+del conductor incluyen el lector CSV y los oráculos, no solo la API.
+
+La ejecución final CSV entregó **26 468 filas**, **8 433 184 bytes**, en **3 553 ms**,
+con orden, identidad, tamaño y SHA-256 completos. Conservó el corte anterior a una
+captura y un cambio de prioridad concurrentes; otra preparación respondió 429.
+El aborto en preparación liberó recursos en **146 ms**, sin pedir otro lote; el aborto
+en transferencia eliminó el temporal en **3 ms**. El umbral diagnóstico anual del
+verificador es 30 s; no cambia el presupuesto histórico de 3 s para 2 000 órdenes
+de `medir.mjs` ni acredita descarga WAN.
+
+**Rentabilidad bajo veinte lecturas no cumple capacidad:** cinco lecturas individuales
+dieron **456 / 248 / 235 / 212 / 217 ms**, todas 200 y con los mismos importes.
+Durante la descarga CSV pausada, veinte sesiones respondieron 200 y conservaron
+todos los importes, pero dieron p95 **7 896 ms**, superior a **1 500 ms**. El
+verificador terminó con **código 1** por ese incumplimiento; no se rebajó el umbral.
+Queda para el punto 6, junto con la carga mixta, identidades distintas y recursos
+sostenidos. No hay corrección financiera en este bloque ni certificación productiva.
+
+Antes de lanzar esas veinte lecturas, la descarga pausada dejó **cero transacciones
+ociosas y cero consultas activas** del runtime (dos conexiones inactivas). Las 100
+muestras durante las lecturas observaron máximo de **20 conexiones / 20 activas**,
+**cero esperas de bloqueo** y hasta seis transacciones entre sentencias de las lecturas;
+no prueban una fuga de la exportación. No hubo fallos del muestreo. El RSS máximo
+del proceso combinado API/conductor fue **418 234 368 bytes**: incluye el CSV completo,
+oráculos y resultados, por lo que no constituye el consumo aislado de la API. Falta
+medir CPU/memoria de PostgreSQL y espera del pool durante carga sostenida en el punto 6.
+
+La primera suite completa detectó una expectativa inválida en `inteligencia.test.js`:
+comparaba las 200 filas del detalle de hechos con un indicador completo de 202.
+El contrato existente de ese detalle declara `truncado`; otra prueba del mismo
+archivo ya comprueba esa frontera. Se conserva la captura, el incremento del
+indicador, el pago y la aparición del folio nuevo. Se añade conteo SQL independiente
+del día y se exige el aviso exacto de truncamiento. No se cambió el producto ni se
+aumentó el límite. **El detalle de hechos de Inteligencia sigue siendo una lectura
+acotada a 200, con aviso; no se presenta como una lista completa recuperada en este
+bloque.** Su paginación y totales completos quedan registrados para la revisión
+de cobertura de lecturas antes de certificar el ERP.
+
+### Verificación funcional final
+
+| Verificación | Resultado |
+|---|---|
+| Dependencias del lockfile, sin scripts | Aprobada; permanece el aviso de deprecación de Recharts 2 |
+| Lint / compilación | Aprobados; lint sin avisos, build conserva el aviso de bundle de 3,31 MB |
+| Unitarias | **185/185**, cero fallos y omisiones |
+| API completa después de corregir el oráculo | **932/932**, cero fallos, cancelaciones y omisiones |
+| Privilegios / instalación sin ejemplos / migrador | **37 + 4 + 30 = 71**, clúster desechable eliminado |
+| Chromium: comandos, recarga, páginas, búsquedas y 400 días | **18/18**, cero fallos y omisiones |
+| Puertas finales de Producción de dos segundos | Tres ejecuciones aprobadas, código 0 |
+| CSV/Rentabilidad bajo descarga pausada | Integridad y limpieza aprobadas; código 1 por p95 concurrente de Rentabilidad |
+| Firefox / AWS / recuperación coordinada en cuatro horas | No ejecutados |
+
+La primera API completa dio **931/932** por el oráculo de Inteligencia descrito;
+se conserva junto con la repetición aprobada. No se desactivaron pruebas ni se
+rebajaron reglas. Los informes HTTP, planes, resultados, fallos anteriores y
+manifiestos SHA-256 de fuentes se conservan en
+`_privado/propuestas/infraestructura-20261010/implementacion/punto3-exportaciones-produccion/`,
+excluido de Git. El esquema evaluado es 094, PostgreSQL 18.6 con dos CPU/3 GiB,
+Node 22.23.3 en el Mac; los orígenes históricos no se modifican y las bases de
+cada ejecución se eliminan mediante sus arneses. Los cinco controles de CI deben
+aprobar el mismo commit del PR antes de integrar en `dev`; no autorizan despliegue.
+
+### Reversión y pendientes
+
+Conservar 094 y sus declaraciones en cualquier artefacto de reversión compatible
+con el esquema: el binario anterior sin ellas se niega a arrancar. Revertir consultas
+o dejar de crear bloques nuevos no exige borrar hechos. Mantener el lector de bloques
+y diccionarios hasta que caduquen todos los cortes nuevos (cinco minutos, con escritores
+detenidos), o conservarlo en el artefacto de reversión. Un lector antiguo no interpreta
+la representación nueva. No borrar datos ni reescribir migraciones publicadas.
+
+Al cerrar este punto, informar a David y esperar su OK antes del punto 4, el presupuesto
+de 600 ms de creación del corte de Órdenes. Los incumplimientos de concurrencia quedan
+registrados para el punto 6. AWS permanece al final; Firefox y recuperación coordinada
+en cuatro horas todavía no se han ejecutado.

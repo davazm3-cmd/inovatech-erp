@@ -54,8 +54,8 @@ function adaptarContexto(o,hoy) {
 }
 
 // Todas las lecturas comparten la transacción del llamador y su autorización.
-export async function calcularTablero(c, config, auth) {
-  const unidades = await leerUnidades(c, config, {query: {dias_entregadas: 30}}, auth);
+export async function calcularTablero(c, config, auth,{detalleEntregadas=false}={}) {
+  const unidades = await leerUnidades(c, config, {query: {dias_entregadas: 30}}, auth,{detalleEntregadas});
   const estructura = await leerEstructura(c, config, {query: {}}, auth);
   const historial = await leerHistorial(c, config, {query: {dias: 30}}, auth);
   const ordenes = labScope(auth,'ordenes.leer') ? await contextoComercial(c,config,unidades) : null;

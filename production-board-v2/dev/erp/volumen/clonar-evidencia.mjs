@@ -36,6 +36,12 @@ if (migrated.status !== 0) process.exit(migrated.status ?? 1);
 const statistics = new pg.Client({...ownerDb(cfg), statement_timeout: 120000});
 await statistics.connect();
 try {
+  // La evidencia histórica conserva cuatro índices de ensayo ajenos a las migraciones.
+  // Retirarlos SOLO del destino evita acreditar rendimiento dependiente de DDL no publicado.
+  const ensayos=(await statistics.query(`SELECT indexname,indexdef FROM pg_indexes WHERE schemaname='public'
+    AND indexname=ANY($1::text[])`,[['prueba_salud_bitacora','prueba_salud_operaciones','prueba_salud_salidas','prueba_salud_visitas']])).rows;
+  for(const x of ensayos) await statistics.query(`DROP INDEX public."${x.indexname}"`);
+  console.log(JSON.stringify({preparacion:'índices de ensayo retirados solo de la copia',indices:ensayos}));
   // La replicación histórica insertó números explícitos sin avanzar las identidades.
   // Reparar solamente la copia permite usar comandos reales en los casos adicionales.
   const identities=(await statistics.query(`SELECT c.relname,a.attname,pg_get_serial_sequence('public.'||quote_ident(c.relname),a.attname) AS sequence
@@ -49,5 +55,6 @@ try {
 } finally {await statistics.end();}
 if (process.argv.length > 3) {
   const run = spawnSync(process.execPath, process.argv.slice(3), {stdio: 'inherit', env: process.env});
+  if(run.signal || run.error)console.error(`El verificador no terminó normalmente: ${run.signal ?? run.error.message}`);
   process.exit(run.status ?? 1);
 }
