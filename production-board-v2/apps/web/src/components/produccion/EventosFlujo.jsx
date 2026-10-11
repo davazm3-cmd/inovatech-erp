@@ -1,3 +1,4 @@
+import {toast} from 'sonner';
 import { useEffect, useMemo, useState } from 'react';
 import { Search, History, ListChecks, Users, Flag, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -63,7 +64,7 @@ const EventosFlujo = ({ model, onOpenTimeline }) => {
     const ev = e.type === 'evidencia'
       ? { id: e.id, type: 'EvidenceAttached', label: 'Evidencia adjuntada', ts: new Date(e.at).getTime(), user: e.actor, station: '—', detail: e.note }
       : eventoDeUnidad({ ...e, seq: e.id }, e.unit_code);
-    return { ...ev, unit: porUuid[e.unit_id] || { id: e.unit_code, orderCode: e.folio, tipo: e.work_name, paciente: e.patient_reference } };
+    return { ...ev, unit: porUuid[e.unit_id] || { uuid: e.unit_id, id: e.unit_code, orderCode: e.folio, tipo: e.work_name, paciente: e.patient_reference } };
   }), [estado.items, porUuid]);
   const resumen = estado.resumen || { total: 0, unidades: 0, usuarios: 0, ultimas_24h: 0 };
 
@@ -113,7 +114,7 @@ const EventosFlujo = ({ model, onOpenTimeline }) => {
                 <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-muted-foreground">{fmtFecha(ev.ts)}</td>
                 <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums">{fmtHora(ev.ts)}</td>
                 <td className="whitespace-nowrap px-3 py-2">
-                  <button type="button" onClick={() => ev.unit.uuid && onOpenTimeline?.(ev.unit)} className="font-mono font-semibold hover:text-primary hover:underline">{ev.unit.id}</button>
+                  <button type="button" onClick={async () => {try {if (ev.unit.uuid) onOpenTimeline?.((await api(`/produccion/tablero/unidades/${ev.unit.uuid}`)).unit);} catch(error) {toast.error(describeError(error));}}} className="font-mono font-semibold hover:text-primary hover:underline">{ev.unit.id}</button>
                   <span className="ml-1.5 text-muted-foreground">{ev.unit.orderCode}</span>
                 </td>
                 <td className="px-3 py-2">

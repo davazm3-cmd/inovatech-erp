@@ -46,7 +46,7 @@ const ProduccionSummary = ({ activeKey, onNav, flowModel }) => {
     bloqueos: flowModel?.calidad?.bloqueadas ?? 0,
   };
 
-  const ordenesRiesgo = sla?.ordersAtRisk?.length ?? 0;
+  const ordenesRiesgo = sla?.counts?.ordersAtRisk ?? sla?.ordersAtRisk?.length ?? 0;
   if (!flowModel) return null;
 
   return (

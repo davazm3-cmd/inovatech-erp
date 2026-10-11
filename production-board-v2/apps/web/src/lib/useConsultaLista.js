@@ -11,6 +11,7 @@ export function useConsultaLista(path, filters) {
   const refresh = useCallback(() => setVersion(v => v + 1), []);
   useEffect(() => {
     const seq = ++sequence.current;
+    if (!path) {setState({data: null, loading: false, error: null, cut: null, cursors: [null], index: 0}); return;}
     controller.current?.abort();
     const abort = new AbortController(); controller.current = abort;
     setState({data: null, loading: true, error: null, cut: null, cursors: [null], index: 0});

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import {toast} from 'sonner';
 import { Helmet } from 'react-helmet';
 import {
   ClipboardCheck,
@@ -21,18 +22,21 @@ import {
 import { Button } from '@/components/ui/button';
 import { estadoVacioTablero } from '@/lib/estadosVacios';
 import { cn } from '@/lib/utils';
-import { normalizarTexto } from '@/lib/texto';
-import { enrichOrden, filtrosDeClinica, dentistasDe } from '@/lib/clientesOrden';
 import FilterBar from '@/components/kanban/FilterBar';
 import FlowBoard from '@/components/flow/FlowBoard';
 import DesplazamientoTablero from '@/components/flow/DesplazamientoTablero';
 import UnitTimelineSheet from '@/components/flow/UnitTimelineSheet';
 import ReturnStationDialog from '@/components/flow/ReturnStationDialog';
 import { AdelantarDialog, EntregaDialog } from '@/components/flow/DialogosFlujo';
-import { SLA_META } from '@/lib/flow';
+import {modeloPresentacion} from '@/lib/operacion';
+import {useApiQuery} from '@/lib/useApi';
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import {api, describeError} from '@/lib/api';
+import Paginacion from './Paginacion';
+import {LoadingState, ErrorState} from './StateViews';
+import { SLA_META, buildFlowModel } from '@/lib/flow';
 import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
-import { useApiQuery } from '@/lib/useApi';
 import { pestanaVisible } from '@/lib/orderConfig';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
@@ -46,7 +50,6 @@ import Capacidad from './Capacidad';
 import Bottlenecks from './Bottlenecks';
 import SlaEngine from './SlaEngine';
 import FlowAnalytics from './FlowAnalytics';
-import RetrabajosResumen from './RetrabajosResumen';
 import EventosFlujo from './EventosFlujo';
 import ConsumoAlCompletar, { materialesPorConsumir } from './ConsumoAlCompletar';
 import TabsScroller from './TabsScroller';
@@ -75,13 +78,13 @@ const ProduccionPage = ({
   volver,
   quickNav,
   orders = [],
-  flowModel,
+  flowModel: globalModel,
   onCompleteUnit,
   onMoveUnit,
   onReturnUnit,
   onStartUnit,
   onDeliverUnits,
-  onReload,
+  onReload: reloadGlobal,
   headerCompact = false,
   onHeaderCompact,
   onOpenInventarios,
@@ -122,7 +125,7 @@ const ProduccionPage = ({
   const completarUnidad = async (u) => {
     const materiales = canOperate ? await materialesPorConsumir(u) : null;
     if (materiales) setConsumo({ unit: u, materiales });
-    else onCompleteUnit(u);
+    else {await onCompleteUnit(u); pagina.refresh();}
   };
 
   // Filtros del tablero (vida propia dentro de Producción).
@@ -133,11 +136,13 @@ const ProduccionPage = ({
   const [kbClinica, setKbClinica] = useState('all');
   const [kbOnlyUrgent, setKbOnlyUrgent] = useState(false);
   const [kbOnlyToday, setKbOnlyToday] = useState(false);
-  const doctores = useMemo(() => dentistasDe(orders), [orders]);
-  const clinicas = useMemo(() => filtrosDeClinica(orders), [orders]);
+  const opciones = useApiQuery(can('ordenes.leer') ? '/tablero/ordenes/opciones' : null);
+  const doctores = (opciones.data?.dentists ?? []).map(d => ({id:d.id,label:d.name}));
+  const clinicas = [{id:'all',label:'Todas las clínicas'}, {id:'independiente',label:'Clientes independientes'},
+    ...(opciones.data?.customers ?? []).filter(c => c.kind === 'clinic').map(c => ({id:c.id,label:c.name}))];
 
   // Retrabajos (lista real) para la pestaña y su resumen.
-  const reworks = useApiQuery(tab === 'retrabajos' ? '/calidad/retrabajos' : null);
+
 
   // Navegación rápida desde el sidebar contextual global.
   // El resumen de hoy ya no vive dentro del contenido principal.
@@ -182,43 +187,33 @@ const ProduccionPage = ({
 
   // Contadores de pestañas: todos derivados de la UP (model.calidad).
   const counts = useMemo(() => ({
-    tablero: flowModel ? flowModel.kpis.find((k) => k.id === 'wip')?.value : 0,
-    restricciones: flowModel ? flowModel.stations.filter((s) => s.constraintScore >= 50).length : 0,
-    'riesgo-sla': flowModel ? flowModel.sla.atRisk.length : 0,
-    inspeccion: flowModel?.calidad.pendientesInspeccion ?? 0,
-    'no-conformidades': flowModel?.calidad.ncAbiertas ?? 0,
-    retrabajos: flowModel?.calidad.retrabajosActivos ?? 0,
-  }), [flowModel]);
+    tablero: globalModel ? globalModel.kpis.find((k) => k.id === 'wip')?.value : 0,
+    restricciones: globalModel ? globalModel.stations.filter((s) => s.constraintScore >= 50).length : 0,
+    'riesgo-sla': globalModel ? globalModel.sla.counts?.atRisk ?? globalModel.sla.atRisk.length : 0,
+    inspeccion: globalModel?.calidad.pendientesInspeccion ?? 0,
+    'no-conformidades': globalModel?.calidad.ncAbiertas ?? 0,
+    retrabajos: globalModel?.calidad.retrabajosActivos ?? 0,
+  }), [globalModel]);
 
-  // UP visibles en el tablero según los filtros activos (contexto comercial: orden, paciente, dentista, cliente).
-  const boardUnits = useMemo(() => {
-    if (!flowModel) return [];
-    const q = normalizarTexto(kbSearch.trim());
-    return flowModel.units.filter((u) => {
-      // Entregadas: solo si las reglas del tablero lo piden (produccion.tablero.mostrar_entregadas).
-      if (u.delivered && !mostrarEntregadas) return false;
-      const o = enrichOrden(u.order || {});
-      if (kbCategory !== 'all' && u.category !== kbCategory) return false;
-      if (kbPriority !== 'all' && u.priority !== kbPriority) return false;
-      if (kbDoctor !== 'all' && u.doctorId !== kbDoctor) return false;
-      if (kbSla !== 'all' && u.sla !== kbSla) return false;
-      if (kbClinica !== 'all') {
-        if (kbClinica === 'independiente') {
-          if (o.clinicaId) return false;
-        } else if (o.clinicaId !== kbClinica) return false;
-      }
-      if (kbOnlyUrgent && u.priority === 'normal') return false;
-      if (kbOnlyToday && !o.today) return false;
-      if (q) {
-        return [u.id, u.tipo, u.orderCode, u.paciente, u.dentista, o.customerName, o.work]
-          .some((v) => normalizarTexto(v).includes(q));
-      }
-      return true;
-    });
-  }, [flowModel, kbSearch, kbCategory, kbPriority, kbDoctor, kbClinica, kbSla, kbOnlyUrgent, kbOnlyToday, mostrarEntregadas]);
-
-  // H-113: UP del tablero antes de los filtros (solo la regla de entregadas) y por qué está vacío (lib/estadosVacios.js).
-  const unidadesTablero = useMemo(() => (flowModel?.units ?? []).filter((u) => !u.delivered || mostrarEntregadas), [flowModel, mostrarEntregadas]);
+  const vista = tab === 'riesgo-sla' ? 'riesgo' : tab === 'inspeccion' ? 'inspeccion' : tab === 'restricciones' ? 'restricciones' : 'tablero';
+  const pagina = useConsultaLista(['tablero','riesgo-sla','inspeccion','restricciones'].includes(tab) ? '/produccion/tablero' : null,
+    {q: kbSearch, categoria: kbCategory, prioridad: kbPriority, dentista: kbDoctor === 'all' ? undefined : kbDoctor,
+      clinica: kbClinica === 'all' ? undefined : kbClinica, sla: kbSla, solo_prioritarias: kbOnlyUrgent, solo_hoy: kbOnlyToday,
+      entregadas: mostrarEntregadas, orden: orderFilter?.orderId || undefined, vista, inspeccion: inspeccionListFilter});
+  const flowModel = useMemo(() => {
+    const base = pagina.data?.model ? modeloPresentacion(pagina.data.model) : globalModel ?? buildFlowModel(null);
+    const units = pagina.data?.items ?? [];
+    const risk = units.filter(u => !u.pendiente && !u.delivered && u.sla !== 'ok');
+    const ordersAtRisk = Object.values(risk.reduce((a,u) => {
+      (a[u.orderId] ||= {orderCode: u.orderCode, orderId: u.orderId, paciente: u.paciente, dentista: u.dentista,
+        dueTs: u.dueTs, worstBuffer: u.bufferH, units: []}).units.push(u); return a;
+    }, {}));
+    return {...base, units, stations: base.stations.map(s => ({...s, units: units.filter(u => !u.delivered && u.station === s.id)})),
+      sla: {...base.sla, atRisk: risk, ordersAtRisk, live: units.filter(u => !u.pendiente && !u.delivered)}};
+  }, [globalModel, pagina.data]);
+  const onReload = () => {pagina.refresh(); reloadGlobal?.();};
+  const boardUnits = flowModel.units;
+  const unidadesTablero = {length: pagina.data?.total ?? 0};
   const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
     || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
   const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
@@ -237,8 +232,10 @@ const ProduccionPage = ({
   };
 
   // Entregar: todas las UP listas de la orden (el diálogo permite elegir).
-  const abrirEntrega = (unit) => {
-    const hermanas = flowModel.units.filter((u) => u.orderId === unit.orderId && !u.pendiente);
+  const abrirEntrega = async (unit) => {
+    let hermanas;
+    try {hermanas = (await api(`/produccion/ordenes/${unit.orderId}/unidades`)).items.filter(u => !u.pendiente);}
+    catch (error) {toast.error(describeError(error)); return;}
     setEntrega({
       orderId: unit.orderId, orderCode: unit.orderCode,
       listas: hermanas.filter((u) => u.status === 'lista'),
@@ -388,7 +385,7 @@ const ProduccionPage = ({
                     onReturn={setReturnUnit}
                     onOpenTimeline={setTimelineUnit}
                     onOpenStation={openStationAnalysis}
-                    onStart={onStartUnit}
+                    onStart={async u => {await onStartUnit(u); pagina.refresh();}}
                     onDeliver={abrirEntrega}
                     onInspect={abrirInspeccion}
                   />
@@ -396,6 +393,11 @@ const ProduccionPage = ({
               )}
             </>
           )}
+          {['tablero','riesgo-sla','inspeccion','restricciones'].includes(tab) && <>
+            {pagina.loading && <LoadingState label="Cargando página…" />}
+            {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
+            <Paginacion pagina={pagina} />
+          </>}
           {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} />}
           {tab === 'restricciones' && <Bottlenecks model={flowModel} onOpenTimeline={setTimelineUnit} />}
           {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} />}
@@ -406,6 +408,7 @@ const ProduccionPage = ({
               canInspect={canInspect}
               canReturn={canOperate}
               listFilter={inspeccionListFilter}
+              total={pagina.data?.total}
               filterLabel={summaryKey ? 'Panel operacional' : null}
               onClearFilter={() => setSummaryKey(null)}
               onChanged={onReload}
@@ -426,8 +429,7 @@ const ProduccionPage = ({
           )}
           {tab === 'retrabajos' && (
             <div className="kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-              <RetrabajosResumen reworkList={reworks.data?.items || []} model={flowModel} />
-              <Retrabajos reworks={reworks} model={flowModel} externalStatus={summaryKey === 'retrabajos' ? 'activos' : null} onClearFilter={() => setSummaryKey(null)}
+              <Retrabajos model={flowModel} externalStatus={summaryKey === 'retrabajos' ? 'activos' : null} onClearFilter={() => setSummaryKey(null)}
                 canCreate={can('calidad.inspeccionar', 'calidad.gestionar')} canUpdate={can('calidad.gestionar', 'produccion.operar')} onChanged={onReload} />
             </div>
           )}
@@ -453,15 +455,15 @@ const ProduccionPage = ({
         unit={returnUnit}
         open={!!returnUnit}
         onOpenChange={(o) => { if (!o) setReturnUnit(null); }}
-        onConfirm={(data) => onReturnUnit?.(returnUnit, data)}
+        onConfirm={async data => {const result = await onReturnUnit?.(returnUnit,data); pagina.refresh(); return result;}}
       />
-      <AdelantarDialog target={adelanto} onOpenChange={(o) => { if (!o) setAdelanto(null); }} onConfirm={onMoveUnit} />
-      <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={onDeliverUnits} />
+      <AdelantarDialog target={adelanto} onOpenChange={(o) => { if (!o) setAdelanto(null); }} onConfirm={async (...args) => {const result = await onMoveUnit(...args); pagina.refresh(); return result;}} />
+      <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={async (...args) => {const result = await onDeliverUnits(...args); pagina.refresh(); return result;}} />
       <ConsumoAlCompletar
         key={consumo?.unit?.uuid ?? 'sin-consumo'}
         objetivo={consumo}
         onCancel={() => setConsumo(null)}
-        onCompletar={(u) => { setConsumo(null); onCompleteUnit(u); }}
+        onCompletar={async u => {setConsumo(null); await onCompleteUnit(u); pagina.refresh();}}
       />
 
       <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }} />

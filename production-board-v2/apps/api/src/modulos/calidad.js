@@ -1,8 +1,9 @@
+import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText} from '../comun.js';
+import {readRoute, commandRoute, receiptFrom, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, cursorParam, limitParam} from '../comun.js';
 import {unidadParaActualizar, eventoUnidad, avanzarUnidad, regresarUnidad, nodosRuta, bloquearEnviosDe} from '../dominio/flujo.js';
 import {eventoOrden} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
@@ -37,6 +38,55 @@ async function materialesCompletos(c, config, unit) {
   return {completos: !r.demanda_pendiente && r.total === r.atendidas && r.por_evaluar === 0, demandaPendiente: r.demanda_pendiente};
 }
 
+// Los filtros y totales se aplican al conjunto completo del mismo corte autorizado.
+function coincideCalidad(r, f) {
+  if (f.unit_id && r.unit_id !== f.unit_id) return false;
+  const pendiente = !['cerrada','completado'].includes(r.status);
+  if ((f.solo_pendientes || ['pendientes','activos'].includes(f.estado)) && !pendiente) return false;
+  if (!['all','pendientes','activos'].includes(f.estado) && r.status !== f.estado) return false;
+  if (f.severidad && f.severidad !== 'all' && r.severity !== f.severidad) return false;
+  if (f.origen && f.origen !== 'all' && r.origin !== f.origen) return false;
+  const normal = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  return !f.q || [r.code,r.folio,r.unit_code,r.description,r.reason].some(v => normal(v).includes(normal(f.q)));
+}
+
+export async function leerNoConformidades(c, config, req, auth, completa = false) {
+    if (req.query?.consulta_id) {
+      const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(50,50)}), req.query);
+      return paginaConsulta(c, config, auth, 'no-conformidades', q);
+    }
+    const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_revision', 'cerrada']).optional(), unit_id: uuid.optional()}), req.query ?? {});
+    const items = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
+      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
+      u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
+      ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
+      (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
+      FROM nonconformities x JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(x.laboratory_id,x.detected_by) LEFT JOIN users cb ON (cb.laboratory_id,cb.id)=(x.laboratory_id,x.closed_by)
+      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reopened_by)
+      WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2) AND ($3::uuid IS NULL OR x.unit_id=$3) ORDER BY x.created_at DESC,x.id ${completa ? '' : 'LIMIT 501'}`,
+      [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
+    return {items:completa ? items : items.slice(0,500),truncated:!completa && items.length>500,consulta_path:'/api/v1/calidad/no-conformidades/consultas'};
+}
+
+export async function leerRetrabajos(c, config, req, auth, completa = false) {
+    if (req.query?.consulta_id) {
+      const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(50,50)}), req.query);
+      return paginaConsulta(c, config, auth, 'retrabajos', q);
+    }
+    const q = parse(z.strictObject({estado: z.enum(['pendiente', 'en_proceso', 'completado']).optional(), unit_id: uuid.optional()}), req.query ?? {});
+    const items = (await c.query(`SELECT r.id,r.code,r.origin,r.reason,r.status,${isoText('r.created_at')} AS created_at,${isoText('r.started_at')} AS started_at,
+      ${isoText('r.completed_at')} AS completed_at,r.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
+      x.code AS nc_code,sm.display_name AS assigned_to,u.display_name AS created_by
+      FROM reworks r JOIN production_units pu ON (pu.laboratory_id,pu.id)=(r.laboratory_id,r.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(r.laboratory_id,r.order_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.station_id) LEFT JOIN nonconformities x ON (x.laboratory_id,x.id)=(r.laboratory_id,r.nonconformity_id)
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.assigned_staff_id) JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.created_by)
+      WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2) AND ($3::uuid IS NULL OR r.unit_id=$3) ORDER BY r.created_at DESC,r.id ${completa ? '' : 'LIMIT 501'}`,
+      [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
+    return {items:completa ? items : items.slice(0,500),truncated:!completa && items.length>500,consulta_path:'/api/v1/calidad/retrabajos/consultas'};
+}
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
 
@@ -45,6 +95,61 @@ export async function registrar({app, pool, config}) {
     existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
   });
 
+
+  const paginaReceipt = receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()});
+
+  command('/api/v1/calidad/no-conformidades/consultas', {
+    name: 'consultarNoConformidades', permissions: LEER, isolation: 'repeatable-read',
+    schema: z.strictObject({estado: z.enum(['all','pendientes','abierta','en_revision','cerrada']).default('all'), unit_id: uuid.optional(),
+      q: z.string().trim().max(200).default(''), severidad: z.enum(['all','menor','mayor','critica']).default('all'), solo_pendientes: z.boolean().default(false)}),
+    receipt: paginaReceipt,
+    execute: async ({client: c, auth, body: filters, key}) => {
+      const base = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
+      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_status,oa.folio,s.code AS station_code,s.label AS station_label,
+      u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
+      ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
+      (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
+      FROM nonconformities x JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(x.laboratory_id,x.detected_by) LEFT JOIN users cb ON (cb.laboratory_id,cb.id)=(x.laboratory_id,x.closed_by)
+      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reopened_by)
+      WHERE x.laboratory_id=$1 ORDER BY x.created_at DESC,x.id`, [config.labId])).rows;
+      const items = base.filter(r => coincideCalidad(r, filters));
+      const pendientes = base.filter(r => r.status !== 'cerrada');
+      const resumen = {pendientes: pendientes.length,
+        unidades_activas: new Set(pendientes.filter(r => ['en_flujo','lista'].includes(r.unit_status)).map(r => r.unit_id)).size};
+      const cut = await guardarConsulta(c, config, auth, 'no-conformidades', filters, {items, summary: resumen});
+      return {status: 201, result: {operation_id: key, ...cut}};
+    },
+  });
+
+  command('/api/v1/calidad/retrabajos/consultas', {
+    name: 'consultarRetrabajos', permissions: LEER, isolation: 'repeatable-read',
+    schema: z.strictObject({estado: z.enum(['all','activos','pendiente','en_proceso','completado']).default('all'), unit_id: uuid.optional(),
+      q: z.string().trim().max(200).default(''), origen: z.enum(['all','no-conformidad','inspeccion','solicitud-clinica','regreso-tablero']).default('all'), solo_pendientes: z.boolean().default(false)}),
+    receipt: paginaReceipt,
+    execute: async ({client: c, auth, body: filters, key}) => {
+      const base = (await c.query(`SELECT r.id,r.code,r.origin,r.reason,r.status,${isoText('r.created_at')} AS created_at,${isoText('r.started_at')} AS started_at,
+      ${isoText('r.completed_at')} AS completed_at,r.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_status,oa.folio,s.code AS station_code,s.label AS station_label,
+      x.code AS nc_code,sm.display_name AS assigned_to,u.display_name AS created_by
+      FROM reworks r JOIN production_units pu ON (pu.laboratory_id,pu.id)=(r.laboratory_id,r.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(r.laboratory_id,r.order_id)
+      JOIN stations s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.station_id) LEFT JOIN nonconformities x ON (x.laboratory_id,x.id)=(r.laboratory_id,r.nonconformity_id)
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.assigned_staff_id) JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.created_by)
+      WHERE r.laboratory_id=$1 ORDER BY r.created_at DESC,r.id`, [config.labId])).rows;
+      const items = base.filter(r => coincideCalidad(r, filters));
+      const pendientes = base.filter(r => r.status !== 'completado');
+      const resumen = {pendientes: pendientes.length,
+        unidades_activas: new Set(pendientes.filter(r => ['en_flujo','lista'].includes(r.unit_status)).map(r => r.unit_id)).size};
+      const now = (await c.query('SELECT transaction_timestamp() AS now')).rows[0].now.getTime();
+      const cerrados = base.filter(r => r.status === 'completado');
+      resumen.retrabajos = {abiertos: pendientes.length, cerrados: cerrados.length, total: base.length,
+        porCausa: Object.entries(base.reduce((a,r) => {a[r.origin]=(a[r.origin]||0)+1; return a;}, {})).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])),
+        horas: pendientes.reduce((a,r) => a+(now-new Date(r.created_at).getTime())/3600000,0),
+        promedioCierre: cerrados.length ? cerrados.reduce((a,r) => a+(new Date(r.completed_at)-new Date(r.created_at))/3600000,0)/cerrados.length : null};
+      const cut = await guardarConsulta(c, config, auth, 'retrabajos', filters, {items, summary: resumen});
+      return {status: 201, result: {operation_id: key, ...cut}};
+    },
+  });
   read('/api/v1/calidad/checklists', LEER, async (c) => {
     const items = (await c.query(`SELECT q.id,q.code,q.name,q.active,q.current_version,q.revision::text AS revision,pl.code AS line_code,v.items,v.reason,${isoText('v.created_at')} AS version_at
       FROM quality_checklists q JOIN quality_checklist_versions v ON (v.laboratory_id,v.checklist_id,v.version)=(q.laboratory_id,q.id,q.current_version)
@@ -148,22 +253,7 @@ export async function registrar({app, pool, config}) {
   });
 
   // AUD-10 (H-98): cada no conformidad dice si su orden está cancelada (se cerró sola con «Orden cancelada») y su última reapertura.
-  read('/api/v1/calidad/no-conformidades', LEER, async (c, req) => {
-    const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_revision', 'cerrada']).optional(), unit_id: uuid.optional()}), req.query ?? {});
-    const items = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
-      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
-      u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
-      ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
-      (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
-      FROM nonconformities x JOIN production_units pu ON (pu.laboratory_id,pu.id)=(x.laboratory_id,x.unit_id)
-      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(x.laboratory_id,x.order_id) JOIN stations s ON (s.laboratory_id,s.id)=(x.laboratory_id,x.station_id)
-      JOIN users u ON (u.laboratory_id,u.id)=(x.laboratory_id,x.detected_by) LEFT JOIN users cb ON (cb.laboratory_id,cb.id)=(x.laboratory_id,x.closed_by)
-      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reopened_by)
-      WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2) AND ($3::uuid IS NULL OR x.unit_id=$3) ORDER BY x.created_at DESC LIMIT 500`,
-      [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
-    return {items};
-  });
-
+  read('/api/v1/calidad/no-conformidades', LEER, (c, req, auth) => leerNoConformidades(c, config, req, auth));
   command('/api/v1/calidad/no-conformidades', {
     name: 'registrarNoConformidad', permissions: ['calidad.inspeccionar', 'calidad.gestionar'],
     schema: ncSchema.extend({unit_id: uuid}),
@@ -228,19 +318,7 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  read('/api/v1/calidad/retrabajos', LEER, async (c, req) => {
-    const q = parse(z.strictObject({estado: z.enum(['pendiente', 'en_proceso', 'completado']).optional(), unit_id: uuid.optional()}), req.query ?? {});
-    const items = (await c.query(`SELECT r.id,r.code,r.origin,r.reason,r.status,${isoText('r.created_at')} AS created_at,${isoText('r.started_at')} AS started_at,
-      ${isoText('r.completed_at')} AS completed_at,r.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
-      x.code AS nc_code,sm.display_name AS assigned_to,u.display_name AS created_by
-      FROM reworks r JOIN production_units pu ON (pu.laboratory_id,pu.id)=(r.laboratory_id,r.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(r.laboratory_id,r.order_id)
-      JOIN stations s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.station_id) LEFT JOIN nonconformities x ON (x.laboratory_id,x.id)=(r.laboratory_id,r.nonconformity_id)
-      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.assigned_staff_id) JOIN users u ON (u.laboratory_id,u.id)=(r.laboratory_id,r.created_by)
-      WHERE r.laboratory_id=$1 AND ($2::text IS NULL OR r.status=$2) AND ($3::uuid IS NULL OR r.unit_id=$3) ORDER BY r.created_at DESC LIMIT 500`,
-      [config.labId, q.estado ?? null, q.unit_id ?? null])).rows;
-    return {items};
-  });
-
+  read('/api/v1/calidad/retrabajos', LEER, (c, req, auth) => leerRetrabajos(c, config, req, auth));
   command('/api/v1/calidad/retrabajos', {
     name: 'crearRetrabajo', permissions: ['calidad.gestionar', 'calidad.inspeccionar'],
     schema: z.strictObject({unit_id: uuid, expected_revision: revision, nonconformity_id: uuid.optional(), origin: z.enum(['no-conformidad', 'inspeccion', 'solicitud-clinica']),

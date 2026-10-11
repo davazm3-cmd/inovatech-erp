@@ -114,12 +114,14 @@ export async function listaUnidades(c, config, dias) {
   return r;
 }
 
-export async function registrar({app, pool, config}) {
-  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
-  // Verifica acceso al laboratorio sin ejecutar el tablero completo durante el arranque.
-  app.calentarConexion?.(c => c.query('SELECT id FROM production_units WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
+export async function leerUnidadesDeOrden(c, config, auth, orderId, unitId) {
+  const items = (await c.query(`${UNIDADES_SQL} WHERE pu.laboratory_id=$1 AND ${unitId ? 'pu.id=$2' : 'pu.order_id=$2'} ORDER BY pu.unit_number`,
+    [config.labId,unitId ?? orderId,config.laboratoryTimezone])).rows;
+  if (!ECONOMIA.some(p=>labScope(auth,p))) for (const it of items) delete it.amount_share;
+  return {items,pending:[],now:(await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now,today:await labToday(c,config)};
+}
 
-  read('/api/v1/produccion/estructura', LEER, async (c, req, auth) => {
+export async function leerEstructura(c, config, req, auth) {
     const stations = (await c.query(`SELECT s.id,s.code,s.label,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,u.display_name AS responsible,s.responsible_user_id
       FROM stations s LEFT JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.responsible_user_id) WHERE s.laboratory_id=$1 ORDER BY s.ordinal,s.code`, [config.labId])).rows;
     const lines = (await c.query('SELECT id,code,label,active FROM production_lines WHERE laboratory_id=$1 ORDER BY code', [config.labId])).rows;
@@ -146,9 +148,9 @@ export async function registrar({app, pool, config}) {
     const costos = ambito('produccion.costos');
     settings['produccion.costos'] = costos.leer.some(p => labScope(auth, p)) ? (await currentSettings(c, config, 'produccion.costos'))?.payload ?? null : undefined;
     return {stations, lines, routes, routing, settings, costs_visible: settings['produccion.costos'] !== undefined};
-  });
+}
 
-  read('/api/v1/produccion/unidades', LEER, async (c, req, auth) => {
+export async function leerUnidades(c, config, req, auth) {
     const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
     const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
     const items = (await listaUnidades(c, config, q.dias_entregadas)).rows;
@@ -175,22 +177,9 @@ export async function registrar({app, pool, config}) {
       WHERE e.laboratory_id=$1 AND e.type IN ('salida','entregada') AND e.at>=($3::date::timestamp AT TIME ZONE $2) AND e.at<(($3::date+1)::timestamp AT TIME ZONE $2)
       GROUP BY s.code`, [config.labId, config.laboratoryTimezone, today])).rows;
     return {now, today, items, pending, processed_today: Object.fromEntries(processedToday.map(r => [r.code, r.n])), economy_visible: economia};
-  });
+}
 
-  read('/api/v1/produccion/unidades/:id/eventos', LEER, async (c, req) => {
-    const {id} = parse(idParam, req.params);
-    if (!(await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
-    const items = (await c.query(`SELECT e.seq,e.type,${isoText('e.at')} AS at,fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,
-      u.display_name AS actor,sm.display_name AS technician,e.data
-      FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
-      LEFT JOIN stations fs ON (fs.laboratory_id,fs.id)=(e.laboratory_id,e.from_station_id) LEFT JOIN stations ts ON (ts.laboratory_id,ts.id)=(e.laboratory_id,e.to_station_id)
-      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
-      WHERE e.laboratory_id=$1 AND e.unit_id=$2 ORDER BY e.seq`, [config.labId, id])).rows;
-    return {items};
-  });
-
-  // Agregados diarios para analítica (rendimiento, plazos, retrabajo). Fechas en la zona del laboratorio.
-  read('/api/v1/produccion/historial', LEER, async (c, req) => {
+export async function leerHistorial(c, config, req, auth) {
     const q = parse(z.strictObject({dias: z.coerce.number().int().min(1).max(365).optional().default(30)}), req.query ?? {});
     const tz = config.laboratoryTimezone;
     // Un recorrido por tabla en la ventana (rango de instantes sobre los índices de fecha) agrupado por día del laboratorio, en
@@ -242,8 +231,71 @@ export async function registrar({app, pool, config}) {
       WHERE e.laboratory_id=$1 AND e.type='entregada' AND e.at>=((statement_timestamp() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
         AND e.at<(((statement_timestamp() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2) GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
     return {days, station_flow: stationFlow, station_times: stationTimes, today_hourly: todayHourly};
+}
+
+export async function leerTrazabilidad(c,config,req,completa=false) {
+    const q = parse(z.strictObject({unit_id: uuid.optional(), q: z.string().trim().max(80).optional()}), req.query ?? {});
+    // Sin búsqueda de texto se eligen primero los 500 registros más recientes con UP (de la pedida, si la hay) y solo a ellos se
+    // les unen sus datos (H-12, PRU-07): cada registro tiene a lo sumo una UP (un trabajo, una UP) y las demás uniones son llaves
+    // foráneas obligatorias, así que el resultado es el mismo sin armar toda la historia. La búsqueda de texto recorre todo.
+    const recientes = q.q || completa ? '' : `,mp AS (SELECT m.* FROM m WHERE EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=m.laboratory_id AND pu.work_id=m.work_id
+        AND ($2::uuid IS NULL OR pu.id=$2)) ORDER BY m.created_at DESC,m.id DESC LIMIT 501)`;
+    const items = (await c.query(`WITH m AS (
+        SELECT id,laboratory_id,work_id,sku_id,lot_id,movement_type,quantity,unit,created_at,actor_id,reason FROM stock_movements
+        WHERE laboratory_id=$1 AND movement_type IN ('surtido','consumo','devolucion','merma')
+        UNION ALL
+        SELECT id,laboratory_id,work_id,sku_id,lot_id,'consumo_custodia',-quantity,unit,created_at,created_by,note FROM inventory_consumptions
+        WHERE laboratory_id=$1 AND movement_id IS NULL
+        UNION ALL
+        -- D15 (051): lo corregido de un consumo deja de ser consumo (regresa al almacén o a la custodia).
+        SELECT cc.id,cc.laboratory_id,co.work_id,co.sku_id,co.lot_id,'consumo_corregido',cc.quantity,co.unit,cc.created_at,cc.created_by,cc.reason
+        FROM inventory_capture_corrections cc JOIN inventory_consumptions co ON (co.laboratory_id,co.id)=(cc.laboratory_id,cc.consumption_id)
+        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')${recientes}
+      SELECT m.id,pu.id AS unit_id,pu.code AS unit_code,oa.folio,cv.display_name AS work_name,sk.code AS sku_code,sk.display_name AS sku_name,
+      l.code AS lot_code,l.expires_at::text AS lot_expires,m.movement_type,(-m.quantity)::text AS quantity,m.unit,${isoText('m.created_at')} AS created_at,u.display_name AS actor,m.reason
+      FROM ${q.q || completa ? 'm' : 'mp'} m JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(m.laboratory_id,m.work_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
+      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
+      JOIN skus sk ON (sk.laboratory_id,sk.id)=(m.laboratory_id,m.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
+      JOIN users u ON (u.laboratory_id,u.id)=(m.laboratory_id,m.actor_id)
+      WHERE ($2::uuid IS NULL OR pu.id=$2)
+        AND ($3::text IS NULL OR pu.code ILIKE $3 OR oa.folio ILIKE $3 OR sk.code ILIKE $3 OR sk.display_name ILIKE $3 OR l.code ILIKE $3)
+      ORDER BY m.created_at DESC,m.id DESC ${completa ? '' : 'LIMIT 501'}`, [config.labId, q.unit_id ?? null, q.q ? `%${q.q}%` : null])).rows;
+    // Reservas pendientes de surtir (demanda congelada de la orden) para ver lo que falta por UP.
+    const pendientes = (await c.query(`SELECT pu.id AS unit_id,pu.code AS unit_code,oa.folio,sk.code AS sku_code,sk.display_name AS sku_name,
+      sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status
+      FROM stock_reservations sr JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(sr.laboratory_id,sr.work_id)
+      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
+      WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND pu.status IN ('en_flujo','lista') AND ($2::uuid IS NULL OR pu.id=$2)
+        AND ($3::text IS NULL OR pu.code ILIKE $3 OR oa.folio ILIKE $3 OR sk.code ILIKE $3 OR sk.display_name ILIKE $3)
+      ORDER BY pu.unit_number,sk.code ${completa ? '' : 'LIMIT 501'}`, [config.labId, q.unit_id ?? null, completa && q.q ? `%${q.q}%` : null])).rows;
+    return {items:completa ? items : items.slice(0,500),pendientes:completa ? pendientes : pendientes.slice(0,500),
+      truncated:!completa && (items.length>500 || pendientes.length>500),consulta_path:'/api/v1/produccion/materiales/consultas'};
+}
+
+export async function registrar({app, pool, config}) {
+  const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  // Verifica acceso al laboratorio sin ejecutar el tablero completo durante el arranque.
+  app.calentarConexion?.(c => c.query('SELECT id FROM production_units WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
+
+  read('/api/v1/produccion/estructura', LEER, (c, req, auth) => leerEstructura(c, config, req, auth));
+  read('/api/v1/produccion/unidades', LEER, (c, req, auth) => leerUnidades(c, config, req, auth));
+  read('/api/v1/produccion/unidades/:id/eventos', LEER, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    if (!(await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rowCount) throw new ApiError(404, 'NO_ENCONTRADO');
+    const items = (await c.query(`SELECT e.seq,e.type,${isoText('e.at')} AS at,fs.code AS from_station,ts.code AS to_station,e.return_type,e.cause,e.note,
+      u.display_name AS actor,sm.display_name AS technician,e.data
+      FROM production_unit_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
+      LEFT JOIN stations fs ON (fs.laboratory_id,fs.id)=(e.laboratory_id,e.from_station_id) LEFT JOIN stations ts ON (ts.laboratory_id,ts.id)=(e.laboratory_id,e.to_station_id)
+      LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
+      WHERE e.laboratory_id=$1 AND e.unit_id=$2 ORDER BY e.seq`, [config.labId, id])).rows;
+    return {items};
   });
 
+  // Agregados diarios para analítica (rendimiento, plazos, retrabajo). Fechas en la zona del laboratorio.
+  read('/api/v1/produccion/historial', LEER, (c, req, auth) => leerHistorial(c, config, req, auth));
   // Registro de eventos de todas las UP (auditoría del flujo) + evidencias adjuntas, con cursor estable.
   const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
     entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], evidencia: []};
@@ -314,46 +366,7 @@ export async function registrar({app, pool, config}) {
 
   // Trazabilidad de material por UP: movimientos de inventario (surtido, consumo, devolución, merma) del trabajo de la UP y el
   // consumo desde la custodia de producción (no mueve el almacén: el surtido ya entregó ese material al trabajo).
-  read('/api/v1/produccion/trazabilidad', LEER, async (c, req) => {
-    const q = parse(z.strictObject({unit_id: uuid.optional(), q: z.string().trim().max(80).optional()}), req.query ?? {});
-    // Sin búsqueda de texto se eligen primero los 500 registros más recientes con UP (de la pedida, si la hay) y solo a ellos se
-    // les unen sus datos (H-12, PRU-07): cada registro tiene a lo sumo una UP (un trabajo, una UP) y las demás uniones son llaves
-    // foráneas obligatorias, así que el resultado es el mismo sin armar toda la historia. La búsqueda de texto recorre todo.
-    const recientes = q.q ? '' : `,mp AS (SELECT m.* FROM m WHERE EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=m.laboratory_id AND pu.work_id=m.work_id
-        AND ($2::uuid IS NULL OR pu.id=$2)) ORDER BY m.created_at DESC,m.id DESC LIMIT 500)`;
-    const items = (await c.query(`WITH m AS (
-        SELECT id,laboratory_id,work_id,sku_id,lot_id,movement_type,quantity,unit,created_at,actor_id,reason FROM stock_movements
-        WHERE laboratory_id=$1 AND movement_type IN ('surtido','consumo','devolucion','merma')
-        UNION ALL
-        SELECT id,laboratory_id,work_id,sku_id,lot_id,'consumo_custodia',-quantity,unit,created_at,created_by,note FROM inventory_consumptions
-        WHERE laboratory_id=$1 AND movement_id IS NULL
-        UNION ALL
-        -- D15 (051): lo corregido de un consumo deja de ser consumo (regresa al almacén o a la custodia).
-        SELECT cc.id,cc.laboratory_id,co.work_id,co.sku_id,co.lot_id,'consumo_corregido',cc.quantity,co.unit,cc.created_at,cc.created_by,cc.reason
-        FROM inventory_capture_corrections cc JOIN inventory_consumptions co ON (co.laboratory_id,co.id)=(cc.laboratory_id,cc.consumption_id)
-        WHERE cc.laboratory_id=$1 AND cc.kind='consumo')${recientes}
-      SELECT m.id,pu.id AS unit_id,pu.code AS unit_code,oa.folio,cv.display_name AS work_name,sk.code AS sku_code,sk.display_name AS sku_name,
-      l.code AS lot_code,l.expires_at::text AS lot_expires,m.movement_type,(-m.quantity)::text AS quantity,m.unit,${isoText('m.created_at')} AS created_at,u.display_name AS actor,m.reason
-      FROM ${q.q ? 'm' : 'mp'} m JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(m.laboratory_id,m.work_id)
-      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
-      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      JOIN skus sk ON (sk.laboratory_id,sk.id)=(m.laboratory_id,m.sku_id) JOIN stock_lots l ON (l.laboratory_id,l.id)=(m.laboratory_id,m.lot_id)
-      JOIN users u ON (u.laboratory_id,u.id)=(m.laboratory_id,m.actor_id)
-      WHERE ($2::uuid IS NULL OR pu.id=$2)
-        AND ($3::text IS NULL OR pu.code ILIKE $3 OR oa.folio ILIKE $3 OR sk.code ILIKE $3 OR sk.display_name ILIKE $3 OR l.code ILIKE $3)
-      ORDER BY m.created_at DESC,m.id DESC LIMIT 500`, [config.labId, q.unit_id ?? null, q.q ? `%${q.q}%` : null])).rows;
-    // Reservas pendientes de surtir (demanda congelada de la orden) para ver lo que falta por UP.
-    const pendientes = (await c.query(`SELECT pu.id AS unit_id,pu.code AS unit_code,oa.folio,sk.code AS sku_code,sk.display_name AS sku_name,
-      sr.quantity::text AS quantity,sr.fulfilled::text AS fulfilled,sr.unit,sr.status
-      FROM stock_reservations sr JOIN production_units pu ON (pu.laboratory_id,pu.work_id)=(sr.laboratory_id,sr.work_id)
-      JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
-      WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND pu.status IN ('en_flujo','lista') AND ($2::uuid IS NULL OR pu.id=$2)
-      ORDER BY pu.unit_number,sk.code LIMIT 500`, [config.labId, q.unit_id ?? null])).rows;
-    return {items, pendientes};
-  });
-
+  read('/api/v1/produccion/trazabilidad', LEER, (c,req) => leerTrazabilidad(c,config,req));
   read('/api/v1/produccion/personal', LEER, async (c) => {
     const items = (await c.query(`SELECT sm.id,sm.employee_code,sm.display_name,sm.position,sm.operational_roles,sm.specialties,sm.active,si.code AS site_code
       FROM staff_members sm LEFT JOIN sites si ON (si.laboratory_id,si.id)=(sm.laboratory_id,sm.site_id) WHERE sm.laboratory_id=$1 ORDER BY sm.display_name`, [config.labId])).rows;

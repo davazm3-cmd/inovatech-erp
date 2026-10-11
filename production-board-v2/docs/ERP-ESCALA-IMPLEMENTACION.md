@@ -335,9 +335,9 @@ la suite financiera afectada también pasaron (ocho pruebas).
 La última comprobación de cortes y medición de flujo pasó nueve pruebas, incluida la
 comparación con la fórmula canónica después de filtrar eventos que no intervienen en ella.
 
-1. Salud: rendimiento local de 2 segundos demostrado y regresión de consistencia
-   corregida. Integrar con cinco controles de CI aprobados; informar y esperar OK
-   de David antes de continuar.
+1. Salud: cerrado en `dev` por PR #7 (`e0990d0`), cinco controles de CI aprobados.
+   Rendimiento local de dos segundos y regresión de consistencia verificados.
+   David autorizó el punto 2 con «adelante».
 2. Paginación de Producción, no conformidades y retrabajos; métricas globales en servidor,
    detalle bajo demanda y eliminación de descargas completas del modelo general.
 3. Completar navegador de paginación multipágina y caso antiguo; exportaciones con
@@ -367,3 +367,87 @@ cortes y la función nueva. No borrar datos ni reescribir migraciones publicadas
 temporales no son fuente de negocio. La eliminación del límite CSV y de las listas heredadas
 puede aumentar recursos; conservar el diagnóstico como puerta antes de fusionar en `dev`.
 No fusionar en `main` ni desplegar sin el procedimiento y autorización del repositorio.
+
+## Punto 2 · Producción y Calidad · 2026-10-10
+
+Base del bloque: `dev` en `e0990d0a7fc5a3df0ff920481a52c1f476e32f38`.
+Rama de trabajo: `feat/paginacion-produccion-calidad`. Solo GitHub; sin despliegue,
+servicios contratados ni acceso a datos reales.
+
+### Información completa y contratos
+
+Las listas de NC y retrabajos recortaban a 500 filas. El tablero general descargaba
+UP, pendientes y NC y calculaba sus métricas en el navegador. Se añadieron cortes
+productivos y de Calidad sobre la infraestructura de 082: 50 filas por página,
+filtros en servidor, orden con desempate, actor/laboratorio/autorización ligados al
+corte, caducidad explícita y resultados estables ante modificaciones posteriores.
+No se aumentaron los límites efectivos de las lecturas heredadas: ahora declaran
+`truncated` y la ruta del contrato completo. La interfaz usa los cortes completos.
+
+Producción ofrece búsqueda comercial, categoría, prioridad, dentista/cliente,
+estación, orden, SLA, ingreso del día y vistas de tablero, riesgo e inspección.
+Calidad ofrece estado, búsqueda, severidad/origen y pendientes. También se retiró
+el recorte de la nueva lectura paginada de trazabilidad y sus pendientes.
+
+Las fórmulas existentes de flujo se trasladaron a `shared/flujo`, con una instancia
+por cálculo y parámetros del laboratorio. No hay estado compartido entre peticiones.
+El servidor calcula el conjunto completo; las respuestas de resumen excluyen las
+colecciones de filas y conservan indicadores, contadores, series y validaciones
+completas. La presentación reincorpora iconos y estilos sin recalcular los totales
+con la página. El cierre del día compromiso usa la zona del laboratorio.
+
+La carga general de Órdenes ahora recibe un resumen global. Los selectores de orden
+y UP buscan por páginas; detalle, hermanas de una UP, entrega, impresión y línea de
+tiempo se recuperan bajo demanda. El selector no deduce hermanas de las filas visibles.
+El indicador de cantidad de UP de Órdenes usa el total del servidor; el riesgo por
+UP se consulta en el detalle. Las agrupaciones de riesgo muestran las UP de la página;
+los indicadores y la distribución de buffers son globales.
+
+Se modificó el núcleo de operación y sus consumidores porque sustituir solamente
+las listas habría dejado cálculos parciales y selectores vacíos. No se modificaron
+comandos de negocio, migraciones publicadas ni las proyecciones de Salud.
+092/093 solo registran comandos de lectura; utilizan los privilegios existentes de
+082. Los cortes son auxiliares y nunca sustituyen hechos de negocio.
+
+### Evidencia y límites
+
+- Regresiones API nuevas: 13/13; última comprobación conjunta de lecturas y cortes:
+  34/34 antes de añadir la comprobación de posición/total de hermanas.
+- Unitarias: 183/183; lint sin avisos y build aprobados. El build conserva su aviso
+  de tamaño de bundle, sin alterar el umbral para ocultarlo.
+- Clúster desechable: 37 pruebas de privilegios, 4 de instalación y 30 del migrador,
+  todas aprobadas, con 092/093 desde una base nueva.
+- Navegador Chromium: 17/17 en una base desechable, con login real sintético,
+  comandos, recarga, páginas de Producción y Calidad, selector de UP y 390×844.
+  Una pendiente de 400 días con 60 trabajos recorrió 50+10 filas sin repetirlas;
+  NC y retrabajos de 400 días recorrieron 105 filas en tres páginas.
+- Copia histórica sintética: 26 468 órdenes, 125 840 UP y 2 222 389 eventos.
+  Recorrido de 5 343 registros elegibles en 107 páginas, sin duplicados/omisiones,
+  contrastado con SQL independiente. p95 de páginas: 10 ms (máximo 14 ms).
+  Veinte sesiones de la misma identidad: p95 80 ms, máximo 82 ms, cero errores.
+- **Costo pendiente:** las tres lecturas globales alcanzaron 5 904 ms; crear el corte,
+  3 478 ms. Esto no demuestra un tablero inicial de dos segundos. Se conserva este
+  resultado para optimizar/probar esos recorridos en el punto de costo y saturación;
+  el resultado de páginas rápidas no acredita la preparación ni la carga sostenida.
+- La copia es evidencia histórica replicada, no el año independiente de 100 órdenes
+  diarias. Las veinte sesiones anteriores no equivalen a veinte identidades/roles.
+  La exportación de 26 469 filas ya demostrada en Salud no se volvió a medir aquí:
+  sus pruebas concurrentes, aborto y transferencia siguen en el punto 3.
+- No ejecutados: Firefox, AWS ni recuperación coordinada en cuatro horas.
+
+Se conservaron los fallos iniciales como evidencia: una expectativa errónea de 403
+para Finanzas (sí tiene lectura), un lector de pruebas que no inspeccionaba el nuevo
+código compartido, presentación de estaciones sin iconos y dos regresiones de
+navegador. Estas últimas eran la reapertura del drawer al refrescar su lista y la
+revisión antigua de una UP después de iniciar. Se corrigieron manteniendo el registro
+seleccionado durante la recarga y refrescando el corte tras los comandos; no se
+rebajaron comprobaciones ni se desactivaron pruebas. Los recorridos existentes pasan.
+
+Reversión: regresar API/web al artefacto anterior conservando 092/093 y los cortes
+auxiliares. No borrar datos ni editar migraciones publicadas. No fusionar a `main`
+ni desplegar con este bloque. La preparación lenta y la prueba de carga final siguen
+siendo restricciones materiales antes de declarar capacidad productiva.
+
+Al cerrar la integración en `dev`, informar a David y esperar su OK antes del punto 3:
+navegador/exportaciones concurrentes/aborto/transferencia y nueva medición de
+Rentabilidad. AWS permanece al final.

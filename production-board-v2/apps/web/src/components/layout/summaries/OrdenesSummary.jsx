@@ -6,17 +6,12 @@ import { MetricTile, SectionLabel, InfoCard, todayLabel } from './shared';
 
 // Resumen de Órdenes de trabajo — navegación rápida sobre el listado administrativo por estado general, con las
 // órdenes reales del servidor. El saldo solo aparece con permiso de economía.
-const OrdenesSummary = ({ orders, summaryFilter = 'all', onSummaryFilter }) => {
-  const total = orders.length;
-  const counts = ESTADO_GENERAL_ORDER.reduce((acc, k) => {
-    acc[k] = orders.filter((o) => o.estadoGeneral === k).length;
-    return acc;
-  }, {});
-  const economia = orders.some((o) => o.economiaVisible);
-  const saldo = orders.reduce((a, o) => a + (o.saldo || 0), 0);
-  // AUD-87 (David, 2026-10-08): lo por decidir (orden cancelada antes de producción con saldo sin decidir) tiene su propio estado,
-  // 'por-decidir', y no cuenta como vencida; sigue en el saldo por cobrar.
-  const vencido = orders.filter((o) => o.estadoAdmin === 'vencido').length;
+const OrdenesSummary = ({ summary, summaryFilter = 'all', onSummaryFilter }) => {
+  const counts = summary?.counts ?? {};
+  const total = counts.all ?? 0;
+  const economia = summary?.economy_visible ?? false;
+  const saldo = summary?.saldo;
+  const vencido = summary?.vencido ?? 0;
 
   const handle = (key) => {
     if (!onSummaryFilter) return;

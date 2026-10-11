@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { Wrench, CheckCircle2, Coins, Hourglass, Target } from 'lucide-react';
 import { FLOW_COSTS } from '@/data/flow';
 import { ORIGEN_RETRABAJO } from '@/lib/calidad';
@@ -7,27 +6,13 @@ import { FlowKpi, FlowNote } from '@/components/flow/shared';
 
 // Resumen de Retrabajos: abiertos, cerrados, origen predominante, costo de referencia y tiempo en retrabajo. Lee
 // la misma lista que la pestaña Retrabajos. El tiempo es real: de la creación al cierre (o hasta ahora si sigue abierto).
-const RetrabajosResumen = ({ reworkList = [], model }) => {
-  const m = useMemo(() => {
-    const abiertos = reworkList.filter((r) => r.status !== 'completado');
-    const cerrados = reworkList.filter((r) => r.status === 'completado');
-    const porCausa = Object.entries(reworkList.reduce((acc, r) => { acc[r.origin] = (acc[r.origin] || 0) + 1; return acc; }, {})).sort((a, b) => b[1] - a[1]);
-    const causaTop = porCausa[0];
-    const ahora = Date.now();
-    const horasAbiertos = abiertos.reduce((a, r) => a + (ahora - new Date(r.created_at).getTime()) / 3600000, 0);
-    const horasCerrados = cerrados.reduce((a, r) => a + (new Date(r.completed_at).getTime() - new Date(r.created_at).getTime()) / 3600000, 0);
-    const costos = FLOW_COSTS.disponible;
-    return {
-      abiertos: abiertos.length,
-      cerrados: cerrados.length,
-      causaTop: causaTop ? { label: ORIGEN_RETRABAJO[causaTop[0]] || causaTop[0], n: causaTop[1] } : null,
-      porCausa,
-      costo: costos ? abiertos.length * FLOW_COSTS.costoRetrabajoPU : null,
-      costoTotal: costos ? reworkList.length * FLOW_COSTS.costoRetrabajoPU : null,
-      horas: horasAbiertos,
-      promedioCierre: cerrados.length ? horasCerrados / cerrados.length : null,
-    };
-  }, [reworkList]);
+const RetrabajosResumen = ({ resumen, model }) => {
+  const base = resumen ?? {abiertos: 0, cerrados: 0, total: 0, porCausa: [], horas: 0, promedioCierre: null};
+  const causaTop = base.porCausa[0];
+  const m = {...base,
+    causaTop: causaTop ? {label: ORIGEN_RETRABAJO[causaTop[0]] || causaTop[0], n: causaTop[1]} : null,
+    costo: FLOW_COSTS.disponible ? base.abiertos * FLOW_COSTS.costoRetrabajoPU : null,
+    costoTotal: FLOW_COSTS.disponible ? base.total * FLOW_COSTS.costoRetrabajoPU : null};
 
   return (
     <div className="shrink-0 space-y-2 border-b bg-background px-4 py-3 sm:px-6">
@@ -37,7 +22,7 @@ const RetrabajosResumen = ({ reworkList = [], model }) => {
         <FlowKpi
           label="Origen principal"
           value={m.causaTop ? m.causaTop.label : '—'}
-          sub={m.causaTop ? `${m.causaTop.n} de ${reworkList.length} · ${m.porCausa.map(([k, n]) => `${ORIGEN_RETRABAJO[k] || k} ${n}`).join(' · ')}` : 'sin registros'}
+          sub={m.causaTop ? `${m.causaTop.n} de ${base.total} · ${m.porCausa.map(([k, n]) => `${ORIGEN_RETRABAJO[k] || k} ${n}`).join(' · ')}` : 'sin registros'}
           icon={Target}
           className="[&>p:nth-child(2)]:text-base"
         />

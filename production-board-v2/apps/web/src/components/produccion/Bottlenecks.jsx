@@ -139,7 +139,7 @@ const Bottlenecks = ({ model, onOpenTimeline }) => {
                   <TableRow key={`${s.id}-units`} className="bg-muted/30 hover:bg-muted/30">
                     <TableCell colSpan={9} className="px-4 py-3">
                       {s.units.length === 0 ? (
-                        <p className="text-[11px] text-muted-foreground">Sin Unidades de Producción en esta estación.</p>
+                        <p className="text-[11px] text-muted-foreground">Sin Unidades de Producción de esta estación en esta página.</p>
                       ) : (
                         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                           {s.units.map((u) => (

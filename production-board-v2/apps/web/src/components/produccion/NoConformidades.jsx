@@ -1,3 +1,5 @@
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import Paginacion from './Paginacion';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { SearchX, FileWarning, Filter, Plus, XCircle, ArrowUpRight, MoreHorizontal, Wrench } from 'lucide-react';
@@ -40,11 +42,12 @@ const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 // reabre una cerrada con motivo (cerrada → abierta), y la fila dice quién, cuándo y por qué la reabrió.
 const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRegister, canManage, canRework, onChanged }) => {
   const { enviarComando } = useCommand();
-  const ncs = useApiQuery('/calidad/no-conformidades');
   const personal = useApiQuery(canRework ? '/produccion/personal' : null);
   const [status, setStatus] = useState('pendientes');
   const [severity, setSeverity] = useState('all');
   const [q, setQ] = useState('');
+  const pagina = useConsultaLista('/calidad/no-conformidades', {estado: status, severidad: severity, q, solo_pendientes: externalStatus === 'abierta'});
+  const ncs = {...pagina, reload: pagina.refresh};
   const [nueva, setNueva] = useState(false);
   const [cerrar, setCerrar] = useState(null);
   const [resolucion, setResolucion] = useState('');
@@ -54,17 +57,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
   const lista = useMemo(() => ncs.data?.items || [], [ncs.data]);
   const activas = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered), [model]);
 
-  const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    return lista.filter((nc) => {
-      if (externalStatus === 'abierta' && nc.status === 'cerrada') return false;
-      if (status === 'pendientes' && nc.status === 'cerrada') return false;
-      if (status !== 'all' && status !== 'pendientes' && nc.status !== status) return false;
-      if (severity !== 'all' && nc.severity !== severity) return false;
-      if (query) return [nc.code, nc.folio, nc.unit_code, nc.description].some((v) => String(v || '').toLowerCase().includes(query));
-      return true;
-    });
-  }, [lista, status, severity, q, externalStatus]);
+  const filtered = lista;
 
   const recargar = () => { ncs.reload(); onChanged?.(); };
   const cambiar = async (nc, nuevoEstado, resolution = null) => {
@@ -95,8 +88,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
   if (ncs.loading && !ncs.data) return <LoadingState label="Cargando no conformidades…" />;
   if (ncs.error) return <ErrorState description={describeError(ncs.error)} onRetry={ncs.reload} />;
 
-  const pendientes = lista.filter((nc) => nc.status !== 'cerrada');
-  const upConPendiente = new Set(pendientes.filter((nc) => activas.some((u) => u.uuid === nc.unit_id)).map((nc) => nc.unit_id)).size;
+  const upConPendiente = ncs.data?.unidades_activas ?? 0;
   const cuadra = contador == null || contador === upConPendiente;
 
   return (
@@ -105,7 +97,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
         <div className="flex items-center gap-2">
           <XCircle className="h-4 w-4 text-red-700" />
           <h2 className="text-sm font-semibold">No conformidades</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{filtered.length}</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{ncs.data?.total ?? 0}</span>
           {externalStatus === 'abierta' && (
             <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[10px] font-medium text-primary">
               Abiertas
@@ -122,13 +114,13 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
 
       <div className={cn('shrink-0 border-b px-4 py-1.5 text-[11px] sm:px-5', cuadra ? 'bg-emerald-50/50 text-emerald-800' : 'bg-amber-50 text-amber-900')}>
         <span className="font-mono font-semibold">{upConPendiente}</span> UP en flujo con no conformidad pendiente ·
-        <span className="ml-1 font-mono font-semibold">{pendientes.length}</span> registro(s) pendientes (abiertas + en revisión).
+        <span className="ml-1 font-mono font-semibold">{ncs.data?.pendientes ?? 0}</span> registro(s) pendientes (abiertas + en revisión).
         {!cuadra && ` El indicador del tablero (${contador}) se actualizará con la próxima lectura.`}
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
         <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por NC, orden, UP o descripción…" className="h-8 w-full max-w-xs text-xs" />
+        <Input aria-label="Buscar no conformidades" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por NC, orden, UP o descripción…" className="h-8 w-full max-w-xs text-xs" />
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-8 w-[170px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -156,7 +148,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
           <div className="divide-y rounded-lg border bg-card">
             {filtered.map((nc) => {
-              const unit = activas.find((u) => u.uuid === nc.unit_id);
+              const unit = ['en_flujo','lista'].includes(nc.unit_status);
               const acciones = [
                 canManage && nc.status === 'abierta' && { label: 'Pasar a revisión', run: () => cambiar(nc, 'en_revision') },
                 canManage && nc.status === 'en_revision' && { label: 'Reabrir', run: () => cambiar(nc, 'abierta') },
@@ -213,6 +205,7 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
         </div>
       )}
 
+      <Paginacion pagina={pagina} />
       <RegistrarNcDialog open={nueva} onOpenChange={setNueva} units={activas} onDone={recargar} />
       <CrearRetrabajoDialog open={!!retrabajo} onOpenChange={(o) => !o && setRetrabajo(null)} units={activas} preset={retrabajo} staff={personal.data?.items || []} onDone={recargar} />
       <Dialog open={!!cerrar} onOpenChange={(o) => !o && setCerrar(null)}>

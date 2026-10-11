@@ -1,3 +1,6 @@
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import Paginacion from './Paginacion';
+import RetrabajosResumen from './RetrabajosResumen';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Wrench, SearchX, Filter, Plus, ArrowUpRight, Undo2, MoreHorizontal } from 'lucide-react';
@@ -27,26 +30,19 @@ const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 
 // Retrabajos reales. Crear uno regresa la UP a un paso anterior de su ruta; se completa solo al salir de la estación
 // del retrabajo (o manualmente aquí). El consumo de material de cada retrabajo se registra en Inventarios.
-const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, canUpdate, onChanged }) => {
+const Retrabajos = ({ model, externalStatus, onClearFilter, canCreate, canUpdate, onChanged }) => {
   const { enviarComando } = useCommand();
   const [status, setStatus] = useState('all');
   const [origin, setOrigin] = useState('all');
   const [q, setQ] = useState('');
+  const pagina = useConsultaLista('/calidad/retrabajos', {estado: status, origen: origin, q, solo_pendientes: externalStatus === 'activos'});
+  const reworks = {...pagina, reload: pagina.refresh};
   const [nuevo, setNuevo] = useState(false);
   const personal = useApiQuery(canCreate ? '/produccion/personal' : null);
   const lista = useMemo(() => reworks.data?.items || [], [reworks.data]);
   const activas = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered), [model]);
 
-  const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    return lista.filter((r) => {
-      if (externalStatus === 'activos' && r.status === 'completado') return false;
-      if (status !== 'all' && r.status !== status) return false;
-      if (origin !== 'all' && r.origin !== origin) return false;
-      if (query) return [r.code, r.folio, r.unit_code, r.reason].some((v) => String(v || '').toLowerCase().includes(query));
-      return true;
-    });
-  }, [lista, status, origin, q, externalStatus]);
+  const filtered = lista;
 
   const cambiar = async (r, nuevoEstado) => {
     try {
@@ -65,11 +61,12 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <RetrabajosResumen resumen={reworks.data?.retrabajos} model={model} />
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Retrabajos</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{filtered.length}</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{reworks.data?.total ?? 0}</span>
           {externalStatus === 'activos' && (
             <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[10px] font-medium text-primary">
               Activos
@@ -94,7 +91,7 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
         <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por RT, orden, UP o motivo…" className="h-8 w-full max-w-xs text-xs" />
+        <Input aria-label="Buscar retrabajos" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por RT, orden, UP o motivo…" className="h-8 w-full max-w-xs text-xs" />
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -156,6 +153,7 @@ const Retrabajos = ({ reworks, model, externalStatus, onClearFilter, canCreate, 
           </div>
         </div>
       )}
+      <Paginacion pagina={pagina} />
       <CrearRetrabajoDialog open={nuevo} onOpenChange={setNuevo} units={activas} preset={null} staff={personal.data?.items || []} onDone={() => { reworks.reload(); onChanged?.(); }} />
     </div>
   );

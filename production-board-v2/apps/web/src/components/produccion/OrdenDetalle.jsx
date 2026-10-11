@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ClipboardList,
   Activity as ActivityIcon,
@@ -8,6 +8,10 @@ import {
   Boxes,
   RefreshCw,
 } from 'lucide-react';
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import {Input} from '@/components/ui/input';
+import Paginacion from './Paginacion';
+import {ordenDesdeApi} from '@/lib/operacion';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -37,9 +41,12 @@ const TABS = [
 
 // Detalle de orden (Producción → Detalle de orden y Órdenes → detalle completo). Todo se lee del servidor; las
 // acciones (revisar, incorporar, cambiar datos, entregar, notas, archivos) son comandos autorizados en el servidor.
-const OrdenDetalle = ({ orders = [], orderId: fijo, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
-  const activas = useMemo(() => orders.filter((o) => o.estadoGeneral !== 'entregada'), [orders]);
-  const [ordenId, setOrdenId] = useState(fijo || activas[0]?.id || orders[0]?.id || null);
+const OrdenDetalle = ({ orderId: fijo, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
+  const [busqueda,setBusqueda] = useState('');
+  const pagina = useConsultaLista(!fijo ? '/tablero/ordenes' : null,{q:busqueda});
+  const orders = (pagina.data?.items ?? []).map(o => ordenDesdeApi(o,pagina.data.today));
+  const [ordenId, setOrdenId] = useState(fijo || null);
+  useEffect(() => {if (!ordenId && pagina.data?.items?.[0]) setOrdenId(pagina.data.items[0].order_id);}, [ordenId,pagina.data]);
   useEffect(() => { if (fijo) setOrdenId(fijo); }, [fijo]);
   const [tab, setTab] = useState('resumen');
   const detalle = useApiQuery(ordenId ? `/tablero/ordenes/${ordenId}` : null);
@@ -47,7 +54,7 @@ const OrdenDetalle = ({ orders = [], orderId: fijo, onBack, canSeeCosts, onOpenI
   const d = detalle.data;
   const recargar = () => { detalle.reload(); onChanged?.(); };
 
-  if (!ordenId) return <EmptyState title="Sin órdenes" description="Cuando haya órdenes registradas podrás consultar su detalle aquí." />;
+  if (!ordenId && !pagina.loading && !pagina.data?.total) return <EmptyState title="Sin órdenes" description="Cuando haya órdenes registradas podrás consultar su detalle aquí." />;
   const pr = PRIORITIES[d?.priority || orden?.priority] || PRIORITIES.normal;
   const counts = { notas: d?.counts?.notes, archivos: d?.counts?.files };
 
@@ -75,12 +82,12 @@ const OrdenDetalle = ({ orders = [], orderId: fijo, onBack, canSeeCosts, onOpenI
         </div>
         <div className="flex items-center gap-2">
           {!fijo && (
-            <Select value={ordenId} onValueChange={(v) => { setOrdenId(v); setTab('resumen'); }}>
+            <div className="space-y-2"><Input aria-label="Buscar orden para detalle" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar orden o paciente…" /><Select value={ordenId} onValueChange={(v) => { setOrdenId(v); setTab('resumen'); }}>
               <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
               <SelectContent className="max-h-80">
                 {orders.map((o) => <SelectItem key={o.id} value={o.id}>{o.code} · {o.patient}</SelectItem>)}
               </SelectContent>
-            </Select>
+            </Select><Paginacion pagina={pagina} /></div>
           )}
           <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={recargar} title="Actualizar" aria-label="Actualizar"><RefreshCw className="h-3.5 w-3.5" /></Button>
         </div>

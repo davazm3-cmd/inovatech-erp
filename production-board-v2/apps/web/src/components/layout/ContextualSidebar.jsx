@@ -18,6 +18,7 @@ import ConfiguracionSummary from './summaries/ConfiguracionSummary';
 const ContextualSidebar = ({
   activeModule,
   orders,
+  ordersSummary,
   summaryFilter,
   onSummaryFilter,
   onQuickNav,
@@ -34,6 +35,7 @@ const ContextualSidebar = ({
         return (
           <OrdenesSummary
             orders={orders}
+            summary={ordersSummary}
             summaryFilter={summaryFilter}
             onSummaryFilter={onSummaryFilter}
           />

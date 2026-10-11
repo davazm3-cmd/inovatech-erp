@@ -345,7 +345,8 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
   };
   const api = await leer('apps/api/src', ['ajustes/', 'semillas/']);
   const web = await leer('apps/web/src', ['configuracion/estructura.js', 'configuracion/Ambitos.jsx']);
-  const usada = (clave) => new RegExp(`\\b${clave}\\b`).test(api) || new RegExp(`\\b${clave}\\b`).test(web);
+  const compartido = await leer('shared', []);
+  const usada = (clave) => new RegExp(`\\b${clave}\\b`).test(api) || new RegExp(`\\b${clave}\\b`).test(web) || new RegExp(`\\b${clave}\\b`).test(compartido);
   const sinMarca = secciones().flatMap((s) => (s.fields || []).map((f) => ({ ...f, scope: s.scope })))
     // `info` solo muestra un dato; `const` es un valor fijo que no se puede cambiar (lo explica su constHint).
     .filter((f) => !['info', 'const'].includes(f.type) && !f.pendiente && !/no lo valida ni lo usa/.test(f.microcopy ?? '') && !usada(f.id))

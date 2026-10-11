@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PackageSearch, SearchX, Boxes } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import {
@@ -8,7 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useApiQuery } from '@/lib/useApi';
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import Paginacion from './Paginacion';
 import { describeError } from '@/lib/api';
 import { fmtFechaHora } from '@/lib/calidad';
 import { EmptyState, LoadingState, ErrorState } from './StateViews';
@@ -19,16 +20,16 @@ const TIPO = { surtido: 'Surtido (entrega a producción)', consumo: 'Consumo dir
 
 // Trazabilidad de materiales por Unidad de Producción: movimientos reales de inventario (lote y cantidad) registrados
 // para el trabajo de cada UP, más lo que aún falta surtir de su demanda congelada. No gestiona stock.
-const Trazabilidad = ({ model }) => {
+const Trazabilidad = () => {
   const [unitId, setUnitId] = useState('all');
   const [q, setQ] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  useEffect(() => { const t = setTimeout(() => setBusqueda(q.trim()), 350); return () => clearTimeout(t); }, [q]);
-  const params = new URLSearchParams({ ...(unitId !== 'all' ? { unit_id: unitId } : {}), ...(busqueda ? { q: busqueda } : {}) });
-  const data = useApiQuery(`/produccion/trazabilidad?${params}`);
-  const opciones = useMemo(() => (model?.units || []).filter((u) => u.uuid).map((u) => ({ id: u.uuid, label: `${u.id} · ${u.orderCode} · ${u.tipo}` })), [model]);
-  const rows = data.data?.items || [];
-  const pendientes = data.data?.pendientes || [];
+  const [unidadBusqueda,setUnidadBusqueda] = useState('');
+  const unidades = useConsultaLista('/produccion/tablero',{q:unidadBusqueda,entregadas:true,solo_incorporadas:true});
+  const pagina = useConsultaLista('/produccion/materiales',{unit_id:unitId === 'all' ? undefined : unitId,q});
+  const data = {...pagina,reload:pagina.refresh};
+  const opciones = useMemo(() => (unidades.data?.items ?? []).filter(u=>u.uuid).map(u=>({id:u.uuid,label:`${u.id} · ${u.orderCode} · ${u.tipo}`})),[unidades.data]);
+  const rows = (data.data?.items ?? []).filter(r=>!r.pendiente);
+  const pendientes = (data.data?.items ?? []).filter(r=>r.pendiente);
 
   if (data.loading && !data.data) return <LoadingState label="Cargando trazabilidad…" />;
   if (data.error) return <ErrorState description={describeError(data.error)} onRetry={data.reload} />;
@@ -39,7 +40,7 @@ const Trazabilidad = ({ model }) => {
         <div className="flex items-center gap-2">
           <PackageSearch className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">Trazabilidad de materiales por Unidad de Producción</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{rows.length}</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{data.data?.movimientos ?? 0}</span>
         </div>
       </div>
 
@@ -50,6 +51,7 @@ const Trazabilidad = ({ model }) => {
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por UP, orden, material o lote…" className="h-8 w-full max-w-xs text-xs" />
+        <Input aria-label="Buscar UP para trazabilidad" placeholder="Buscar unidad…" value={unidadBusqueda} onChange={e=>setUnidadBusqueda(e.target.value)} />
         <Select value={unitId} onValueChange={setUnitId}>
           <SelectTrigger className="h-8 w-[260px] text-xs"><SelectValue /></SelectTrigger>
           <SelectContent className="max-h-72">
@@ -59,6 +61,7 @@ const Trazabilidad = ({ model }) => {
         </Select>
       </div>
 
+      <Paginacion pagina={unidades} />
       <div className="min-h-0 flex-1 overflow-auto p-4 sm:px-5">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title="Sin movimientos de material para los filtros"
@@ -114,6 +117,7 @@ const Trazabilidad = ({ model }) => {
           </div>
         )}
       </div>
+      <Paginacion pagina={pagina} />
     </div>
   );
 };

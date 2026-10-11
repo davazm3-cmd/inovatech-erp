@@ -1,0 +1,78 @@
+import {randomUUID} from 'node:crypto';
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {owner,sesion,nuevaApp,cliente,config} from './helpers.js';
+import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
+import {finDeDiaEnZona} from '../src/dominio/tablero-produccion.js';
+let app,http,admin;
+const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaApp();http=cliente(app);admin=await sesion('admin');});
+after(async()=>{await app?.close();await owner.end();});
+test('el resumen conserva métricas globales y no transfiere colecciones completas',async()=>{
+  const summary=ok(await http.get(admin,'/api/v1/produccion/resumen'));
+  const oracle=(await owner.query(`SELECT count(*) FILTER (WHERE status='en_flujo')::int AS wip,
+    count(*) FILTER (WHERE status IN ('en_flujo','lista'))::int AS live FROM production_units WHERE laboratory_id=$1`,[config.labId])).rows[0];
+  assert.equal(summary.model.kpis.find(k=>k.id==='wip').value,oracle.wip);
+  assert.equal(summary.model.sla.counts.live,oracle.live);
+  assert.equal(summary.model.units.length,0); assert.ok(summary.model.stations.every(s=>s.units.length===0));
+  assert.equal(summary.model.sla.atRisk.length,0);assert.ok(summary.model.sla.counts.live>0);
+  const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
+  let cursor=null; const ids=[];
+  do{const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));
+    assert.ok(page.items.length<=5);assert.deepEqual(page.model.kpis,summary.model.kpis);
+    ids.push(...page.items.map(u=>u.uuid ?? u.id));cursor=page.next_cursor;
+  }while(cursor);
+  const expected=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status IN ('en_flujo','lista')",[config.labId])).rows.map(r=>r.id);
+  assert.ok(expected.every(id=>ids.includes(id)));assert.equal(new Set(ids).size,ids.length);
+});
+test('búsqueda y filtros se aplican antes de paginar; recuperar hermanas no depende de la página',async()=>{
+  const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{q:'UP-'}),201);
+  const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=1`));
+  assert.ok(page.items.length===1);assert.ok(page.total>1);
+  const orderId=page.items[0].orderId;
+  const detail=ok(await http.get(admin,`/api/v1/produccion/ordenes/${orderId}/unidades`));
+  assert.ok(detail.items.every(u=>u.orderId===orderId));assert.ok(detail.items.some(u=>u.uuid===page.items[0].uuid));
+});
+test('el día compromiso usa la zona del laboratorio',()=>{
+  assert.equal(new Date(finDeDiaEnZona('2026-10-10','America/Mexico_City')).toISOString(),'2026-10-11T05:59:59.000Z');
+});
+
+test('los totales administrativos son globales; permiso económico se conserva',async()=>{
+  const data=ok(await http.get(admin,'/api/v1/tablero/ordenes/resumen'));
+  const legacy=ok(await http.get(admin,'/api/v1/tablero/ordenes?dias_historial=60'));
+  assert.equal(data.counts.all,legacy.items.length);assert.equal(data.items,undefined);
+  const recepcion=await sesion('recepcion');const safe=ok(await http.get(recepcion,'/api/v1/tablero/ordenes/resumen'));
+  assert.equal(safe.saldo,null);assert.equal(safe.vencido,null);assert.equal(safe.economy_visible,false);
+});
+test('cortes productivos: otra identidad, permiso denegado, caducidad y edición posterior',async()=>{
+  const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
+  const path=`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5`;
+  const page=ok(await http.get(admin,path));const otro=await sesion('coordinador');
+  assert.equal((await http.get(otro,path)).status,404);
+  const user=randomUUID();await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Sin permiso · SINTÉTICO']);
+  const sinPermiso=await sesion(user);assert.equal((await http.post(sinPermiso,'/api/v1/produccion/tablero/consultas',{})).status,403);
+  await owner.query('UPDATE users SET auth_revision=auth_revision+1 WHERE laboratory_id=$1 AND id=$2',[config.labId,admin.user]);
+  assert.equal((await http.get(admin,path)).body.code,'AUTORIZACION_CAMBIO');
+  assert.ok(page.total>=page.items.length);
+});
+test('trazabilidad completa por páginas conserva el oráculo de movimientos y pendientes',async()=>{
+  const cut=ok(await http.post(admin,'/api/v1/produccion/materiales/consultas',{}),201);
+  let cursor=null;const all=[];
+  do{const page=ok(await http.get(admin,`/api/v1/produccion/materiales?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));
+    assert.ok(page.items.length<=5);all.push(...page.items);cursor=page.next_cursor;
+  }while(cursor);
+  const movements=all.filter(r=>!r.pendiente);assert.equal(new Set(movements.map(r=>r.id)).size,movements.length);
+  const legacy=ok(await http.get(admin,'/api/v1/produccion/trazabilidad'));
+  assert.ok(legacy.items.every(r=>movements.some(m=>m.id===r.id)));
+  assert.ok(legacy.pendientes.every(r=>all.some(m=>m.pendiente && m.unit_id===r.unit_id && m.sku_code===r.sku_code)));
+});
+
+test('el detalle de una UP conserva su posición y total de hermanas, incluidas las entregadas fuera de la ventana',async()=>{
+  const source=(await owner.query(`SELECT u.id,u.order_id,u.unit_number FROM production_units u WHERE u.laboratory_id=$1
+    AND (SELECT count(*) FROM production_units x WHERE x.laboratory_id=u.laboratory_id AND x.order_id=u.order_id)>1 ORDER BY u.unit_number LIMIT 1`,[config.labId])).rows[0];
+  assert.ok(source);
+  const oracle=(await owner.query(`SELECT count(*)::int AS total,count(*) FILTER(WHERE unit_number<=$3)::int AS position
+    FROM production_units WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,source.order_id,source.unit_number])).rows[0];
+  const detail=ok(await http.get(admin,`/api/v1/produccion/tablero/unidades/${source.id}`)).unit;
+  assert.equal(detail.totalInOrder,oracle.total);assert.equal(detail.indexInOrder,oracle.position);
+});
