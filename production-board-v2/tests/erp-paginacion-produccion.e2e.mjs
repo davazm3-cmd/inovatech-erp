@@ -68,6 +68,8 @@ for(const [tab,searchName] of [['no-conformidades','Buscar no conformidades'],['
     const {context,page,errors}=await login();
     try {
       await page.goto(`${BASE}/?modulo=produccion&pestana=${tab}`);
+      await page.getByRole('textbox',{name:searchName,exact:true}).fill('No existe esta referencia · SINTÉTICO');
+      await page.getByText(tab==='no-conformidades' ? 'Ninguna NC coincide con los filtros' : 'Ningún retrabajo coincide con los filtros',{exact:true}).waitFor();
       await page.getByRole('textbox',{name:searchName,exact:true}).fill('Paginada calidad 400');
       const pager=page.getByLabel('Paginación');await pager.getByText('105 registros · Página 1',{exact:true}).waitFor();
       await pager.getByRole('button',{name:'Siguiente',exact:true}).click();await pager.getByText('105 registros · Página 2',{exact:true}).waitFor();

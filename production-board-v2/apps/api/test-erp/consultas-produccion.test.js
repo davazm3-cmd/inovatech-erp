@@ -3,7 +3,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner,sesion,nuevaApp,cliente,config} from './helpers.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
-import {finDeDiaEnZona} from '../src/dominio/tablero-produccion.js';
+import {finDeDiaEnZona,crearFinDeDiaEnZona} from '../src/dominio/tablero-produccion.js';
 let app,http,admin;
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
 before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaApp();http=cliente(app);admin=await sesion('admin');});
@@ -88,4 +88,14 @@ test('las UP urgentes y en riesgo conservan su precedencia al cruzar páginas',a
     assert.ok(priorities[a.priority]<=priorities[b.priority]);
     if (a.priority===b.priority) assert.ok(a.waitingHours>=b.waitingHours);
   }
+});
+
+test('convertir fechas por cálculo conserva zonas y días distintos, sin estado entre instancias',()=>{
+  const mexico=crearFinDeDiaEnZona('America/Mexico_City'),utc=crearFinDeDiaEnZona('UTC');
+  for(const day of ['2026-01-01','2026-06-30','2026-12-31']) {
+    const expected=Date.parse(`${day}T23:59:59Z`);
+    assert.equal(utc(day),expected);assert.equal(mexico(day),expected+6*3600000);
+    assert.equal(utc(day),expected);assert.equal(mexico(day),expected+6*3600000);
+  }
+  assert.equal(mexico(null),null);
 });

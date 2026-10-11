@@ -116,7 +116,7 @@ export async function registrar({app, pool, config}) {
       WHERE x.laboratory_id=$1 ORDER BY x.created_at DESC,x.id`, [config.labId])).rows;
       const items = base.filter(r => coincideCalidad(r, filters));
       const pendientes = base.filter(r => r.status !== 'cerrada');
-      const resumen = {pendientes: pendientes.length,
+      const resumen = {registros: base.length, pendientes: pendientes.length,
         unidades_activas: new Set(pendientes.filter(r => ['en_flujo','lista'].includes(r.unit_status)).map(r => r.unit_id)).size};
       const cut = await guardarConsulta(c, config, auth, 'no-conformidades', filters, {items, summary: resumen});
       return {status: 201, result: {operation_id: key, ...cut}};
@@ -138,7 +138,7 @@ export async function registrar({app, pool, config}) {
       WHERE r.laboratory_id=$1 ORDER BY r.created_at DESC,r.id`, [config.labId])).rows;
       const items = base.filter(r => coincideCalidad(r, filters));
       const pendientes = base.filter(r => r.status !== 'completado');
-      const resumen = {pendientes: pendientes.length,
+      const resumen = {registros: base.length, pendientes: pendientes.length,
         unidades_activas: new Set(pendientes.filter(r => ['en_flujo','lista'].includes(r.unit_status)).map(r => r.unit_id)).size};
       const now = (await c.query('SELECT transaction_timestamp() AS now')).rows[0].now.getTime();
       const cerrados = base.filter(r => r.status === 'completado');

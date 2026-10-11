@@ -110,9 +110,9 @@ const Retrabajos = ({ model, externalStatus, onClearFilter, canCreate, canUpdate
 
       {filtered.length === 0 ? (
         <EmptyState
-          icon={lista.length === 0 ? Wrench : SearchX}
-          title={lista.length === 0 ? 'Sin retrabajos registrados' : 'Ningún retrabajo coincide con los filtros'}
-          description={lista.length === 0 ? 'Los retrabajos se crean de forma explícita, desde una no conformidad, una inspección o una solicitud clínica.' : 'Ajusta la búsqueda o los filtros para ver más registros.'}
+          icon={reworks.data?.retrabajos?.total === 0 ? Wrench : SearchX}
+          title={reworks.data?.retrabajos?.total === 0 ? 'Sin retrabajos registrados' : 'Ningún retrabajo coincide con los filtros'}
+          description={reworks.data?.retrabajos?.total === 0 ? 'Los retrabajos se crean de forma explícita, desde una no conformidad, una inspección o una solicitud clínica.' : 'Ajusta la búsqueda o los filtros para ver más registros.'}
         />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">

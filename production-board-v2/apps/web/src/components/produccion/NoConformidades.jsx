@@ -140,9 +140,9 @@ const NoConformidades = ({ model, externalStatus, onClearFilter, contador, canRe
 
       {filtered.length === 0 ? (
         <EmptyState
-          icon={lista.length === 0 ? FileWarning : SearchX}
-          title={lista.length === 0 ? 'Sin no conformidades registradas' : 'Ninguna NC coincide con los filtros'}
-          description={lista.length === 0 ? 'Los rechazos de inspección aparecerán aquí como no conformidades, sin iniciar retrabajo automáticamente.' : 'Ajusta la búsqueda o los filtros para ver más registros.'}
+          icon={ncs.data?.registros === 0 ? FileWarning : SearchX}
+          title={ncs.data?.registros === 0 ? 'Sin no conformidades registradas' : 'Ninguna NC coincide con los filtros'}
+          description={ncs.data?.registros === 0 ? 'Los rechazos de inspección aparecerán aquí como no conformidades, sin iniciar retrabajo automáticamente.' : 'Ajusta la búsqueda o los filtros para ver más registros.'}
         />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">

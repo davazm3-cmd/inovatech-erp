@@ -55,8 +55,14 @@ const fmtPct = (p) => (p == null || Number.isNaN(p) ? '—' : `${Math.round(p)}%
 const fmtMXN = (n) =>
   n == null || Number.isNaN(Number(n)) ? '—' : Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
 
-const fmtClock = (ts) =>
-  new Date(ts).toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', ...(contexto.timezone ? {timeZone: contexto.timezone} : {}) }).replace(',', ' ·');
+let reloj = null;
+const fmtClock = ts => {
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return date.toLocaleString('es-MX');
+  reloj ??= new Intl.DateTimeFormat('es-MX', {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',
+    ...(contexto.timezone ? {timeZone:contexto.timezone} : {})});
+  return reloj.format(date).replace(',', ' ·');
+};
 
 // Fin del día (zona del navegador) de una fecha YYYY-MM-DD: la fecha compromiso vence al cerrar ese día.
 const finDeDia = contexto.finDeDia ?? ((isoDate) => (isoDate ? new Date(`${isoDate}T23:59:59`).getTime() : null));

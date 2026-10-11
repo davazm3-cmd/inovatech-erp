@@ -123,7 +123,7 @@ export function historiaYPeriodo(historial, estaciones, capacidad) {
 }
 
 
-export function prepararOperacion(raw, STATIONS, timezone) {
+export function prepararOperacion(raw, STATIONS, timezone, adaptar = ordenDesdeApi) {
     const hoy = raw.ordenes?.today || raw.unidades?.today;
     const estructura = raw.estructura;
 
@@ -211,7 +211,7 @@ export function prepararOperacion(raw, STATIONS, timezone) {
         .map((x) => ({ semana: x.inicio, accuracy: Number(x.precision) })),
       forecastEstado: raw.bi?.estado ?? 'sin_permiso',
     };
-    const orders = (raw.ordenes?.items || []).map((o) => ordenDesdeApi(o, hoy, STATIONS, timezone));
+    const orders = (raw.ordenes?.items || []).map((o) => adaptar(o, hoy, STATIONS, timezone));
     const ordersById = Object.fromEntries(orders.map((o) => [o.id, o]));
     const ncs = raw.ncs?.items || [];
     const ncsPorUnidad = {};
