@@ -1,11 +1,14 @@
 import {randomUUID} from 'node:crypto';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,sesion,nuevaApp,cliente,config} from './helpers.js';
+import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from './helpers.js';
+import {authFor} from '../src/security.js';
+import {guardarConsulta} from '../src/consultas-lectura.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
-import {finDeDiaEnZona,crearFinDeDiaEnZona} from '../src/dominio/tablero-produccion.js';
+import {finDeDiaEnZona,crearFinDeDiaEnZona,calcularTablero,resumenTablero} from '../src/dominio/tablero-produccion.js';
 let app,http,admin;
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+const wire=x=>JSON.parse(JSON.stringify(x));
 before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaApp();http=cliente(app);admin=await sesion('admin');});
 after(async()=>{await app?.close();await owner.end();});
 test('el resumen conserva métricas globales y no transfiere colecciones completas',async()=>{
@@ -17,9 +20,23 @@ test('el resumen conserva métricas globales y no transfiere colecciones complet
   assert.equal(summary.model.units.length,0); assert.ok(summary.model.stations.every(s=>s.units.length===0));
   assert.equal(summary.model.sla.atRisk.length,0);assert.ok(summary.model.sla.counts.live>0);
   const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
+  const storage=(await owner.query('SELECT summary FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0];
+  assert.ok(storage.summary.__production_nodes.length>0);
+  const storedItems=(await owner.query('SELECT payload FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows;
+  assert.equal(storage.summary.__chunk_size,50);
+  assert.ok(storedItems.flatMap(r=>r.payload.__items).every(r=>!('nodes' in r) && Number.isInteger(r.__nodes_ref) && Number.isInteger(r.__schema) && Array.isArray(r.__values)));
   let cursor=null; const ids=[];
   do{const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));
     assert.ok(page.items.length<=5);assert.deepEqual(page.model.kpis,summary.model.kpis);
+    assert.ok(!('__production_nodes' in page));
+    assert.ok(!('__chunk_size' in page));
+    assert.ok(!('__production_columns' in page));
+    assert.ok(!('__production_values' in page));assert.ok(!('__production_value_fields' in page));
+    for(const u of page.items){
+      assert.ok(!('__nodes_ref' in u));assert.ok(Array.isArray(u.nodes));
+      if(!u.pendiente){const route=page.estructura.routes.find(r=>r.code===u.routeCode);assert.ok(route);
+        assert.deepEqual(u.nodes,route.nodes.filter(n=>n.version===u.routeVersion));}
+    }
     ids.push(...page.items.map(u=>u.uuid ?? u.id));cursor=page.next_cursor;
   }while(cursor);
   const expected=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status IN ('en_flujo','lista')",[config.labId])).rows.map(r=>r.id);
@@ -98,4 +115,52 @@ test('convertir fechas por cálculo conserva zonas y días distintos, sin estado
     assert.equal(utc(day),expected);assert.equal(mexico(day),expected+6*3600000);
   }
   assert.equal(mexico(null),null);
+});
+
+test('bloques: límites variables cruzan la fila 50 sin omisiones y los cortes planos anteriores siguen legibles',async()=>{
+  const order=await capturarOrden(http,await sesion('recepcion'),{patient:'Cruce cortes · SINTÉTICO',
+    works:Array.from({length:53},()=>({variant:'Corona de zirconio · EJEMPLO',quantity:'1'}))});
+  const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{orden:order.orderId}),201);
+  let cursor=null;const items=[],limits=[1,17,5,7,19,50];let i=0;
+  do{
+    const limit=limits[i++],p=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=${limit}${cursor?'&cursor='+cursor:''}`));
+    assert.equal(p.total,53);assert.ok(p.items.length<=limit);items.push(...p.items);cursor=p.next_cursor;
+  }while(cursor);
+  assert.equal(i,6);assert.equal(items.length,53);assert.equal(new Set(items.map(u=>u.id)).size,53);
+  assert.ok(items.every(u=>u.orderId===order.orderId && Array.isArray(u.nodes)));
+  const c=await owner.connect();let old;
+  try{
+    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+    const auth=await authFor(c,config,admin.token);
+    old=await guardarConsulta(c,config,auth,'produccion',{}, {items,summary:{total:53}});
+    await c.query('COMMIT');
+  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+  const first=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${old.consulta_id}&limit=50`));
+  const last=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${old.consulta_id}&limit=50&cursor=${first.next_cursor}`));
+  assert.deepEqual([...first.items,...last.items],items);assert.equal(last.next_cursor,null);
+});
+
+test('omitir detalle de entregadas conserva todas las métricas y filas activas; mostrarlas recupera el detalle completo',async()=>{
+ const c=await owner.connect();let delivered;
+ try{
+  await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const auth=await authFor(c,config,admin.token);
+  const now=new Date().toISOString();
+  const fixed={query:async(input,...args)=>{
+   const r=await c.query(input,...args);
+   if(typeof input==='string' && input.startsWith('SELECT to_char((clock_timestamp())') && input.endsWith(' AS now'))r.rows[0].now=now;
+   return r;
+  }};
+  const full=await calcularTablero(fixed,config,auth,{detalleEntregadas:true}),lean=await calcularTablero(fixed,config,auth);
+  // Contrato JSON público: el modelo interno también contiene formateadores por instancia.
+  assert.deepEqual(wire(resumenTablero(lean)),wire(resumenTablero(full)));
+  assert.deepEqual(lean.model.units.filter(u=>!u.delivered),full.model.units.filter(u=>!u.delivered));
+  delivered=full.model.units.find(u=>u.delivered && u.ultimoEvento);assert.ok(delivered,'la semilla debe ejercer detalle entregado');
+  const hidden=lean.model.units.find(u=>u.uuid===delivered.uuid);assert.equal(hidden.ultimoEvento,null);assert.equal(hidden.calidad.decision,null);
+ }finally{await c.query('ROLLBACK');c.release();}
+ const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{unidad:delivered.uuid,entregadas:true}),201);
+ const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}`));
+ assert.equal(page.items.length,1);assert.deepEqual(page.items[0].ultimoEvento,wire(delivered.ultimoEvento));
+ assert.deepEqual(page.items[0].calidad,wire(delivered.calidad));
+ const detail=ok(await http.get(admin,`/api/v1/produccion/tablero/unidades/${delivered.uuid}`)).unit;
+ assert.deepEqual(detail.ultimoEvento,wire(delivered.ultimoEvento));assert.deepEqual(detail.calidad,wire(delivered.calidad));
 });

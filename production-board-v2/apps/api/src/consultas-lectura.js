@@ -7,7 +7,8 @@ const autorizacion = auth => createHash('sha256').update(canonical({revision: St
   permisos: [...new Set(auth.grants.map(g => canonical(g)))].sort(), links: [...auth.links].sort(), factor: auth.second_factor})).digest('hex');
 
 // Se llama dentro del comando en REPEATABLE READ; ni los GET ni el navegador escriben estos cortes.
-export async function guardarConsulta(c, config, auth, resource, filters, {items, summary}) {
+export async function guardarConsulta(c, config, auth, resource, filters, {items, summary,chunkSize=1}) {
+  if(![1,50].includes(chunkSize))throw new Error('Tamaño interno de bloque inválido');
   const id = randomUUID();
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
   // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso.
@@ -18,9 +19,12 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary)
     VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',$7)
     RETURNING ${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at`,
-  [config.labId, id, auth.user_id, resource, autorizacion(auth), filters, {...summary, total: items.length}])).rows[0];
+  [config.labId, id, auth.user_id, resource, autorizacion(auth), filters,
+    {...summary,total:items.length,...(chunkSize>1?{__chunk_size:chunkSize}:{})}])).rows[0];
+  // Bloques privados: menos filas/FK/índices, con posiciones públicas por registro.
+  const payload=chunkSize===1 ? items : Array.from({length:Math.ceil(items.length/chunkSize)},(_,i)=>({__items:items.slice(i*chunkSize,(i+1)*chunkSize)}));
   await c.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
-    SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x(p,n)`, [config.labId, id, JSON.stringify(items)]);
+    SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x(p,n)`, [config.labId, id, JSON.stringify(payload)]);
   return {consulta_id: id, ...meta};
 }
 
@@ -34,10 +38,20 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
   const codec = cursorFor({resource, consulta_id, actor: auth.user_id, laboratory_id: config.labId, filters: query.filters});
   const cur = codec.decode(cursor, [INT]);
   if (cur && (BigInt(cur[0]) < 1n || BigInt(cur[0]) > 9223372036854775807n)) throw new ApiError(400, 'DATOS_INVALIDOS', 'Cursor inválido.');
-  const rows = (await c.query(`SELECT position::text AS position,payload FROM read_query_items
+  const {__chunk_size:chunkSize,...summary}=query.summary;
+  const after=BigInt(cur?.[0] ?? '0');
+  let rows;
+  if(chunkSize===50){
+    const first=after/50n+1n,needed=Math.ceil((Number(after%50n)+limit+1)/50);
+    const chunks=(await c.query(`SELECT position::text AS position,payload FROM read_query_items
+      WHERE laboratory_id=$1 AND query_id=$2 AND position>=$3::bigint ORDER BY read_query_items.position LIMIT $4`,
+    [config.labId,consulta_id,first.toString(),needed])).rows;
+    rows=chunks.flatMap(r=>r.payload.__items.map((payload,i)=>({position:((BigInt(r.position)-1n)*50n+BigInt(i)+1n).toString(),payload})))
+      .filter(r=>BigInt(r.position)>after);
+  }else rows = (await c.query(`SELECT position::text AS position,payload FROM read_query_items
     WHERE laboratory_id=$1 AND query_id=$2 AND position>$3::bigint ORDER BY read_query_items.position LIMIT $4`,
   [config.labId, consulta_id, cur?.[0] ?? '0', limit + 1])).rows;
   const result = page(rows, limit, codec, r => [r.position]);
-  return {...query.summary, consulta_id, corte: query.corte, expires_at: query.expires_at_text,
+  return {...summary, consulta_id, corte: query.corte, expires_at: query.expires_at_text,
     items: result.items.map(r => r.payload), next_cursor: result.next_cursor};
 }

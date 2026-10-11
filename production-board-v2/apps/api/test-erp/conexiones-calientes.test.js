@@ -76,13 +76,15 @@ test('la lista de unidades reutiliza su plan genérico en la conexión, da las m
     await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const a = await listaUnidades(c, config, 30), b = await listaUnidades(c, config, 3650);
     assert.equal((await c.query('SHOW plan_cache_mode')).rows[0].plan_cache_mode, 'auto', 'el resto de la transacción sigue en auto');
-    const p = (await c.query("SELECT generic_plans::int AS g,custom_plans::int AS c FROM pg_prepared_statements WHERE name='produccion-lista-unidades'")).rows[0];
+    assert.equal((await c.query('SHOW enable_nestloop')).rows[0].enable_nestloop,'on','la planificación de otras consultas se conserva');
+    const plans=(await c.query(`SELECT generic_plans::int AS g,custom_plans::int AS c,statement FROM pg_prepared_statements
+      WHERE name IN ('produccion-lista-unidades','produccion-lista-unidades-d20')`)).rows;
+    assert.equal(plans.length,1);const {statement:texto,...p}=plans[0];
     assert.deepEqual(p, {g: 2, c: 0}, 'una sola planificación genérica, reutilizada');
     // Las mismas filas que la consulta sin preparar, planificada a la medida (la definición de siempre).
-    const texto = (await c.query("SELECT statement FROM pg_prepared_statements WHERE name='produccion-lista-unidades'")).rows[0].statement;
     const directa = await c.query(texto, [config.labId, 30, config.laboratoryTimezone]);
     assert.ok(a.rows.length > 0);
-    assert.deepEqual(a.rows, directa.rows);
+    assert.deepEqual(a.rows, directa.rows.map(({__unit_number,__cycle_seconds,...r})=>r));
     assert.ok(b.rows.length >= a.rows.length);
     await c.query('COMMIT');
   } finally {

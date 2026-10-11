@@ -333,11 +333,17 @@ const SATISFECHA_SQL = `((SELECT ml.pending=0 FROM inventory_material_line(sr.la
 const demandaPendienteSql = (ref, filtro) => `EXISTS(SELECT 1 FROM inventory_pending_demand pd WHERE pd.laboratory_id=${ref}.laboratory_id
     AND ${filtro.replace(/\bsr\./g, 'pd.')})`;
 const DEMANDA_PENDIENTE = 'demanda-pendiente';
-export const estadoMaterialesSql = (ref, filtro) => `(SELECT CASE WHEN ${demandaPendienteSql(ref, filtro)} THEN '${DEMANDA_PENDIENTE}'
+// Solo el llamador que comprobó health_material_valid en su propia transacción
+// puede pedir las líneas D20 ya existentes. Los demás conservan el cálculo directo.
+export const estadoMaterialesSql = (ref, filtro,{proyeccionD20=false}={}) => {
+ const satisfecha=proyeccionD20 ? `(SELECT ml.pending=0 FROM health_material_facts ml
+    WHERE ml.laboratory_id=sr.laboratory_id AND ml.work_id=sr.work_id AND ml.sku_id=sr.sku_id)` : SATISFECHA_SQL;
+ return `(SELECT CASE WHEN ${demandaPendienteSql(ref, filtro)} THEN '${DEMANDA_PENDIENTE}'
     WHEN count(*)=0 THEN 'sin-demanda' WHEN bool_or(sr.status='faltante') THEN 'incompleto'
     WHEN NOT bool_and(sr.status='surtida') THEN 'reservado'
-    WHEN bool_and(${SATISFECHA_SQL} AND NOT EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.laboratory_id=sr.laboratory_id AND k.work_id=sr.work_id
+    WHEN bool_and(${satisfecha} AND NOT EXISTS(SELECT 1 FROM inventory_delivery_custody k WHERE k.laboratory_id=sr.laboratory_id AND k.work_id=sr.work_id
       AND k.pending+k.in_return+k.rejected>0)) THEN 'consumido' ELSE 'surtido' END
   FROM stock_reservations sr WHERE sr.laboratory_id=${ref}.laboratory_id AND ${filtro} AND sr.status<>'cancelada')`;
+};
 // Una reserva (fila sr) cuya demanda del artículo ya satisface el consumo registrado del trabajo.
 export const RESERVA_SATISFECHA_SQL = SATISFECHA_SQL;
