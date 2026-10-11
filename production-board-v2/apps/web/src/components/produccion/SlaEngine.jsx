@@ -41,8 +41,8 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
   const { atRisk, ordersAtRisk, committedPct, committedMin, prediccion, live } = sla;
 
   const buckets = useMemo(
-    () => BUCKETS.map((b) => ({ ...b, count: live.filter((u) => b.test(u.bufferH)).length })),
-    [live],
+    () => BUCKETS.map((b) => ({ ...b, count: sla.buckets?.[BUCKETS.indexOf(b)] ?? live.filter((u) => b.test(u.bufferH)).length })),
+    [live, sla.buckets],
   );
 
   return (
@@ -53,8 +53,8 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FlowKpi label="Órdenes en riesgo" value={ordersAtRisk.length} sub="contexto comercial" icon={ClipboardList} tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
-        <FlowKpi label="Unidades en riesgo" value={atRisk.length} sub={`de ${live.length} en flujo`} icon={Boxes} tone={atRisk.length ? 'amber' : 'emerald'} />
+        <FlowKpi label="Órdenes en riesgo" value={sla.counts?.ordersAtRisk ?? ordersAtRisk.length} sub="contexto comercial" icon={ClipboardList} tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
+        <FlowKpi label="Unidades en riesgo" value={sla.counts?.atRisk ?? atRisk.length} sub={`de ${sla.counts?.live ?? live.length} en flujo`} icon={Boxes} tone={atRisk.length ? 'amber' : 'emerald'} />
         <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} icon={Gauge} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
         <FlowKpi
           label="Probabilidad de Cumplimiento"

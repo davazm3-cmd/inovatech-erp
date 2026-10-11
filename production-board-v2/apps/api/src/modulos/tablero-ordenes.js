@@ -132,6 +132,28 @@ const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laborato
   OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
   ORDER BY o.submitted_at DESC,o.id`, [config.labId, dias]);
 
+export async function leerOrdenesTablero(c, config, req, auth) {
+    if (req.query?.consulta_id) {
+      const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
+      return paginaConsulta(c, config, auth, 'ordenes', q);
+    }
+    const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
+      cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
+    if (q.cobranza && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
+    const today = await labToday(c, config);
+    // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
+    const rows = (q.cobranza
+      ? await c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
+        ORDER BY o.submitted_at DESC,o.id`, [config.labId])
+      : await listaOrdenes(c, config, q.dias_historial)).rows;
+    // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
+    // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
+    const hayOrdenes = rows.length > 0
+      || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+    return {items: rows.map(r => proyectar(r, auth, today)), truncated: false, today, economy_visible: verEconomia(auth),
+      hay_ordenes: hayOrdenes};
+}
+
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
   // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
@@ -157,28 +179,7 @@ export async function registrar({app, pool, config}) {
   // cambio, el conjunto de ese filtro sin ventana: todas las órdenes por decidir del laboratorio (POR_DECIDIR_SQL, la misma
   // definición de AUD-87), aunque se cancelaran hace más de `dias_historial` días. Es un filtro económico: solo para quien ve
   // importes; sin economía, 403 y no se aplica (filtrar por él diría qué órdenes están por decidir). Sin el parámetro, nada cambia.
-  read('/api/v1/tablero/ordenes', LEER, async (c, req, auth) => {
-    if (req.query?.consulta_id) {
-      const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
-      return paginaConsulta(c, config, auth, 'ordenes', q);
-    }
-    const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
-      cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
-    if (q.cobranza && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
-    const today = await labToday(c, config);
-    // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
-    const rows = (q.cobranza
-      ? await c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
-        ORDER BY o.submitted_at DESC,o.id`, [config.labId])
-      : await listaOrdenes(c, config, q.dias_historial)).rows;
-    // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
-    // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
-    const hayOrdenes = rows.length > 0
-      || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
-    return {items: rows.map(r => proyectar(r, auth, today)), truncated: false, today, economy_visible: verEconomia(auth),
-      hay_ordenes: hayOrdenes};
-  });
-
+  read('/api/v1/tablero/ordenes', LEER, (c, req, auth) => leerOrdenesTablero(c, config, req, auth));
   const filtrosConsulta = z.strictObject({
     dias_historial: z.coerce.number().int().min(0).max(3650).default(60), q: z.string().trim().max(200).default(''),
     estado: z.enum(['all', 'en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada', 'historial']).default('all'),
@@ -206,6 +207,16 @@ export async function registrar({app, pool, config}) {
         summary: {counts: contarOrdenes(candidates), today, economy_visible: verEconomia(auth), hay_ordenes: hayOrdenes}});
       return {status: 201, result: {operation_id: key, ...cut}};
     },
+  });
+
+  read('/api/v1/tablero/ordenes/resumen', LEER, async (c,req,auth) => {
+    parse(z.strictObject({}),req.query ?? {});
+    const data = await leerOrdenesTablero(c,config,{query:{dias_historial:60}},auth);
+    const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
+    const saldo = data.economy_visible ? data.items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
+    return {today:data.today,hay_ordenes:data.hay_ordenes,economy_visible:data.economy_visible,
+      counts:contarOrdenes(data.items),saldo:saldo===null ? null : `${saldo/100n}.${String(saldo%100n).padStart(2,'0')}`,
+      vencido:data.economy_visible ? data.items.filter(o=>o.economy?.payment_status==='vencido').length : null};
   });
 
   read('/api/v1/tablero/ordenes/opciones', LEER, async (c) => {

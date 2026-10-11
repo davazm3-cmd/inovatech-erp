@@ -487,7 +487,7 @@ const InspeccionDetalle = ({ partida, checklist, categorias, onBack, canInspect,
 };
 
 // ── Vista principal de Inspección ──
-const Inspeccion = ({ model, canInspect, canReturn, listFilter = 'pendiente', filterLabel, onClearFilter, onChanged, focusUnitId }) => {
+const Inspeccion = ({ model, canInspect, canReturn, listFilter = 'pendiente', filterLabel, onClearFilter, onChanged, focusUnitId, total }) => {
   const [selectedId, setSelectedId] = useState(focusUnitId || null);
   useEffect(() => { if (focusUnitId) setSelectedId(focusUnitId); }, [focusUnitId]);
   const checklists = useApiQuery('/calidad/checklists');
@@ -530,7 +530,7 @@ const Inspeccion = ({ model, canInspect, canReturn, listFilter = 'pendiente', fi
         <div className="flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-primary" />
           <h2 className="text-sm font-semibold">{listFilter === 'pendiente' ? 'Pendientes de inspección' : 'Inspección'}</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{list.length}</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{total ?? list.length}</span>
           {filterLabel && (
             <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-accent px-2 py-0.5 text-[10px] font-medium text-primary">
               {filterLabel}

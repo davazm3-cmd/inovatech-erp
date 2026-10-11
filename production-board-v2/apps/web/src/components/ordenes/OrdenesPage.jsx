@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
@@ -88,6 +88,7 @@ import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
+import {useApiQuery} from '@/lib/useApi';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
@@ -188,6 +189,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
   const [selectedId, setSelectedId] = useState(null);
+  const selectedRecord = useRef(null);
+  const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
   const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
@@ -287,15 +290,21 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   // Duplicar: abre la captura con los datos de la orden como borrador nuevo (no copia estados ni importes).
   const handleDuplicate = (o) => { window.location.href = `/ordenes?duplicar=${encodeURIComponent(o.id)}&cliente=${encodeURIComponent(o.customerId || '')}`; };
-  const abrirEntrega = (o) => {
-    const unidades = flowModel?.units.filter((u) => u.orderId === o.id && !u.pendiente) || [];
+  const abrirEntrega = async o => {
+    let unidades;
+    try {unidades = (await api(`/produccion/ordenes/${o.id}/unidades`)).items.filter(u => !u.pendiente);}
+    catch(error) {toast.error(describeError(error));return;}
     setEntrega({ orderId: o.id, orderCode: o.code, listas: unidades.filter((u) => u.status === 'lista'), pendientes: unidades.filter((u) => u.status === 'en_flujo').length });
   };
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
   const selected = useMemo(
-    () => lista.find((o) => o.id === selectedId) || null,
-    [lista, selectedId],
+    () => {
+      const current = lista.find(o=>o.id===selectedId);
+      if (current) selectedRecord.current=current;
+      return current ?? (pagina.loading && selectedRecord.current?.id===selectedId ? selectedRecord.current : null);
+    },
+    [lista, selectedId, pagina.loading],
   );
 
   const retry = () => {pagina.refresh(); onReload?.();};
@@ -794,7 +803,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                               <span className="line-clamp-1">{o.work}</span>
                             </TableCell>
                             <TableCell className={col('up')}>
-                              <PuCell units={unitsByOrder[o.id]} />
+                              <PuCell units={unitsByOrder[o.id]} total={o.unidades} />
                             </TableCell>
                             <TableCell className={col('dentista', 'text-muted-foreground')}>
                               <span className="inline-flex items-center gap-1.5">
@@ -901,7 +910,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                                 <Copy className="mr-2 h-4 w-4" /> Duplicar orden
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem onClick={() => imprimirOrden(o, unitsByOrder[o.id] || [])}>
+                            <DropdownMenuItem onClick={async () => {try {const data=await api(`/produccion/ordenes/${o.id}/unidades`); imprimirOrden(o,data.items);} catch(error) {toast.error(describeError(error));}}}>
                               <Printer className="mr-2 h-4 w-4" /> Imprimir
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -983,7 +992,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           {selected && (
             <DetalleOrden
               order={selected}
-              units={unitsByOrder[selected.id] || []}
+              units={selectedUnits.data?.items || []}
               economia={economia}
               onClose={() => setSelectedId(null)}
               onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
@@ -1085,13 +1094,13 @@ const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
 );
 
 /* ───────── Unidades de Producción de la orden (celda compacta) ───────── */
-const PuCell = ({ units = [] }) => {
-  if (!units.length) return <span className="text-muted-foreground">—</span>;
+const PuCell = ({ units = [], total = units.length }) => {
+  if (!total) return <span className="text-muted-foreground">—</span>;
   const live = units.filter((u) => !u.delivered);
   const worst = live.find((u) => u.sla === 'incumplido') ? 'incumplido' : live.find((u) => u.sla === 'en-riesgo') ? 'en-riesgo' : null;
   return (
-    <span className="inline-flex items-center gap-1.5" title={units.map((u) => `${u.id} · ${u.tipo}`).join('\n')}>
-      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{units.length} UP</span>
+    <span className="inline-flex items-center gap-1.5" title={units.length ? units.map((u) => `${u.id} · ${u.tipo}`).join('\n') : 'Consulta el detalle para ver las UP y su riesgo de entrega'}>
+      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{total} UP</span>
       {worst && <span className={cn('h-1.5 w-1.5 rounded-full', worst === 'incumplido' ? 'bg-red-500' : 'bg-amber-500')} title={`Riesgo de entrega: ${worst}`} />}
     </span>
   );

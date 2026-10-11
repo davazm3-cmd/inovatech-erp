@@ -264,6 +264,7 @@ const DashboardPage = () => {
       <Sidebar
         activeModule={activeModule}
         orders={orders}
+        ordersSummary={op.ordersSummary}
         flowModel={flowModel}
         summaryFilter={summaryFilter}
         onSummaryFilter={handleSummaryFilter}
@@ -280,6 +281,7 @@ const DashboardPage = () => {
           <SidebarContent
             activeModule={activeModule}
             orders={orders}
+            ordersSummary={op.ordersSummary}
             flowModel={flowModel}
             summaryFilter={summaryFilter}
             onSummaryFilter={handleSummaryFilter}
@@ -340,6 +342,7 @@ const DashboardPage = () => {
             volver={volverDesde('produccion')}
             quickNav={quickNav}
             orders={orders}
+            ordersSummary={op.ordersSummary}
             flowModel={flowModel}
             onCompleteUnit={completeUnit}
             onMoveUnit={moveUnit}
