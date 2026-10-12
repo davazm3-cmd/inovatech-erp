@@ -1199,3 +1199,24 @@ ni se debilita la coherencia MVCC para reducir las cifras.
 La evidencia detallada, incluidos intentos fallidos, se conserva en el directorio
 privado ignorado por Git. Los puntos 6/7 permanecen abiertos. Archivos y
 recuperación se trabajan en ramas independientes, y AWS queda al final.
+
+Repetición fría de cinco minutos sobre `093ba69`, sin precalentamiento de
+negocio, perfilador ni diagnóstico adicional del bucle de eventos: veinte
+identidades, consulta cada sesenta segundos y escritura cada 360 segundos.
+La primera lectura dio resumen **2 544 ms**, corte de Producción **1 728 ms**,
+Salud **4 596 ms** y Diferencias **2 990 ms**. Hubo cero errores HTTP, pero
+tras escribir los p95 fueron resumen **7 699 ms**, Producción **8 186 ms**,
+Salud **6 970 ms** y Diferencias **5 866 ms**. El máximo RSS de la API fue
+**640 794 624 bytes**; el presupuesto de 512 MiB sigue sin confirmación y no
+se acredita. PostgreSQL tenía dos CPU; Node seguía sin cuota en el Mac.
+Esta medición mantiene abiertos los puntos 6/7 y justifica evaluar el
+precálculo de claves y nodos originales de demanda, con invalidación,
+reconstrucción y camino canónico ante falta de validez.
+
+La inspección de dos clones aislados confirmó **1 744 avisos COSTO_ORDEN**
+preexistentes entre **140 056 snapshots**, con el mismo conjunto completo
+de movimientos en el original y el reparto temporal sintético. No hubo
+inversiones de `frozen_at`; el mayor retroceso de `created_at` era 1,756 s
+en el original y 16,29 h después del reparto. Esto distingue la evidencia
+original de los efectos del generador; no acredita un error de importes ni
+autoriza modificar reglas contables o rebajar la auditoría.
