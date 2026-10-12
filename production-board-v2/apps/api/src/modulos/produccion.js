@@ -117,11 +117,11 @@ const MEDICIONES_SQL = `WITH elegibles AS MATERIALIZED (SELECT pu.id FROM produc
 const CONTEOS_SQL=`nodos AS MATERIALIZED (SELECT route_id,version,count(*)::int AS total
     FROM route_nodes WHERE laboratory_id=$1 GROUP BY route_id,version),
   retrabajos AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'completado')::int AS abiertos
-    FROM reworks WHERE laboratory_id=$1 GROUP BY unit_id),
+    FROM reworks WHERE laboratory_id=$1 AND unit_id IN (SELECT id FROM elegibles) GROUP BY unit_id),
   no_conformidades AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'cerrada')::int AS abiertas
-    FROM nonconformities WHERE laboratory_id=$1 GROUP BY unit_id),
+    FROM nonconformities WHERE laboratory_id=$1 AND unit_id IN (SELECT id FROM elegibles) GROUP BY unit_id),
   evidencias AS MATERIALIZED (SELECT entity_id,count(*)::int AS total FROM attachments
-    WHERE laboratory_id=$1 AND entity='unidad' AND withdrawn_at IS NULL GROUP BY entity_id),
+    WHERE laboratory_id=$1 AND entity='unidad' AND withdrawn_at IS NULL AND entity_id IN (SELECT id FROM elegibles) GROUP BY entity_id),
   materiales AS MATERIALIZED (SELECT w.id AS work_id,${estadoMaterialesSql('w','sr.work_id=w.id')} AS estado
     FROM works w WHERE w.laboratory_id=$1 AND w.id=ANY(ARRAY(SELECT DISTINCT pu.work_id FROM production_units pu
       WHERE ${FILTRO_UNIDADES_SQL} AND pu.status NOT IN ('entregada','cancelada'))))`;
