@@ -1259,3 +1259,52 @@ de dos CPU; el máximo de espera de conexión fue 1 829 ms, cola máxima uno.
 Las mediciones mantienen abierta la aceptación de capacidad. El siguiente
 diagnóstico separa subplanes de Unidades y el costo de sus transformaciones,
 sin bajar presupuestos ni usar las rondas calientes como prueba de éxito.
+
+El SQL exacto de Unidades, con plan genérico y 9 064 filas, tardó **325–484 ms**
+en `EXPLAIN ANALYZE` aislado. La consulta escribió unos 3 470 bloques
+temporales, de los cuales unos 1 980 correspondieron a la CTE de unidades.
+Un ensayo de solo lectura con la misma instantánea ejecutó Unidades
+y Diferencias secuencialmente y a la vez: PostgreSQL tardó **299–386 ms** en
+Unidades y **848–906 ms** en Diferencias; la ejecución simultánea no produjo
+bloqueos. Estas cifras no sustituyen los tiempos de red, preparación y carga
+mixta: el productor integrado llegó a 5 753 ms en `Client.query`.
+
+Una repetición diagnóstica de **90 s** con veinte identidades, una consulta por
+minuto y una captura/corrección/cancelación, conservó **cero errores HTTP** y
+repitió el incumplimiento: p95 sostenido de Resumen **7 970 ms**, Producción
+**8 347 ms**, Salud **8 003 ms**, Diferencias **7 007 ms**, Órdenes **2 499 ms**
+y Consumo **5 712 ms**. El observador leyó actividad cada 200 ms durante 180 s,
+sin SQL ni parámetros en su salida: encontró ocho instantes con espera de
+extensión de `read_queries` y su tabla TOAST durante las inserciones de los
+cortes. Los hashes coincidieron con `INSERT read_queries` y
+`INSERT read_query_items`, **no** con el borrado de cortes caducados. Por eso
+la propuesta exploratoria para cambiar dicha limpieza no se integró. La
+extensión fue una ráfaga breve; no explica por sí sola los ocho segundos.
+
+La guarda de demanda original 099 se desglosó en el clon anual (132 073
+trabajos), en tres lecturas `REPEATABLE READ READ ONLY`: mediana completa
+**228 ms**, fingerprint de catálogo **1,9 ms**, correspondencia de encabezado
+con fuente **101 ms** y las otras tres comprobaciones **0,4/19/17 ms**.
+Se conserva íntegra: quitarla o debilitar su verificación no resolvería la
+saturación observada.
+
+Como optimización acotada, Órdenes comparte ahora su fuente SQL interna entre
+las variantes con y sin visibilidad económica; cada perfil conserva su
+proyección, filtro autorizado y corte privado. Nueve pruebas aisladas pasaron,
+incluida la orden de 400 días, igualdad con la lectura canónica, permisos y
+captura concurrente. En el clon anual, el oráculo comparó **4 227 órdenes** y
+la segunda variante pasó de **325 a 131 ms**, eliminando una de dos ejecuciones
+SQL de la fuente. Una comparación ABA posterior en tres procesos Node 22
+independientes, con la misma copia anual marcada, conservó los hashes completos
+de las **4 227** órdenes para administración y recepción. La primera lectura
+de administración fue **845/491/851 ms** (base/cambio/base) y la de recepción
+**424/120/394 ms**. El RSS máximo del proceso, sin recolección forzada, fue
+**332/373/317 MiB**: el cambio agregó aproximadamente **40–55 MiB** en esta
+prueba. Aún requiere medición de veinte sesiones; no acredita el presupuesto
+de 512 MiB ni el SLA global.
+
+Ya existe una medición anterior con **ocho CPU** de PostgreSQL sobre
+`7cc2d0e`, anterior a la integración 099 y a esta mejora: Resumen y Salud
+iniciales **2 399/2 890 ms**, y sostenidos **2 947/3 551 ms**; Producción
+sostenida **3 492 ms**. También falló, por lo que aumentar la cuota a ciegas
+no constituye una corrección ni una validación del tamaño de AWS.
