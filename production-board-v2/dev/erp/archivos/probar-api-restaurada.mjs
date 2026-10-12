@@ -1,5 +1,6 @@
 // Disponibilidad funcional de la API restaurada, con servidor HTTP local efímero del arnés.
 import assert from 'node:assert/strict';
+import {crearEvidenciaApi,registrarPeticion} from './evidencia-api.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 import {createApp} from '../../../apps/api/src/app.js';
@@ -18,7 +19,8 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
   assert.ok(user,'Se requiere administrador sintético de la semilla');
   await client.query(`INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at,second_factor)
     VALUES($1,$2,$3,$4,clock_timestamp()+interval '5 hours',true)`,[digest(token),laboratoryId,user.id,csrf]);
-  const report={startup_ms:null,requests:[],outbox:null,orders:null,csv:null,attachments:[],audit:null,rss_max:process.memoryUsage().rss,oidc_login_proven:false};
+  const evidence=await crearEvidenciaApi(manifest);
+  const report={startup_ms:null,requests:{},outbox:null,orders:null,csv:null,attachments:evidence.summary,audit:null,rss_max:process.memoryUsage().rss,oidc_login_proven:false};
   const sampler=setInterval(()=>{report.rss_max=Math.max(report.rss_max,process.memoryUsage().rss);},200);sampler.unref();
   let app;
   const consumers=Object.keys(defaultConsumers);
@@ -31,7 +33,7 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
   const before=await backlog(),startup=performance.now();
   try {
     app=await createApp(config,{calentarConexiones:true,dispatcher:true,planificador:true,
-      ...(storage?{almacenamientoArchivos:storage}:{}),registro:line=>{if(line.evento==='peticion')report.requests.push({route:line.ruta,status:line.estado,ms:line.duracion_ms});}});
+      ...(storage?{almacenamientoArchivos:storage}:{}),registro:line=>{if(line.evento==='peticion')registrarPeticion(report.requests,line);}});
     const base=await app.listen({host:'127.0.0.1',port:0});report.startup_ms=Math.round(performance.now()-startup);
     const send=(path,body,authenticated=true)=>fetch(base+path,{method:body===undefined?'GET':'POST',headers:{connection:'close',
       ...(authenticated?{cookie:`innovatech_session=${token}`} : {}),
@@ -70,9 +72,11 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
     assert.equal(csv.headers.get('x-content-sha256'),hash.digest('hex'));
     if(requireAnnual)assert.ok(newlines-1>20000,'CSV de volumen anual debe superar 20 000 filas');
     report.csv={rows:newlines-1,bytes,hash_verified:true,complete:true};
-    const metadata=(await client.query('SELECT id,withdrawn_at FROM attachments WHERE laboratory_id=$1 ORDER BY id',[laboratoryId])).rows;
+    const metadata=new Map((await client.query('SELECT id,withdrawn_at FROM attachments WHERE laboratory_id=$1 ORDER BY id',[laboratoryId])).rows.map(row=>[row.id,row]));
     for(const a of manifest.attachments) {
-      const withdrawn=metadata.find(x=>x.id===a.id)?.withdrawn_at;
+      try {
+      assert.ok(metadata.has(a.id),`Metadata ausente: ${a.id}`);
+      const withdrawn=metadata.get(a.id).withdrawn_at;
       const response=await send(`/api/v1/archivos/${a.id}/contenido`);
       assert.equal(response.status,withdrawn?410:200,`Adjunto ${a.id}`);
       if(!withdrawn) {
@@ -81,8 +85,13 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
         assert.equal(count,a.byte_size);assert.equal(digest.digest('hex'),a.sha256);
       } else await response.arrayBuffer();
       const denied=await send(`/api/v1/archivos/${a.id}/contenido`,undefined,false);assert.equal(denied.status,401);await denied.arrayBuffer();
-      report.attachments.push({id:a.id,storage:a.storage,status:response.status,unauthenticated:401});
+      await evidence.record({id:a.id,storage:a.storage,status:response.status,unauthenticated:401,byte_size:a.byte_size,sha256:a.sha256,object:a.object});
+      } catch(error) {
+        await evidence.record({id:a.id,status:'failed',byte_size:a.byte_size,sha256:a.sha256,object:a.object,error:{name:error.name,message:error.message,stack:error.stack}});
+        error.message+=`; evidencia completa: ${evidence.summary.evidence.path}`;throw error;
+      }
     }
+    assert.equal(report.attachments.total,manifest.attachments.length,'Evidencia HTTP completa para todos los adjuntos');
     const queuedStart=performance.now();let after=await backlog();
     while(after.pending>0 && performance.now()-queuedStart<waitQueueMs) {
       assert.equal(after.quarantined,0,'Cola restaurada con cuarentena');assert.equal(after.unknown,0,'Cola restaurada con tipo desconocido');
@@ -101,5 +110,5 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
       assert.equal(report.audit.error_failures,0,'Invariantes de Inventarios tras recuperación');
     } finally {await client.query('ROLLBACK');}
     return report;
-  } finally {clearInterval(sampler);await app?.close();}
+  } finally {clearInterval(sampler);try {await app?.close();} finally {await evidence.close();}}
 }
