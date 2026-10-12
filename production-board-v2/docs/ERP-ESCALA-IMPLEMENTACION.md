@@ -1659,3 +1659,46 @@ anterior situó `OPERACION_SIN_BITACORA` en **3 077 ms frío / 320 ms caliente**
 La variante LATERAL de la primera consulta ya se descartó por A/B/A HTTP; no
 se acredita una optimización nueva restando tiempos secuenciales de un p95
 mixto. El punto 7 y el objetivo de dos segundos permanecen abiertos.
+
+### Cota de bitácora descartada y recorrido Firefox
+
+Se midió una cota superior privada que omitía únicamente el conteo de
+`OPERACION_SIN_BITACORA` cuando su resultado canónico era cero. El parche
+experimental se revirtió y no se publicó. Tres clones anuales independientes
+desde el mismo TEMPLATE, con API fresca, ocho CPU/3 GiB temporales y veinte
+sesiones distintas, dieron estos p95 (ms):
+
+| Ruta | Fría A1 / omisión / A2 | Tras captura, corrección y cancelación A1 / omisión / A2 |
+| --- | ---: | ---: |
+| Salud | 2 251 / 2 017 / 1 991 | 2 679 / 2 797 / 2 630 |
+| Resumen | 3 798 / 3 626 / 3 321 | 1 392 / 1 406 / 1 092 |
+| Creación del corte | 4 037 / 3 865 / 3 554 | 1 629 / 1 708 / 1 265 |
+
+Las veinte respuestas fueron 2xx en cada ronda; la escritura sintética
+confirmó 201/200/200 y la cancelación fue visible. El conteo canónico fue
+cero antes y después de esas escrituras. Los controles ejecutaron el SQL
+omitido una vez por ráfaga; tardó **313–315 ms** en frío y **114–251 ms** tras
+escritura. El ensayo verificó 401 sin sesión, 403 de técnico y la redacción
+de Inventarios para un lector autorizado. La conciliación de Inventarios
+en frío conservó conteo y ejemplos entre los tres clones; tras escritura
+se comparó su conteo. Los checks dinámicos no fueron objeto de una
+comparación JSON completa entre procesos. La omisión no ahorró un segundo,
+no consiguió Salud bajo dos segundos de forma reproducible y empeoró
+la ronda tras escritura. Se descarta también un ledger transaccional de esa
+única comprobación: agregaría escritura, guardias y recuperación sin beneficio
+causal suficiente. Los tres clones se eliminaron y la cuota de PostgreSQL
+volvió a dos CPU/3 GiB. El experimento breve no sustituye la aceptación
+sostenida de veinte sesiones.
+
+El recorrido de paginación en Firefox de Playwright 1.63.0 pasó **6/6**
+pruebas, **0 fallidas y 0 omitidas**, en tres bases desechables independientes
+desde `dev` tras PR #21. Órdenes pasó 1/1 con 53 filas y una pendiente de
+400 días en la segunda página; Producción pasó 4/4 con dos o tres páginas,
+totales, búsqueda, recarga, no conformidades y retrabajos; Consumo por UP
+pasó 1/1 comparando códigos y orden completos, sin duplicados, y la
+recuperación de un corte vencido. Se usó un hook temporal que sustituyó sólo
+el import del navegador en esas tres suites, sin editar las pruebas ni el
+producto. Cada arnés eliminó su base al terminar. Firefox confirma el flujo
+UI de estas muestras pequeñas; CSV superior a 20 000 filas, volumen anual,
+permisos y p95 concurrente tienen oráculos API/SQL separados. El punto 7 y
+el objetivo de dos segundos siguen abiertos; AWS permanece al final.
