@@ -1335,3 +1335,25 @@ de una CPU con cuota de dos; el pool esperó como máximo **636 ms**, cola
 máxima uno. El pico RSS de la API fue **632 012 800 bytes** (~603 MiB) y
 `heapUsed` final **361 343 568 bytes** (~345 MiB). La optimización de Órdenes no acredita el SLA
 mixto ni el umbral provisional de 512 MiB; se conserva el incumplimiento.
+
+La conciliación `RESERVA_ATENDIDA` de Salud agrupaba todos los movimientos de
+inventario por motivo antes de compararlos con cada reserva. Ahora relaciona
+cada reserva con su motivo exacto antes de agregar; no filtra por estado ni
+descarta movimientos de otro SKU. En la copia anual marcada, la comparación
+`EXCEPT ALL` conservó las **138 710** reservas y todos sus errores; la
+consulta aislada pasó de **561–631 ms** a **108–118 ms** en una secuencia
+alternada base/cambio/base/cambio/base. Una regresión nueva cubre una reserva
+cancelada, SKU distinto, motivos ajenos y mal formados, el JSON completo de
+Salud con dos perfiles y los rechazos 401/403. La rama pasó build, lint,
+**212/212** pruebas sin base y **12/12** pruebas API dirigidas en arnés aislado.
+Falta medir el efecto HTTP de veinte sesiones sobre el commit integrado.
+
+La retención de la fuente compartida de Órdenes se midió además en tres
+procesos Node nuevos con recolección forzada, dos perfiles y dos invalidaciones
+sintéticas. Los hashes completos se conservaron. El heap retenido del cambio
+superó al de ambas bases en **12,56 MiB** tras las lecturas y **21–25 MiB**
+tras invalidar. El RSS tras recolección fue variable entre procesos; esos datos
+no justifican añadir una política de expulsión sin evidencia de un beneficio
+neto. Tampoco certifican el presupuesto provisional de 512 MiB, ya superado
+por las pruebas mixtas. Las invalidaciones se hicieron sólo en el clon marcado
+y el arnés lo eliminó al terminar.
