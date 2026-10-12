@@ -1238,4 +1238,24 @@ presenta. La auditoría general sigue ejecutando todos los avisos, incluido
 confirmaron los avisos y errores visibles, y comprobaron que el SQL omitido
 solo correspondía a avisos fuera de esa vista. La combinación con archivos,
 la proyección 099 y los cambios de concurrencia pasó build, lint y **212/212**
-pruebas sin base. La suite API integrada y la prueba fría siguen en curso.
+pruebas sin base. La suite API integrada pasó **970/970** pruebas; el CI de
+verificación de esta rama pasó sus cinco jobs requeridos.
+
+La prueba fría conjunta sobre la copia anual, PostgreSQL con dos CPU/3 GiB,
+veinte identidades, pausa de sesenta segundos y escritura cada 360 segundos
+**falló por latencia**. Hubo cero errores HTTP y la captura, corrección y
+cancelación (201/200/200) quedó visible; las tres proyecciones previas
+permanecieron válidas. Primera ronda p95: Resumen **2 651 ms**, creación de
+Producción **1 664 ms**, Salud **3 748 ms**, Órdenes **1 289 ms**, Diferencias
+**2 057 ms** y Consumo **1 225 ms**. Tras la escritura, los p95 fueron
+respectivamente **7 870**, **8 421**, **7 124**, **2 693**, **6 533** y
+**4 943 ms**; Rentabilidad dio **283 ms**. Las consultas productoras de Unidades
+y Diferencias tuvieron dos ejecuciones cada una, con máximos medidos de
+**5 753** y **4 898 ms**. Los tiempos `Client.query` incluyen espera/cola;
+no son por sí solos tiempo de ejecución de PostgreSQL. Pico RSS API:
+**598 491 136 bytes** (~571 MiB), aún por encima de 512 MiB, umbral sin
+confirmar. PostgreSQL alcanzó 201,46 % de una CPU, aproximadamente su cuota
+de dos CPU; el máximo de espera de conexión fue 1 829 ms, cola máxima uno.
+Las mediciones mantienen abierta la aceptación de capacidad. El siguiente
+diagnóstico separa subplanes de Unidades y el costo de sus transformaciones,
+sin bajar presupuestos ni usar las rondas calientes como prueba de éxito.
