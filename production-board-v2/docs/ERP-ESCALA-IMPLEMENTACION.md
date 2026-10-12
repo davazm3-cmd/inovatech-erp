@@ -1994,3 +1994,12 @@ El control reciente también subió respecto a la aceptación anterior de
 aceptaciones fallaron**: primera lectura de Resumen, Órdenes, Salud y Consumo,
 las cuatro rutas sostenidas anteriores y RSS sobre 512 MiB. La raíz tampoco
 cierra los puntos 6 y 7 ni autoriza la jornada de diez horas.
+
+Verificación de la revisión integrada con Node 22.23.3: build y lint
+aprobaron; pruebas unitarias **281/281**; suite API en el arnés aislado
+**996/996**, sin fallidas ni omitidas; aislamiento de base aprobado en su
+clúster desechable; navegador Chromium **6/6** (Producción 4, Órdenes 1,
+Consumo 1), en tres bases independientes. Las bases y el clúster temporales
+se eliminaron. La ejecución inicial de `test:api` sin `ERP_COMPOSE_PROJECT`
+no encontró el contenedor predeterminado apagado y no creó base; la repetición
+contra el proyecto aislado activo aprobó.
