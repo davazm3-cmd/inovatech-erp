@@ -1416,3 +1416,64 @@ fue **354 %** de una CPU y el RSS de la API **581 124 096 bytes** (~554 MiB).
 La cuota de PostgreSQL se restituyó a dos CPU y el clon se eliminó. Sigue
 pendiente repetir los cinco minutos completos de veinte identidades con el
 planificador corregido y verificar todos los presupuestos sobre un mismo SHA.
+
+La marca específica de Historial se incorporó de forma experimental en
+`9231804`. Cubre seis tablas canónicas, conserva la comprobación global de
+esquema y revierte al cálculo canónico si falta la fuente. Build, lint y
+**215/215** pruebas sin base pasaron; el CI exacto sigue en curso. Una revisión
+de concurrencia detectó una carrera en la exención de `order_admin`: una
+actualización de fecha anterior a la entrega puede confirmar después de ella.
+La corrección y una regresión con confirmaciones invertidas son requisito
+antes de aceptar esta marca; todavía no se acredita mejora de latencia.
+
+Se ensayó por separado una caché acotada de bloques comprimidos, sólo en un
+arnés privado, con tres procesos frescos base/candidato/base, veinte identidades
+y una primera ronda sin escrituras sobre el año marcado y dos CPU. Hubo
+**1 164 aciertos de 2 000 bloques**, pero el p95 del corte de Producción fue
+**1 584/1 503/1 618 ms** y el tiempo máximo de la fase de compresión
+**1 076/1 036/1 040 ms**. El candidato agregó aproximadamente 23–26 MiB al
+heap final sin recolección forzada; el RSS no permitió una atribución causal.
+Los HTTP fueron 2xx y pasó la paridad del codec por perfiles y reloj. La
+ganancia no supera con claridad la variación entre las dos bases: se descarta
+la caché y no se incorporan sus cambios al producto.
+
+La recuperación local coordinada verificó 1 000 adjuntos sintéticos en un
+piloto anterior y repitió un ensayo corto sobre la migración 100 con un objeto
+de 60 MiB, hashes, permisos, cola y fallos de objeto/proveedor. Es evidencia
+local aislada: siguen pendientes el mapeo de versiones y la restauración real
+en AWS, una copia independiente y la demostración de recuperación en cuatro
+horas. Ningún resultado local sustituye la medición de aceptación de cinco
+minutos ni la jornada de diez horas.
+
+Un arnés separado invirtió sólo la primera ronda para medir la creación del
+corte de Producción antes de cualquier resumen por cada actor autorizado. En
+`9231804`, con veinte sesiones, un clon anual y PostgreSQL limitado a dos CPU
+y 3 GiB, el primer corte dio **p95 3 633 ms** (máximo 3 634 ms). El resumen
+posterior dio 330 ms y por orden de ejecución **no** acredita primera lectura.
+No hubo errores HTTP ni escrituras; las tres guardas de proyección siguieron
+válidas y el RSS máximo de la API fue **651 476 992 bytes** (~621 MiB). La
+primera petición de negocio del log fue un `POST` del corte (201, 3 539 ms).
+La prueba enfría cachés del proceso API, no buffers de PostgreSQL o del sistema
+operativo. Sigue faltando más de 1,6 s para el presupuesto de 2 s en este
+escenario; el siguiente diagnóstico separará productor, modelo, compresión y
+persistencia antes de elegir otro cambio.
+
+Se examinó separar la marca de Unidades de la marca global. Una captura sin UP
+no añade filas a esa fuente, pero el SQL de Unidades depende de más de veinte
+tablas, entre ellas administración, catálogo, calidad y hechos de inventario.
+Una exención por `NOT EXISTS(UP)` en correcciones/cancelaciones tiene una carrera
+de confirmaciones con la incorporación de UP; tampoco basta con seis disparadores
+como en Historial. Clasificar toda la cascada de captura y sus escrituras
+futuras, o duplicar disparadores para cada fuente, no tiene todavía una
+prueba de beneficio y coherencia suficiente. Se descarta en esta ronda y se
+mantiene la invalidación global conservadora.
+
+También se comparó quitar el `contexto()` completo de la precisión del
+pronóstico embebida en Producción: ese cálculo usa sólo laboratorio, zona y
+día, y una variante redujo sus consultas de 3–4 a una. El oráculo temporal
+inicial no cubrió dos días distintos; sí comparó el JSON completo de seis
+perfiles con la misma instantánea. En el A/B con tres procesos frescos, la
+fase de BI tardó como máximo **14,1/12,3/6,6 ms** y el resumen completo
+**2 443/2 385/2 013 ms** (base/cambio/base). La variación de la segunda
+base domina cualquier ahorro atribuible a BI. Se descarta el cambio sin
+publicarlo; no se gasta una nueva migración ni se adjudica una mejora del SLA.

@@ -11,6 +11,7 @@ import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-er
 import {exigirBaseDePrueba} from './comun.mjs';
 import pg from 'pg';
 import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
+import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
@@ -19,6 +20,7 @@ const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
 if(!Number.isInteger(duration)||duration<0||duration>300||!Number.isInteger(think)||think<100||think>60000
   ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
+if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
@@ -26,7 +28,7 @@ const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_va
   health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
   protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
-  primera_ronda:{negocio_precalentado:!process.argv.includes('--primera-fria'),
+  primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
@@ -128,7 +130,7 @@ try{
   }
   for(let round=0;round<rounds;round++){
     const samples=[];
-    await Promise.all(people.map(async p=>{for(const resource of allowed.get(p.profile)){
+    await Promise.all(people.map(async p=>{for(const resource of ordenarRecursosRonda(allowed.get(p.profile),round,process.argv.includes('--primero-corte-produccion'))){
       const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,perfil:p.profile,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error});
       if(r.status!==(resource.body?201:200))report.fallos.push(`Ronda ${round+1} ${resource.path}: ${r.status}`);
       if(mode==='finanzas'&&r.status===200){const hash=createHash('sha256').update(JSON.stringify(r.body)).digest('hex');
