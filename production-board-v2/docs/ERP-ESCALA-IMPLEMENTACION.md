@@ -1879,3 +1879,52 @@ fijar su instantánea y adaptar la cobertura de Salud; no se integró una
 migración experimental sin evidencia de que cierre el primer p95 o el RSS.
 Por estos resultados siguen abiertos los puntos 6 y 7; no se inicia la
 jornada de diez horas ni se certifica capacidad en AWS sobre esta revisión.
+
+### Retención de memoria del congelador de lecturas
+
+En un perfil anual de la API sobre `b45d5a6`, el `WeakSet` global de
+`congelarLectura` registraba todos los nodos de cada árbol JSON. Su tabla
+interna ocupó **16 777 256 bytes** tras GC, con 1 162 729 slots. Dos textos
+completos de Consumo por UP seguían retenidos en resultados de caché y
+ocupaban **8 261 016 + 8 206 096 bytes**. La variante experimental
+`6776bfb` marca sólo la raíz compartible después de congelar recursivamente
+el árbol; las raíces especiales con `Date` o `Map` siguen sin compartirse.
+En su snapshot anual, la tabla del `WeakSet` ocupó **1 048 616 bytes**.
+Los snapshots tienen cargas de duración distinta; prueban el mecanismo y
+los objetos retenidos, pero no una reducción causal exacta del RSS.
+
+Un microbenchmark aislado en Node 22.23.3, con 100 000 filas sintéticas y
+aproximadamente un millón de objetos, alternó base/candidato/base/candidato:
+el heap adicional tras GC fue **33 566 984 bytes** en ambas bases y
+**9 240 bytes** en ambos candidatos; el pico RSS fue aproximadamente
+**261/186/261/186 MB** y congelar tardó **197/119/194/122 ms**.
+Pasaron cuatro pruebas puras de identidad, subárbol compartido, mutación,
+objeto especial y ciclo, build, lint, **266/266** pruebas sin base tras build
+y **11/11** pruebas de caché en el arnés aislado. El primer `npm test` se
+ejecutó antes del build y falló sólo por `dist/apps/web/assets` ausente;
+se repitió tras cumplir ese prerrequisito. No se versionaron las sondas.
+
+Dos A/B/A HTTP cortos usaron clones anuales frescos del mismo origen,
+20 identidades, una ronda fría, 60 s sostenidos con pausa de 10 s y un ciclo
+sintético de captura/corrección/cancelación. En el primero sólo cambió
+`salud-cache.js` según el manifiesto SHA-256, pero B activó `--expose-gc`
+para un snapshot **después** de fijar el pico RSS; esta diferencia de flag
+limita la atribución de latencia. En el segundo se usó el mismo código
+instrumentado con modo `todos/raíz/todos`, `--expose-gc` en las tres y sin
+snapshot. Las cifras son A1/B/A2:
+
+| Ensayo | RSS máximo (MiB) | Corte Producción frío / sostenido p95 (ms) | Corte Consumo frío / sostenido p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Código base/raíz/base | 542,1 / 500,5 / 620,7 | 1 791/2 105/1 557 · 2 211/2 766/2 417 | 1 201/1 449/1 190 · 2 523/3 747/2 728 |
+| Modo todos/raíz/todos | 536,6 / 523,0 / 556,8 | 1 921/1 401/1 697 · 2 684/2 437/2 668 | 893/1 049/1 037 · 3 027/2 838/2 601 |
+
+En el segundo A/B/A, las **59 727** llamadas por corrida recorrieron
+**1 139 311/1 828 619/1 139 269** nodos y tardaron en conjunto
+**684/573/735 ms** en `congelarLectura`. Marcar sólo raíces repite el
+recorrido de algunos subárboles, pero en esta carga cuesta menos que
+insertar cada nodo en el `WeakSet`. En las seis corridas hubo cero errores
+HTTP, exactamente un ciclo 201/200/200 visible, tres guardas de proyección
+válidas y ningún marcador de orden nueva pendiente. Los clones se eliminaron.
+La variante reduce memoria, pero **no garantiza RSS bajo 512 MiB** en el
+segundo ensayo ni cierra los p95 de Producción y Consumo. Estos 60 s tampoco
+sustituyen la aceptación de cinco minutos ni la jornada de diez horas.
