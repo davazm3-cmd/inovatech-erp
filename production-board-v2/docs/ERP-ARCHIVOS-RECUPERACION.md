@@ -261,7 +261,8 @@ explícita; este bloque no ejecuta ninguna de esas acciones.
 El ensayo anual aprobado con fuente `48eaeb12` precede a 099: acreditó las tres
 proyecciones entonces existentes, no la cuarta. La extensión de reconstrucción y
 oráculo está preparada sobre la integración `834705e`; su repetición funcional
-fue aprobada sobre el merge `0f1b382` y la anual permanece pendiente. No acredita AWS
+fue aprobada sobre el merge `0f1b382`; la anual también fue aprobada con
+fuente `de94ae1`. No acredita AWS
 ni modifica los plazos HTTP del producto. La reconstrucción administrativa mantiene
 el límite local de quince minutos y revierte completa si falla cualquiera de las
 cuatro reconstrucciones.
@@ -272,3 +273,16 @@ cuatro reconstrucciones.
   válidas y 56 claves originales iguales antes de API y después de cola,
   cero omisiones/extras y cero errores de auditoría. Negativos sin proveedor
   y objeto corrupto rechazados. Fuente y destino efímeros eliminados.
+
+- Repetición anual 099: arnés `anual099`, EXIT 0 sobre `de94ae1`;
+  26 037 filas CSV completas (8 288 531 bytes/hash), listado de 4 228 órdenes
+  únicas igual al oráculo SQL y pendiente de 400 días visible. Cuatro guardas
+  válidas y 144 002 claves/nodos originales iguales antes de API y después
+  de cola, sin omisiones ni extras. Los 19 objetos, archivo máximo, corte
+  concurrente, originales bytea, retiro 410, accesos 401 y negativos pasaron.
+  Restauración/API/cola: 673 359 ms (11 min 13,4 s); cola ordinaria
+  1 063 → 0 en 492 499 ms, sin acelerar. Cuarentena/desconocidos cero;
+  diferidos 24 960 según consumidores existentes. Auditoría: cero errores;
+  avisos históricos conservados. RSS máximo observado 301 727 744 bytes.
+  Bases propias eliminadas; histórica intacta. No acredita rendimiento con
+  veinte sesiones ni volumen anual representativo de adjuntos ni RTO AWS.
