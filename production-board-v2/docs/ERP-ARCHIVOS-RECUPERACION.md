@@ -74,7 +74,8 @@ Los logs privados conservan los intentos fallidos de entorno por defecto detenid
 restart y xip usan drivers privados: no son todavía interfaces operativas publicadas.
 El ensayo inicial de esta combinación101 no repitió el volumen anual ni los 1 000 adjuntos:
 los resultados anteriores conservan sus propios SHAs. La repetición anual posterior se
-documenta abajo; los 1 000 objetos siguen pendientes sobre la combinación101. No acredita AWS, RPO de 15 min, RTO de 4 h, identidad
+documenta abajo, junto con el piloto integrado de 1 019 objetos. Cada resultado
+conserva su SHA y perfil sintético. No acredita AWS, RPO de 15 min, RTO de 4 h, identidad
 OIDC real ni SLA de dos segundos.
 
 ## Contrato y herramientas
@@ -462,5 +463,56 @@ verificada. El bundle del fallo se conserva como evidencia, separado del destino
 operativo eliminado. La evidencia privada distingue el producto `98e73a3`, la
 herramienta original fallida y el driver con análisis aprobado; no se transfiere
 la aceptación a otro SHA sin verificar su compatibilidad. Este resultado no prueba
-1 000 adjuntos en101, perfil real del laboratorio, backup independiente, PITR,
+por sí solo 1 000 adjuntos en101, perfil real del laboratorio, backup independiente, PITR,
 OIDC real, SLA de dos segundos ni recuperación AWS en cuatro horas.
+
+### Piloto anual integrado101 con 1 019 objetos (2026-10-12)
+
+Ensayo `recovery101_piloto1019`, **aprobado**, ejecutado íntegramente con las
+herramientas publicadas de `dev` en `4b3c8cf` (incluye el ajuste de estadísticas
+de PR22). Comando mediante el arnés aislado, sobre una copia nueva de la fuente
+anual sintética marcada, con `--anual --archivo-maximo --perfil-1000`. Ningún
+driver instrumental de Órdenes o del diagnóstico anterior estuvo cargado.
+
+El perfil añadió 1 000 PDFs sintéticos distintos de **65 536 bytes**, uno por
+orden abierta elegible. Junto con 18 adjuntos históricos sintéticos y el archivo
+externo de 62 914 534 bytes, el manifiesto contiene **1 019 objetos**. Es un
+perfil de estrés explícito; no representa la frecuencia, tamaño o distribución
+real de archivos del laboratorio. Se distingue del piloto previo de 1 018
+objetos sobre producto `174de9b`, que conserva su atribución histórica.
+
+Resultados del destino restaurado:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Restauración, estadísticas, API y recuperación ordinaria de cola | 686 389 ms (11 min 26,4 s) |
+| `ANALYZE` administrativo | 8 721 ms; plazo de sesión posterior 10 s |
+| RAW de Unidades | 9 064 filas íntegramente iguales; 101 inválida y caché deshabilitada, sin recertificación automática |
+| Proyecciones y claves originales | Cuatro guardas válidas; 144 002 claves, sin faltantes ni extras |
+| Listado de Órdenes | 4 220 registros únicos; oráculo completo igual y pendiente de 400 días visible |
+| CSV | 26 037 filas, 8 288 531 bytes; checksum y conteos completos |
+| Objetos | 1 019; 128 461 243 bytes verificados; 1 018 respuestas 200, un retirado 410 y 1 019 rechazos 401 |
+| Cola ordinaria | 1 063→0 pendientes, espera 542 829 ms; cero cuarentena/desconocidos, 24 960 diferidos |
+| Auditoría | Cero hallazgos de nivel error; no se suprimieron avisos |
+| Arranque habitual / RSS máximo muestreado | 308 ms / 342 753 280 bytes |
+
+El corte concurrente excluyó el adjunto creado después del snapshot. Los cuatro
+negativos rechazaron proveedor ausente, objeto corrupto, commit desconocido y
+código incompatible antes de crear un destino. Los originales `bytea` conservaron
+su contenido y SHA-256 durante la migración parcial, completa y repetida.
+
+El JSONL privado contiene los **1 019 registros completos**, sin depender de las
+cinco muestras del resumen. Sus checksums y el del manifiesto se recalcularon
+desde disco y coincidieron con el reporte. Las referencias privadas del ensayo
+son `inovatech-r9-piloto1019-4b3c8cf.log`, `inovatech-r9-piloto1019-result.json` y
+`inovatech-r9-piloto1019-hashes.json`; no se versionan archivos de datos ni logs.
+La base del arnés y el destino propio se eliminaron; se comprobó la ausencia del
+temporal de objetos/respaldo y se conservaron sólo las evidencias privadas.
+PostgreSQL mantuvo y se verificó en 2 CPU / 3 GiB; no se modificaron servicios.
+
+Este ensayo acredita la combinación local integrada101 para este perfil anual
+sintético y sus permisos/fallback/cola. No acredita un perfil real de adjuntos,
+capacidad AWS, copia administrativamente independiente, PITR/RPO de 15 minutos,
+portabilidad de versiones S3, identidad OIDC real ni recuperación operacional
+en cuatro horas. El tiempo indicado empieza con la restauración local, no con
+la pérdida del servicio y preparación completa de infraestructura.
