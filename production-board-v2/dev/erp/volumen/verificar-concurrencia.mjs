@@ -10,6 +10,7 @@ import {join,relative} from 'node:path';
 import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from './comun.mjs';
 import pg from 'pg';
+import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
@@ -143,6 +144,7 @@ try{
   }
   if(duration){
     const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
+    let ciclosEscritura=0;
     const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
     const load=people.map(async(p,index)=>{let i=index;
       while(performance.now()<deadline){const rs=allowed.get(p.profile),resource=rs[i++%rs.length];if(!resource)break;
@@ -153,8 +155,8 @@ try{
         await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));
       }
     });
-    if(process.argv.includes('--escrituras'))load.push((async()=>{
-      while(performance.now()<deadline){
+    if(process.argv.includes('--escrituras'))load.push(ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,
+      escribir:async()=>{
         try{const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
           const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
           if(detail.status!==200)throw Error('No se leyó la orden capturada');
@@ -166,11 +168,10 @@ try{
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
           writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true});
         }catch(e){report.fallos.push('Escritura sostenida: '+e.message);}
-        await new Promise(resolve=>setTimeout(resolve,Math.min(writeThink,Math.max(0,deadline-performance.now()))));
       }
-    })());
+    }).then(n=>{ciclosEscritura=n;}));
     await Promise.all(load);
-    report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,escrituras:writes,muestras:samples,
+    report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
       recursos:Object.fromEntries(resources.map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
         if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};

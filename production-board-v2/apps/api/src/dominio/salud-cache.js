@@ -34,7 +34,7 @@ export function congelarLectura(value) {
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
-    AND c.relname NOT IN ('health_changes','sessions','oidc_attempts','read_queries','read_query_items')
+    AND c.relname NOT IN ('health_changes','history_changes','sessions','oidc_attempts','read_queries','read_query_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
   cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
@@ -56,6 +56,24 @@ const VERSION_SQL=`WITH tablas AS (
      JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_rewrite r ON r.ev_class=c.oid WHERE n.nspname='public') AS vistas,
    (SELECT md5(string_agg(p.oid::text||':'||p.xmin::text,',' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') AS funciones`;
 
+// La cobertura global de Salud sigue exigiéndose también a Historial. Además,
+// su fuente tiene una huella propia y sólo cambia por las seis tablas canónicas.
+const VERSION_HISTORIAL_SQL=VERSION_SQL
+  .replaceAll('public.health_changes','public.history_changes')
+  .replaceAll('health_changes_immutable','history_changes_immutable')
+  .replace(' AS completa,',' AND public.history_change_valid() AS completa,');
+const HISTORIAL_DISPONIBLE_SQL=`SELECT
+  to_regclass('public.history_changes') IS NOT NULL
+  AND to_regclass('public.history_change_state') IS NOT NULL
+  AND to_regprocedure('public.history_change_valid()') IS NOT NULL
+  AND to_regprocedure('public.history_change_fingerprint()') IS NOT NULL
+  AND to_regprocedure('public.history_record_change()') IS NOT NULL
+  AND to_regprocedure('public.history_changes_immutable()') IS NOT NULL
+  AND has_table_privilege(current_user,to_regclass('public.history_changes')::oid,'SELECT')
+  AND has_table_privilege(current_user,to_regclass('public.history_change_state')::oid,'SELECT')
+  AND has_function_privilege(current_user,to_regprocedure('public.history_change_valid()')::oid,'EXECUTE')
+  AND has_function_privilege(current_user,to_regprocedure('public.history_change_fingerprint()')::oid,'EXECUTE') AS disponible`;
+
 export function crearCacheSalud({calcular=saludDato}={}) {
   return crearCacheLectura({calcular,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
@@ -67,10 +85,17 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 // El mismo registro MVCC sirve para lecturas deterministas de negocio. El
 // llamador autoriza antes de entrar y aporta todos los filtros/visibilidades.
 // No usar con cálculos que dependan del paso del tiempo sin incluir su frontera.
-export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity}) {
+export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
+  fuente='global'}) {
+  if(fuente!=='global'&&fuente!=='historial')throw new Error('Fuente de caché desconocida');
+  const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:VERSION_SQL;
+  const cambios=fuente==='historial'?'public.history_changes':'public.health_changes';
   const entradas=new Map();
-  return async (c,ctx,calcularActual=calcular)=>{
-    const revision=(await c.query(VERSION_SQL,[ctx.lab])).rows[0];
+  const resolver=async (c,ctx,calcularActual=calcular)=>{
+    if(fuente==='historial'&&!(await c.query(HISTORIAL_DISPONIBLE_SQL)).rows[0].disponible){
+      entradas.clear();return calcularActual(c,ctx);
+    }
+    const revision=(await c.query(versionSql,[ctx.lab])).rows[0];
     if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcularActual(c,ctx);}
     const equipos=await dependencias(ctx);
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
@@ -98,9 +123,9 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       if(!posterior)return calcularActual(c,ctx);
       let cambio=false;
       if(prueba.necesitaConsulta)({cambio}=(await c.query(`SELECT
-        EXISTS(SELECT 1 FROM public.health_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
+        EXISTS(SELECT 1 FROM ${cambios} WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
           AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot))
-          OR EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN public.health_changes h ON h.transaction_id=x
+          OR EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN ${cambios} h ON h.transaction_id=x
             WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()) AS cambio`,[ctx.lab,entrada.snapshot])).rows[0]);
       // Otra petición pudo publicar una evaluación mientras esperábamos las
       // comprobaciones SQL. Revalidarla evita que todos los lectores que vieron
@@ -136,6 +161,32 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     if(value!==null&&typeof value==='object'&&Object.isFrozen(value)
       &&Object.values(value).every(v=>v===null||['string','number','boolean','undefined'].includes(typeof v)))return value;
     return structuredClone(value);
+  };
+  if(fuente==='global')return resolver;
+  return async(c,ctx,calcularActual=calcular)=>{
+    // Un DDL o REVOKE puede confirmarse entre el preflight y la consulta de la
+    // marca. Recuperar sólo errores de esa consulta; un error del productor
+    // conserva su causa y se propaga sin reintentar el cálculo.
+    let errorDeFuente;
+    const observado={query:async(...args)=>{
+      try {return await c.query(...args);}
+      catch(e) {
+        if(typeof args[0]==='string'&&args[0].includes('public.history_changes'))errorDeFuente=e;
+        throw e;
+      }
+    }};
+    await c.query('SAVEPOINT historial_fuente');
+    try {
+      const value=await resolver(observado,ctx,calcularActual);
+      await c.query('RELEASE SAVEPOINT historial_fuente');
+      return value;
+    } catch(e) {
+      await c.query('ROLLBACK TO SAVEPOINT historial_fuente');
+      await c.query('RELEASE SAVEPOINT historial_fuente');
+      if(e!==errorDeFuente||!['42P01','42883','42501'].includes(e.code))throw e;
+      entradas.clear();
+      return calcularActual(c,ctx);
+    }
   };
 }
 
