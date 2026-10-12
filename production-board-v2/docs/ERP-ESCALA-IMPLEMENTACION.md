@@ -1395,3 +1395,24 @@ elevaría memoria por nodo, worker y sesión. Un índice parcial para salidas de
 Historial conservó las seis filas y se usó en el plan, pero ahorró **~3 ms**
 frente a la base caliente; añadiría mantenimiento de escrituras. Ninguno se
 integra. Los dos arneses revirtieron sus cambios y eliminaron los clones.
+
+El planificador de carga se corrigió en `4898aa3` para impedir que una
+escritura empiece cuando ya no queda tiempo para completar su ciclo. Build,
+lint y **215/215** pruebas sin base pasaron. Una primera ejecución de pruebas
+simultánea con build produjo un `ENOENT` del artefacto que aún se estaba
+generando; la repetición secuencial pasó sin cambiar la prueba.
+
+Un perfil **diagnóstico**, no una prueba de aceptación, sobre ese commit con
+ocho CPU/3 GiB y **un ciclo de escritura** midió la reconstrucción posterior:
+las lecturas de datos del tablero llegaron a **2,62 s**, Unidades a **1,39 s**
+e Historial a **0,46 s**; la preparación y el motor en Node estuvieron por
+debajo de **0,20 s** en las muestras relevantes. La compresión del corte llegó
+a aproximadamente **0,27 s** al reconstruir y a **0,99 s** en la primera
+ronda; su persistencia alcanzó aproximadamente **0,34 s**. La primera ronda
+instrumentada observó Resumen **2,66 s** y Salud **2,40 s**. Las sondas alteran
+el perfil, de modo que estas cifras sirven para localizar trabajo, no para
+comparar p95 con la corrida sin instrumentar. El pico observado de PostgreSQL
+fue **354 %** de una CPU y el RSS de la API **581 124 096 bytes** (~554 MiB).
+La cuota de PostgreSQL se restituyó a dos CPU y el clon se eliminó. Sigue
+pendiente repetir los cinco minutos completos de veinte identidades con el
+planificador corregido y verificar todos los presupuestos sobre un mismo SHA.
