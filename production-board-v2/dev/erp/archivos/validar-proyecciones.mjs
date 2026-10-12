@@ -14,6 +14,8 @@ const LEGACY=`WITH demanda AS(
  WHERE w.laboratory_id=$1 AND l->>'sku_id' IS NOT NULL GROUP BY w.id,(l->>'sku_id')::uuid`;
 
 export async function verificarProyeccionesRestauradas(client,laboratoryId) {
+  const hasUnits=(await client.query("SELECT to_regclass('public.unit_change_state') IS NOT NULL AS present")).rows[0].present;
+  if(hasUnits)assert.equal((await client.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid,false,'No recertificar automáticamente Unidades tras recuperación/cola');
   const projections=(await client.query(`SELECT health_production_valid($1) AS production,
     health_custody_valid($1) AS custody,health_material_valid($1) AS material,
     inventory_demand_original_valid($1) AS original_demand`,[laboratoryId])).rows[0];
