@@ -93,7 +93,7 @@ function call(s,path,body,{key=randomUUID(),extraHeaders={}}={}){return new Prom
     const chunks=[];res.on('data',d=>chunks.push(d));res.on('error',e=>done(0,null,e.message));
     res.on('end',()=>{try{const bytes=Buffer.concat(chunks);done(res.statusCode,JSON.parse(bytes),null,bytes.length);}catch(e){done(0,null,e.message);}});
   });req.setTimeout(30000,()=>req.destroy(Error('CLIENT_TIMEOUT')));req.on('error',e=>done(0,null,e.message));req.end(data);
-  function done(status,body,error,bytes=0){resolve({status,body,error,bytes,key,ms:performance.now()-start});}
+  function done(status,body,error,bytes=0){const end=performance.now();resolve({status,body,error,bytes,key,ms:end-start,startedAt:start,endedAt:end});}
 });}
 const resources=mode==='finanzas'?[
   {path:'/api/v1/finanzas/rentabilidad/ordenes',budget:1500},
@@ -207,11 +207,12 @@ try{
         const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
         const r=await call(p.s,resource.path,resource.body);
         samples.push({ruta:resource.path,perfil:p.profile,actor:index,status:r.status,ms:r.ms,
-          bytes:r.bytes,error:r.error,...(jornada?{programado_ms:slot*think}: {})});
+          bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
+          ...(jornada?{programado_ms:slot*think}: {})});
         if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
         if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
           if(jornada||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
-            bytes:page.bytes,error:page.error,programado_ms:slot*think});
+            bytes:page.bytes,error:page.error,inicio_ms:page.startedAt-start,fin_ms:page.endedAt-start,programado_ms:slot*think});
           if(page.status!==200||!Array.isArray(page.body?.items)||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
     };
     const load=people.map(async(p,index)=>{
@@ -234,6 +235,7 @@ try{
           const verified=await call(admin,path);
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
           writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true,
+            inicio_ms:inicioEscritura-start,fin_ms:performance.now()-start,
             ...(jornada?{programado_ms:slot*writeThink,ms:performance.now()-inicioEscritura}: {})});
           if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
             estado:'ok',ms:performance.now()-inicioEscritura});
