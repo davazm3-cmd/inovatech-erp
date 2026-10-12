@@ -14,6 +14,7 @@ import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
 import {ejecutarCadenciaFija,esperarHasta} from './cadencia-fija.mjs';
 import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
+import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
@@ -82,7 +83,7 @@ function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
 });}
 let base;
 let timerDb,timerDocker,timerCheckpoint,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
-let jornadaEstado=null,checkpointPendiente=Promise.resolve();
+let jornadaEstado=null,checkpointPendiente=Promise.resolve(),inicioSostenida=null;
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
 // Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
 report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
@@ -114,14 +115,14 @@ try{
     probeDb=owner.query(`SELECT count(*)::int AS conexiones,count(*) FILTER(WHERE state='active')::int AS activas,
       count(*) FILTER(WHERE state='idle in transaction')::int AS idle_en_transaccion,count(*) FILTER(WHERE wait_event_type='Lock')::int AS esperando_bloqueo
       FROM pg_stat_activity WHERE datname=current_database() AND usename=$1`,[config.db.user])
-      .then(r=>report.recursos_db.push({...r.rows[0],offset_ms:jornadaEstado?performance.now()-jornadaEstado.inicio:null}))
+      .then(r=>report.recursos_db.push({...r.rows[0],offset_ms:inicioSostenida===null?null:performance.now()-inicioSostenida}))
       .catch(e=>report.errores_medicion.push(e.code??e.message)).finally(()=>{busyDb=false;});
   },report.intervalos_recursos_ms.db);
   if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)timerDocker=setInterval(()=>{
     if(busyDocker)return;busyDocker=true;probeDocker=new Promise(resolve=>execFile('docker',['stats','--no-stream','--format','{{json .}}','inovatech-escala-20261009-postgres-1'],{timeout:5000},(e,out)=>{
       if(e)report.errores_medicion.push('docker stats: '+e.message);
       else try{const s=JSON.parse(out);report.recursos_docker.push({cpu_pct_una_cpu:parseFloat(s.CPUPerc),memoria:s.MemUsage,pids:s.PIDs,
-        offset_ms:jornadaEstado?performance.now()-jornadaEstado.inicio:null});}catch(e){report.errores_medicion.push(e.message);}
+        offset_ms:inicioSostenida===null?null:performance.now()-inicioSostenida});}catch(e){report.errores_medicion.push(e.message);}
       busyDocker=false;resolve();}));
   },report.intervalos_recursos_ms.docker);
   if(report.arranque.arranque_ms>8000)report.fallos.push('Arranque >8 s');
@@ -167,6 +168,7 @@ try{
       {version:1,estado:'preparado',final:false,commit:report.commit,base:report.base,
         guardado_epoch:new Date().toISOString()});
     const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
+    inicioSostenida=start;
     let ciclosEscritura=0;
     if(jornada){
       jornadaEstado={inicio:start,muestras:samples,escrituras:writes,lecturas:[],escritores:[],
@@ -208,7 +210,7 @@ try{
           bytes:r.bytes,error:r.error,...(jornada?{programado_ms:slot*think}: {})});
         if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
         if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-          if(jornada)samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
+          if(jornada||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
             bytes:page.bytes,error:page.error,programado_ms:slot*think});
           if(page.status!==200||!Array.isArray(page.body?.items)||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
     };
@@ -274,7 +276,7 @@ try{
       if(report.errores_medicion.length)report.fallos.push(`Jornada: ${report.errores_medicion.length} errores de medición`);
     }
     report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
-      recursos:Object.fromEntries(resources.map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
+      recursos:Object.fromEntries((mode==='mixto'&&duration===300?recursosHorarios:resources).map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
         if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};
     console.log(JSON.stringify({sostenida:report.sostenida.recursos,escrituras:writes.length}));
@@ -296,6 +298,11 @@ try{
 finally{
   clearInterval(timerDb);clearInterval(timerDocker);clearInterval(timerCheckpoint);
   await probeDb;await probeDocker;await checkpointPendiente;
+  if(mode==='mixto'&&duration===300&&!jornada)report.fallos.push(...evaluarAceptacionCincoMinutos({
+    sostenida:report.sostenida,recursosEsperados:recursosHorarios.map(r=>r.path),api:report.api,
+    protocolo:{primeraFria:process.argv.includes('--primera-fria'),escrituras:process.argv.includes('--escrituras'),
+      pausaMs:think,intervaloEscrituraMs:writeThink,proyecto:process.env.ERP_COMPOSE_PROJECT,puerto:config.db.port},
+    recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
   if(jornadaEstado)try{await jornadaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final: ${e.message}`);}
   if(api.exitCode===null){const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
     const timer=setTimeout(()=>api.kill('SIGTERM'),10000);await stopped;clearTimeout(timer);}
