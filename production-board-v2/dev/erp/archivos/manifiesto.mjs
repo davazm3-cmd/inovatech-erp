@@ -35,7 +35,7 @@ export function validarManifiesto(m) {
     else {
       check(exact(a.object,['path','byte_size','sha256','storage_target','object_key','version_id']), 'campos de objeto');
       validarArtefacto({path:a.object.path,byte_size:a.object.byte_size,sha256:a.object.sha256});
-      check(typeof a.object.version_id === 'string' && a.object.version_id.length > 0 && a.object.version_id.length <= 1024, 'versión');
+      check(typeof a.object.version_id === 'string' && a.object.version_id.length > 0 && a.object.version_id.length <= 1024 && a.object.version_id !== 'null', 'versión');
       check(typeof a.object.storage_target === 'string' && /^[a-z][a-z0-9_-]{0,59}$/.test(a.object.storage_target), 'destino lógico');
       check(typeof a.object.object_key === 'string' && a.object.object_key.length > 0 && a.object.object_key.length <= 1024, 'clave de objeto');
       check(a.object.object_key.startsWith(`${a.laboratory_id}/`), 'clave de otro laboratorio');

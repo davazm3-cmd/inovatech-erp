@@ -49,8 +49,8 @@ test('symlinks no sirven como artefactos de recuperación',async t=>{
   await rm(join(root,'base.dump'));await symlink('otro.dump',join(root,'base.dump'));
   await assert.rejects(verificarPaquete(root),/enlace/);
 });
-test('rechaza rutas peligrosas, duplicados, versión ausente y base real',()=>{
-  for(const change of [m=>{m.dump.path='../base.dump';},m=>{m.attachments.push(m.attachments[0]);},m=>{m.database='innovatech_erp_local';},m=>{m.dump.byte_size=0;},m=>{m.extra='campo';},m=>{m.attachments[0].storage='object';m.attachments[0].object={path:'objeto.bin',byte_size:3,sha256:hash('pdf'),storage_target:'prueba',object_key:'objeto',version_id:''};}]){
+test('rechaza rutas peligrosas, duplicados, versión ausente o nula y base real',()=>{
+  for(const change of [m=>{m.dump.path='../base.dump';},m=>{m.attachments.push(m.attachments[0]);},m=>{m.database='innovatech_erp_local';},m=>{m.dump.byte_size=0;},m=>{m.extra='campo';},m=>{m.attachments[0].storage='object';m.attachments[0].object={path:'objeto.bin',byte_size:3,sha256:hash('pdf'),storage_target:'prueba',object_key:'objeto',version_id:''};},m=>{m.attachments[0].storage='object';m.attachments[0].object={path:'objeto.bin',byte_size:3,sha256:hash('pdf'),storage_target:'prueba',object_key:`${id}/${id}`,version_id:'null'};}]){
     const m=manifest();change(m);assert.throws(()=>validarManifiesto(m),/RECUPERACION_INVALIDA/);
   }
 });
