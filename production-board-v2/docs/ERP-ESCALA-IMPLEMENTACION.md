@@ -1067,6 +1067,15 @@ Producción **8 511 ms**, Órdenes **3 090 ms**, Salud **7 476 ms**, Diferencias
 El intervalo de escritura no representa una aprobación del calendario horario;
 el calendario anual confirmado sigue siendo 260 días y 26 000 órdenes.
 
+Confirmación posterior de David: jornada de **diez horas** y **una consulta por
+usuario por minuto**. Para veinte usuarios son 12 000 consultas por jornada;
+cien altas diarias equivalen a una cada **360 segundos** como promedio. Los
+próximos ensayos usan esos intervalos y mantienen las ráfagas de arranque como
+caso separado. El ensayo anterior de ocho horas se conserva como evidencia
+histórica; su intervalo de escritura de 288 segundos no representa la jornada
+confirmada. El reparto horario de los datos sintéticos existentes también usa
+ocho horas y debe distinguirse de la cadencia del nuevo ensayo.
+
 Las tres proyecciones permanecieron válidas antes y después de las escrituras;
 las guardias de material consultadas también fueron válidas durante las lecturas.
 No se atribuye el fallo a proyecciones corruptas ni a datos faltantes. Espera de
@@ -1103,6 +1112,21 @@ abiertos por latencia sostenida y presupuesto de memoria; AWS y demostración
 coordinada de recuperación en cuatro horas siguen pendientes y separados.
 
 ### Tercera iteración: contención y precálculo descartado
+
+Ensayo posterior de cinco minutos, ya con jornada de diez horas, pausa de
+sesenta segundos y escritura cada 360 segundos: cero errores HTTP, pero no
+cumplió latencias. Resumen p95 **8 556 ms**, corte de Producción **8 916 ms**,
+Salud **7 780 ms**, Diferencias **6 976 ms**, Órdenes **3 438 ms** y corte de
+Consumo **5 937 ms**; Rentabilidad cumplió con **499 ms**. Unir los dos controles
+MVCC en una sentencia redujo viajes pero no resolvió la saturación. Se conserva
+el experimento fallido y se sustituye por una comprobación exacta de instantáneas
+con `BigInt`: omite la consulta adicional únicamente cuando demuestra que no
+puede existir un commit tardío. Ante duda conserva el SQL original. El helper
+pasó **9/9** pruebas puras y **17/17** comparaciones con PostgreSQL real; todavía
+no se acredita rendimiento de su integración. La regresión nueva fuerza dos
+commits tardíos y una publicación concurrente para comprobar que un lector
+antiguo no elimina la entrada más reciente. El caso NULL operacional del oráculo
+quedó sin ejecutar porque ya existían marcas; el caso funcional NULL sí pasó.
 
 La comparación local con cuatro CPU de PostgreSQL, manteniendo el mismo
 protocolo y sin cambiar pool ni plazos, redujo los p95 sostenidos del resumen
