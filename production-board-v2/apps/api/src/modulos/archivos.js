@@ -70,7 +70,7 @@ export async function registrar({app, pool, config,options={}}) {
       if(count>=politica.maximo_por_entidad)fail(409,'LIMITE_ARCHIVOS',`máximo ${politica.maximo_por_entidad} archivos por registro`);
       return {def,tipo};
     };
-    let object=null;
+    let object=null,preparedValidationError=null;
     if(config.almacenamientoArchivos?.provider==='s3'){
       if(!storage)throw new ApiError(503,'ALMACENAMIENTO_NO_DISPONIBLE');
       const c=await pool.connect();let necesitaObjeto=true;
@@ -79,11 +79,19 @@ export async function registrar({app, pool, config,options={}}) {
         // Un replay conserva el resultado terminal sin otra transferencia ni
         // aplicar límites posteriores. commandRunner verifica el hash y autoría.
         necesitaObjeto=!(await c.query('SELECT 1 FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',[config.labId,auth.user_id,key])).rowCount;
-        if(necesitaObjeto)await validar(c);await c.query('COMMIT');
+        if(necesitaObjeto){
+          try{await validar(c);}catch(e){
+            if(!(e instanceof ApiError))throw e;
+            // Conservar el contrato terminal de bytea, sin escribir objeto.
+            // Los errores de sesión/CSRF/permiso ocurren antes de este bloque.
+            preparedValidationError=e;
+          }
+        }
+        await c.query('COMMIT');
       }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
       // Transferencia fuera de la transacción; las comprobaciones se repiten al publicar.
       // Nunca borrar aquí ante replay, rollback o COMMIT de resultado desconocido.
-      if(necesitaObjeto)object=await conCancelacion(req,reply,signal=>storage.put({laboratoryId:config.labId,content,sha256,signal}));
+      if(necesitaObjeto&&!preparedValidationError)object=await conCancelacion(req,reply,signal=>storage.put({laboratoryId:config.labId,content,sha256,signal}));
     }
     return runCommand({req, reply, name: 'subirArchivo', key, receipt,
       body: {...m, categoria: m.categoria ?? null, byte_size: String(content.length), sha256},
@@ -92,6 +100,9 @@ export async function registrar({app, pool, config,options={}}) {
       },
       execute: async ({client: c, auth, key: op}) => {
         const {def,tipo}=await validar(c);
+        // Si la política cambió después del preflight fallido, no publicar en
+        // bytea accidentalmente ni transferir a S3 dentro de esta transacción.
+        if(preparedValidationError)throw preparedValidationError;
         const id = randomUUID();
         await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
