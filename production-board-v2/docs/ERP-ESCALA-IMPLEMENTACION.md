@@ -1702,3 +1702,49 @@ producto. Cada arnés eliminó su base al terminar. Firefox confirma el flujo
 UI de estas muestras pequeñas; CSV superior a 20 000 filas, volumen anual,
 permisos y p95 concurrente tienen oráculos API/SQL separados. El punto 7 y
 el objetivo de dos segundos siguen abiertos; AWS permanece al final.
+
+### Reanudación tras bloqueo del Mac · 2026-10-12
+
+El punto 5 sigue cerrado en `dev` por el PR #11. La rama aislada de
+reanudación partió de `origin/dev` en `b45d5a6`; la copia de trabajo principal
+tenía cambios ajenos y no se alteró. Se recuperó el verificador de aceptación
+de cinco minutos y se ejecutó contra un clon desechable del año sintético,
+PostgreSQL con cuota de 2 CPU/3 GiB y API Node 22. El ensayo incluyó veinte
+identidades, primera ronda fría, tres rondas, lecturas cada 60 s, un ciclo de
+escritura inmediato con intervalo de 360 s, diez rutas (incluidas las tres
+páginas), y sondeos de base/Docker.
+
+El informe local `/private/tmp/inovatech-p7-aceptacion-resume-20261012.json`
+rechazó la aceptación, sin errores HTTP ni de medición. La captura, corrección
+y cancelación respondieron 201/200/200 y fueron visibles. Las páginas tuvieron
+p95 sostenido de 76–102 ms, pero los cortes y Salud excedieron presupuesto:
+
+| Ruta | Primera p95 (ms) | Sostenida p95 (ms) | Límite (ms) |
+| --- | ---: | ---: | ---: |
+| Resumen | 2 395 | 1 432 | 2 000 |
+| Corte de Producción | 1 771 | 2 408 | 2 000 |
+| Corte de Órdenes | 1 050 | 1 790 | 600 |
+| Salud | 3 083 | 3 166 | 2 000 |
+| Corte de Consumo por UP | 1 020 | 2 412 | 1 000 |
+
+RSS máximo de la API: 658 276 352 bytes frente a 512 MiB; heap usado al
+terminar: 405 511 464 bytes. El pool tuvo p95 de espera de 1,39 ms y hasta 21
+conexiones totales. No se atribuye el pico de memoria a un componente sin un
+perfil de retención. La segunda oleada sostenida concentra las respuestas
+largas, pero las muestras aún no tienen marca temporal por petición.
+
+Un diagnóstico adicional observó 20 marcas frías y 20 `UPDATE` de
+`business_events` del dispatcher cuando la cola sintética no se preparó. La
+aceptación sí vació 1 062 eventos antes del arranque y registró cuatro marcas
+durante el ciclo de escritura. La atribución intentada por `xmin` se descartó:
+los comandos usan `SAVEPOINT`, de modo que el `xmin` de la fila puede ser un
+subxid distinto al xid principal de `health_changes`. Sus informes privados
+son exploratorios y no acreditan una causa para la oleada sostenida.
+
+El punto 7 sigue abierto. Se requiere medir tiempo y memoria por fase de la
+creación de cortes, corregir las rutas sobre presupuesto y repetir la
+aceptación; después faltan la jornada de diez horas y AWS. La corrección del
+manifiesto de recuperación rechaza `version_id` literal `null`, inválido para
+un respaldo recuperable. Pasaron build, lint y 272/272 unitarias en una
+ejecución aislada. La primera ejecución simultánea con build/lint registró
+271/272 y no se usa como aprobación de la suite.
