@@ -47,6 +47,17 @@ test('reloj tardío que pierde un periodo no comprime dos inicios consecutivos',
   assert.equal(eventos[1].motivo,'atraso_del_reloj');
 });
 
+test('un despertar 59 segundos tarde no comprime dos inicios con tolerancia de 5 segundos',async()=>{
+  let t=0;const starts=[],eventos=[];
+  const estado=await ejecutarCadenciaFija({inicio:0,deadline:121_000,intervaloMs:60_000,
+    atrasoMaxMs:5_000,ahora:()=>t,esperar:async ms=>{t=t===0?119_000:t+ms;},
+    evento:e=>eventos.push(e),ejecutar:async turno=>starts.push([turno,t])});
+  assert.deepEqual(estado,{previstos:3,iniciados:2,omitidos:1});
+  assert.deepEqual(starts,[[0,0],[2,120_000]]);
+  assert.equal(eventos[1].motivo,'atraso_del_reloj');
+  assert.equal(eventos[1].atraso_ms,59_000);
+});
+
 test('el cierre espera hasta el deadline incluso si el último turno acabó antes y el timer despierta temprano',async()=>{
   let t=359_400,early=true;const waits=[];
   await esperarHasta(360_000,{ahora:()=>t,esperar:async ms=>{waits.push(ms);t+=early?ms-0.5:ms;early=false;}});

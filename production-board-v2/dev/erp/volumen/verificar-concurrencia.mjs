@@ -215,7 +215,7 @@ try{
     const load=people.map(async(p,index)=>{
       const rs=allowed.get(p.profile);
       if(!rs?.length){report.fallos.push(`Jornada sin rutas autorizadas: ${p.profile}`);return;}
-      if(jornada){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,
+      if(jornada){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,atrasoMaxMs:5_000,
         ejecutar:slot=>read(p,index,slot),evento:e=>jornadaEstado.lecturas.push({actor:index,...e})});return;}
       let slot=0;while(performance.now()<deadline){await read(p,index,slot++);
         await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));}
@@ -239,7 +239,7 @@ try{
           if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
             estado:'error',ms:performance.now()-inicioEscritura,error:e.message});}
       };
-      load.push((jornada?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,
+      load.push((jornada?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,atrasoMaxMs:5_000,
         ejecutar:writeCycle,evento:e=>jornadaEstado.escritores.push(e)})
         :ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,escribir:writeCycle}))
         .then(result=>{ciclosEscritura=jornada?result.iniciados:result;}));

@@ -7,7 +7,9 @@ Una sesión escritora inicia un ciclo cada 360 segundos, hasta 100 ciclos; cada
 ciclo captura una orden sintética, la corrige y la cancela. Los inicios están
 anclados al comienzo de la jornada. Si una operación cruza su turno siguiente,
 ese turno queda registrado como omitido y no se solapa ni se recupera con una
-ráfaga. La omisión o una escritura fallida rechaza la jornada.
+ráfaga. También se omite un turno cuyo inicio llegue más de 5 segundos tarde
+(tolerancia provisional del planificador). La omisión o una escritura fallida
+rechaza la jornada; cada atraso y su causa quedan en el checkpoint.
 
 Usar sólo una copia anual marcada mediante `entorno-prueba.mjs`; este comando
 no se ejecuta contra la base de trabajo. Antes de iniciar, reservar la ventana
