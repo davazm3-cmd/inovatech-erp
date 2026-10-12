@@ -72,8 +72,9 @@ no ejecuta automáticamente los drivers privados de inventario exacto, reinicio 
 Los logs privados conservan los intentos fallidos de entorno por defecto detenido
 (antes de crear DB) y puerto dinámico, y las repeticiones aprobadas. El inventario,
 restart y xip usan drivers privados: no son todavía interfaces operativas publicadas.
-Esta combinación101 no repitió el volumen anual ni los 1 000 adjuntos: los resultados
-anteriores conservan sus propios SHAs. No acredita AWS, RPO de 15 min, RTO de 4 h, identidad
+El ensayo inicial de esta combinación101 no repitió el volumen anual ni los 1 000 adjuntos:
+los resultados anteriores conservan sus propios SHAs. La repetición anual posterior se
+documenta abajo; los 1 000 objetos siguen pendientes sobre la combinación101. No acredita AWS, RPO de 15 min, RTO de 4 h, identidad
 OIDC real ni SLA de dos segundos.
 
 ## Contrato y herramientas
@@ -108,12 +109,24 @@ aleatoria marcada `entorno-prueba`, en una transacción. Verifica aplicación, e
 historial y privilegios, y compara los adjuntos restaurados con el manifiesto.
 Reconstruye las tres proyecciones de Salud y la demanda original de Diferencias
 (099), porque cambian OID y relfilenode al restaurar; las cuatro guardas deben
-quedar válidas. Antes de iniciar la API y después de recuperar la cola ordinaria,
+quedar válidas. Después ejecuta `ANALYZE` en el destino nuevo para actualizar también
+las estadísticas de los derivados reconstruidos, antes de las lecturas RAW y del
+arranque de la API. Usa una transacción administrativa separada con plazo local de
+120 segundos; registra su duración dentro del tiempo de recuperación. Un fallo
+revierte y aborta el ensayo: no cambia el plazo de sesión/HTTP de 10 segundos ni
+renueva la certificación de Unidades101. El dueño y marcador del destino se validan
+antes de iniciar este paso. Antes de iniciar la API y después de recuperar la cola ordinaria,
 compara además todas las claves SKU/nodos originales contra el último snapshot
 JSON de eventos, en la misma lectura repetible y sin usar el productor 099 como
 oráculo. Conserva trabajos cancelados y resoluciones tal como la consulta original. Nunca intercambia ni borra la base
 de origen. Elimina sólo su destino propio marcado, sin FORCE ni terminar conexiones
 ajenas. Si falla una comprobación, no declara recuperación completa.
+
+El dump actual usa `pg_dump -Fc` sin `--statistics`. PostgreSQL18 no incluye esas
+estadísticas por defecto y recomienda analizarlas después de restaurar para que
+el planner disponga de información útil. La reconstrucción de proyecciones también
+justifica analizarlas antes de abrir tráfico ([pg_dump18](https://www.postgresql.org/docs/18/app-pgdump.html),
+[pg_restore18](https://www.postgresql.org/docs/18/app-pgrestore.html)).
 Con objetos, exige un FS destino nuevo y restaura sus versiones antes de crear la
 base temporal. Conserva localizadores inmutables; no deshabilita sus guardias ni
 modifica filas de 098. Después de cerrar la API y borrar la base propia retira ese
@@ -411,3 +424,43 @@ Los hashes se recalcularon independientemente leyendo los archivos privados desd
 Compatibilidad final con Historial (migración 100): merge limpio del producto `9231804`, ensayo fresco aislado sobre HEAD `2c6a6c94738997abaac5e0b336fcb6c2ba8aa204`, aprobado. Se restauraron 19 objetos incluido el STL de 62 914 534 bytes, se conservaron retiro 410 y permisos 401, snapshot concurrente, listado con pendiente de 400 días y CSV completo de 37 filas de semilla. Cuatro guardas y 56 claves originales exactas antes/después de cola, auditoría sin errores y cleanup completo del clon/destino; restore+API 1 910 ms. Build/lint aprobados y 233/233 unitarias sin omisiones. Los checksums del JSONL/manifiesto se recalcularon desde disco. Este ensayo pequeño acredita la compatibilidad de la combinación con 100; el piloto de 1 000 adjuntos y el volumen anual se mantienen atribuidos a sus respectivas fuentes previas, sin trasladarles una certificación de AWS ni del RTO real.
 
 Repetición con la corrección de concurrencia de Historial 100: producto `fe060a5`, HEAD de ensayo `d1d89be252f43e31f31878e8c0f6e149d5dcff2e`. Marker focal aprobado **8/8** en arnés separado; recuperación aprobada **2 061 ms**, 19 objetos incluido máximo, permisos/retirado/corte concurrente, CSV completo de 37 filas y pendiente de 400 días. Cuatro guardas, 56 claves exactas y auditoría sin errores; destinos/clones eliminados. Build/lint aprobados y **235/235** unitarias, sin fallidas u omitidas. El merge incremental `2702360` añade únicamente el check de marker vacío al arnés de carga; no cambia el producto restaurado y no requirió repetir esta recuperación. SHA-256 del log privado `e0a79b1e8118b7696b69c5489d3ff537211f23027497f586542551d5cf66aa39`; JSON privado `958f36b14a2d438ad6ad53be6fe49298065e5e2470c9471e6fa84e04d2f76745`. Se recalcularon los hashes de JSONL/manifiesto desde disco. Los ensayos previos anuales y de 1 000 adjuntos conservan sus fuentes explícitas; no se repitieron por esta corrección del marker.
+
+### Recuperación anual101 y estadísticas del destino (2026-10-12)
+
+Producto evaluado: `98e73a3`, PostgreSQL18.6, cuota2CPU/3GiB. El primer ensayo
+anual con la herramienta publicada falló: después de reconstruir las cuatro
+proyecciones, la primera lectura RAW canónica agotó el plazo de 10 segundos
+(`57014`), antes de arrancar la API. No se declara aprobado ese intento. Sus logs,
+manifiestos y objetos de evidencia se conservaron; las bases fuente/destino propias
+se eliminaron. Un intento del diagnóstico abortó por un argumento sin `/paquete`
+antes de restaurar; también se conservó como fallo del arnés.
+
+Un driver privado reutilizó exactamente el bundle retenido, en otro destino nuevo,
+y comparó antes/después de `ANALYZE`: RAW previo falló a 10,53 segundos; el análisis
+administrativo tardó 7,11 segundos y devolvió el plazo de sesión a 10 segundos.
+Las tres lecturas RAW posteriores coincidieron íntegramente en 9 064 filas en
+3,14 segundos conjuntos. Las cuatro guardas de proyecciones fueron válidas y
+Unidades101 permaneció inválida, sin recertificación y con su caché deshabilitada.
+Los planes completos antes/después quedaron en evidencia privada. La modificación
+publicada añade ese mismo paso después de reconstruir los derivados; la prueba
+pequeña y CI de su commit se registran aparte, sin presentar el driver privado
+como una prueba ejecutada automáticamente por CI.
+
+El diagnóstico anual terminó en cero: restauración y disponibilidad local
+**686 812 ms (11 min 26,8 s)**, incluido el `ANALYZE` y la espera ordinaria de cola.
+La cola pasó de 1 063 pendientes a cero en 552 789 ms, sin cuarentena ni tipos
+desconocidos (24 960 diferidos). El listado presentó 4 228 órdenes únicas e incluyó
+la pendiente de 400 días; CSV completo de **26 037 filas / 8 288 531 bytes**, con
+checksum verificado. Las 144 002 claves originales coincidieron sin faltantes ni
+extras. Se comprobaron 19 objetos y 62 925 243 bytes: 18 respuestas200, un retirado410
+y 19 rechazos401; se incluyó el archivo externo de 62 914 534 bytes. Auditoría final
+sin errores; arranque habitual321ms, RSS máximo muestreado371 163 136 bytes.
+
+Se recalcularon los hashes de JSONL y manifiesto desde disco y coincidieron con el
+reporte. Fuente/destino restaurados y FS destino se retiraron; cuota2CPU/3GiB
+verificada. El bundle del fallo se conserva como evidencia, separado del destino
+operativo eliminado. La evidencia privada distingue el producto `98e73a3`, la
+herramienta original fallida y el driver con análisis aprobado; no se transfiere
+la aceptación a otro SHA sin verificar su compatibilidad. Este resultado no prueba
+1 000 adjuntos en101, perfil real del laboratorio, backup independiente, PITR,
+OIDC real, SLA de dos segundos ni recuperación AWS en cuatro horas.

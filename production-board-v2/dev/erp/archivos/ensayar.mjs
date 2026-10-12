@@ -15,6 +15,7 @@ import {verificarProyeccionesRestauradas} from './validar-proyecciones.mjs';
 import {verificarCompatibilidadCodigo} from './version-codigo.mjs';
 import {limpiarDestino} from './limpiar-destino.mjs';
 import {verificarFallbackUnidadesRestauradas} from './verificar-unidades-fallback.mjs';
+import {analizarRestaurado} from './analizar-restaurado.mjs';
 
 const [directory,...extra]=process.argv.slice(2);
 const flags={objects:null,api:false,wait:0,annual:false,old:false};
@@ -83,6 +84,9 @@ try {
     await restored.query('SELECT health_production_rebuild(),health_custody_rebuild(),health_material_rebuild(),inventory_demand_original_rebuild()');await restored.query('COMMIT');
   } catch(e) {await restored.query('ROLLBACK');throw e;}
   finally {clearInterval(rebuildProgress);}
+  // pg_dump no incluye estadísticas del planner. También analizar los derivados
+  // reconstruidos antes de aceptar lecturas; el tiempo forma parte de la recuperación.
+  const statistics=await analizarRestaurado(restored,restoredConfig);
   const unidades=await verificarFallbackUnidadesRestauradas(restored,restoredConfig,manifest);
   const lab=(await restored.query('SELECT id FROM laboratory_context')).rows[0].id;
   let recoveryProof;
@@ -91,7 +95,7 @@ try {
   finally {await restored.query('ROLLBACK');}
   const proof=recoveryProof.projections;
   const api=flags.api?await probarApiRestaurada({client:restored,config:restoredConfig,manifest,storage,waitQueueMs:flags.wait,requireAnnual:flags.annual,require400:flags.old}):null;
-  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,code,projections:proof,unidades,original_keys:recoveryProof.original_keys,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
+  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,code,projections:proof,statistics,unidades,original_keys:recoveryProof.original_keys,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
 } finally {
   await limpiarDestino({restored,owner,admin,created,target,storage,objectsCreated,objectsDirectory});
 }
