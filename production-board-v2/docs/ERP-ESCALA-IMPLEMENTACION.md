@@ -1928,3 +1928,39 @@ válidas y ningún marcador de orden nueva pendiente. Los clones se eliminaron.
 La variante reduce memoria, pero **no garantiza RSS bajo 512 MiB** en el
 segundo ensayo ni cierra los p95 de Producción y Consumo. Estos 60 s tampoco
 sustituyen la aceptación de cinco minutos ni la jornada de diez horas.
+
+### Texto diferido de Consumo por UP: ensayo descartado
+
+Se probó en una rama aislada construir el JSON completo de la ruta heredada
+`GET /api/v1/inventario/consumo-up` sólo cuando alguien lo pide, usando los
+bloques ya comprimidos del corte paginado. El objetivo era evitar los dos
+textos de aproximadamente **8,30 y 8,25 MB** retenidos en el caché de cortes.
+En un clon anual por variante, los GET de administrador y técnico conservaron
+**exactamente los mismos bytes y SHA-256**: 8 301 817 bytes
+(`155e792741e803c946207387c8781692c4dcb42986a98127ba90218cc13f1b7e`)
+y 8 246 894 bytes
+(`173df91015c4d0883cafaf9860a7b69864b1acfd42adfb09a63dab78de9d00bd`).
+El primer GET tardó **45,2/82,8 ms** en el control/candidato para administrador
+y **50,3/69,7 ms** para técnico; la segunda lectura con memoización tardó
+**38,5/36,1 ms** y **32,3/50,1 ms**, respectivamente. El ensayo focal tuvo
+cero errores HTTP, aunque falló el gate global por p95 de otras rutas.
+
+El A/B/A siguiente utilizó tres clones anuales independientes, API fresca,
+veinte sesiones, 60 segundos de carga sostenida y una escritura sintética por
+réplica. Las fuentes tuvieron SHA-256 iguales; sólo cambió el modo diagnóstico
+`always/lazy/always`. No se mezcló la variante experimental de WeakSet.
+
+| Métrica | Control A1 | Texto diferido B | Control A2 |
+| --- | ---: | ---: | ---: |
+| RSS máximo API (MiB) | 543,23 | **570,70** | 544,98 |
+| p95 Consumo, primer corte (ms) | 1 540 | 1 282 | 1 257 |
+| p95 Consumo, sostenido (ms) | 3 640 | 2 663 | 3 094 |
+| p95 Producción, sostenido (ms) | 2 286 | 1 522 | 1 923 |
+
+Hubo cero errores HTTP; las tres escrituras dieron 201/200/200, fueron
+visibles y dejaron cero marcadores sin consumir. Cada clon se eliminó al
+terminar. Aunque el p95 de Consumo bajó en B, quedó por encima de su límite
+de un segundo y el RSS aumentó unos 26 MiB respecto a ambos controles,
+superando el máximo de 512 MiB en las tres rondas. El experimento **no acredita
+una reducción de memoria del proceso** ni cierra el punto 7. El código
+candidato permanece separado y no se integra.
