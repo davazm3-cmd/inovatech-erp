@@ -25,6 +25,9 @@ const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_va
   health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
   protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
+  primera_ronda:{negocio_precalentado:!process.argv.includes('--primera-fria'),
+    autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
+  perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
 report.proyecciones_iniciales=await estadoProyecciones();
 const root=fileURLToPath(new URL('../../../apps/api/',import.meta.url));
@@ -55,7 +58,8 @@ for(let i=0;i<20;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
 report.horizonte_inicial=(await owner.query('SELECT max(transaction_id)::text AS xid FROM health_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
 const log=openSync(output+'.api.log','wx',0o600);
 report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado solo para diagnóstico':'producto';
-const api=fork(new URL('api-concurrente.mjs',import.meta.url),process.argv.includes('--sin-paralelismo')?['--sin-paralelismo']:[],{
+const api=fork(new URL('api-concurrente.mjs',import.meta.url),
+  ['--sin-paralelismo','--diagnostico-event-loop'].filter(flag=>process.argv.includes(flag)),{
   stdio:['ignore',log,log,'ipc'],...(process.argv.includes('--perfil-cpu')?{execArgv:['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']}: {})});closeSync(log);
 function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>end(Error(`Sin mensaje ${tipo}`)),timeout);

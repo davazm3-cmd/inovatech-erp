@@ -1113,6 +1113,36 @@ coordinada de recuperación en cuatro horas siguen pendientes y separados.
 
 ### Tercera iteración: contención y precálculo descartado
 
+La integración exacta pasó **11/11** regresiones de caché, build/lint y
+**204/204** unitarias. El diagnóstico posterior con profiler y veinte sesiones
+todavía incumplió tras una escritura: resumen **8 436 ms**, corte **8 955 ms**,
+Salud **8 971 ms**. Cero errores HTTP; retraso máximo del event loop **558 ms**,
+PostgreSQL llegó a **210,48 %** de una CPU con cuota de dos CPU. Los tiempos del
+wrapper SQL incluyen cola, ejecución, transferencia, parseo y callback; no se
+atribuyen íntegramente a PostgreSQL. Este intento sondeó previamente los recursos
+para determinar permisos porque el wrapper omitió `--primera-fria`: sus ráfagas
+son calientes y no acreditan primera lectura. El siguiente ensayo exige ese
+indicador y se ejecuta sin profiler ni monitor adicional para evaluar SLA.
+
+Un diagnóstico separado compara productores dentro de la misma RR (ABA): las
+**9 064** filas de Unidades son idénticas al limitar agregados de retrabajos,
+NC y evidencias a las UP elegibles. Ejecución **573 → 292 → 491 ms**. Hay pocos
+registros de Calidad en esa fuente; el ahorro observado está en el plan completo,
+no prueba una gran reducción del escaneo de Calidad. El candidato de Diferencias
+`NOT MATERIALIZED` dio **1 247 → 1 246 → 1 028 ms** y se descartó por no acreditar
+ganancia. No se recorta historia ni se aumentan límites.
+
+Se incorpora reutilización de geometría de ruta solo durante cada cálculo:
+sumas y búsquedas comunes, con arrays públicos independientes. **60 casos y
+120 comparaciones** contra el motor anterior conservan unidades y modelo
+completos; no cambian permisos, importes, reloj ni SLA. Tras estos cambios:
+build/lint aprobados, **205/205** unitarias y **30/30** regresiones API aisladas.
+El primer intento de esas regresiones dio **26/30**: se ejecutaron por error
+varios archivos en paralelo sobre la misma base; una suite revocaba privilegios
+y otras observaban cambios simultáneos. La repetición usó `--test-concurrency=1`,
+igual que el script del repositorio, y pasó sin modificar ni desactivar pruebas.
+El rendimiento de la combinación sigue pendiente de medición.
+
 Ensayo posterior de cinco minutos, ya con jornada de diez horas, pausa de
 sesenta segundos y escritura cada 360 segundos: cero errores HTTP, pero no
 cumplió latencias. Resumen p95 **8 556 ms**, corte de Producción **8 916 ms**,
