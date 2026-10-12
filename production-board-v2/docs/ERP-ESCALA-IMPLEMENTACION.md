@@ -1767,3 +1767,75 @@ atribución exclusiva de CPU/memoria; el tiempo previo a la reserva y la red
 también cuentan en HTTP. El perfil no mide aún bytes retenidos por las cachés
 ni identifica el objeto causante del pico. Su informe está en
 `/private/tmp/inovatech-p7-memoria-arranque-20261012.json`.
+
+Un perfil de CPU separado, también sobre clon anual y con cola preparada,
+encontró entre las funciones JS con más muestras propias a
+`deriveProductionUnits` (208), el recorrido de congelación (142),
+compactación asíncrona de bloques (129), `guardarConsulta` (103) y la serie
+de eficiencia de flujo (77 en su archivo, además de 52 en `delPeriodo`).
+Las muestras del profiler no son tiempos exclusivos exactos ni comparables
+directamente con p95 HTTP; orientan experimentos de función pura. El perfil
+está en `/private/tmp/inovatech-p7-cpu-arranque-20261012.json.cpuprofile`.
+
+Se ensayó una candidata SQL de Consumo que calcula `materials_status` una vez
+por trabajo, solo dentro de una transacción RR de lectura en un clon anual. Hubo
+paridad exacta de las 9 064 filas y su orden, pero también 9 064 trabajos
+distintos: no había repetición que amortizar. A/B/A cliente dio 628/155/158
+ms; la primera cifra es fría y no se compara directamente con la candidata
+caliente. `EXPLAIN ANALYZE` caliente registró 120 ms base y 142 ms candidata,
+con sobrecarga de instrumentación. Se descarta; no se cambió la consulta del
+producto. Informe: `/private/tmp/inovatech-p7-status-trabajo-20261012.json`.
+
+La serie diaria de eficiencia de flujo se agrupó en una pasada por fecha sin
+cambiar fórmula ni orden de las UP. La prueba de paridad con 26 000 unidades y
+30 días pasó. En un benchmark puro de Node 22, mediana 7,14→1,55 ms y p95
+13,24→2,06 ms en 80 mediciones alternadas; esta mejora local no demuestra
+todavía un p95 HTTP ni el objetivo del punto 7.
+
+El diagnóstico siguiente, sobre otro clon anual con la cola preparada, atribuyó
+duraciones SQL por cliente y fase sin guardar consultas, parámetros ni filas.
+Las 180 respuestas de la primera ronda fueron correctas; el SLA volvió a
+fallar: p95 de 2 855 ms en Resumen, 1 263 ms en el corte de Órdenes, 3 456 ms
+en Salud y 1 492 ms en Consumo. El máximo RSS fue 547 930 112 bytes (~523 MiB).
+En los veinte cortes de Producción, la fase entre reserva y guardado llegó a
+1 157 ms y acumuló hasta 840 ms de consultas por cliente en un corte; el
+residual fuera de SQL llegó a 1 070 ms. Son intervalos concurrentes, por lo
+que no se suman ni se atribuyen a CPU exclusiva. Solo uno de veinte cortes de
+Órdenes ejecutó la fuente SQL completa, coherente con la reutilización de
+fuente; los demás siguieron pagando proyección y persistencia. En Consumo,
+dos cortes ejecutaron las fuentes completas. La clasificación de consultas
+desconocidas queda como «otra»; no se infiere una causa específica de ellas.
+Informes: `/private/tmp/inovatech-p7-sql-fases-20261012.json` y su
+`*.api-memoria.json`.
+
+La primera suite API del checkout reanudado aprobó 994/996. Las dos fallas
+fueron de login OIDC porque el contenedor Keycloak del proyecto de ensayo
+estaba detenido; tras generarlo y levantarlo, esas dos pruebas pasaron 2/2
+en una base nueva del arnés. Repetida completa con el proveedor sano, la suite
+API aprobó **996/996**, sin omitidas ni fallidas. El aislamiento de base de datos pasó
+37/37, 4/4 y 31/31 en su clúster desechable, que se retiró al terminar.
+
+Una microoptimización del empaquetado privado de Órdenes reemplazó búsquedas
+repetidas en 23 nombres compartidos por un `Set`, conservando exactamente los
+2 028 645 bytes de JSON del benchmark de 9 064 órdenes y cinco trabajos por
+orden. En 30 pares alternados, la mediana bajó de 33,12 a 31,33 ms y el p95
+de 49,94 a 43,91 ms. Es una ganancia local pequeña; no acredita 600 ms HTTP.
+
+Se descartó bajar el nivel de compresión del bloque de Órdenes. Con 4 227
+órdenes sintéticas y 85 bloques, 30 pares alternados de Node 22 dieron una
+mediana de 26,33 ms y 1,74 MB con el nivel vigente; el nivel cero tardó
+5,52 ms pero produjo 4,16 MB (2,38 veces), y Huffman tardó 15,09 ms pero
+produjo 2,29 MB (+31 %). Todos se expandieron sin pérdida y pasaron 5/5
+pruebas del codec. El posible ahorro de CPU es pequeño frente a los 382 ms
+p95 de `guardar_items` observados en la ronda de Órdenes, y aumentar bytes
+puede empeorar esa fase. No se cambió la compresión del producto.
+
+La primera corrida del navegador aprobó 12/13. El caso restante sí navegó a
+Producción, pero al recargar restauró `?modulo=produccion&pestana=capacidad`;
+la prueba esperaba columnas del Tablero de Flujo sin seleccionar esa pestaña.
+Una captura del navegador confirmó que Capacidad mostraba sus métricas y la
+API respondía 200. El recorrido se corrigió para elegir explícitamente
+Tablero de Flujo antes de buscar estaciones; no se aumentó el plazo ni se
+cambió el producto. La suite completa corregida aprobó **13/13**. Sobre este
+checkout también aprobaron build, lint y **277/277** unitarias. El build
+conserva el aviso conocido de paquete web mayor a 500 kB.
