@@ -1357,3 +1357,41 @@ no justifican añadir una política de expulsión sin evidencia de un beneficio
 neto. Tampoco certifican el presupuesto provisional de 512 MiB, ya superado
 por las pruebas mixtas. Las invalidaciones se hicieron sólo en el clon marcado
 y el arnés lo eliminó al terminar.
+
+La comparación anual sobre `174de9b` incorporó la conciliación optimizada de
+reservas. Con dos CPU/3 GiB, veinte identidades, pausa de 60 s y cinco minutos,
+el primer p95 fue Resumen **2 640 ms**, Producción **1 549 ms**, Salud
+**2 617 ms**, Órdenes **1 053 ms**, Diferencias **2 959 ms** y Consumo
+**1 936 ms**. Tras la escritura, p95 fue **7 340/7 775/6 520/1 790/6 369/
+4 856 ms**, respectivamente; Rentabilidad **413 ms**. Hubo cero errores HTTP,
+captura/corrección/cancelación 201/200/200 visibles y tres guardas válidas.
+PostgreSQL llegó a 201,62 % de una CPU con cuota de dos; RSS API máximo
+**736 411 648 bytes** (~702 MiB). El commit aprobó los cinco jobs de CI,
+pero **no** el SLA ni el presupuesto provisional de memoria.
+
+Un arnés temporal fuera del producto separó fases en otro clon anual: tras
+escribir, tres productores de datos del tablero tardaron **5,73–6,40 s**.
+Unidades ocupó **2,81–3,03 s** e Historial **2,30–2,34 s**; preparar y construir
+el modelo en Node tardó como máximo **~0,16 s**. La cuota de dos CPU se saturó;
+el retraso máximo del bucle de eventos en esas ventanas fue **295–468 ms**.
+No se atribuye toda la espera de `Client.query` a ejecución PostgreSQL.
+
+Una prueba reversible con cuota de **ocho CPU** y los mismos 3 GiB, código y
+parámetros de cadencia siguió fallando: primera lectura Resumen **2 357 ms**,
+Salud **2 104 ms**, Órdenes **900 ms**, Consumo **1 031 ms** y Producción
+**1 652 ms**. Tras escribir, p95 Resumen **3 908 ms**, Producción **4 231 ms**,
+Salud **3 139 ms**, Órdenes **940 ms**, Diferencias **2 629 ms** y Consumo
+**2 030 ms**; RSS API **666 501 120 bytes** (~636 MiB), cero errores HTTP y
+guardas válidas. La cuota se restauró a dos CPU. El planificador del arnés
+permitió que un temporizador despertara justo antes del fin y empezara un
+segundo ciclo de escritura; la corrida de dos CPU hizo uno. Ambos ensayos
+rechazan el SLA, pero su diferencia **no** es una comparación causal estricta
+de CPU. Se corrige el planificador y se volverá a usar una carga idéntica.
+
+Dos A/B SQL en clones marcados descartaron ajustes puntuales. Para Unidades,
+`work_mem` de 4/16/32/4 MiB conservó las **9 064** filas y eliminó el derrame
+temporal, pero ahorró sólo **59–68 ms** frente a la base caliente final y
+elevaría memoria por nodo, worker y sesión. Un índice parcial para salidas de
+Historial conservó las seis filas y se usó en el plan, pero ahorró **~3 ms**
+frente a la base caliente; añadiría mantenimiento de escrituras. Ninguno se
+integra. Los dos arneses revirtieron sus cambios y eliminaron los clones.
