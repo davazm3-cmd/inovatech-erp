@@ -1964,3 +1964,33 @@ de un segundo y el RSS aumentó unos 26 MiB respecto a ambos controles,
 superando el máximo de 512 MiB en las tres rondas. El experimento **no acredita
 una reducción de memoria del proceso** ni cierra el punto 7. El código
 candidato permanece separado y no se integra.
+
+### Aceptación de cinco minutos de la marca por raíz
+
+Se repitió la aceptación anual con veinte identidades, tres ráfagas (primera
+fría), 300 segundos sostenidos y un ciclo de captura/corrección/cancelación en
+dos clones desechables del mismo origen. El candidato `1bf061d` incluye el
+cambio de `congelarLectura`; el control en el worktree de
+`experiment/p7-consumo-fuente-compartida` conserva el congelador anterior.
+Ambos completaron 151 lecturas sostenidas, escrituras 201/200/200 visibles,
+cero errores de medición y cero marcadores de orden sin consumir. Informes
+locales: `/private/tmp/inovatech-p7-aceptacion-{memoria,control}-20261012.json`.
+
+| Medida | Raíz | Control anterior |
+| --- | ---: | ---: |
+| RSS máximo API | 834 387 968 B | 882 638 848 B |
+| Heap usado final | 301 033 272 B | 402 784 256 B |
+| p95 sostenido Producción corte | 2 490 ms | 2 793 ms |
+| p95 sostenido Órdenes corte | 1 985 ms | 2 393 ms |
+| p95 sostenido Salud | 3 600 ms | 4 560 ms |
+| p95 sostenido Consumo corte | 2 644 ms | 3 495 ms |
+
+El A/B/A corto anterior también redujo memoria retenida y tiempo de congelación
+con la variante por raíz. Las corridas largas fueron secuenciales y el host
+varía, por lo que la diferencia de p95 y RSS no es una garantía causal exacta.
+El control reciente también subió respecto a la aceptación anterior de
+615 514 112 B, lo que muestra esa variación. El mecanismo de la tabla
+`WeakSet` y el heap final respaldan conservar el cambio, pero **ambas
+aceptaciones fallaron**: primera lectura de Resumen, Órdenes, Salud y Consumo,
+las cuatro rutas sostenidas anteriores y RSS sobre 512 MiB. La raíz tampoco
+cierra los puntos 6 y 7 ni autoriza la jornada de diez horas.
