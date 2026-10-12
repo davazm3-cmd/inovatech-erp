@@ -1839,3 +1839,43 @@ Tablero de Flujo antes de buscar estaciones; no se aumentó el plazo ni se
 cambió el producto. La suite completa corregida aprobó **13/13**. Sobre este
 checkout también aprobaron build, lint y **277/277** unitarias. El build
 conserva el aviso conocido de paquete web mayor a 500 kB.
+
+Se ensayó aisladamente solapar las ramas independientes de Salud cuando el
+lector dispone de dos conexiones con la misma instantánea. La candidata
+conservó el JSON completo en una regresión DB y drenó las consultas antes de
+liberar conexiones tras un error (4/4); las pruebas puras pasaron 2/2. Un
+A/B/A con procesos frescos y tres clones desechables del mismo año de 26 036
+órdenes, 20 identidades, cola preparada y PostgreSQL 2 CPU/3 GiB dio p95
+frío de Salud A1/B/A2 de **8 108/6 061/5 718 ms** (12 respuestas 200 en cada
+uno), y RSS API de **539 656 192/546 537 472/560 709 632 bytes**. La
+candidata fue 343 ms más lenta que el segundo control y Resumen y el corte de
+Producción también fueron más lentos que ambos controles. La caída de A1 a
+A2 impide atribuir mejora al cambio; se descarta sin integrarlo. Informes:
+`/private/tmp/inovatech-salud-aba-{a1,b,a2}-20261012.json`. Este ensayo
+registró una variación fuerte del host; no reemplaza la aceptación de cinco
+minutos sobre una misma revisión.
+
+La aceptación repetida sobre `15cb15d` más la documentación posterior,
+`/private/tmp/inovatech-p7-aceptacion-final-20261012.json`, volvió a usar un
+clon anual desechable, 20 identidades, tres ráfagas, cinco minutos sostenidos y
+captura, corrección y cancelación. Esas tres escrituras devolvieron 201/200/200
+y fueron visibles; las 151 lecturas sostenidas devolvieron 200 o 201, sin error
+HTTP ni error de medición. **No aprobó**. En la primera ráfaga los p95 de
+Resumen, corte de Órdenes, Salud y corte de Consumo UP fueron **2 461/900/2 846/
+1 140 ms** frente a presupuestos **2 000/600/2 000/1 000 ms**. En sostenida,
+los cortes de Producción, Órdenes, Salud y Consumo UP dieron **2 641/2 136/
+4 199/2 684 ms**, también por encima de sus presupuestos. El RSS máximo de la
+API fue **615 514 112 bytes** frente a 512 MiB. Las dos ráfagas calientes sí
+cumplieron sus presupuestos. El arnés eliminó la base al terminar; el código
+de salida 1 refleja correctamente la puerta fallida.
+
+La inspección de Resumen y Salud no encontró una reducción acotada con impacto
+defendible: las fuentes equivalentes ya comparten productor, el Resumen frío
+lee el año completo y calcula métricas necesarias, y el solapamiento de Salud
+falló el A/B/A. Se documentó una opción de bloques durables compartidos de
+Órdenes y Consumo en `ERP-CORTES-BLOQUES-COMPARTIDOS-EXPERIMENTO.md`.
+Puede quitar copias repetidas, pero necesita coordinar los comandos antes de
+fijar su instantánea y adaptar la cobertura de Salud; no se integró una
+migración experimental sin evidencia de que cierre el primer p95 o el RSS.
+Por estos resultados siguen abiertos los puntos 6 y 7; no se inicia la
+jornada de diez horas ni se certifica capacidad en AWS sobre esta revisión.
