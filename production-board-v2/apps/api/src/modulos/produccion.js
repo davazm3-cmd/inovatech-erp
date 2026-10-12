@@ -7,6 +7,7 @@ import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, in
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {aEscala} from '../dominio/destajo.js';
+import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 
 // Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
 // calculan con HECHOS persistidos (eventos de la UP) y con estándares de configuración versionada; nada se simula.
@@ -93,7 +94,7 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
 // enseguida; si la consulta falla, la transacción se deshace y el ajuste con ella): cada conexión la planifica una vez (al
 // calentarse) y la reutiliza. El resultado no cambia; el plan genérico ejecuta en el mismo tiempo.
 const FILTRO_UNIDADES_SQL = `pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
-  OR (pu.status='entregada' AND pu.delivered_at>statement_timestamp()-make_interval(days=>$2)))`;
+  OR (pu.status='entregada' AND pu.delivered_at>transaction_timestamp()-make_interval(days=>$2)))`;
 // El array de UP elegibles permite un recorrido del índice por conjuntos, en vez de
 // miles de búsquedas dispersas o dos recorridos de toda la historia. OFFSET 0 conserva
 // la búsqueda puntual del inicio por (laboratorio, UP, seq). Misma medición canónica.
@@ -116,11 +117,11 @@ const MEDICIONES_SQL = `WITH elegibles AS MATERIALIZED (SELECT pu.id FROM produc
 const CONTEOS_SQL=`nodos AS MATERIALIZED (SELECT route_id,version,count(*)::int AS total
     FROM route_nodes WHERE laboratory_id=$1 GROUP BY route_id,version),
   retrabajos AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'completado')::int AS abiertos
-    FROM reworks WHERE laboratory_id=$1 GROUP BY unit_id),
+    FROM reworks WHERE laboratory_id=$1 AND unit_id IN (SELECT id FROM elegibles) GROUP BY unit_id),
   no_conformidades AS MATERIALIZED (SELECT unit_id,count(*)::int AS total,count(*) FILTER(WHERE status<>'cerrada')::int AS abiertas
-    FROM nonconformities WHERE laboratory_id=$1 GROUP BY unit_id),
+    FROM nonconformities WHERE laboratory_id=$1 AND unit_id IN (SELECT id FROM elegibles) GROUP BY unit_id),
   evidencias AS MATERIALIZED (SELECT entity_id,count(*)::int AS total FROM attachments
-    WHERE laboratory_id=$1 AND entity='unidad' AND withdrawn_at IS NULL GROUP BY entity_id),
+    WHERE laboratory_id=$1 AND entity='unidad' AND withdrawn_at IS NULL AND entity_id IN (SELECT id FROM elegibles) GROUP BY entity_id),
   materiales AS MATERIALIZED (SELECT w.id AS work_id,${estadoMaterialesSql('w','sr.work_id=w.id')} AS estado
     FROM works w WHERE w.laboratory_id=$1 AND w.id=ANY(ARRAY(SELECT DISTINCT pu.work_id FROM production_units pu
       WHERE ${FILTRO_UNIDADES_SQL} AND pu.status NOT IN ('entregada','cancelada'))))`;
@@ -149,7 +150,24 @@ const LISTA_UNIDADES_D20_SQL=LISTA_UNIDADES_SQL.replace(estadoMaterialesSql('w',
 // necesitan decisiones, operador ni último evento de las filas que no devolverán.
 const sinDetalleEntregadas=sql=>[INSPECCION_SQL,EVENTO_SQL,TECNICO_SQL].reduce((text,expr)=>
   text.replace(expr,`CASE WHEN pu.status='entregada' THEN NULL ELSE ${expr} END`),sql);
-export async function listaUnidades(c, config, dias,{detalleEntregadas=true}={}) {
+const lecturasUnidades=new WeakMap();
+export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
+  let cache=lecturasUnidades.get(config);
+  if(!cache){cache=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
+  const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
+  const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async client=>{
+    const bounds=(await client.query(`SELECT
+      (extract(epoch FROM (SELECT min(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
+        AND delivered_at>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
+      (extract(epoch FROM (SELECT max(delivered_at)+make_interval(days=>$2) FROM production_units WHERE laboratory_id=$1 AND status='entregada'
+        AND delivered_at<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde`,[config.labId,dias])).rows[0];
+    return congelarLectura({rows:(await listaUnidadesCanonica(client,config,dias,{detalleEntregadas})).rows,
+      vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+  });
+  return {rows:result.rows};
+}
+
+async function listaUnidadesCanonica(c, config, dias,{detalleEntregadas=true}={}) {
   const {acceso}=(await c.query(`SELECT
     has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
     AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
@@ -172,7 +190,19 @@ export async function leerUnidadesDeOrden(c, config, auth, orderId, unitId) {
   return {items,pending:[],now:(await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now,today:await labToday(c,config)};
 }
 
+const estructurasPorConfiguracion=new WeakMap();
 export async function leerEstructura(c, config, req, auth) {
+    let cache=estructurasPorConfiguracion.get(config);
+    if(!cache){cache=crearCacheLectura({limite:4});estructurasPorConfiguracion.set(config,cache);}
+    const base=await cache(c,{lab:config.labId},async client=>congelarLectura(await leerEstructuraCanonica(client,config)));
+    // El ámbito económico se autoriza en esta petición; nunca forma parte
+    // de la estructura común que pueden reutilizar los otros perfiles.
+    const costos=ambito('produccion.costos');
+    const payload=costos.leer.some(p=>labScope(auth,p))?(await currentSettings(c,config,'produccion.costos'))?.payload??null:undefined;
+    return {...base,settings:{...base.settings,'produccion.costos':payload},costs_visible:payload!==undefined};
+}
+
+async function leerEstructuraCanonica(c, config) {
     const stations = (await c.query(`SELECT s.id,s.code,s.label,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,u.display_name AS responsible,s.responsible_user_id
       FROM stations s LEFT JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.responsible_user_id) WHERE s.laboratory_id=$1 ORDER BY s.ordinal,s.code`, [config.labId])).rows;
     const lines = (await c.query('SELECT id,code,label,active FROM production_lines WHERE laboratory_id=$1 ORDER BY code', [config.labId])).rows;
@@ -195,18 +225,15 @@ export async function leerEstructura(c, config, req, auth) {
       'laboratorio.operacion']) {
       settings[scope] = (await currentSettings(c, config, scope))?.payload ?? null;
     }
-    // Costos de referencia: información económica, solo con los permisos de lectura de su ámbito.
-    const costos = ambito('produccion.costos');
-    settings['produccion.costos'] = costos.leer.some(p => labScope(auth, p)) ? (await currentSettings(c, config, 'produccion.costos'))?.payload ?? null : undefined;
-    return {stations, lines, routes, routing, settings, costs_visible: settings['produccion.costos'] !== undefined};
+    return {stations, lines, routes, routing, settings};
 }
 
 export async function leerUnidades(c, config, req, auth,opciones={}) {
     const q = parse(z.strictObject({dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
-    const now = (await c.query(`SELECT ${isoText('clock_timestamp()')} AS now`)).rows[0].now;
-    const items = (await listaUnidades(c, config, q.dias_entregadas,opciones)).rows;
+    const now = (await c.query(`SELECT ${isoText('transaction_timestamp()')} AS now`)).rows[0].now;
+    const rows = (await listaUnidades(c, config, q.dias_entregadas,opciones)).rows;
     const economia = ECONOMIA.some(p => labScope(auth, p));
-    if (!economia) for (const it of items) delete it.amount_share;
+    const items=economia?rows:rows.map(({amount_share,...it})=>it);
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
     const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,oa.priority,h.patient_reference,d.display_name AS dentist_name,
       cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
@@ -222,7 +249,7 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
       WHERE o.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND o.contract_version=2 AND w.retired_at IS NULL
         AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)
       ORDER BY o.submitted_at`, [config.labId])).rows;
-    const today = await labToday(c, config);
+    const today = (await c.query('SELECT (transaction_timestamp() AT TIME ZONE $1)::date::text AS d',[config.laboratoryTimezone])).rows[0].d;
     // Procesadas hoy por estación: salidas de la estación y, en Entrega, las entregas (su cierre).
     const processedToday = (await c.query(`SELECT s.code,count(*)::int AS n FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
       WHERE e.laboratory_id=$1 AND e.type IN ('salida','entregada') AND e.at>=($3::date::timestamp AT TIME ZONE $2) AND e.at<(($3::date+1)::timestamp AT TIME ZONE $2)
@@ -230,12 +257,33 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
     return {now, today, items, pending, processed_today: Object.fromEntries(processedToday.map(r => [r.code, r.n])), economy_visible: economia};
 }
 
+const historialesPorConfiguracion=new WeakMap();
 export async function leerHistorial(c, config, req, auth) {
+    const q=parse(z.strictObject({dias:z.coerce.number().int().min(1).max(365).optional().default(30)}),req.query??{});
+    let cache=historialesPorConfiguracion.get(config);
+    if(!cache){cache=crearCacheLectura({limite:4,vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
+    const t=(await c.query(`SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora,
+      (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
+    const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async client=>{
+      const bounds=(await client.query(`SELECT (extract(epoch FROM least(($3::date+1)::timestamp AT TIME ZONE $4,
+          (SELECT at+make_interval(days=>$2) FROM production_unit_events WHERE laboratory_id=$1
+            AND type IN ('entrada','salida','regreso') AND at>transaction_timestamp()-make_interval(days=>$2) ORDER BY at LIMIT 1)))*1000)::text AS vence,
+        (extract(epoch FROM greatest($3::date::timestamp AT TIME ZONE $4,
+          (SELECT at+make_interval(days=>$2) FROM production_unit_events WHERE laboratory_id=$1
+            AND type IN ('entrada','salida','regreso') AND at<=transaction_timestamp()-make_interval(days=>$2) ORDER BY at DESC LIMIT 1)))*1000)::text AS desde`,
+      [config.labId,q.dias,t.hoy,config.laboratoryTimezone])).rows[0];
+      return {data:await leerHistorialCanonico(client,config,{query:q},auth),
+        vence:Math.floor(Number(bounds.vence))-1,desde:Math.ceil(Number(bounds.desde))+1};
+    });
+    return result.data;
+}
+
+async function leerHistorialCanonico(c, config, req, auth) {
     const q = parse(z.strictObject({dias: z.coerce.number().int().min(1).max(365).optional().default(30)}), req.query ?? {});
     const tz = config.laboratoryTimezone;
     // Un recorrido por tabla en la ventana (rango de instantes sobre los índices de fecha) agrupado por día del laboratorio, en
     // lugar de una subconsulta por día que recorría toda la historia (H-12, PRU-05). Mismos valores por día.
-    const days = (await c.query(`WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),
+    const days = (await c.query(`WITH b AS (SELECT (transaction_timestamp() AT TIME ZONE $2)::date AS hoy),
       d AS (SELECT generate_series(b.hoy-($3::int-1),b.hoy,'1 day')::date AS day FROM b),
       w AS (SELECT (b.hoy-($3::int-1))::timestamp AT TIME ZONE $2 AS ini,(b.hoy+1)::timestamp AT TIME ZONE $2 AS fin FROM b),
       ev AS (SELECT (e.at AT TIME ZONE $2)::date AS day,count(*) FILTER (WHERE e.type='entregada') AS delivered,count(*) FILTER (WHERE e.type='creada') AS created,
@@ -252,22 +300,22 @@ export async function leerHistorial(c, config, req, auth) {
         coalesce(rw.n,0)::int AS reworks,coalesce(nc.n,0)::int AS nonconformities,en.lead_time_days,coalesce(en.on_time,0)::int AS delivered_on_time
       FROM d LEFT JOIN ev ON ev.day=d.day LEFT JOIN rw ON rw.day=d.day LEFT JOIN nc ON nc.day=d.day LEFT JOIN en ON en.day=d.day ORDER BY d.day`,
     [config.labId, tz, q.dias])).rows;
-    // Los límites de cada ventana se toman de statement_timestamp() (el inicio de la sentencia): PostgreSQL los conoce al planear y
+    // Los límites de cada ventana se toman del inicio de la transacción: PostgreSQL los conoce al planear y
     // usa el índice por fecha de los eventos; con clock_timestamp(), que es volátil, recorría todos los eventos (H-12).
     const stationFlow = (await c.query(`SELECT s.code,(e.at AT TIME ZONE $2)::date::text AS day,e.type,count(*)::int AS n FROM production_unit_events e
       JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,coalesce(e.from_station_id,e.to_station_id))
-      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>statement_timestamp()-make_interval(days=>$3)
+      WHERE e.laboratory_id=$1 AND e.type IN ('entrada','salida','regreso') AND e.at>transaction_timestamp()-make_interval(days=>$3)
       GROUP BY s.code,day,e.type ORDER BY day`, [config.labId, tz, q.dias])).rows;
     // Tiempo real por estación (salida − entrada del mismo paso), en horas.
     const stationTimes = (await c.query(`SELECT s.code,round(avg(extract(epoch FROM sal.at-ent.at)/3600)::numeric,2)::text AS avg_hours,count(*)::int AS samples
       FROM production_unit_events sal JOIN LATERAL (SELECT e.at FROM production_unit_events e WHERE e.laboratory_id=sal.laboratory_id AND e.unit_id=sal.unit_id
         AND e.type='entrada' AND e.seq<sal.seq ORDER BY e.seq DESC LIMIT 1) ent ON true
       JOIN stations s ON (s.laboratory_id,s.id)=(sal.laboratory_id,sal.from_station_id)
-      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>statement_timestamp()-make_interval(days=>$2) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias])).rows;
+      WHERE sal.laboratory_id=$1 AND sal.type='salida' AND sal.at>transaction_timestamp()-make_interval(days=>$2) GROUP BY s.code ORDER BY s.code`, [config.labId, q.dias])).rows;
     // Trabajo en proceso al cierre de cada día: UP creadas hasta ese cierre y no entregadas (ni canceladas) todavía a esa hora.
     // El del primer día se cuenta una vez; cada día siguiente suma las UP creadas ese día y resta las cerradas (entregadas o
     // canceladas) ese día, en lugar de recorrer todas las UP por cada día.
-    const wip = (await c.query(`WITH b AS (SELECT (clock_timestamp() AT TIME ZONE $2)::date AS hoy),
+    const wip = (await c.query(`WITH b AS (SELECT (transaction_timestamp() AT TIME ZONE $2)::date AS hoy),
       d AS (SELECT generate_series(b.hoy-($3::int-1),b.hoy,'1 day')::date AS day FROM b),
       w AS (SELECT (b.hoy-($3::int-1)+1)::timestamp AT TIME ZONE $2 AS fin0 FROM b),
       u AS (SELECT pu.created_at,least(pu.delivered_at,pu.cancelled_at) AS cierre FROM production_units pu WHERE pu.laboratory_id=$1),
@@ -279,8 +327,8 @@ export async function leerHistorial(c, config, req, auth) {
     const wipByDay = Object.fromEntries(wip.map(r => [r.day, r.wip]));
     for (const d of days) d.wip_close = wipByDay[d.day] ?? 0;
     const todayHourly = (await c.query(`SELECT extract(hour FROM e.at AT TIME ZONE $2)::int AS hour,count(*)::int AS n FROM production_unit_events e
-      WHERE e.laboratory_id=$1 AND e.type='entregada' AND e.at>=((statement_timestamp() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
-        AND e.at<(((statement_timestamp() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2) GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
+      WHERE e.laboratory_id=$1 AND e.type='entregada' AND e.at>=((transaction_timestamp() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
+        AND e.at<(((transaction_timestamp() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2) GROUP BY 1 ORDER BY 1`, [config.labId, tz])).rows;
     return {days, station_flow: stationFlow, station_times: stationTimes, today_hourly: todayHourly};
 }
 

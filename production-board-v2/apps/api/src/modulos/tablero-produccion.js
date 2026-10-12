@@ -3,8 +3,9 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
-import {calcularTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades} from '../dominio/tablero-produccion.js';
+import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades} from '../dominio/tablero-produccion.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
+import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 
 const LEER = ['produccion.leer','ordenes.leer'];
 const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
@@ -18,26 +19,33 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
+  const calcularTablero=crearLecturaTablero(config);
   read('/api/v1/produccion/resumen',LEER,async(c,req,auth)=>{
     parse(z.strictObject({}),req.query ?? {});
-    return resumenTablero(await calcularTablero(c,config,auth));
+    return resumenTablero(await calcularTablero(c,auth));
   });
   command('/api/v1/produccion/tablero/consultas',{
     name:'consultarProduccion',permissions:LEER,schema:filtros,isolation:'repeatable-read',
     receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
     execute:async({client:c,auth,body,key})=>{
-      const data=await calcularTablero(c,config,auth,{detalleEntregadas:body.entregadas});
-      const items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
-        data.motor,data.model.stations,body.vista)
-        .map(u=>({...u,order:u.order ? {id:u.order.id,code:u.order.code,patient:u.order.patient,doctor:u.order.doctor,customerName:u.order.customerName,
-          clinicaId:u.order.clinicaId,today:u.order.today} : null}));
-      const cut=await guardarConsulta(c,config,auth,'produccion',body,{...compactarCorteProduccion(items,resumenTablero(data)),chunkSize:50});
+      let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas});
+      let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
+        data.motor,data.model.stations,body.vista);
+      let compact=compactarCorteProduccion(items,resumenTablero(data),{proyectarOrden:true});
+      const stored={summary:compact.summary,totalItems:items.length,chunkSize:50,encodedChunks:[]};
+      data=null;items=null;
+      for(let i=0;i<compact.items.length;i+=50){
+        stored.encodedChunks.push(await compactarBloqueOrdenesAsync(compact.items.slice(i,i+50)));
+        compact.items.fill(null,i,Math.min(i+50,compact.items.length));
+      }
+      compact=null;
+      const cut=await guardarConsulta(c,config,auth,'produccion',body,stored);
       return {status:201,result:{operation_id:key,...cut}};
     },
   });
   read('/api/v1/produccion/tablero',LEER,async(c,req,auth)=>{
     const q=parse(z.strictObject({consulta_id:uuid,cursor:cursorParam,limit:limitParam(50,50)}),req.query ?? {});
-    return expandirCorteProduccion(await paginaConsulta(c,config,auth,'produccion',q));
+    return expandirCorteProduccion(await paginaConsulta(c,config,auth,'produccion',q,{decodeChunk:expandirBloqueOrdenes}));
   });
   read('/api/v1/produccion/tablero/unidades/:id',LEER,async(c,req,auth)=>{
     const {id}=parse(z.strictObject({id:uuid}),req.params);

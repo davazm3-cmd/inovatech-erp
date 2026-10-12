@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from './helpers.js';
 import {authFor} from '../src/security.js';
 import {guardarConsulta} from '../src/consultas-lectura.js';
+import {expandirBloqueOrdenes} from '../src/dominio/corte-ordenes.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {finDeDiaEnZona,crearFinDeDiaEnZona,calcularTablero,resumenTablero} from '../src/dominio/tablero-produccion.js';
 let app,http,admin;
@@ -24,7 +25,7 @@ test('el resumen conserva métricas globales y no transfiere colecciones complet
   assert.ok(storage.summary.__production_nodes.length>0);
   const storedItems=(await owner.query('SELECT payload FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows;
   assert.equal(storage.summary.__chunk_size,50);
-  assert.ok(storedItems.flatMap(r=>r.payload.__items).every(r=>!('nodes' in r) && Number.isInteger(r.__nodes_ref) && Number.isInteger(r.__schema) && Array.isArray(r.__values)));
+  assert.ok(storedItems.flatMap(r=>expandirBloqueOrdenes(r.payload)).every(r=>!('nodes' in r) && Number.isInteger(r.__nodes_ref) && Number.isInteger(r.__schema) && Array.isArray(r.__values)));
   let cursor=null; const ids=[];
   do{const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));
     assert.ok(page.items.length<=5);assert.deepEqual(page.model.kpis,summary.model.kpis);

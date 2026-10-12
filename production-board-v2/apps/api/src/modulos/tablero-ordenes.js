@@ -18,6 +18,7 @@ import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
+import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
 // contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
@@ -164,6 +165,7 @@ export async function leerOrdenesTablero(c, config, req, auth) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
+  const leerCorteOrdenes=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
   // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
   app.calentarConexion?.(c => c.query('SELECT id FROM orders WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
@@ -203,6 +205,12 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
     execute: async ({client: c, auth, body: q, key}) => {
       const today = await labToday(c, config);
+      const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
+      const compact=await leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async()=>{
+      const bounds=(await c.query(`SELECT
+        (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
+        (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
+        FROM order_admin WHERE laboratory_id=$1`,[config.labId,q.dias_historial])).rows[0];
       const {acceso}=(await c.query(`SELECT
         has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
         AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
@@ -262,7 +270,11 @@ export async function registrar({app, pool, config}) {
       const candidates = rows.map(r => proyectar(r, auth, today));
       const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = rows.length > 0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
-      const compact=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
+      const data=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
+      const encodedChunks=Array.from({length:Math.ceil(data.items.length/50)},(_,i)=>compactarBloqueOrdenes(data.items.slice(i*50,(i+1)*50)));
+      return congelarLectura({...data,encodedChunks,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
+        desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+      });
       const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
       return {status: 201, result: {operation_id: key, ...cut}};
     },

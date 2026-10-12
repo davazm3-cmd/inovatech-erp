@@ -1,4 +1,4 @@
-import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {deflateRaw,deflateRawSync,inflateRawSync} from 'node:zlib';
 
 // Esquemas privados del corte: evitan repetir nombres de columnas por orden y trabajo.
 export function compactarCorteOrdenes(items,summary){
@@ -29,6 +29,15 @@ export function compactarBloqueOrdenes(items){
   // Una fila excepcionalmente grande conserva su contenido íntegro en JSON.
   if(Buffer.byteLength(text)>MAX_BLOCK_BYTES)return {__items:items};
   const compressed=deflateRawSync(text,{level:1}).toString('base64');
+  return compressed.length<Buffer.byteLength(text)?{__deflate:compressed}:{__items:items};
+}
+// Producción prepara como máximo un bloque por petición a la vez. La compresión
+// usa el pool acotado de Node y deja libre el event loop para otras sesiones.
+export async function compactarBloqueOrdenesAsync(items){
+  const text=JSON.stringify(items);
+  if(Buffer.byteLength(text)>MAX_BLOCK_BYTES)return {__items:items};
+  const bytes=await new Promise((resolve,reject)=>deflateRaw(text,{level:1},(e,result)=>e?reject(e):resolve(result)));
+  const compressed=bytes.toString('base64');
   return compressed.length<Buffer.byteLength(text)?{__deflate:compressed}:{__items:items};
 }
 export function expandirBloqueOrdenes(payload){

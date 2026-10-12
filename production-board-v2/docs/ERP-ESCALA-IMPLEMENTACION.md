@@ -960,3 +960,263 @@ el backdate sobre la evidencia ya repartida: partir del original conservado.
 Logs, diarios de las cuatro capturas, hashes y resultados completos, incluidos
 fallos, se archivan fuera de Git en
 `_privado/propuestas/infraestructura-20261010/implementacion/punto5-anual-26000/`.
+
+## Puntos 6 y 7 · trabajo en curso, 2026-10-11
+
+El PR #11 se fusionó en `dev` (`626a2ca`), con los cinco controles de CI
+aprobados. Este bloque parte de ese commit en `feat/concurrencia-20-identidades`.
+Los puntos 6 y 7 todavía no están cerrados ni integrados: las mediciones de
+reutilización sin escrituras no certifican el comportamiento bajo mutaciones.
+
+El nuevo arnés usa veinte usuarios y sesiones diferentes, cinco perfiles y API
+en proceso separado, con arranque habitual, despachador y planificador activos.
+Node 22.23.3; PostgreSQL 18.6, dos CPU y 3 GiB; la API del Mac sigue sin cuota.
+Los permisos se obtienen de la sesión real; los rechazos esperados se distinguen
+de errores. No se prueban veinte autenticaciones OIDC simultáneas.
+
+La plantilla anual conserva 1 062 eventos `orden_enviada` pendientes de publicación.
+El intervalo habitual del despachador (diez eventos cada cinco segundos) hace
+que su recuperación no sea una condición estable. Se conservaron los ensayos
+con esa cola. Los ensayos estables procesan los eventos de la copia mediante
+ticks reales seguidos antes de arrancar la API: esta preparación, aproximadamente
+10,5 segundos, no acredita el vaciado al intervalo habitual ni recuperación RTO.
+Otros 24 960 eventos `material_surtido` sin consumidor se mantienen separados.
+
+Las primeras mejoras comparten cálculos exactos por instantánea, visibilidad y
+filtros. Conservan las guardias de catálogo, las transacciones activas y el
+cálculo original ante pérdida de cobertura. Los recibos de cortes temporales
+dejan de invalidar lecturas de negocio (migración 096). No se aumenta el plazo
+SQL de diez segundos ni se introduce tolerancia de antigüedad. Las ventanas
+de Producción usan el instante de inicio de su transacción; SLA y ETA de unidades
+activas se calculan para cada petición. Los bloques privados se comprimen sin
+perder filas y las lecturas anteriores siguen siendo compatibles.
+
+Rentabilidad reutilizada pasó tres ráfagas de veinte usuarios de Finanzas:
+p95 445 / 84 / 65 ms, cero errores y respuestas iguales. El ensayo mixto posterior
+`inovatech-p6-mixto-d20.json`, sin precalentar lecturas de negocio, mantuvo cero
+errores en sus tres ráfagas, pero incumplió varios presupuestos en frío. La
+primera lectura de Diferencias bajó a 3 280 ms, por debajo de 4 000 ms. Producción
+resumen dio 2 952 ms, su corte 2 473 ms, Salud 3 579 ms, Consumo 1 436 ms y el corte
+de Órdenes 985 ms; sus objetivos siguen pendientes en ese escenario.
+
+Ese mismo ensayo añadió 60 segundos de veinte lectores con pausa de un segundo
+y una captura cada diez segundos, seguida de corrección administrativa y
+cancelación. Las seis escrituras se completaron y sus cancelaciones fueron
+visibles. Las lecturas sostenidas produjeron errores 503 y p95 de 5–12,5 segundos.
+No se descarta este resultado de estrés: la interfaz contiene refrescos de
+60 segundos, de modo que la carga representativa y la carga extrema deben
+registrarse por separado. El pico de RSS de API fue aproximadamente 955 MB;
+no acredita un presupuesto de 512 MiB ni dimensionamiento de AWS.
+
+Verificación parcial: build aprobado (persiste aviso de tamaño del bundle),
+192/192 pruebas unitarias tras construir los assets y 55/55 regresiones de
+inventario, Diferencias y proyecciones. La ejecución unitaria inicial falló
+porque faltaban los assets del build; no fue una regresión del producto.
+Después de compartir historia y evitar ordenar todo el JSON de demanda, pasaron
+34/34 regresiones de Diferencias, cortes de Producción y reutilización exacta.
+Quedan pendientes la suite API completa, aislamiento, navegador y mediciones
+finales repetidas sobre fuentes congeladas. Los fallos y resultados parciales
+se conservan con manifiesto SHA-256 fuera de Git en
+`_privado/propuestas/infraestructura-20261010/implementacion/punto6-concurrencia/`.
+
+### Segunda iteración: primeras lecturas y Consumo paginado
+
+Las cifras anteriores describen ensayos intermedios; no son el resultado final
+del código actual. Se añadieron reutilización del catálogo, historia y contexto
+comercial, preparación inmutable de Producción y plantillas estáticas de UP
+entregadas, pendientes y activas. Edad, espera, eficiencia, ETA, buffer y SLA de
+las activas se actualizan en cada petición y se comparan contra el motor original.
+La preparación vence al cambiar la hora civil, el día o las ventanas de hechos.
+Captura, corrección y cancelación invalidan los cálculos dentro de la transacción.
+La ausencia de cobertura, los cambios de catálogo o READ COMMITTED obligan al
+cálculo canónico. Se mantienen versiones antiguas acotadas para lectores ya abiertos.
+
+Consumo incorpora POST `/inventario/consumo-up/lista/consultas` y GET
+`/inventario/consumo-up/lista`, con bloques de cincuenta filas, orden estable,
+totales sobre el conjunto completo y autorización vigente del actor. Migración
+097 registra el comando; 096 excluye únicamente recibos de comandos conocidos
+que guardan cortes. La pantalla principal usa esas páginas. El GET completo
+anterior permanece para los diálogos existentes: no se afirma haber eliminado
+todas las descargas completas del ERP. Sin costos autorizados, método e importes
+son null. Otro actor recibe 404; autorización cambiada y vencimiento reciben 409.
+
+En `inovatech-p6-lecturas-finales.json`, dos lecturas por recurso y aplicación
+nueva, todas las catorce mediciones individuales cumplieron su presupuesto.
+Primera lectura: Salud **1 804 ms**, resumen **1 801 ms**, creación del listado
+de Producción **1 087 ms**, corte de Órdenes **425 ms**, Diferencias **1 207 ms**,
+Rentabilidad **345 ms**, GET completo de Consumo **749 ms**. No hubo precalentamiento
+de negocio ni se certifica disco físicamente frío. La paginación recuperó las
+**4 269** órdenes del oráculo SQL, únicas y en su orden, incluida la pendiente
+de cuatrocientos días. El total cambia con la ventana de fechas del ensayo.
+
+El ensayo `inovatech-p6-mixto-cadencia-normal.json` conserva veinte identidades,
+arranque habitual y tres ráfagas sin precalentamiento de negocio. Cero errores
+HTTP, pero la primera ráfaga incumplió resumen (**2 575 ms**), Órdenes (**975 ms**)
+y Salud (**4 038 ms**). Creación del listado de Producción **1 888 ms**,
+Diferencias **2 352 ms**, Rentabilidad **484 ms**, corte de Consumo **870 ms**
+y su primera página **54 ms** sí cumplieron. Las ráfagas posteriores cumplieron
+todos sus presupuestos. No se certifica capacidad solo con esos resultados calientes.
+
+Después se ensayaron 120 segundos, pausa de navegación/refresco de 60 segundos
+y una captura/corrección/cancelación cada 288 segundos: corresponde a cien altas
+en una jornada hipotética de ocho horas, que requiere confirmación del laboratorio.
+La única escritura del ensayo terminó y su cancelación fue visible. No hubo
+errores HTTP, pero los p95 sostenidos incumplieron: resumen **7 825 ms**, corte de
+Producción **8 511 ms**, Órdenes **3 090 ms**, Salud **7 476 ms**, Diferencias
+**6 872 ms**, corte de Consumo **5 761 ms**. Rentabilidad cumplió (**101 ms**).
+El intervalo de escritura no representa una aprobación del calendario horario;
+el calendario anual confirmado sigue siendo 260 días y 26 000 órdenes.
+
+Confirmación posterior de David: jornada de **diez horas** y **una consulta por
+usuario por minuto**. Para veinte usuarios son 12 000 consultas por jornada;
+cien altas diarias equivalen a una cada **360 segundos** como promedio. Los
+próximos ensayos usan esos intervalos y mantienen las ráfagas de arranque como
+caso separado. El ensayo anterior de ocho horas se conserva como evidencia
+histórica; su intervalo de escritura de 288 segundos no representa la jornada
+confirmada. El reparto horario de los datos sintéticos existentes también usa
+ocho horas y debe distinguirse de la cadencia del nuevo ensayo.
+
+Las tres proyecciones permanecieron válidas antes y después de las escrituras;
+las guardias de material consultadas también fueron válidas durante las lecturas.
+No se atribuye el fallo a proyecciones corruptas ni a datos faltantes. Espera de
+adquisición del pool p95 **1,51 ms**, máximo **1 815 ms**; al finalizar no quedaron
+transacciones inactivas. El SQL de Unidades y Diferencias pasó a unos **6,6 s**
+al coincidir tras una escritura. La competencia por recursos y el alcance global
+de invalidación requieren diagnóstico adicional; esos tiempos por sí solos no
+distinguen ejecución PostgreSQL de espera del bucle de Node.
+
+Verificación de esta iteración: build y lint aprobados; **195/195** unitarias;
+Chromium **1/1**, noventa UP recorridas y comparadas con el GET canónico, búsqueda,
+vencimiento y reintento. Los tres intentos previos de navegador fallaron por
+supuestos del test: búsqueda por paciente no admitida y códigos parciales que
+coincidían con varias UP. Se corrigió el test conservando el contrato del producto.
+Instalación/aislamiento: **71/71** aprobadas en un clúster independiente, sin
+puertos publicados, retirado al terminar. La suite API tuvo **946/947** aprobadas:
+falló la cobertura que comparaba todos los comandos de Inventarios con los que
+exigen bitácora de movimiento, al agregar el nuevo comando de corte de lectura.
+Se declaró explícitamente la consulta sin mutación junto al catálogo de comandos;
+la comprobación sigue exigiendo cobertura exacta y categorías sin solapamiento.
+Una regresión nueva prueba que un corte real no modifica inventario ni genera
+un falso movimiento sin bitácora. La prueba existente de mutación sin bitácora
+sigue activa. **16/16** comprobaciones afectadas pasaron después de ese cambio.
+CI del commit `c3b9e25`, PR 12 en borrador, aprobó los cinco jobs: build/lint/
+unitarias, migraciones, aislamiento, secretos y API. La suite API aprobó
+**948/948**, además de la comprobación de instalación y sus tres avisos esperados.
+Ese resultado certifica ese commit; no certifica experimentos posteriores.
+
+Reversión: volver al artefacto anterior de API/web; conservar migraciones 096/097
+y cortes, sin borrar hechos. Los codecs admiten cortes anteriores; los cortes
+temporales vencen a los cinco minutos. Sin servicios adicionales, cambios de
+plazos SQL, alteraciones de datos reales ni despliegues. Los puntos 6 y 7 siguen
+abiertos por latencia sostenida y presupuesto de memoria; AWS y demostración
+coordinada de recuperación en cuatro horas siguen pendientes y separados.
+
+### Tercera iteración: contención y precálculo descartado
+
+La integración exacta pasó **11/11** regresiones de caché, build/lint y
+**204/204** unitarias. El diagnóstico posterior con profiler y veinte sesiones
+todavía incumplió tras una escritura: resumen **8 436 ms**, corte **8 955 ms**,
+Salud **8 971 ms**. Cero errores HTTP; retraso máximo del event loop **558 ms**,
+PostgreSQL llegó a **210,48 %** de una CPU con cuota de dos CPU. Los tiempos del
+wrapper SQL incluyen cola, ejecución, transferencia, parseo y callback; no se
+atribuyen íntegramente a PostgreSQL. Este intento sondeó previamente los recursos
+para determinar permisos porque el wrapper omitió `--primera-fria`: sus ráfagas
+son calientes y no acreditan primera lectura. El siguiente ensayo exige ese
+indicador y se ejecuta sin profiler ni monitor adicional para evaluar SLA.
+
+Un diagnóstico separado compara productores dentro de la misma RR (ABA): las
+**9 064** filas de Unidades son idénticas al limitar agregados de retrabajos,
+NC y evidencias a las UP elegibles. Ejecución **573 → 292 → 491 ms**. Hay pocos
+registros de Calidad en esa fuente; el ahorro observado está en el plan completo,
+no prueba una gran reducción del escaneo de Calidad. El candidato de Diferencias
+`NOT MATERIALIZED` dio **1 247 → 1 246 → 1 028 ms** y se descartó por no acreditar
+ganancia. No se recorta historia ni se aumentan límites.
+
+Se incorpora reutilización de geometría de ruta solo durante cada cálculo:
+sumas y búsquedas comunes, con arrays públicos independientes. **60 casos y
+120 comparaciones** contra el motor anterior conservan unidades y modelo
+completos; no cambian permisos, importes, reloj ni SLA. Tras estos cambios:
+build/lint aprobados, **205/205** unitarias y **30/30** regresiones API aisladas.
+El primer intento de esas regresiones dio **26/30**: se ejecutaron por error
+varios archivos en paralelo sobre la misma base; una suite revocaba privilegios
+y otras observaban cambios simultáneos. La repetición usó `--test-concurrency=1`,
+igual que el script del repositorio, y pasó sin modificar ni desactivar pruebas.
+El rendimiento de la combinación sigue pendiente de medición.
+
+Ensayo posterior de cinco minutos, ya con jornada de diez horas, pausa de
+sesenta segundos y escritura cada 360 segundos: cero errores HTTP, pero no
+cumplió latencias. Resumen p95 **8 556 ms**, corte de Producción **8 916 ms**,
+Salud **7 780 ms**, Diferencias **6 976 ms**, Órdenes **3 438 ms** y corte de
+Consumo **5 937 ms**; Rentabilidad cumplió con **499 ms**. Unir los dos controles
+MVCC en una sentencia redujo viajes pero no resolvió la saturación. Se conserva
+el experimento fallido y se sustituye por una comprobación exacta de instantáneas
+con `BigInt`: omite la consulta adicional únicamente cuando demuestra que no
+puede existir un commit tardío. Ante duda conserva el SQL original. El helper
+pasó **9/9** pruebas puras y **17/17** comparaciones con PostgreSQL real; todavía
+no se acredita rendimiento de su integración. La regresión nueva fuerza dos
+commits tardíos y una publicación concurrente para comprobar que un lector
+antiguo no elimina la entrada más reciente. El caso NULL operacional del oráculo
+quedó sin ejecutar porque ya existían marcas; el caso funcional NULL sí pasó.
+
+La comparación local con cuatro CPU de PostgreSQL, manteniendo el mismo
+protocolo y sin cambiar pool ni plazos, redujo los p95 sostenidos del resumen
+de 7 825 a **2 739 ms** y del corte de Producción de 8 511 a **3 502 ms**.
+No alcanzó los objetivos. Hubo cero errores HTTP y la cuota volvió a dos CPU
+al terminar. Es evidencia de contribución de recursos; no prueba un tamaño
+adecuado para AWS ni autoriza contratarlo. Node se ejecuta en el Mac, sin una
+cuota equivalente a una instancia de producción.
+
+El plan de Diferencias mostró temporales de aproximadamente 342 MiB.
+Proyectar sólo las claves de demanda necesarias, conservando las
+clasificaciones y el detalle de la página, redujo ese volumen a unos 215 MiB
+y la ejecución aislada observada de 1 447 a 1 180 ms. Las diecisiete regresiones
+afectadas pasaron. Un ensayo con `work_mem` de 32 MiB no produjo una mejora
+de latencia suficiente: no se incorporó ese ajuste al producto.
+
+El perfil de Node mostró costo de recorrer y congelar árboles JSON. Se evitó
+crear arrays auxiliares por objeto, manteniendo inmutabilidad profunda y
+copias independientes para Date/Map; nueve pruebas de caché pasaron.
+Estas dos optimizaciones no acreditan por sí mismas capacidad concurrente.
+
+Se ensayó una proyección técnica adicional de visitas y segundos de flujo.
+La primera reconstrucción agotó el plazo de migración de diez segundos;
+la reconstrucción por conjuntos posterior sí pasó. Las pruebas de equivalencia,
+rollback, permisos y guardias pasaron, pero las mediciones HTTP no demostraron
+una ganancia consistente. La última variante conservó exactamente 9 064 filas
+en el oráculo comparativo y bajó una ejecución SQL de 387 a 340 ms, mientras
+el resumen concurrente inicial tardó 4 021 ms y el sostenido 9 411 ms.
+No hubo errores HTTP. **El experimento 098 se archivó y retiró sin publicar**:
+no se añade una tabla, disparadores ni reconstrucción sin beneficio acreditado.
+
+Los informes muestran sólo dos ejecuciones de los productores grandes de
+Producción y Diferencias: inicial y posterior a escrituras. La caché agrupa
+las lecturas equivalentes; no se acredita una estampida de veinte productores.
+La revisión siguiente separa planificación SQL, ejecución, preparación de DTO,
+compresión y persistencia de cortes. Los tiempos acumulados de operaciones
+concurrentes no se suman como duración de una petición. No se aumenta el pool
+ni se debilita la coherencia MVCC para reducir las cifras.
+
+La evidencia detallada, incluidos intentos fallidos, se conserva en el directorio
+privado ignorado por Git. Los puntos 6/7 permanecen abiertos. Archivos y
+recuperación se trabajan en ramas independientes, y AWS queda al final.
+
+Repetición fría de cinco minutos sobre `093ba69`, sin precalentamiento de
+negocio, perfilador ni diagnóstico adicional del bucle de eventos: veinte
+identidades, consulta cada sesenta segundos y escritura cada 360 segundos.
+La primera lectura dio resumen **2 544 ms**, corte de Producción **1 728 ms**,
+Salud **4 596 ms** y Diferencias **2 990 ms**. Hubo cero errores HTTP, pero
+tras escribir los p95 fueron resumen **7 699 ms**, Producción **8 186 ms**,
+Salud **6 970 ms** y Diferencias **5 866 ms**. El máximo RSS de la API fue
+**640 794 624 bytes**; el presupuesto de 512 MiB sigue sin confirmación y no
+se acredita. PostgreSQL tenía dos CPU; Node seguía sin cuota en el Mac.
+Esta medición mantiene abiertos los puntos 6/7 y justifica evaluar el
+precálculo de claves y nodos originales de demanda, con invalidación,
+reconstrucción y camino canónico ante falta de validez.
+
+La inspección de dos clones aislados confirmó **1 744 avisos COSTO_ORDEN**
+preexistentes entre **140 056 snapshots**, con el mismo conjunto completo
+de movimientos en el original y el reparto temporal sintético. No hubo
+inversiones de `frozen_at`; el mayor retroceso de `created_at` era 1,756 s
+en el original y 16,29 h después del reparto. Esto distingue la evidencia
+original de los efectos del generador; no acredita un error de importes ni
+autoriza modificar reglas contables o rebajar la auditoría.

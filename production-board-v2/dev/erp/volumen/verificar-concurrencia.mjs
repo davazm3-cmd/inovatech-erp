@@ -1,0 +1,197 @@
+// Veinte identidades distintas por HTTP; API en proceso independiente, arranque habitual.
+// Siempre mediante entorno-prueba.mjs. Los 403 esperados se separan de los errores de carga.
+import {fork,execFileSync,execFile} from 'node:child_process';
+import {request} from 'node:http';
+import {randomUUID,createHash} from 'node:crypto';
+import {writeFileSync,openSync,closeSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {join,relative} from 'node:path';
+import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-erp/helpers.js';
+import {exigirBaseDePrueba} from './comun.mjs';
+import pg from 'pg';
+import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
+const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
+const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
+const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
+const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
+if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
+if(!Number.isInteger(duration)||duration<0||duration>300||!Number.isInteger(think)||think<100||think>60000
+  ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
+await exigirBaseDePrueba(owner,config.db.database);
+const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
+  health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
+  (SELECT fingerprint FROM health_material_state WHERE laboratory_id=$1) AS firma_material,
+  health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
+const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
+  protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
+  primera_ronda:{negocio_precalentado:!process.argv.includes('--primera-fria'),
+    autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
+  perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
+  rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
+report.proyecciones_iniciales=await estadoProyecciones();
+const root=fileURLToPath(new URL('../../../apps/api/',import.meta.url));
+const files=p=>readdirSync(p,{withFileTypes:true}).flatMap(x=>x.isDirectory()?files(join(p,x.name)):[join(p,x.name)]);
+report.fuentes=Object.fromEntries([...files(join(root,'src')),...files(join(root,'migrations'))].map(p=>
+  [relative(root,p),createHash('sha256').update(readFileSync(p)).digest('hex')]));
+const shared=fileURLToPath(new URL('../../../shared/',import.meta.url));
+Object.assign(report.fuentes,Object.fromEntries(files(shared).map(p=>['shared/'+relative(shared,p),createHash('sha256').update(readFileSync(p)).digest('hex')])));
+const web=fileURLToPath(new URL('../../../apps/web/src/',import.meta.url));
+Object.assign(report.fuentes,Object.fromEntries(files(web).map(p=>['web/'+relative(web,p),createHash('sha256').update(readFileSync(p)).digest('hex')])));
+if(process.argv.includes('--preparar-cola')){
+  const runtime=new pg.Pool(config.db),errores=[],dispatcher=createDispatcher(runtime,config,{onError:e=>errores.push(e.code??e.message)});
+  const start=performance.now(),totales={events:0,published:0,failed:0,quarantined:0};
+  try{for(let i=0;i<1000;i++){const s=await dispatcher.tick();for(const k of Object.keys(totales))totales[k]+=s[k];
+    if(s.failed||s.quarantined||errores.length)throw Error('La preparación del outbox produjo errores');
+    if(s.events===0)break;if(i===999)throw Error('Preparación del outbox incompleta');}
+  }finally{await dispatcher.stop();await runtime.end();report.preparacion_cola={...totales,ms:performance.now()-start,errores,
+    alcance:'Solo preparación de la copia: ticks reales seguidos, no acredita duración del vaciado con intervalo habitual de 5 s'};}
+  report.proyecciones_tras_cola=await estadoProyecciones();
+}
+const profiles=mode==='finanzas'?['finanzas']:['admin','coordinador','direccion','calidad','tecnico'];
+const people=[];
+for(let i=0;i<20;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,id,`Concurrente ${i+1} · SINTÉTICO`]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$2,role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$3',[config.labId,id,USERS[profile]]);
+  people.push({profile,s:await sesion(id)});
+}
+report.horizonte_inicial=(await owner.query('SELECT max(transaction_id)::text AS xid FROM health_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
+const log=openSync(output+'.api.log','wx',0o600);
+report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado solo para diagnóstico':'producto';
+const api=fork(new URL('api-concurrente.mjs',import.meta.url),
+  ['--sin-paralelismo','--diagnostico-event-loop'].filter(flag=>process.argv.includes(flag)),{
+  stdio:['ignore',log,log,'ipc'],...(process.argv.includes('--perfil-cpu')?{execArgv:['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']}: {})});closeSync(log);
+function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>end(Error(`Sin mensaje ${tipo}`)),timeout);
+  const received=m=>{if(m.tipo==='error')end(Error(m.mensaje));else if(m.tipo===tipo)end(null,m);};
+  const exited=code=>end(Error(`API terminó ${code}`));
+  function end(e,m){clearTimeout(timer);api.off('message',received);api.off('exit',exited);e?reject(e):resolve(m);}
+  api.on('message',received);api.once('exit',exited);
+});}
+let base;
+let timerDb,timerDocker,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
+report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
+function call(s,path,body,{key=randomUUID(),extraHeaders={}}={}){return new Promise(resolve=>{const start=performance.now(),data=body===undefined?null:JSON.stringify(body);
+  const req=request(base+path,{method:data===null?'GET':'POST',headers:{connection:'close',cookie:`innovatech_session=${s.token}`,
+    origin:config.origin,'x-csrf-token':s.csrf,...(data===null?{}:{'content-type':'application/json','content-length':Buffer.byteLength(data),'idempotency-key':key}),...extraHeaders}},res=>{
+    const chunks=[];res.on('data',d=>chunks.push(d));res.on('error',e=>done(0,null,e.message));
+    res.on('end',()=>{try{const bytes=Buffer.concat(chunks);done(res.statusCode,JSON.parse(bytes),null,bytes.length);}catch(e){done(0,null,e.message);}});
+  });req.setTimeout(30000,()=>req.destroy(Error('CLIENT_TIMEOUT')));req.on('error',e=>done(0,null,e.message));req.end(data);
+  function done(status,body,error,bytes=0){resolve({status,body,error,bytes,key,ms:performance.now()-start});}
+});}
+const resources=mode==='finanzas'?[
+  {path:'/api/v1/finanzas/rentabilidad/ordenes',budget:1500},
+]:[
+  {path:'/api/v1/produccion/resumen',budget:2000},
+  {path:'/api/v1/produccion/tablero/consultas',budget:2000,body:{},page:'/api/v1/produccion/tablero'},
+  {path:'/api/v1/tablero/ordenes/consultas',budget:600,body:{},page:'/api/v1/tablero/ordenes'},
+  {path:'/api/v1/inteligencia/salud',budget:2000},
+  {path:'/api/v1/inventario/diferencias',budget:4000},
+  {path:'/api/v1/finanzas/rentabilidad/ordenes',budget:1500},
+  {path:'/api/v1/inventario/consumo-up/lista/consultas',budget:1000,body:{},page:'/api/v1/inventario/consumo-up/lista'},
+];
+const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
+try{
+  report.arranque=await message('ready');base=report.arranque.url;
+  timerDb=setInterval(()=>{if(busyDb)return;busyDb=true;
+    probeDb=owner.query(`SELECT count(*)::int AS conexiones,count(*) FILTER(WHERE state='active')::int AS activas,
+      count(*) FILTER(WHERE state='idle in transaction')::int AS idle_en_transaccion,count(*) FILTER(WHERE wait_event_type='Lock')::int AS esperando_bloqueo
+      FROM pg_stat_activity WHERE datname=current_database() AND usename=$1`,[config.db.user])
+      .then(r=>report.recursos_db.push(r.rows[0])).catch(e=>report.errores_medicion.push(e.code??e.message)).finally(()=>{busyDb=false;});
+  },100);
+  if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)timerDocker=setInterval(()=>{
+    if(busyDocker)return;busyDocker=true;probeDocker=new Promise(resolve=>execFile('docker',['stats','--no-stream','--format','{{json .}}','inovatech-escala-20261009-postgres-1'],{timeout:5000},(e,out)=>{
+      if(e)report.errores_medicion.push('docker stats: '+e.message);
+      else try{const s=JSON.parse(out);report.recursos_docker.push({cpu_pct_una_cpu:parseFloat(s.CPUPerc),memoria:s.MemUsage,pids:s.PIDs});}catch(e){report.errores_medicion.push(e.message);}
+      busyDocker=false;resolve();}));
+  },1000);
+  if(report.arranque.arranque_ms>8000)report.fallos.push('Arranque >8 s');
+  const allowed=new Map(),hashes=new Map();
+  for(const profile of profiles){const s=people.find(p=>p.profile===profile).s,items=[];
+    if(process.argv.includes('--primera-fria')){
+      const identity=await call(s,'/api/v1/session');if(identity.status!==200)throw Error('No se pudo leer la autorización del perfil');
+      const grants=identity.body.lab_capabilities;
+      for(const resource of resources){const permission=resource.path.includes('/inteligencia/')?['inteligencia.leer']:
+        resource.path.includes('/finanzas/')?['finanzas.leer']:resource.path.includes('/inventario/')?['inventario.leer']:
+        resource.path.includes('/produccion/')?['produccion.leer','ordenes.leer']:['ordenes.leer'];
+        if(permission.some(p=>grants.includes(p)))items.push(resource);
+      }
+      allowed.set(profile,items);continue;
+    }
+    for(const resource of resources){const r=await call(s,resource.path,resource.body);
+      report.permisos.push({perfil:profile,ruta:resource.path,estado:r.status});
+      if(r.status===(resource.body?201:200)){items.push(resource);
+        if(mode==='finanzas')hashes.set(resource.path,createHash('sha256').update(JSON.stringify(r.body)).digest('hex'));
+      }else if(r.status!==403)report.fallos.push(`Sondeo ${profile} ${resource.path}: ${r.status}`);
+    }allowed.set(profile,items);
+  }
+  for(let round=0;round<rounds;round++){
+    const samples=[];
+    await Promise.all(people.map(async p=>{for(const resource of allowed.get(p.profile)){
+      const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,perfil:p.profile,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error});
+      if(r.status!==(resource.body?201:200))report.fallos.push(`Ronda ${round+1} ${resource.path}: ${r.status}`);
+      if(mode==='finanzas'&&r.status===200){const hash=createHash('sha256').update(JSON.stringify(r.body)).digest('hex');
+        if(!hashes.has(resource.path))hashes.set(resource.path,hash);else if(hash!==hashes.get(resource.path))report.fallos.push('Respuesta financiera distinta sin escrituras');}
+      if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
+        samples.push({ruta:resource.page,perfil:p.profile,status:page.status,ms:page.ms,bytes:page.bytes,error:page.error});
+        if(page.status!==200||page.body.items.length>50)report.fallos.push('Página inválida');}
+    }}));
+    const grouped=Object.fromEntries([...new Set(samples.map(s=>s.ruta))].map(path=>{const xs=samples.filter(s=>s.ruta===path),budget=resources.find(r=>r.path===path)?.budget??2000;
+      const metrics={n:xs.length,p95_ms:p95(xs.map(s=>s.ms)),max_ms:Math.max(...xs.map(s=>s.ms)),errores:xs.filter(s=>s.status!==200&&s.status!==201).length,presupuesto_ms:budget};
+      if(metrics.p95_ms>budget)report.fallos.push(`Ronda ${round+1}: ${path} p95 >${budget}`);return [path,metrics];}));
+    report.rondas.push({numero:round+1,recursos:grouped,muestras:samples});console.log(JSON.stringify({ronda:round+1,recursos:grouped}));
+  }
+  if(duration){
+    const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
+    const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
+    const load=people.map(async(p,index)=>{let i=index;
+      while(performance.now()<deadline){const rs=allowed.get(p.profile),resource=rs[i++%rs.length];if(!resource)break;
+        const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,status:r.status,ms:r.ms});
+        if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
+        if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
+          if(page.status!==200||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
+        await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));
+      }
+    });
+    if(process.argv.includes('--escrituras'))load.push((async()=>{
+      while(performance.now()<deadline){
+        try{const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
+          const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
+          if(detail.status!==200)throw Error('No se leyó la orden capturada');
+          const changed=await call(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'urgente',reason:'Corrección de prioridad · SINTÉTICO'});
+          if(changed.status!==200)throw Error('No se corrigió la prioridad');
+          const cancelled=await call(admin,path+'/cancelacion',{expected_revision:changed.body.revision,reason:'Cancelación de prueba · SINTÉTICO'});
+          if(cancelled.status!==200)throw Error('No se canceló la orden');
+          const verified=await call(admin,path);
+          if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
+          writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true});
+        }catch(e){report.fallos.push('Escritura sostenida: '+e.message);}
+        await new Promise(resolve=>setTimeout(resolve,Math.min(writeThink,Math.max(0,deadline-performance.now()))));
+      }
+    })());
+    await Promise.all(load);
+    report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,escrituras:writes,muestras:samples,
+      recursos:Object.fromEntries(resources.map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
+        const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
+        if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};
+    console.log(JSON.stringify({sostenida:report.sostenida.recursos,escrituras:writes.length}));
+  }
+  const pending=message('stats');api.send('stats');report.api=await pending;
+  const ws=report.api.esperas_ms;report.api.esperas={n:ws.length,p95_ms:p95(ws),max_ms:Math.max(...ws)};delete report.api.esperas_ms;
+  report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
+  const marks=(await owner.query('SELECT transaction_id::text AS xid FROM health_changes WHERE laboratory_id=$1 AND transaction_id>$2::xid8',[config.labId,report.horizonte_inicial])).rows.map(x=>x.xid);
+  report.marcas_durante=marks.length;report.causas_marcas=[];
+  report.proyecciones_finales=await estadoProyecciones();
+  for(const table of ['business_events','event_deliveries','notifications','operations','read_queries','read_query_items','users','stock_reservations','health_material_facts']){
+    const rows=(await owner.query(`SELECT xmin::text AS xid,count(*)::int AS filas FROM ${table} WHERE laboratory_id=$1 AND xmin::text=ANY($2::text[]) GROUP BY xmin::text`,[config.labId,marks])).rows;
+    if(rows.length)report.causas_marcas.push({tabla:table,transacciones:rows});
+  }
+  if(report.db_final.some(x=>x.state==='idle in transaction'))report.fallos.push('Conexión idle in transaction al finalizar');
+}catch(e){report.fallos.push(e.message);}
+finally{
+  clearInterval(timerDb);clearInterval(timerDocker);await probeDb;await probeDocker;
+  if(api.exitCode===null){const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
+    const timer=setTimeout(()=>api.kill('SIGTERM'),10000);await stopped;clearTimeout(timer);}
+  await owner.end();report.aprobado=report.fallos.length===0;writeFileSync(output,JSON.stringify(report,null,2),{mode:0o600});
+}
+if(!report.aprobado)process.exitCode=1;
