@@ -3,7 +3,7 @@
 import {fork,execFileSync,execFile} from 'node:child_process';
 import {request} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
-import {writeFileSync,openSync,closeSync} from 'node:fs';
+import {writeFileSync,openSync,closeSync,existsSync} from 'node:fs';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join,relative} from 'node:path';
@@ -11,16 +11,23 @@ import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-er
 import {exigirBaseDePrueba} from './comun.mjs';
 import pg from 'pg';
 import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
+import {ejecutarCadenciaFija,esperarHasta} from './cadencia-fija.mjs';
+import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
+const jornada=process.argv.includes('--jornada-10h');
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
 // La jornada operativa confirmada dura diez horas; el arnés debe poder medirla completa.
 if(!Number.isInteger(duration)||duration<0||duration>36000||!Number.isInteger(think)||think<100||think>60000
   ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
+if(jornada&&(mode!=='mixto'||duration!==36000||think!==60000||writeThink!==360000
+  ||!process.argv.includes('--escrituras')))throw Error('Jornada requiere modo mixto, 36 000 s, lectura 60 s y escritura 360 s');
+if(jornada&&(existsSync(output)||existsSync(output+'.checkpoint.json')||existsSync(output+'.api.log')))
+  throw Error('Jornada requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
@@ -32,6 +39,7 @@ const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
   primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
+  jornada_10h:jornada,
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
 report.proyecciones_iniciales=await estadoProyecciones();
 const root=fileURLToPath(new URL('../../../apps/api/',import.meta.url));
@@ -73,7 +81,8 @@ function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
   api.on('message',received);api.once('exit',exited);
 });}
 let base;
-let timerDb,timerDocker,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
+let timerDb,timerDocker,timerCheckpoint,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
+let jornadaEstado=null,checkpointPendiente=Promise.resolve();
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
 // Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
 report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
@@ -96,6 +105,8 @@ const resources=mode==='finanzas'?[
   {path:'/api/v1/finanzas/rentabilidad/ordenes',budget:1500},
   {path:'/api/v1/inventario/consumo-up/lista/consultas',budget:1000,body:{},page:'/api/v1/inventario/consumo-up/lista'},
 ];
+const recursosHorarios=resources.flatMap(resource=>resource.page?
+  [resource,{path:resource.page,budget:2000}]:[resource]);
 const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
 try{
   report.arranque=await message('ready');base=report.arranque.url;
@@ -103,12 +114,14 @@ try{
     probeDb=owner.query(`SELECT count(*)::int AS conexiones,count(*) FILTER(WHERE state='active')::int AS activas,
       count(*) FILTER(WHERE state='idle in transaction')::int AS idle_en_transaccion,count(*) FILTER(WHERE wait_event_type='Lock')::int AS esperando_bloqueo
       FROM pg_stat_activity WHERE datname=current_database() AND usename=$1`,[config.db.user])
-      .then(r=>report.recursos_db.push(r.rows[0])).catch(e=>report.errores_medicion.push(e.code??e.message)).finally(()=>{busyDb=false;});
+      .then(r=>report.recursos_db.push({...r.rows[0],offset_ms:jornadaEstado?performance.now()-jornadaEstado.inicio:null}))
+      .catch(e=>report.errores_medicion.push(e.code??e.message)).finally(()=>{busyDb=false;});
   },report.intervalos_recursos_ms.db);
   if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)timerDocker=setInterval(()=>{
     if(busyDocker)return;busyDocker=true;probeDocker=new Promise(resolve=>execFile('docker',['stats','--no-stream','--format','{{json .}}','inovatech-escala-20261009-postgres-1'],{timeout:5000},(e,out)=>{
       if(e)report.errores_medicion.push('docker stats: '+e.message);
-      else try{const s=JSON.parse(out);report.recursos_docker.push({cpu_pct_una_cpu:parseFloat(s.CPUPerc),memoria:s.MemUsage,pids:s.PIDs});}catch(e){report.errores_medicion.push(e.message);}
+      else try{const s=JSON.parse(out);report.recursos_docker.push({cpu_pct_una_cpu:parseFloat(s.CPUPerc),memoria:s.MemUsage,pids:s.PIDs,
+        offset_ms:jornadaEstado?performance.now()-jornadaEstado.inicio:null});}catch(e){report.errores_medicion.push(e.message);}
       busyDocker=false;resolve();}));
   },report.intervalos_recursos_ms.docker);
   if(report.arranque.arranque_ms>8000)report.fallos.push('Arranque >8 s');
@@ -148,20 +161,67 @@ try{
     report.rondas.push({numero:round+1,recursos:grouped,muestras:samples});console.log(JSON.stringify({ronda:round+1,recursos:grouped}));
   }
   if(duration){
+    const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
+    if(jornada){const pending=message('stats-compact');api.send('stats-compact');await pending;}
+    if(jornada)guardarCheckpointAtomico(output+'.checkpoint.json',
+      {version:1,estado:'preparado',final:false,commit:report.commit,base:report.base,
+        guardado_epoch:new Date().toISOString()});
     const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
     let ciclosEscritura=0;
-    const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
-    const load=people.map(async(p,index)=>{let i=index;
-      while(performance.now()<deadline){const rs=allowed.get(p.profile),resource=rs[i++%rs.length];if(!resource)break;
-        const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,status:r.status,ms:r.ms});
+    if(jornada){
+      jornadaEstado={inicio:start,muestras:samples,escrituras:writes,lecturas:[],escritores:[],
+        resultados_escritura:[],api_horarias:[]};
+      const checkpoint=async(final=false)=>{
+        const elapsed=Math.min(duration*1000,Math.max(0,performance.now()-start));
+        const complete=Math.floor(elapsed/3_600_000);
+        while(jornadaEstado.api_horarias.length<complete){
+          const hour=jornadaEstado.api_horarias.length+1;
+          try{const pending=message('stats-compact');api.send('stats-compact');const s=await pending;
+            jornadaEstado.api_horarias.push({hora:hour,rss_ventana_max_bytes:s.rss_ventana_max_bytes,
+              rss_max_acumulado_bytes:s.rss_max_bytes,cola_max:s.cola_max,conexiones_max:s.conexiones_max_total,
+              captura_offset_ms:performance.now()-start});
+          }catch(e){report.fallos.push(`Estadísticas API hora ${hour}: ${e.message}`);
+            jornadaEstado.api_horarias.push({hora:hour,error:e.message});}
+        }
+        const ventanas=resumirHoras({duracionMs:duration*1000,muestras:samples,lecturas:jornadaEstado.lecturas,
+          escritores:jornadaEstado.escritores,escrituras:writes,resultadosEscritura:jornadaEstado.resultados_escritura,
+          recursosDb:report.recursos_db,
+          recursosDocker:report.recursos_docker,apiHorarias:jornadaEstado.api_horarias,recursos:recursosHorarios});
+        guardarCheckpointAtomico(output+'.checkpoint.json',{version:1,final,commit:report.commit,base:report.base,
+          inicio_epoch:new Date(performance.timeOrigin+start).toISOString(),guardado_epoch:new Date().toISOString(),
+          elapsed_ms:elapsed,plan:{lectores:20,intervalo_lectura_ms:think,intervalo_escritura_ms:writeThink,
+            lecturas_previstas:20*Math.ceil(duration*1000/think),escrituras_previstas:Math.ceil(duration*1000/writeThink)},
+          lecturas:jornadaEstado.lecturas,escritores:jornadaEstado.escritores,escrituras:writes,
+          resultados_escritura:jornadaEstado.resultados_escritura,muestras:samples,
+          ventanas,api_horarias:jornadaEstado.api_horarias,recursos_db:report.recursos_db,
+          recursos_docker:report.recursos_docker,fallos:report.fallos,errores_medicion:report.errores_medicion});
+      };
+      jornadaEstado.checkpoint=checkpoint;
+      const programarCheckpoint=()=>{checkpointPendiente=checkpointPendiente.then(()=>checkpoint())
+        .catch(e=>report.fallos.push(`Checkpoint de jornada: ${e.message}`));};
+      timerCheckpoint=setInterval(programarCheckpoint,60_000);
+    }
+    const read=async(p,index,slot)=>{
+        const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
+        const r=await call(p.s,resource.path,resource.body);
+        samples.push({ruta:resource.path,perfil:p.profile,actor:index,status:r.status,ms:r.ms,
+          bytes:r.bytes,error:r.error,...(jornada?{programado_ms:slot*think}: {})});
         if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
         if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-          if(page.status!==200||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
-        await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));
-      }
+          if(jornada)samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
+            bytes:page.bytes,error:page.error,programado_ms:slot*think});
+          if(page.status!==200||!Array.isArray(page.body?.items)||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
+    };
+    const load=people.map(async(p,index)=>{
+      const rs=allowed.get(p.profile);
+      if(!rs?.length){report.fallos.push(`Jornada sin rutas autorizadas: ${p.profile}`);return;}
+      if(jornada){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,
+        ejecutar:slot=>read(p,index,slot),evento:e=>jornadaEstado.lecturas.push({actor:index,...e})});return;}
+      let slot=0;while(performance.now()<deadline){await read(p,index,slot++);
+        await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));}
     });
-    if(process.argv.includes('--escrituras'))load.push(ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,
-      escribir:async()=>{
+    if(process.argv.includes('--escrituras')){
+      const writeCycle=async(slot=0)=>{const inicioEscritura=performance.now();
         try{const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
           const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
           if(detail.status!==200)throw Error('No se leyó la orden capturada');
@@ -171,11 +231,48 @@ try{
           if(cancelled.status!==200)throw Error('No se canceló la orden');
           const verified=await call(admin,path);
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
-          writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true});
-        }catch(e){report.fallos.push('Escritura sostenida: '+e.message);}
-      }
-    }).then(n=>{ciclosEscritura=n;}));
+          writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true,
+            ...(jornada?{programado_ms:slot*writeThink,ms:performance.now()-inicioEscritura}: {})});
+          if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
+            estado:'ok',ms:performance.now()-inicioEscritura});
+        }catch(e){report.fallos.push('Escritura sostenida: '+e.message);
+          if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
+            estado:'error',ms:performance.now()-inicioEscritura,error:e.message});}
+      };
+      load.push((jornada?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,
+        ejecutar:writeCycle,evento:e=>jornadaEstado.escritores.push(e)})
+        :ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,escribir:writeCycle}))
+        .then(result=>{ciclosEscritura=jornada?result.iniciados:result;}));
+    }
     await Promise.all(load);
+    if(jornada){await esperarHasta(deadline);
+      clearInterval(timerCheckpoint);await checkpointPendiente;
+      await jornadaEstado.checkpoint(true);
+      const lecturas=jornadaEstado.lecturas,escritores=jornadaEstado.escritores;
+      if(lecturas.length!==12_000||lecturas.some(e=>e.tipo==='omitido'))
+        report.fallos.push(`Jornada lecturas: ${lecturas.filter(e=>e.tipo==='inicio').length}/12000; ${lecturas.filter(e=>e.tipo==='omitido').length} omitidas`);
+      if(escritores.length!==100||escritores.some(e=>e.tipo==='omitido')||writes.length!==100)
+        report.fallos.push(`Jornada escrituras: ${writes.length}/100; ${escritores.filter(e=>e.tipo==='omitido').length} omitidas`);
+      report.jornada={lecturas_programadas:lecturas.length,lecturas_iniciadas:lecturas.filter(e=>e.tipo==='inicio').length,
+        lecturas_omitidas:lecturas.filter(e=>e.tipo==='omitido').length,escrituras_programadas:escritores.length,
+        escrituras_iniciadas:escritores.filter(e=>e.tipo==='inicio').length,escrituras_omitidas:escritores.filter(e=>e.tipo==='omitido').length,
+        checkpoint:output+'.checkpoint.json',ventanas:resumirHoras({duracionMs:duration*1000,muestras:samples,
+          lecturas,escritores,escrituras:writes,resultadosEscritura:jornadaEstado.resultados_escritura,
+          recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
+          apiHorarias:jornadaEstado.api_horarias,recursos:recursosHorarios})};
+      for(const hora of report.jornada.ventanas){for(const [path,metric] of Object.entries(hora.rutas)){
+        if(metric.n===0||metric.errores||metric.p95_ms>metric.presupuesto_ms)
+          report.fallos.push(`Hora ${hora.hora} ${path}: n=${metric.n}, errores=${metric.errores}, p95=${metric.p95_ms}`);
+      }if(hora.lecturas.programadas!==1200||hora.lecturas.iniciadas!==1200)
+        report.fallos.push(`Hora ${hora.hora}: lecturas ${hora.lecturas.iniciadas}/1200`);
+      if(hora.escritor.programados!==10||hora.escritor.confirmados!==10||hora.escritor.fallidos||hora.escritor.omitidos)
+        report.fallos.push(`Hora ${hora.hora}: escritor ${hora.escritor.confirmados}/10, fallidos=${hora.escritor.fallidos}, omitidos=${hora.escritor.omitidos}`);
+      if(hora.recursos.api_rss_max_bytes===null||!hora.recursos.muestras_db||!hora.recursos.muestras_docker)
+        report.fallos.push(`Hora ${hora.hora}: recursos incompletos`);
+      if(hora.recursos.api_rss_max_bytes>512*1024*1024)
+        report.fallos.push(`Hora ${hora.hora}: RSS API >512 MiB`);}
+      if(report.errores_medicion.length)report.fallos.push(`Jornada: ${report.errores_medicion.length} errores de medición`);
+    }
     report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
       recursos:Object.fromEntries(resources.map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
@@ -197,7 +294,9 @@ try{
   if(report.db_final.some(x=>x.state==='idle in transaction'))report.fallos.push('Conexión idle in transaction al finalizar');
 }catch(e){report.fallos.push(e.message);}
 finally{
-  clearInterval(timerDb);clearInterval(timerDocker);await probeDb;await probeDocker;
+  clearInterval(timerDb);clearInterval(timerDocker);clearInterval(timerCheckpoint);
+  await probeDb;await probeDocker;await checkpointPendiente;
+  if(jornadaEstado)try{await jornadaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final: ${e.message}`);}
   if(api.exitCode===null){const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
     const timer=setTimeout(()=>api.kill('SIGTERM'),10000);await stopped;clearTimeout(timer);}
   await owner.end();report.aprobado=report.fallos.length===0;writeFileSync(output,JSON.stringify(report,null,2),{mode:0o600});

@@ -52,11 +52,14 @@ pg.Client.prototype.query=function(...args){
     return p.then(async result=>{await query.call(this,'SET LOCAL max_parallel_workers_per_gather=0');return result;});
   return p;
 };
-let peakRss=0,maxQueue=0,maxConnections=0,maxTotalConnections=0,app;
-const samples=setInterval(()=>{peakRss=Math.max(peakRss,process.memoryUsage().rss);
+let peakRss=0,peakRssWindow=0,maxQueue=0,maxConnections=0,maxTotalConnections=0,app;
+const samples=setInterval(()=>{const rss=process.memoryUsage().rss;peakRss=Math.max(peakRss,rss);peakRssWindow=Math.max(peakRssWindow,rss);
   for(const p of pools){maxQueue=Math.max(maxQueue,p.waitingCount);maxConnections=Math.max(maxConnections,p.totalCount);}
   maxTotalConnections=Math.max(maxTotalConnections,[...pools].reduce((n,p)=>n+p.totalCount,0));},50);
-const stats=()=>({rss_max_bytes:peakRss,recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
+const compact=()=>{const windowPeak=peakRssWindow;peakRssWindow=process.memoryUsage().rss;
+  return {rss_max_bytes:peakRss,rss_ventana_max_bytes:windowPeak,cola_max:maxQueue,
+    conexiones_max_total:maxTotalConnections};};
+const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,
     max_ms:Math.max(maxDelayMs??0,delay.count?delay.max/1e6:0),ventanas,actual:ventana(),ventanas_omitidas:ventanasOmitidas,
     sql_intervalos:intervalosSql,sql_omitidos:sqlOmitidos}:null,
@@ -64,7 +67,8 @@ const stats=()=>({rss_max_bytes:peakRss,recursos:process.resourceUsage(),memoria
   versiones,cambios,proyecciones,sql:[...queries.values()].sort((a,b)=>b.total_ms-a.total_ms).slice(0,40)});
 function detenerMonitores(){clearInterval(samples);clearInterval(ventanasTimer);delay?.disable();}
 async function close(){detenerMonitores();await app?.close();process.exit(0);}
-process.on('message',async m=>{if(m==='stats')process.send({tipo:'stats',...stats()});else if(m==='stop')await close();});
+process.on('message',async m=>{if(m==='stats')process.send({tipo:'stats',...stats()});
+  else if(m==='stats-compact')process.send({tipo:'stats-compact',...compact()});else if(m==='stop')await close();});
 process.once('disconnect',()=>void close());process.once('SIGTERM',()=>void close());
 try{const start=performance.now();app=await nuevaApp({calentarConexiones:true,dispatcher:true,planificador:true,registro:true});
   const url=await app.listen({host:'127.0.0.1',port:0});
