@@ -94,11 +94,13 @@ const CHECKS = [
   // Lo surtido y lo consumido se suman una sola vez por reserva y se unen a ella (H-09): antes se buscaban por cada reserva en
   // todo el libro (reservas × movimientos). El surtido nombra su reserva en `reason` ('surtido de reserva <id>', surtido.js).
   ['RESERVA_ATENDIDA', 'Lo atendido de cada reserva es lo surtido para ella más lo consumido directamente a su cuenta', `
-    WITH s AS (SELECT m.reason,-sum(m.quantity) AS q FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='surtido' GROUP BY m.reason),
+    WITH s AS (SELECT rr.id AS reservation_id,-sum(m.quantity) AS q FROM stock_reservations rr JOIN stock_movements m
+      ON m.laboratory_id=rr.laboratory_id AND m.reason='surtido de reserva '||rr.id
+      WHERE rr.laboratory_id=$1 AND m.movement_type='surtido' GROUP BY rr.id),
       co AS (SELECT co.reservation_id,sum(co.applied_to_reservation) AS q FROM inventory_consumptions co WHERE co.laboratory_id=$1 AND co.reservation_id IS NOT NULL
         GROUP BY co.reservation_id),
       x AS (SELECT r.order_id,r.work_id,r.sku_id,r.id,r.fulfilled,coalesce(s.q,0)+coalesce(co.q,0) AS q FROM stock_reservations r
-        LEFT JOIN s ON s.reason='surtido de reserva '||r.id LEFT JOIN co ON co.reservation_id=r.id WHERE r.laboratory_id=$1)
+        LEFT JOIN s ON s.reservation_id=r.id LEFT JOIN co ON co.reservation_id=r.id WHERE r.laboratory_id=$1)
     SELECT ${trabajo('x.order_id', 'x.work_id', 'x.sku_id')}||': atendido '||x.fulfilled::text||', registros '||x.q::text AS ref,x.id AS reservation_id
     FROM x WHERE x.fulfilled<>x.q`],
   ['RESERVA_ESTADO', 'Una reserva está surtida exactamente cuando se atendió completa', `

@@ -1308,3 +1308,52 @@ Ya existe una medición anterior con **ocho CPU** de PostgreSQL sobre
 iniciales **2 399/2 890 ms**, y sostenidos **2 947/3 551 ms**; Producción
 sostenida **3 492 ms**. También falló, por lo que aumentar la cuota a ciegas
 no constituye una corrección ni una validación del tamaño de AWS.
+
+La carga repetida sobre `58978f1` conservó veinte identidades, una lectura por
+minuto durante cinco minutos, una escritura cada 360 segundos y PostgreSQL con
+dos CPU/3 GiB. La primera preparación del clon falló **antes de HTTP**:
+`inventory_demand_original_rebuild()` de la migración 099 agotó los 10 s de
+`statement_timeout`; el arnés eliminó la base. Una repetición idéntica sí aplicó
+099 y completó la prueba. Es variación del arranque administrativo anual, no un
+error HTTP ni evidencia de que la primera lectura cumpla. Se separa el plazo
+del migrador (120 s por sentencia) del de la API (10 s), sin editar 099 ni sus
+datos, y se comprueba en el clúster desechable que una configuración de 1 ms
+para peticiones no interrumpe una instalación nueva. El plazo administrativo
+no limita la duración total de la transacción de migraciones.
+
+La primera ronda HTTP siguió fuera de presupuesto: Resumen **3 559 ms**,
+Salud **4 199 ms**, corte de Órdenes **1 482 ms** y Consumo **1 466 ms**;
+Producción **1 725 ms**. Tras captura/corrección/cancelación visible
+(201/200/200), los p95 sostenidos fueron Resumen **8 430 ms**, Producción
+**9 040 ms**, Salud **7 635 ms**, Diferencias **7 428 ms**, Órdenes **2 088 ms**
+y Consumo **5 536 ms**. Rentabilidad **308 ms**; **cero errores HTTP**.
+Las tres guardas de proyección finales siguieron válidas. Unidades y
+Diferencias ejecutaron dos consultas productoras cada una, con máximos de
+**5 991** y **5 520 ms** medidos en `Client.query`; son tiempo de cola,
+ejecución y transferencia, no sólo del motor. PostgreSQL llegó a **211,87 %**
+de una CPU con cuota de dos; el pool esperó como máximo **636 ms**, cola
+máxima uno. El pico RSS de la API fue **632 012 800 bytes** (~603 MiB) y
+`heapUsed` final **361 343 568 bytes** (~345 MiB). La optimización de Órdenes no acredita el SLA
+mixto ni el umbral provisional de 512 MiB; se conserva el incumplimiento.
+
+La conciliación `RESERVA_ATENDIDA` de Salud agrupaba todos los movimientos de
+inventario por motivo antes de compararlos con cada reserva. Ahora relaciona
+cada reserva con su motivo exacto antes de agregar; no filtra por estado ni
+descarta movimientos de otro SKU. En la copia anual marcada, la comparación
+`EXCEPT ALL` conservó las **138 710** reservas y todos sus errores; la
+consulta aislada pasó de **561–631 ms** a **108–118 ms** en una secuencia
+alternada base/cambio/base/cambio/base. Una regresión nueva cubre una reserva
+cancelada, SKU distinto, motivos ajenos y mal formados, el JSON completo de
+Salud con dos perfiles y los rechazos 401/403. La rama pasó build, lint,
+**212/212** pruebas sin base y **12/12** pruebas API dirigidas en arnés aislado.
+Falta medir el efecto HTTP de veinte sesiones sobre el commit integrado.
+
+La retención de la fuente compartida de Órdenes se midió además en tres
+procesos Node nuevos con recolección forzada, dos perfiles y dos invalidaciones
+sintéticas. Los hashes completos se conservaron. El heap retenido del cambio
+superó al de ambas bases en **12,56 MiB** tras las lecturas y **21–25 MiB**
+tras invalidar. El RSS tras recolección fue variable entre procesos; esos datos
+no justifican añadir una política de expulsión sin evidencia de un beneficio
+neto. Tampoco certifican el presupuesto provisional de 512 MiB, ya superado
+por las pruebas mixtas. Las invalidaciones se hicieron sólo en el clon marcado
+y el arnés lo eliminó al terminar.
