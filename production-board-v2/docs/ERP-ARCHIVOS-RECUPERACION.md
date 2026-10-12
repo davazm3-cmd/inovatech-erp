@@ -2,7 +2,7 @@
 
 Estado: complemento local del punto 9, desde `dev 626a2ca`, 2026-10-11.
 No activa almacenamiento de objetos en el ERP ni modifica el restaurador de desarrollo.
-No acredita RTO de producción, disponibilidad de API, PITR ni independencia de la copia.
+No acredita RTO de producción, PITR ni independencia administrativa de la copia.
 
 ## Contrato y herramientas
 
@@ -18,6 +18,9 @@ El campo `sources` registra el laboratorio y conteos completos de órdenes, trab
 UP, eventos de negocio y auditoría; los cinco se recalculan en la base restaurada.
 Los nombres de tabla pertenecen a una lista cerrada del código y todas las consultas
 conservan el filtro del laboratorio configurado en la instalación.
+Con 098, `--objetos-fs` permite capturar también las localizaciones y versiones del
+proveedor FS privado de pruebas. Verifica cada cuerpo antes de finalizar el paquete.
+No intenta conectarse a S3 ni cambia la configuración del producto.
 `created_at` corresponde al instante de exportación de la instantánea en PostgreSQL;
 el identificador exportado deja de ser utilizable al terminar esa transacción.
 
@@ -35,6 +38,15 @@ Reconstruye las tres proyecciones de Salud porque cambian OID y relfilenode al
 restaurar; sus guardias deben quedar válidas. Nunca intercambia ni borra la base
 de origen. Elimina sólo su destino propio marcado, sin FORCE ni terminar conexiones
 ajenas. Si falla una comprobación, no declara recuperación completa.
+Con objetos, exige un FS destino nuevo y restaura sus versiones antes de crear la
+base temporal. Conserva localizadores inmutables; no deshabilita sus guardias ni
+modifica filas de 098. Después de cerrar la API y borrar la base propia retira ese
+FS. Si no puede borrar la base, conserva los archivos para investigación.
+
+Una guardia de espacio exige tanto en el Mac como en el volumen PostgreSQL al menos
+`2 * tamaño_DB + 2 * tamaño_paquete + 1 GiB`. Antes de crear el paquete usa una
+estimación conservadora (tamaño DB más bytes externos); antes de restaurar usa el
+tamaño real de dump y objetos. No elimina evidencias para obtener espacio.
 
 Todos los accesos de estos scripts exigen desarrollo, base `_test_` marcada,
 proyecto Inovatech explícito y contenedor/puerto correspondientes. Los roles
@@ -63,6 +75,49 @@ node dev/erp/archivos/verificar.mjs /tmp/recuperacion-nueva/paquete /tmp/copia-n
 node dev/erp/archivos/ensayar.mjs /tmp/copia-nueva/paquete
 ```
 
+Después de aplicar 098, ensayo combinado de objetos, migración y API:
+
+```sh
+ERP_COMPOSE_PROJECT=inovatech-escala-20261009 ERP_DB_PORT=55465 ERP_OIDC_PORT=58092 \
+  node dev/erp/entorno-prueba.mjs --caso recuperacion_objetos9 --sin-servidores -- \
+  node dev/erp/archivos/prueba-objetos-aislada.mjs
+```
+
+`migrar-bytea-prueba.mjs <FS-privado> [máximo-adjuntos]` recorre metadatos por páginas
+de cincuenta, carga un único binario a la vez (máximo técnico actual 60 MiB), verifica
+put/get y registra su localizador en una transacción. Reanudar verifica referencias
+existentes sin sobrescribirlas. Conserva los bytea originales. Un máximo explícito
+produce un resultado parcial, marcado como tal; no purga huérfanos tras fallos.
+
+`ensayar.mjs --api` arranca una API HTTP efímera local con calentamiento habitual,
+despachador y planificador activos. Prueba salud, sesión sintética con roles
+restaurados, corte y recorrido de Órdenes contra el SQL independiente, CSV leído
+por flujo, descargas autorizadas y rechazo sin sesión. El CSV contrasta registros,
+tamaño y SHA-256 sin cargar el archivo completo en memoria. `--exigir-anual` exige
+más de veinte mil filas y `--exigir-400-dias` exige una pendiente antigua visible.
+La fixture se captura antes del respaldo mediante las rutas existentes; sólo se
+cambia la fecha de esa alta sintética nueva del arnés.
+
+`--esperar-cola-ms N` espera el vaciado de eventos con consumidor al intervalo
+habitual, hasta cuatro horas, sin ticks acelerados. Registra avance cada diez
+segundos y separa eventos diferidos, cuarentena y tipos desconocidos. El plazo
+pertenece al ensayo; no altera los plazos SQL ni del producto. Verifica invariantes
+antes de arrancar y audita Inventarios después. Reactivar el outbox puede actualizar
+hechos derivados legítimamente; se registra su estado anterior y posterior.
+
+`preparar.mjs --escritura-concurrente` crea por API un adjunto sintético de la orden
+antigua después de exportar la instantánea. Debe quedar en la fuente y fuera del
+manifiesto y de la base restaurada. La opción sólo funciona en el arnés y no es
+una integración de escritura del producto.
+
+El modo `prueba-objetos-aislada.mjs --anual` exige una copia marcada de al menos
+26 000 órdenes; no genera ni clona datos por sí solo. Ejecutarlo después del
+copiador de evidencias existente, comprobando espacio antes. Exige CSV superior a
+20 000, pendiente antigua y cola vaciada al intervalo habitual en quince minutos.
+`--archivo-maximo` añade una carga STL binaria sintética próxima a 60 MiB (26 bytes
+por debajo), guardada exclusivamente como objeto, para verificar recuperación sin
+un bytea duplicado. Este caso no representa el volumen anual de adjuntos del laboratorio.
+
 La copia resultante está en `<directorio-nuevo>/paquete`. Un directorio separado del
 mismo Mac demuestra mecánica de copia, no otro disco, otra cuenta u otra región.
 Los artefactos contienen información de prueba; no se versionan dumps ni manifiestos
@@ -75,16 +130,15 @@ El formato admite artefactos externos opcionales y exige destino lógico
 de su ruta relativa en el paquete. Los tests puros verifican copia y rechazo de un
 objeto ausente. Eso no implementa un proveedor ni migra archivos del ERP.
 
-El productor y el restaurador de DB de este bloque admiten sólo el almacenamiento
-`bytea` actual. Si hay filas en la futura `attachment_objects`, fallan explícitamente
-en lugar de producir una certificación incompleta. Tras integrar el punto 8 hay que
-capturar sus referencias en la instantánea, copiar cada versión privada, validar
-los bytes y restaurar objetos antes de habilitar referencias externas en la API.
+El productor y restaurador admiten `bytea` y un FS inyectado exclusivamente en
+desarrollo `_test_`. Rechazan objetos sin proveedor de prueba explícito. No hay
+proveedor filesystem configurado en producción ni conversión automática de settings.
 S3 genera nuevas versiones al copiar a un destino distinto: no se debe asumir que
 `VersionId` permanece igual. La recuperación requiere un mapeo explícito comprobado
 de localización original a restaurada dentro de la base nueva, manteniendo hash,
 tamaño e identidad; el contrato administrativo y su compatibilidad con localizaciones
-inmutables deben verificarse al integrar el punto 8. Este complemento no hace ese mapeo.
+inmutables deben verificarse en AWS. El FS de pruebas preserva exactamente clave y
+versión entre raíces locales; este complemento no hace mapeos de versiones S3.
 La prueba combinada debe cubrir versión desaparecida, versión equivocada, retiro,
 escritura posterior al corte y copia interrumpida. Mantener bytea original permite
 reversión, pero no demuestra que un proveedor externo restaurado esté disponible.
@@ -116,9 +170,66 @@ No se cambiaron dependencias.
 - Fallido conservado: primer ensayo no detectó el contenedor exclusivo recreado
   fuera de Compose. Se corrigió sólo la detección del script nuevo: nombre exacto,
   estado activo y puerto local. La base del arnés se eliminó sin restauración.
-- Pendientes: ensayo anual con volumen representativo de adjuntos, escritura concurrente
-  determinista durante el corte, objetos integrados del punto 8, auditoría completa
-  de inventario y prueba de disponibilidad de API después de restaurar.
+- Aprobado como antecedente de la extensión: `recuperacion_objetos9`, árbol API
+  `d747a24` con 095/098, diecisiete objetos migrados (tres inicialmente, catorce al
+  reanudar, cero en la repetición), dos rechazos específicos y originales intactos.
+  Recuperación más API: 2 543 ms; arranque 508 ms; 37 órdenes únicas contra SQL,
+  una pendiente de cuatrocientos días, CSV de 37 filas y 6 460 bytes con hash.
+  Diecisiete descargas autorizadas y diecisiete rechazos 401. Cola ordinaria 1 → 0,
+  22 eventos diferidos, cero cuarentena/tipos desconocidos; auditoría sin errores.
+  RSS máximo 179 666 944 bytes. No representa volumen anual ni cuatro horas de AWS.
+  Este antecedente precede el merge de 096/097, la escritura concurrente y las
+  guardias de espacio; esas extensiones necesitan repetición sobre el árbol final.
+- Fallido: `recuperacion_objetos9b`, árbol integrado `a9b980c` (096/097/098).
+  La guardia de espacio pasó, la pendiente de cuatrocientos días se creó y dieciocho
+  bytea se migraron/reanudaron sin alterar originales. El alta externa de STL de
+  62 914 534 bytes recibió 503: PostgreSQL `25006`, `SELECT FOR SHARE` dentro de una
+  transacción de sólo lectura. La prueba detectó un defecto del camino externo del
+  producto antes de la copia/restauración; la base desechable fue eliminada.
+  No se ejecutaron en este intento el corte concurrente, la restauración ni las
+  comprobaciones de disponibilidad. Requiere corregir el producto y repetir.
+- Aprobado: repetición `recuperacion_objetos9c`, fuente `48eaeb12` con el fix
+  `815e1f9` como ancestro original. Dieciocho bytea migrados conservados y un STL
+  externo nuevo de 62 914 534 bytes sin bytea, diecinueve objetos restaurados.
+  El alta posterior al corte quedó fuera del manifiesto y de la restauración,
+  permaneciendo en la fuente. Pasaron los rechazos por proveedor ausente y por
+  corrupción de un byte del mayor objeto. API: pendiente antigua visible, 37 órdenes
+  únicas iguales al oráculo SQL, CSV completo de 37 filas con hash; dieciocho
+  descargas 200 verificadas, un retirado 410 y diecinueve rechazos sin sesión 401.
+  Recuperación más API: 2 062 ms; arranque 230 ms; RSS máximo 401 588 224 bytes.
+  Cola ordinaria 1 → 0, 22 diferidos, sin cuarentena ni tipos desconocidos,
+  auditoría con cero errores. Base desechable eliminada; AWS/OIDC/PITR no probados.
+- Comprobación anual previa, sólo lectura: fuente histórica marcada
+  `innovatech_erp_local_test_p5_anual_compacto`, 3 749 787 327 bytes e identidad
+  de desarrollo compatible. Host libre 33 423 417 344 bytes; PostgreSQL libre
+  275 106 603 008 bytes. Para copia/restauración de base, dos paquetes, dos FS
+  del archivo máximo y 1 GiB de reserva: presupuesto conservador 16 324 549 268
+  bytes. Hay capacidad en ambos sistemas sin borrar evidencia; no se ejecutó
+  el ensayo anual. El tamaño libre debe comprobarse nuevamente justo antes.
+- Fallido: primer `recuperacion_anual9`, misma fuente `48eaeb12`. Copia de origen
+  histórico, preparación de diecinueve objetos y corte concurrente aprobados;
+  negativos de proveedor ausente y corrupción del mayor objeto aprobados.
+  La reconstrucción administrativa de custodia recibió PostgreSQL `57014`:
+  heredaba el plazo SQL de lectura de 10 segundos. No alcanzó las pruebas API/CSV
+  ni de cola. Base efímera eliminada. La herramienta separa ahora este trabajo
+  administrativo: `SET LOCAL statement_timeout='15min'` sólo dentro de su
+  transacción de reconstrucción; HTTP conserva su configuración y límites.
+  Requiere repetir el anual completo, sin omitir comprobaciones.
+- Aprobado: `recuperacion_anual9b`, fuente de producto `48eaeb12`, más el ajuste
+  administrativo propio anterior. Se clonó únicamente la evidencia histórica
+  marcada: 26 036 órdenes más la fixture nueva, 26 037 filas exportadas sin corte
+  (8 288 561 bytes y hash correcto). Lista: 4 228 órdenes elegibles únicas iguales
+  al oráculo SQL y pendiente de cuatrocientos días visible. Diecinueve objetos,
+  retirado 410, descargas verificadas y rechazo 401; copia, corrupción negativa,
+  corte concurrente y bytea originales conservados. Tres proyecciones válidas.
+  Restauración más API y recuperación de cola: 648 669 ms (10 min 48,7 s); arranque
+  545 ms; RSS máximo 311 001 088 bytes. Outbox ordinario 1 063 → 0, espera 492 565 ms,
+  24 960 diferidos preservados, cero cuarentena/tipos desconocidos. Auditoría con
+  cero errores; permanecen 1 744 avisos históricos de costo, sin corregirlos.
+  Base del arnés y destino efímero eliminados; fuente histórica no modificada.
+  No acredita veinte sesiones concurrentes, volumen anual de archivos ni AWS.
+- Pendientes: volumen representativo de adjuntos, validación AWS y simulacro
+  completo con PITR, versiones/copias independientes y recuperación de OIDC.
 - No ejecutados para este complemento: suites generales del ERP, navegador, AWS,
   PITR/RPO real, restauración con independencia administrativa y simulacro de desastre.
 

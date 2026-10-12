@@ -2,26 +2,53 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createReadStream} from 'node:fs';
+import {mkdir,readFile,rm} from 'node:fs/promises';
 import {performance} from 'node:perf_hooks';
-import {resolve} from 'node:path';
+import {resolve,sep} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {verificarPaquete,archivoSeguro} from './manifiesto.mjs';
 import {entornoRecuperacion,inventarioAdjuntos,contarFuentes,procesoDocker,pg,ownerDb,checkDatabaseIdentity,checkRuntimePrivilegeBoundary,readMigrations} from './base-prueba.mjs';
+import {crearAlmacenamientoPrueba} from './almacenamiento-prueba.mjs';
+import {probarApiRestaurada} from './probar-api-restaurada.mjs';
+import {comprobarEspacio} from './comprobar-espacio.mjs';
 
 const [directory,...extra]=process.argv.slice(2);
-if(!directory || extra.length) throw new Error('Uso: node dev/erp/archivos/ensayar.mjs <paquete>');
+const flags={objects:null,api:false,wait:0,annual:false,old:false};
+for(let i=0;i<extra.length;i++) {
+  if(extra[i]==='--objetos-fs' && !flags.objects && extra[i+1])flags.objects=extra[++i];
+  else if(extra[i]==='--api' && !flags.api)flags.api=true;
+  else if(extra[i]==='--esperar-cola-ms' && /^\d+$/.test(extra[i+1]??''))flags.wait=Number(extra[++i]);
+  else if(extra[i]==='--exigir-anual')flags.annual=true;
+  else if(extra[i]==='--exigir-400-dias')flags.old=true;
+  else throw new Error(`Opción de recuperación inválida: ${extra[i]}`);
+}
+if(!directory || !Number.isSafeInteger(flags.wait) || flags.wait>14400000 || (flags.wait || flags.annual || flags.old) && !flags.api)
+  throw new Error('Uso: ensayar.mjs <paquete> [--objetos-fs <FS-nuevo>] [--api [--esperar-cola-ms N] [--exigir-anual] [--exigir-400-dias]]');
 const start=performance.now();
 // Ningún acceso a DB ni CREATE hasta comprobar TODOS los artefactos.
 const manifest=await verificarPaquete(resolve(directory));
-if(manifest.attachments.some(a=>a.storage!=='bytea')) throw new Error('OBJETOS_NO_INTEGRADOS: este ensayo de DB admite sólo bytea actual; no simula un producto S3 inexistente');
+if(manifest.attachments.some(a=>a.storage==='object') && !flags.objects) throw new Error('OBJETOS_NO_INTEGRADOS: proporcionar FS destino nuevo; no se permite restaurar DB sin sus versiones');
 const {config,owner,container}=await entornoRecuperacion();
 const target=`innovatech_erp_local_test_rec_${randomBytes(6).toString('hex')}`;
 const admin=new pg.Client({...ownerDb(config),database:'postgres'});
-let created=false,restored;
+let created=false,restored,storage,objectsDirectory,objectsCreated=false,databaseRemoved=false;
 try {
   if(manifest.database!==config.db.database) throw new Error('Origen del paquete distinto de la base marcada del arnés');
   const expected=(await readMigrations()).map(({name,sha256})=>({name,sha256}));
   assert.deepEqual(manifest.migrations,expected,'El código debe corresponder al historial del respaldo');
+  const bundleBytes=BigInt(manifest.dump.byte_size)+manifest.attachments.filter(a=>a.storage==='object').reduce((n,a)=>n+BigInt(a.byte_size),0n);
+  const disk=await comprobarEspacio({client:owner,container,directory:directory,bundleBytes});
+  if(flags.objects) {
+    objectsDirectory=resolve(flags.objects);
+    if(objectsDirectory===resolve(directory) || objectsDirectory.startsWith(resolve(directory)+sep))throw new Error('FS destino fuera del paquete');
+    await mkdir(objectsDirectory,{mode:0o700});
+    objectsCreated=true;
+    storage=await crearAlmacenamientoPrueba({config:{...config,db:{...config.db,database:target}},root:objectsDirectory});
+    for(const a of manifest.attachments.filter(a=>a.storage==='object')) {
+      const content=await readFile(await archivoSeguro(resolve(directory),a.object.path));
+      await storage.restaurar({...a.object,laboratory_id:a.laboratory_id},content);
+    }
+  }
   await admin.connect();
   await admin.query(`CREATE DATABASE ${target} OWNER innovatech_owner`);created=true;
   await admin.query(`REVOKE TEMPORARY ON DATABASE ${target} FROM PUBLIC`);
@@ -38,17 +65,24 @@ try {
     await checkDatabaseIdentity(restored,restoredConfig,await readMigrations());
     await checkRuntimePrivilegeBoundary(restored);
     assert.deepEqual(await contarFuentes(restored),manifest.sources,'Conteos de fuentes restaurados completos');
-    assert.deepEqual(await inventarioAdjuntos(restored),manifest.attachments,'Adjuntos restaurados completos: IDs, tamaños y hashes');
+    assert.deepEqual(await inventarioAdjuntos(restored,{storage}),manifest.attachments,'Adjuntos restaurados completos: IDs, tamaños y hashes');
   } finally {await restored.query('ROLLBACK');}
   // Los OID/relfilenode cambian al restaurar. Regenerar guardias en la copia nueva,
-  // sin aumentar el plazo SQL ni alterar las proyecciones del origen.
+  // El trabajo administrativo usa un plazo acotado propio; las lecturas HTTP
+  // conservan los 10 segundos de configuración y el origen permanece intacto.
   await restored.query('BEGIN');
-  try {await restored.query('SELECT health_production_rebuild(),health_custody_rebuild(),health_material_rebuild()');await restored.query('COMMIT');}
-  catch(e) {await restored.query('ROLLBACK');throw e;}
+  const rebuildStart=performance.now();
+  const rebuildProgress=setInterval(()=>console.log(JSON.stringify({stage:'rebuilding_projections',elapsed_ms:Math.round(performance.now()-rebuildStart),limit_ms:900000})),10000);
+  try {
+    await restored.query("SET LOCAL statement_timeout='15min'");
+    await restored.query('SELECT health_production_rebuild(),health_custody_rebuild(),health_material_rebuild()');await restored.query('COMMIT');
+  } catch(e) {await restored.query('ROLLBACK');throw e;}
+  finally {clearInterval(rebuildProgress);}
   const lab=(await restored.query('SELECT id FROM laboratory_context')).rows[0].id;
   const proof=(await restored.query('SELECT health_production_valid($1) AS production,health_custody_valid($1) AS custody,health_material_valid($1) AS material',[lab])).rows[0];
   assert.ok(Object.values(proof).every(x=>x===true),'Proyecciones válidas después de reconstrucción');
-  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,projections:proof,elapsed_ms:Math.round(performance.now()-start),scope:'local-bytea-synthetic',aws_rto_proven:false,api_available_proven:false}));
+  const api=flags.api?await probarApiRestaurada({client:restored,config:restoredConfig,manifest,storage,waitQueueMs:flags.wait,requireAnnual:flags.annual,require400:flags.old}):null;
+  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,projections:proof,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
 } finally {
   await restored?.end().catch(()=>{});await owner.end();
   try {
@@ -57,6 +91,10 @@ try {
       if(mark!=='entorno-prueba') throw new Error('No se elimina destino sin marca: investigar');
       // Sin FORCE/terminación de sesiones: una conexión ajena impide eliminarlo.
       await admin.query(`DROP DATABASE ${target}`);
+      databaseRemoved=true;
     }
-  } finally {await admin.end().catch(()=>{});}
+  } finally {
+    await admin.end().catch(()=>{});await storage?.close();
+    if(objectsCreated && (!created || databaseRemoved))await rm(objectsDirectory,{recursive:true,force:true});
+  }
 }

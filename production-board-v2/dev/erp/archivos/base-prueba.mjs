@@ -1,5 +1,7 @@
 import {spawn, spawnSync} from 'node:child_process';
 import pg from 'pg';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve,dirname} from 'node:path';
 import {cargarConfig,ownerDb} from '../../../apps/api/src/config.js';
 import {APPLICATION_ID,checkDatabaseIdentity,checkRuntimePrivilegeBoundary,readMigrations} from '../../../apps/api/src/database-identity.js';
 
@@ -35,19 +37,32 @@ export function procesoDocker(container,args,stdin=false) {
   completion.catch(()=>{});
   return {p,completion};
 }
-export async function inventarioAdjuntos(client) {
+export async function inventarioAdjuntos(client,{storage=null,packageRoot=null}={}) {
   const lab=(await client.query('SELECT id FROM laboratory_context')).rows;
   if(lab.length!==1) throw new Error('Instalación debe tener un laboratorio');
   const external=(await client.query("SELECT to_regclass('public.attachment_objects') IS NOT NULL AS present")).rows[0].present;
-  if(external && Number((await client.query('SELECT count(*) FROM attachment_objects WHERE laboratory_id=$1',[lab[0].id])).rows[0].count)>0) {
-    throw new Error('OBJETOS_NO_INTEGRADOS: se requiere capturar y recuperar sus versiones externas antes de certificar el paquete');
-  }
   const rows=(await client.query(`SELECT a.laboratory_id::text,a.id::text,a.byte_size,a.sha256,
     octet_length(c.content) AS actual_size,encode(sha256(c.content),'hex') AS actual_sha256
+    ${external?',x.storage_target,x.object_key,x.version_id,x.byte_size::text AS object_size,x.sha256 AS object_hash':''}
     FROM attachments a LEFT JOIN attachment_contents c ON (c.laboratory_id,c.attachment_id)=(a.laboratory_id,a.id)
+    ${external?'LEFT JOIN attachment_objects x ON (x.laboratory_id,x.attachment_id)=(a.laboratory_id,a.id)':''}
     WHERE a.laboratory_id=$1 ORDER BY a.id`,[lab[0].id])).rows;
-  if(rows.some(a=>a.byte_size!==a.actual_size || a.sha256!==a.actual_sha256)) throw new Error('ADJUNTO_INCONSISTENTE: metadatos y contenido');
-  return rows.map(({laboratory_id,id,byte_size,sha256})=>({laboratory_id,id,byte_size,sha256,storage:'bytea',object:null}));
+  const result=[];
+  for(const a of rows) {
+    if(a.actual_size!==null && (a.byte_size!==a.actual_size || a.sha256!==a.actual_sha256))throw new Error('ADJUNTO_INCONSISTENTE: bytea original');
+    const item={laboratory_id:a.laboratory_id,id:a.id,byte_size:a.byte_size,sha256:a.sha256,storage:'bytea',object:null};
+    if(a.object_key) {
+      if(!storage)throw new Error('OBJETOS_NO_INTEGRADOS: proporcionar FS privado con versiones exactas');
+      if(a.object_size!==String(a.byte_size) || a.object_hash!==a.sha256)throw new Error('ADJUNTO_INCONSISTENTE: localizador');
+      const locator={laboratory_id:a.laboratory_id,storage_target:a.storage_target,object_key:a.object_key,version_id:a.version_id,byte_size:a.object_size,sha256:a.object_hash};
+      const content=await storage.get(locator);
+      const path=`objects/${a.laboratory_id}/${a.id}/${a.sha256}.bin`;
+      if(packageRoot) {await mkdir(dirname(resolve(packageRoot,path)),{recursive:true,mode:0o700});await writeFile(resolve(packageRoot,path),content,{flag:'wx',mode:0o600});}
+      item.storage='object';item.object={path,storage_target:a.storage_target,object_key:a.object_key,version_id:a.version_id,byte_size:a.byte_size,sha256:a.sha256};
+    } else if(a.actual_size===null)throw new Error('ADJUNTO_INCONSISTENTE: contenido ausente');
+    result.push(item);
+  }
+  return result;
 }
 export async function contarFuentes(client) {
   const laboratories=(await client.query('SELECT id FROM laboratory_context')).rows;

@@ -27,7 +27,7 @@ export function validarManifiesto(m) {
     check(exact(a,['laboratory_id','id','byte_size','sha256','storage','object']), 'campos de adjunto');
     check(UUID.test(a.laboratory_id) && UUID.test(a.id), 'identidad de adjunto');
     check(a.laboratory_id===m.sources.laboratory_id, 'adjunto de otro laboratorio');
-    check(Number.isSafeInteger(a.byte_size) && a.byte_size > 0 && HASH.test(a.sha256), 'integridad de adjunto');
+    check(Number.isSafeInteger(a.byte_size) && a.byte_size > 0 && a.byte_size<=62914560 && HASH.test(a.sha256), 'integridad de adjunto');
     const key = `${a.laboratory_id}/${a.id}`;
     check(!ids.has(key), 'adjunto duplicado'); ids.add(key);
     check(a.storage === 'bytea' || a.storage === 'object', 'proveedor');
@@ -38,6 +38,7 @@ export function validarManifiesto(m) {
       check(typeof a.object.version_id === 'string' && a.object.version_id.length > 0 && a.object.version_id.length <= 1024, 'versión');
       check(typeof a.object.storage_target === 'string' && /^[a-z][a-z0-9_-]{0,59}$/.test(a.object.storage_target), 'destino lógico');
       check(typeof a.object.object_key === 'string' && a.object.object_key.length > 0 && a.object.object_key.length <= 1024, 'clave de objeto');
+      check(a.object.object_key.startsWith(`${a.laboratory_id}/`), 'clave de otro laboratorio');
       check(a.object.byte_size === a.byte_size && a.object.sha256 === a.sha256, 'objeto y referencia distintos');
       check(!paths.has(a.object.path), 'ruta de artefacto duplicada'); paths.add(a.object.path);
     }
