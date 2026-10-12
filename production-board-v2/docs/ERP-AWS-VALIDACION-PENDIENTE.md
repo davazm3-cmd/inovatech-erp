@@ -1,0 +1,114 @@
+# Validación final en AWS: preparación, carga y recuperación
+
+Estado: procedimiento preparado, **no ejecutado ni autorizado para aprovisionar**.
+No selecciona servicios, tamaños ni precios. El objetivo local de rendimiento debe
+cerrarse primero. Los ensayos locales de adjuntos y pg_dump/pg_restore acreditan
+mecánica; no independencia administrativa, PITR, identidad ni recuperación AWS.
+
+Referencias: [operación](ERP-PRODUCCION.md#48-respaldos-y-restauración),
+[almacenamiento](ERP-ARCHIVOS-ALMACENAMIENTO.md),
+[recuperación local](ERP-ARCHIVOS-RECUPERACION.md).
+
+## Requisitos antes de solicitar autorización
+
+AUD-17 ya decidió RPO máximo 15 minutos mediante PITR; diarios 30 días; mensual
+12 meses en otra región; RTO máximo cuatro horas en horario laboral; simulacro
+antes de producción y trimestral. No reabrir esos objetivos.
+
+David debe concretar región primaria y secundaria, custodio y responsables del
+simulacro, techo de gasto de prueba/operación y conservación de archivos originales,
+versiones y retirados. Obtener frecuencia, tamaños y distribución real de adjuntos:
+1 000 PDFs sintéticos de 64 KiB no representan esa operación. La propuesta económica
+debe incluir base, API/identidad, objetos/versiones, copias, transferencia entre
+regiones, observabilidad y recursos temporales de recuperación; calcularla cuando
+se definan recursos y tarifas vigentes. Presentar alcance y coste antes de contratar.
+
+La copia debe seguir accesible cuando las credenciales administrativas del origen
+se consideren perdidas. Una réplica o bucket en otra región bajo las mismas
+credenciales no demuestra independencia. Documentar acceso del custodio, cifrado y
+recuperación de claves, autenticidad del inventario y prohibiciones de borrado desde
+el origen. Los checksums prueban integridad, no quién produjo el paquete.
+
+## Protocolo de capacidad
+
+1. Fijar SHA de producto, migraciones inmutables y cinco checks verdes. Registrar
+   PostgreSQL/Node, configuración, CPU/memoria/IO, pools y cuota de cada componente.
+2. Preparar exclusivamente datos sintéticos: 26 000 órdenes en 260 días laborales,
+   veinte sesiones y perfil de adjuntos declarado. Conservar pendiente de 400 días,
+   exportación superior a 20 000 filas y oráculos completos de permisos/filas.
+   Reutilizar la cadencia declarada: jornada de diez horas, lecturas cada sesenta
+   segundos y captura cada 360 segundos; separar primera lectura, fase posterior
+   a escritura y cinco minutos sostenidos de un diagnóstico breve.
+3. Medir arranque, primera lectura y primer corte realmente primeros en un proceso
+   nuevo; distinguir caché del proceso de buffers del servicio de base. Si readiness
+   precalienta datos, medir su coste y nombrar el primer HTTP como posterior al
+   precalentamiento. Medir también carga sostenida y captura/corrección/cancelación.
+4. Registrar latencias por recurso, cero errores HTTP inesperados/omisiones,
+   recursos por componente, conexiones y bloqueos. El límite provisional de 512 MiB
+   de RSS de API necesita confirmación; no confundirlo con memoria de PostgreSQL ni
+   sumar heap/external/RSS. No trasladar resultados locales a una instancia AWS.
+
+El servicio de base disponible tras restaurar no basta para acreditar rendimiento.
+Si se elige RDS, la documentación describe inicialización de bloques en segundo
+plano y parámetros/grupos de seguridad que deben comprobarse en el destino:
+[PITR de RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIT.html).
+
+## Simulacro coordinado RPO/RTO
+
+1. Registrar identidad, artefacto desplegable/configuración, permisos, claves y
+   versiones de objetos en un inventario confiable custodiado independientemente.
+   Comprobar que todas las versiones históricas necesarias estén copiadas: activar
+   replicación no acredita objetos anteriores ni acceso KMS. Revisar el mecanismo
+   elegido y sus exclusiones en [replicación S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-what-is-isnot-replicated.html).
+2. Crear un diario sintético externo de operaciones confirmadas y archivos asociados
+   antes del incidente. Guardar idempotency keys/recibos y huellas, sin secretos;
+   separar respuestas confirmadas de resultados indeterminados. No basta recuperar
+   el último registro si existen huecos anteriores.
+3. Declarar `t0` cuando la operación deja de estar disponible; registrar detección
+   como hito distinto. El mismo coordinador mide duración con reloj monotónico y
+   conserva UTC/desfase de relojes para relacionar transacciones/PITR/objetos.
+   Registrar incertidumbre del reloj; no omitir tiempos de acceso o preparación.
+4. Desde copias independientes, recuperar en destinos nuevos identidad/credenciales,
+   infraestructura y PostgreSQL al punto seleccionado. Verificar marcador,
+   entorno/laboratorio, migraciones, roles, permisos y configuración de destino.
+   Conservar el origen: ningún intercambio de tráfico hasta validar.
+5. Inventariar todas las referencias de adjuntos de la base recuperada y recuperar
+   sus versiones exactas, con tamaño/hash. Si el método produce nuevos VersionId,
+   preparar un mapeo explícito original→destino y reconciliación administrativa
+   auditada; el código actual no ofrece ese procedimiento para producción. No
+   asumir portabilidad de IDs ni sobrescribir locators inmutables improvisadamente.
+   Una versión faltante/incompatible aborta; no usar fallback silencioso a bytea.
+6. Reconstruir/verificar las proyecciones y oráculos compatibles con ese SHA.
+   Los OID/relfilenode pueden cambiar: una huella restaurada no certifica DDL vivo.
+   Cualquier marcador nuevo requiere un procedimiento verificado propio; no renovar
+   automáticamente su certificado a partir de un hash actual.
+7. Probar OIDC/MFA real, sesión nueva, roles/redacción y acceso a archivos. La sesión
+   sintética local no sustituye identidad recuperada. Iniciar API, despachador y
+   planificador normales; registrar cola antes/después, consumidores, diferidos,
+   cuarentena y tipos desconocidos. No acelerar ticks para acreditar el RTO.
+8. Verificar negocio completo: pendiente antigua, listado/paginación estable,
+   CSV completo, objetos/versiones/permisos y auditoría; ejecutar lecturas y una
+   operación sintética idempotente. Marcar `t_fin` sólo cuando identidad, datos,
+   archivos y operación estén disponibles con las verificaciones previstas.
+
+Aceptar RTO cuando `t_fin − t0 ≤ 4 horas`, incluyendo detección, acceso, recuperación,
+reconstrucción, identidad y cola. Documentar qué cola diferida es normal; no declarar
+disponibilidad con una dependencia necesaria pendiente.
+
+Aceptar RPO cuando **todas** las operaciones confirmadas anteriores a
+`t0 − 15 minutos` estén recuperadas junto con sus archivos, sin huecos. Comparar
+contra el diario independiente y reportar la pérdida/ventana efectiva y la
+incertidumbre de reloj. El último instante restaurable informado por el proveedor
+no demuestra por sí solo ese resultado de extremo a extremo.
+
+## Evidencia y fallo
+
+Guardar SHA/configuración no secreta, fuentes/volumen, UTC y duraciones monotónicas
+por etapa, resultado de cada oráculo, hashes y observabilidad de recursos. Registrar
+aprobadas, fallidas, omitidas y no ejecutadas. Una prueba de carga y un simulacro de
+recuperación son evidencias distintas; ambos deben quedar atribuidos a su versión.
+
+Si falla, mantener el destino sin tráfico, preservar evidencia y diagnosticar sin
+eliminar origen/copias/versiones. No corregir reglas de negocio para obtener verde.
+La limpieza de recursos temporales y sus gastos se hace únicamente dentro del
+alcance que David autorice. Este documento no autoriza servicios ni despliegues.
