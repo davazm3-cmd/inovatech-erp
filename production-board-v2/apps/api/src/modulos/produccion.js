@@ -8,6 +8,7 @@ import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {aEscala} from '../dominio/destajo.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
+import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
 
 // Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
 // calculan con HECHOS persistidos (eventos de la UP) y con estándares de configuración versionada; nada se simula.
@@ -93,8 +94,7 @@ async function receiptOf(c, config, unitId, key, extra = {}) {
 // sentencia preparada con nombre y con el plan genérico forzado SOLO para ella (SET LOCAL, que se devuelve a su valor
 // enseguida; si la consulta falla, la transacción se deshace y el ajuste con ella): cada conexión la planifica una vez (al
 // calentarse) y la reutiliza. El resultado no cambia; el plan genérico ejecuta en el mismo tiempo.
-const FILTRO_UNIDADES_SQL = `pu.laboratory_id=$1 AND (pu.status IN ('en_flujo','lista')
-  OR (pu.status='entregada' AND pu.delivered_at>transaction_timestamp()-make_interval(days=>$2)))`;
+const FILTRO_UNIDADES_SQL=filtroUnidadesSql();
 // El array de UP elegibles permite un recorrido del índice por conjuntos, en vez de
 // miles de búsquedas dispersas o dos recorridos de toda la historia. OFFSET 0 conserva
 // la búsqueda puntual del inicio por (laboratorio, UP, seq). Misma medición canónica.
@@ -153,7 +153,7 @@ const sinDetalleEntregadas=sql=>[INSPECCION_SQL,EVENTO_SQL,TECNICO_SQL].reduce((
 const lecturasUnidades=new WeakMap();
 export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
   let cache=lecturasUnidades.get(config);
-  if(!cache){cache=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
+  if(!cache){cache=crearCacheLectura({limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
   const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
   const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async client=>{
     const bounds=(await client.query(`SELECT

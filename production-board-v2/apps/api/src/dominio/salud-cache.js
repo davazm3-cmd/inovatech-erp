@@ -1,3 +1,4 @@
+import {filtroUnidadesSql} from './unidades-elegibles.js';
 import {equiposLista} from './inteligencia-modulos.js';
 import {saludDato} from './inteligencia.js';
 import {evaluarInstantaneasCache} from './instantanea-cache.js';
@@ -34,7 +35,7 @@ export function congelarLectura(value) {
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
-    AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','sessions','oidc_attempts','read_queries','read_query_items')
+    AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
   cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
@@ -74,6 +75,39 @@ const HISTORIAL_DISPONIBLE_SQL=`SELECT
   AND has_function_privilege(current_user,to_regprocedure('public.history_change_valid()')::oid,'EXECUTE')
   AND has_function_privilege(current_user,to_regprocedure('public.history_change_fingerprint()')::oid,'EXECUTE') AS disponible`;
 
+// Sólo filas RAW: cartera pendiente/reloj/modelo conservan dependencias globales.
+const reemplazarUnaVez=(sql,antes,despues)=>{
+  if(sql.split(antes).length!==2)throw new Error('Plantilla VERSION Unidades incompatible');
+  return sql.replace(antes,despues);
+};
+// Un GLOBAL/UNIT visible domina las revisiones anteriores; las marcas tardías
+// de padres con XID menor se comprueban contra xip antes de reutilizar.
+const HORIZONTE_UNIDADES_SQL=`WITH baseline AS MATERIALIZED(SELECT greatest(
+ (SELECT transaction_id FROM public.unit_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time() AND scope_kind='global' AND scope_id='00000000-0000-0000-0000-000000000000'::uuid ORDER BY transaction_id DESC LIMIT 1),
+ (SELECT transaction_id FROM public.unit_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time() AND scope_kind='unit' ORDER BY transaction_id DESC LIMIT 1)) AS xid),
+ overall AS MATERIALIZED(SELECT transaction_id FROM public.unit_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time() ORDER BY transaction_id DESC LIMIT 1),
+ eligible AS MATERIALIZED(SELECT pu.order_id,pu.work_id FROM public.production_units pu WHERE ${filtroUnidadesSql()})
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM overall) OR(SELECT transaction_id FROM overall)<=(SELECT xid FROM baseline) THEN(SELECT xid::text FROM baseline)
+ ELSE(SELECT max(transaction_id)::text FROM(SELECT xid AS transaction_id FROM baseline
+ UNION ALL SELECT h.transaction_id FROM public.unit_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() AND h.scope_kind='order' AND h.scope_id=ANY(ARRAY(SELECT DISTINCT order_id FROM eligible)) AND((SELECT xid FROM baseline) IS NULL OR h.transaction_id>(SELECT xid FROM baseline))
+ UNION ALL SELECT h.transaction_id FROM public.unit_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() AND h.scope_kind='work' AND h.scope_id=ANY(ARRAY(SELECT DISTINCT work_id FROM eligible)) AND((SELECT xid FROM baseline) IS NULL OR h.transaction_id>(SELECT xid FROM baseline))) marks) END`;
+const VERSION_UNIDADES_SQL=reemplazarUnaVez(reemplazarUnaVez(VERSION_SQL
+ .replaceAll('public.health_changes','public.unit_changes').replaceAll('health_changes_immutable','unit_changes_immutable'),
+ ' AS completa,',' AND public.unit_change_valid() AS completa,'),
+ '(SELECT h.transaction_id::text FROM public.unit_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1)',`(${HORIZONTE_UNIDADES_SQL})`);
+const UNIDADES_DISPONIBLE_SQL=`SELECT
+  to_regclass('public.unit_changes') IS NOT NULL AND to_regclass('public.unit_change_state') IS NOT NULL
+  AND to_regprocedure('public.unit_change_valid()') IS NOT NULL
+  AND to_regprocedure('public.unit_change_fingerprint()') IS NOT NULL
+  AND to_regprocedure('public.unit_record_change()') IS NOT NULL
+  AND to_regprocedure('public.unit_changes_immutable()') IS NOT NULL
+  AND to_regprocedure('public.unit_change_relevant(uuid,text,uuid)') IS NOT NULL
+  AND has_table_privilege(current_user,to_regclass('public.unit_changes')::oid,'SELECT')
+  AND has_table_privilege(current_user,to_regclass('public.unit_change_state')::oid,'SELECT')
+  AND has_function_privilege(current_user,to_regprocedure('public.unit_change_valid()')::oid,'EXECUTE')
+  AND has_function_privilege(current_user,to_regprocedure('public.unit_change_fingerprint()')::oid,'EXECUTE')
+  AND has_function_privilege(current_user,to_regprocedure('public.unit_change_relevant(uuid,text,uuid)')::oid,'EXECUTE') AS disponible`;
+
 export function crearCacheSalud({calcular=saludDato}={}) {
   return crearCacheLectura({calcular,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
@@ -87,15 +121,17 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 // No usar con cálculos que dependan del paso del tiempo sin incluir su frontera.
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
   fuente='global'}) {
-  if(fuente!=='global'&&fuente!=='historial')throw new Error('Fuente de caché desconocida');
-  const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:VERSION_SQL;
-  const cambios=fuente==='historial'?'public.history_changes':'public.health_changes';
+  if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
+  const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:fuente==='unidades'?VERSION_UNIDADES_SQL:VERSION_SQL;
+  const cambios=fuente==='historial'?'public.history_changes':fuente==='unidades'?'public.unit_changes':'public.health_changes';
+  const pertinente=fuente==='unidades'?' AND public.unit_change_relevant($1,scope_kind,scope_id)':'';
   const entradas=new Map();
   const resolver=async (c,ctx,calcularActual=calcular)=>{
-    if(fuente==='historial'&&!(await c.query(HISTORIAL_DISPONIBLE_SQL)).rows[0].disponible){
+    const consultarFuente=c.consultarFuente??c.query.bind(c);
+    if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
       entradas.clear();return calcularActual(c,ctx);
     }
-    const revision=(await c.query(versionSql,[ctx.lab])).rows[0];
+    const revision=(await consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab])).rows[0];
     if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcularActual(c,ctx);}
     const equipos=await dependencias(ctx);
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
@@ -122,11 +158,18 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       // sustituye la entrada más nueva. Se calcula con su propia vista.
       if(!posterior)return calcularActual(c,ctx);
       let cambio=false;
-      if(prueba.necesitaConsulta)({cambio}=(await c.query(`SELECT
-        EXISTS(SELECT 1 FROM ${cambios} WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
-          AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot))
+      if(prueba.necesitaConsulta){
+        // La misma clave garantiza MAX actual=anterior=M y M<old.xmax.
+        // Un cambio relevante con xid>=old.xmax habría cambiado la clave.
+        // Sólo un xid que estaba activo puede confirmar tarde conservando M.
+        const lateSql=fuente==='unidades'&&prueba.incluye!==null?`SELECT EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN ${cambios} h ON h.transaction_id=x
+          WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()${pertinente}) AS cambio`:`SELECT
+          EXISTS(SELECT 1 FROM ${cambios} WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
+            AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot)${pertinente})
           OR EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN ${cambios} h ON h.transaction_id=x
-            WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()) AS cambio`,[ctx.lab,entrada.snapshot])).rows[0]);
+            WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()${pertinente}) AS cambio`;
+        ({cambio}=(await consultarFuente(lateSql,[ctx.lab,entrada.snapshot])).rows[0]);
+      }
       // Otra petición pudo publicar una evaluación mientras esperábamos las
       // comprobaciones SQL. Revalidarla evita que todos los lectores que vieron
       // la entrada vieja creen su propia auditoría después del mismo commit.
@@ -168,12 +211,9 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     // marca. Recuperar sólo errores de esa consulta; un error del productor
     // conserva su causa y se propaga sin reintentar el cálculo.
     let errorDeFuente;
-    const observado={query:async(...args)=>{
+    const observado={query:(...args)=>c.query(...args),consultarFuente:async(...args)=>{
       try {return await c.query(...args);}
-      catch(e) {
-        if(typeof args[0]==='string'&&args[0].includes('public.history_changes'))errorDeFuente=e;
-        throw e;
-      }
+      catch(e) {errorDeFuente=e;throw e;}
     }};
     await c.query('SAVEPOINT historial_fuente');
     try {
