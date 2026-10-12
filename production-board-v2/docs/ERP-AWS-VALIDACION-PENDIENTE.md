@@ -137,7 +137,8 @@ sin impuestos ni descuentos, con 100 GB gp3 y ALB de una LCU:
 | Prueba mensual | db.m7i.2xlarge Single-AZ | Una tarea 2 vCPU/4 GB | 730 h | 657 USD |
 | Producción mensual | db.m7i.2xlarge Multi-AZ | Dos tareas 2 vCPU/4 GB | 730 h | 1 291 USD |
 
-No es costo total ni techo: faltan S3 y versiones, CloudFront, copias, tráfico,
+No es costo total ni techo: faltan una posible segunda RDS de custodia,
+S3 y versiones, CloudFront, copias, tráfico,
 OIDC, red/NAT o endpoints, direcciones IPv4, KMS, secretos, registros y el
 simulacro con recursos temporales. Antes de autorizar se requiere una
 [cotización en AWS Pricing Calculator](https://docs.aws.amazon.com/pricing-calculator/latest/userguide/generate-estimate.html)
@@ -156,3 +157,14 @@ administrativa independiente; la segunda no demuestra RPO de 15 minutos ante
 pérdida del origen. No se puede certificar recuperación hasta diseñar y ensayar
 una solución que reúna ambos requisitos, o hasta que David delimite expresamente
 el escenario de falla aceptado sin alterar los objetivos AUD-17.
+
+Una opción para una prueba de concepto es una [segunda RDS PostgreSQL en
+otra cuenta, suscrita mediante replicación lógica](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.FeatureSupport.LogicalReplication.html),
+con respaldos PITR propios, acceso y claves controlados por el custodio, y
+medición del atraso desde un diario independiente. No es una solución lista:
+[PostgreSQL 18 no replica automáticamente](https://www.postgresql.org/docs/18/logical-replication-restrictions.html)
+DDL, roles, secuencias ni objetos grandes; se deben cubrir todas las tablas,
+migraciones, privilegios, proyecciones y adjuntos. Un slot retrasado puede
+retener WAL hasta agotar el origen. La prueba debe simular pérdida de acceso a
+la cuenta principal y acreditar RPO/RTO de extremo a extremo. Esta segunda
+base, su red y sus copias deben agregarse a la cotización antes de aprobar.

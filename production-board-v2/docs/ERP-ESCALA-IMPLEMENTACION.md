@@ -1748,3 +1748,22 @@ manifiesto de recuperación rechaza `version_id` literal `null`, inválido para
 un respaldo recuperable. Pasaron build, lint y 272/272 unitarias en una
 ejecución aislada. La primera ejecución simultánea con build/lint registró
 271/272 y no se usa como aprobación de la suite.
+
+Una instrumentación opcional del hijo API, en otro clon anual con la cola
+preparada, registró la primera ronda mixta sin datos de órdenes en el perfil.
+Las 180 respuestas fueron correctas; el SLA volvió a fallar. Antes del primer
+POST de corte, tras las lecturas de Resumen, RSS ya había subido a unos 393 MB
+decimales desde 53 MB al iniciar el proceso. El máximo de la ronda fue
+603 930 624 bytes. Por eso los bloques persistidos no explican por sí solos
+todo el consumo. Los sesenta payloads serializados sumaron aproximadamente
+16,2 MiB Producción, 22,5 MiB Órdenes y 28,0 MiB Consumo; son tamaños de
+transferencia de este ensayo, no memoria retenida ni bytes en disco.
+
+Desde la reserva de `operations` hasta el primer `INSERT read_queries`, los
+p95 medidos fueron 1 050 ms Producción, 490 ms Órdenes y 1 014 ms Consumo.
+Desde ese `INSERT` hasta `COMMIT`, los p95 fueron 266, 232 y 244 ms,
+respectivamente. Son fases observadas dentro de peticiones concurrentes, sin
+atribución exclusiva de CPU/memoria; el tiempo previo a la reserva y la red
+también cuentan en HTTP. El perfil no mide aún bytes retenidos por las cachés
+ni identifica el objeto causante del pico. Su informe está en
+`/private/tmp/inovatech-p7-memoria-arranque-20261012.json`.
