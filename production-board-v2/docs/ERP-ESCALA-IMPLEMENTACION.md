@@ -1220,3 +1220,22 @@ inversiones de `frozen_at`; el mayor retroceso de `created_at` era 1,756 s
 en el original y 16,29 h después del reparto. Esto distingue la evidencia
 original de los efectos del generador; no acredita un error de importes ni
 autoriza modificar reglas contables o rebajar la auditoría.
+
+La proyección 099 conserva por trabajo y SKU las claves y nodos del evento
+original que usa Diferencias. La migración anual en un clon marcado terminó
+en **7 168 ms** sin ampliar el plazo de ejecución; la instalación nueva sin
+semillas terminó con cero órdenes y guardas válidas. Ocho regresiones aisladas
+comprueban equivalencia con el SQL canónico, historial, corrección,
+cancelación, permisos, rollback, disparadores y un lector anterior a un commit
+concurrente. El listado anual produjo las mismas filas y estados en la misma
+instantánea; su consulta pasó de 1 184 a 676 ms en lectura caliente de
+diagnóstico. Las guardas agregaron 141–200 ms. Estos tiempos no acreditan
+todavía el objetivo HTTP ni la carga de veinte sesiones.
+
+Salud ahora calcula todos los errores y los dos avisos de inventario que
+presenta. La auditoría general sigue ejecutando todos los avisos, incluido
+`COSTO_ORDEN`; once regresiones aisladas compararon el JSON de Salud,
+confirmaron los avisos y errores visibles, y comprobaron que el SQL omitido
+solo correspondía a avisos fuera de esa vista. La combinación con archivos,
+la proyección 099 y los cambios de concurrencia pasó build, lint y **212/212**
+pruebas sin base. La suite API integrada y la prueba fría siguen en curso.
