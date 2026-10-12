@@ -144,8 +144,16 @@ tamaño e identidad; el contrato administrativo y su compatibilidad con localiza
 inmutables deben verificarse en AWS. El FS de pruebas preserva exactamente clave y
 versión entre raíces locales; este complemento no hace mapeos de versiones S3.
 La prueba combinada debe cubrir versión desaparecida, versión equivocada, retiro,
-escritura posterior al corte y copia interrumpida. Mantener bytea original permite
-reversión, pero no demuestra que un proveedor externo restaurado esté disponible.
+escritura posterior al corte y copia interrumpida. El producto da prioridad al
+localizador externo cuando existe: si el proveedor, la versión o la integridad
+fallan, rechaza la lectura; no usa automáticamente el bytea histórico ni entrega
+contenido sin comprobar. Conservar ese bytea permite preparar una recuperación
+administrativa explícita y verificada, pero este complemento no implementa una
+CLI de reversión ni autoriza borrar o reescribir localizadores inmutables. Ante
+un fallo de objeto se debe recuperar la versión exacta y verificar tamaño/hash
+antes de acreditar disponibilidad. Si no puede recuperarse, se detiene la
+recuperación; no se declara completa ni se intercambia el destino. Las copias
+locales conservadas no demuestran disponibilidad de un proveedor externo.
 
 Las correcciones de paginación y consultas no dependen de S3. La recuperación de
 objetos sí depende del contrato final del adaptador y de sus versiones verificables.
