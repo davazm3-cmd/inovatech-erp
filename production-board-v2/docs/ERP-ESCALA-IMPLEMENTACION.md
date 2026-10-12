@@ -1584,3 +1584,78 @@ fronteras de reloj, permisos, reconstrucción y fallback; todavía no se
 aprueba una nueva proyección. El recorrido navegador manual no se ejecutó
 en esta ronda. AWS y la demostración de recuperación en cuatro horas siguen
 al final del plan.
+
+### Ensayo descartado de 25 conteos de Salud
+
+Una rama experimental desde **ac796eb**, sin PR ni migración publicada,
+probó reutilizar únicamente los totales de 25 comprobaciones de Inventarios
+de Salud. Sus 20 fuentes dejaban marcas transaccionales append-only por
+laboratorio, tabla y xid; la guardia comprobaba triggers, esquema y permisos,
+y una reconstrucción exclusiva del dueño cambiaba el token de caché. Los nueve
+checks restantes y todos los ejemplos se seguían leyendo en la misma
+instantánea y con los permisos de la petición. La cota privada anterior de
+**901 ms** tras escritura precargaba totales y omitía el costo completo del
+producto; no era una prueba de aceptación.
+
+La migración experimental se instaló desde cero con semilla y en instalación
+sin semilla. Pasaron **37/37** pruebas API focales, **31/31** de aislamiento,
+build, lint y **235/235** unitarias; una regresión adicional confirmó hits
+reales y paridad de **34 checks** frente al cálculo canónico. En un clon anual
+marcado, una repetición instrumentada observó **25/25 hits post-escritura**.
+La selección top-5 de `EVENTOS_PENDIENTES` carece de `ORDER BY`; se compararon
+sus conteos y la validez de cada referencia, sin afirmar orden determinista.
+Las pruebas no acreditan aún paridad HTTP completa tras las tres clases de
+mutación ni una jornada sostenida.
+
+Un A/B/A privado con procesos API frescos, PostgreSQL limitado a dos CPU y
+3 GiB, veinte sesiones distintas (ocho Resumen, ocho Corte, cuatro Salud del
+mismo actor admin), una primera ráfaga mixta y una captura sintética antes de
+la segunda, dio p95 en milisegundos:
+
+| Ruta | Fría A1 / candidato / A2 | Tras captura A1 / candidato / A2 |
+| --- | ---: | ---: |
+| Resumen | 4 258 / 2 624 / 2 812 | 1 454 / 1 333 / 1 175 |
+| Creación del corte | 4 473 / 3 280 / 3 528 | 1 730 / 1 941 / 1 738 |
+| Salud | 2 979 / 3 269 / 3 535 | 2 790 / 2 185 / 2 991 |
+
+Todos los HTTP de Salud/Resumen fueron 200, los cortes 201 y no hubo errores.
+El control tenía el mismo esquema experimental y solo la exclusión técnica de
+la tabla de marcas en la cobertura global; no activaba la reutilización. El
+RSS pico post-escritura fue **540/516/513 MB decimales** aproximadamente.
+En el candidato, la huella costó como máximo **14,5 ms** en frío y **162,9 ms**
+tras escritura (incluye espera); los locks de lectura, hasta **1,2 ms**.
+Una segunda B con 25 hits reales dio Salud **2 048 ms** post-escritura y
+**2 477 ms** en frío, con primer Corte **4 461 ms**. La mejora de Salud del
+A/B/A de dos CPU fue **605–806 ms**, inferior al criterio de decisión de un
+segundo del experimento, y Corte empeoró aproximadamente 0,2 s.
+
+Se repitió el mismo A/B/A anual con PostgreSQL limitado temporalmente a
+**ocho CPU/3 GiB**. La cuota se comprobó antes, durante y después, y se
+restauró a dos CPU en `finally`. En B hubo **25 hits reales** de conteos y
+siete misses dinámicos tras captura; el oráculo en otra RR comparó los 34
+checks con cálculo canónico. El p95 fue:
+
+| Ruta | Fría A1 / candidato / A2 (ms) | Tras captura A1 / candidato / A2 (ms) |
+| --- | ---: | ---: |
+| Resumen | 4 359 / 2 901 / 2 839 | 1 289 / 1 186 / 1 203 |
+| Creación del corte | 4 593 / 3 671 / 3 759 | 1 563 / 1 789 / 1 666 |
+| Salud | 2 670 / 3 593 / 3 805 | 2 791 / 2 023 / 2 503 |
+
+Los 20 HTTP fueron válidos en cada ronda. Salud post-escritura mejoró
+**480–768 ms**, pero quedó **23 ms** por encima de 2 s y la primera lectura
+continuó sobre el límite. Corte post-escritura empeoró **123–226 ms**. El RSS
+pico de B fue **481 443 840 bytes**; A1/A2 dieron **464 846 848 / 547 127 296
+bytes**, sin atribución causal por la variación del control. La huella de Salud
+costó máximo **19,3 ms** en frío y **67,5 ms** tras captura (incluye espera);
+los locks, máximo **2,5 ms**. Este ensayo corto no reemplaza aceptación
+sostenida de cinco minutos ni prueba AWS. Se **descartó la variante 102** por
+no cerrar el presupuesto, no alcanzar el criterio de mejora reproducible y
+regresar Corte; su migración y consumidor nunca llegaron a GitHub. Los clones
+se eliminaron.
+
+Entre los checks dinámicos que aún se recalculan, el perfil SQL secuencial
+anterior situó `OPERACION_SIN_BITACORA` en **3 077 ms frío / 320 ms caliente**,
+`RESERVA_ORIGEN` en **196/94 ms** y el grupo de línea D20 en **117/24 ms**.
+La variante LATERAL de la primera consulta ya se descartó por A/B/A HTTP; no
+se acredita una optimización nueva restando tiempos secuenciales de un p95
+mixto. El punto 7 y el objetivo de dos segundos permanecen abiertos.
