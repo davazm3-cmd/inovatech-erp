@@ -43,6 +43,12 @@ terminal conocido no genera otra transferencia. Dos peticiones concurrentes con
 la misma clave pueden preparar objetos distintos, pero solo una confirma el
 localizador y recibo. La otra puede dejar un objeto no referenciado.
 
+Un rechazo de negocio detectado antes de la transferencia se confirma mediante
+el mismo corredor de comandos que `bytea`, sin escribir objetos. Conserva su
+recibo terminal y rechaza una llave reutilizada con contenido distinto. Los
+errores de autenticación/CSRF/permiso y los fallos técnicos de almacenamiento no
+se convierten en rechazos terminales de subida.
+
 No se borran objetos desde un `finally`: un error HTTP puede ocurrir después del
 COMMIT, y un COMMIT de resultado desconocido exige conciliación. Los huérfanos
 se inventarían y contrastarían con referencias/versiones de base y sus respaldos;
@@ -102,3 +108,12 @@ y [escrituras condicionales](https://docs.aws.amazon.com/AmazonS3/latest/usergui
   relajar el guardia. La base de prueba se eliminó; la repetición pasó.
 - No ejecutadas aquí: API completa del árbol integrado, AWS, migración de archivos
   reales, copia independiente de producción y recuperación en cuatro horas.
+
+Revisión posterior: se encontró que el preflight S3 rechazaba una firma inválida
+fuera del corredor y no dejaba el recibo terminal que sí conserva `bytea`. La
+regresión quedó demostrada por un ensayo rojo (4/5) que comprobó recibo ausente;
+un intento previo comparó cabeceras con identificadores por petición y se corrigió
+esa expectativa del test. La corrección repite validación autoritativa y conserva
+el rechazo sin permitir escritura en bytea por ausencia de objeto preparado.
+El ensayo posterior pasó 8/8: paridad entre proveedores, replay y cambio de cuerpo,
+cuatro casos de archivos anteriores y tres casos de autoridad/orden de respuestas.

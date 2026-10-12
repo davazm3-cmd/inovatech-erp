@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createApp} from '../src/app.js';
 import {digest} from '../src/security.js';
 import {owner,config,sesion,cliente} from './helpers.js';
-let app,http,id,recepcion,tecnico,admin;const objects=new Map();let puts=0,gets=0,afterPut=null;
+let app,http,legacyApp,legacyHttp,id,recepcion,tecnico,admin;const objects=new Map();let puts=0,gets=0,afterPut=null;
 const storage={async put({laboratoryId,content,sha256}){
  puts++;const key=`${laboratoryId}/${randomUUID()}`;objects.set(key,Buffer.from(content));
  if(afterPut)await afterPut();return {storage_target:'ensayo',object_key:key,version_id:'v1',byte_size:String(content.length),sha256};
@@ -14,10 +14,26 @@ const upload=(session,key=randomUUID(),payload=bytes,entityId=id)=>http.raw(sess
  payload,headers:{'content-type':'application/octet-stream','idempotency-key':key}});
 before(async()=>{
  app=await createApp({...config,almacenamientoArchivos:{provider:'s3'}},{almacenamientoArchivos:storage});http=cliente(app);
+ legacyApp=await createApp(config);legacyHttp=cliente(legacyApp);
  recepcion=await sesion('recepcion');tecnico=await sesion('tecnico');admin=await sesion('admin');
  id=(await owner.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[config.labId])).rows[0].customer_id;
 });
-after(async()=>{await app.close();await owner.end();});
+after(async()=>{await app.close();await legacyApp.close();await owner.end();});
+test('rechazo de firma persiste igual en S3 y bytea: replay idéntico y conflicto al cambiar el cuerpo',async()=>{
+ const start=puts;
+ for(const client of [http,legacyHttp]){
+  const key=randomUUID(),url=`/api/v1/archivos?${new URLSearchParams({entidad:'cliente',id,nombre:'ensayo.pdf',visibilidad:'interna'})}`;
+  const send=payload=>client.raw(recepcion,{method:'POST',url,payload,headers:{'content-type':'application/octet-stream','idempotency-key':key}});
+  const rejected=await send(Buffer.from('firma incorrecta'));
+  assert.equal(rejected.status,422);assert.equal(rejected.body.code,'CONTENIDO_NO_COINCIDE');
+  assert.equal(rejected.body.operation_id,key,'el rechazo de negocio debe dejar recibo terminal');
+  const again=await send(Buffer.from('firma incorrecta'));assert.equal(again.status,422);assert.deepEqual(again.body,rejected.body);
+  const changed=await send(bytes);assert.equal(changed.status,409);assert.equal(changed.body.code,'OPERACION_REUTILIZADA');
+  const terminal=(await owner.query('SELECT status,http_status FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',[config.labId,recepcion.user,key])).rows[0];
+  assert.deepEqual(terminal,{status:'rejected',http_status:422});
+ }
+ assert.equal(puts,start,'ningún rechazo o replay escribe objetos');
+});
 test('permiso, entidad y firma se verifican antes de escribir almacenamiento externo',async()=>{
  const start=puts;assert.equal((await upload(tecnico)).status,403);
  assert.equal((await upload(recepcion,randomUUID(),bytes,randomUUID())).status,404);
