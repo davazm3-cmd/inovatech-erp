@@ -34,8 +34,12 @@ respaldo deben ser de confianza, como exige restaurar código SQL de PostgreSQL.
 `ensayar.mjs` verifica primero el paquete completo, luego restaura en una base nueva
 aleatoria marcada `entorno-prueba`, en una transacción. Verifica aplicación, entorno,
 historial y privilegios, y compara los adjuntos restaurados con el manifiesto.
-Reconstruye las tres proyecciones de Salud porque cambian OID y relfilenode al
-restaurar; sus guardias deben quedar válidas. Nunca intercambia ni borra la base
+Reconstruye las tres proyecciones de Salud y la demanda original de Diferencias
+(099), porque cambian OID y relfilenode al restaurar; las cuatro guardas deben
+quedar válidas. Antes de iniciar la API y después de recuperar la cola ordinaria,
+compara además todas las claves SKU/nodos originales contra el último snapshot
+JSON de eventos, en la misma lectura repetible y sin usar el productor 099 como
+oráculo. Conserva trabajos cancelados y resoluciones tal como la consulta original. Nunca intercambia ni borra la base
 de origen. Elimina sólo su destino propio marcado, sin FORCE ni terminar conexiones
 ajenas. Si falla una comprobación, no declara recuperación completa.
 Con objetos, exige un FS destino nuevo y restaura sus versiones antes de crear la
@@ -251,3 +255,20 @@ verificación de negocio, OIDC y API disponibles. Repetir en AWS con recursos de
 y permisos restaurables. Restaurar una semilla local en menos de un segundo no prueba
 ese objetivo. Contratación, despliegue y automatización de servicios requieren autorización
 explícita; este bloque no ejecuta ninguna de esas acciones.
+
+## Compatibilidad con la proyección 099
+
+El ensayo anual aprobado con fuente `48eaeb12` precede a 099: acreditó las tres
+proyecciones entonces existentes, no la cuarta. La extensión de reconstrucción y
+oráculo está preparada sobre la integración `834705e`; su repetición funcional
+fue aprobada sobre el merge `0f1b382` y la anual permanece pendiente. No acredita AWS
+ni modifica los plazos HTTP del producto. La reconstrucción administrativa mantiene
+el límite local de quince minutos y revierte completa si falla cualquiera de las
+cuatro reconstrucciones.
+
+- Repetición pequeña 099: arnés `objetos099`, EXIT 0; 19 objetos incluyendo
+  archivo externo de 60 MiB menos 26 bytes, corte concurrente, retiro 410 y
+  autorización 401 conservados. Reconstrucción/API/cola: 2 020 ms; cuatro guardas
+  válidas y 56 claves originales iguales antes de API y después de cola,
+  cero omisiones/extras y cero errores de auditoría. Negativos sin proveedor
+  y objeto corrupto rechazados. Fuente y destino efímeros eliminados.

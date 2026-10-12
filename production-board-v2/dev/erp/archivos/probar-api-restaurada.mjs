@@ -5,6 +5,7 @@ import {performance} from 'node:perf_hooks';
 import {createApp} from '../../../apps/api/src/app.js';
 import {digest,secret} from '../../../apps/api/src/security.js';
 import {defaultConsumers,deferredTypes} from '../../../apps/api/src/dispatcher.js';
+import {verificarProyeccionesRestauradas} from './validar-proyecciones.mjs';
 import {auditarInventario} from '../../../apps/api/src/dominio/consistencia-inventario.js';
 
 export async function probarApiRestaurada({client,config,manifest,storage=null,waitQueueMs=0,requireAnnual=false,require400=false}) {
@@ -94,6 +95,7 @@ export async function probarApiRestaurada({client,config,manifest,storage=null,w
     report.outbox={before,after,wait_ms:Math.round(performance.now()-queuedStart),ordinary_interval:true,fully_recovered:after.pending===0};
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     try {
+      report.recovered_projections=await verificarProyeccionesRestauradas(client,laboratoryId);
       const audit=await auditarInventario(client,{...config,labId:laboratoryId});
       report.audit={checks:audit.checks.map(({code,level,failures})=>({code,level,failures})),error_failures:audit.checks.filter(x=>x.level==='error').reduce((n,x)=>n+x.failures,0)};
       assert.equal(report.audit.error_failures,0,'Invariantes de Inventarios tras recuperación');

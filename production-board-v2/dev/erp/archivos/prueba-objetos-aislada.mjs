@@ -69,6 +69,12 @@ try {
   const recovery=await run('./ensayar.mjs',[copy,'--objetos-fs',join(root,'fs-restaurado'),'--api','--esperar-cola-ms',annual?'900000':'60000','--exigir-400-dias',...(annual?['--exigir-anual']:[])]);
   const report=recovery.stdout.split('\n').filter(Boolean).map(line=>JSON.parse(line)).find(x=>x.rehearsal===true);
   assert.ok(report);assert.equal(report.api_available_proven,true);
+  for(const proof of [{projections:report.projections,original_keys:report.original_keys},report.api.recovered_projections]) {
+    assert.ok(proof);assert.deepEqual(Object.keys(proof.projections).sort(),['custody','material','original_demand','production']);
+    assert.ok(Object.values(proof.projections).every(v=>v===true));
+    assert.equal(proof.original_keys.missing,'0');assert.equal(proof.original_keys.extra,'0');
+    assert.equal(proof.original_keys.expected,proof.original_keys.actual);
+  }
   assert.equal(report.api.attachments.find(a=>a.id===withdrawnFixture)?.status,410,'Retiro conservado en la API recuperada');
   const after=await originals();
   assert.deepEqual(after.filter(a=>a.attachment_id!==prepared.after_cut_attachment),before,'El ensayo conserva originales bytea de la fuente');

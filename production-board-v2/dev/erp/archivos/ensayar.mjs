@@ -11,6 +11,7 @@ import {entornoRecuperacion,inventarioAdjuntos,contarFuentes,procesoDocker,pg,ow
 import {crearAlmacenamientoPrueba} from './almacenamiento-prueba.mjs';
 import {probarApiRestaurada} from './probar-api-restaurada.mjs';
 import {comprobarEspacio} from './comprobar-espacio.mjs';
+import {verificarProyeccionesRestauradas} from './validar-proyecciones.mjs';
 
 const [directory,...extra]=process.argv.slice(2);
 const flags={objects:null,api:false,wait:0,annual:false,old:false};
@@ -75,14 +76,17 @@ try {
   const rebuildProgress=setInterval(()=>console.log(JSON.stringify({stage:'rebuilding_projections',elapsed_ms:Math.round(performance.now()-rebuildStart),limit_ms:900000})),10000);
   try {
     await restored.query("SET LOCAL statement_timeout='15min'");
-    await restored.query('SELECT health_production_rebuild(),health_custody_rebuild(),health_material_rebuild()');await restored.query('COMMIT');
+    await restored.query('SELECT health_production_rebuild(),health_custody_rebuild(),health_material_rebuild(),inventory_demand_original_rebuild()');await restored.query('COMMIT');
   } catch(e) {await restored.query('ROLLBACK');throw e;}
   finally {clearInterval(rebuildProgress);}
   const lab=(await restored.query('SELECT id FROM laboratory_context')).rows[0].id;
-  const proof=(await restored.query('SELECT health_production_valid($1) AS production,health_custody_valid($1) AS custody,health_material_valid($1) AS material',[lab])).rows[0];
-  assert.ok(Object.values(proof).every(x=>x===true),'Proyecciones válidas después de reconstrucción');
+  let recoveryProof;
+  await restored.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  try {recoveryProof=await verificarProyeccionesRestauradas(restored,lab);}
+  finally {await restored.query('ROLLBACK');}
+  const proof=recoveryProof.projections;
   const api=flags.api?await probarApiRestaurada({client:restored,config:restoredConfig,manifest,storage,waitQueueMs:flags.wait,requireAnnual:flags.annual,require400:flags.old}):null;
-  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,projections:proof,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
+  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,projections:proof,original_keys:recoveryProof.original_keys,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
 } finally {
   await restored?.end().catch(()=>{});await owner.end();
   try {
