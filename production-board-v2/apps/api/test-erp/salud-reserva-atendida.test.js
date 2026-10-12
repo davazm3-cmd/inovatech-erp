@@ -5,8 +5,15 @@ import {owner,config,sesion,nuevaApp,cliente} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {contexto,saludDato} from '../src/dominio/inteligencia.js';
 import {authFor} from '../src/security.js';
-const lab=config.labId;let app,http,admin,technician,coordinator;
-before(async()=>{app=await nuevaApp();http=cliente(app);admin=await sesion('admin');technician=await sesion('tecnico');coordinator=await sesion('coordinador');});
+const lab=config.labId;let app,http,admin,technician,coordinator,reader;
+before(async()=>{app=await nuevaApp();http=cliente(app);admin=await sesion('admin');technician=await sesion('tecnico');coordinator=await sesion('coordinador');
+ const user=randomUUID(),role=randomUUID();
+ await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[lab,user,'Lectura Salud sin Inventarios · SINTÉTICO']);
+ await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)',[lab,role,'Salud sin Inventarios · SINTÉTICO']);
+ await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope) VALUES($1,$2,$3,'inteligencia.leer','laboratorio')",[randomUUID(),lab,role]);
+ await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)',[lab,user,role]);
+ reader=await sesion(user);
+});
 after(async()=>{try{await app.close();}finally{await owner.end();}});
 // Oráculo literal anterior: suma de TODOS surtidos por reason, sin estados ni
 // SKU añadidos. Detecta incluso el surtido cuyo SKU no coincide con la reserva.
@@ -54,11 +61,15 @@ test('RESERVA_ATENDIDA conserva filas y errores incluso cancelada, SKU discordan
   const own=(await c.query('SELECT * FROM ('+inner(actualSQL)+') q WHERE reservation_id=$2',[lab,reservation.id])).rows;
   assert.equal(own.length,1,'Cancelada con surtido discordante sigue visible como error');
   // Igualdad completa de Salud con permisos reales, incluida ocultación de refs.
-  for(const session of [admin,coordinator]) {
+  for(const session of [admin,coordinator,reader]) {
    const ctx=await contexto(c,config,await authFor(c,config,session.token));
    const old=await saludDato(c,ctx,{auditoriaInventario:async()=>expected});
    const fast=await saludDato(c,ctx,{auditoriaInventario:async()=>actual});
    assert.deepEqual(fast,old);
+   const conflict=fast.conflictos.find(x=>x.id==='inventario_reserva_atendida');
+   assert.ok(conflict&&conflict.conteo>0,'Anomalía propia presente: la privacidad no se prueba con conjunto vacío');
+   if(session===reader) {assert.equal(ctx.inventario,false);assert.deepEqual(conflict.ejemplos,[]);}
+   else {assert.equal(ctx.inventario,true);assert.ok(conflict.ejemplos.length>0);}
   }
  }finally{await c.query('ROLLBACK');c.release();}
 });
@@ -66,8 +77,8 @@ test('RESERVA_ATENDIDA conserva filas y errores incluso cancelada, SKU discordan
 test('Salud mantiene autorización y no expone referencias de Inventarios sin permiso',async()=>{
  assert.equal((await app.inject({url:'/api/v1/inteligencia/salud'})).statusCode,401);
  assert.equal((await http.get(technician,'/api/v1/inteligencia/salud')).status,403);
- for(const session of [admin,coordinator]) {
+ for(const session of [admin,coordinator,reader]) {
   const result=await http.get(session,'/api/v1/inteligencia/salud');assert.equal(result.status,200);
-  if(session===coordinator)assert.ok(result.body.conflictos.filter(x=>x.id.startsWith('inventario_')).every(x=>x.ejemplos.length===0));
+  if(session===reader)assert.ok(result.body.conflictos.filter(x=>x.id.startsWith('inventario_')).every(x=>x.ejemplos.length===0));
  }
 });

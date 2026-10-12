@@ -5,6 +5,7 @@ import pg from 'pg';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {crearCacheLectura} from '../src/dominio/salud-cache.js';
 import {leerHistorial} from '../src/modulos/produccion.js';
+import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 after(()=>owner.end());
 
@@ -285,12 +286,21 @@ test('un error del productor no se interpreta como ausencia de marca',async()=>{
 });
 
 test('la corrección de fecha no pierde un commit posterior al entregar una UP',async()=>{
-  const fila=(await owner.query(`SELECT pu.id AS unit_id,pu.order_id,oa.committed_due_date::text AS fecha_original FROM production_units pu
-    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-    WHERE pu.laboratory_id=$1 AND pu.status IN ('en_flujo','lista') AND oa.cancelled_at IS NULL
-      AND NOT EXISTS(SELECT 1 FROM production_units d WHERE d.laboratory_id=pu.laboratory_id
-        AND d.order_id=pu.order_id AND d.delivered_at IS NOT NULL) LIMIT 1`,[config.labId])).rows[0];
-  assert.ok(fila,'la semilla requiere una orden con UP todavía sin entregar');
+  // Fixture propia: no modifica una UP de la semilla ni conserva reservas
+  // incompatibles con su entrega. La orden permanece sin incorporar y sin
+  // eventos/materiales; su UP de ensayo se elimina con los triggers activos.
+  const app=await nuevaApp();
+  const http=cliente(app),recepcion=await sesion('recepcion');
+  try {
+  const propia=await capturarOrden(http,recepcion,{patient:'Carrera Historial · SINTÉTICO'});
+  const unitId=randomUUID();
+  const inserted=await owner.query(`INSERT INTO production_units(laboratory_id,id,code,order_id,work_id,line_id,route_id,route_version,
+    node_ordinal,station_id,entered_at,status,quality_status,created_by)
+    SELECT laboratory_id,$2,'fixture',$3,$4,line_id,route_id,route_version,node_ordinal,station_id,
+      clock_timestamp()-interval '1 day','en_flujo','pendiente',created_by
+    FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' LIMIT 1`,[config.labId,unitId,propia.orderId,propia.workIds[0]]);
+  assert.equal(inserted.rowCount,1);
+  const fila={unit_id:unitId,order_id:propia.orderId,fecha_original:null};
   await owner.query(`UPDATE order_admin SET committed_due_date=current_date+30,revision=revision+1
     WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id]);
   const a=await owner.connect(),b=await owner.connect();
@@ -323,9 +333,12 @@ test('la corrección de fecha no pierde un commit posterior al entregar una UP',
     await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();
     await owner.query(`UPDATE order_admin SET committed_due_date=$3,revision=revision+1
       WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id,fila.fecha_original]);
-    // La UP entregada queda sólo en el clon desechable: la guarda prohíbe
-    // volver a abrirla y la suite nunca utiliza datos reales.
+    await owner.query('DELETE FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unitId]);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unitId])).rows[0].n,0);
+    const audit=await auditarInventario(owner,{labId:config.labId});
+    assert.equal(audit.ok,true,JSON.stringify(audit.checks.filter(x=>x.level==='error'&&x.failures)));
   }
+  } finally {await app.close();}
 });
 
 test('el marcador de nueva orden se consume, se protege y exige productor automático',async()=>{
