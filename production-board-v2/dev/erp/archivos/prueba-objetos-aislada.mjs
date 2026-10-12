@@ -1,7 +1,8 @@
 // Ensayo combinado 8/9: fuente, copia y destino FS diferentes, únicamente datos del arnés.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,rm,open} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {mkdtemp,rm,open,readFile,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -66,6 +67,18 @@ try {
     try {await run('./ensayar.mjs',[copy,'--objetos-fs',join(root,'rechazo-corrupto')],{failure:/RECUPERACION_INVALIDA: checksum\/tamaño objects/});}
     finally {await handle.write(byte,0,1,position);}
   } finally {await handle.close();}
+  // Un historial SQL igual no basta: el producto/dependencias del commit
+  // respaldado deben ser compatibles. Rechazos antes de abrir/crear destino.
+  const manifestPath=join(copy,'manifiesto.json'),checksumPath=join(copy,'manifiesto.sha256');
+  const originalManifest=await readFile(manifestPath),originalChecksum=await readFile(checksumPath);
+  try {
+    for(const [commit,error] of [['f'.repeat(40),/CODIGO_RESPALDO_NO_DISPONIBLE/],
+      ['626a2ca6702203cf4f7bcbbaf363cd1ad6db55c2',/CODIGO_RESPALDO_INCOMPATIBLE/]]) {
+      const changed=Buffer.from(JSON.stringify({...manifest,code_commit:commit}));
+      await writeFile(manifestPath,changed);await writeFile(checksumPath,createHash('sha256').update(changed).digest('hex')+'\n');
+      await run('./ensayar.mjs',[copy,'--objetos-fs',join(root,'rechazo-codigo')],{failure:error});
+    }
+  } finally {await writeFile(manifestPath,originalManifest);await writeFile(checksumPath,originalChecksum);}
   const recovery=await run('./ensayar.mjs',[copy,'--objetos-fs',join(root,'fs-restaurado'),'--api','--esperar-cola-ms',annual?'900000':'60000','--exigir-400-dias',...(annual?['--exigir-anual']:[])]);
   const report=recovery.stdout.split('\n').filter(Boolean).map(line=>JSON.parse(line)).find(x=>x.rehearsal===true);
   assert.ok(report);assert.equal(report.api_available_proven,true);

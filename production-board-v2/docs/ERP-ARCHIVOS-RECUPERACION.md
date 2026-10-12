@@ -286,3 +286,26 @@ cuatro reconstrucciones.
   avisos históricos conservados. RSS máximo observado 301 727 744 bytes.
   Bases propias eliminadas; histórica intacta. No acredita rendimiento con
   veinte sesiones ni volumen anual representativo de adjuntos ni RTO AWS.
+
+## Cierre de compatibilidad de código y limpieza
+
+El manifiesto identifica un commit disponible. Preparación y ensayo verifican que
+los árboles de API, migraciones, web, dominio compartido y dependencias/Node sean
+iguales y estén confirmados. Commits distintos que sólo cambien herramientas o
+documentación pueden usar el mismo respaldo; cambios de producto requieren una
+versión compatible explícitamente verificada. No se descarga código ni se archivan
+credenciales. La provisión de artefactos y configuración restaurables queda en el
+simulacro operativo completo.
+
+La limpieza siempre intenta comprobar/borrar exclusivamente el destino marcado
+y cerrar administración, incluso si falla el cierre de la conexión de origen.
+Un marcador ajeno o DROP bloqueado conserva los objetos; nunca usa FORCE.
+Estos ajustes fueron verificados sobre el producto de `59cbb8e`: 16/16 pruebas
+puras, build/lint aprobados y 228/228 pruebas sin base. Ensayo aislado
+`recovery_code` aprobado: 19 objetos, máximo externo, corte concurrente,
+56 claves/nodos originales iguales, cuatro guardas válidas y auditoría sin errores;
+restauración/API/cola en 1 941 ms. Cuatro rechazos esperados antes de crear destino:
+proveedor ausente, objeto corrupto, commit desconocido y producto incompatible.
+Fuente/destino propios eliminados; los tests negativos de cierre del dueño,
+marcador ajeno y DROP bloqueado acreditan cierre administrativo y retención segura.
+Esto no sustituye la evidencia anual de `de94ae1` ni prueba RTO AWS.

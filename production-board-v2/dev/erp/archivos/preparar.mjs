@@ -9,6 +9,7 @@ import {huellaArchivo,escribirManifiesto,verificarPaquete} from './manifiesto.mj
 import {crearAlmacenamientoPrueba} from './almacenamiento-prueba.mjs';
 import {escribirDespuesCorte} from './escribir-despues-corte.mjs';
 import {comprobarEspacio} from './comprobar-espacio.mjs';
+import {verificarCompatibilidadCodigo} from './version-codigo.mjs';
 
 const [directory,...extra]=process.argv.slice(2);
 let objectsRoot=null,concurrentWrite=false;
@@ -25,8 +26,7 @@ try {
   if(objectsRoot)storage=await crearAlmacenamientoPrueba({config,root:objectsRoot});
   const git=spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'});
   if(git.status!==0) throw new Error('Falta revisión Git');
-  const dirty=spawnSync('git',['status','--porcelain','--','apps/api/src','apps/api/migrations'],{encoding:'utf8'});
-  if(dirty.status!==0 || dirty.stdout.trim()) throw new Error('Fuentes API/migraciones deben corresponder al commit registrado');
+  verificarCompatibilidadCodigo(git.stdout.trim());
   await mkdir(partial,{mode:0o700});created=true;
   await owner.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const cut=(await owner.query('SELECT pg_export_snapshot() AS snapshot,clock_timestamp() AS captured_at')).rows[0];

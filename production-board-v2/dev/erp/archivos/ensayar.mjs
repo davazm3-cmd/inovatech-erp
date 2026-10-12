@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {mkdir,readFile,rm} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
 import {performance} from 'node:perf_hooks';
 import {resolve,sep} from 'node:path';
 import {pipeline} from 'node:stream/promises';
@@ -12,6 +12,8 @@ import {crearAlmacenamientoPrueba} from './almacenamiento-prueba.mjs';
 import {probarApiRestaurada} from './probar-api-restaurada.mjs';
 import {comprobarEspacio} from './comprobar-espacio.mjs';
 import {verificarProyeccionesRestauradas} from './validar-proyecciones.mjs';
+import {verificarCompatibilidadCodigo} from './version-codigo.mjs';
+import {limpiarDestino} from './limpiar-destino.mjs';
 
 const [directory,...extra]=process.argv.slice(2);
 const flags={objects:null,api:false,wait:0,annual:false,old:false};
@@ -28,11 +30,12 @@ if(!directory || !Number.isSafeInteger(flags.wait) || flags.wait>14400000 || (fl
 const start=performance.now();
 // Ningún acceso a DB ni CREATE hasta comprobar TODOS los artefactos.
 const manifest=await verificarPaquete(resolve(directory));
+const code=verificarCompatibilidadCodigo(manifest.code_commit);
 if(manifest.attachments.some(a=>a.storage==='object') && !flags.objects) throw new Error('OBJETOS_NO_INTEGRADOS: proporcionar FS destino nuevo; no se permite restaurar DB sin sus versiones');
 const {config,owner,container}=await entornoRecuperacion();
 const target=`innovatech_erp_local_test_rec_${randomBytes(6).toString('hex')}`;
 const admin=new pg.Client({...ownerDb(config),database:'postgres'});
-let created=false,restored,storage,objectsDirectory,objectsCreated=false,databaseRemoved=false;
+let created=false,restored,storage,objectsDirectory,objectsCreated=false;
 try {
   if(manifest.database!==config.db.database) throw new Error('Origen del paquete distinto de la base marcada del arnés');
   const expected=(await readMigrations()).map(({name,sha256})=>({name,sha256}));
@@ -86,19 +89,7 @@ try {
   finally {await restored.query('ROLLBACK');}
   const proof=recoveryProof.projections;
   const api=flags.api?await probarApiRestaurada({client:restored,config:restoredConfig,manifest,storage,waitQueueMs:flags.wait,requireAnnual:flags.annual,require400:flags.old}):null;
-  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,projections:proof,original_keys:recoveryProof.original_keys,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
+  console.log(JSON.stringify({rehearsal:true,source:config.db.database,temporary_database:target,attachments:manifest.attachments.length,objects:manifest.attachments.filter(a=>a.storage==='object').length,code,projections:proof,original_keys:recoveryProof.original_keys,disk,elapsed_ms:Math.round(performance.now()-start),scope:'local-synthetic',api,aws_rto_proven:false,api_available_proven:Boolean(api)}));
 } finally {
-  await restored?.end().catch(()=>{});await owner.end();
-  try {
-    if(created) {
-      const mark=(await admin.query("SELECT shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=$1",[target])).rows[0]?.marker;
-      if(mark!=='entorno-prueba') throw new Error('No se elimina destino sin marca: investigar');
-      // Sin FORCE/terminación de sesiones: una conexión ajena impide eliminarlo.
-      await admin.query(`DROP DATABASE ${target}`);
-      databaseRemoved=true;
-    }
-  } finally {
-    await admin.end().catch(()=>{});await storage?.close();
-    if(objectsCreated && (!created || databaseRemoved))await rm(objectsDirectory,{recursive:true,force:true});
-  }
+  await limpiarDestino({restored,owner,admin,created,target,storage,objectsCreated,objectsDirectory});
 }
