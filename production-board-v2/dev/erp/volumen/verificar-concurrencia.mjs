@@ -18,7 +18,8 @@ const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
-if(!Number.isInteger(duration)||duration<0||duration>300||!Number.isInteger(think)||think<100||think>60000
+// La jornada operativa confirmada dura diez horas; el arnés debe poder medirla completa.
+if(!Number.isInteger(duration)||duration<0||duration>36000||!Number.isInteger(think)||think<100||think>60000
   ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
 if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
 await exigirBaseDePrueba(owner,config.db.database);
