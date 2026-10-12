@@ -36,9 +36,11 @@ el origen. Los checksums prueban integridad, no quién produjo el paquete.
 2. Preparar exclusivamente datos sintéticos: 26 000 órdenes en 260 días laborales,
    veinte sesiones y perfil de adjuntos declarado. Conservar pendiente de 400 días,
    exportación superior a 20 000 filas y oráculos completos de permisos/filas.
-   Reutilizar la cadencia declarada: jornada de diez horas, lecturas cada sesenta
-   segundos y captura cada 360 segundos; separar primera lectura, fase posterior
-   a escritura y cinco minutos sostenidos de un diagnóstico breve.
+   Ejecutar una corrida sostenida de las diez horas operativas completas, con veinte
+   sesiones que leen una vez cada sesenta segundos y una captura cada 360 segundos.
+   Mantener autenticación/renovación de sesiones normal durante toda la jornada.
+   La corrida de cinco minutos es una verificación previa distinta: no sustituye
+   las diez horas. Separar primera lectura, fase posterior a escritura y cada carga.
 3. Medir arranque, primera lectura y primer corte realmente primeros en un proceso
    nuevo; distinguir caché del proceso de buffers del servicio de base. Si readiness
    precalienta datos, medir su coste y nombrar el primer HTTP como posterior al
