@@ -74,7 +74,10 @@ export async function registrar({app, pool, config,options={}}) {
     if(config.almacenamientoArchivos?.provider==='s3'){
       if(!storage)throw new ApiError(503,'ALMACENAMIENTO_NO_DISPONIBLE');
       const c=await pool.connect();let necesitaObjeto=true;
-      try{await c.query('BEGIN READ ONLY');const auth=await authFor(c,config,req.cookies.innovatech_session);csrf(req,auth,config);
+      // Las entidades pueden comprobar su estado con FOR SHARE (p. ej. una
+      // orden abierta). Esta transacción corta admite esos bloqueos y termina
+      // antes de transferir el objeto; la publicación vuelve a validarlos.
+      try{await c.query('BEGIN');const auth=await authFor(c,config,req.cookies.innovatech_session);csrf(req,auth,config);
         authorizeUpload(auth);
         // Un replay conserva el resultado terminal sin otra transferencia ni
         // aplicar límites posteriores. commandRunner verifica el hash y autoría.
