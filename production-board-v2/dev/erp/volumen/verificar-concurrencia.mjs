@@ -10,6 +10,8 @@ import {join,relative} from 'node:path';
 import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from './comun.mjs';
 import pg from 'pg';
+import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
+import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
@@ -18,6 +20,7 @@ const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
 if(!Number.isInteger(duration)||duration<0||duration>300||!Number.isInteger(think)||think<100||think>60000
   ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
+if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
@@ -25,7 +28,7 @@ const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_va
   health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
   protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
-  primera_ronda:{negocio_precalentado:!process.argv.includes('--primera-fria'),
+  primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
@@ -127,7 +130,7 @@ try{
   }
   for(let round=0;round<rounds;round++){
     const samples=[];
-    await Promise.all(people.map(async p=>{for(const resource of allowed.get(p.profile)){
+    await Promise.all(people.map(async p=>{for(const resource of ordenarRecursosRonda(allowed.get(p.profile),round,process.argv.includes('--primero-corte-produccion'))){
       const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,perfil:p.profile,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error});
       if(r.status!==(resource.body?201:200))report.fallos.push(`Ronda ${round+1} ${resource.path}: ${r.status}`);
       if(mode==='finanzas'&&r.status===200){const hash=createHash('sha256').update(JSON.stringify(r.body)).digest('hex');
@@ -143,6 +146,7 @@ try{
   }
   if(duration){
     const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
+    let ciclosEscritura=0;
     const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
     const load=people.map(async(p,index)=>{let i=index;
       while(performance.now()<deadline){const rs=allowed.get(p.profile),resource=rs[i++%rs.length];if(!resource)break;
@@ -153,8 +157,8 @@ try{
         await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));
       }
     });
-    if(process.argv.includes('--escrituras'))load.push((async()=>{
-      while(performance.now()<deadline){
+    if(process.argv.includes('--escrituras'))load.push(ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,
+      escribir:async()=>{
         try{const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
           const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
           if(detail.status!==200)throw Error('No se leyó la orden capturada');
@@ -166,11 +170,10 @@ try{
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
           writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true});
         }catch(e){report.fallos.push('Escritura sostenida: '+e.message);}
-        await new Promise(resolve=>setTimeout(resolve,Math.min(writeThink,Math.max(0,deadline-performance.now()))));
       }
-    })());
+    }).then(n=>{ciclosEscritura=n;}));
     await Promise.all(load);
-    report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,escrituras:writes,muestras:samples,
+    report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
       recursos:Object.fromEntries(resources.map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
         if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};
@@ -179,6 +182,8 @@ try{
   const pending=message('stats');api.send('stats');report.api=await pending;
   const ws=report.api.esperas_ms;report.api.esperas={n:ws.length,p95_ms:p95(ws),max_ms:Math.max(...ws)};delete report.api.esperas_ms;
   report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
+  report.marcadores_orden_sin_consumir=(await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n;
+  if(report.marcadores_orden_sin_consumir!==0)report.fallos.push('Marcadores de orden nueva sin consumir al finalizar');
   const marks=(await owner.query('SELECT transaction_id::text AS xid FROM health_changes WHERE laboratory_id=$1 AND transaction_id>$2::xid8',[config.labId,report.horizonte_inicial])).rows.map(x=>x.xid);
   report.marcas_durante=marks.length;report.causas_marcas=[];
   report.proyecciones_finales=await estadoProyecciones();

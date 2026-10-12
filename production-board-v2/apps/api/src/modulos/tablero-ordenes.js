@@ -166,6 +166,9 @@ export async function leerOrdenesTablero(c, config, req, auth) {
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
   const leerCorteOrdenes=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
+  // Fuente privada común: el SQL no depende de la visibilidad económica.
+  // La autorización y los cortes publicables siguen separados por permisos.
+  const leerFuenteOrdenes=crearCacheLectura({limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
   // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
   app.calentarConexion?.(c => c.query('SELECT id FROM orders WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
@@ -207,6 +210,7 @@ export async function registrar({app, pool, config}) {
       const today = await labToday(c, config);
       const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
       const compact=await leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async()=>{
+      const fuente=await leerFuenteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,ahora},async()=>{
       const bounds=(await c.query(`SELECT
         (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
         (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
@@ -267,13 +271,16 @@ export async function registrar({app, pool, config}) {
         row.works=row.works.map(([work_id,position,name,category,catalog_item_id,quantity,unit,line_code])=>
           ({work_id,position,name,category,catalog_item_id,quantity,unit,line_code}));
       }
-      const candidates = rows.map(r => proyectar(r, auth, today));
-      const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = rows.length > 0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+      return congelarLectura({rows,hayOrdenes,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
+        desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+      });
+      const candidates = fuente.rows.map(r => proyectar(r, auth, today));
+      const items = candidates.filter(o => coincideOrden(o, q, today));
+      const hayOrdenes = fuente.hayOrdenes;
       const data=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
       const encodedChunks=Array.from({length:Math.ceil(data.items.length/50)},(_,i)=>compactarBloqueOrdenes(data.items.slice(i*50,(i+1)*50)));
-      return congelarLectura({...data,encodedChunks,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
-        desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+      return congelarLectura({...data,encodedChunks,vence_ms:fuente.vence_ms,desde_ms:fuente.desde_ms});
       });
       const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
       return {status: 201, result: {operation_id: key, ...cut}};

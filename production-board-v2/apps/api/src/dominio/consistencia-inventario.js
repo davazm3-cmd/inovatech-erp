@@ -94,11 +94,13 @@ const CHECKS = [
   // Lo surtido y lo consumido se suman una sola vez por reserva y se unen a ella (H-09): antes se buscaban por cada reserva en
   // todo el libro (reservas × movimientos). El surtido nombra su reserva en `reason` ('surtido de reserva <id>', surtido.js).
   ['RESERVA_ATENDIDA', 'Lo atendido de cada reserva es lo surtido para ella más lo consumido directamente a su cuenta', `
-    WITH s AS (SELECT m.reason,-sum(m.quantity) AS q FROM stock_movements m WHERE m.laboratory_id=$1 AND m.movement_type='surtido' GROUP BY m.reason),
+    WITH s AS (SELECT rr.id AS reservation_id,-sum(m.quantity) AS q FROM stock_reservations rr JOIN stock_movements m
+      ON m.laboratory_id=rr.laboratory_id AND m.reason='surtido de reserva '||rr.id
+      WHERE rr.laboratory_id=$1 AND m.movement_type='surtido' GROUP BY rr.id),
       co AS (SELECT co.reservation_id,sum(co.applied_to_reservation) AS q FROM inventory_consumptions co WHERE co.laboratory_id=$1 AND co.reservation_id IS NOT NULL
         GROUP BY co.reservation_id),
       x AS (SELECT r.order_id,r.work_id,r.sku_id,r.id,r.fulfilled,coalesce(s.q,0)+coalesce(co.q,0) AS q FROM stock_reservations r
-        LEFT JOIN s ON s.reason='surtido de reserva '||r.id LEFT JOIN co ON co.reservation_id=r.id WHERE r.laboratory_id=$1)
+        LEFT JOIN s ON s.reservation_id=r.id LEFT JOIN co ON co.reservation_id=r.id WHERE r.laboratory_id=$1)
     SELECT ${trabajo('x.order_id', 'x.work_id', 'x.sku_id')}||': atendido '||x.fulfilled::text||', registros '||x.q::text AS ref,x.id AS reservation_id
     FROM x WHERE x.fulfilled<>x.q`],
   ['RESERVA_ESTADO', 'Una reserva está surtida exactamente cuando se atendió completa', `
@@ -304,11 +306,17 @@ const CHECKS_COSTOS = [
     WHERE x.created_at<x.anterior`, 'aviso'],
 ];
 
-export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false} = {}) {
+export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false,avisos=null} = {}) {
+  const comprobaciones=[...CHECKS,...(costos?CHECKS_COSTOS:[])];
+  const conocidos=new Set(comprobaciones.filter(x=>x[3]==='aviso').map(x=>x[0]));
+  if(avisos!==null&&(!Array.isArray(avisos)||avisos.some(code=>!conocidos.has(code))))throw new TypeError('Selección interna de avisos inválida');
+  // Por defecto la auditoría sigue completa. Salud pide únicamente los avisos
+  // que presenta; los errores siempre se evalúan, incluso con avisos vacíos.
+  const seleccion=avisos===null?null:new Set(avisos);
   if(!lecturasConcurrentes)c=crearColaConsultas(c);
   const grupos = new Map();
   const estado=(await c.query('SELECT public.health_custody_valid($1) AS custodia,public.health_material_valid($1) AS material',[config.labId])).rows[0];
-  const tareas=[...CHECKS,...(costos?CHECKS_COSTOS:[])].map(async([code,description,sql,level='error'])=>{
+  const tareas=comprobaciones.filter(([code,,,level='error'])=>level!=='aviso'||seleccion===null||seleccion.has(code)).map(async([code,description,sql,level='error'])=>{
     if (sql.grupo) {
       // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
       if (!grupos.has(sql.grupo)) {

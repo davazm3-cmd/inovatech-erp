@@ -1220,3 +1220,260 @@ inversiones de `frozen_at`; el mayor retroceso de `created_at` era 1,756 s
 en el original y 16,29 h después del reparto. Esto distingue la evidencia
 original de los efectos del generador; no acredita un error de importes ni
 autoriza modificar reglas contables o rebajar la auditoría.
+
+La proyección 099 conserva por trabajo y SKU las claves y nodos del evento
+original que usa Diferencias. La migración anual en un clon marcado terminó
+en **7 168 ms** sin ampliar el plazo de ejecución; la instalación nueva sin
+semillas terminó con cero órdenes y guardas válidas. Ocho regresiones aisladas
+comprueban equivalencia con el SQL canónico, historial, corrección,
+cancelación, permisos, rollback, disparadores y un lector anterior a un commit
+concurrente. El listado anual produjo las mismas filas y estados en la misma
+instantánea; su consulta pasó de 1 184 a 676 ms en lectura caliente de
+diagnóstico. Las guardas agregaron 141–200 ms. Estos tiempos no acreditan
+todavía el objetivo HTTP ni la carga de veinte sesiones.
+
+Salud ahora calcula todos los errores y los dos avisos de inventario que
+presenta. La auditoría general sigue ejecutando todos los avisos, incluido
+`COSTO_ORDEN`; once regresiones aisladas compararon el JSON de Salud,
+confirmaron los avisos y errores visibles, y comprobaron que el SQL omitido
+solo correspondía a avisos fuera de esa vista. La combinación con archivos,
+la proyección 099 y los cambios de concurrencia pasó build, lint y **212/212**
+pruebas sin base. La suite API integrada pasó **970/970** pruebas; el CI de
+verificación de esta rama pasó sus cinco jobs requeridos.
+
+La prueba fría conjunta sobre la copia anual, PostgreSQL con dos CPU/3 GiB,
+veinte identidades, pausa de sesenta segundos y escritura cada 360 segundos
+**falló por latencia**. Hubo cero errores HTTP y la captura, corrección y
+cancelación (201/200/200) quedó visible; las tres proyecciones previas
+permanecieron válidas. Primera ronda p95: Resumen **2 651 ms**, creación de
+Producción **1 664 ms**, Salud **3 748 ms**, Órdenes **1 289 ms**, Diferencias
+**2 057 ms** y Consumo **1 225 ms**. Tras la escritura, los p95 fueron
+respectivamente **7 870**, **8 421**, **7 124**, **2 693**, **6 533** y
+**4 943 ms**; Rentabilidad dio **283 ms**. Las consultas productoras de Unidades
+y Diferencias tuvieron dos ejecuciones cada una, con máximos medidos de
+**5 753** y **4 898 ms**. Los tiempos `Client.query` incluyen espera/cola;
+no son por sí solos tiempo de ejecución de PostgreSQL. Pico RSS API:
+**598 491 136 bytes** (~571 MiB), aún por encima de 512 MiB, umbral sin
+confirmar. PostgreSQL alcanzó 201,46 % de una CPU, aproximadamente su cuota
+de dos CPU; el máximo de espera de conexión fue 1 829 ms, cola máxima uno.
+Las mediciones mantienen abierta la aceptación de capacidad. El siguiente
+diagnóstico separa subplanes de Unidades y el costo de sus transformaciones,
+sin bajar presupuestos ni usar las rondas calientes como prueba de éxito.
+
+El SQL exacto de Unidades, con plan genérico y 9 064 filas, tardó **325–484 ms**
+en `EXPLAIN ANALYZE` aislado. La consulta escribió unos 3 470 bloques
+temporales, de los cuales unos 1 980 correspondieron a la CTE de unidades.
+Un ensayo de solo lectura con la misma instantánea ejecutó Unidades
+y Diferencias secuencialmente y a la vez: PostgreSQL tardó **299–386 ms** en
+Unidades y **848–906 ms** en Diferencias; la ejecución simultánea no produjo
+bloqueos. Estas cifras no sustituyen los tiempos de red, preparación y carga
+mixta: el productor integrado llegó a 5 753 ms en `Client.query`.
+
+Una repetición diagnóstica de **90 s** con veinte identidades, una consulta por
+minuto y una captura/corrección/cancelación, conservó **cero errores HTTP** y
+repitió el incumplimiento: p95 sostenido de Resumen **7 970 ms**, Producción
+**8 347 ms**, Salud **8 003 ms**, Diferencias **7 007 ms**, Órdenes **2 499 ms**
+y Consumo **5 712 ms**. El observador leyó actividad cada 200 ms durante 180 s,
+sin SQL ni parámetros en su salida: encontró ocho instantes con espera de
+extensión de `read_queries` y su tabla TOAST durante las inserciones de los
+cortes. Los hashes coincidieron con `INSERT read_queries` y
+`INSERT read_query_items`, **no** con el borrado de cortes caducados. Por eso
+la propuesta exploratoria para cambiar dicha limpieza no se integró. La
+extensión fue una ráfaga breve; no explica por sí sola los ocho segundos.
+
+La guarda de demanda original 099 se desglosó en el clon anual (132 073
+trabajos), en tres lecturas `REPEATABLE READ READ ONLY`: mediana completa
+**228 ms**, fingerprint de catálogo **1,9 ms**, correspondencia de encabezado
+con fuente **101 ms** y las otras tres comprobaciones **0,4/19/17 ms**.
+Se conserva íntegra: quitarla o debilitar su verificación no resolvería la
+saturación observada.
+
+Como optimización acotada, Órdenes comparte ahora su fuente SQL interna entre
+las variantes con y sin visibilidad económica; cada perfil conserva su
+proyección, filtro autorizado y corte privado. Nueve pruebas aisladas pasaron,
+incluida la orden de 400 días, igualdad con la lectura canónica, permisos y
+captura concurrente. En el clon anual, el oráculo comparó **4 227 órdenes** y
+la segunda variante pasó de **325 a 131 ms**, eliminando una de dos ejecuciones
+SQL de la fuente. Una comparación ABA posterior en tres procesos Node 22
+independientes, con la misma copia anual marcada, conservó los hashes completos
+de las **4 227** órdenes para administración y recepción. La primera lectura
+de administración fue **845/491/851 ms** (base/cambio/base) y la de recepción
+**424/120/394 ms**. El RSS máximo del proceso, sin recolección forzada, fue
+**332/373/317 MiB**: el cambio agregó aproximadamente **40–55 MiB** en esta
+prueba. Aún requiere medición de veinte sesiones; no acredita el presupuesto
+de 512 MiB ni el SLA global.
+
+Ya existe una medición anterior con **ocho CPU** de PostgreSQL sobre
+`7cc2d0e`, anterior a la integración 099 y a esta mejora: Resumen y Salud
+iniciales **2 399/2 890 ms**, y sostenidos **2 947/3 551 ms**; Producción
+sostenida **3 492 ms**. También falló, por lo que aumentar la cuota a ciegas
+no constituye una corrección ni una validación del tamaño de AWS.
+
+La carga repetida sobre `58978f1` conservó veinte identidades, una lectura por
+minuto durante cinco minutos, una escritura cada 360 segundos y PostgreSQL con
+dos CPU/3 GiB. La primera preparación del clon falló **antes de HTTP**:
+`inventory_demand_original_rebuild()` de la migración 099 agotó los 10 s de
+`statement_timeout`; el arnés eliminó la base. Una repetición idéntica sí aplicó
+099 y completó la prueba. Es variación del arranque administrativo anual, no un
+error HTTP ni evidencia de que la primera lectura cumpla. Se separa el plazo
+del migrador (120 s por sentencia) del de la API (10 s), sin editar 099 ni sus
+datos, y se comprueba en el clúster desechable que una configuración de 1 ms
+para peticiones no interrumpe una instalación nueva. El plazo administrativo
+no limita la duración total de la transacción de migraciones.
+
+La primera ronda HTTP siguió fuera de presupuesto: Resumen **3 559 ms**,
+Salud **4 199 ms**, corte de Órdenes **1 482 ms** y Consumo **1 466 ms**;
+Producción **1 725 ms**. Tras captura/corrección/cancelación visible
+(201/200/200), los p95 sostenidos fueron Resumen **8 430 ms**, Producción
+**9 040 ms**, Salud **7 635 ms**, Diferencias **7 428 ms**, Órdenes **2 088 ms**
+y Consumo **5 536 ms**. Rentabilidad **308 ms**; **cero errores HTTP**.
+Las tres guardas de proyección finales siguieron válidas. Unidades y
+Diferencias ejecutaron dos consultas productoras cada una, con máximos de
+**5 991** y **5 520 ms** medidos en `Client.query`; son tiempo de cola,
+ejecución y transferencia, no sólo del motor. PostgreSQL llegó a **211,87 %**
+de una CPU con cuota de dos; el pool esperó como máximo **636 ms**, cola
+máxima uno. El pico RSS de la API fue **632 012 800 bytes** (~603 MiB) y
+`heapUsed` final **361 343 568 bytes** (~345 MiB). La optimización de Órdenes no acredita el SLA
+mixto ni el umbral provisional de 512 MiB; se conserva el incumplimiento.
+
+La conciliación `RESERVA_ATENDIDA` de Salud agrupaba todos los movimientos de
+inventario por motivo antes de compararlos con cada reserva. Ahora relaciona
+cada reserva con su motivo exacto antes de agregar; no filtra por estado ni
+descarta movimientos de otro SKU. En la copia anual marcada, la comparación
+`EXCEPT ALL` conservó las **138 710** reservas y todos sus errores; la
+consulta aislada pasó de **561–631 ms** a **108–118 ms** en una secuencia
+alternada base/cambio/base/cambio/base. Una regresión nueva cubre una reserva
+cancelada, SKU distinto, motivos ajenos y mal formados, el JSON completo de
+Salud con dos perfiles y los rechazos 401/403. La rama pasó build, lint,
+**212/212** pruebas sin base y **12/12** pruebas API dirigidas en arnés aislado.
+Falta medir el efecto HTTP de veinte sesiones sobre el commit integrado.
+
+La retención de la fuente compartida de Órdenes se midió además en tres
+procesos Node nuevos con recolección forzada, dos perfiles y dos invalidaciones
+sintéticas. Los hashes completos se conservaron. El heap retenido del cambio
+superó al de ambas bases en **12,56 MiB** tras las lecturas y **21–25 MiB**
+tras invalidar. El RSS tras recolección fue variable entre procesos; esos datos
+no justifican añadir una política de expulsión sin evidencia de un beneficio
+neto. Tampoco certifican el presupuesto provisional de 512 MiB, ya superado
+por las pruebas mixtas. Las invalidaciones se hicieron sólo en el clon marcado
+y el arnés lo eliminó al terminar.
+
+La comparación anual sobre `174de9b` incorporó la conciliación optimizada de
+reservas. Con dos CPU/3 GiB, veinte identidades, pausa de 60 s y cinco minutos,
+el primer p95 fue Resumen **2 640 ms**, Producción **1 549 ms**, Salud
+**2 617 ms**, Órdenes **1 053 ms**, Diferencias **2 959 ms** y Consumo
+**1 936 ms**. Tras la escritura, p95 fue **7 340/7 775/6 520/1 790/6 369/
+4 856 ms**, respectivamente; Rentabilidad **413 ms**. Hubo cero errores HTTP,
+captura/corrección/cancelación 201/200/200 visibles y tres guardas válidas.
+PostgreSQL llegó a 201,62 % de una CPU con cuota de dos; RSS API máximo
+**736 411 648 bytes** (~702 MiB). El commit aprobó los cinco jobs de CI,
+pero **no** el SLA ni el presupuesto provisional de memoria.
+
+Un arnés temporal fuera del producto separó fases en otro clon anual: tras
+escribir, tres productores de datos del tablero tardaron **5,73–6,40 s**.
+Unidades ocupó **2,81–3,03 s** e Historial **2,30–2,34 s**; preparar y construir
+el modelo en Node tardó como máximo **~0,16 s**. La cuota de dos CPU se saturó;
+el retraso máximo del bucle de eventos en esas ventanas fue **295–468 ms**.
+No se atribuye toda la espera de `Client.query` a ejecución PostgreSQL.
+
+Una prueba reversible con cuota de **ocho CPU** y los mismos 3 GiB, código y
+parámetros de cadencia siguió fallando: primera lectura Resumen **2 357 ms**,
+Salud **2 104 ms**, Órdenes **900 ms**, Consumo **1 031 ms** y Producción
+**1 652 ms**. Tras escribir, p95 Resumen **3 908 ms**, Producción **4 231 ms**,
+Salud **3 139 ms**, Órdenes **940 ms**, Diferencias **2 629 ms** y Consumo
+**2 030 ms**; RSS API **666 501 120 bytes** (~636 MiB), cero errores HTTP y
+guardas válidas. La cuota se restauró a dos CPU. El planificador del arnés
+permitió que un temporizador despertara justo antes del fin y empezara un
+segundo ciclo de escritura; la corrida de dos CPU hizo uno. Ambos ensayos
+rechazan el SLA, pero su diferencia **no** es una comparación causal estricta
+de CPU. Se corrige el planificador y se volverá a usar una carga idéntica.
+
+Dos A/B SQL en clones marcados descartaron ajustes puntuales. Para Unidades,
+`work_mem` de 4/16/32/4 MiB conservó las **9 064** filas y eliminó el derrame
+temporal, pero ahorró sólo **59–68 ms** frente a la base caliente final y
+elevaría memoria por nodo, worker y sesión. Un índice parcial para salidas de
+Historial conservó las seis filas y se usó en el plan, pero ahorró **~3 ms**
+frente a la base caliente; añadiría mantenimiento de escrituras. Ninguno se
+integra. Los dos arneses revirtieron sus cambios y eliminaron los clones.
+
+El planificador de carga se corrigió en `4898aa3` para impedir que una
+escritura empiece cuando ya no queda tiempo para completar su ciclo. Build,
+lint y **215/215** pruebas sin base pasaron. Una primera ejecución de pruebas
+simultánea con build produjo un `ENOENT` del artefacto que aún se estaba
+generando; la repetición secuencial pasó sin cambiar la prueba.
+
+Un perfil **diagnóstico**, no una prueba de aceptación, sobre ese commit con
+ocho CPU/3 GiB y **un ciclo de escritura** midió la reconstrucción posterior:
+las lecturas de datos del tablero llegaron a **2,62 s**, Unidades a **1,39 s**
+e Historial a **0,46 s**; la preparación y el motor en Node estuvieron por
+debajo de **0,20 s** en las muestras relevantes. La compresión del corte llegó
+a aproximadamente **0,27 s** al reconstruir y a **0,99 s** en la primera
+ronda; su persistencia alcanzó aproximadamente **0,34 s**. La primera ronda
+instrumentada observó Resumen **2,66 s** y Salud **2,40 s**. Las sondas alteran
+el perfil, de modo que estas cifras sirven para localizar trabajo, no para
+comparar p95 con la corrida sin instrumentar. El pico observado de PostgreSQL
+fue **354 %** de una CPU y el RSS de la API **581 124 096 bytes** (~554 MiB).
+La cuota de PostgreSQL se restituyó a dos CPU y el clon se eliminó. Sigue
+pendiente repetir los cinco minutos completos de veinte identidades con el
+planificador corregido y verificar todos los presupuestos sobre un mismo SHA.
+
+La marca específica de Historial se incorporó de forma experimental en
+`9231804`. Cubre seis tablas canónicas, conserva la comprobación global de
+esquema y revierte al cálculo canónico si falta la fuente. Build, lint y
+**215/215** pruebas sin base pasaron; el CI exacto sigue en curso. Una revisión
+de concurrencia detectó una carrera en la exención de `order_admin`: una
+actualización de fecha anterior a la entrega puede confirmar después de ella.
+La corrección y una regresión con confirmaciones invertidas son requisito
+antes de aceptar esta marca; todavía no se acredita mejora de latencia.
+
+Se ensayó por separado una caché acotada de bloques comprimidos, sólo en un
+arnés privado, con tres procesos frescos base/candidato/base, veinte identidades
+y una primera ronda sin escrituras sobre el año marcado y dos CPU. Hubo
+**1 164 aciertos de 2 000 bloques**, pero el p95 del corte de Producción fue
+**1 584/1 503/1 618 ms** y el tiempo máximo de la fase de compresión
+**1 076/1 036/1 040 ms**. El candidato agregó aproximadamente 23–26 MiB al
+heap final sin recolección forzada; el RSS no permitió una atribución causal.
+Los HTTP fueron 2xx y pasó la paridad del codec por perfiles y reloj. La
+ganancia no supera con claridad la variación entre las dos bases: se descarta
+la caché y no se incorporan sus cambios al producto.
+
+La recuperación local coordinada verificó 1 000 adjuntos sintéticos en un
+piloto anterior y repitió un ensayo corto sobre la migración 100 con un objeto
+de 60 MiB, hashes, permisos, cola y fallos de objeto/proveedor. Es evidencia
+local aislada: siguen pendientes el mapeo de versiones y la restauración real
+en AWS, una copia independiente y la demostración de recuperación en cuatro
+horas. Ningún resultado local sustituye la medición de aceptación de cinco
+minutos ni la jornada de diez horas.
+
+Un arnés separado invirtió sólo la primera ronda para medir la creación del
+corte de Producción antes de cualquier resumen por cada actor autorizado. En
+`9231804`, con veinte sesiones, un clon anual y PostgreSQL limitado a dos CPU
+y 3 GiB, el primer corte dio **p95 3 633 ms** (máximo 3 634 ms). El resumen
+posterior dio 330 ms y por orden de ejecución **no** acredita primera lectura.
+No hubo errores HTTP ni escrituras; las tres guardas de proyección siguieron
+válidas y el RSS máximo de la API fue **651 476 992 bytes** (~621 MiB). La
+primera petición de negocio del log fue un `POST` del corte (201, 3 539 ms).
+La prueba enfría cachés del proceso API, no buffers de PostgreSQL o del sistema
+operativo. Sigue faltando más de 1,6 s para el presupuesto de 2 s en este
+escenario; el siguiente diagnóstico separará productor, modelo, compresión y
+persistencia antes de elegir otro cambio.
+
+Se examinó separar la marca de Unidades de la marca global. Una captura sin UP
+no añade filas a esa fuente, pero el SQL de Unidades depende de más de veinte
+tablas, entre ellas administración, catálogo, calidad y hechos de inventario.
+Una exención por `NOT EXISTS(UP)` en correcciones/cancelaciones tiene una carrera
+de confirmaciones con la incorporación de UP; tampoco basta con seis disparadores
+como en Historial. Clasificar toda la cascada de captura y sus escrituras
+futuras, o duplicar disparadores para cada fuente, no tiene todavía una
+prueba de beneficio y coherencia suficiente. Se descarta en esta ronda y se
+mantiene la invalidación global conservadora.
+
+También se comparó quitar el `contexto()` completo de la precisión del
+pronóstico embebida en Producción: ese cálculo usa sólo laboratorio, zona y
+día, y una variante redujo sus consultas de 3–4 a una. El oráculo temporal
+inicial no cubrió dos días distintos; sí comparó el JSON completo de seis
+perfiles con la misma instantánea. En el A/B con tres procesos frescos, la
+fase de BI tardó como máximo **14,1/12,3/6,6 ms** y el resumen completo
+**2 443/2 385/2 013 ms** (base/cambio/base). La variación de la segunda
+base domina cualquier ahorro atribuible a BI. Se descarta el cambio sin
+publicarlo; no se gasta una nueva migración ni se adjudica una mejora del SLA.

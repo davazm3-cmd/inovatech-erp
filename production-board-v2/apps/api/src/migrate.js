@@ -86,7 +86,9 @@ export async function migrate(config = cargarConfig()) {
   const migrations = await readMigrations();
   // Antes de conectar: un verificador imposible no debe dejar migraciones a medias.
   const verificador = verificadorScram(config.db.password);
-  const pool = new pg.Pool(ownerDb(config));
+  // Las reconstrucciones de una migración pueden recorrer el año completo.
+  // El límite de 10 s pertenece a las peticiones de la API, no a la instalación.
+  const pool = new pg.Pool({...ownerDb(config), statement_timeout: 120_000});
   let client;
   try {
     client = await pool.connect();

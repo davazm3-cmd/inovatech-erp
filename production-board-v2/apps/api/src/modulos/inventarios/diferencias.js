@@ -8,6 +8,7 @@ import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '.
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
 import {crearCacheLectura} from '../../dominio/salud-cache.js';
+import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-original.js';
 
 // Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2,
 // E4-2 y E5-2; migración 045; docs/ERP-PENDIENTES.md §11.12).
@@ -309,20 +310,9 @@ export function registrarDiferencias({read, command, config}) {
   const nodoPasado = (work,node) => `EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.work_id=${work} AND (pu.status<>'en_flujo'
     OR EXISTS(SELECT 1 FROM route_nodes rn WHERE (rn.laboratory_id,rn.route_id,rn.version)=(pu.laboratory_id,pu.route_id,pu.route_version)
       AND rn.node_code=${node} AND rn.ordinal<pu.node_ordinal)))`;
-  // El corte solo necesita la clave de material y el nodo. Materializar el
-  // documento completo por trabajo derramaba cientos de MiB al disco temporal.
-  const demandasSql = proyeccionD20 => proyeccionD20 ? `SELECT e.order_id,d->>'work_id' AS work_id,
-        l->>'sku_id' AS sku_id,l->>'route_node' AS route_node
-      FROM (SELECT event_id,array_agg(work_id::text) AS works FROM inventory_work_demand_current
-        WHERE laboratory_id=$1 AND event_id IS NOT NULL GROUP BY event_id) actual
-      JOIN business_events e ON e.laboratory_id=$1 AND e.id=actual.event_id
-      CROSS JOIN LATERAL jsonb_array_elements(
-        CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
-      CROSS JOIN LATERAL jsonb_array_elements(
-        CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END
-        || CASE WHEN jsonb_typeof(d->'material_coverage')='array' THEN d->'material_coverage' ELSE '[]'::jsonb END) l
-      WHERE e.type='orden_enviada' AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
-        AND d->>'work_id'=ANY(actual.works)` : `
+  // El corte solo necesita la clave de material y el nodo originales. Se usan
+  // únicamente con ambas guardas; el fallback conserva la selección canónica.
+  const demandasSql = proyeccionD20 => proyeccionD20 ? DEMANDA_ORIGINAL_SQL : `
       SELECT DISTINCT ON (e.order_id,d->>'work_id') e.order_id,d
       FROM business_events e CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
@@ -395,7 +385,8 @@ export function registrarDiferencias({read, command, config}) {
       WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
     const data = await leerDiferencias(c,{lab:config.labId,filtros:q},async()=> {
-      const proyeccionD20 = await proyeccionMaterialValida(c, config.labId);
+      // Una guarda ausente, incompleta o inválida conserva el SQL canónico completo.
+      const proyeccionD20 = await proyeccionMaterialValida(c, config.labId) && await demandaOriginalValida(c,config.labId);
       return (await c.query(`WITH base AS MATERIALIZED (${lineasSql(false, proyeccionD20)}),
       seleccion AS (SELECT * FROM base WHERE ${estadoSql.replace('$5', '$11')}
         AND ($7::text IS NULL OR (folio,lpad(position::text,6,'0'),sku_code)>($7::text,$8::text,$9::text))
