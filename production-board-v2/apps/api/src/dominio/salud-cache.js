@@ -9,20 +9,23 @@ const lecturasInmutables=new WeakSet();
 // en una envoltura nueva; nunca modifica estas fuentes.
 export function congelarLectura(value) {
   if(lecturasInmutables.has(value))return value;
-  const vistas=new WeakSet(),nuevas=[];let compartible=true;
+  const vistas=new WeakSet();let compartible=true;
   function freeze(v){
     if(v===null||typeof v!=='object'){if(typeof v==='function')compartible=false;return;}
     if(lecturasInmutables.has(v))return;
     if(vistas.has(v))return;vistas.add(v);
     const prototype=Object.getPrototypeOf(v);
     if(!Array.isArray(v)&&prototype!==Object.prototype&&prototype!==null){compartible=false;return;}
-    nuevas.push(v);
-    // Evitar un array de valores y otro de prototipos por cada UP/campo. El
-    // perfil mostró este recorrido entre los mayores costos del event loop.
+    // Recorrer las claves sin Object.values ni Object.entries evita arrays
+    // temporales por cada UP/campo; el perfil mostró un costo relevante aquí.
     for(const key in v)if(Object.hasOwn(v,key))freeze(v[key]);
     Object.freeze(v);
   }
-  freeze(value);if(compartible)for(const v of nuevas)lecturasInmutables.add(v);
+  freeze(value);
+  // La raíz basta para reconocer el árbol compartible en la siguiente lectura.
+  // Registrar cada nodo anidado hace crecer permanentemente la tabla WeakSet
+  // con todos los objetos del histórico anual, aunque el GC libere sus entradas.
+  if(compartible&&value!==null&&typeof value==='object')lecturasInmutables.add(value);
   return value;
 }
 
