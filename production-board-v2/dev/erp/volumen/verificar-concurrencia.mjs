@@ -75,6 +75,8 @@ function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
 let base;
 let timerDb,timerDocker,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
+// Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
+report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
 function call(s,path,body,{key=randomUUID(),extraHeaders={}}={}){return new Promise(resolve=>{const start=performance.now(),data=body===undefined?null:JSON.stringify(body);
   const req=request(base+path,{method:data===null?'GET':'POST',headers:{connection:'close',cookie:`innovatech_session=${s.token}`,
     origin:config.origin,'x-csrf-token':s.csrf,...(data===null?{}:{'content-type':'application/json','content-length':Buffer.byteLength(data),'idempotency-key':key}),...extraHeaders}},res=>{
@@ -102,13 +104,13 @@ try{
       count(*) FILTER(WHERE state='idle in transaction')::int AS idle_en_transaccion,count(*) FILTER(WHERE wait_event_type='Lock')::int AS esperando_bloqueo
       FROM pg_stat_activity WHERE datname=current_database() AND usename=$1`,[config.db.user])
       .then(r=>report.recursos_db.push(r.rows[0])).catch(e=>report.errores_medicion.push(e.code??e.message)).finally(()=>{busyDb=false;});
-  },100);
+  },report.intervalos_recursos_ms.db);
   if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)timerDocker=setInterval(()=>{
     if(busyDocker)return;busyDocker=true;probeDocker=new Promise(resolve=>execFile('docker',['stats','--no-stream','--format','{{json .}}','inovatech-escala-20261009-postgres-1'],{timeout:5000},(e,out)=>{
       if(e)report.errores_medicion.push('docker stats: '+e.message);
       else try{const s=JSON.parse(out);report.recursos_docker.push({cpu_pct_una_cpu:parseFloat(s.CPUPerc),memoria:s.MemUsage,pids:s.PIDs});}catch(e){report.errores_medicion.push(e.message);}
       busyDocker=false;resolve();}));
-  },1000);
+  },report.intervalos_recursos_ms.docker);
   if(report.arranque.arranque_ms>8000)report.fallos.push('Arranque >8 s');
   const allowed=new Map(),hashes=new Map();
   for(const profile of profiles){const s=people.find(p=>p.profile===profile).s,items=[];
