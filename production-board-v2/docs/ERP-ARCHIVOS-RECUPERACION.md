@@ -4,6 +4,78 @@ Estado: complemento local del punto 9, desde `dev 626a2ca`, 2026-10-11.
 No activa almacenamiento de objetos en el ERP ni modifica el restaurador de desarrollo.
 No acredita RTO de producción, PITR ni independencia administrativa de la copia.
 
+### Compatibilidad con el marcador RAW de Unidades (101)
+
+Los paquetes anteriores a 101 continúan sin este marcador. Si el historial declara
+101, el ensayo exige log, estado y funciones completos y verifica independientemente
+la estructura/PK/RLS, guarda inmutable y permisos del log/estado. Después de verificar
+artefactos, adjuntos y fuentes y reconstruir las cuatro proyecciones, **no renueva
+automáticamente** `unit_change_state`: la huella anterior debe seguir inválida.
+Un historial de migraciones y un hash no nulo no certifican que el DDL vivo sea el
+esperado. La revalidación del dueño queda como paso posterior explícito que requiere
+comparar definiciones contra un artefacto confiable del código conocido.
+
+El ensayo obtiene RAW completo por el camino canónico y compara íntegramente dos
+lecturas con una misma configuración resuelta desde `laboratory_context`. Ambas deben
+recalcular: nunca reutilizar la certificación stale. Estado/huella no se escriben ni
+se eliminan marcas. Guarda inesperadamente válida, fuente parcial, laboratorio
+ajeno o diferencia de filas abortan antes de iniciar la API. Después de la cola se
+exige conservar el fallback. Esto permite recuperación funcional con una degradación
+de rendimiento explícita; no acredita el SLA de dos segundos.
+
+Validación local sobre producto confirmado `c4787b3` (101 ARRAY append-only):
+build/lint aprobados y 241/241 pruebas sin base aprobadas, incluidas seis propias
+de recuperación (cero fallidas u omitidas), sobre base `dev ac796eb` con producto
+idéntico a `c4787b3`. El ensayo aislado real de
+pg_dump/pg_restore comparó el inventario completo de `unit_changes` por PK,
+con todos sus epochs y SHA-256, antes de reconstruir proyecciones; conservó
+exactamente el certificado original y lo dejó inválido. Treinta filas RAW
+coincidieron con el productor canónico, la guarda deshabilitada impidió continuar
+y una escritura posterior en el destino fue visible sin recertificación.
+
+El caso de commit invertido después de restaurar acreditó los seis oráculos:
+lector RR antiguo estable, escritor A presente en xip, A confirmó después de B,
+MAX xid no cambió, latecheck detectó A y lector nuevo recibió RAW canónico.
+Esto prueba la semántica de instantáneas con fallback, no un cache-hit certificado.
+
+En un PostgreSQL 18.6 propio y desechable se probó un reinicio real de la misma
+base: la huella de DDL siguió válida y cambió el epoch de VERSION. La caché JS se
+conservó deliberadamente para demostrar que el nuevo epoch obliga a recalcular
+RAW; una escritura posterior registró el epoch vigente y cambió el resultado.
+El primer intento falló por exigir un puerto publicado dinámico estable; Docker
+lo cambió al reiniciar. Se corrigió el arnés para resolver nuevamente el puerto
+loopback, sin reutilizar conexiones. Contenedor, volumen y base propios se eliminaron.
+
+La instalación sin semillas pasó nueve comprobaciones en 481 ms: identidad,
+frontera, negocio vacío, cobertura 36/72, RAW vacío RR, denegación DML/mutadores,
+cuatro GRANT por columna, inmutabilidad bajo replica, reversión de DDL y API 401.
+La recuperación HTTP local pasó en 1 960 ms (arranque 219 ms): 19 objetos,
+incluido el máximo de aproximadamente 60 MiB; 18 respuestas 200, un retirado 410
+y rechazo 401 en todos. Los 62 925 243 bytes, localizadores y hashes coincidieron;
+el bytea original permaneció intacto. Cola ordinaria 1→0, sin cuarentena ni tipos
+desconocidos, auditoría sin errores, cuatro proyecciones y 56 claves originales
+exactas; orden pendiente de 400 días visible y CSV completo de 37 filas. Manifiesto y JSONL se
+volvieron a hashear desde disco independientemente. Orígenes/destinos se eliminaron.
+
+La prueba pequeña incluida en el cambio es reproducible desde `production-board-v2`,
+con Node 22 y las variables `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT`
+configuradas explícitamente para el entorno aislado Inovatech. Nunca usar el proyecto
+por defecto ni la base de trabajo:
+
+```sh
+node dev/erp/entorno-prueba.mjs --caso recovery101 --sin-servidores -- node dev/erp/archivos/prueba-unidades-restauradas.mjs
+```
+
+Este comando acredita dump/restore pequeño, fallback, permisos y escritura posterior;
+no ejecuta automáticamente los drivers privados de inventario exacto, reinicio o xip.
+
+Los logs privados conservan los intentos fallidos de entorno por defecto detenido
+(antes de crear DB) y puerto dinámico, y las repeticiones aprobadas. El inventario,
+restart y xip usan drivers privados: no son todavía interfaces operativas publicadas.
+Esta combinación101 no repitió el volumen anual ni los 1 000 adjuntos: los resultados
+anteriores conservan sus propios SHAs. No acredita AWS, RPO de 15 min, RTO de 4 h, identidad
+OIDC real ni SLA de dos segundos.
+
 ## Contrato y herramientas
 
 Los adjuntos actuales conservan contenido `bytea` en PostgreSQL, incluidos los retirados.
