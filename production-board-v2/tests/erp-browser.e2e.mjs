@@ -75,6 +75,9 @@ async function completadaOConConsumo(page, code) {
 }
 async function irAProduccion(page) {
   await page.getByRole('button', {name: 'Producción'}).first().click();
+  // La pestaña activa se conserva en la URL al recargar: elegir el tablero
+  // antes de buscar columnas evita quedarse en Capacidad u otra vista válida.
+  await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 
