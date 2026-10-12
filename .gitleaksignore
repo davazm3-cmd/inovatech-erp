@@ -8,3 +8,6 @@ production-board-v2/apps/api/test-erp/nucleo-piloto-r3.test.js:generic-api-key:3
 14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:498
 14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:529
 14152b56c8e96b39e86f525cde668832413b00f1:production-board-v2/docs/ERP-MATRIZ-COBERTURA.md:generic-api-key:557
+# ERP-VOLUMEN-CORTE-FRIO.md: hashes SHA-256 de artefactos sintéticos locales, no claves de API.
+6ed847635e39d75899b06a02cfe2edcd6fb68295:production-board-v2/docs/ERP-VOLUMEN-CORTE-FRIO.md:generic-api-key:39
+ff51750fc1273fbef65e35aea25ef2bcfd0c9e7d:production-board-v2/docs/ERP-VOLUMEN-CORTE-FRIO.md:generic-api-key:39
