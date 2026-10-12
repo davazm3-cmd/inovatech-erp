@@ -1090,8 +1090,10 @@ la comprobación sigue exigiendo cobertura exacta y categorías sin solapamiento
 Una regresión nueva prueba que un corte real no modifica inventario ni genera
 un falso movimiento sin bitácora. La prueba existente de mutación sin bitácora
 sigue activa. **16/16** comprobaciones afectadas pasaron después de ese cambio.
-La suite completa del árbol definitivo debe volver a pasar en CI; el resultado
-anterior 945/945 precede estas últimas modificaciones y no las certifica.
+CI del commit `c3b9e25`, PR 12 en borrador, aprobó los cinco jobs: build/lint/
+unitarias, migraciones, aislamiento, secretos y API. La suite API aprobó
+**948/948**, además de la comprobación de instalación y sus tres avisos esperados.
+Ese resultado certifica ese commit; no certifica experimentos posteriores.
 
 Reversión: volver al artefacto anterior de API/web; conservar migraciones 096/097
 y cortes, sin borrar hechos. Los codecs admiten cortes anteriores; los cortes
@@ -1099,3 +1101,47 @@ temporales vencen a los cinco minutos. Sin servicios adicionales, cambios de
 plazos SQL, alteraciones de datos reales ni despliegues. Los puntos 6 y 7 siguen
 abiertos por latencia sostenida y presupuesto de memoria; AWS y demostración
 coordinada de recuperación en cuatro horas siguen pendientes y separados.
+
+### Tercera iteración: contención y precálculo descartado
+
+La comparación local con cuatro CPU de PostgreSQL, manteniendo el mismo
+protocolo y sin cambiar pool ni plazos, redujo los p95 sostenidos del resumen
+de 7 825 a **2 739 ms** y del corte de Producción de 8 511 a **3 502 ms**.
+No alcanzó los objetivos. Hubo cero errores HTTP y la cuota volvió a dos CPU
+al terminar. Es evidencia de contribución de recursos; no prueba un tamaño
+adecuado para AWS ni autoriza contratarlo. Node se ejecuta en el Mac, sin una
+cuota equivalente a una instancia de producción.
+
+El plan de Diferencias mostró temporales de aproximadamente 342 MiB.
+Proyectar sólo las claves de demanda necesarias, conservando las
+clasificaciones y el detalle de la página, redujo ese volumen a unos 215 MiB
+y la ejecución aislada observada de 1 447 a 1 180 ms. Las diecisiete regresiones
+afectadas pasaron. Un ensayo con `work_mem` de 32 MiB no produjo una mejora
+de latencia suficiente: no se incorporó ese ajuste al producto.
+
+El perfil de Node mostró costo de recorrer y congelar árboles JSON. Se evitó
+crear arrays auxiliares por objeto, manteniendo inmutabilidad profunda y
+copias independientes para Date/Map; nueve pruebas de caché pasaron.
+Estas dos optimizaciones no acreditan por sí mismas capacidad concurrente.
+
+Se ensayó una proyección técnica adicional de visitas y segundos de flujo.
+La primera reconstrucción agotó el plazo de migración de diez segundos;
+la reconstrucción por conjuntos posterior sí pasó. Las pruebas de equivalencia,
+rollback, permisos y guardias pasaron, pero las mediciones HTTP no demostraron
+una ganancia consistente. La última variante conservó exactamente 9 064 filas
+en el oráculo comparativo y bajó una ejecución SQL de 387 a 340 ms, mientras
+el resumen concurrente inicial tardó 4 021 ms y el sostenido 9 411 ms.
+No hubo errores HTTP. **El experimento 098 se archivó y retiró sin publicar**:
+no se añade una tabla, disparadores ni reconstrucción sin beneficio acreditado.
+
+Los informes muestran sólo dos ejecuciones de los productores grandes de
+Producción y Diferencias: inicial y posterior a escrituras. La caché agrupa
+las lecturas equivalentes; no se acredita una estampida de veinte productores.
+La revisión siguiente separa planificación SQL, ejecución, preparación de DTO,
+compresión y persistencia de cortes. Los tiempos acumulados de operaciones
+concurrentes no se suman como duración de una petición. No se aumenta el pool
+ni se debilita la coherencia MVCC para reducir las cifras.
+
+La evidencia detallada, incluidos intentos fallidos, se conserva en el directorio
+privado ignorado por Git. Los puntos 6/7 permanecen abiertos. Archivos y
+recuperación se trabajan en ramas independientes, y AWS queda al final.

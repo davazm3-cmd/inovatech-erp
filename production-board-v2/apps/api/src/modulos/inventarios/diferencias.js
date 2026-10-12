@@ -309,12 +309,18 @@ export function registrarDiferencias({read, command, config}) {
   const nodoPasado = (work,node) => `EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.work_id=${work} AND (pu.status<>'en_flujo'
     OR EXISTS(SELECT 1 FROM route_nodes rn WHERE (rn.laboratory_id,rn.route_id,rn.version)=(pu.laboratory_id,pu.route_id,pu.route_version)
       AND rn.node_code=${node} AND rn.ordinal<pu.node_ordinal)))`;
-  const demandasSql = proyeccionD20 => proyeccionD20 ? `SELECT e.order_id,d
+  // El corte solo necesita la clave de material y el nodo. Materializar el
+  // documento completo por trabajo derramaba cientos de MiB al disco temporal.
+  const demandasSql = proyeccionD20 => proyeccionD20 ? `SELECT e.order_id,d->>'work_id' AS work_id,
+        l->>'sku_id' AS sku_id,l->>'route_node' AS route_node
       FROM (SELECT event_id,array_agg(work_id::text) AS works FROM inventory_work_demand_current
         WHERE laboratory_id=$1 AND event_id IS NOT NULL GROUP BY event_id) actual
       JOIN business_events e ON e.laboratory_id=$1 AND e.id=actual.event_id
       CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(e.content->'demand')='array' THEN e.content->'demand' ELSE '[]'::jsonb END) d
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(d->'lines')='array' THEN d->'lines' ELSE '[]'::jsonb END
+        || CASE WHEN jsonb_typeof(d->'material_coverage')='array' THEN d->'material_coverage' ELSE '[]'::jsonb END) l
       WHERE e.type='orden_enviada' AND (e.content->>'origin') IS DISTINCT FROM 'material_adicional'
         AND d->>'work_id'=ANY(actual.works)` : `
       SELECT DISTINCT ON (e.order_id,d->>'work_id') e.order_id,d
@@ -329,10 +335,11 @@ export function registrarDiferencias({read, command, config}) {
       JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
       WHERE w.laboratory_id=$1 AND w.retired_at IS NULL AND ($2::uuid IS NULL OR w.id=$2) AND ($3::uuid IS NULL OR w.order_id=$3)),
     pares AS (SELECT work_id,sku_id,max(route_node) AS route_node FROM (
-        SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
+        ${proyeccionD20 ? `SELECT o.work_id,u.sku_id::uuid AS sku_id,u.route_node FROM obras o
+        JOIN demandas u ON u.order_id=o.order_id AND u.work_id=o.work_id::text` : `SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
         JOIN demandas u ON u.order_id=o.order_id AND u.d->>'work_id'=o.work_id::text
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.d->'lines')='array' THEN u.d->'lines' ELSE '[]'::jsonb END
-          || CASE WHEN jsonb_typeof(u.d->'material_coverage')='array' THEN u.d->'material_coverage' ELSE '[]'::jsonb END) l
+          || CASE WHEN jsonb_typeof(u.d->'material_coverage')='array' THEN u.d->'material_coverage' ELSE '[]'::jsonb END) l`}
         UNION ALL SELECT co.work_id,co.sku_id,NULL FROM inventory_consumptions co JOIN obras o ON o.work_id=co.work_id
           WHERE co.laboratory_id=$1 AND co.work_revision=o.work_revision
         UNION ALL SELECT d.work_id,d.sku_id,NULL FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id WHERE d.laboratory_id=$1) x

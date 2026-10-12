@@ -2,7 +2,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config} from './helpers.js';
-import {crearCacheLectura} from '../src/dominio/salud-cache.js';
+import {crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
 import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 const id=randomUUID(),otro=randomUUID(),ctx={lab:config.labId,vis:{material:true},filtro:null};
 before(async()=>{for(const user of [id,otro])await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Inicial · SINTÉTICO']);});
@@ -37,6 +37,20 @@ test('READ COMMITTED calcula siempre y no comparte una instantánea incoherente'
   let n=0;const cache=crearCacheLectura({calcular:async c=>{n++;return leer(c);}}),c=await owner.connect();
   try{await c.query('BEGIN');await cache(c,ctx);await cache(c,ctx);assert.equal(n,2);}
   finally{await c.query('ROLLBACK');c.release();}
+});
+
+test('los árboles JSON compartidos son inmutables; Date y Map conservan copias independientes',async()=>{
+  const c=await owner.connect(),shared={valor:'SINTÉTICO'},payload=congelarLectura({items:[shared,shared],nullable:null});
+  const json=crearCacheLectura({calcular:async()=>payload});
+  const special=crearCacheLectura({calcular:async()=>congelarLectura({fecha:new Date('2000-01-01T00:00:00Z'),map:new Map([['clave','inicial']])})});
+  try{await begin(c);
+    const first=await json(c,ctx),second=await json(c,ctx);
+    assert.equal(first,second);assert.equal(first.items[0],first.items[1]);
+    assert.throws(()=>{first.items[0].valor='Mutado';},TypeError);
+    assert.throws(()=>{first.items.push({});},TypeError);
+    const a=await special(c,ctx);a.fecha.setUTCFullYear(2020);a.map.set('clave','Mutado');
+    const b=await special(c,ctx);assert.equal(b.fecha.getUTCFullYear(),2000);assert.equal(b.map.get('clave'),'inicial');
+  }finally{await c.query('ROLLBACK');c.release();}
 });
 
 test('lectores antiguos comparten su versión mientras otra escritura publica una versión nueva',async()=>{

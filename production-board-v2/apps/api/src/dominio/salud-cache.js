@@ -6,13 +6,19 @@ const lecturasInmutables=new WeakSet();
 // las referencias antes de compartirlas. El consumidor crea sus campos de reloj
 // en una envoltura nueva; nunca modifica estas fuentes.
 export function congelarLectura(value) {
+  if(lecturasInmutables.has(value))return value;
   const vistas=new WeakSet(),nuevas=[];let compartible=true;
   function freeze(v){
     if(v===null||typeof v!=='object'){if(typeof v==='function')compartible=false;return;}
     if(lecturasInmutables.has(v))return;
     if(vistas.has(v))return;vistas.add(v);
-    if(!Array.isArray(v)&&![Object.prototype,null].includes(Object.getPrototypeOf(v))){compartible=false;return;}
-    nuevas.push(v);for(const item of Object.values(v))freeze(item);Object.freeze(v);
+    const prototype=Object.getPrototypeOf(v);
+    if(!Array.isArray(v)&&prototype!==Object.prototype&&prototype!==null){compartible=false;return;}
+    nuevas.push(v);
+    // Evitar un array de valores y otro de prototipos por cada UP/campo. El
+    // perfil mostró este recorrido entre los mayores costos del event loop.
+    for(const key in v)if(Object.hasOwn(v,key))freeze(v[key]);
+    Object.freeze(v);
   }
   freeze(value);if(compartible)for(const v of nuevas)lecturasInmutables.add(v);
   return value;
