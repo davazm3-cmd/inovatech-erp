@@ -304,11 +304,17 @@ const CHECKS_COSTOS = [
     WHERE x.created_at<x.anterior`, 'aviso'],
 ];
 
-export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false} = {}) {
+export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false,avisos=null} = {}) {
+  const comprobaciones=[...CHECKS,...(costos?CHECKS_COSTOS:[])];
+  const conocidos=new Set(comprobaciones.filter(x=>x[3]==='aviso').map(x=>x[0]));
+  if(avisos!==null&&(!Array.isArray(avisos)||avisos.some(code=>!conocidos.has(code))))throw new TypeError('Selección interna de avisos inválida');
+  // Por defecto la auditoría sigue completa. Salud pide únicamente los avisos
+  // que presenta; los errores siempre se evalúan, incluso con avisos vacíos.
+  const seleccion=avisos===null?null:new Set(avisos);
   if(!lecturasConcurrentes)c=crearColaConsultas(c);
   const grupos = new Map();
   const estado=(await c.query('SELECT public.health_custody_valid($1) AS custodia,public.health_material_valid($1) AS material',[config.labId])).rows[0];
-  const tareas=[...CHECKS,...(costos?CHECKS_COSTOS:[])].map(async([code,description,sql,level='error'])=>{
+  const tareas=comprobaciones.filter(([code,,,level='error'])=>level!=='aviso'||seleccion===null||seleccion.has(code)).map(async([code,description,sql,level='error'])=>{
     if (sql.grupo) {
       // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
       if (!grupos.has(sql.grupo)) {
