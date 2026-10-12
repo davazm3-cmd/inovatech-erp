@@ -1,7 +1,8 @@
 // Representación privada del corte: rutas y nombres de campos se guardan una sola vez.
 // El diccionario pertenece a la misma instantánea y autorización que sus filas.
-export function compactarCorteProduccion(items,summary){
+export function compactarCorteProduccion(items,summary,{proyectarOrden=false}={}){
  const dictionary=[],refs=new Map(),columns=[],schemas=new Map(),values=[],valueRefs=new Map();
+ let previousKeys=null,previousSchema=null;
  const fields=['calidad','destajo','ruta'];
  const compartir=(key,value)=>{
   if(!fields.includes(key) || value===null)return value;
@@ -11,9 +12,17 @@ export function compactarCorteProduccion(items,summary){
  };
  const rows=items.map(item=>{
   const shared=Array.isArray(item.nodes),keys=Object.keys(item).filter(k=>(k!=='nodes'||!shared) && item[k]!==undefined);
-  const key=JSON.stringify(keys);let schema=schemas.get(key);
-  if(schema===undefined){schema=columns.length;schemas.set(key,schema);columns.push(keys);}
-  const row={__schema:schema,__values:keys.map(k=>compartir(k,item[k]))};
+  let schema;
+  if(previousKeys&&keys.length===previousKeys.length&&keys.every((k,i)=>k===previousKeys[i]))schema=previousSchema;
+  else{const key=JSON.stringify(keys);schema=schemas.get(key);
+   if(schema===undefined){schema=columns.length;schemas.set(key,schema);columns.push(keys);}
+   previousKeys=keys;previousSchema=schema;
+  }
+  const row={__schema:schema,__values:keys.map(k=>{
+   const value=k==='order'&&proyectarOrden ? item.order ? {id:item.order.id,code:item.order.code,patient:item.order.patient,
+    doctor:item.order.doctor,customerName:item.order.customerName,clinicaId:item.order.clinicaId,today:item.order.today}:null : item[k];
+   return compartir(k,value);
+  })};
   if(shared){let ref=refs.get(item.nodes);
    if(ref===undefined){ref=dictionary.length;refs.set(item.nodes,ref);dictionary.push(item.nodes);}
    row.__nodes_ref=ref;

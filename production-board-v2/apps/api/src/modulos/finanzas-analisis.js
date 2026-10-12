@@ -8,6 +8,7 @@ import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, aj
   costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {fechaNota, llegoAProduccion} from '../dominio/ingreso-neto.js';
 import {patronBusqueda} from '../dominio/finanzas.js';
+import {crearCacheLectura} from '../dominio/salud-cache.js';
 
 // Finanzas · análisis (fase 2): rentabilidad por orden y por UP, valuación de inventario y activos (depreciación). Solo
 // lecturas; ninguna cifra se supone. Fuentes (sin copiar datos):
@@ -62,6 +63,18 @@ const ACTIVOS_CTE = `WITH b AS (SELECT e.id,e.code,e.name,e.type_code,e.brand,e.
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config);
+  // Solo DTO financiero: misma fecha civil, filtros y visibilidad; autorización
+  // actual en cada petición. Invalidación exacta por cambios confirmados, sin TTL.
+  const leerRentabilidad=crearCacheLectura({limite:16,calcular:async(c,{ventana,vis,orden,hoy,busqueda})=>{
+    const r=await rentabilidadOrdenes(c,{...ventana,vis,orden});
+    const {ingreso_neto,...ajustes}=await ajustesIngreso(c,ventana);
+    const k=await canceladasDelPeriodo(c,ventana);
+    return {hoy,periodo:{desde:ventana.desde,hasta:ventana.hasta,
+      criterio:'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
+      busqueda,visibilidad:vis,...r,ajustes,ingreso_neto,canceladas:k.canceladas,canceladas_en_produccion:k.en_produccion,
+      canceladas_se_cobra:k.se_cobra,costo_canceladas:await costoCanceladas(c,{...ventana,vis}),
+      costo_posterior_canceladas_en_produccion:await costoPosteriorCanceladas(c,{...ventana,vis})};
+  }});
 
   // ── Rentabilidad por orden ──────────────────────────────────────────────────────────────────────────────────────
   // AUD-25: cada orden en el periodo de su cargo con las notas de crédito registradas en el periodo; las notas de periodos
@@ -79,16 +92,9 @@ export async function registrar({app, pool, config}) {
     const p = await periodo(c, config, q);
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
     const ventana = {lab: config.labId, tz: config.laboratoryTimezone, desde: p.desde, hasta: p.hasta, busqueda: patronBusqueda(q.q)};
-    const r = await rentabilidadOrdenes(c, {...ventana, vis, orden: q.orden});
-    const {ingreso_neto, ...ajustes} = await ajustesIngreso(c, ventana);
-    const k = await canceladasDelPeriodo(c, ventana);
     // `busqueda`: la que se aplicó a filas, ajustes y canceladas (null sin búsqueda). Con ella el ingreso neto es solo de lo que
     // coincide y ya no es el total de Inteligencia y Dentistas; la pantalla lo dice con el mismo dato que recibió.
-    return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
-      criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
-    busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion,
-    canceladas_se_cobra: k.se_cobra,
-    costo_canceladas: await costoCanceladas(c, {...ventana, vis}), costo_posterior_canceladas_en_produccion: await costoPosteriorCanceladas(c, {...ventana, vis})};
+    return leerRentabilidad(c,{lab:config.labId,ventana,vis,orden:q.orden,hoy:p.hoy,busqueda:ventana.busqueda?q.q:null});
   });
 
   // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de

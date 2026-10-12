@@ -25,7 +25,8 @@ import { FlowKpi, SectionHeader, FlowNote, ChartTip, CHART } from '@/components/
 import { MATERIALS_STATUS, fmtMoney, fmtQty } from './meta';
 import { Pill } from './shared';
 import { QueryState } from './ui';
-import { useDebounced, useInvQuery, usePermisos } from './useInventario';
+import { useDebounced, useInvConsultaLista, usePermisos } from './useInventario';
+import Paginacion from '@/components/produccion/Paginacion';
 import ConsumoSheet from './ConsumoSheet';
 import InutilizarConsumo from './InutilizarConsumo';
 
@@ -46,9 +47,7 @@ const ConsumoPU = ({ contexto = null }) => {
   const [inutilizarEn, setInutilizarEn] = useState(null);
   const permisos = usePermisos();
   const busqueda = useDebounced(q.trim());
-  const params = new URLSearchParams({ estado: todas ? 'todas' : 'activas' });
-  if (busqueda) params.set('q', busqueda);
-  const query = useInvQuery(`/inventario/consumo-up?${params}`);
+  const query = useInvConsultaLista('/inventario/consumo-up/lista', {estado: todas ? 'todas' : 'activas', q: busqueda});
 
   const porEstacion = useMemo(() => (query.data?.by_station ?? []).map((s) => ({ name: s.label, costo: Number(s.costo ?? 0) })), [query.data]);
 
@@ -165,6 +164,7 @@ const ConsumoPU = ({ contexto = null }) => {
                       </TableBody>
                     </Table>
                   </div>
+                  <Paginacion pagina={query} />
                 </div>
               </div>
             </>
