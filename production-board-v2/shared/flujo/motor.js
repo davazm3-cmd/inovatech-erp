@@ -119,6 +119,25 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
   const porOrden = {};
   for (const u of apiUnits) (porOrden[u.order_id] ||= []).push(u);
   const stdMin = (n) => n.estimated_minutes ?? STATION_FLOW[n.station_code]?.procesoMin ?? 0;
+  // Solo intermedios de esta llamada: rutas/configuración pueden cambiar antes
+  // de la siguiente. No compartir arrays públicos ni datos propios de una UP.
+  const geometriaPorRuta = new WeakMap();
+  const geometria = (nodes, ordinal) => {
+    let posiciones = geometriaPorRuta.get(nodes);
+    if (!posiciones) { posiciones = new Map(); geometriaPorRuta.set(nodes, posiciones); }
+    let g = posiciones.get(ordinal);
+    if (!g) {
+      const antes = nodes.filter(n => n.ordinal < ordinal);
+      const desde = nodes.filter(n => n.ordinal >= ordinal);
+      g = { actual: nodes.find(n => n.ordinal === ordinal),
+        procesoAntesMin: sum(antes, stdMin), procesoRestanteMin: sum(desde, stdMin),
+        procesoTotalMin: sum(nodes, stdMin),
+        restanteH: sum(desde, n => (STATION_FLOW[n.station_code]?.waitBaseH ?? 0) + stdMin(n) / 60),
+        ruta: nodes.map(n => n.station_code), estacionesAntes: antes.map(n => n.station_code) };
+      posiciones.set(ordinal, g);
+    }
+    return g;
+  };
   for (const u of apiUnits) {
     // Costura del servidor: solo UP entregadas de una preparación inmutable y
     // versionada. Sus tiempos terminan en delivered_at y no dependen de «ahora».
@@ -154,14 +173,13 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
     const finTs = deliveredTs ?? now;
     const flowAgeH = Math.max(0, (finTs - createdTs) / HOUR);
     const waitingHours = delivered ? 0 : round1(Math.max(0, ((startedTs ?? now) - enteredTs) / HOUR));
-    const nodosAntes = nodes.filter((n) => n.ordinal < u.node_ordinal);
-    const nodosDesde = nodes.filter((n) => n.ordinal >= u.node_ordinal);
-    const actual = nodes.find((n) => n.ordinal === u.node_ordinal);
+    const g = geometria(nodes, u.node_ordinal);
+    const actual = g.actual;
     const processMin = actual ? stdMin(actual) : cfg.procesoMin ?? 0;
-    const procesoAcumMin = delivered ? sum(nodes, stdMin) : sum(nodosAntes, stdMin) + (startedTs ? Math.min(processMin, (now - startedTs) / 60000) : 0);
-    const procesoRestanteMin = delivered ? 0 : sum(nodosDesde, stdMin);
+    const procesoAcumMin = delivered ? g.procesoTotalMin : g.procesoAntesMin + (startedTs ? Math.min(processMin, (now - startedTs) / 60000) : 0);
+    const procesoRestanteMin = delivered ? 0 : g.procesoRestanteMin;
     // ETA estimada: espera base + minutos estándar de lo que falta de la ruta (desde ahora).
-    const restanteH = delivered ? 0 : sum(nodosDesde, (n) => (STATION_FLOW[n.station_code]?.waitBaseH ?? 0) + stdMin(n) / 60);
+    const restanteH = delivered ? 0 : g.restanteH;
     const etaTs = delivered ? deliveredTs : now + restanteH * HOUR;
     const dueTs = finDeDia(u.committed_due_date);
     const bufferH = dueTs == null ? null : round1((dueTs - etaTs) / HOUR);
@@ -245,7 +263,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       },
       materiales: [],
       // Destajo: las participaciones las proyecta su módulo; aquí solo el recorrido de estaciones.
-      destajo: { registros: [], pagables: 0, sinEvidencia: 0, estimado: 0, lineas: [], estacionesRecorridas: nodosAntes.map((n) => n.station_code), estacionesSinRegistro: [] },
+      destajo: { registros: [], pagables: 0, sinEvidencia: 0, estimado: 0, lineas: [], estacionesRecorridas: [...g.estacionesAntes], estacionesSinRegistro: [] },
       order,
       pendiente: false,
     };
@@ -257,16 +275,16 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       : startedTs ? 'EN_PROCESO'
       : 'EN_COLA';
     pu.estado = UP_ESTADOS[pu.estadoCodigo].label;
-    pu.ruta = nodes.map((n) => n.station_code);
+    pu.ruta = [...g.ruta];
     // Medición del flujo registrada por el servidor (visitas, inicio, proceso y ciclo) + minutos estándar de la ruta
     // (estos solo alimentan la estimación de respaldo).
-    pu.eficiencia = unidadParaEficiencia(u, sum(nodes, stdMin));
+    pu.eficiencia = unidadParaEficiencia(u, g.procesoTotalMin);
     pu.timeline = [];
     pu.historial = pu.timeline;
     pu.partidaRef = u.code;
     pu.ultimoEvento = u.last_event ? eventoDeUnidad(u.last_event, u.code) : null;
     if(delivered)contexto.unidadesEntregadas?.set(u,pu);
-    else contexto.unidadesActivas?.set(u,{unidad:pu,procesoAntesMin:sum(nodosAntes,stdMin),procesoMin:processMin,restanteH,startedTs});
+    else contexto.unidadesActivas?.set(u,{unidad:pu,procesoAntesMin:g.procesoAntesMin,procesoMin:processMin,restanteH,startedTs});
     units.push(pu);
   }
   // Trabajos de órdenes aún no incorporadas: entran al tablero como CREADA en la primera estación de su ruta.

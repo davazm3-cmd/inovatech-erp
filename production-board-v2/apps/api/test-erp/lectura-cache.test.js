@@ -4,8 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {owner,config} from './helpers.js';
 import {crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
 import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
-const id=randomUUID(),otro=randomUUID(),ctx={lab:config.labId,vis:{material:true},filtro:null};
-before(async()=>{for(const user of [id,otro])await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Inicial · SINTÉTICO']);});
+const id=randomUUID(),otro=randomUUID(),tercero=randomUUID(),ctx={lab:config.labId,vis:{material:true},filtro:null};
+before(async()=>{for(const user of [id,otro,tercero])await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Inicial · SINTÉTICO']);});
 after(()=>owner.end());
 const begin=c=>c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
 const leer=async c=>(await c.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0];
@@ -37,6 +37,21 @@ test('READ COMMITTED calcula siempre y no comparte una instantánea incoherente'
   let n=0;const cache=crearCacheLectura({calcular:async c=>{n++;return leer(c);}}),c=await owner.connect();
   try{await c.query('BEGIN');await cache(c,ctx);await cache(c,ctx);assert.equal(n,2);}
   finally{await c.query('ROLLBACK');c.release();}
+});
+
+test('sin horizonte de cambios conserva la inclusión conservadora de instantáneas',async()=>{
+  // Contexto vacío del utilitario, sin crear otro laboratorio ni leer datos de
+  // negocio: permite probar el token NULL sin borrar marcas ni quitar guardias.
+  const empty={lab:randomUUID()},old=await owner.connect(),fresh=await owner.connect();let n=0;
+  const cache=crearCacheLectura({calcular:async()=>{n++;return congelarLectura({valor:'catálogo'});}});
+  try{
+    await begin(old);await old.query('SELECT 1');
+    await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,otro,'Frontera de instantánea · SINTÉTICO']);
+    await begin(fresh);const current=await cache(fresh,empty);
+    assert.deepEqual(await cache(old,empty),current);assert.equal(n,2,'el lector antiguo calcula con su propia vista');
+    assert.equal(await cache(fresh,empty),current,'el lector antiguo no sustituye la versión más nueva');
+    assert.equal(n,2);
+  }finally{for(const c of [old,fresh]){await c.query('ROLLBACK');c.release();}}
 });
 
 test('los árboles JSON compartidos son inmutables; Date y Map conservan copias independientes',async()=>{
@@ -72,6 +87,43 @@ test('detecta el commit tardío de un xid menor que el último registrado',async
     await begin(reader);assert.notEqual((await cache(reader,ctx)).display_name,'Commit tardío · SINTÉTICO');await reader.query('ROLLBACK');
     await early.query('COMMIT');await begin(reader);assert.equal((await cache(reader,ctx)).display_name,'Commit tardío · SINTÉTICO');assert.equal(n,2);
   }finally{for(const c of [early,later,reader]){await c.query('ROLLBACK');c.release();}}
+});
+
+test('un lector que termina su comprobación no reemplaza una entrada publicada mientras esperaba',async()=>{
+  const early=await owner.connect(),later=await owner.connect(),warm=await owner.connect(),old=await owner.connect(),fresh=await owner.connect();
+  const entered=deferred(),release=deferred();let pause=true,pending;
+  const cache=crearCacheLectura({calcular:async c=>congelarLectura({items:(await c.query(
+    'SELECT id,display_name FROM users WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id',[config.labId,[id,otro]])).rows})});
+  const delayed={async query(...args){
+    const result=await old.query(...args);
+    if(pause&&typeof result.rows[0]?.cambio==='boolean'){
+      assert.equal(result.rows[0].cambio,true,'la carrera comprueba una invalidación real');
+      pause=false;entered.resolve();await release.promise;
+    }
+    return result;
+  }};
+  try{
+    await early.query('BEGIN');
+    await early.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,id,'Publicación durante comprobación · SINTÉTICO']);
+    await later.query('BEGIN');
+    await later.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,otro,'Segunda publicación tardía · SINTÉTICO']);
+    await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,tercero,'Horizonte posterior · SINTÉTICO']);
+    await begin(warm);await cache(warm,ctx);
+    await early.query('COMMIT');
+    await begin(old);await leer(old);
+    const expected={items:(await old.query('SELECT id,display_name FROM users WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id',[config.labId,[id,otro]])).rows};
+    pending=cache(delayed,ctx);
+    await Promise.race([entered.promise,pending.then(()=>{throw new Error('La lectura no llegó a la comprobación compartida');})]);
+    await later.query('COMMIT');await begin(fresh);
+    const current=await cache(fresh,ctx);
+    assert.equal(current.items.find(x=>x.id===otro).display_name,'Segunda publicación tardía · SINTÉTICO');
+    release.resolve();assert.deepEqual(await pending,expected);
+    await warm.query('ROLLBACK');await begin(warm);
+    assert.equal(await cache(warm,ctx),current,'la entrada nueva inmutable se conserva para otros lectores');
+  }finally{
+    release.resolve();await pending?.catch(()=>{});
+    for(const c of [early,later,warm,old,fresh]){await c.query('ROLLBACK');c.release();}
+  }
 });
 
 test('un lector antiguo conserva su instantánea aunque exista una entrada futura',async()=>{

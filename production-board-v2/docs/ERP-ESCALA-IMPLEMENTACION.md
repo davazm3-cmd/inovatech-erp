@@ -1067,6 +1067,15 @@ Producción **8 511 ms**, Órdenes **3 090 ms**, Salud **7 476 ms**, Diferencias
 El intervalo de escritura no representa una aprobación del calendario horario;
 el calendario anual confirmado sigue siendo 260 días y 26 000 órdenes.
 
+Confirmación posterior de David: jornada de **diez horas** y **una consulta por
+usuario por minuto**. Para veinte usuarios son 12 000 consultas por jornada;
+cien altas diarias equivalen a una cada **360 segundos** como promedio. Los
+próximos ensayos usan esos intervalos y mantienen las ráfagas de arranque como
+caso separado. El ensayo anterior de ocho horas se conserva como evidencia
+histórica; su intervalo de escritura de 288 segundos no representa la jornada
+confirmada. El reparto horario de los datos sintéticos existentes también usa
+ocho horas y debe distinguirse de la cadencia del nuevo ensayo.
+
 Las tres proyecciones permanecieron válidas antes y después de las escrituras;
 las guardias de material consultadas también fueron válidas durante las lecturas.
 No se atribuye el fallo a proyecciones corruptas ni a datos faltantes. Espera de
@@ -1103,6 +1112,51 @@ abiertos por latencia sostenida y presupuesto de memoria; AWS y demostración
 coordinada de recuperación en cuatro horas siguen pendientes y separados.
 
 ### Tercera iteración: contención y precálculo descartado
+
+La integración exacta pasó **11/11** regresiones de caché, build/lint y
+**204/204** unitarias. El diagnóstico posterior con profiler y veinte sesiones
+todavía incumplió tras una escritura: resumen **8 436 ms**, corte **8 955 ms**,
+Salud **8 971 ms**. Cero errores HTTP; retraso máximo del event loop **558 ms**,
+PostgreSQL llegó a **210,48 %** de una CPU con cuota de dos CPU. Los tiempos del
+wrapper SQL incluyen cola, ejecución, transferencia, parseo y callback; no se
+atribuyen íntegramente a PostgreSQL. Este intento sondeó previamente los recursos
+para determinar permisos porque el wrapper omitió `--primera-fria`: sus ráfagas
+son calientes y no acreditan primera lectura. El siguiente ensayo exige ese
+indicador y se ejecuta sin profiler ni monitor adicional para evaluar SLA.
+
+Un diagnóstico separado compara productores dentro de la misma RR (ABA): las
+**9 064** filas de Unidades son idénticas al limitar agregados de retrabajos,
+NC y evidencias a las UP elegibles. Ejecución **573 → 292 → 491 ms**. Hay pocos
+registros de Calidad en esa fuente; el ahorro observado está en el plan completo,
+no prueba una gran reducción del escaneo de Calidad. El candidato de Diferencias
+`NOT MATERIALIZED` dio **1 247 → 1 246 → 1 028 ms** y se descartó por no acreditar
+ganancia. No se recorta historia ni se aumentan límites.
+
+Se incorpora reutilización de geometría de ruta solo durante cada cálculo:
+sumas y búsquedas comunes, con arrays públicos independientes. **60 casos y
+120 comparaciones** contra el motor anterior conservan unidades y modelo
+completos; no cambian permisos, importes, reloj ni SLA. Tras estos cambios:
+build/lint aprobados, **205/205** unitarias y **30/30** regresiones API aisladas.
+El primer intento de esas regresiones dio **26/30**: se ejecutaron por error
+varios archivos en paralelo sobre la misma base; una suite revocaba privilegios
+y otras observaban cambios simultáneos. La repetición usó `--test-concurrency=1`,
+igual que el script del repositorio, y pasó sin modificar ni desactivar pruebas.
+El rendimiento de la combinación sigue pendiente de medición.
+
+Ensayo posterior de cinco minutos, ya con jornada de diez horas, pausa de
+sesenta segundos y escritura cada 360 segundos: cero errores HTTP, pero no
+cumplió latencias. Resumen p95 **8 556 ms**, corte de Producción **8 916 ms**,
+Salud **7 780 ms**, Diferencias **6 976 ms**, Órdenes **3 438 ms** y corte de
+Consumo **5 937 ms**; Rentabilidad cumplió con **499 ms**. Unir los dos controles
+MVCC en una sentencia redujo viajes pero no resolvió la saturación. Se conserva
+el experimento fallido y se sustituye por una comprobación exacta de instantáneas
+con `BigInt`: omite la consulta adicional únicamente cuando demuestra que no
+puede existir un commit tardío. Ante duda conserva el SQL original. El helper
+pasó **9/9** pruebas puras y **17/17** comparaciones con PostgreSQL real; todavía
+no se acredita rendimiento de su integración. La regresión nueva fuerza dos
+commits tardíos y una publicación concurrente para comprobar que un lector
+antiguo no elimina la entrada más reciente. El caso NULL operacional del oráculo
+quedó sin ejecutar porque ya existían marcas; el caso funcional NULL sí pasó.
 
 La comparación local con cuatro CPU de PostgreSQL, manteniendo el mismo
 protocolo y sin cambiar pool ni plazos, redujo los p95 sostenidos del resumen
@@ -1145,3 +1199,24 @@ ni se debilita la coherencia MVCC para reducir las cifras.
 La evidencia detallada, incluidos intentos fallidos, se conserva en el directorio
 privado ignorado por Git. Los puntos 6/7 permanecen abiertos. Archivos y
 recuperación se trabajan en ramas independientes, y AWS queda al final.
+
+Repetición fría de cinco minutos sobre `093ba69`, sin precalentamiento de
+negocio, perfilador ni diagnóstico adicional del bucle de eventos: veinte
+identidades, consulta cada sesenta segundos y escritura cada 360 segundos.
+La primera lectura dio resumen **2 544 ms**, corte de Producción **1 728 ms**,
+Salud **4 596 ms** y Diferencias **2 990 ms**. Hubo cero errores HTTP, pero
+tras escribir los p95 fueron resumen **7 699 ms**, Producción **8 186 ms**,
+Salud **6 970 ms** y Diferencias **5 866 ms**. El máximo RSS de la API fue
+**640 794 624 bytes**; el presupuesto de 512 MiB sigue sin confirmación y no
+se acredita. PostgreSQL tenía dos CPU; Node seguía sin cuota en el Mac.
+Esta medición mantiene abiertos los puntos 6/7 y justifica evaluar el
+precálculo de claves y nodos originales de demanda, con invalidación,
+reconstrucción y camino canónico ante falta de validez.
+
+La inspección de dos clones aislados confirmó **1 744 avisos COSTO_ORDEN**
+preexistentes entre **140 056 snapshots**, con el mismo conjunto completo
+de movimientos en el original y el reparto temporal sintético. No hubo
+inversiones de `frozen_at`; el mayor retroceso de `created_at` era 1,756 s
+en el original y 16,29 h después del reparto. Esto distingue la evidencia
+original de los efectos del generador; no acredita un error de importes ni
+autoriza modificar reglas contables o rebajar la auditoría.

@@ -1,5 +1,6 @@
 import {equiposLista} from './inteligencia-modulos.js';
 import {saludDato} from './inteligencia.js';
+import {evaluarInstantaneasCache} from './instantanea-cache.js';
 
 const lecturasInmutables=new WeakSet();
 // Solo árboles JSON (sin Date, Map ni objetos con métodos). Se congelan todas
@@ -85,15 +86,22 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
       if(entrada.desde!==undefined&&instante<entrada.desde)return calcularActual(c,ctx);
       if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;break;}
-      const posterior=await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion);
+      // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
+      // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
+      // Ante formatos/horizontes incoherentes conservamos ambos controles SQL.
+      const prueba=evaluarInstantaneasCache({actual:snapshot,anterior:entrada.snapshot,
+        ultimaActual:ultima_transaccion,ultimaAnterior:entrada.ultima_transaccion});
+      const posterior=prueba.incluye===null
+        ? await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion):prueba.incluye;
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
       if(!posterior)return calcularActual(c,ctx);
-      const {cambio}=(await c.query(`SELECT
+      let cambio=false;
+      if(prueba.necesitaConsulta)({cambio}=(await c.query(`SELECT
         EXISTS(SELECT 1 FROM public.health_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
           AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot))
           OR EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN public.health_changes h ON h.transaction_id=x
-            WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()) AS cambio`,[ctx.lab,entrada.snapshot])).rows[0];
+            WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()) AS cambio`,[ctx.lab,entrada.snapshot])).rows[0]);
       // Otra petición pudo publicar una evaluación mientras esperábamos las
       // comprobaciones SQL. Revalidarla evita que todos los lectores que vieron
       // la entrada vieja creen su propia auditoría después del mismo commit.
