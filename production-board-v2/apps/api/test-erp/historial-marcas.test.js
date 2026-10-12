@@ -45,7 +45,11 @@ test('Historial conserva sólo instantáneas sin cambios en sus fuentes',async()
   const app=await nuevaApp();
   try {
     const http=cliente(app);
-    assert.ok((await capturarOrden(http,await sesion('recepcion'))).orderId);
+    const sesiones=await Promise.all(Array.from({length:3},()=>sesion('recepcion')));
+    const capturas=await Promise.all(sesiones.map((s,i)=>capturarOrden(http,s,{patient:`Captura paralela ${i} · SINTÉTICO`})));
+    assert.equal(new Set(capturas.map(x=>x.orderId)).size,3);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n,0,
+      'ningún alta concurrente deja marcador después del COMMIT');
     const respuesta=await http.get(await sesion('admin'),'/api/v1/produccion/historial?dias=30');
     assert.equal(respuesta.status,200,JSON.stringify(respuesta.body));
     assert.deepEqual(respuesta.body,historiaInicial.data,'HTTP de Historial conserva el JSON canónico');
@@ -278,4 +282,106 @@ test('un error del productor no se interpreta como ausencia de marca',async()=>{
     assert.equal(productores,1,'el productor se ejecuta una sola vez');
     assert.equal((await c.query('SELECT 1 AS vivo')).rows[0].vivo,1,'el SAVEPOINT recupera la RR');
   } finally {await c.query('ROLLBACK');c.release();}
+});
+
+test('la corrección de fecha no pierde un commit posterior al entregar una UP',async()=>{
+  const fila=(await owner.query(`SELECT pu.id AS unit_id,pu.order_id,oa.committed_due_date::text AS fecha_original FROM production_units pu
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+    WHERE pu.laboratory_id=$1 AND pu.status IN ('en_flujo','lista') AND oa.cancelled_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM production_units d WHERE d.laboratory_id=pu.laboratory_id
+        AND d.order_id=pu.order_id AND d.delivered_at IS NOT NULL) LIMIT 1`,[config.labId])).rows[0];
+  assert.ok(fila,'la semilla requiere una orden con UP todavía sin entregar');
+  await owner.query(`UPDATE order_admin SET committed_due_date=current_date+30,revision=revision+1
+    WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id]);
+  const a=await owner.connect(),b=await owner.connect();
+  const leer=async cfg=>{
+    const c=await owner.connect();
+    try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return await leerHistorial(c,cfg,{query:{dias:30}},null);
+    } finally {await c.query('ROLLBACK');c.release();}
+  };
+  try {
+    await a.query('BEGIN');
+    await a.query(`UPDATE order_admin SET committed_due_date=current_date-30,revision=revision+1
+      WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id]);
+    await b.query('BEGIN');
+    await b.query(`UPDATE production_units SET status='entregada',delivered_at=clock_timestamp(),revision=revision+1
+      WHERE laboratory_id=$1 AND id=$2`,[config.labId,fila.unit_id]);
+    await b.query('COMMIT');
+    const antes=await leer(config);
+    await a.query('COMMIT');
+    const despues=await leer(config);
+    const canonico=await leer({...config});
+    const dia=(await owner.query(`SELECT (delivered_at AT TIME ZONE $3)::date::text AS dia FROM production_units
+      WHERE laboratory_id=$1 AND id=$2`,[config.labId,fila.unit_id,config.laboratoryTimezone])).rows[0].dia;
+    const antesDia=antes.days.find(d=>d.day===dia),despuesDia=despues.days.find(d=>d.day===dia);
+    assert.ok(antesDia&&despuesDia,'la entrega aparece en la ventana de Historial');
+    assert.equal(antesDia.delivered_on_time,despuesDia.delivered_on_time+1,
+      'sólo el cambio confirmado de fecha modifica on_time');
+    assert.deepEqual(despues,canonico,'la caché comparte sólo el resultado de la instantánea correcta');
+  } finally {
+    await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();
+    await owner.query(`UPDATE order_admin SET committed_due_date=$3,revision=revision+1
+      WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id,fila.fecha_original]);
+    // La UP entregada queda sólo en el clon desechable: la guarda prohíbe
+    // volver a abrirla y la suite nunca utiliza datos reales.
+  }
+});
+
+test('el marcador de nueva orden se consume, se protege y exige productor automático',async()=>{
+  const privilegios=(await owner.query(`SELECT
+    has_table_privilege('innovatech_api','public.history_new_orders','SELECT') AS lee,
+    has_table_privilege('innovatech_api','public.history_new_orders','INSERT') AS escribe,
+    has_function_privilege('innovatech_api','public.history_new_order_mark()','EXECUTE') AS ejecuta`)).rows[0];
+  assert.deepEqual(privilegios,{lee:false,escribe:false,ejecuta:false});
+  const nueva=randomUUID();
+  const c=await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id)
+      SELECT laboratory_id,$2,captured_by,submitted_by,contract_version,customer_id,capture_context_id
+      FROM orders WHERE laboratory_id=$1 LIMIT 1`,[config.labId,nueva]);
+    assert.equal((await c.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n,0);
+    const marcas=(await c.query(`SELECT count(*)::int AS n FROM history_changes WHERE laboratory_id=$1
+      AND transaction_id=pg_current_xact_id()`,[config.labId])).rows[0].n;
+    assert.equal(marcas,0,'alta automática no altera Historial');
+    await c.query('DELETE FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,nueva]);
+    await c.query('INSERT INTO order_admin(laboratory_id,order_id) VALUES($1,$2)',[config.labId,nueva]);
+    assert.equal((await c.query(`SELECT count(*)::int AS n FROM history_changes WHERE laboratory_id=$1
+      AND transaction_id=pg_current_xact_id()`,[config.labId])).rows[0].n,1,'admin agregado a orden preexistente sí marca');
+  } finally {await c.query('ROLLBACK');c.release();}
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n,0);
+
+  const remanente=await owner.connect();
+  try {
+    await remanente.query('BEGIN');
+    await remanente.query(`INSERT INTO history_new_orders VALUES($1,$2,pg_postmaster_start_time(),pg_current_xact_id())`,
+      [config.labId,randomUUID()]);
+    assert.equal((await remanente.query('SELECT public.history_change_valid() AS valid')).rows[0].valid,false);
+    await assert.rejects(remanente.query('SELECT public.history_change_rebuild()'),/Marcadores de orden nueva sin consumir/);
+  } finally {await remanente.query('ROLLBACK');remanente.release();}
+
+  await owner.query('ALTER TABLE orders DISABLE TRIGGER history_new_order_mark');
+  try {
+    assert.equal((await owner.query('SELECT public.history_change_valid() AS valid')).rows[0].valid,false);
+    await assert.rejects(owner.query('SELECT public.history_change_rebuild()'),/Productores de Historial incompletos/);
+  } finally {
+    await owner.query('ALTER TABLE orders ENABLE ALWAYS TRIGGER history_new_order_mark');
+    await owner.query('SELECT public.history_change_rebuild()');
+  }
+
+  await owner.query('ALTER TABLE orders DISABLE TRIGGER order_admin_on_insert');
+  try {
+    const c=await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id)
+        SELECT laboratory_id,$2,captured_by,submitted_by,contract_version,customer_id,capture_context_id
+        FROM orders WHERE laboratory_id=$1 LIMIT 1`,[config.labId,randomUUID()]);
+      await assert.rejects(c.query('COMMIT'),/Alta de orden sin order_admin automático/);
+    } finally {await c.query('ROLLBACK');c.release();}
+  } finally {
+    await owner.query('ALTER TABLE orders ENABLE TRIGGER order_admin_on_insert');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n,0);
+  }
 });
