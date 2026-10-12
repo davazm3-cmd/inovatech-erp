@@ -1477,3 +1477,110 @@ fase de BI tardó como máximo **14,1/12,3/6,6 ms** y el resumen completo
 **2 443/2 385/2 013 ms** (base/cambio/base). La variación de la segunda
 base domina cualquier ahorro atribuible a BI. Se descarta el cambio sin
 publicarlo; no se gasta una nueva migración ni se adjudica una mejora del SLA.
+
+### Fuente de Unidades y aceptación local posterior (2026-10-12)
+
+El [PR 18](https://github.com/davazm3-cmd/inovatech-erp/pull/18) se fusionó a
+`dev` en `ac796eb12417141c1073bb19d3bc714c8b58022c`, con los cinco jobs
+obligatorios aprobados. Incorpora la migración nueva **101** y deja intactas
+las migraciones publicadas. Una fuente específica permite reutilizar las
+filas de Unidades tras capturar, corregir o cancelar una orden sin UP. El
+resumen, Salud, cartera, reloj y demás contextos conservan su marca global.
+
+La fuente registra referencias OLD/NEW en 36 tablas mediante 72 productores
+ALWAYS. Conserva marcas append-only, usa el mismo predicado de elegibilidad
+que la consulta y un índice parcial de marcas UNIT. El horizonte se calcula
+por conjuntos; los XIDs activos de la instantánea anterior detectan commits
+tardíos aunque el máximo no cambie. Las guardas comprueban estructura,
+permisos efectivos, productores completos y ausencia de triggers o reglas
+auxiliares en log/estado. Ante invalidez o DDL permitido sólo al owner vuelve
+a la consulta canónica. No hay recertificación automática después de restore:
+se requiere verificar las definiciones contra el artefacto aprobado. La
+reversión del consumidor vuelve a la fuente global y conserva 101 y su log.
+El log no se purga por antigüedad: un scope antiguo puede volver a ser relevante.
+
+Pasaron **27/27** pruebas focales y **235/235** sin base, build y lint. Los
+oráculos incluyen diez identidades, commits invertidos, lector RR antiguo,
+SAVEPOINT y rollback de marca, UUID cero, OLD/NEW, permisos por columna,
+DDL, triggers/reglas auxiliares y ventanas 30/3 650 días con una UP entregada
+hace 400 días. La edición de su padre conserva RAW30 y actualiza RAW3650;
+el productor global del tablero se vuelve a ejecutar. La instalación sin
+semillas final pasó nueve gates. Recuperación verificó dump/restore real,
+log y estado exactos, fallback sin recertificar, 19 adjuntos y archivo máximo,
+cola, permisos, reinicio en PostgreSQL aislado y commit invertido postrestore.
+Estas pruebas sobre c478 no acreditan un ensayo de 1 000 archivos ni una
+exportación >20 000 filas sobre ese SHA; la evidencia anterior se conserva.
+
+Un A/B/A anual HTTP con veinte identidades, dos CPU/3 GiB, procesos API
+frescos y la misma 101 alternó únicamente fuente global/específica/global.
+Después de una captura/corrección/cancelación, p95 Resumen fue
+**7 386/2 568/4 056 ms** y creación de corte **7 798/3 294/4 816 ms**.
+Hubo cero errores HTTP, escritura 201/200/200 visible, marcador pendiente
+cero y guardas válidas. El beneficio posterior a escritura no cierra el SLA:
+la primera lectura Resumen fue **2 523/2 386/2 692 ms** y el primer corte,
+en corridas separadas que lo solicitan antes del resumen,
+**3 661/3 565/3 563 ms**. El A/B no compara costo de escritura o arranque
+contra dev sin 101. Un ensayo corto separado alternó el productor activado y
+desactivado durante seis ciclos de captura/corrección/cancelación, sin
+errores; no representa carga concurrente ni dispatcher. El arranque anual
+frío de PR16 es evidencia anterior: falta comparar arranque y escritura
+con dev sin 101 sobre el mismo protocolo.
+
+La aceptación de cinco minutos sobre **1c487cb** (producto idéntico al merge
+ac796eb), sin profiler, con PostgreSQL limitado temporalmente a ocho CPU/3 GiB,
+20 identidades, pausa 60 s y escritor 360 s, también **rechaza el SLA**:
+
+| Ruta | Primera lectura p95 (ms) | Sostenida p95 (ms; muestras) | Presupuesto (ms) |
+| --- | ---: | ---: | ---: |
+| Resumen | 2 359 | 1 579; 17 | 2 000 |
+| Creación del corte de Producción | 3 494, corrida separada | 2 141; 17 | 2 000 |
+| Salud | 2 172 | 2 990; 9 | 2 000 |
+| Corte de Órdenes | 841 | 1 762; 18 | 600 |
+| Corte de Consumo por UP | 1 098 | 2 159; 16 | 1 000 |
+| Diferencias | 1 338 | 2 050; 17 | 4 000 |
+
+Los máximos sostenidos se concentran en las posiciones 21–40 de las 100
+respuestas, la segunda oleada observada: Órdenes 1 761–1 762 ms, Consumo
+2 121–2 159 ms, Salud 2 990 ms y Producción 2 138–2 141 ms. Las oleadas
+siguientes quedaron por debajo de sus presupuestos. Las muestras no guardan
+timestamp ni actor: el orden y la cadencia permiten investigar invalidación,
+pero no asignar minutos exactos ni afirmar una cronología causal completa.
+
+No hubo errores HTTP ni de medición; el único ciclo confirmó 201/200/200,
+las guardas siguieron válidas y el marcador quedó en cero. RSS máximo de la
+API fue **571 228 160 bytes (544,8 MiB)**, superior al presupuesto provisional
+512 MiB. La corrida separada del primer corte alcanzó **575,6 MiB**. El
+máximo de espera de conexión fue 843 ms; PostgreSQL llegó a 241,83 % de una
+CPU y hubo hasta seis sesiones esperando bloqueo. Ambos clones se eliminaron
+y se verificó la restitución a dos CPU/3 GiB. Es dimensionamiento local, no
+un A/B causal de CPU, ni una jornada de diez horas ni una validación AWS.
+
+Un perfil SQL posterior sobre dev ac796eb, rol runtime, RR de sólo lectura,
+plan genérico preparado y dos CPU, midió el productor D20 exacto: EXPLAIN
+frío **1 357 ms** y caliente **451 ms**, con overhead de instrumentación.
+Las consultas completas posteriores tardaron **477/317 ms**, devolviendo
+9 064 filas idénticas y 14 501 911 bytes de JSON. Serializar en Node costó
+17/17 ms y congelar 23/20 ms; `SERIALIZE TEXT` en PG caliente midió 7,35 ms.
+No se resta el tiempo de una consulta caliente a un EXPLAIN frío para
+atribuir red/parseo. «Frío» aquí significa primera ejecución en el clon: no
+se vacía la caché del sistema operativo. SERIALIZE mide conversión de salida,
+no transmisión de red ([PostgreSQL 18](https://www.postgresql.org/docs/18/sql-explain.html)). El scan de eventos alcanzó 428 ms y 10 821 bloques
+leídos; materiales 349 ms incluye 251 ms en hechos de material y 4 573 loops.
+Son tiempos inclusivos: no se suman padres e hijos.
+
+Una agregación por conjuntos de reservas/hechos/custodia, sólo SQL privado,
+conservó las 9 064 filas y todos los estados, pero el A/B/A dio PG
+**1 101 ms frío / 430 ms candidato caliente / 318 ms base caliente** y
+Client.query **431/299/295 ms**. No mejoró frente a la base caliente; se
+**descarta**, sin DDL ni parche de producto. Los ajustes de work_mem,
+compresión, índice covering de eventos, gate de productores y contadores
+mutables previamente descartados no se consideran ganancias nuevas.
+
+El **punto 7 permanece abierto**. El siguiente trabajo debe separar el
+recálculo que ocurre al invalidar, el I/O frío de eventos y la creación del
+modelo/corte, antes de elegir otro cambio. Un precálculo de métricas debe
+probar paridad completa, correcciones/cancelaciones, commits invertidos,
+fronteras de reloj, permisos, reconstrucción y fallback; todavía no se
+aprueba una nueva proyección. El recorrido navegador manual no se ejecutó
+en esta ronda. AWS y la demostración de recuperación en cuatro horas siguen
+al final del plan.
