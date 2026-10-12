@@ -5,6 +5,7 @@
 //    nunca se consume DATABASE_URL. La tabla de variables está en .env.example y en docs/ERP-LOCAL-MAC.md.
 // Laboratorio de la semilla de desarrollo (y de las pruebas que la usan). La configuración no trae laboratorio: la API lo
 // lee de laboratory_context (src/laboratorio.js), en desarrollo y en producción.
+import {configAlmacenamientoArchivos} from './dominio/almacenamiento-archivos.js';
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 // Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
 // que la base marca is_default (src/almacen.js).
@@ -108,7 +109,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return entorno === 'produccion' ? produccion() : desarrollo();
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos()});
 }
 
 export function ownerDb(config) {
