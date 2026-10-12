@@ -335,6 +335,15 @@ const demandaPendienteSql = (ref, filtro) => `EXISTS(SELECT 1 FROM inventory_pen
 const DEMANDA_PENDIENTE = 'demanda-pendiente';
 // Solo el llamador que comprobó health_material_valid en su propia transacción
 // puede pedir las líneas D20 ya existentes. Los demás conservan el cálculo directo.
+export async function proyeccionMaterialValida(c, lab) {
+  const {acceso} = (await c.query(`SELECT
+    has_function_privilege(current_user,'public.health_material_valid(uuid)','EXECUTE')
+    AND has_function_privilege(current_user,'public.health_material_fingerprint()','EXECUTE')
+    AND has_table_privilege(current_user,'public.health_material_state','SELECT')
+    AND has_table_privilege(current_user,'public.health_material_facts','SELECT')
+    AND has_table_privilege(current_user,'public.inventory_work_demand_current','SELECT') AS acceso`)).rows[0];
+  return acceso && (await c.query('SELECT public.health_material_valid($1) AS valida', [lab])).rows[0].valida;
+}
 export const estadoMaterialesSql = (ref, filtro,{proyeccionD20=false}={}) => {
  const satisfecha=proyeccionD20 ? `(SELECT ml.pending=0 FROM health_material_facts ml
     WHERE ml.laboratory_id=sr.laboratory_id AND ml.work_id=sr.work_id AND ml.sku_id=sr.sku_id)` : SATISFECHA_SQL;

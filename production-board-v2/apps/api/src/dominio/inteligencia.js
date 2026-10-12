@@ -1257,7 +1257,7 @@ async function kpisCobertura(c, coberturas, fts) {
     r('salud.fuentes_conectadas', String(conectadas), undefined, {periodo: 'Al corte', cobertura: `${conectadas} de ${totalFuentes} fuentes previstas`}),
   ]};
 }
-export async function saludDato(c, ctx, {lecturasConcurrentes=false}={}) {
+export async function saludDato(c, ctx, {lecturasConcurrentes=false,auditoriaInventario=null}={}) {
   const salidas = await salidasSalud(c, ctx);
   const coberturas = await coberturasSalud(c, ctx, salidas);
   const conflictos = await hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar')));
@@ -1268,7 +1268,8 @@ export async function saludDato(c, ctx, {lecturasConcurrentes=false}={}) {
   // comandos); el sobrante de trabajos entregados y la demanda sin procesar son brechas que se corrigen en Inventarios.
   // Cada comprobación con diferencias es su propio conflicto; si todas cuadran, una sola fila lo dice. Los ejemplos (folio,
   // artículo, lote, almacén) solo se muestran a quien consulta Inventarios.
-  const inventario = await auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes});
+  const inventario = auditoriaInventario ? await auditoriaInventario(c,{lab:ctx.lab})
+    : await auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes});
   const errores = inventario.checks.filter(x => x.level === 'error');
   const refs = x => (ctx.inventario ? x.examples.map(e => e.ref) : []);
   for (const x of errores.filter(e => e.failures)) {

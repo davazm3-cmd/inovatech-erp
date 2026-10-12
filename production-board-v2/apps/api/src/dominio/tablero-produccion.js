@@ -2,8 +2,14 @@ import {crearMotorFlujo} from '../../../../shared/flujo/motor.js';
 import {prepararOperacion} from '../../../../shared/flujo/operacion.js';
 import {leerUnidades, leerEstructura, leerHistorial, leerUnidadesDeOrden} from '../modulos/produccion.js';
 import {leerNoConformidades} from '../modulos/calidad.js';
-import {labScope} from '../comun.js';
+import {labScope,isoText} from '../comun.js';
 import {contexto, precisionPronostico} from './inteligencia.js';
+import {crearCacheLectura,congelarLectura} from './salud-cache.js';
+import {ambito} from '../ajustes/index.js';
+import {crearColaConsultas} from '../cola-consultas.js';
+
+const unidadesEntregadasPorPreparacion=new WeakMap();
+const contextosComerciales=new WeakMap();
 
 // Fin del día civil en la zona del laboratorio, independiente de TZ del proceso.
 export function crearFinDeDiaEnZona(timezone) {
@@ -29,6 +35,14 @@ export const finDeDiaEnZona = (day,timezone) => crearFinDeDiaEnZona(timezone)(da
 // El motor no necesita cartera, materiales de toda la orden ni datos para dibujar su listado administrativo.
 async function contextoComercial(c,config,unidades) {
   const ids=[...new Set([...unidades.items,...unidades.pending].map(u=>u.order_id))];
+  let cache=contextosComerciales.get(config);
+  if(!cache){cache=crearCacheLectura({limite:4});contextosComerciales.set(config,cache);}
+  const base=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,ids},async client=>
+    congelarLectura(await contextoComercialCanonico(client,config,ids)));
+  return {...base,today:unidades.today,economy_visible:unidades.economy_visible};
+}
+
+async function contextoComercialCanonico(c,config,ids) {
   const items=(await c.query(`SELECT o.id AS order_id,oa.folio,h.patient_reference,d.id AS dentist_id,d.display_name AS dentist_name,
     cu.id AS customer_id,cu.kind AS customer_kind,cu.display_name AS customer_name,s.code AS site_code,
     (o.submitted_at AT TIME ZONE $2)::date::text AS submitted_day,
@@ -43,7 +57,7 @@ async function contextoComercial(c,config,unidades) {
     LEFT JOIN sites s ON (s.laboratory_id,s.id)=(oa.laboratory_id,oa.site_id)
     WHERE o.laboratory_id=$1 AND o.id=ANY($3::uuid[])`,[config.labId,config.laboratoryTimezone,ids])).rows;
   const hay = ids.length>0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
-  return {items,today:unidades.today,hay_ordenes:hay,economy_visible:unidades.economy_visible};
+  return {items,hay_ordenes:hay};
 }
 
 function adaptarContexto(o,hoy) {
@@ -55,18 +69,64 @@ function adaptarContexto(o,hoy) {
 
 // Todas las lecturas comparten la transacción del llamador y su autorización.
 export async function calcularTablero(c, config, auth,{detalleEntregadas=false}={}) {
-  const unidades = await leerUnidades(c, config, {query: {dias_entregadas: 30}}, auth,{detalleEntregadas});
-  const estructura = await leerEstructura(c, config, {query: {}}, auth);
-  const historial = await leerHistorial(c, config, {query: {dias: 30}}, auth);
-  const ordenes = labScope(auth,'ordenes.leer') ? await contextoComercial(c,config,unidades) : null;
-  const ncs = ['produccion.leer','calidad.leer'].some(p => labScope(auth,p))
-    ? await leerNoConformidades(c, config, {query: {}}, auth, true) : null;
-  let bi = {estado: 'sin_permiso'};
-  if (labScope(auth, 'inteligencia.leer')) {
-    const ctx = await contexto(c, config, auth);
-    bi = {estado: 'ok', datos: {precision: await precisionPronostico(c, ctx)}};
-  }
-  return construirTablero({unidades,estructura,historial,ordenes,ncs,bi},config);
+  return construirTablero(await leerDatosTablero(c,config,auth,{detalleEntregadas}),config);
+}
+
+async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={}) {
+  // listaUnidades cambia plan_cache_mode solo para su sentencia preparada;
+  // terminarla antes de las otras lecturas conserva ese alcance.
+  const unidades=await leerUnidades(c,config,{query:{dias_entregadas:30}},auth,{detalleEntregadas});
+  const estructura=await leerEstructura(c,config,{query:{}},auth);
+  const historial=await leerHistorial(c,config,{query:{dias:30}},auth);
+  const lecturas=crearColaConsultas(c);
+  const precision=async()=>{
+    if(!labScope(auth,'inteligencia.leer'))return {estado:'sin_permiso'};
+    const ctx = await contexto(lecturas, config, auth);
+    return {estado:'ok',datos:{precision:await precisionPronostico(lecturas,{...ctx,hoy:unidades.today})}};
+  };
+  const [ordenes,ncs,bi]=await Promise.all([
+    labScope(auth,'ordenes.leer')?contextoComercial(lecturas,config,unidades):null,
+    ['produccion.leer','calidad.leer'].some(p=>labScope(auth,p))?leerNoConformidades(lecturas,config,{query:{}},auth,true):null,
+    precision(),
+  ]);
+  return {unidades,estructura,historial,ordenes,ncs,bi};
+}
+
+// Reutiliza fuentes SQL, nunca el motor ni el reloj de la presentación. La
+// vigencia termina al salir el primer hecho de las ventanas móviles de 30 días
+// o al cambiar la fecha civil. No se usa una edad arbitraria como garantía.
+export function crearLecturaTablero(config) {
+  const cache=crearCacheLectura({limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms});
+  const reloj=async c=>(await c.query(`SELECT ${isoText('transaction_timestamp()')} AS ahora,
+    (extract(epoch FROM transaction_timestamp())*1000)::text AS instante,
+    (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
+  return async(c,auth,options={})=>{
+      const t=await reloj(c),ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante,
+        visibilidad:{economia:['ordenes.economia','finanzas.leer'].some(p=>labScope(auth,p)),
+          costos:ambito('produccion.costos').leer.some(p=>labScope(auth,p)),
+          comercial:labScope(auth,'ordenes.leer'),ncs:['produccion.leer','calidad.leer'].some(p=>labScope(auth,p)),
+          bi:labScope(auth,'inteligencia.leer')},detalleEntregadas:Boolean(options.detalleEntregadas)};
+      const raw=await cache(c,ctx,async client=>{
+        const bounds=(await client.query(`SELECT (extract(epoch FROM least(
+          (($2::date+1)::timestamp AT TIME ZONE $3),
+          ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
+          (SELECT min(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
+            AND delivered_at>transaction_timestamp()-interval '30 days'),
+          (SELECT min(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
+            AND at>transaction_timestamp()-interval '30 days')))*1000)::text AS vence,
+          (extract(epoch FROM greatest(($2::date::timestamp AT TIME ZONE $3),
+            (date_trunc('hour',transaction_timestamp() AT TIME ZONE $3) AT TIME ZONE $3),
+            (SELECT max(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
+              AND delivered_at<=transaction_timestamp()-interval '30 days'),
+            (SELECT max(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
+              AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0];
+        return congelarLectura({preparacion:prepararTablero(await leerDatosTablero(client,config,auth,options),config),
+          vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1});
+      });
+      // transaction_timestamp es constante durante esta lectura, incluso
+      // si el cálculo termina después de una frontera de su ventana.
+      return construirPreparado(raw.preparacion,config,false,t.ahora);
+  };
 }
 
 export async function unidadesBajoDemanda(c,config,auth,{orderId,unitId}) {
@@ -83,33 +143,51 @@ export async function unidadesBajoDemanda(c,config,auth,{orderId,unitId}) {
 }
 
 function construirTablero(raw, config, detalle = false) {
+  return construirPreparado(prepararTablero(raw,config),config,detalle);
+}
+
+function prepararTablero(raw,config) {
   const {estructura}=raw;
   const stations = estructura.stations.filter(s => s.active && s.on_board)
     .sort((a,b) => a.ordinal-b.ordinal || a.code.localeCompare(b.code))
     .map(s => ({id: s.code, uuid: s.id, label: s.label, kind: s.kind, responsable: s.responsible}));
   const preparado = prepararOperacion(raw, stations, config.laboratoryTimezone,adaptarContexto);
-  const p = preparado.parametros;
+  return {stations,preparado};
+}
+
+function construirPreparado({stations,preparado},config,detalle=false,ahora=null) {
+  const p = ahora===null?preparado.parametros:{...preparado.parametros,now:ahora};
+  let unidadesEntregadas;
+  if(Object.isFrozen(preparado)){
+    let map=unidadesEntregadasPorPreparacion.get(preparado);
+    if(!map){map=new WeakMap();unidadesEntregadasPorPreparacion.set(preparado,map);}
+    unidadesEntregadas={get:u=>map.get(u),set:(u,value)=>map.set(u,congelarLectura(value))};
+  }
   const motor = crearMotorFlujo({STATIONS: stations, FLOW_NOW_ISO: p.now, STATION_FLOW: p.stationFlow,
+    unidadesEntregadas,unidadesPendientes:unidadesEntregadas,unidadesActivas:unidadesEntregadas,
     PLAZOS: p.plazos ?? {umbralRiesgoH: null, umbralIncumplimientoH: null, jornadaH: null, diasHabiles: null},
     FLOW_HISTORY: p.history, FLOW_COSTS: {...p.costs, disponible: Boolean(p.costs)}, FLOW_EVENT_LABELS: {},
     CONSTRAINT_ACTIONS: p.constraintActions, CAPACITY_FORECAST: p.capacityForecast, FORECAST_ACCURACY: p.forecastAccuracy,
     FORECAST_ESTADO: p.forecastEstado, RESTRICCIONES: p.restricciones ?? {pesos: null, saturacion: null, metaOtd: null},
     timezone: config.laboratoryTimezone, finDeDia: crearFinDeDiaEnZona(config.laboratoryTimezone)});
-  if (detalle) return {...preparado,motor,model:{units:motor.deriveProductionUnits(preparado.entrada)}};
+  if (detalle) return {...preparado,parametros:p,motor,model:{units:motor.deriveProductionUnits(preparado.entrada)}};
   const model = motor.buildFlowModel(preparado.entrada);
   model.eficienciaSerie = motor.flowEfficiencyTrend(model.units);
   model.sla.counts = {atRisk: model.sla.atRisk.length, ordersAtRisk: model.sla.ordersAtRisk.length, live: model.sla.live.length};
   model.sla.buckets = [h => h < 0, h => h >= 0 && h < 6, h => h >= 6 && h < 18, h => h >= 18 && h < 48, h => h >= 48]
     .map(test => model.sla.live.filter(u => test(u.bufferH)).length);
-  return {...preparado, model, motor};
+  return {...preparado,parametros:p, model, motor};
 }
 
 // No referencia filas: el tamaño de las métricas depende de estaciones y ventana, no del número de UP.
 export function resumenTablero({model, parametros, hoy, estructura, economyVisible, costsVisible, hayOrdenes}) {
   const compactStation = s => s ? {...s, units: []} : null;
   const constraint = model.constraint ? {...compactStation(model.constraint), siguiente: compactStation(model.constraint.siguiente)} : null;
+  // La función nunca cruza JSON, pero su cierre retenía todas las UP mientras
+  // se guardaba el corte. El resumen conserva únicamente sus datos publicables.
+  const {unitIdDeRef,...publicModel}=model;
   return {parametros, hoy, estructura, economyVisible, costsVisible, hayOrdenes,
-    model: {...model, units: [], stations: model.stations.map(compactStation), constraint,
+    model: {...publicModel, units: [], stations: model.stations.map(compactStation), constraint,
       sla: {...model.sla, atRisk: [], ordersAtRisk: [], live: []}, calidad: {...model.calidad, ncRegistros: []}}};
 }
 

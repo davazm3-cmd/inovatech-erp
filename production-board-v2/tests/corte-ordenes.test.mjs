@@ -1,6 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../apps/api/src/dominio/corte-ordenes.js';
+import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../apps/api/src/dominio/corte-ordenes.js';
+
+test('la compresión asíncrona conserva unicode, dinero y bloques mayores a ocho MiB',async()=>{
+ const small=Array.from({length:50},(_,i)=>({id:`UP-${i}`,monto:'123.40',nombre:'Órdenes · SINTÉTICO',detalle:'contenido '.repeat(100)}));
+ assert.deepEqual(expandirBloqueOrdenes(await compactarBloqueOrdenesAsync(small)),small);
+ const large=[{detalle:'x'.repeat(8*1024*1024),monto:'0.01'}];
+ const block=await compactarBloqueOrdenesAsync(large);
+ assert.ok(Array.isArray(block.__items),'el bloque grande queda íntegro en JSON');
+ assert.deepEqual(expandirBloqueOrdenes(block),large);
+});
 
 test('el corte compacto conserva el JSON público, los importes y los trabajos de cada orden',()=>{
   const items=[{order_id:'uno',economy:{visible:true,amount:'900719925474099.99'},works:[{work_id:'a',name:'Ácido',quantity:'2.50'}],stations:[],cancelled_at:null},

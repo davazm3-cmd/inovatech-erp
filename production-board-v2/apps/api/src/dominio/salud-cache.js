@@ -1,6 +1,29 @@
 import {equiposLista} from './inteligencia-modulos.js';
 import {saludDato} from './inteligencia.js';
 
+const lecturasInmutables=new WeakSet();
+// Solo árboles JSON (sin Date, Map ni objetos con métodos). Se congelan todas
+// las referencias antes de compartirlas. El consumidor crea sus campos de reloj
+// en una envoltura nueva; nunca modifica estas fuentes.
+export function congelarLectura(value) {
+  if(lecturasInmutables.has(value))return value;
+  const vistas=new WeakSet(),nuevas=[];let compartible=true;
+  function freeze(v){
+    if(v===null||typeof v!=='object'){if(typeof v==='function')compartible=false;return;}
+    if(lecturasInmutables.has(v))return;
+    if(vistas.has(v))return;vistas.add(v);
+    const prototype=Object.getPrototypeOf(v);
+    if(!Array.isArray(v)&&prototype!==Object.prototype&&prototype!==null){compartible=false;return;}
+    nuevas.push(v);
+    // Evitar un array de valores y otro de prototipos por cada UP/campo. El
+    // perfil mostró este recorrido entre los mayores costos del event loop.
+    for(const key in v)if(Object.hasOwn(v,key))freeze(v[key]);
+    Object.freeze(v);
+  }
+  freeze(value);if(compartible)for(const v of nuevas)lecturasInmutables.add(v);
+  return value;
+}
+
 // Una instancia por aplicación/base. No se reutiliza por edad ni entre bases.
 // El token y los datos se leen en la misma instantánea; las marcas nunca se borran.
 // El catálogo entra en la clave para detectar DDL, incluso desactivar/reactivar
@@ -15,7 +38,9 @@ const VERSION_SQL=`WITH tablas AS (
   cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
     LEFT JOIN pg_trigger h ON h.tgrelid=t.oid AND h.tgname='health_record_truncate')
- SELECT pg_postmaster_start_time()::text AS instancia,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS base,
+ SELECT current_setting('transaction_isolation') AS aislamiento,
+   (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms,
+   pg_postmaster_start_time()::text AS instancia,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS base,
    pg_current_snapshot()::text AS snapshot,
    (SELECT h.transaction_id::text FROM public.health_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1) AS ultima_transaccion,
    coalesce((SELECT bool_and(coalesce(relkind='r' AND NOT relrowsecurity AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
@@ -31,24 +56,39 @@ const VERSION_SQL=`WITH tablas AS (
    (SELECT md5(string_agg(p.oid::text||':'||p.xmin::text,',' ORDER BY p.oid)) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public') AS funciones`;
 
 export function crearCacheSalud({calcular=saludDato}={}) {
-  const entradas=new Map(),limite=32;
-  return async (c,ctx)=>{
-    const revision=(await c.query(VERSION_SQL,[ctx.lab])).rows[0];
-    if(!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcular(c,ctx);}
+  return crearCacheLectura({calcular,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
-    const equipos=eq.estado==='ok'?{estado:eq.estado,
+    return eq.estado==='ok'?{estado:eq.estado,
       operativos:eq.datos.items.filter(x=>x.status!=='retirado').map(x=>Boolean(x.station_id))}:eq;
+  }});
+}
+
+// El mismo registro MVCC sirve para lecturas deterministas de negocio. El
+// llamador autoriza antes de entrar y aporta todos los filtros/visibilidades.
+// No usar con cálculos que dependan del paso del tiempo sin incluir su frontera.
+export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity}) {
+  const entradas=new Map();
+  return async (c,ctx,calcularActual=calcular)=>{
+    const revision=(await c.query(VERSION_SQL,[ctx.lab])).rows[0];
+    if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcularActual(c,ctx);}
+    const equipos=await dependencias(ctx);
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
     // resto incluye fecha, laboratorio, configuración y visibilidad del actor.
     const {leer,ahora,...determinantes}=ctx;
-    const {snapshot,ultima_transaccion,...catalogo}=revision;
-    const key=JSON.stringify([catalogo,determinantes,equipos]);
+    const {snapshot,ultima_transaccion,ahora_ms,...catalogo}=revision;
+    // Conservar versiones anteriores dentro del mismo límite LRU permite que
+    // lectores ya abiertos compartan su cálculo durante una escritura. El
+    // horizonte no reemplaza las comprobaciones de commits tardíos de abajo.
+    const key=JSON.stringify([catalogo,determinantes,equipos,ultima_transaccion]);
     let entrada;
     while((entrada=entradas.get(key))){
+      const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
+      if(entrada.desde!==undefined&&instante<entrada.desde)return calcularActual(c,ctx);
+      if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;break;}
       const posterior=await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion);
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
-      if(!posterior)return calcular(c,ctx);
+      if(!posterior)return calcularActual(c,ctx);
       const {cambio}=(await c.query(`SELECT
         EXISTS(SELECT 1 FROM public.health_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
           AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot))
@@ -63,13 +103,31 @@ export function crearCacheSalud({calcular=saludDato}={}) {
       break;
     }
     if(!entrada){
-      entrada={snapshot,ultima_transaccion};entrada.promise=calcular(c,ctx).catch(e=>{if(entradas.get(key)===entrada)entradas.delete(key);throw e;});
+      entrada={snapshot,ultima_transaccion};const nueva=entrada;
+      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
+        .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
       while(entradas.size>limite)entradas.delete(entradas.keys().next().value);
     }
     // Compartir cálculo entre peticiones equivalentes; cada consumidor recibe
     // su copia para que presentación o permisos no modifiquen la de otro actor.
-    return structuredClone(await entrada.promise);
+    const value=await entrada.promise;
+    // La frontera puede cruzarse mientras se esperaba al productor. Validarla
+    // también al recibir el resultado evita publicar filas vencidas o entregar
+    // a una transacción antigua un intervalo temporal posterior al suyo.
+    if(Number.isFinite(entrada.vence)||Number.isFinite(entrada.desde)){
+      const instante=ctx.ahora===undefined
+        ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
+        : Number(ctx.ahora);
+      if(instante<entrada.desde||instante>=entrada.vence)return calcularActual(c,ctx);
+    }
+    // Una envoltura congelada de valores primitivos no puede ser modificada
+    // por un consumidor. Permite compartir JSON ya serializado sin copiar
+    // miles de objetos por sesión; el resto conserva su copia independiente.
+    if(lecturasInmutables.has(value))return value;
+    if(value!==null&&typeof value==='object'&&Object.isFrozen(value)
+      &&Object.values(value).every(v=>v===null||['string','number','boolean','undefined'].includes(typeof v)))return value;
+    return structuredClone(value);
   };
 }
 

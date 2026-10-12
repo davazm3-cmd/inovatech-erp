@@ -14,7 +14,8 @@ import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, 
   kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
-import {crearCacheSalud} from '../dominio/salud-cache.js';
+import {crearCacheSalud,crearCacheLectura} from '../dominio/salud-cache.js';
+import {auditarInventario} from '../dominio/consistencia-inventario.js';
 import {calcularSaludParalela} from '../dominio/salud-paralela.js';
 import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
@@ -156,7 +157,8 @@ export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
   const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
-  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud)});
+  const auditoriaInventario=crearCacheLectura({limite:4,calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true})});
+  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
     let body = null;

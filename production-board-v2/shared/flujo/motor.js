@@ -120,6 +120,26 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
   for (const u of apiUnits) (porOrden[u.order_id] ||= []).push(u);
   const stdMin = (n) => n.estimated_minutes ?? STATION_FLOW[n.station_code]?.procesoMin ?? 0;
   for (const u of apiUnits) {
+    // Costura del servidor: solo UP entregadas de una preparación inmutable y
+    // versionada. Sus tiempos terminan en delivered_at y no dependen de «ahora».
+    // El motor de navegador y los llamadores sin esta costura siguen calculando.
+    const estable=u.status==='entregada'?contexto.unidadesEntregadas?.get(u):null;
+    if(estable){units.push(estable);continue;}
+    const preparada=u.status!=='entregada'?contexto.unidadesActivas?.get(u):null;
+    if(preparada){
+      const base=preparada.unidad;
+      const edadH=Math.max(0,(now-base.createdTs)/HOUR);
+      const proceso=preparada.procesoAntesMin+(preparada.startedTs ? Math.min(preparada.procesoMin,(now-preparada.startedTs)/60000):0);
+      const horasLaborables=jornada?Math.max(1,(edadH/24)*jornada):null;
+      const etaTs=now+preparada.restanteH*HOUR;
+      const bufferH=base.dueTs==null?null:round1((base.dueTs-etaTs)/HOUR);
+      const sla=bufferH!=null&&bufferH<0?'incumplido':bufferH!=null&&umbralRiesgo!=null&&bufferH<umbralRiesgo?'en-riesgo':'ok';
+      units.push({...base,flowAgeDays:round1(edadH/24),leadTimeDays:round1(edadH/24),
+        waitingHours:round1(Math.max(0,((preparada.startedTs??now)-base.enteredTs)/HOUR)),
+        capacidadConsumidaMin:Math.round(proceso),flowEfficiency:horasLaborables?clamp(Math.round(proceso/60/horasLaborables*100),0,100):null,
+        etaTs,bufferH,sla});
+      continue;
+    }
     const order = ordersById[u.order_id] || null;
     const hermanas = porOrden[u.order_id];
     const nodes = rutas[`${u.route_code}@${u.route_version}`] || [];
@@ -245,10 +265,17 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
     pu.historial = pu.timeline;
     pu.partidaRef = u.code;
     pu.ultimoEvento = u.last_event ? eventoDeUnidad(u.last_event, u.code) : null;
+    if(delivered)contexto.unidadesEntregadas?.set(u,pu);
+    else contexto.unidadesActivas?.set(u,{unidad:pu,procesoAntesMin:sum(nodosAntes,stdMin),procesoMin:processMin,restanteH,startedTs});
     units.push(pu);
   }
   // Trabajos de órdenes aún no incorporadas: entran al tablero como CREADA en la primera estación de su ruta.
   for (const w of pending) {
+    const estable=contexto.unidadesPendientes?.get(w);
+    if(estable){
+      const edad=round1(Math.max(0,now-estable.createdTs)/DAY);
+      units.push({...estable,flowAgeDays:edad,leadTimeDays:edad});continue;
+    }
     const order = ordersById[w.order_id] || null;
     const r = routing[w.catalog_item_id];
     const nodes = r ? rutas[r.key] || [] : [];
@@ -284,8 +311,8 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       deliveredTs: null,
       createdTs,
       enteredTs: createdTs,
-      flowAgeDays: round1(Math.max(0, ahora() - createdTs) / DAY),
-      leadTimeDays: round1(Math.max(0, ahora() - createdTs) / DAY),
+      flowAgeDays: round1(Math.max(0, now - createdTs) / DAY),
+      leadTimeDays: round1(Math.max(0, now - createdTs) / DAY),
       waitingHours: 0,
       processMin: 0,
       capacidadConsumidaMin: 0,
@@ -313,6 +340,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       partidaRef: null,
       ultimoEvento: null,
     };
+    contexto.unidadesPendientes?.set(w,units0);
     units.push(units0);
   }
   return units;

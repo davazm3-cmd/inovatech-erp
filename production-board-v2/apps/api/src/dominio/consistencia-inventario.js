@@ -12,7 +12,10 @@ import {crearColaConsultas} from '../cola-consultas.js';
 // Comandos del módulo (src/modulos/inventarios/*). Cada operación confirmada de uno de ellos deja su entrada en la bitácora
 // (audit_entries). El surtido y la recepción heredados (contrato H1) guardan su rastro en sus propios registros (evento
 // material_surtido, recepción) y no están en esta lista. La prueba consistencia-inventario comprueba que la lista coincide
-// con las rutas registradas.
+// con las rutas registradas, junto con las consultas que solo guardan cortes.
+// Estas últimas no representan una mutación de inventario ni exigen una entrada
+// de movimiento en la bitácora; su recibo y autorización viven en operations/read_queries.
+export const CONSULTAS_INVENTARIO = Object.freeze(['consultarConsumoUP']);
 export const COMANDOS_INVENTARIO = Object.freeze([
   'abrirUnidad', 'aceptarDiferencia', 'aprobarOrdenCompra', 'asignarUbicacion', 'atribuirUnidad', 'cambiarEstadoAlmacen', 'cambiarEstadoArticulo', 'cancelarConteo',
   'cancelarOrdenCompra', 'cancelarReserva', 'cancelarSolicitudCompra', 'cargarInventarioInicial', 'cerrarOrdenCompra', 'cerrarRecall', 'cerrarUnidad',

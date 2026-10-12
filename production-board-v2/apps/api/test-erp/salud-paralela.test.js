@@ -6,11 +6,21 @@ import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {authFor} from '../src/security.js';
 import {contexto} from '../src/dominio/inteligencia.js';
 import {calcularSaludParalela} from '../src/dominio/salud-paralela.js';
+import {saludDato} from '../src/dominio/inteligencia.js';
 const principal=new pg.Pool({...config.db,max:1}),auxiliar=new pg.Pool({...config.db,max:1});let admin;
 before(async()=>{await exigirBaseDePrueba(owner,config.db.database);admin=await sesion('admin');});
 after(async()=>{await principal.end();await auxiliar.end();await owner.end();});
 const errores=r=>r.conflictos.find(x=>x.id==='inventario_custodia_bitacora')?.conteo??0;
 const abrir=async()=>{const c=await principal.connect();await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');return {c,ctx:await contexto(c,config,await authFor(c,config,admin.token))};};
+
+test('un auxiliar ocupado no serializa otro perfil ni cambia sus resultados',async()=>{
+ const {c,ctx}=await abrir();
+ try{
+  const expected=await saludDato(c,ctx);
+  const busy={totalCount:1,idleCount:0,connect(){throw Error('No se debe esperar en el auxiliar ocupado');}};
+  assert.deepEqual(await calcularSaludParalela(c,ctx,busy),expected);
+ }finally{await c.query('ROLLBACK');c.release();}
+});
 
 test('ambas conexiones ven la misma historia aunque se confirme una corrección después del corte',async()=>{
  const row=(await owner.query("SELECT * FROM inventory_custody_entries WHERE laboratory_id=$1 AND kind='consumido' ORDER BY id LIMIT 1",[config.labId])).rows[0];assert.ok(row);
