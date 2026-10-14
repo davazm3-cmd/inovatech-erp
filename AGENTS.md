@@ -54,6 +54,6 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Tarea activa de captura
 - Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
-- Estado al 2026-10-14: S1 (CA-149/246) cerró 5/5 tareas; S2 cerró 3/3 y su ampliación S2-A cerró 5/5; S3 cerró 4/4; S4 CA-167 cerró 5/5. CA-015/016, CA-086 y CA-167 constan verificadas en la matriz. Consultar el último corte de `CAPTURA-ACTIVA.md` y confirmar Git, incluido el checkpoint local, antes de atribuir estado al árbol actual. No hay sprint activo; al iniciar otro, mantener un solo sprint y una tarea en curso.
+- Estado al 2026-10-14: S1 (CA-149/246) cerró 5/5 tareas; S2 cerró 3/3 y su ampliación S2-A cerró 5/5; S3 cerró 4/4; S4 CA-167 cerró 5/5; S5 CA-174 cerró 5/5. CA-015/016, CA-086, CA-167 y CA-174 constan verificadas en la matriz. Consultar el último corte de `CAPTURA-ACTIVA.md` y confirmar Git antes de atribuir estado y checkpoint al árbol actual. No hay sprint activo; al iniciar otro, mantener un solo sprint y una tarea en curso.
 - Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
   relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.

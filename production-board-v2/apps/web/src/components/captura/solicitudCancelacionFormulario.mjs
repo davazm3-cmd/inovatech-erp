@@ -1,7 +1,7 @@
 import {prepararSolicitudOrden} from './cambiosOrdenFormulario.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
-export function prepararResultadoSolicitud({orderId,contextId,metadata,kind,text,requestId=null,cancellation=null}){
- const result=prepararSolicitudOrden({orderId,contextId,metadata,kind,text,requestId});if(result.error||kind!=='aplicar')return result;
+export function prepararResultadoSolicitud({orderId,contextId,metadata,kind,text,requestId=null,cancellation=null,requestedChanges=null}){
+ const result=prepararSolicitudOrden({orderId,contextId,metadata,kind,text,requestId,requestedChanges});if(result.error||kind!=='aplicar')return result;
  const item=metadata.items.find(r=>r.id===requestId);if(item.request_kind!=='cancelacion')return result;
  const reason=metadata.cancellation?.reasons?.find(r=>r.code===cancellation?.reason_code),reasonText=cancellation?.reason_text?.trim();
  if(!reason||!longitudTexto(reasonText)||longitudTexto(reasonText)>500)return {error:'Seleccione un motivo vigente y escriba de 1 a 500 caracteres.'};

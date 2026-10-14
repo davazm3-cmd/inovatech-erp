@@ -3,14 +3,14 @@ const positive=x=>typeof x==='string'&&/^[1-9][0-9]*$/.test(x);
 const reason=value=>typeof value==='string'?value.trim():'';
 const validReason=value=>longitudTexto(value)>0&&longitudTexto(value)<=500;
 const error=message=>({error:message});
-export function prepararSolicitudOrden({orderId,contextId,metadata,kind,text,requestId=null}){
+export function prepararSolicitudOrden({orderId,contextId,metadata,kind,text,requestId=null,requestedChanges=null}){
  if(!orderId||!contextId||!metadata)return error('Consulte la orden y su contexto actual.');
  const base=`/captura/ordenes/${orderId}/solicitudes-cambio`;
  if(kind==='cambio'||kind==='cancelacion'){
   if(!metadata.actor?.can_request)return error('No puede solicitar cambios en este contexto.');
   if(kind==='cancelacion'&&metadata.terminated)return error('Una orden terminada no admite solicitud de cancelación.');
   if(!positive(metadata.order_revision)||!validReason(text))return error('Escriba un motivo de 1 a 500 caracteres.');
-  return {path:base,body:{context_id:contextId,expected_order_revision:metadata.order_revision,request_kind:kind,reason:reason(text)}};
+  return {path:base,body:{context_id:contextId,expected_order_revision:metadata.order_revision,request_kind:kind,reason:reason(text),...(kind==='cambio'&&requestedChanges?{requested_changes:requestedChanges}:{})}};
  }
  const item=metadata.items.find(r=>r.id===requestId);
  if(!item||item.status!=='abierta'||!positive(item.revision))return error('La solicitud ya no está abierta. Actualice su estado.');

@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `3933b20` al iniciar S4). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `5d57671` al iniciar S5). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -16,7 +16,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 |---|---|---|---|
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
 | 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 cerrado: convertir presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
-| 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 provisional: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
+| 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 cerrado: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
 | 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 provisional: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
 
@@ -124,3 +124,17 @@ Un solo sprint activo y una tarea en curso. No se amplían CA-000/087/092/248 po
 Un solo sprint activo y una tarea en curso. No se prevé migración. El estado operativo está al final de [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
 
 **Cierre S4 · 2026-10-14:** **5/5 tareas comprometidas y terminadas**; [CA-167](CONCILIACION-CAPTURA-ORDEN.md) `verificado` por los tres recorridos de la SPEC en API y navegador aislados. Build/lint salida 0, unitarias 496/496, focal API 6/6, navegador 1/1 y segunda API global 1553/1556 aprobadas en 46 grupos, cero fallidas y tres Playwright omitidas por `--sin-servidores`. La primera global falló 1/198 por timeout SQL 57014 de `lecturas.test.js` fuera de Captura; el grupo pasó 9/9 al repetirlo y la global completa quedó verde. No cambió el esquema; no se ejecutaron aislamiento de base ni instalación limpia en S4. El detalle y la limitación de la prueba de referencia obsoleta constan en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S5 · solicitud de cambio de pedido aceptado (CA-174)
+
+**Resultado funcional comprometido:** sobre una orden aceptada sintética, la clínica no la edita directamente; prepara una propuesta clínica y la solicita con motivo de 500 caracteres sin alterar la versión vigente. La solicitud abierta impide pasar a producción. Su autora puede retirarla. El laboratorio puede aplicar otra propuesta como versión nueva aceptada y enlazada a la solicitud, o rechazar una tercera con motivo; la clínica ve cada resultado y su aviso. No se amplían la cancelación granular ni los cambios ya en producción de CA-175/176/178/192.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Fijar contrato y reproducir la brecha | Revisar comando, modelo, pantalla y pruebas de R-174; API aislada para edición directa 409, solicitud de 500 sin cambio de versión y bloqueo productivo. Navegador rojo si no permite preparar una propuesta aplicable. Registrar solo brechas observadas. |
+| 2 | Cerrar solicitud y retiro | API aislada: propuesta con esquema estricto, revisión base, motivo 1–500 sin truncar, replay idempotente y retiro solo por autora; historia y versión vigente intactas. Corregir solo los fallos reproducidos. |
+| 3 | Cerrar resolución del laboratorio | API aislada: retiro desbloquea, aplicar otra solicitud crea una única versión aceptada con referencia y aviso sin cargo ni UP extra; rechazar una tercera exige motivo y avisa, sin cambio clínico. Revisiones viejas y actor sin permiso no escriben. |
+| 4 | Recorrido de pantalla | Navegador aislado: clínica edita una propuesta de orden aceptada y envía la solicitud de 500; observa bloqueo y retiro; laboratorio ve propuesta, aplica otra y rechaza otra; clínica ve versión e historia/avisos. La pantalla no ofrece edición directa. |
+| 5 | Regresión y aceptación | Build, lint, unitarias, API global y navegador focal en arnés aislado; DB isolation e instalación sin ejemplos si hay migración. Conciliar CA-174 solo si el recorrido íntegro y los rechazos pasan, con fallas/omisiones explícitas. |
+
+Una tarea en curso cada vez. El estado operativo se registra en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). No se presupone migración: la tabla `order_change_requests` y el adaptador de aplicación ya existen; se verificará si requieren corrección antes de tocar esquema.
