@@ -71,6 +71,50 @@ async function budget(adminPage){const name=patient(),received=new Date(Date.now
  const published=await post(adminPage,`/captura/ordenes/${id}/presupuesto/publicar`,{context_id:f.laboratory,expected_revision:dto.revision,quote_revision:quote.quote_revision,...(await mediosActuales(adminPage.request,base,{'x-order-context':f.laboratory},id))});return{id,received,folio:published.folio};}
 const orderSQL=`SELECT o.submitted_at,o.header_revision::text,a.folio,a.review_status,h.received_at,h.patient_reference,(SELECT count(*)::int FROM order_events e WHERE(e.laboratory_id,e.order_id)=(o.laboratory_id,o.id)AND kind='recibido') received,(SELECT count(*)::int FROM production_units p WHERE(p.laboratory_id,p.order_id)=(o.laboratory_id,o.id)) units FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)WHERE o.laboratory_id=$1 AND o.id=$2`;
 test('Portal123/118 real: costo explícito, cambio de precio, conversión clínica y recuperación sólo GET',{timeout:300000},async()=>{const db=new pg.Pool(ownerDb(cargarConfig()));let browser;try{await fixture(db);await mkdir(evidence,{recursive:true});browser=await chromium.launch();const portal=await login(browser,'logistica'),admin=await login(browser,'admin-lab'),page=portal.page;
+ const unchanged=await budget(admin.page);await open(page,f.money,unchanged.id,true);
+ const unchangedPanel=page.getByRole('region',{name:'Propuesta clínica para convertir presupuesto'});
+ await page.getByRole('region',{name:'Cotización de la orden'}).getByText('$1,100.00',{exact:false}).first().waitFor();
+ await unchangedPanel.getByRole('button',{name:'Convertir presupuesto sin cambios'}).click();
+ const unchangedResult=await action(page,`/captura/ordenes/${unchanged.id}/presupuesto/convertir`,'Confirmar pedido sin cambios',200,unchangedPanel);
+ assert.equal(unchangedResult.order_id,unchanged.id);assert.equal(unchangedResult.folio,unchanged.folio);
+ assert.equal(unchangedResult.initial_quote_revision,'1');
+ assert.deepEqual((await db.query('SELECT quote_revision::text,total::text FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[lab,unchanged.id])).rows,[{quote_revision:'1',total:'1100.00'}]);
+ for(const money of[true,false]){
+  const source=await budget(admin.page),ctx=money?f.money:f.staff;await open(page,ctx,source.id,true);
+  const panel=page.getByRole('region',{name:'Propuesta clínica para convertir presupuesto'});
+  await panel.getByRole('button',{name:'Editar propuesta y convertir presupuesto'}).click();
+  await page.getByRole('button',{name:'Agregar trabajo'}).click();
+  const added=page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..');
+  await added.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
+  await added.getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
+  await page.getByRole('region',{name:'Odontograma de captura'}).getByRole('combobox',{name:'Trabajo activo'}).selectOption({label:'Trabajo 2'});
+  await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+  await page.getByLabel('Motivo del cambio',{exact:false}).fill('Trabajo adicional CA-167 SINTÉTICO');
+  const pendingPreview=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${source.id}/presupuesto/conversion-preview`,{timeout:5000}).catch(()=>null);
+  await panel.getByRole('button',{name:money?'Consultar el costo actual':'Validar propuesta clínica'}).click();
+  const previewResponse=await pendingPreview;assert.ok(previewResponse,await panel.innerText());assert.equal(previewResponse.status(),200,await previewResponse.text());
+  const preview=await previewResponse.json();
+  if(money){assert.equal(preview.quote.total,'2200.00');assert.match(await panel.innerText(),/\$2,200\.00/,'importe recalculado visible antes de aceptar');}
+  else{assert.equal(preview.canReadAmounts,false);assert.equal(preview.quote_reference,null);assert.equal(await panel.getByRole('table').count(),0);}
+  await panel.getByRole('checkbox').check();
+  const converted=await action(page,`/captura/ordenes/${source.id}/presupuesto/convertir`,money?'Convertir aceptando el costo visto':'Confirmar propuesta clínica y convertir',200,panel);
+  assert.equal(converted.order_id,source.id);assert.equal(converted.initial_quote_revision,money?'2':null);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM works WHERE laboratory_id=$1 AND order_id=$2',[lab,source.id])).rows[0].n,2);
+  await page.goto(`${base}/captura/ordenes/${source.id}?context=${ctx}`);
+  const current=page.getByRole('region',{name:'Cotización de la orden'});
+  if(money){await current.getByRole('heading',{name:'Cotización actual'}).waitFor();await current.getByText('$2,200.00',{exact:false}).first().waitFor();}
+  else{
+   assert.equal(await current.count(),0,'personal: pedido convertido sin importes');
+   await admin.page.goto(`${base}/captura/ordenes/${source.id}?context=${f.laboratory}`);
+   const labQuote=admin.page.getByRole('region',{name:'Cotización de la orden'});
+   await labQuote.getByRole('button',{name:'Guardar cotización'}).waitFor();
+   await labQuote.getByLabel('Motivo de la cotización').fill('Nueva cotización CA-167 SINTÉTICA');
+   await action(admin.page,`/captura/ordenes/${source.id}/cotizacion`,'Guardar cotización',201,labQuote);
+   await labQuote.getByText('$2,200.00',{exact:false}).first().waitFor();
+   await page.reload();
+   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras nueva cotización del laboratorio');
+  }
+ }
  await open(page,f.money);const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator(`option[value="${f.dentist}"]`).waitFor({state:'attached'});await dentist.selectOption(f.dentist);const name=patient();await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(name);await page.getByRole('combobox',{name:/^Tipo/}).selectOption('servicios');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(f.item);await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');await page.getByLabel('Conjuntos de producción',{exact:false}).fill('1');
  const cost=page.getByRole('region',{name:'Costo antes de guardar o enviar'});assert.ok(await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).isDisabled());const viewed=await action(page,'/captura/ordenes/cotizacion-previa','Consultar el costo actual',200,cost);assert.equal(Number(viewed.quote.total),1100);await cost.getByRole('checkbox').check();const saved=await action(page,'/captura/ordenes','Guardar borrador privado',201);await page.waitForURL(u=>u.searchParams.get('orden')===saved.order_id);await page.getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();await scan(page,saved.order_id);
  await action(page,`/captura/ordenes/${saved.order_id}/cotizacion-portal/preview`,'Consultar el costo actual',200,cost);await cost.getByRole('checkbox').check();await db.query("UPDATE price_list_items SET price=1150,revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'",[lab,f.list,f.item]);const rejected=await action(page,`/captura/ordenes/${saved.order_id}/enviar`,'Enviar esta orden para revisión',409);assert.equal(rejected.code,'COTIZACION_CAMBIO');let row=(await db.query(orderSQL,[lab,saved.order_id])).rows[0];assert.equal(row.folio,null);assert.equal(row.submitted_at,null);

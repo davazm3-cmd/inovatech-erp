@@ -20,9 +20,10 @@ export async function leerAccionesPresupuestoCaptura(c,config,auth,{orderId,cont
  const economy=Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
  const budget=await leerAutoridadPresupuestoCaptura(c,config,{order:access.order,context,userId:auth.user_id,orderReadAllowed:true});
  const state=(await c.query('SELECT current_quote_revision::text,folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0];
+ const canConvert=editable&&Boolean(item.published_at)&&create&&(lab(context)||budget.canViewBudget);
  return {order:{context_id:context.id,revision:String(item.revision),folio:state.folio,published_at:item.published_at,quote_valid_until:item.quote_valid_until,quote_revision:state.current_quote_revision},
   capabilities:{canPublish:editable&&!item.published_at&&item.captured_by===auth.user_id&&lab(context)&&create&&economy,
-   canConvert:editable&&Boolean(item.published_at)&&create&&(lab(context)||budget.canViewBudget),canEditOnConversion:false,
+   canConvert,canEditOnConversion:canConvert&&!lab(context),
    requiresExternalConfirmation:lab(context),expired:Boolean(item.published_at&&item.quote_valid_until<today)}};
 }
 export function validarConversionPresupuesto(item,{expectedRevision,today,confirmed,side,channel,confirmedBy}){

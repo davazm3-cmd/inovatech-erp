@@ -55,13 +55,13 @@ before(async()=>{
 });
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
-async function budget(){
+async function budget({quoteTotal='100.00',initialPrice='150'}={}){
  const c=await owner.connect();let f;
  try{
-  await c.query('BEGIN');f=await fixture(c);await quote(c,f);
+  await c.query('BEGIN');f=await fixture(c);await quote(c,f,{total:quoteTotal,lineAmount:quoteTotal});
   await c.query('UPDATE order_admin SET current_quote_revision=1,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order]);
   const list=(await c.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1))AS id FROM customer_profiles cp WHERE laboratory_id=$1 AND customer_id=$2',[f.lab,f.customer])).rows[0].id;
-  await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',150)",[f.lab,list,f.item]);f.list=list;
+  await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',$4)",[f.lab,list,f.item,initialPrice]);f.list=list;
   for(const[scope,payload]of[['ordenes.presupuestos',{vigencia_dias:3}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
    const next=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS rev FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[f.lab,scope])).rows[0].rev;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[f.lab,scope,next,JSON.stringify(payload),USERS.admin,f.operation,'Configuración SINTÉTICA de118']);
@@ -71,10 +71,65 @@ async function budget(){
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const published=await http.post(admin,`/api/v1/captura/ordenes/${f.order}/presupuesto/publicar`,{context_id:f.context,expected_revision:'1',quote_revision:'1'},{extraHeaders:{'x-order-context':f.context}});assert.equal(published.status,200,JSON.stringify(published.body));return{...f,revision:published.body.revision,folio:published.body.folio};
 }
+test('CA-167: la clínica convierte sin cambios y conserva la cotización publicada de 1100',async()=>{
+ const f=await budget({quoteTotal:'1100.00',initialPrice:'1100'}),headers={'x-order-context':portalContext};
+ const actions=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/presupuesto/acciones?context_id=${portalContext}`,headers});
+ assert.equal(actions.status,200,JSON.stringify(actions.body));assert.equal(actions.body.capabilities.canConvert,true);assert.equal(actions.body.capabilities.canEditOnConversion,true);
+ const readOnly=randomUUID();await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[f.lab,readOnly,USERS.logistica,f.customer]);
+ for(const permission of ['orders.read','orders.economy.read'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[f.lab,readOnly,permission]);
+ const denied=await http.post(portal,`/api/v1/captura/ordenes/${f.order}/presupuesto/convertir`,{
+  context_id:readOnly,expected_revision:f.revision,quote_revision:'1',confirmed:true,confirmation_channel:null,confirmed_by:null,edit:null,quote_reference:null,
+ },{extraHeaders:{'x-order-context':readOnly}});
+ assert.equal(denied.status,403,JSON.stringify(denied.body));
+ const converted=await http.post(portal,`/api/v1/captura/ordenes/${f.order}/presupuesto/convertir`,{
+  context_id:portalContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,
+  confirmation_channel:null,confirmed_by:null,edit:null,quote_reference:null,
+ },{extraHeaders:headers});
+ assert.equal(converted.status,200,JSON.stringify(converted.body));
+ assert.equal(converted.body.folio,f.folio);assert.equal(converted.body.initial_quote_revision,'1');
+ const quotes=(await owner.query('SELECT quote_revision::text,total::text FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows;
+ assert.deepEqual(quotes,[{quote_revision:'1',total:'1100.00'}]);
+ const quoteRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});
+ assert.equal(quoteRead.status,200,JSON.stringify(quoteRead.body));
+ assert.equal(quoteRead.body.current.quote.total,'1100.00');
+});
 function edit(f,context){return{contract_version:'2',context_id:context,customer_id:f.customer,expected_revision:f.revision,reason:'Cambios SINTÉTICOS al convertir',
  header:{patient_reference:'Paciente105SINTÉTICO '+f.order,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},tooth_states:[],
  works:[{client_work_key:f.work,work_id:f.work,catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,
  lines:[{line_no:1,line_key:f.line,catalog_item_id:f.item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'},{tooth:12,role:'unidad'}],connectors:[]}]}]};}
+function editWithAnotherWork(f,context){
+ const candidate=edit(f,context);candidate.works[0].lines[0].teeth=[{tooth:11,role:'unidad'}];
+ const added=structuredClone(candidate.works[0]);added.client_work_key=randomUUID();delete added.work_id;
+ added.lines[0].line_key=randomUUID();added.lines[0].teeth=[{tooth:21,role:'unidad'}];
+ candidate.works.push(added);return candidate;
+}
+test('CA-167: administración agrega un trabajo y acepta el nuevo total 2200',async()=>{
+ const f=await budget({quoteTotal:'1100.00',initialPrice:'1100'}),candidate=editWithAnotherWork(f,portalContext),headers={'x-order-context':portalContext};
+ const path=`/api/v1/captura/ordenes/${f.order}/presupuesto`,preview=await http.post(portal,`${path}/conversion-preview`,{context_id:portalContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});
+ assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.quote.total,'2200.00');
+ const body={context_id:portalContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,confirmation_channel:null,confirmed_by:null,edit:candidate,quote_reference:preview.body.quote_reference};
+ const converted=await http.post(portal,`${path}/convertir`,body,{extraHeaders:headers});assert.equal(converted.status,200,JSON.stringify(converted.body));
+ assert.equal(converted.body.initial_quote_revision,'2');assert.equal(converted.body.folio,f.folio);
+ const history=(await owner.query('SELECT quote_revision::text,kind,total::text,accepted_context_id FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision',[f.lab,f.order])).rows;
+ assert.deepEqual(history.map(row=>[row.quote_revision,row.kind,row.total]),[['1','guardada','1100.00'],['2','aceptada_portal','2200.00']]);
+ assert.equal(history[1].accepted_context_id,portalContext);
+ const detail=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}`,headers});assert.equal(detail.status,200,JSON.stringify(detail.body));assert.equal(detail.body.works.length,2);
+ const quoteRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});assert.equal(quoteRead.status,200,JSON.stringify(quoteRead.body));assert.equal(quoteRead.body.current.quote.total,'2200.00');
+});
+test('CA-167: personal agrega un trabajo, no ve importes y laboratorio cotiza después',async()=>{
+ const f=await budget({quoteTotal:'1100.00',initialPrice:'1100'}),candidate=editWithAnotherWork(f,staffContext),headers={'x-order-context':staffContext};
+ const path=`/api/v1/captura/ordenes/${f.order}/presupuesto`,preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});
+ assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
+ const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});
+ assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
+ const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
+ const staffRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}`,headers});assert.equal(staffRead.status,200,JSON.stringify(staffRead.body));assert.equal(staffRead.body.works.length,2);assert.equal(staffRead.body.commercial_access,false);
+ const staffQuote=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});assert.equal(staffQuote.status,403,JSON.stringify(staffQuote.body));
+ const labHeaders={'x-order-context':f.context},labRead=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}`,headers:labHeaders});assert.equal(labRead.status,200,JSON.stringify(labRead.body));
+ const quoted=await http.post(admin,`/api/v1/captura/ordenes/${f.order}/cotizacion`,{context_id:f.context,expected_revision:labRead.body.admin_revision,kind:'guardada',reason:'Nueva cotización SINTÉTICA CA167'},{extraHeaders:labHeaders});assert.equal(quoted.status,201,JSON.stringify(quoted.body));
+ const labQuote=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers:labHeaders});assert.equal(labQuote.status,200,JSON.stringify(labQuote.body));assert.equal(labQuote.body.current.quote.total,'2200.00');
+ const afterStaff=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}/cotizacion`,headers});assert.equal(afterStaff.status,403,JSON.stringify(afterStaff.body));
+});
 test('R233: quote reference is opaque/session-bound; preview rolls clinical edits back',async()=>{
  const f=await budget(),body={context_id:portalContext,expected_revision:f.revision,edit:edit(f,portalContext)};
  const preview=await http.post(portal,`/api/v1/captura/ordenes/${f.order}/presupuesto/conversion-preview`,body,{extraHeaders:{'x-order-context':portalContext}});

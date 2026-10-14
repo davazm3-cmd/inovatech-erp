@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-13. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `9bbda230` al cerrar S3, sin commit de S3). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `3933b20` al iniciar S4). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -15,7 +15,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 | Fase | Backlog de aceptación | Sprint siguiente y resultado observable | Dependencia principal |
 |---|---|---|---|
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
-| 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 provisional: convertir un presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
+| 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 cerrado: convertir presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
 | 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 provisional: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
 | 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 provisional: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
@@ -108,3 +108,19 @@ La primera API global de tarea 5 falló **47/1399** y omitió tres subpruebas. D
 Un solo sprint activo y una tarea en curso. No se amplían CA-000/087/092/248 por asociación; sus pruebas existentes sirven de regresión. No se prevé migración. Cualquier dependencia externa se registra con la fila precisa, sin abrir auditoría general.
 
 **Cierre S3: 4/4 tareas.** CA-086 quedó `verificado` en la [matriz](CONCILIACION-CAPTURA-ORDEN.md) con focal API **3/3**, navegador **1/1**, formulario **10/10**, build/lint salida 0, unitarias **496/496** y API global **1550/1553** aprobadas (tres Playwright omitidas en modo sin servidores, cero fallidas). El detalle, la vista previa y la cotización guardada se leyeron tras editar la cantidad. No hubo migración, bloqueo, commit, push, merge, PR ni despliegue. S4 conserva estado provisional y no está iniciado.
+
+## S4 · conversión de presupuesto con y sin cambios (CA-167)
+
+**Resultado funcional comprometido:** sobre presupuestos sintéticos con cotización de 1,100, la clínica convierte sin cambios y conserva el importe; con un trabajo añadido, quien tiene acceso económico ve y acepta el cálculo nuevo al convertir. El personal que puede pedir pero no ver precios convierte con cambios sin recibir importe ni referencia financiera; el laboratorio puede guardar después una cotización nueva. No se amplían CA-166/231/233: sus permisos y referencias son condiciones del recorrido.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Fijar contrato y reproducir la brecha de conversión sin cambios | Focal API y navegador aislado con presupuesto publicado de 1,100. La API debe conservar cotización/folio; la pantalla debe demostrar la ausencia inicial de acción sin edición. Registrar la brecha antes de corregirla. |
+| 2 | Habilitar conversión clínica sin cambios | Botón del portal para confirmar la conversión sin editar; API `edit:null`, misma cotización y orden/folio, sin segunda orden ni precio recalculado. Prueba de navegador y rechazo de actor sin permiso. |
+| 3 | Añadir un trabajo con actor que ve precios | Focal API y navegador: administrador de clínica añade trabajo, consulta importe recalculado y lo acepta; se guarda cotización `aceptada_portal` y referencia vigente. Rechazo de referencia obsoleta sin edición parcial. |
+| 4 | Añadir un trabajo con personal sin economía | Focal API y navegador: propuesta clínica válida sin importe recalculado ni referencia, conversión con cotización corriente invalidada, lectura posterior sin precio y nueva cotización del laboratorio. La política «todos» sí puede mostrarle el presupuesto original antes de convertir. |
+| 5 | Regresión y decisión de aceptación | Build, lint, unitarias, API global y navegador focal en arnés aislado; base nueva e instalación sin ejemplos solo si cambia esquema. Registrar fallas/omisiones y actualizar CA-167 a `verificado` solo con los tres recorridos cerrados. |
+
+Un solo sprint activo y una tarea en curso. No se prevé migración. El estado operativo está al final de [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+**Cierre S4 · 2026-10-14:** **5/5 tareas comprometidas y terminadas**; [CA-167](CONCILIACION-CAPTURA-ORDEN.md) `verificado` por los tres recorridos de la SPEC en API y navegador aislados. Build/lint salida 0, unitarias 496/496, focal API 6/6, navegador 1/1 y segunda API global 1553/1556 aprobadas en 46 grupos, cero fallidas y tres Playwright omitidas por `--sin-servidores`. La primera global falló 1/198 por timeout SQL 57014 de `lecturas.test.js` fuera de Captura; el grupo pasó 9/9 al repetirlo y la global completa quedó verde. No cambió el esquema; no se ejecutaron aislamiento de base ni instalación limpia en S4. El detalle y la limitación de la prueba de referencia obsoleta constan en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
