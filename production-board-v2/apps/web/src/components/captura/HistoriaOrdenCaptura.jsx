@@ -1,0 +1,63 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {api,describeError} from '@/lib/api';
+
+const valor=value=>value==null?'—':typeof value==='object'?JSON.stringify(value):String(value);
+const fecha=(at,zone)=>new Intl.DateTimeFormat('es-MX',{dateStyle:'medium',timeStyle:'short',timeZone:zone||'America/Mexico_City'}).format(new Date(at));
+const importe=value=>value==null?'Sin precio':new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(value));
+
+export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=null}){
+ const [open,setOpen]=useState(false),[state,setState]=useState({items:[],outputs:[],cancelledQuotes:[],cursor:null,outputCursor:null,zone:null,loading:false,error:''});
+ const request=useRef(0);
+ const load=useCallback(async(cursor=null,outputsOnly=false)=>{
+  if(!orderId||!contextId)return;
+  const current=++request.current;
+  setState(s=>({...s,loading:true,error:''}));
+  try{
+   const params=new URLSearchParams({limit:'50'});
+   if(outputsOnly)params.set('only_outputs','1');
+   if(cursor){params.set(outputsOnly?'output_before_at':'before_at',cursor.at);params.set(outputsOnly?'output_before_id':'before_id',cursor.id);}
+   const data=await api(`/captura/ordenes/${encodeURIComponent(orderId)}/historia?${params}`,{headers:{'X-Order-Context':contextId}});
+   if(current===request.current)setState(s=>({
+    items:outputsOnly?s.items:cursor?[...s.items,...data.items]:data.items,
+    outputs:outputsOnly?[...s.outputs,...(data.outputs??[])]:cursor?s.outputs:data.outputs??[],
+    cancelledQuotes:outputsOnly||cursor?s.cancelledQuotes:data.cancelled_quotes??[],
+    cursor:outputsOnly?s.cursor:data.next_cursor,outputCursor:outputsOnly?data.outputs_next_cursor:cursor?s.outputCursor:data.outputs_next_cursor??null,
+    zone:data.time_zone,loading:false,error:''}));
+  }catch(error){if(current===request.current)setState(s=>({...s,loading:false,error:describeError(error)}));}
+ },[orderId,contextId]);
+ useEffect(()=>{
+  request.current+=1;
+  setState({items:[],outputs:[],cancelledQuotes:[],cursor:null,outputCursor:null,zone:null,loading:false,error:''});
+  if(open)load();
+  return()=>{request.current+=1;};
+ },[orderId,contextId,refreshToken,open,load]);
+ return <section data-help-id="captura.historia" aria-label="Historia de la orden"><details open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>Historia</summary>
+  <p>Versiones y eventos de esta orden.</p>{state.loading&&<p role="status">Consultando historia…</p>}{state.error&&<p role="alert">{state.error}</p>}
+  <button type="button" disabled={state.loading} onClick={()=>load()}>Actualizar historia</button>
+  {!state.loading&&!state.items.length&&!state.outputs.length&&!state.cancelledQuotes.length&&!state.error&&<p>Sin eventos visibles en este contexto.</p>}
+  <ol>{state.items.map(event=><li key={event.id}><h3>{event.title}</h3><p>{event.actor} · <time dateTime={event.at}>{fecha(event.at,state.zone)}</time></p>
+   {event.detail&&<p style={{whiteSpace:'pre-wrap'}}>{event.detail}</p>}
+   {event.changes?.length>0&&<details><summary>Diferencias ({event.changes.length})</summary><ul>{event.changes.map((change,i)=><li key={`${event.id}-${i}`}><strong>{change.scope} · {change.field}</strong><p>Antes: {valor(change.before)}</p><p>Después: {valor(change.after)}</p></li>)}</ul></details>}
+   {event.commitments?.length>0&&<ul>{event.commitments.map(work=><li key={`${event.id}-${work.position}`}>Trabajo {work.position}: compromiso {work.committed_due_date}</li>)}</ul>}
+  </li>)}</ol>
+  {state.cursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.cursor)}>Ver eventos anteriores</button>}
+  {state.cancelledQuotes.length>0&&<section aria-label="Cotizaciones históricas de la orden cancelada">
+   <h3>Cotizaciones históricas · orden cancelada</h3><p>Estos importes son históricos; la orden cancelada no tiene importe ni saldo vigente.</p>
+   <ol>{state.cancelledQuotes.map(quote=><li key={quote.revision}>
+    <h4>Cotización {quote.revision} · {importe(quote.total)}</h4>
+    <p>{quote.actor}{quote.at&&<> · <time dateTime={quote.at}>{fecha(quote.at,state.zone)}</time></>}</p>
+    {quote.reason&&<p>Motivo: {quote.reason}</p>}
+    <ul>{quote.lines.map(line=><li key={`${quote.revision}-${line.line_no}`}>
+     {line.display_name??'Concepto'} · {line.quantity} × {importe(line.unit_price)} · {line.price_status==='sin_precio'?'Sin precio':importe(line.line_amount)}
+     {Number(line.line_discount_amount)>0&&<> · descuento {importe(line.line_discount_amount)}</>}
+     {Number(line.adjustment_amount)!==0&&<> · ajuste {importe(line.adjustment_amount)}</>}
+    </li>)}</ul>
+    <ul>{quote.works.map(work=><li key={`${quote.revision}-${work.work_id}`}>
+     Trabajo {work.position}: subtotal {importe(work.subtotal)}, descuento {importe(work.dentist_discount_amount??'0')}, urgencia {importe(work.urgency_amount??'0')}, total {importe(work.total)}
+    </li>)}</ul>
+   </li>)}</ol>
+  </section>}
+  {state.outputs.length>0&&<section aria-label="Impresiones y descargas"><h3>Impresiones y descargas</h3><ol>{state.outputs.map(output=><li key={output.id}>{output.kind==='impresion'?'Impresión':'Descarga'} de {output.subject==='archivo'?`archivo ${output.file_name??output.attachment_id}`:output.subject==='hoja_produccion'?'hoja de producción':'detalle clínico'}{output.byte_size!=null&&` · ${output.byte_size} bytes`} · revisión {output.order_revision} · {output.actor} · <time dateTime={output.at}>{fecha(output.at,state.zone)}</time></li>)}</ol></section>}
+  {state.outputCursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.outputCursor,true)}>Ver salidas anteriores</button>}
+ </details></section>;
+}

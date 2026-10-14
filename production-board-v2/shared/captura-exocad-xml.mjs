@@ -1,0 +1,43 @@
+import{createHash}from'node:crypto';
+export class ExocadPendiente extends Error{constructor(code,message,missing=[]){super(message);this.code=code;this.missing=missing;}}
+const fail=(message,missing=[])=>{throw new ExocadPendiente('CONFIGURACION_PENDIENTE',message,missing);};
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export function escaparXML(value){const text=String(value??'');for(const ch of text){const p=ch.codePointAt(0);if(!(p===9||p===10||p===13||p>=32&&p<=0xd7ff||p>=0xe000&&p<=0xfffd||p>=0x10000&&p<=0x10ffff))throw new ExocadPendiente('DATOS_INVALIDOS','Un texto contiene caracteres no admitidos por XML1.0.');}return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;').replaceAll("\r",'&#13;').replaceAll("\n",'&#10;');}
+export function proyectoBase32(id){if(!uuid.test(id))fail('ProjectGUID requiere la identidad UUID de la orden.');let bits=BigInt('0x'+id.replaceAll('-',''));const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let result='';for(let i=0;i<26;i++){result=alphabet[Number(bits&31n)]+result;bits>>=5n;}return result;}
+export const antagonistaFDI=n=>({1:4,2:3,3:2,4:1}[Math.trunc(n/10)]??0)*10+n%10;
+const text=v=>typeof v==='string'&&v.trim().length>0;
+const mapKey=(id,version)=>`${id}/${version}`;
+// Explicit catalog mapping is supplied by the server for an exact immutable concept version.
+export async function construirDentalProjectCaptura({order,practiceName,settings,mappings,selectedWorkIds,decompressWorkParams}){
+ if(!settings||!['nombre','folio'].includes(settings.patient_label)||!text(settings.dental_db_build_date)||!text(settings.dental_db_product_name)||!uuid.test(settings.database_guid??'')||typeof settings.work_params_required!=='boolean'||!text(settings.antagonist_material_name))fail('Complete la configuración exocad vigente del laboratorio.');
+ const selected=new Set(selectedWorkIds);if(!selected.size||selected.size!==selectedWorkIds.length||selected.size>100||[...selected].some(id=>!order.works.some(w=>w.work_id===id)))throw new ExocadPendiente('DATOS_INVALIDOS','Seleccione trabajos vigentes de esta orden.');
+ const missing=[],restorations=[];const states=new Map(order.tooth_states.map(v=>[v.tooth,v.state]));
+ for(const w of order.works.filter(w=>selected.has(w.work_id))){if(!['fija','implante'].includes(w.category)){missing.push({work_id:w.work_id,cause:'TIPO_SIN_MUESTRA'});continue;}for(const l of w.lines){
+  if(l.connectors?.length){missing.push({work_id:w.work_id,line_key:l.line_key,cause:'ESTRUCTURA_PENDIENTE_VERIFICACION'});continue;}
+  for(const t of l.teeth??[]){if(t.tooth>=50){missing.push({work_id:w.work_id,line_key:l.line_key,tooth:t.tooth,cause:'DIENTE_TEMPORAL_SIN_MUESTRA'});continue;}
+   if(!['unidad','pilar_puente','pontico'].includes(t.role))continue;
+   const concept=mappings.get(mapKey(l.catalog_item_id,l.catalog_item_version));const rule=concept?.roles?.find(v=>v.role===t.role&&(v.pontic_type??null)===(t.role==='pontico'?t.pontic_type??null:null)&&(v.abutment_type??null)===(t.role==='pilar_puente'?t.abutment_type??null:null)&&(v.restoration_kind??null)===(l.restoration_kind??null));
+   const material=l.material_item_id?mappings.get(mapKey(l.material_item_id,l.material_item_version))?.material:concept?.material;
+   const ref={work_id:w.work_id,line_key:l.line_key,tooth:t.tooth};
+   if(!rule||rule.status!=='verificado'||!text(rule.evidence)||!text(rule.reconstruction_type)||!text(rule.preparation_type)){missing.push({...ref,cause:'EQUIVALENCIA_NO_VERIFICADA'});continue;}
+   if(!['AnatomicCrown','Coping','AnatomicPontic'].includes(rule.reconstruction_type)||l.restoration_kind==='provisional'||t.role==='pontico'&&t.pontic_type!=='anatomico'){missing.push({...ref,cause:'RECONSTRUCCION_SIN_MUESTRA'});continue;}
+   if(!material||!text(material.code)||!text(material.name)){missing.push({...ref,cause:'MATERIAL_SIN_EQUIVALENCIA'});continue;}
+   const implanted=states.get(t.tooth)==='implante';let implantType='None';
+   if(implanted){if(l.retention!=='atornillada_directa'||settings.implant_types?.atornillada_directa!=='WithoutAbutment'){missing.push({...ref,cause:'RETENCION_SIN_EQUIVALENCIA_VERIFICADA'});continue;}implantType=settings.implant_types.atornillada_directa;}
+   const color=t.shade_other?.trim()||(t.shade_code?settings.color_codes?.[`${t.shade_catalog}:${t.shade_code}`]:null)||(!t.shade_code?'---':null);if(!color){missing.push({...ref,cause:'COLOR_SIN_EQUIVALENCIA'});continue;}
+   restorations.push({...ref,...rule,material,color,implantType});
+  }
+ }}
+ if(!restorations.length&&!missing.length)missing.push({cause:'SIN_DIENTES_RESTAURADOS'});
+ const restored=new Set();for(const t of restorations){if(restored.has(t.tooth))missing.push({tooth:t.tooth,cause:'DIENTE_REPETIDO_O_DOBLE_MODALIDAD'});restored.add(t.tooth);}
+ if(missing.length)fail('No se genera un archivo parcial: faltan equivalencias o pruebas para los trabajos seleccionados.',missing);
+ let workParams=null,workSHA=null;
+ if(settings.work_params_required){if(!settings.work_params_base64||!settings.work_params_sha||typeof decompressWorkParams!=='function')fail('WorkParams exige su archivo LZMA y un adaptador de descompresión comprobado.');
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(settings.work_params_base64))fail('WorkParams no es base64 válido.');const compressed=Buffer.from(settings.work_params_base64,'base64');if(compressed.length>2097152)fail('WorkParams excede el límite técnico de2MiB.');const decoded=await decompressWorkParams(compressed,{maxBytes:2097152});if(!Buffer.isBuffer(decoded)||decoded.length>2097152)fail('WorkParams descomprimido no está disponible o supera el límite técnico.');workSHA=createHash('sha1').update(decoded).digest('base64');if(workSHA!==settings.work_params_sha)fail('WorkParamsSHA no coincide con el XML descomprimido.');workParams=settings.work_params_base64;
+ }
+ const lines=['<?xml version="1.0" encoding="utf-8"?>','<Treatment>'];const tag=(name,value,depth=1,attrs='')=>lines.push(`${'  '.repeat(depth)}<${name}${attrs}>${escaparXML(value)}</${name}>`);const empty=(name,depth=1,attrs='')=>lines.push(`${'  '.repeat(depth)}<${name}${attrs} />`);
+ tag('DateTime',order.header.received_at??'');empty('TrayNo');tag('Notes',order.header.instructions??'');if(workSHA)tag('WorkParamsSHA',workSHA);else empty('WorkParamsSHA');empty('WorkParamsSignature');if(workParams)tag('WorkParams',workParams);else empty('WorkParams');tag('ProjectGUID',order.order_id);tag('ProjectUniqueId',proyectoBase32(order.order_id));lines.push('  <Teeth>');
+ const tooth=(t,antagonist=false)=>{lines.push('    <Tooth>');tag('Number',t.tooth,3);tag('ReconstructionType',antagonist?'Antagonist':t.reconstruction_type,3);tag('MesialConnector','false',3);empty('Parameters',3);tag('MaterialName',antagonist?settings.antagonist_material_name:t.material.name,3);tag('Material',antagonist?'Healthy':t.material.code,3);if(!antagonist&&t.role!=='pontico'){tag('ImplantType',t.implantType,3);empty('ScanAbutmentScan',3,' ParentParamRef="ImplantType"');}tag('PreparationType',antagonist?'Antagonist':t.preparation_type,3);if(!antagonist){empty('SeparateGingivaScan',3);empty('SituScan',3);empty('MaterialBar',3,' ParentParamRef="BarDesignMode"');tag('Color',t.color,3);}lines.push('    </Tooth>');};
+ const written=new Set();for(const t of restorations){tooth(t);written.add(t.tooth);const opposite=antagonistaFDI(t.tooth);if(!restored.has(opposite)&&!written.has(opposite)){tooth({tooth:opposite},true);written.add(opposite);}}lines.push('  </Teeth>','  <Practice>');empty('PracticeId',2);tag('PracticeName',practiceName,2);lines.push('  </Practice>','  <Patient>');empty('PatientId',2);empty('PatientName',2);const patient=settings.patient_label==='nombre'?order.header.patient_reference:order.cycle.folio;if(!text(patient))fail('La orden no tiene la identidad de paciente configurada.');tag('PatientFirstName',patient,2);lines.push('  </Patient>');tag('DentalDBBuildDate',settings.dental_db_build_date);tag('DentalDBProductName',settings.dental_db_product_name);tag('DatabaseGUID',settings.database_guid);tag('ToothColor',new Set(restorations.map(t=>t.color)).size===1?restorations[0].color:'---');tag('AntagonistType','RegisteredJaws');lines.push('</Treatment>');
+ return{content:Buffer.from('\ufeff'+lines.join('\r\n')+'\r\n','utf8'),pending_verification:true,work_ids:[...selected],mapping_references:order.works.filter(w=>selected.has(w.work_id)).flatMap(w=>w.lines.flatMap(l=>[{item_id:l.catalog_item_id,version:l.catalog_item_version},...(l.material_item_id?[{item_id:l.material_item_id,version:l.material_item_version}]:[])]))};
+}

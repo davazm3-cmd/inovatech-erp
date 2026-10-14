@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid} from '../contracts.js';
+import {parse, uuid, textoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe} from '../dominio/flujo.js';
@@ -39,12 +39,16 @@ const EVENTO_SQL=`(SELECT json_build_object('type',e.type,'at',${isoText('e.at')
 const TECNICO_SQL=`(SELECT sm.display_name FROM production_unit_events e JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(e.laboratory_id,e.technician_staff_id)
     WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.technician_staff_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1)`;
 const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.patient_reference,d.display_name AS dentist_name,d.id AS dentist_id,
-  cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,oa.priority,si.code AS site_code,
+  cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
+  CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'urgente' ELSE 'normal' END ELSE oa.priority END AS priority,
+  si.code AS site_code,
   pu.work_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
+  wv.work_revision::text AS effective_work_revision,w.work_revision::text AS latest_work_revision,
   pl.code AS line_code,pr.code AS route_code,pu.route_version,pu.node_ordinal,n.node_code,n.label AS node_label,n.node_type,n.estimated_minutes,
   (SELECT count(*) FROM route_nodes x WHERE x.laboratory_id=pu.laboratory_id AND x.route_id=pu.route_id AND x.version=pu.route_version)::int AS nodes_total,
   s.code AS station_code,s.label AS station_label,s.kind AS station_kind,${isoText('pu.entered_at')} AS entered_at,${isoText('pu.started_at')} AS started_at,
-  ${isoText('pu.created_at')} AS created_at,${isoText('o.submitted_at')} AS submitted_at,oa.committed_due_date::text AS committed_due_date,
+  ${isoText('pu.created_at')} AS created_at,${isoText('o.submitted_at')} AS submitted_at,
+  CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END::text AS committed_due_date,
   pu.status,pu.quality_status,${isoText('pu.delivered_at')} AS delivered_at,pu.revision::text AS revision,
   (pu.delivered_at AT TIME ZONE $3)::date::text AS delivered_day,${MEDICION_FLUJO_SQL} AS flow_measure,
   (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='regreso')::int AS returns_count,
@@ -56,7 +60,7 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
   -- AUD-131: una UP entregada o cancelada no calcula su estado de materiales en la lista (null, «no aplica»).
   CASE WHEN pu.status IN ('entregada','cancelada') THEN NULL ELSE ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} END AS materials_status,
   ${EVIDENCIAS_SQL} AS evidence_count,${EVENTO_SQL} AS last_event,${TECNICO_SQL} AS last_technician,
-  pli.line_amount::text AS amount_share
+  qw.total::text AS amount_share
  FROM production_units pu
  JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
  JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
@@ -65,14 +69,17 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
  LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
  LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
  JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
- JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+ JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=
+   (w.laboratory_id,w.id,public.capture_work_revision_at_node(pu.laboratory_id,pu.work_id,pu.node_ordinal))
+ LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
  JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
  JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
  JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
  JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(pu.laboratory_id,pu.route_id)
  JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)
  JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
- LEFT JOIN order_price_lines pli ON (pli.laboratory_id,pli.order_id,pli.work_id)=(pu.laboratory_id,pu.order_id,pu.work_id)`;
+ LEFT JOIN order_quote_works qw ON (qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=
+   (pu.laboratory_id,pu.order_id,pu.work_id,coalesce(oa.frozen_quote_revision,oa.current_quote_revision))`;
 
 const unitReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(), unit_code: z.string(), station: z.string(), status: z.string(), revision: z.string(),
   rework_code: z.string().nullable()});
@@ -208,18 +215,21 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
     const economia = ECONOMIA.some(p => labScope(auth, p));
     if (!economia) for (const it of items) delete it.amount_share;
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
-    const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,oa.priority,h.patient_reference,d.display_name AS dentist_name,
+    const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,
+      CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'urgente' ELSE 'normal' END ELSE oa.priority END AS priority,
+      h.patient_reference,d.display_name AS dentist_name,
       cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
-      oa.committed_due_date::text AS committed_due_date
+      CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END::text AS committed_due_date
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
       LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
       JOIN works w ON (w.laboratory_id,w.order_id)=(o.laboratory_id,o.id)
       JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+      LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
       JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      WHERE o.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND o.contract_version=2 AND w.retired_at IS NULL
+      WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND o.contract_version=2 AND w.retired_at IS NULL
         AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)
       ORDER BY o.submitted_at`, [config.labId])).rows;
     const today = await labToday(c, config);
@@ -245,8 +255,10 @@ export async function leerHistorial(c, config, req, auth) {
       nc AS (SELECT (x.created_at AT TIME ZONE $2)::date AS day,count(*) AS n FROM nonconformities x,w
         WHERE x.laboratory_id=$1 AND x.created_at>=w.ini AND x.created_at<w.fin GROUP BY 1),
       en AS (SELECT (pu.delivered_at AT TIME ZONE $2)::date AS day,round(avg(extract(epoch FROM pu.delivered_at-pu.created_at)/86400)::numeric,2)::text AS lead_time_days,
-          count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=oa.committed_due_date) AS on_time
-        FROM production_units pu LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id),w
+          count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) AS on_time
+        FROM production_units pu LEFT JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+        LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+        LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id),w
         WHERE pu.laboratory_id=$1 AND pu.delivered_at>=w.ini AND pu.delivered_at<w.fin GROUP BY 1)
       SELECT d.day::text AS day,coalesce(ev.delivered,0)::int AS delivered,coalesce(ev.created,0)::int AS created,coalesce(ev.completed,0)::int AS completed,
         coalesce(rw.n,0)::int AS reworks,coalesce(nc.n,0)::int AS nonconformities,en.lead_time_days,coalesce(en.on_time,0)::int AS delivered_on_time
@@ -439,7 +451,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/avance', {
     name: 'avanzarUnidad', params: idParam, permissions: OPERAR,
-    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000)}),
+    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000), motivo_pruebas: textoCaptura(500).optional()}),
     // Declarar una participación pagable es registrar destajo: exige `destajo.registrar` además de operar el flujo,
     // igual que el registro en Destajo (ACC-07: permiso explícito por acción). Se comprueba antes de reservar la
     // operación, así el rechazo no avanza la UP ni escribe participación, eventos ni registro de operación.
@@ -453,7 +465,7 @@ export async function registrar({app, pool, config}) {
       await validarPersonal(c, [body.technician_staff_id, body.participacion?.responsable_staff_id, ...(body.participacion?.colaboradores ?? []).map(x => x.staff_id)]);
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.responsable_staff_id ?? null,
-        participacion: body.participacion ?? null, nota: body.nota});
+        participacion: body.participacion ?? null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_avanzada',
         data: {from: r.from.station_code, to: r.to.station_code}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};
@@ -462,11 +474,11 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/adelanto', {
     name: 'moverUnidad', params: idParam, permissions: ['produccion.supervisar'],
-    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500)}),
+    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500), motivo_pruebas: textoCaptura(500).optional()}),
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
-      const r = await adelantarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, motivo: body.motivo});
+      const r = await adelantarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, motivo: body.motivo, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_adelantada',
         data: {from: r.from.station_code, to: r.to.station_code, motivo: body.motivo}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};

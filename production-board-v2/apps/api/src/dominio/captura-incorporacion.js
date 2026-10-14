@@ -1,0 +1,28 @@
+import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
+import{ApiError}from'../security.js';import{requireAny,audit}from'../comun.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'./captura-ordenes.js';import{congelarCotizacionCaptura,comprobarVigenciaCotizacionCaptura}from'./captura-cotizacion-registro.js';import{incorporarTrabajos}from'./flujo.js';import{crearCargoDeOrden,eventoOrden}from'./ordenes.js';import{seleccionarTrabajosIncorporacion}from'../../../../shared/captura-incorporacion.mjs';
+export async function prepararIncorporacionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision}){
+ await exigirSinSolicitudesCambioCaptura(c,config,orderId);
+ requireAny(auth,'ordenes.revisar');const ctx=await customerContext(c,auth,contextId,{lock:true});if(ctx.context.kind!=='lab_staff')throw new ApiError(403,'NO_AUTORIZADO');const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true});
+ if(dto.admin_revision!==expectedRevision||dto.revision!==expectedOrderRevision)throw new ApiError(409,'REVISION_CAMBIO');if(dto.cycle.cancelled_at||dto.cycle.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');if(dto.cycle.review_status!=='revisada_conforme'||!dto.cycle.approved_at)throw new ApiError(409,'REVISION_PENDIENTE');
+ const admin=(await c.query('SELECT current_quote_revision::text,frozen_at,frozen_quote_revision::text,folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0];if(admin.current_quote_revision!==quoteRevision)throw new ApiError(409,'COTIZACION_DESACTUALIZADA');
+ const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision,complete:true});return{dto,admin,quote};
+}
+export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision,workIds=null,key}){
+ const{dto,admin,quote}=await prepararIncorporacionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision});
+ const mode=(await c.query('SELECT v.mode FROM incorporation_config ic JOIN incorporation_config_versions v ON(v.laboratory_id,v.config_revision)=(ic.laboratory_id,ic.config_revision)WHERE ic.laboratory_id=$1',[config.labId])).rows[0]?.mode;
+ const works=(await c.query(`SELECT w.id AS work_id,w.position,v.catalog_item_id,r.route_id,r.line_id,EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)AS incorporated FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)LEFT JOIN catalog_item_routing r ON(r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,orderId])).rows;
+ const selection=seleccionarTrabajosIncorporacion({mode,works,selectedIds:workIds});if(selection.error)throw new ApiError(selection.error.status,selection.error.code);
+ if(selection.items.some(w=>!w.route_id))throw new ApiError(409,'RUTA_NO_ASIGNADA');
+ let charge=(await c.query("SELECT id,folio,amount::text FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'",[config.labId,orderId])).rows[0]??null;
+ if(!admin.frozen_at){
+  await congelarCotizacionCaptura(c,config,{orderId,auth,quoteRevision,key});
+  if(charge)throw new ApiError(409,'CARGO_PREVIO_INCOMPATIBLE');
+  if((await c.query('SELECT $1::numeric>0 AS positive',[quote.total])).rows[0].positive)charge=await crearCargoDeOrden(c,config,{orderId,customerId:dto.customer_id,folio:admin.folio,amount:quote.total,actor:auth.user_id,operation:key});
+  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'precio_congelado',title:'Cotización congelada al pasar a producción',data:{quote_revision:quoteRevision}});
+ }
+ const units=await incorporarTrabajos(c,config,{orderId,auth,operation:key,works:selection.items});
+ const revision=(await c.query('UPDATE orders SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[config.labId,orderId])).rows[0].revision;
+ const adminRevision=(await c.query('UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text',[config.labId,orderId,selection.remaining?'parcial':'incorporada'])).rows[0].revision;
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'orden_en_produccion',title:selection.remaining?'Incorporación parcial a producción':'Orden en producción',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision}});await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'orden_en_produccion',data:{unit_ids:units.map(u=>u.unit_id),quote_revision:quoteRevision,first_incorporation:!admin.frozen_at}});
+ return{status:200,result:{operation_id:key,order_id:orderId,revision,admin_revision:adminRevision,units:units.map(u=>({unit_id:u.unit_id,unit_code:u.code,work_id:u.work_id,station:u.station}))},reference:orderId};
+}

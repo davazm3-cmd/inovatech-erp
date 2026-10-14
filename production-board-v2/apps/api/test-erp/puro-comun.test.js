@@ -46,6 +46,13 @@ test('mapDbError: restricción conocida → rechazo de negocio; desconocida sigu
  assert.equal(mapDbError(unknown,map),unknown);
 });
 
+test('mapDbError conserva rechazo de dominio y detalles aunque el código esté en el mapa SQL',()=>{
+ const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Faltan compromisos.');
+ error.acceptance_errors=[{code:'COMPROMISOS_INCOMPLETOS',message:'Fije la fecha de cada trabajo.'}];
+ assert.equal(mapDbError(error,{ACEPTACION_INCOMPLETA:[409,'ACEPTACION_INCOMPLETA','Error SQL']}),error);
+ assert.deepEqual(error.acceptance_errors,[{code:'COMPROMISOS_INCOMPLETOS',message:'Fije la fecha de cada trabajo.'}]);
+});
+
 test('transition: solo transiciones declaradas',()=>{
  const map={abierta:['en_proceso','cancelada'],en_proceso:['cerrada']};
  assert.doesNotThrow(()=>transition(map,'abierta','en_proceso'));

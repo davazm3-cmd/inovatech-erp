@@ -1,0 +1,1 @@
+export function mismoInstanteRecepcion(a,b){if(a===null||b===null)return a===b;if(typeof a!=='string'||typeof b!=='string')return false;const x=Date.parse(a),y=Date.parse(b);return Number.isFinite(x)&&Number.isFinite(y)&&x===y;}

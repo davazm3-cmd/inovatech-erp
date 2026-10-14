@@ -114,8 +114,8 @@ let alta = null;
 // Alta v2 por Recepción con su contexto de laboratorio (cliente CLN-001), como apps/api/test-erp/helpers.js.
 async function capturar(rec, trabajos, paciente) {
   if (!alta) {
-    const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-      WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [L, U.recepcion]);
+    const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+      WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001'`, [L, U.recepcion]);
     const [d] = await q('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [L, ctx.customer_id]);
     alta = {...ctx, dentist: d.dentist_id};
   }

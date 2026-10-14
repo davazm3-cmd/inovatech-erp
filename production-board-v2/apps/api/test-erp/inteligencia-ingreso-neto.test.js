@@ -10,7 +10,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 // de producción en el mismo periodo (D28: nota de crédito automática por el total) deja por sede, por línea, top de clientes,
 // concentración, DSO, cargado mensual y los hechos del indicador como estaban, cuadrados con el KPI, y suma una a
 // «canceladas». El cruce de periodos (aprobar en uno y cancelar en el siguiente) está en ingreso-neto-periodos.test.js.
-let app, http;
+let app, http, configuracionPrecioPrevia;
 const S = {};
 const lab = config.labId;
 const PERIODO = '30d';
@@ -18,8 +18,29 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'recepcion', 'finanzas']) S[u] = await sesion(u);
+  // Este caso usa el 7.25 % de Convenio de la semilla; la base compartida puede conservar otro ajuste.
+  const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
+  const actual = await http.get(S.admin, ruta);
+  assert.equal(actual.status, 200, JSON.stringify(actual.body));
+  if (actual.body.payload.precio_por_segmento !== true) {
+    configuracionPrecioPrevia = actual.body.payload;
+    const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+      payload: {...actual.body.payload, precio_por_segmento: true}, reason: 'Precondición de ingreso neto SINTÉTICA'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {
+  try {
+    if (configuracionPrecioPrevia) {
+      const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
+      const actual = await http.get(S.admin, ruta);
+      assert.equal(actual.status, 200, JSON.stringify(actual.body));
+      const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+        payload: configuracionPrecioPrevia, reason: 'Restaurar precio previo tras prueba SINTÉTICA'});
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
+  } finally {await app.close(); await owner.end();}
+});
 
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const kpi = (d, id) => d.kpis.find(k => k.id === id);
@@ -70,8 +91,9 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   assert.equal(aprobada.sumaSede, aprobada.kpi, 'por sede suma el KPI');
   assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2226.00'));
   assert.equal(aprobada.linea[linea], await mas(antes.linea[linea] ?? '0', '2226.00'));
-  assert.equal(aprobada.top, '2226.00');
-  assert.ok(aprobada.concFilas.some(f => f.cliente === aprobada.concNombre && f.cargado === '2226.00'));
+  const ingresoClienteEsperado = await mas(antes.top ?? '0', '2226.00');
+  assert.equal(aprobada.top, ingresoClienteEsperado);
+  assert.ok(aprobada.concFilas.some(f => f.cliente === aprobada.concNombre && f.cargado === ingresoClienteEsperado));
   assert.equal(aprobada.mes, await mas(antes.mes, '2226.00'));
 
   // Cancelación antes de producción: D28 deja el saldo en cero con una nota de crédito por el total.
@@ -93,10 +115,11 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   for (const [id, v] of Object.entries(antes.linea)) assert.equal(despues.linea[id], v, `línea ${id}`);
   for (const [id, v] of Object.entries(antes.sede)) assert.equal(despues.sede[id], v, `sede ${id}`);
   assert.equal(despues.sumaLinea, antes.sumaLinea, 'por línea suma lo mismo que antes de la orden');
-  assert.equal(despues.top, '0.00', 'el cliente sigue en el top por su orden del periodo, sin ingreso');
+  assert.equal(despues.top, antes.top ?? '0.00', 'la cancelación deja el ingreso previo del cliente');
   assert.equal(despues.concentracion.valor, antes.concentracion.valor, 'concentración');
   assert.equal(despues.concentracion.cobertura, antes.concentracion.cobertura);
-  assert.ok(!despues.concFilas.some(f => f.cliente === despues.concNombre), 'sin ingreso neto, el cliente no entra a la concentración');
+  assert.deepEqual(despues.concFilas.find(f => f.cliente === despues.concNombre),
+    antes.concFilas.find(f => f.cliente === antes.concNombre), 'la concentración vuelve a su estado previo');
   assert.equal(despues.dso.valor, antes.dso.valor, 'DSO');
   assert.deepEqual(despues.dsoFilas.find(f => f.concepto.startsWith('Ingreso cargado')), antes.dsoFilas.find(f => f.concepto.startsWith('Ingreso cargado')));
   assert.equal(despues.mes, antes.mes, 'cargado del mes en curso');

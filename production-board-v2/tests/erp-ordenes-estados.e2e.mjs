@@ -4,7 +4,7 @@
 //    «en_revision» fijo.
 //  · AUD-06 (T19): una orden devuelta ya no ofrece «Revisar» (aprobar o devolver solo desde «En revisión»); Administración la regresa
 //    a revisión con motivo desde la ficha («Regresar a revisión») y Coordinación no ve esa acción.
-//  · H-105: el motivo de la cancelación admite hasta 400 caracteres (el campo no deja escribir más y cuenta los que lleva) y se guarda
+//  · H-105/R-220: el motivo de la cancelación admite 500 puntos de código; el campo cuenta y bloquea el exceso sin cortarlo, y se guarda
 //    completo.
 // MODIFICA datos: captura, devuelve, aprueba e incorpora órdenes con los comandos reales (app en proceso sobre la misma base) y la
 // interfaz regresa a revisión y cancela. Solo con el arnés aislado (desde production-board-v2):
@@ -151,18 +151,22 @@ test('AUD-06: una orden devuelta no ofrece «Revisar»; Administración la regre
   await a.context.close();
 });
 
-test('H-105: el motivo de la cancelación llega hasta 400 caracteres, se cuenta en pantalla y se guarda completo', async () => {
+test('R-220: el motivo de cancelación cuenta 500 emoji, bloquea 501 sin cortarlos y guarda 500 completos', async () => {
   const a = await login('admin-lab');
   const f = await ficha(a.page, O.cancelar.folio);
   await f.getByTestId('cancelar-orden').click();
   const dialogo = a.page.getByTestId('cancelar-orden-dialogo');
   await dialogo.waitFor();
-  const motivo = `Recorrido H-105 ${'m'.repeat(450)}`;
+  const motivo = '😀'.repeat(500);
+  await dialogo.getByLabel('Motivo').fill(`${motivo}😀`);
+  assert.equal(await dialogo.getByLabel('Motivo').inputValue(), `${motivo}😀`, 'el pegado no se corta');
+  assert.match((await dialogo.getByTestId('motivo-cancelacion-contador').innerText()).trim(), /501 \/ 500/);
+  assert.equal(await dialogo.getByTestId('cancelar-orden-confirmar').isDisabled(), true);
   await dialogo.getByLabel('Motivo').fill(motivo);
   const escrito = await dialogo.getByLabel('Motivo').inputValue();
-  assert.equal(escrito.length, 400, 'el campo no admite más de 400 caracteres');
-  assert.equal((await dialogo.getByTestId('motivo-cancelacion-contador').innerText()).trim(), '400/400');
-  await captura(a.page, 'h105-motivo-400');
+  assert.equal([...escrito].length, 500);
+  assert.match((await dialogo.getByTestId('motivo-cancelacion-contador').innerText()).trim(), /500 \/ 500/);
+  await captura(a.page, 'r220-motivo-500');
   await dialogo.getByTestId('cancelar-orden-confirmar').click();
   await a.page.locator('[data-sonner-toast]').getByText(`${O.cancelar.folio} cancelada`).first().waitFor({timeout: 15000});
   const fila = await uno('SELECT cancel_reason FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, O.cancelar.id]);

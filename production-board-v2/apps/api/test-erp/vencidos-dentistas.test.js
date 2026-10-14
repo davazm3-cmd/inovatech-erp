@@ -144,12 +144,11 @@ test('AUD-73: lo por decidir sale de los vencidos de Dentistas y se muestra apar
     [await menos(v.resumen.vencido, saldoA), v.resumen.clientes_con_vencido - 1, await suma(v.resumen.vencido_por_decidir.monto, saldoA), v.resumen.vencido_por_decidir.cargos + 1]);
   assert.deepEqual([x.directorio.vencido, x.directorio.por_decidir, x.directorio.estado_cobro], ['0.00', x.ficha.por_decidir, 'pendiente']);
   assert.equal(x.cargos[cargoA.folio].estado, 'por_decidir', 'el cargo tiene su propio estado en el estado de cuenta');
-  // Portal: dentro del saldo, «en revisión»; sin alerta de saldo vencido; la orden cancelada dice que su saldo está en revisión.
+  // Portal: el saldo conserva lo «en revisión», pero la orden cancelada sale de la lista operativa (CA-002).
   assert.deepEqual([x.cuenta.vencido, x.cuenta.saldo_en_revision, x.cuenta.saldo], [base.cuenta.vencido, await suma(base.cuenta.saldo_en_revision, saldoA), v.cuenta.saldo]);
   assert.equal(x.alertaVencido, null, 'sin «Saldo vencido con el laboratorio»');
   assert.deepEqual([x.alertaSaldo.titulo, x.alertaSaldo.importe, x.alertaSaldo.saldo_en_revision], ['Saldo pendiente con el laboratorio', x.cuenta.saldo, x.cuenta.saldo_en_revision]);
-  const fila = x.ordenes[cargoA.orden];
-  assert.deepEqual([fila.estado_externo, fila.saldo, fila.saldo_en_revision], ['cancelada', saldoA, true]);
+  assert.equal(x.ordenes[cargoA.orden], null, 'la cancelada no aparece en la lista de órdenes del portal');
 
   // Caso negativo: un vencido normal junto a lo por decidir sigue contando y dispara la alerta, solo por su importe.
   const b = await capturarOrden(http, S.recepcion, {customerCode: cli.code, patient: 'Paciente AUD-73 B · SINTÉTICO'});
@@ -161,15 +160,15 @@ test('AUD-73: lo por decidir sale de los vencidos de Dentistas y se muestra apar
   assert.deepEqual([y.ficha.vencido, y.ficha.cargos_vencidos, y.ficha.por_decidir, y.ficha.estado_cobro], [cargoB.importe, 1, x.ficha.por_decidir, 'vencido']);
   assert.deepEqual([y.alertaVencido?.importe, y.alertaVencido?.detalle], [cargoB.importe, '1 cargo(s) vencido(s)'], 'la alerta cuenta B y no A');
   assert.deepEqual([y.cargos[cargoA.folio].estado, y.cargos[cargoB.folio].estado], ['por_decidir', 'vencido']);
-  assert.deepEqual([y.cuenta.saldo_en_revision, y.ordenes[cargoB.orden].saldo_en_revision, y.ordenes[cargoA.orden].saldo_en_revision],
-    [x.cuenta.saldo_en_revision, false, true]);
+  assert.deepEqual([y.cuenta.saldo_en_revision, y.ordenes[cargoB.orden].saldo_en_revision, y.ordenes[cargoA.orden]],
+    [x.cuenta.saldo_en_revision, false, null]);
 
   // AUD-69: cobranza decide «se cobra» sobre A: desde ahora es un vencido más en Dentistas y deja de estar en revisión en el portal.
   await seCobra(http, S.finanzas, cli.id, cargoA.id, 'Prueba AUD-73: se cobra · SINTÉTICO');
   const z = await leer([cargoA.folio, cargoA.orden]);
   await cuadra(z, 'se cobra');
   assert.deepEqual([z.ficha.vencido, z.ficha.cargos_vencidos, z.ficha.por_decidir], [await suma(cargoB.importe, saldoA), 2, base.ficha.por_decidir]);
-  assert.deepEqual([z.cargos[cargoA.folio].estado, z.ordenes[cargoA.orden].saldo_en_revision, z.cuenta.saldo_en_revision], ['vencido', false, base.cuenta.saldo_en_revision]);
+  assert.deepEqual([z.cargos[cargoA.folio].estado, z.ordenes[cargoA.orden], z.cuenta.saldo_en_revision], ['vencido', null, base.cuenta.saldo_en_revision]);
   assert.equal(z.alertaVencido?.importe, await suma(cargoB.importe, saldoA), 'la alerta lo vuelve a contar');
   assert.deepEqual([z.resumen.vencido, z.resumen.vencido_por_decidir.monto], [await suma(y.resumen.vencido, saldoA), v.resumen.vencido_por_decidir.monto]);
 });
@@ -191,7 +190,7 @@ test('AUD-73: lo por decidir y lo «en revisión» son información económica: 
   assert.equal(vigente, true, 'el cargo de la cancelada aún no vence');
   const orc = await cuadra(con, 'por decidir sin vencer');
   assert.equal(orc.cli_por_decidir, pd, 'por clínica, lo por decidir es todo su saldo, aunque no haya vencido');
-  assert.deepEqual([con.cargos[cargo.folio].estado, con.ordenes[cargo.orden].saldo_en_revision], ['por_decidir', true]);
+  assert.deepEqual([con.cargos[cargo.folio].estado, con.ordenes[cargo.orden]], ['por_decidir', null]);
 
   // Atención a clientes (dentistas.leer sin economía): ni importes ni la marca de la orden.
   const ficha = ok(await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}`));
@@ -203,7 +202,7 @@ test('AUD-73: lo por decidir y lo «en revisión» son información económica: 
   const portal = ok(await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}/portal`));
   assert.deepEqual([portal.ve.estado_cuenta, portal.cuenta_visible, portal.cuenta], [true, false, null]);
   const fila = portal.ordenes.find(o => o.folio === cargo.orden);
-  assert.ok(fila && !('saldo_en_revision' in fila) && !('saldo' in fila), 'la orden sin saldo ni marca');
+  assert.equal(fila, undefined, 'la orden cancelada no aparece en la lista, con independencia del permiso económico');
   assert.ok(!portal.alertas.some(a => 'saldo_en_revision' in a || ['vencido', 'saldo'].includes(a.tipo)), 'sin alertas de saldo');
   for (const url of ['/api/v1/dentistas/estado-cuenta', `/api/v1/dentistas/estado-cuenta/clientes/${cli.id}`]) {
     assert.equal((await http.get(S.recepcion, url)).status, 403, url);
@@ -215,7 +214,7 @@ test('AUD-73: lo por decidir y lo «en revisión» son información económica: 
     const sinVista = ok(await http.get(S.direccion, `/api/v1/dentistas/clientes/${cli.id}/portal`));
     assert.deepEqual([sinVista.ve.estado_cuenta, sinVista.cuenta_visible, sinVista.cuenta], [false, false, null]);
     const o = sinVista.ordenes.find(x => x.folio === cargo.orden);
-    assert.ok(o && !('saldo_en_revision' in o), 'sin la vista, la orden no trae la marca');
+    assert.equal(o, undefined, 'sin la vista, la cancelada sigue fuera de la lista');
     assert.ok(!sinVista.alertas.some(a => ['vencido', 'saldo'].includes(a.tipo)));
   } finally {await configurarPortal(VISTAS);}
 });

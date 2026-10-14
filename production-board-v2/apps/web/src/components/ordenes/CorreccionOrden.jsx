@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import { dentalVariant, emptyDental, dentalErrors } from '../../../../../shared/dental-model.mjs';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
+import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 
 // Corregir y reenviar una orden devuelta con «requiere corrección» (SPEC-02 §9.5.2; PATCH /orders/:id, `corregirOrden`).
 // Se eligen los trabajos que se corrigen, los que se retiran y los que se agregan. Retirar conserva la historia del trabajo
@@ -78,6 +79,13 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
     event.preventDefault();
     if (busy || !orden) return;
     setError('');
+    const longitudMotivo = longitudTexto(reason);
+    if (!longitudMotivo || longitudMotivo > 500) {
+      setError(longitudMotivo > 500
+        ? `El motivo admite hasta 500 caracteres; lleva ${longitudMotivo}. Acórtelo para guardar.`
+        : 'Escriba el motivo de la corrección.');
+      return;
+    }
     const works = [];
     for (const work of orden.works) {
       const e = edits[work.work_id];
@@ -224,10 +232,10 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
       <Button type="button" variant="outline" onClick={() => setAltas((cur) => [...cur, { key: crypto.randomUUID(), item: '', quantity: '1', description: '', instructions: '', dental: null }])}>
         Agregar trabajo</Button>
       {vigentesTras < 1 && <p role="alert" className="text-sm text-red-700">{MENSAJES.ORDEN_SIN_TRABAJOS}</p>}
-      <label className="space-y-1 block">Motivo de la corrección<textarea aria-label="Motivo de la corrección" required maxLength={2000} className={control} value={reason}
-        onChange={(e) => setReason(e.target.value)} /></label>
+      <label className="space-y-1 block">Motivo de la corrección<textarea aria-label="Motivo de la corrección" required aria-invalid={longitudTexto(reason)>500} className={control} value={reason}
+        onChange={(e) => setReason(e.target.value)} /><small className={longitudTexto(reason)>500?'text-red-700':''}>{longitudTexto(reason)} / 500 caracteres{longitudTexto(reason)>500?' · Acorte el motivo para guardar.':''}</small></label>
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={!reason.trim() || vigentesTras < 1}>Enviar corrección y reenviar a revisión</Button>
+        <Button type="submit" disabled={!reason.trim() || longitudTexto(reason)>500 || vigentesTras < 1}>Enviar corrección y reenviar a revisión</Button>
         <Button type="button" variant="outline" onClick={cargar}>Recargar la orden</Button>
         <Link className="self-center underline" to="/">Volver al tablero</Link>
       </div>

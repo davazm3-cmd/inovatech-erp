@@ -18,7 +18,7 @@ const pagina = (cut, cursor = null, who = admin) => http.get(who,
 
 test('el recorrido coincide con un oráculo completo; hay totales globales y no duplica filas', async () => {
   const expected = (await owner.query(`SELECT o.id FROM orders o JOIN order_admin a ON (a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
-    WHERE o.laboratory_id=$1 AND ((a.delivered_at IS NULL AND a.cancelled_at IS NULL)
+    WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND ((a.delivered_at IS NULL AND a.cancelled_at IS NULL)
       OR coalesce(a.delivered_at,a.cancelled_at)>now()-interval '60 days') ORDER BY o.submitted_at DESC,o.id`, [config.labId])).rows.map(r => r.id);
   const cut = await crear(); let cursor = null; const ids = [];
   do {

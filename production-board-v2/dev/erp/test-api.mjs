@@ -1,0 +1,84 @@
+// La suite comparte una base por proceso. Los dos primeros archivos verifican la
+// ausencia de una política global. CA180 configura seis ámbitos globales y crea
+// 63 órdenes hasta su estado final; CA081 y CA085 configuran políticas globales,
+// CA016 y la revisión de dos trabajos cambian la política de visibilidad de
+// una clínica compartida. Los casos S2-A también revocan permisos de roles de
+// usuarios sembrados; cada archivo necesita una base propia.
+// Requieren bases propias para no alterar los KPI ni las
+// precondiciones de las pruebas vecinas.
+import {spawnSync} from 'node:child_process';
+import {readdirSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const dir = 'apps/api/test-erp';
+const aislados = [
+  ['api_sin_duplicados', 'captura-duplicados.test.js'],
+  ['api_sin_pruebas', 'captura-pruebas.test.js'],
+  ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
+  ['api_ca081', 'captura-ca081-ambas-arcadas.test.js'],
+  ['api_ca085', 'captura-ca085-extras-guarda.test.js'],
+  ['api_ca016_dto', 'captura-permisos-dto-contextos.test.js'],
+  ['api_s2a_notas', 'captura-s2a-notas.test.js'],
+  ['api_s2a_solicitantes', 'captura-s2a-solicitantes.test.js'],
+  ['api_s2a_cuenta', 'captura-s2a-cuenta.test.js'],
+  ['api_s2a_archivos', 'captura-s2a-archivos-visibilidad.test.js'],
+  ['api_s2a_l12_archivos', 'captura-s2a-l12-l16-archivos.test.js'],
+  ['api_s2a_l12_exocad', 'captura-s2a-l12-l16-exocad.test.js'],
+  ['api_s2a_l12_notas', 'captura-s2a-l12-l16-notas.test.js'],
+  ['api_s2a_l12_pruebas', 'captura-s2a-l12-l16-pruebas.test.js'],
+  ['api_s2a_l17_archivos', 'captura-s2a-l17-l22-archivos.test.js'],
+  ['api_s2a_l17_export', 'captura-s2a-l17-l22-export.test.js'],
+  ['api_s2a_l17_politicas', 'captura-s2a-l17-l22-politicas.test.js'],
+  ['api_s2a_l2_l7_l10', 'captura-s2a-l2-l7-l10.test.js'],
+  ['api_s2a_l3', 'captura-s2a-l3.test.js'],
+  ['api_s2a_p1_p5', 'captura-s2a-p1-p5.test.js'],
+  ['api_s2a_p12_p15', 'captura-s2a-p12-p15.test.js'],
+  ['api_s2a_p6_retiro', 'captura-s2a-p6-p10-retiro.test.js'],
+  ['api_s2a_p6_solicitud', 'captura-s2a-p6-p10-solicitud-archivos.test.js'],
+  ['api_s2a_p7_p8', 'captura-s2a-p7-p8.test.js'],
+  ['api_ca015_l9', 'captura-ca015-l9.test.js'],
+  ['api_ca015_l13_l14', 'captura-ca015-l13-l14.test.js'],
+  ['api_ca015_l6', 'captura-ca015-l6.test.js'],
+  ['api_ca015_p9', 'captura-ca015-p9.test.js'],
+  ['api_ca015_p10', 'captura-ca015-p10.test.js'],
+  ['api_ca015_p7', 'captura-ca015-p7.test.js'],
+  ['api_ca248_cantidades', 'captura-ca248-cantidades.test.js'],
+  ['api_ca026_matrix', 'captura-ca026-matrix.test.js'],
+  ['api_ca033_sucursal', 'captura-ca033-sucursal.test.js'],
+  ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
+  ['api_captura_actores', 'captura-actores.test.js'],
+  ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
+  ['api_ca027_admin', 'ca027-admin-recepcion.test.js'],
+  ['api_ca027_sin_crear', 'ca027-sin-crear.test.js'],
+  ['api_revision_dos', 'captura-revision-dos-trabajos.test.js'],
+  ['api_ca240_cuatro', 'captura-ca240-cuatro-usuarios.test.js'],
+  ['api_ca216_destinatarios', 'captura-ca216-destinatarios.test.js'],
+  ['api_ca161_atomic', 'captura-alta-atomica.test.js'],
+  ['api_ca161_direct', 'captura-ca161-alta-directa.test.js'],
+  ['api_lecturas', 'lecturas.test.js'],
+];
+const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
+  .filter(nombre => nombre.endsWith('.test.js')).sort();
+const exclusivos = new Set(aislados.map(([, archivo]) => archivo));
+for (const archivo of exclusivos) {
+  if (!todos.includes(archivo)) throw new Error(`Falta la prueba aislada ${archivo}`);
+}
+const grupos = [
+  ...aislados.map(([caso, archivo]) => [caso, [archivo]]),
+  ['api', todos.filter(archivo => !exclusivos.has(archivo))],
+];
+if (grupos.flatMap(([, archivos]) => archivos).length !== todos.length)
+  throw new Error('La partición de pruebas API no cubre todos los archivos una vez');
+
+for (const [caso, archivos] of grupos) {
+  console.log(`[test:api] ${caso}: ${archivos.length} archivo(s)`);
+  const comando = [
+    'dev/erp/entorno-prueba.mjs', '--caso', caso, '--sin-servidores', '--',
+    process.execPath, '--env-file-if-exists=.env', '--test', '--test-concurrency=1',
+    ...archivos.map(archivo => `${dir}/${archivo}`),
+  ];
+  const resultado = spawnSync(process.execPath, comando, {cwd: root, env: process.env, stdio: 'inherit'});
+  if (resultado.error) throw resultado.error;
+  if (resultado.status !== 0) process.exit(resultado.status ?? 1);
+}

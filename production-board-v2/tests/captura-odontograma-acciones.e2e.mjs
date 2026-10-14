@@ -1,0 +1,84 @@
+// Navegador real: solo base y puertos desechables del arnés ERP.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+import pg from 'pg';
+import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+
+const env=process.env;
+if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw Error('Exige base y web propios del arnés ERP.');
+const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
+
+test('CA-049–054: selección, aviso parcial, copiar, deshacer, confirmar y puente en navegador',{timeout:120000},async()=>{
+ const db=new pg.Pool(ownerDb(cargarConfig())),corona=randomUUID(),puente=randomUUID();
+ try{
+  const c=await db.connect();
+  try{await c.query('BEGIN');
+   for(const [item,name,charge,roles] of [
+    [corona,'Corona UX SINTÉTICA','pieza',[['unidad',true,false,false]]],
+    [puente,'Puente UX SINTÉTICO','unidad_puente',[['pilar_puente',true,false,false],['pontico',true,true,false]]]
+   ]){
+    await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[LAB_ID,item]);
+    await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,odontogram_symbol,odontogram_color)
+      VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,true,'principal',$4,$5,'incluye_material','definitiva',0,'■','#123456')`,[LAB_ID,item,name,name.toLowerCase().replaceAll(' ','-'),charge]);
+    for(const [role,normal,absent,implant] of roles)await c.query('INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,$3,$4,$5,$6)',[LAB_ID,item,role,normal,absent,implant]);
+   }
+   await c.query('COMMIT');
+  }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
+  const capture=(await db.query("SELECT oc.id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id WHERE oc.laboratory_id=$1 AND oc.user_id='a0000000-0000-4000-8000-000000000009' AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001' LIMIT 1",[LAB_ID])).rows[0];assert.ok(capture);
+  const browser=await chromium.launch();
+  try{
+   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+   await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
+   const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor();await context.selectOption(capture.id);
+   await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(capture.customer_id);
+   await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('fija');
+   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(corona);
+   const odont=page.getByRole('region',{name:'Odontograma de captura'});
+   await odont.getByRole('combobox',{name:'Dentición'}).selectOption('adulta');
+   const tooth=n=>odont.getByRole('button',{name:new RegExp(`^Diente ${n},`)});
+   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(13).click();
+   assert.match(await tooth(13).getAttribute('aria-label'),/ausente/);
+   await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('unidad');
+   await tooth(14).click();await tooth(16).click({modifiers:['Shift']});await tooth(13).click();
+   for(const n of [13,14,15,16])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`Shift incluye ${n}`);
+   await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await odont.getByText(/Se aplicó a 2 de 3 dientes/).waitFor();await odont.getByText(/13: El diente está ausente/).waitFor();
+   assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);assert.match(await tooth(15).getAttribute('aria-label'),/en línea activa/);
+   await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+
+   // Arrastre real con el botón principal: la selección aún no escribe en la línea.
+   const start=await tooth(21).boundingBox(),end=await tooth(23).boundingBox();assert.ok(start&&end);
+   await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:18});await page.mouse.up();
+   for(const n of [21,22,23])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`arrastre incluye ${n}`);
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
+   await odont.getByRole('button',{name:'Seleccionar superior'}).click();assert.equal(await tooth(14).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();await odont.getByRole('button',{name:'Seleccionar todos'}).click();assert.equal(await tooth(41).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
+
+   await tooth(14).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await tooth(15).click();await tooth(16).click();await tooth(13).click();
+   await odont.getByRole('combobox',{name:'Copiar desde diente'}).selectOption('14');await odont.getByRole('button',{name:'Copiar a la selección'}).click();
+   await odont.getByText(/Se aplicó a 2 de 3 dientes/).waitFor();assert.match(await tooth(16).getAttribute('aria-label'),/en línea activa/);
+   await odont.getByRole('button',{name:'Quitar diente 14 de esta línea'}).click();const warning=odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'});
+   await warning.getByText(/Se quitará el diente 14/).waitFor();await warning.getByRole('button',{name:'Conservar datos'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await odont.getByRole('button',{name:'Limpiar esta línea'}).click();await warning.getByText(/Se quitarán 3 dientes/).waitFor();await warning.getByRole('button',{name:'Confirmar y continuar'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+
+   page.once('dialog',dialog=>dialog.accept());await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(puente);
+   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pilar_puente');await tooth(14).click();await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pontico');await tooth(15).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await odont.getByRole('button',{name:'Proponer conectores entre vecinos'}).click();await odont.getByRole('button',{name:'Confirmar conectores propuestos'}).click();
+   const drawing=odont.getByRole('img',{name:/Puente con dientes/});await drawing.waitFor();assert.equal(await drawing.locator('line').count(),2);assert.match(await drawing.getAttribute('aria-label'),/conectores/);
+   const type=page.getByRole('combobox',{name:'Tipo',exact:true});
+   page.once('dialog',async dialog=>{assert.match(dialog.message(),/el concepto principal/);assert.match(dialog.message(),/1 línea\(s\) clínicas/);await dialog.dismiss();});
+   await type.selectOption('removible');assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   page.once('dialog',async dialog=>{assert.match(dialog.message(),/Podrá deshacerlo antes de guardar/);await dialog.accept();});
+   await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await page.getByRole('button',{name:'Deshacer cambio de tipo'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+ }finally{await db.end();}
+});

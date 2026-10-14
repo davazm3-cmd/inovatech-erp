@@ -1,0 +1,134 @@
+import {exigirSolicitudesCompatiblesActualizacion} from './captura-aceptacion-gate.js';
+import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
+import {exigirElementoCaptura} from './captura-elementos.js';
+import {randomUUID} from 'node:crypto';
+import {ApiError} from '../security.js';
+import {requireAny,requireSettings,labToday,audit} from '../comun.js';
+import {customerContext} from '../customer-access.js';
+import {leerOrdenCaptura} from './captura-ordenes.js';
+import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
+import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
+import {proponerFechasCaptura} from './captura-fechas.js';
+import {validarCompromisoCaptura,fechaCompromisoOrdenCaptura} from '../../../../shared/captura-fechas.mjs';
+import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
+import {demandSnapshot} from '../inventory.js';
+import {almacenPredeterminado} from '../almacen.js';
+import {porDecidir} from './ingreso-neto.js';
+import {eventoOrden} from './ordenes.js';
+import {avisarCambioCaptura} from './captura-avisos-cambio.js';
+const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
+export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision}){
+ requireAny(auth,'ordenes.revisar');const resolved=await customerContext(c,auth,contextId,{lock:true});
+ if(resolved.context.kind!=='lab_staff')fail('NO_AUTORIZADO',403);
+ const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true});
+ if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
+ if(dto.admin_revision!==expectedRevision)fail('REVISION_CAMBIO');
+ if(dto.revision!==expectedOrderRevision)fail('REVISION_CAMBIO');
+ if(dto.cycle.approved_at)fail('YA_APROBADA');
+ if(dto.cycle.review_status!=='en_revision')fail('TRANSICION_INVALIDA');
+ return {dto,resolved};
+}
+export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null}){
+ if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
+ else await exigirSinSolicitudesCambioCaptura(c,config,dto.order_id);
+ const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
+ const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
+  if(['COTIZACION_DESACTUALIZADA','ACEPTACION_INCOMPLETA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
+ const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
+ if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');
+ if(!(await c.query('SELECT 1 FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.dentist_id=$3 AND cd.active AND d.active',[config.labId,dto.customer_id,dto.header.requesting_dentist_id])).rowCount)add('DENTISTA_NO_ACTIVO','El dentista debe seguir vinculado y activo.');
+ const sent=(await c.query(`SELECT EXISTS(SELECT 1 FROM order_sent_items s LEFT JOIN tech_catalog_items t
+  ON(t.laboratory_id,t.catalog_key,t.code)=(s.laboratory_id,s.item_catalog,s.item_code)
+  WHERE s.laboratory_id=$1 AND s.order_id=$2 AND s.header_revision=$3 AND(s.kind='otro' OR EXISTS(SELECT 1 FROM unnest($4::text[]) AS p(category) WHERE t.attributes->'tipos_trabajo' ? p.category)))
+  OR EXISTS(SELECT 1 FROM order_scan_links l WHERE l.laboratory_id=$1 AND l.order_id=$2 AND l.withdrawn_at IS NULL
+   AND NOT EXISTS(SELECT 1 FROM order_scan_links n WHERE n.laboratory_id=l.laboratory_id AND n.replaces_link_id=l.id))
+  OR EXISTS(SELECT 1 FROM attachments a LEFT JOIN LATERAL(SELECT kind FROM attachment_withdrawals w WHERE w.laboratory_id=a.laboratory_id AND w.attachment_id=a.id ORDER BY seq DESC LIMIT 1)last ON true
+   WHERE a.laboratory_id=$1 AND a.entity='orden' AND a.entity_id=$2 AND a.category='escaneo' AND NOT coalesce(last.kind='retiro',a.withdrawn_at IS NOT NULL)) AS valid`,
+  [config.labId,dto.order_id,dto.header_revision,dto.works.map(w=>w.category)])).rows[0].valid;
+ if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,e.message);else throw e;}
+ const supplied=new Map(commitments.map(x=>[x.work_id,x]));
+ if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fije la fecha compromiso de cada trabajo vigente.');
+ const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
+ const catalog=await cargarCatalogoOdontograma(c,config,clinical),validation=validarCapturaOdontograma(clinical,catalog);
+ for(const error of validation.errors)add(error.codigo,error.mensaje);
+ for(const warning of validation.warnings.filter(w=>w.blocks_acceptance))add(warning.codigo,warning.mensaje);
+ const concepts=[];
+ for(const work of dto.works){const items=[];for(const line of work.lines){
+  for(const [id,ver]of[[line.catalog_item_id,line.catalog_item_version],...(line.material_item_id?[[line.material_item_id,line.material_item_version]]:[])]){
+   const meta=catalog.get(`${id}/${ver}`);
+   if(meta?.charge_unit==='celda'){
+    const cell=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,ver,line.cell_extension,line.cell_from_pieces])).rows[0];
+    if(!cell?.active)add('CELDA_INACTIVA','La prótesis debe tener una celda activa.');
+    items.push({item_id:id,item_version:ver,business_days:cell?.business_days??null});
+   }else items.push({item_id:id,item_version:ver,business_days:meta?.business_days??null});
+  }
+ }concepts.push({id:work.work_id,conceptos:items});}
+ const proposals=dto.header.received_at?await proponerFechasCaptura(c,config,{received_at:dto.header.received_at,trabajos:concepts}):
+  dto.works.map(w=>({work_id:w.work_id,proposed_due_date:null,proposal_base_date:null,proposal_business_days:null,proposal_item_id:null,proposal_item_version:null,proposal_calendar_revision:null}));
+ const motives=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso'")).rows;
+ const receivedDate=proposals[0]?.proposal_base_date??null,dates=[];
+ for(const work of dto.works){const entry=supplied.get(work.work_id),proposal=proposals.find(p=>p.work_id===work.work_id);if(!entry)continue;
+  try{const valid=validarCompromisoCaptura({hoy:today,received_date:receivedDate,propuesta:proposal.proposed_due_date,nueva:entry.committed_due_date,motivo:entry.reason_code?{code:entry.reason_code,text:entry.reason}:null,motivos:motives.map(m=>m.code)});
+   const requested=work.requested_due_date??dto.header.requested_due_date??null;
+   if(requested&&entry.requested_due_date_response!==(requested===valid.fecha?'aceptada':'contrapropuesta')||!requested&&entry.requested_due_date_response!==null)add('FECHA_DESEADA_RESPUESTA_INVALIDA','Confirme la respuesta a la fecha deseada del trabajo.');
+   dates.push({...proposal,...valid,work_id:work.work_id,work_revision:work.work_revision,requested_due_date:requested,requested_due_date_response:entry.requested_due_date_response,reason_label:motives.find(m=>m.code===valid.motivo?.code)?.label??null});
+  }catch(e){add(e.code,e.message);}
+ }
+ const setting=scope=>requireSettings(c,config,scope).catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE'){add(e.code,e.message);return null;}throw e;});
+ const states=await setting('clientes.estados'),credit=await setting('finanzas.credito');
+ const customer=(await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,dto.customer_id])).rows[0];
+ if(states&&(!customer||!states.payload[customer.status]))add('CONFIGURACION_PENDIENTE','Falta el estado comercial del cliente.');
+ else if(states&&states.payload[customer.status].bloquea_aprobacion)add('CLIENTE_BLOQUEADO','El estado comercial del cliente bloquea aceptar.');
+ if(credit&&typeof credit.payload.bloquear_con_vencido!=='boolean')add('CONFIGURACION_PENDIENTE','Falta declarar la política de crédito.');
+ if(credit?.payload.bloquear_con_vencido&&(await c.query(`SELECT 1 FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2 AND ch.due_date<$3::date
+  AND ch.amount>coalesce((SELECT sum(amount) FROM payment_applications WHERE laboratory_id=ch.laboratory_id AND charge_id=ch.id),0)+coalesce((SELECT sum(amount) FROM charge_credits WHERE laboratory_id=ch.laboratory_id AND charge_id=ch.id),0)
+  AND NOT ${porDecidir('$1','ch.order_id','ch.id')} LIMIT 1`,[config.labId,dto.customer_id,today])).rowCount)add('CLIENTE_CON_VENCIDO','La política de crédito bloquea aceptar.');
+ const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId:dto.order_id,contextId});
+ if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
+ if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;throw error;}
+ return {quote,dates};
+}
+export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
+ const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
+ const {dates}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId:body.context_id,quoteRevision:body.quote_revision,commitments:body.commitments});
+ if(body.site_id&&!(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,body.site_id])).rowCount)fail('SEDE_INVALIDA',422);
+ const review=randomUUID(),orderDue=fechaCompromisoOrdenCaptura(dates.map(d=>({committed_due_date:d.fecha})));
+ await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id,reviewed_order_revision,reviewed_header_revision,quote_revision)
+  VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8,$9,$10,$11)`,[config.labId,review,orderId,body.observations,body.priority,orderDue,auth.user_id,key,dto.revision,dto.header_revision,body.quote_revision]);
+ for(const date of dates){
+  await c.query(`INSERT INTO order_review_works(laboratory_id,review_id,order_id,work_id,work_revision,committed_due_date,requested_due_date,requested_due_date_response)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[config.labId,review,orderId,date.work_id,date.work_revision,date.fecha,date.requested_due_date,date.requested_due_date_response]);
+  await c.query('SELECT captura_compromiso_aceptado($1,$2,$3,$4,$5,$6,$7,$8)',[config.labId,review,date.work_id,auth.user_id,key,JSON.stringify(date),date.motivo?.code??null,date.motivo?.text??null]);
+ }
+ const updated=(await c.query(`UPDATE order_admin SET review_status='revisada_conforme',approved_at=clock_timestamp(),approved_by=$3,priority=$4,site_id=$5,
+  committed_due_date=$6,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text`,[config.labId,orderId,auth.user_id,body.priority,body.site_id,orderDue])).rows[0];
+ const works=dto.works.map(w=>({work_id:w.work_id,client_work_key:w.work_id,category:w.category,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity}));
+ const demand=await demandSnapshot(c,config,works),eventRev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM business_events WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].revision;
+ await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`,
+  [config.labId,randomUUID(),orderId,auth.user_id,key,eventRev,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:dto.customer_id,context_id:body.context_id,accepted_review_id:review}]);
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_aceptado',data:{review_id:review,quote_revision:body.quote_revision,reviewed_order_revision:dto.revision,work_revisions:dates.map(d=>({work_id:d.work_id,revision:d.work_revision}))}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_aceptado',title:'Pedido aceptado',data:{review_id:review,quote_revision:body.quote_revision}});
+ await avisarCambioCaptura(c,config,{auth,key,orderId});
+ return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
+}
+export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
+ const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
+ if(!body.observations.trim())fail('CAMPO_OBLIGATORIO',422,'Escriba qué debe corregir la clínica.');
+ const flagged=body.flagged_works??[],current=new Map(dto.works.map(w=>[w.work_id,w])),seen=new Set();
+ for(const row of flagged){
+  if(!current.has(row.work_id))fail('TRABAJO_AJENO',422,`El trabajo elegido no es de la orden ${dto.cycle.folio}.`);
+  if(seen.has(row.work_id))fail('TRABAJO_DUPLICADO',422,'Cada trabajo se señala una sola vez.');
+  seen.add(row.work_id);
+ }
+ const review=randomUUID();await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,actor_id,operation_id,reviewed_order_revision,reviewed_header_revision)
+  VALUES($1,$2,$3,'requiere_correccion',$4,$5,$6,$7,$8)`,[config.labId,review,orderId,body.observations,auth.user_id,key,dto.revision,dto.header_revision]);
+ for(const row of flagged){
+  const work=current.get(row.work_id);
+  await c.query(`INSERT INTO order_review_works(laboratory_id,review_id,order_id,work_id,work_revision,committed_due_date,flagged_in_return,return_note)
+   VALUES($1,$2,$3,$4,$5,NULL,true,$6)`,[config.labId,review,orderId,row.work_id,work.work_revision,row.return_note]);
+ }
+ const updated=(await c.query("UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text",[config.labId,orderId])).rows[0];
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_devuelto',data:{review_id:review,observations:body.observations,flagged_work_ids:flagged.map(w=>w.work_id)}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_devuelto',title:'Pedido devuelto para corrección',detail:body.observations,data:{review_id:review,flagged_work_ids:flagged.map(w=>w.work_id)}});
+ return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
+}

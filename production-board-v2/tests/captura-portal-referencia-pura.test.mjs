@@ -1,0 +1,5 @@
+import {test}from 'node:test';import assert from 'node:assert/strict';
+import {snapshotFinancieroCotizacion,hashCanonical}from '../shared/captura-cotizacion-referencia-codec.mjs';
+const fixture=(work,price='1100.00')=>({built:{input:{trabajos:[{id:work,revision:'1',lineas:[{id:'linea:concepto:unico',precio_lista:price}]}]},commercialRevision:'0'},quote:{trabajos:[{id:work,lineas:[{id:'linea:concepto:unico',neto:price}]}],total:price,pendientes:[]},mapping:[{work_id:work,client_work_key:'client-stable',work_revision:'1'}]});
+test('UUIDs nuevos de preview/guardar no cambian fingerprint monetario',()=>assert.equal(hashCanonical(snapshotFinancieroCotizacion(fixture('preview-uuid'))),hashCanonical(snapshotFinancieroCotizacion(fixture('saved-uuid')))));
+test('Precio o mapping de otro trabajo cambia fingerprint/no se acepta ambiguo',()=>{assert.notEqual(hashCanonical(snapshotFinancieroCotizacion(fixture('preview-uuid'))),hashCanonical(snapshotFinancieroCotizacion(fixture('saved-uuid','1150.00'))));const f=fixture('saved-uuid');f.mapping=[];assert.throws(()=>snapshotFinancieroCotizacion(f),/mapping/);});

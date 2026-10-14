@@ -42,7 +42,9 @@ async function contextoComercial(c,config,unidades) {
     LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
     LEFT JOIN sites s ON (s.laboratory_id,s.id)=(oa.laboratory_id,oa.site_id)
     WHERE o.laboratory_id=$1 AND o.id=ANY($3::uuid[])`,[config.labId,config.laboratoryTimezone,ids])).rows;
-  const hay = ids.length>0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
+  const hay = ids.length>0 || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
+    ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`,[config.labId])).rows[0].hay;
   return {items,today:unidades.today,hay_ordenes:hay,economy_visible:unidades.economy_visible};
 }
 

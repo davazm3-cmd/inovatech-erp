@@ -205,13 +205,28 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
     user={id:aceptada.usuario};
    }
    if(!user) throw new ApiError(403,'IDENTIDAD_NO_VINCULADA',MENSAJES.IDENTIDAD_NO_VINCULADA);
+   // Una cuenta gestionada como usuario portal no reabre sesión cuando todos sus contextos están suspendidos.
+   // Conserva el acceso si también tiene otro contexto activo o una autoridad interna independiente.
+   const access=(await c.query(`SELECT
+    EXISTS(SELECT 1 FROM capture_portal_lifecycle l JOIN order_contexts ctx
+     ON(ctx.laboratory_id,ctx.id)=(l.laboratory_id,l.context_id)
+     WHERE ctx.laboratory_id=$1 AND ctx.user_id=$2) AS managed_portal,
+    EXISTS(SELECT 1 FROM order_contexts ctx WHERE ctx.laboratory_id=$1 AND ctx.user_id=$2 AND ctx.active) AS active_context,
+    EXISTS(SELECT 1 FROM user_grants g WHERE g.laboratory_id=$1 AND g.user_id=$2 AND g.scope='laboratorio') AS internal_grant,
+    EXISTS(SELECT 1 FROM user_roles r WHERE r.laboratory_id=$1 AND r.user_id=$2) AS internal_role`,[config.labId,user.id])).rows[0];
+   if(access.managed_portal&&!access.active_context&&!access.internal_grant&&!access.internal_role)
+    throw new ApiError(403,'IDENTIDAD_NO_VINCULADA',MENSAJES.IDENTIDAD_NO_VINCULADA);
    // Segundo factor (AUD-18): Administración y quien ve dinero o costos. Si falta, no se abre sesión y la invitación (si
    // la había) queda pendiente: todo se revierte.
    if(politica.exigir&&!conSegundoFactor) {
     const permisos=(await c.query(`SELECT permission FROM user_grants WHERE laboratory_id=$1 AND user_id=$2 AND scope='laboratorio'
      UNION SELECT p.permission FROM user_roles r JOIN role_permissions p ON (p.laboratory_id,p.role_id)=(r.laboratory_id,r.role_id)
      WHERE r.laboratory_id=$1 AND r.user_id=$2 AND p.scope='laboratorio'`,[config.labId,user.id])).rows.map(r=>r.permission);
-    if(requiereSegundoFactor(permisos)) throw new ApiError(403,'SEGUNDO_FACTOR_REQUERIDO',MENSAJES.SEGUNDO_FACTOR_REQUERIDO);
+    const portalEconomia=(await c.query(`SELECT 1 FROM order_contexts ctx JOIN order_context_grants g
+      ON(g.laboratory_id,g.context_id)=(ctx.laboratory_id,ctx.id)
+      WHERE ctx.laboratory_id=$1 AND ctx.user_id=$2 AND ctx.active AND g.permission='orders.economy.read' LIMIT 1`,
+      [config.labId,user.id])).rowCount>0;
+    if(requiereSegundoFactor(permisos)||portalEconomia) throw new ApiError(403,'SEGUNDO_FACTOR_REQUERIDO',MENSAJES.SEGUNDO_FACTOR_REQUERIDO);
    }
    if(req.cookies.innovatech_session) await c.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[digest(req.cookies.innovatech_session)]);
    const session=secret();

@@ -39,8 +39,8 @@ before(async () => {
   S.soloPolitica = await usuarioCon('Solo política de pagos manuales', ['configuracion.leer', POLITICA]);
   S.ambos = await usuarioCon('Gestiona y política de pagos manuales', ['configuracion.leer', 'configuracion.gestionar', POLITICA]);
   CTX_ADMIN = (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_admin'", [lab, USERS.admin])).rows[0].id;
-  REC = (await owner.query(`SELECT oc.id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-002'`, [lab, USERS.recepcion])).rows[0].id;
+  REC = (await owner.query(`SELECT oc.id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-002'`, [lab, USERS.recepcion])).rows[0].id;
 });
 after(async () => {await app.close(); await owner.end();});
 

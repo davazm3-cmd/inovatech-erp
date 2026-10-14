@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
-import {uuid} from '../../contracts.js';
+import {uuid, textoCaptura} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, isoDate, labScope} from '../../comun.js';
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
@@ -644,7 +644,7 @@ export function registrarComandosSalida({command, config}) {
   command('/api/v1/logistica/envios/:id/entrega', {
     name: 'entregarEnvio', params: idParam, permissions: OPERAR,
     schema: z.strictObject({expected_revision: revision, received_by: shortText(160), package_ids: z.array(uuid).min(1).max(100).refine(unicos, 'bultos repetidos').optional(),
-      nota: optionalText(300), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
+      nota: optionalText(300), motivo_pruebas: textoCaptura(500).optional(), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
     authorize: async ({auth, body}) => {
       // Registrar efectivo recibido en la parada exige además el permiso de caja (custodia de efectivo).
       if (body.cobro && !CAJA.some(p => labScope(auth, p))) throw new ApiError(403, 'NO_AUTORIZADO');
@@ -686,7 +686,7 @@ export function registrarComandosSalida({command, config}) {
         const listas = mias.filter(u => estados.get(u.unit_id) === 'lista');
         omitidas.push(...mias.filter(u => estados.get(u.unit_id) === 'entregada').map(u => u.code));
         if (!listas.length) continue;
-        const res = await entregarUnidades(c, config, {orderId, auth, operation: key, unitIds: listas.map(u => u.unit_id), recibe: body.received_by, evidencia, origen: 'logistica'});
+        const res = await entregarUnidades(c, config, {orderId, auth, operation: key, unitIds: listas.map(u => u.unit_id), recibe: body.received_by, evidencia, motivoPruebas: body.motivo_pruebas, origen: 'logistica'});
         await c.query('INSERT INTO logistics_dispatch_deliveries(laboratory_id,dispatch_id,delivery_id) VALUES($1,$2,$3)', [config.labId, dispatch.id, res.delivery_id]);
         entregadas.push(...res.units);
         deliveries.push(res.delivery_id);

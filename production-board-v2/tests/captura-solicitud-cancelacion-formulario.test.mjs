@@ -1,0 +1,10 @@
+import {test}from'node:test';import assert from'node:assert/strict';import{prepararResultadoSolicitud}from '../apps/web/src/components/captura/solicitudCancelacionFormulario.mjs';
+const metadata={order_revision:'4',terminated:false,actor:{can_resolve:true,can_apply:{cancelacion:true}},items:[{id:'req',status:'abierta',revision:'1',base_order_revision:'4',request_kind:'cancelacion'}],cancellation:{reasons:[{code:'otro',requires_related:false},{code:'duplicada',requires_related:true}],related_orders:[{id:'related',folio:'ORD-123'}]}};
+const args={orderId:'order',contextId:'context',metadata,kind:'aplicar',text:'Decisión',requestId:'req'};
+test('aplicar exige motivo catálogo propio y related sólo cuando corresponde',()=>{assert.ok(prepararResultadoSolicitud(args).error);assert.ok(prepararResultadoSolicitud({...args,cancellation:{reason_code:'duplicada',reason_text:'texto'}}).error);const r=prepararResultadoSolicitud({...args,cancellation:{reason_code:'duplicada',reason_text:' texto ',related_order_id:'related'}});assert.deepEqual(r.body.cancellation,{reason_code:'duplicada',reason_text:'texto',related_order_id:'related'});assert.equal(r.body.expected_order_revision,'4');});
+test('rechazo no dispara cancelación ni depende de catálogo; stale y permiso revocado bloquean aplicar',()=>{assert.equal(prepararResultadoSolicitud({...args,kind:'rechazar'}).body.cancellation,undefined);assert.ok(prepararResultadoSolicitud({...args,metadata:{...metadata,order_revision:'5'}}).error);assert.ok(prepararResultadoSolicitud({...args,metadata:{...metadata,actor:{can_resolve:true,can_apply:{cancelacion:false}}}}).error);});
+test('R-220: aplicar cancelación admite 500 astrales tras trim y rechaza 501',()=>{
+ const cancellation={reason_code:'otro',reason_text:`\u00a0${'😀'.repeat(500)}\u00a0`};
+ assert.equal(prepararResultadoSolicitud({...args,cancellation}).body.cancellation.reason_text,'😀'.repeat(500));
+ assert.ok(prepararResultadoSolicitud({...args,cancellation:{...cancellation,reason_text:'😀'.repeat(501)}}).error);
+});

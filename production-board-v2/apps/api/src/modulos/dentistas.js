@@ -376,7 +376,7 @@ export async function registrar({app, pool, config}) {
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
       ${UNIDADES_LATERAL} ${COBRO_LATERAL}
-      WHERE o.laboratory_id=$1 AND o.customer_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
+      WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
     const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes))
       .map(({patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
         ...r, paciente: pacientes ? patient_reference : null, estado_externo: estadoParaClinica(r.estado_general, review_status),
@@ -386,13 +386,15 @@ export async function registrar({app, pool, config}) {
     if (ve.tipos_trabajo) {
       // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
       tipos = (await c.query(`SELECT ci.category AS categoria,count(*)::int AS trabajos,count(DISTINCT w.order_id)::int AS ordenes,
-          ${dinero('sum(pl.line_amount)')} AS monto
+          ${dinero('sum(qw.subtotal)')} AS monto
         FROM works w JOIN orders o ON (o.laboratory_id,o.id)=(w.laboratory_id,w.order_id)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
         JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
         JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
-        LEFT JOIN order_price_lines pl ON (pl.laboratory_id,pl.order_id,pl.work_id)=(w.laboratory_id,w.order_id,w.id)
-        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL
-          AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=w.laboratory_id AND oa.order_id=w.order_id AND oa.cancelled_at IS NOT NULL)
+        LEFT JOIN order_quote_works qw ON (qw.laboratory_id,qw.order_id,qw.quote_revision,qw.work_id)=
+          (w.laboratory_id,w.order_id,coalesce(oa.frozen_quote_revision,oa.current_quote_revision),w.id)
+        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND w.retired_at IS NULL
+          AND oa.cancelled_at IS NULL
         GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
     }
     // AUD-73 (David, 2026-10-08): la clínica ve lo por decidir dentro de su saldo como «en revisión» (`saldo_en_revision` y
@@ -515,7 +517,7 @@ export async function registrar({app, pool, config}) {
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL}
-      WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 20`, [lab, id])).rows;
+      WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.submitted_at DESC,o.id LIMIT 20`, [lab, id])).rows;
     let economia = {visible: false};
     if (eco) {
       // Saldo de sus órdenes: CxC. Facturación (año e histórica), órdenes con cargo y promedio: ingreso neto de sus órdenes con
@@ -550,7 +552,7 @@ export async function registrar({app, pool, config}) {
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
-      LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL} WHERE o.laboratory_id=$1)`;
+      LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL} WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL)`;
     const filtro = `($2::uuid IS NULL OR customer_id=$2) AND ($3::boolean IS NOT TRUE OR cliente_tipo='independent_dentist') AND ($4::uuid IS NULL OR dentista_id=$4)
       AND ($5::text IS NULL OR estado_general=$5) AND ($6::text IS NULL OR strpos(${fold("concat_ws(' ',folio,trabajo,dentista,cliente)")},$6)>0)`;
     const params = [lab, clienteId, q.cliente === 'independientes', q.dentista ?? null, q.estado ?? null, term];
@@ -673,7 +675,7 @@ export async function registrar({app, pool, config}) {
       .map(r => ({...r, estado_cobro: estadoCobro(r)}));
     // Por doctor solicitante: facturación de sus órdenes con el mismo cálculo (las notas de cargo no tienen doctor).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
-        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1),
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) AND oa.cancelled_at IS NOT NULL)),
       cnt AS (SELECT dentist_id,count(*) FILTER (WHERE ${fecha('submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio FROM ord GROUP BY dentist_id),
       fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$3', 'NULL', '$2'))}) f
         GROUP BY dentist_id)
@@ -703,7 +705,7 @@ export async function registrar({app, pool, config}) {
       FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 200`, [lab, id, today])).rows;
     // Doctores que ordenaron para este cliente, con la facturación de esas órdenes (cálculo único de ingreso, AUD-25).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
-        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2),
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) AND oa.cancelled_at IS NOT NULL)),
       fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$3')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) f
         WHERE f.customer_id=$2 GROUP BY dentist_id)
       SELECT d.id,d.display_name AS nombre,count(*) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$3')})::int AS ordenes_anio,

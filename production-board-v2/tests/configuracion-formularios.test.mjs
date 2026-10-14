@@ -1,3 +1,4 @@
+import {CAPTURA_EJEMPLOS} from './captura-configuracion-ejemplos.mjs';
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { existsSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 // queda cubierto por las mismas comprobaciones. Sin base de datos: los payloads son los valores SINTÉTICOS de las semillas.
 const UUID_A = 'b1b1b1b1-0000-4000-8000-000000000001', UUID_B = 'b1b1b1b1-0000-4000-8000-000000000002';
 const EJEMPLOS = {
+  ...CAPTURA_EJEMPLOS,
   'laboratorio.general': { nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null },
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },

@@ -1,0 +1,67 @@
+// SPEC R-121 a R-127: fechas civiles sin hora y calendario explícito. La zona del
+// laboratorio se aplica al convertir instantes en el backend, no con Date local.
+import {longitudTexto} from './captura-textos.mjs';
+const error=(code,status=422)=>{const e=new Error(code);e.code=code;e.status=status;throw e;};
+export function fechaCivilCaptura(v) {
+  if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v.startsWith('0000')) error('FORMATO_INVALIDO');
+  const d=new Date(`${v}T00:00:00.000Z`);
+  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==v) error('FORMATO_INVALIDO');
+  return v;
+}
+export function validarCalendarioCaptura(c) {
+  if(!c||!Array.isArray(c.dias_laborables)||!Array.isArray(c.dias_no_laborables)||!Array.isArray(c.dias_abiertos_extraordinarios)) error('CONFIGURACION_PENDIENTE',409);
+  fechaCivilCaptura(c.vigente_desde);
+  if(c.dias_laborables.some(d=>!Number.isInteger(d)||d<1||d>7)||new Set(c.dias_laborables).size!==c.dias_laborables.length) error('DATOS_INVALIDOS');
+  const closed=new Set(),opened=new Set();
+  for(const [items,set] of [[c.dias_no_laborables,closed],[c.dias_abiertos_extraordinarios,opened]]) {
+    for(const i of items){fechaCivilCaptura(i.fecha);if(typeof i.descripcion!=='string'||!i.descripcion.trim()||i.descripcion.trim().length>120||set.has(i.fecha))error('DATOS_INVALIDOS');set.add(i.fecha);}
+  }
+  if([...closed].some(d=>opened.has(d)))error('DATOS_INVALIDOS');
+  if(!c.dias_laborables.length&&!opened.size)error('CONFIGURACION_PENDIENTE',409);
+  return c;
+}
+function nextDay(v) {
+  const d=new Date(`${v}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()+1);
+  const out=d.toISOString().slice(0,10);if(out.length!==10||!/^\d{4}-/.test(out))error('DATOS_INVALIDOS');return out;
+}
+export function proponerFechaCaptura({received_date,business_days,calendar}) {
+  validarCalendarioCaptura(calendar);
+  if(received_date==null)return null;
+  fechaCivilCaptura(received_date);
+  if(!Number.isInteger(business_days)||business_days<0)error('CONFIGURACION_PENDIENTE',409);
+  const closed=new Set(calendar.dias_no_laborables.map(i=>i.fecha)),opened=new Set(calendar.dias_abiertos_extraordinarios.map(i=>i.fecha));
+  const isOpen=d=>opened.has(d)||(!closed.has(d)&&calendar.dias_laborables.includes(new Date(`${d}T00:00:00.000Z`).getUTCDay()||7));
+  // Sin semana recurrente, solo existen las aperturas extraordinarias declaradas.
+  if(!calendar.dias_laborables.length){const candidates=[...opened].filter(d=>business_days===0?d>=received_date:d>received_date).sort();
+    const result=candidates[business_days===0?0:business_days-1];if(!result)error('CONFIGURACION_PENDIENTE',409);return result;}
+  let date=received_date,left=business_days;
+  if(left===0){while(!isOpen(date))date=nextDay(date);return date;}
+  while(left>0){date=nextDay(date);if(isOpen(date))left--;}
+  return date;
+}
+export function validarCompromisoCaptura({hoy,received_date,propuesta,nueva,anterior=null,motivo=null,motivos}) {
+  fechaCivilCaptura(hoy);fechaCivilCaptura(nueva);
+  if(received_date!=null){fechaCivilCaptura(received_date);if(nueva<received_date)error('COMPROMISO_ANTES_DE_RECEPCION');}
+  if(nueva<hoy)error('COMPROMISO_PASADO');
+  if(propuesta!=null)fechaCivilCaptura(propuesta);
+  const needsReason=(anterior!=null&&anterior!==nueva)||propuesta==null||nueva!==propuesta;
+  if(needsReason){
+    if(!motivo||typeof motivo.code!=='string')error('MOTIVO_REQUERIDO');
+    // Lista suministrada por el sistema: no inventar aquí el contenido propuesto [I].
+    if(!Array.isArray(motivos)||!motivos.includes(motivo.code))error('MOTIVO_FUERA_DE_LISTA');
+    if(motivo.text!=null&&typeof motivo.text!=='string')error('DATOS_INVALIDOS');
+    if(longitudTexto(motivo.text??'')>500)error('TEXTO_DEMASIADO_LARGO');
+    if(motivo.code==='otro'&&!(motivo.text??'').trim())error('MOTIVO_REQUERIDO');
+  }
+  return {fecha:nueva,propuesta:propuesta??null,motivo:needsReason?{code:motivo.code,text:motivo.text?.trim()??null}:null};
+}
+export function resolverFechasDeseadasCaptura({fecha_orden,trabajos}) {
+  if(fecha_orden!=null)fechaCivilCaptura(fecha_orden);
+  if(!Array.isArray(trabajos)||!trabajos.length)error('DATOS_INVALIDOS');
+  if(trabajos.length===1&&trabajos[0].requested_due_date!=null)error('CAMPO_NO_PERMITIDO');
+  return trabajos.map(w=>({work_id:w.id,requested_due_date:w.requested_due_date==null?fecha_orden??null:fechaCivilCaptura(w.requested_due_date)}));
+}
+export function fechaCompromisoOrdenCaptura(trabajos) {
+  if(!Array.isArray(trabajos)||!trabajos.length||trabajos.some(w=>w.committed_due_date==null))error('COMPROMISO_REQUERIDO');
+  return trabajos.map(w=>fechaCivilCaptura(w.committed_due_date)).sort().at(-1);
+}

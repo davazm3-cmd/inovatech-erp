@@ -135,14 +135,12 @@ export async function sembrar(c, config) {
     await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,'independent_dentist',$4,$5)", [lab, ctx, d.user_id, customer, d.dentist_id]);
     for (const p of ['orders.create', 'orders.read', 'orders.economy.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
   }
-  // Recepción del laboratorio: un contexto de captura por cliente (ACC-01: cliente explícito). El estado del cliente
-  // se evalúa al aprobar (configuración clientes.estados), no al capturar.
-  const customers = (await c.query('SELECT cu.id FROM customers cu WHERE cu.laboratory_id=$1', [lab])).rows;
-  for (const cu of customers) {
-    const ctx = sid(`contexto:recepcion:${cu.id}`);
-    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id) VALUES($1,$2,$3,'lab_staff',$4)", [lab, ctx, RECEPCION_ID, cu.id]);
-    for (const p of ['orders.create', 'orders.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
-  }
+  // DEC-CAP-66: una recepción explícita para todos los clientes activos, incluidos los dados de alta después.
+  // Cada orden conserva el cliente elegido y el servidor valida su vínculo activo con el dentista.
+  const receptionContext = sid('contexto:recepcion:global');
+  await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty) VALUES($1,$2,$3,'lab_staff',NULL,'reception')",
+    [lab, receptionContext, RECEPCION_ID]);
+  for (const p of ['orders.create', 'orders.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, receptionContext, p]);
   // Notas y alertas CRM de ejemplo.
   const notas = [['cliente', 'CL-01', 'nota', null, 'Prefiere entregas antes del mediodía (ejemplo).'],
     ['cliente', 'CL-06', 'alerta', 'critica', 'Cuenta suspendida: revisar saldo antes de aceptar nuevas órdenes (ejemplo).'],

@@ -35,7 +35,7 @@ async function ordenesEnviadas(c, ctx, w) {
   return {modulo: 'Órdenes', columnas: [col('folio', 'Folio'), col('cliente', 'Cliente'), col('enviada_at', 'Enviada', 'instante'), col('trabajos', 'Trabajos'), col('revision', 'Revisión')],
     filas: await filas(c, `SELECT oa.folio,cu.display_name AS cliente,${isoText('o.submitted_at')} AS enviada_at,${TRABAJOS_SQL} AS trabajos,${REVISION} AS revision
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-      WHERE o.laboratory_id=$1 AND o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz ORDER BY o.submitted_at DESC LIMIT ${TOPE}`, [ctx.lab, w.ini, w.fin])};
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz ORDER BY o.submitted_at DESC LIMIT ${TOPE}`, [ctx.lab, w.ini, w.fin])};
 }
 async function ordenesEntregadas(c, ctx, w) {
   return {modulo: 'Órdenes', columnas: [col('folio', 'Folio'), col('cliente', 'Cliente'), col('enviada_at', 'Enviada', 'instante'), col('entregada_at', 'Entregada', 'instante'),
@@ -156,20 +156,24 @@ const HECHOS = {
     return {modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('ordenes', `Órdenes (${dias} días)`, 'numero'), col('ultima_orden_at', 'Última orden', 'instante')],
       filas: await filas(c, `SELECT cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,count(*)::int AS ordenes,
           ${isoText('max(o.submitted_at)')} AS ultima_orden_at FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
-        WHERE o.laboratory_id=$1 AND o.submitted_at>=(((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+        WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=(((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
         GROUP BY cu.id,cu.display_name,cu.kind ORDER BY count(*) DESC,cu.display_name LIMIT ${TOPE}`, [ctx.lab, ctx.tz, dias])};
   },
   'clientes.nuevos': async (c, ctx, w) => ({modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('primera_orden', 'Primera orden'), col('primera_orden_at', 'Fecha', 'instante')],
     filas: await filas(c, `SELECT * FROM (SELECT DISTINCT ON (o.customer_id) cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,
         oa.folio AS primera_orden,o.submitted_at AS t,${isoText('o.submitted_at')} AS primera_orden_at FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-        JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) WHERE o.laboratory_id=$1 ORDER BY o.customer_id,o.submitted_at,o.id) q
+        JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+        WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.customer_id,o.submitted_at,o.id) q
       WHERE q.t>=$2::timestamptz AND q.t<$3::timestamptz ORDER BY q.t DESC LIMIT ${TOPE}`, [ctx.lab, w.ini, w.fin]).then(rows => rows.map(({t, ...x}) => x))}),
   'clientes.retencion': async (c, ctx, w) => ({modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('ordenes_anterior', 'Órdenes periodo anterior', 'numero'),
     col('ordenes_actual', 'Órdenes este periodo', 'numero'), col('retenido', 'Retenido')],
   filas: await filas(c, `SELECT cu.display_name AS cliente,count(*) FILTER (WHERE o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz)::int AS ordenes_anterior,
       count(*) FILTER (WHERE o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz)::int AS ordenes_actual,
       CASE WHEN count(*) FILTER (WHERE o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz)>0 THEN 'Sí' ELSE 'No' END AS retenido
-    FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) WHERE o.laboratory_id=$1 AND o.submitted_at>=$4::timestamptz AND o.submitted_at<$3::timestamptz
+    FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=$4::timestamptz AND o.submitted_at<$3::timestamptz
     GROUP BY cu.id,cu.display_name HAVING count(*) FILTER (WHERE o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz)>0 ORDER BY 4 DESC,cu.display_name LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, w.pini, w.pfin])}),
   // Ingreso cargado neto por cliente (cálculo único de ingreso neto, AUD-25), como el indicador: solo los clientes con neto

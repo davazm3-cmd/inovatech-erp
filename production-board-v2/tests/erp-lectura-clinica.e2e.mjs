@@ -53,7 +53,7 @@ before(async () => {
     const [c] = await q("SELECT id,customer_id FROM order_contexts WHERE user_id=$1 AND kind='independent_dentist' AND active", [u.user_id]);
     ids[k] = {user: u.user_id, ctx: c.id, customer: c.customer_id};
   }
-  ids.rec = (await q("SELECT id FROM order_contexts WHERE user_id=$1 AND customer_id=$2 AND kind='lab_staff' AND active", [RECEPCION, ids.a.customer]))[0].id;
+  ids.rec = (await q("SELECT id FROM order_contexts WHERE user_id=$1 AND kind='lab_staff' AND capture_duty='reception' AND active", [RECEPCION]))[0].id;
   ids.adm = (await q("SELECT id FROM order_contexts WHERE user_id=$1 AND kind='lab_admin' AND active", [ADMIN]))[0].id;
 });
 after(async () => {await browser?.close(); await db.end();});

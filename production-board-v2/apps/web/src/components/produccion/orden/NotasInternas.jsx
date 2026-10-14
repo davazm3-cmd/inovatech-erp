@@ -19,6 +19,7 @@ import { describeError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { TONE_BADGE, fmtFecha, fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
+import { longitudTexto } from '../../../../../../shared/captura-textos.mjs';
 
 const CATEGORIAS = { operativa: 'Operativa', calidad: 'Calidad', logistica: 'Logística', inventarios: 'Inventarios', coordinacion: 'Coordinación' };
 const TIPOS = { aviso: 'Aviso', tarea: 'Tarea', recordatorio: 'Recordatorio', incidencia: 'Incidencia' };
@@ -34,7 +35,8 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
   const toggleMencion = (id) => set('mentions', f.mentions.includes(id) ? f.mentions.filter((x) => x !== id) : [...f.mentions, id].slice(0, 20));
   return (
     <div className="rounded-lg border bg-card p-3">
-      <Textarea value={f.body} maxLength={4000} onChange={(e) => set('body', e.target.value)} className="min-h-[80px] text-sm" placeholder="Escribe la nota interna…" />
+      <Textarea value={f.body} aria-invalid={longitudTexto(f.body)>4000} onChange={(e) => set('body', e.target.value)} className="min-h-[80px] text-sm" placeholder="Escribe la nota interna…" />
+      <small className={longitudTexto(f.body)>4000?'text-red-700':'text-muted-foreground'}>{longitudTexto(f.body)} / 4,000 caracteres{longitudTexto(f.body)>4000?' · Acorte la nota para guardar.':''}</small>
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <Select value={f.category} onValueChange={(v) => set('category', v)}>
           <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
@@ -76,7 +78,7 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
       </div>
       <div className="mt-3 flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>Cancelar</Button>
-        <Button size="sm" disabled={busy || !f.body.trim()} className="gap-1.5" onClick={() => onSave({
+        <Button size="sm" disabled={busy || !f.body.trim() || longitudTexto(f.body)>4000} className="gap-1.5" onClick={() => onSave({
           body: f.body.trim(), category: f.category, type: f.type, priority: f.priority,
           responsible_user_id: f.responsible_user_id === 'none' ? null : f.responsible_user_id, due_date: f.due_date || null, mentions: f.mentions,
         })}>

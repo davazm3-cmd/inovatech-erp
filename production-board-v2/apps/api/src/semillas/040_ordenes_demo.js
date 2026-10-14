@@ -129,7 +129,7 @@ export async function sembrar(c, config) {
 
   for (const [key, customerKey, dentistKey, patient, works, priority, dias, etapa, opts = {}] of ESCENARIOS) {
     const orderId = sid(`orden:${key}`), customerId = sid(`cliente:${customerKey}`), dentistId = sid(`dentista:${dentistKey}`);
-    const contextId = sid(`contexto:recepcion:${customerId}`);
+    const contextId = sid('contexto:recepcion:global');
     const t0 = nowMs - dias * 86400000;
     // 1. Alta (como enviarOrden v2, capturada por Recepción para el cliente explícito).
     await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,created_at,submitted_at,contract_version,customer_id,capture_context_id)

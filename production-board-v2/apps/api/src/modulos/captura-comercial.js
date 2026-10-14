@@ -1,0 +1,27 @@
+import {z} from 'zod';
+import {authFor} from '../security.js';
+import {uuid,textoCaptura} from '../contracts.js';
+import {commandRoute,receiptFrom,readOnly} from '../comun.js';
+import {guardarComercial,guardarUrgencia,permisosComerciales} from '../dominio/captura-comercial.js';
+const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=textoCaptura(500).min(1);
+const amount=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
+const pct=decimals=>z.string().regex(new RegExp(`^(?:0|[1-9][0-9]?|100)(?:\\.[0-9]{1,${decimals}})?$`)).refine(v=>!/^100\.[0-9]*[1-9]/.test(v));
+const identity={context_id:uuid,expected_revision:rev,work_line_key:uuid,line_kind:z.enum(['concepto','material']),price_key:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/)};
+const schema=z.discriminatedUnion('action',[
+ z.strictObject({...identity,action:z.literal('descuento'),pct:pct(4).nullable(),amount:amount.nullable(),reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/),reason:text.nullable()}).refine(v=>(v.pct!==null)!==(v.amount!==null)),
+ z.strictObject({...identity,action:z.literal('ajuste'),amount,sign:z.enum(['+','-']),reason:text}),
+ z.strictObject({...identity,action:z.literal('retirar_descuento')}),
+ z.strictObject({...identity,action:z.literal('retirar_ajuste')})]);
+export async function registrar({app,pool,config}){
+ const secured={post:(path,handler)=>app.post(path,async(req,reply)=>{
+  await readOnly(pool,async c=>permisosComerciales(await authFor(c,config,req.cookies.innovatech_session)));
+  return handler(req,reply);
+ })};
+ const route=commandRoute(secured,pool,config),common={params:z.strictObject({id:uuid}),permissions:['ordenes.revisar'],
+  authorize:async({auth})=>permisosComerciales(auth),receipt:receiptFrom({operation_id:uuid,revision:rev})};
+ route('/api/v1/captura/ordenes/:id/comercial',{...common,name:'guardarComercialCaptura',schema,
+  execute:async({client,auth,key,params,body})=>({status:200,result:await guardarComercial(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
+ route('/api/v1/captura/ordenes/:id/urgencia',{...common,name:'guardarUrgenciaCaptura',
+  schema:z.strictObject({context_id:uuid,expected_revision:rev,work_id:uuid,pct:pct(2),reason:text}),
+  execute:async({client,auth,key,params,body})=>({status:200,result:await guardarUrgencia(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
+}

@@ -1,0 +1,55 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {api,describeError} from '@/lib/api';
+import {useCommand} from '@/lib/useApi';
+import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+export function errorTextoChatCaptura(text){const n=longitudTexto(text);if(!n)return 'Escriba el mensaje.';return n>2000?`El mensaje admite hasta 2,000 caracteres; lleva ${n}. Acórtelo para enviarlo.`:null;}
+export function combinarMensajesCaptura(previous,next){const seen=new Map(previous.map(m=>[m.id,m]));for(const m of next)seen.set(m.id,m);return [...seen.values()].sort((a,b)=>a.seq-b.seq);}
+const fecha=at=>{const d=new Date(at);return Number.isNaN(d.getTime())?'':d.toLocaleString('es-MX');};
+// GET nunca registra lectura: abrir el hilo dispara el comando para esta persona.
+export default function CapturaChatPanel({orderId,contextId=null,cycle={},permissions={lab:[],context:[]},initialThread=null}){
+ const [thread,setThread]=useState(initialThread),[text,setText]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
+ const seq=useRef(0),attempt=useRef(null),sending=useRef(false),detailsRef=useRef(null);const {enviarComando}=useCommand();
+ const invalidate=useCallback(()=>{seq.current++;},[]);
+ const allowed=permissions.lab?.includes('ordenes.leer')||permissions.context?.includes('orders.read');
+ const closed=Boolean(cycle.cancelled_at||cycle.delivered_at||['entregada','cancelada'].includes(cycle.status));
+ const privateDraft=cycle.review_status==='borrador'&&!cycle.published_at;
+ const path=orderId?`/captura/ordenes/${encodeURIComponent(orderId)}/mensajes`:null;
+ const headers=contextId?{'X-Order-Context':contextId}:{};
+ const load=useCallback(async(after=0,markOnOpen=false)=>{
+  if(!orderId||!allowed||privateDraft)return;const request=++seq.current;setLoading(true);setError('');
+  try{const value=await api(`/captura/ordenes/${encodeURIComponent(orderId)}/mensajes?after_seq=${after}&limit=50`,{headers:contextId?{'X-Order-Context':contextId}:{}});
+   if(request!==seq.current)return;
+   setThread(previous=>({...value,items:after?combinarMensajesCaptura(previous?.items??[],value.items):value.items}));
+   if(markOnOpen&&Number(value.last_seq)>Number(value.last_read_seq)){
+    try{await enviarComando(`${path}/lectura`,{context_id:contextId,last_read_seq:Number(value.last_seq)},{headers:contextId?{'X-Order-Context':contextId}:{}});
+     if(request===seq.current)setThread(previous=>({...previous,last_read_seq:value.last_seq,unread_count:0}));
+    }catch(e){if(request===seq.current)setError(describeError(e));}
+   }
+  }
+  catch(e){if(request===seq.current){setThread(null);setError(describeError(e));}}
+  finally{if(request===seq.current)setLoading(false);}
+ },[orderId,contextId,allowed,privateDraft,enviarComando,path]);
+ useEffect(()=>{setThread(initialThread);setText('');setError('');if(detailsRef.current?.open)load(0,true);return invalidate;},[load,initialThread,invalidate]);
+ useEffect(()=>{if(!uncertain&&!busy)return;const warn=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain,busy]);
+ const send=async()=>{
+  if(sending.current||!attempt.current)return;sending.current=true;setBusy(true);setError('');
+  try{const a=attempt.current;await enviarComando(a.path,a.body,{headers:a.headers});attempt.current=null;setUncertain(false);if(a.action==='message')setText('');await load();}
+  catch(e){setUncertain(Boolean(e.incierto));setError(describeError(e));if(!e.incierto)attempt.current=null;}
+  finally{sending.current=false;setBusy(false);}
+ };
+ const enviar=e=>{e.preventDefault();const invalid=errorTextoChatCaptura(text);if(invalid){setError(invalid);return;}attempt.current={action:'message',path,body:{context_id:contextId,text:text.trim()},headers};send();};
+ const canWrite=allowed&&thread?.can_write&&!closed&&!privateDraft;
+ if(!orderId)return <section data-help-id="captura.chat" aria-label="Chat de la orden"><h2>Chat de la orden</h2><p>Guarde la orden para consultar su hilo.</p></section>;
+ if(privateDraft)return <section data-help-id="captura.chat" aria-label="Chat de la orden"><h2>Chat de la orden</h2><p>El borrador privado todavía no admite mensajes.</p></section>;
+ if(!allowed)return null;
+ return <section data-help-id="captura.chat" aria-label="Chat de la orden"><details ref={detailsRef} onToggle={event=>{if(event.currentTarget.open)load(0,true);}}><summary>Abrir chat de la orden</summary><h2>Chat de la orden</h2><p>Mensajes entre la clínica o el dentista y el laboratorio. No se editan ni se borran.</p>
+  {loading&&<p role="status">Cargando mensajes…</p>}{error&&<p role="alert">{error}</p>}
+  {uncertain&&<div role="status"><p>Conserve este mensaje y reintente la misma acción; pudo quedar registrada.</p><button type="button" disabled={busy} onClick={send}>Comprobar la misma acción</button></div>}
+  {thread&&<><p>{thread.unread_count} mensaje(s) sin leer por esta persona.</p><ol>{thread.items.map(m=><li key={m.id}><p><strong>{m.author_name}</strong> · {m.author_role} · {m.side==='clinica'?'Clínica':'Laboratorio'} · <time dateTime={m.at}>{fecha(m.at)}</time></p>{m.work_id&&<small>Mensaje asociado a un trabajo de esta orden.</small>}<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{m.body}</p></li>)}</ol>
+   {thread.next_seq!==null&&thread.next_seq!==undefined&&<button type="button" disabled={loading||busy||uncertain} onClick={()=>load(thread.next_seq)}>Cargar más mensajes</button>}
+   </>}
+  <button type="button" disabled={loading||busy||uncertain} onClick={()=>load()}>Actualizar mensajes</button>
+  {closed&&<p>La orden está cerrada. El chat se conserva en sólo lectura.</p>}
+  {canWrite&&<form onSubmit={enviar} noValidate><label>Mensaje<textarea value={text} onChange={e=>setText(e.target.value)} rows={4} disabled={busy||uncertain} aria-invalid={longitudTexto(text)>2000}/><small>{longitudTexto(text).toLocaleString('es-MX')} / 2,000 caracteres</small></label><button type="submit" disabled={busy||uncertain||Boolean(errorTextoChatCaptura(text))}>Enviar mensaje</button></form>}
+ </details></section>;
+}

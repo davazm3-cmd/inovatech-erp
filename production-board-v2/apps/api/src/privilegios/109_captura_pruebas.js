@@ -1,0 +1,2 @@
+export const MIGRACION='109_captura_pruebas.sql';
+export const PRIVILEGIOS={table:{order_proofs:['SELECT','INSERT'],order_proof_events:['SELECT','INSERT']},guardedBy:{order_context_grants:[['guard_proof_context_grant','guard_proof_context_grant']],order_proofs:[['immutable_proof','immutable_record'],['guard_order_proof','guard_order_proof']],order_proof_events:[['immutable_proof_event','immutable_record'],['guard_order_proof_event','guard_order_proof_event']]}};

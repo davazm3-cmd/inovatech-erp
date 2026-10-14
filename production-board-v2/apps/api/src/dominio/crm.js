@@ -48,7 +48,7 @@ export const ORDENES_SQL = `SELECT o.id AS order_id,o.customer_id,h.requesting_d
  FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
  JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
  ${UNIDADES_LATERAL}
- WHERE o.laboratory_id=$1`;
+ WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL`;
 
 // Trabajos de la orden (alias o): resumen legible y categorías distintas.
 export const TRABAJO_SQL = `(SELECT string_agg(cv.display_name||CASE WHEN v.quantity<>1 THEN ' ×'||v.quantity::text ELSE '' END,' · ' ORDER BY w.position)

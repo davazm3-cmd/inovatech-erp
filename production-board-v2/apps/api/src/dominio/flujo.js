@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {fail, labScope, notify} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
 import {bloquearClaves} from './inventarios.js';
+import {confirmarPruebasAbiertas} from './captura-pruebas-produccion.js';
 
 // Motor del flujo de la unidad de producción (UP = un trabajo incorporado, SPEC-02:251). La UP recorre los nodos de
 // la versión de ruta congelada al incorporarla; su estación del tablero es la del nodo actual. Reglas del servidor:
@@ -19,7 +20,7 @@ export async function nodosRuta(c, config, routeId, version) {
 // Primero la fila de la UP, sola; después, en otra consulta (otra instantánea), sus datos con la estación. Si otro avance la
 // movió mientras se esperaba el bloqueo, con el join en la misma consulta PostgreSQL revalidaría la fila nueva contra la
 // estación anterior y la UP parecería inexistente (404) en lugar de responder el conflicto de revisión.
-export async function unidadParaActualizar(c, config, unitId, expectedRevision) {
+export async function unidadParaActualizar(c, config, unitId, expectedRevision, {allowDelivered = false} = {}) {
   if (!(await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, unitId])).rowCount) {
     fail(404, 'NO_ENCONTRADO');
   }
@@ -28,7 +29,7 @@ export async function unidadParaActualizar(c, config, unitId, expectedRevision) 
     JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
     WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, unitId])).rows[0];
   if (expectedRevision !== undefined && unit.revision_text !== expectedRevision) fail(409, 'REVISION_CAMBIO', `la unidad cambió (revisión vigente ${unit.revision_text})`);
-  if (unit.status === 'entregada') fail(409, 'UNIDAD_ENTREGADA', 'la unidad ya fue entregada');
+  if (unit.status === 'entregada' && !allowDelivered) fail(409, 'UNIDAD_ENTREGADA', 'la unidad ya fue entregada');
   if (unit.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${unit.code} se canceló con la orden ${unit.folio}`);
   return unit;
 }
@@ -81,13 +82,15 @@ async function origenDeLaVisita(c, config, unit) {
 }
 
 // Completa el nodo actual y entra al siguiente.
-export async function avanzarUnidad(c, config, {unit, auth, operation, technician = null, participacion = null, nota = null}) {
+export async function avanzarUnidad(c, config, {unit, auth, operation, technician = null, participacion = null, nota = null, motivoPruebas = null}) {
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const idx = nodes.findIndex(n => n.ordinal === unit.node_ordinal);
   const current = nodes[idx], next = nodes[idx + 1];
   if (!next) fail(409, 'FIN_DE_RUTA', 'la unidad está en el último nodo; registre la entrega');
   let quality = unit.quality_status;
   if (current.station_kind === 'calidad' && quality !== 'aprobada') fail(409, 'CALIDAD_PENDIENTE', 'liberar la inspección antes de salir de Calidad');
+  if(next.station_kind==='entrega')
+    await confirmarPruebasAbiertas(c,config,{units:[unit],reason:motivoPruebas,auth,operation,action:'Terminar'});
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
   // Una visita sin destajo no lleva participación: su salida queda marcada y el destajo la muestra como tal.
   const origen = await origenDeLaVisita(c, config, unit);
@@ -101,13 +104,15 @@ export async function avanzarUnidad(c, config, {unit, auth, operation, technicia
 }
 
 // Salto hacia adelante (Adelantar a…): solo supervisión, con motivo; nunca se omite un nodo de Calidad.
-export async function adelantarUnidad(c, config, {unit, auth, operation, toNode, motivo}) {
+export async function adelantarUnidad(c, config, {unit, auth, operation, toNode, motivo, motivoPruebas = null}) {
   if (!labScope(auth, 'produccion.supervisar')) fail(403, 'NO_AUTORIZADO', 'adelantar exige produccion.supervisar');
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const current = nodes.find(n => n.ordinal === unit.node_ordinal), to = nodes.find(n => n.ordinal === toNode);
   if (!to || to.ordinal <= current.ordinal) fail(422, 'DATOS_INVALIDOS', 'el nodo destino debe estar más adelante en la ruta');
   const skipped = nodes.filter(n => n.ordinal >= current.ordinal && n.ordinal < to.ordinal);
   if (skipped.some(n => n.station_kind === 'calidad') && unit.quality_status !== 'aprobada') fail(409, 'NO_SE_PUEDE_OMITIR_CALIDAD', 'no se omite la inspección');
+  if(to.station_kind==='entrega')
+    await confirmarPruebasAbiertas(c,config,{units:[unit],reason:motivoPruebas,auth,operation,action:'Terminar'});
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
   // AUD-08: la visita que nace de un adelanto no genera destajo (origen marcado; 062 no admite su participación).
   await eventoUnidad(c, config, unit, {type: 'salida', fromNode: current.ordinal, fromStation: current.station_id, toNode: to.ordinal, toStation: to.station_id,
@@ -170,7 +175,7 @@ export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
 // motivo, y deja en la custodia del bulto abierto el evento «unidad_retirada» (Logística la ve salir en la historia del bulto, como
 // cuando la retira ella). Sube la revisión de cada envío tocado. Lo usan la cancelación (D27) y el regreso de una unidad (AUD-104).
 // `detalle`: el texto de la custodia (por omisión «unidad · motivo»), acotado a los 500 caracteres del registro como eventoCustodia.
-async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p => `${p.code} · ${motivo}`, actor, operation}) {
+export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p => `${p.code} · ${motivo}`, preservarDetalle = false, actor, operation}) {
   const retiradas = [];
   for (const p of partidas) {
     await c.query('UPDATE logistics_shipment_units SET removed_at=clock_timestamp(),removed_by=$3,remove_reason=$4 WHERE laboratory_id=$1 AND id=$2',
@@ -178,7 +183,7 @@ async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p => `${p
     if (p.package_id) {
       const seq = (await c.query('SELECT coalesce(max(seq),0)+1 AS s FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2', [config.labId, p.package_id])).rows[0].s;
       await c.query(`INSERT INTO logistics_custody_events(laboratory_id,id,package_id,seq,type,custodian_kind,detail,actor_id,operation_id,data)
-        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, detalle(p).slice(0, 500),
+        VALUES($1,$2,$3,$4,'unidad_retirada','laboratorio',$5,$6,$7,$8)`, [config.labId, randomUUID(), p.package_id, seq, preservarDetalle ? detalle(p) : detalle(p).slice(0, 500),
         actor, operation, {unit_id: p.unit_id}]);
     }
     retiradas.push({unit: p.code, shipment: p.shipment_code, package: p.package_code ?? null});
@@ -270,12 +275,13 @@ export async function incorporarTrabajos(c, config, {orderId, auth, operation, w
 
 // Entrega explícita de unidades listas (liberadas por Calidad y en Entrega). Si quedan todas entregadas y la orden
 // está incorporada por completo, la orden queda entregada.
-export async function entregarUnidades(c, config, {orderId, auth, operation, unitIds, recibe, evidencia, origen = 'tablero'}) {
-  const units = (await c.query(`SELECT id,code,status,station_id,node_ordinal FROM production_units WHERE laboratory_id=$1 AND order_id=$2
+export async function entregarUnidades(c, config, {orderId, auth, operation, unitIds, recibe, evidencia, motivoPruebas = null, origen = 'tablero'}) {
+  const units = (await c.query(`SELECT id,code,order_id,work_id,status,station_id,node_ordinal FROM production_units WHERE laboratory_id=$1 AND order_id=$2
     AND ($3::uuid[] IS NULL OR id=ANY($3::uuid[])) ORDER BY unit_number FOR UPDATE`, [config.labId, orderId, unitIds ?? null])).rows;
   const listas = units.filter(u => u.status === 'lista');
   if (!listas.length) fail(409, 'SIN_UNIDADES_LISTAS', 'no hay unidades liberadas en Entrega');
   if (unitIds && listas.length !== unitIds.length) fail(409, 'UNIDAD_NO_LISTA', 'todas las unidades indicadas deben estar listas');
+  await confirmarPruebasAbiertas(c,config,{units:listas,reason:motivoPruebas,auth,operation,action:'Entregar'});
   const deliveryId = randomUUID();
   await c.query(`INSERT INTO order_deliveries(laboratory_id,id,order_id,delivered_at,received_by,evidence,source,actor_id,operation_id)
     VALUES($1,$2,$3,clock_timestamp(),$4,$5,$6,$7,$8)`, [config.labId, deliveryId, orderId, recibe, evidencia ?? null, origen, auth.user_id, operation]);
@@ -349,11 +355,10 @@ export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason
   const partidas = await partidasConBloqueo(c, config, {orderId, bloqueados: enviosBloqueados});
   rechazarSiLogistica(partidas, {enRuta: 'Logística la entrega o la regresa antes de cancelar la orden',
     sellado: 'Logística lo reabre o retira la unidad antes de cancelar'});
-  // H-105 (auditoría del 2026-10-06): el motivo de la cancelación llega acotado (MOTIVO_CANCELACION_MAX, dominio/ordenes.js) para que
-  // con su prefijo quepa entero en cada registro de 500 caracteres (causa del evento de la unidad, retiro de la partida, custodia del
-  // bulto y acción de la reserva): nada se recorta en silencio.
-  const motivo = `Orden ${folio} cancelada: ${reason}`;
-  const retiradas = (await retirarDeEnvios(c, config, partidas, {motivo, actor: auth.user_id, operation: key}))
+  // R-220: la unidad, el envío y el retrabajo identifican la orden por sus llaves;
+  // el motivo íntegro cabe en sus columnas de 500 sin añadirle prefijos.
+  const motivo = reason;
+  const retiradas = (await retirarDeEnvios(c, config, partidas, {motivo, detalle: () => motivo, preservarDetalle: true, actor: auth.user_id, operation: key}))
     .map(({unit, shipment}) => ({unit, shipment}));
   for (const u of unidades) {
     await c.query(`UPDATE production_units SET status='cancelada',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1
@@ -369,4 +374,27 @@ export async function cancelarUnidadesDeOrden(c, config, {orderId, folio, reason
     reworks: retrabajos.sort(),
     shipments: retiradas,
   };
+}
+
+// R-195: cancela únicamente las UP del trabajo indicado. El llamador bloquea antes sus envíos;
+// la transacción registra también cancelacion_trabajo y corta la vigencia de ese trabajo.
+export async function cancelarUnidadesDeTrabajo(c, config, {orderId, workId, reason, auth, key, enviosBloqueados = new Set()}) {
+  const unidades = (await c.query(`SELECT pu.id,pu.code,pu.status,pu.node_ordinal,pu.station_id,s.code AS station_code,s.label AS station_label,s.kind AS station_kind
+    FROM production_units pu JOIN stations s ON(s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+    WHERE pu.laboratory_id=$1 AND pu.order_id=$2 AND pu.work_id=$3 ORDER BY pu.unit_number FOR UPDATE OF pu`,
+  [config.labId, orderId, workId])).rows;
+  if (!unidades.length || unidades.some(u => !['en_flujo','lista'].includes(u.status))) fail(409, 'TRANSICION_INVALIDA', 'el trabajo requiere una UP activa que no haya sido entregada');
+  const partidas = await partidasConBloqueo(c, config, {unitIds: unidades.map(u => u.id), bloqueados: enviosBloqueados});
+  rechazarSiLogistica(partidas, {enRuta: 'Logística la entrega o la regresa antes de cancelar el trabajo', sellado: 'Logística lo reabre o retira la unidad antes de cancelar'});
+  const retiradas = await retirarDeEnvios(c, config, partidas, {motivo: reason, detalle: () => reason, preservarDetalle: true, actor: auth.user_id, operation: key});
+  for (const u of unidades) {
+    await c.query(`UPDATE production_units SET status='cancelada',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,cancel_operation_id=$5,revision=revision+1 WHERE laboratory_id=$1 AND id=$2`,
+      [config.labId, u.id, auth.user_id, reason, key]);
+    await eventoUnidad(c, config, u, {type: 'cancelada', fromNode: u.node_ordinal, fromStation: u.station_id, cause: reason, actor: auth.user_id, operation: key,
+      data: {status: u.status, station: u.station_code}});
+  }
+  const retrabajos = (await c.query(`UPDATE reworks SET status='cancelado',cancelled_at=clock_timestamp(),cancelled_by=$3,cancel_reason=$4,revision=revision+1
+    WHERE laboratory_id=$1 AND unit_id=ANY($2::uuid[]) AND status IN('pendiente','en_proceso') RETURNING code`,
+  [config.labId, unidades.map(u => u.id), auth.user_id, reason])).rows.map(r => r.code);
+  return {units: unidades.map(u => ({code: u.code, status: u.status})), reworks: retrabajos, shipments: retiradas};
 }

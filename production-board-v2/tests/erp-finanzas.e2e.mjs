@@ -202,6 +202,23 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await context.close();
 });
 
+test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección; oculta a Recepción y Técnico',async()=>{
+  for(const [role,allowed] of [['admin-lab',true],['finanzas',true],['direccion',true],['recepcion',false],['tecnico',false]]){
+    const {context,page,errores}=await login(role);
+    try{
+      const finance=page.getByRole('button',{name:'Finanzas'}).first();
+      if(await finance.count())await finance.click();
+      const statement=page.getByRole('tab',{name:/Estados de cuenta/}).first();
+      if(allowed){
+        await statement.waitFor();
+        await statement.click();
+        await page.getByRole('heading',{name:'Finanzas'}).waitFor();
+      }else assert.equal(await statement.count(),0,`${role}: sin cuenta interna`);
+      assert.deepEqual(errores,[],role);
+    }finally{await context.close();}
+  }
+});
+
 test('administración: anticipo con conflicto real (409) y nueva confirmación; finanzas aplica el remanente', async () => {
   const admin = await login('admin-lab');
   await irAFinanzas(admin.page);

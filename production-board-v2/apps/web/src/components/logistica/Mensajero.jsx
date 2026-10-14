@@ -57,6 +57,7 @@ const Mensajero = () => {
   const [recolectar, setRecolectar] = useState(null);
   const [reintentar, setReintentar] = useState(null); // {parada, incidencia}: resolver la incidencia para volver a intentar la entrega
   const [form, setForm] = useState({});
+  const [pruebasAbiertas,setPruebasAbiertas]=useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const operar = Boolean(permisos.operar);
   const tipos = opciones?.incident_types ?? [];
@@ -70,6 +71,7 @@ const Mensajero = () => {
 
   const abrirEntrega = (p) => {
     setEntrega(p);
+    setPruebasAbiertas([]);
     setForm({ recibe: '', bultos: p.bultos_en_ruta.map((b) => b.id), monto: '', recibo: '', nota: '' });
   };
   const subirEvidencia = async (p, file) => {
@@ -91,9 +93,11 @@ const Mensajero = () => {
     const r = await ejecutar(`/logistica/envios/${p.shipment_id}/entrega`, {
       expected_revision: p.revision, received_by: form.recibe.trim(), ...(parcial ? { package_ids: form.bultos } : {}),
       ...(form.nota?.trim() ? { nota: form.nota.trim() } : {}),
+      ...(pruebasAbiertas.length ? { motivo_pruebas: form.motivoPruebas?.trim() ?? '' } : {}),
       ...(form.monto?.trim() ? { cobro: { amount: form.monto.trim(), ...(form.recibo?.trim() ? { receipt_reference: form.recibo.trim() } : {}) } } : {}),
     }, {
       success: (x) => `Entrega confirmada · ${p.destino}${x.orders_delivered.length ? ` · ${x.orders_delivered.join(', ')} entregada(s)` : ''}${x.cash_folio ? ` · efectivo ${x.cash_folio} en custodia` : ''}${x.skipped_units.length ? ` · ya entregadas por el tablero: ${x.skipped_units.join(', ')}` : ''}`,
+      onError: (error) => {if(error.code==='AVISO_SIN_MOTIVO')setPruebasAbiertas(error.body?.acceptance_errors??[]);},
     });
     if (r) setEntrega(null);
   };
@@ -314,10 +318,15 @@ const Mensajero = () => {
                         paradaEntrega.cobro && <p className="text-[11px] text-amber-700">Cobro en entrega: el registro del efectivo requiere permiso de caja.</p>
                       )}
                       <Campo label="Nota"><Textarea value={form.nota ?? ''} onChange={(e) => setForm((f) => ({ ...f, nota: e.target.value }))} className="min-h-[50px] text-xs" /></Campo>
+                      {pruebasAbiertas.length>0&&<section role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
+                        <p>Hay pruebas abiertas en los trabajos de esta entrega. Revise cada una y confirme con un motivo para continuar:</p>
+                        <ul className="mt-2 list-disc pl-5">{pruebasAbiertas.map((p,i)=><li key={i}>{p.message}</li>)}</ul>
+                        <Campo label="Motivo de entrega con pruebas abiertas"><Textarea value={form.motivoPruebas??''} onChange={(e)=>setForm(f=>({...f,motivoPruebas:e.target.value}))} className="mt-2 min-h-[70px] text-xs" /><small>{Array.from(form.motivoPruebas??'').length} / 500 caracteres</small></Campo>
+                      </section>}
                     </div>
                     <SheetFooter className="px-4 pb-6">
                       <Button className="gap-1.5" onClick={confirmarEntrega} data-testid="entrega-confirmar"
-                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias)}>
+                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias) || (pruebasAbiertas.length>0&&(!form.motivoPruebas?.trim()||Array.from(form.motivoPruebas.trim()).length>500))}>
                         <CheckCircle2 className="h-4 w-4" /> Confirmar entrega
                       </Button>
                     </SheetFooter>

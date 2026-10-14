@@ -1,0 +1,64 @@
+import {useState} from 'react';
+import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoDescuentoCaptura,cuerpoAjusteCaptura} from './cotizacion-ui.mjs';
+import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+
+const motivoExcedido=texto=>longitudTexto(texto)>500;
+function ContadorMotivo({value}){const actual=longitudTexto(value);return <small className={actual>500?'captura-error':''}>{actual} / 500 caracteres{actual>500?' · Acorte el motivo para guardar.':''}</small>;}
+
+function Desglose({title,record}){
+ if(!record)return <section data-help-id="captura.cotizacion"><h3>{title}</h3><p>Aún no hay una cotización guardada.</p></section>;
+ return <section data-help-id="captura.cotizacion"><h3>{title}</h3><p><strong>Total: {dineroCaptura(record.quote?.total)}</strong></p>
+  <table><caption>Desglose de {title.toLowerCase()}</caption><thead><tr><th>Concepto</th><th>Cantidad</th><th>Precio unitario</th><th>Origen</th><th>Descuento</th><th>Ajuste</th><th>Importe</th></tr></thead><tbody>
+   {(record.lines??[]).map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{l.display_name??'Concepto'}{l.line_kind==='material'?' · Material':''}{l.concept_inactive?' · Desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{l.quantity??'Pendiente'}</td><td>{l.price_status==='sin_cargo'?'Sin cargo':dineroCaptura(l.unit_price)}</td><td>{{lista:'Lista predeterminada',especial:'Precio especial',segmento:'Regla del segmento',segmento_excepcion:'Excepción del segmento'}[l.price_origin]??'Pendiente'}</td><td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{dineroCaptura(l.line_amount)}</td></tr>)}
+  </tbody></table>
+  {(record.works??[]).map(w=><div key={w.work_id}><p>Subtotal: {dineroCaptura(w.subtotal)} · Descuento del dentista: {dineroCaptura(w.dentist_discount_amount)} · Urgencia: {dineroCaptura(w.urgency_amount)}</p>
+   {(w.included_annotations??[]).map((a,i)=><p key={i}>{a.nombre??'Concepto'}: incluido</p>)}</div>)}
+ </section>;
+}
+export default function CotizacionCaptura({commercialAccess,current,initial,preview=null,adminRevision,contextId,works=[],reasonCodes=[],busy=false,error='',
+ onSaveQuote,onCommercial,onUrgency,onPublish,onConvert}){
+ const access=accesoComercialCaptura(commercialAccess),targets=objetivosCotizacion(current);
+ const [targetIndex,setTargetIndex]=useState(''),[operation,setOperation]=useState('descuento'),[mode,setMode]=useState('pct'),[value,setValue]=useState(''),[sign,setSign]=useState('+'),[reasonCode,setReasonCode]=useState(''),[reason,setReason]=useState('');
+ const [quoteReason,setQuoteReason]=useState(''),[workId,setWorkId]=useState(''),[urgencyPct,setUrgencyPct]=useState(''),[urgencyReason,setUrgencyReason]=useState('');
+ if(!access.read)return null;
+ const target=targets.find((_,i)=>String(i)===targetIndex),commercialRevision=commercialAccess.commercialRevision;
+ const editable=access.edit&&typeof commercialRevision==='string';
+ const submitCommercial=e=>{e.preventDefault();if(!editable||!target||busy||['descuento','ajuste'].includes(operation)&&motivoExcedido(reason))return;
+  const args={contextId,revision:commercialRevision,target,value,reason,reasonCode,mode,sign};
+  onCommercial?.(operation==='descuento'?cuerpoDescuentoCaptura(args):operation==='ajuste'?cuerpoAjusteCaptura(args):{
+   context_id:contextId,expected_revision:commercialRevision,work_line_key:target.work_line_key,line_kind:target.line_kind,price_key:target.price_key,action:operation});
+ };
+ const chosenWork=works.find(w=>w.id===workId||w.work_id===workId);
+ return <section data-help-id="captura.cotizacion" aria-label="Cotización de la orden"><h2>Cotización</h2>
+  {error&&<p role="alert">{error}</p>}
+  {commercialAccess.frozen&&<p>El precio está congelado. Puede consultar el desglose.</p>}
+  {commercialAccess.closed&&<p>La orden está cerrada.</p>}
+  <Desglose title="Cotización inicial" record={initial}/><Desglose title="Cotización actual" record={current}/>
+  {preview&&<section data-help-id="captura.cotizacion" aria-label="Vista previa"><h3>Vista previa</h3><p>Total: {dineroCaptura(preview.total)}</p>
+   {(preview.avisos??[]).map((a,i)=><p key={i} role="status">{a.mensaje??a}</p>)}
+   {(preview.pendientes??[]).map((p,i)=><p key={i}>Precio pendiente: {p.mensaje??p.codigo??'concepto sin precio'}</p>)}
+  </section>}
+  {puedeGuardarCotizacionCaptura(access,current)&&typeof adminRevision==='string'&&onSaveQuote&&<form onSubmit={e=>{e.preventDefault();if(motivoExcedido(quoteReason))return;onSaveQuote({context_id:contextId,expected_revision:adminRevision,kind:current?'recotizacion':'guardada',reason:quoteReason.trim()||null});}}>
+   <label>Motivo de la cotización<textarea required={!!current} value={quoteReason} aria-invalid={motivoExcedido(quoteReason)} onChange={e=>setQuoteReason(e.target.value)}/></label><ContadorMotivo value={quoteReason}/>
+   <button disabled={busy||motivoExcedido(quoteReason)}>{current?'Recotizar orden':'Guardar cotización'}</button>
+  </form>}
+  {editable&&onCommercial&&<form aria-label="Editar descuentos y ajustes" onSubmit={submitCommercial}>
+   <label>Línea de precio<select required value={targetIndex} onChange={e=>setTargetIndex(e.target.value)}><option value="">Seleccione una línea</option>{targets.map((t,i)=><option key={`${t.work_line_key}:${t.line_kind}:${t.price_key}`} value={String(i)}>{t.label}</option>)}</select></label>
+   <label>Operación<select value={operation} onChange={e=>setOperation(e.target.value)}><option value="descuento">Descuento</option><option value="ajuste">Ajuste</option><option value="retirar_descuento">Quitar descuento</option><option value="retirar_ajuste">Quitar ajuste</option></select></label>
+   {operation==='descuento'&&<><label>Tipo<select value={mode} onChange={e=>setMode(e.target.value)}><option value="pct">Porcentaje</option><option value="amount">Monto</option></select></label>
+    <label>Motivo<select required value={reasonCode} onChange={e=>setReasonCode(e.target.value)}><option value="">Seleccione un motivo</option>{reasonCodes.map(r=><option key={r.code} value={r.code}>{r.label}</option>)}</select></label></>}
+   {operation==='ajuste'&&<label>Sentido<select value={sign} onChange={e=>setSign(e.target.value)}><option value="+">Aumentar</option><option value="-">Disminuir</option></select></label>}
+   {['descuento','ajuste'].includes(operation)&&<><label>{operation==='descuento'&&mode==='pct'?'Porcentaje':'Monto'}<input required inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label>
+    <label>Detalle del motivo<textarea required={operation==='ajuste'||reasonCode==='otro'} value={reason} aria-invalid={motivoExcedido(reason)} onChange={e=>setReason(e.target.value)}/></label><ContadorMotivo value={reason}/></>}
+   <button disabled={busy||!target||['descuento','ajuste'].includes(operation)&&motivoExcedido(reason)}>Guardar cambio comercial</button>
+  </form>}
+  {access.edit&&onUrgency&&<form aria-label="Porcentaje de urgencia" onSubmit={e=>{e.preventDefault();if(!chosenWork||typeof chosenWork.admin_revision!=='string'||motivoExcedido(urgencyReason))return;onUrgency({context_id:contextId,expected_revision:chosenWork.admin_revision,work_id:workId,pct:urgencyPct,reason:urgencyReason.trim()});}}>
+   <label>Trabajo urgente<select required value={workId} onChange={e=>setWorkId(e.target.value)}><option value="">Seleccione un trabajo</option>{works.filter(w=>w.urgent===true).map(w=><option key={w.id??w.work_id} value={w.id??w.work_id}>{w.display_name??w.description??'Trabajo'}</option>)}</select></label>
+   <label>Porcentaje<input required inputMode="decimal" value={urgencyPct} onChange={e=>setUrgencyPct(e.target.value)}/></label>
+   <label>Motivo<textarea required value={urgencyReason} aria-invalid={motivoExcedido(urgencyReason)} onChange={e=>setUrgencyReason(e.target.value)}/></label><ContadorMotivo value={urgencyReason}/>
+   <button disabled={busy||!chosenWork||typeof chosenWork.admin_revision!=='string'||motivoExcedido(urgencyReason)}>Guardar porcentaje de urgencia</button>
+  </form>}
+  {commercialAccess.canPublish===true&&onPublish&&<button disabled={busy} onClick={onPublish}>Publicar presupuesto</button>}
+  {commercialAccess.canConvert===true&&onConvert&&<button disabled={busy} onClick={onConvert}>Convertir en pedido</button>}
+ </section>;
+}

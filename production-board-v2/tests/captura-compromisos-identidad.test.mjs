@@ -1,0 +1,4 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{resolverCompromisosEdicion}from '../shared/captura-compromisos-identidad.mjs';
+const map=[{work_id:'persisted',client_work_key:'client-new'}],c={client_work_key:'client-new',committed_due_date:'2026-10-20',requested_due_date_response:null,reason_code:'otro',reason:'Fecha explícita'};
+test('sólo mapping actual transforma clientkey; salida closed workid',()=>{assert.deepEqual(resolverCompromisosEdicion([c],map),[{work_id:'persisted',committed_due_date:c.committed_due_date,requested_due_date_response:null,reason_code:'otro',reason:c.reason}]);});
+test('identidad XOR, foreign y doble referencia al mismo trabajo bloquean',()=>{for(const entries of[[{...c,work_id:'persisted'}],[{...c,client_work_key:'foreign'}],[c,{...c,client_work_key:undefined,work_id:'persisted'}]])assert.throws(()=>resolverCompromisosEdicion(entries,map),/COMPROMISOS_INCOMPLETOS/);});

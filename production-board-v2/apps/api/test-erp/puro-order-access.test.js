@@ -122,14 +122,18 @@ test('R14 receipt exposes only operation/order/work identities, including recove
  });
  assert.deepEqual(operationReceipt({code:'DATOS_INVALIDOS',message:'SECRET',operation_id:'SYN-OP'}),{code:'DATOS_INVALIDOS',operation_id:'SYN-OP'});
 });
-test('R15 capture requires verified customer/dentist relation and dentist or reception duty; no admin exception', () => {
+test('R15/R25/R26 capture requires verified relation, reception duty or current clinic role/scope; no lab-admin exception', () => {
  const input={customer:{id:'SYN-C',kind:'clinic',active:true,laboratory_id:'SYN-LAB',dentist_ids:['SYN-D']},dentist:{id:'SYN-D',active:true,laboratory_id:'SYN-LAB'},patient_name:'PACIENTE SINTETICO'};
  assert.equal(authorizeCapture(context('clinic_dentist'),input).allowed,true);
  assert.equal(authorizeCapture(context('clinic_dentist'),{...input,customer:{...input.customer,id:'OTHER'}}).allowed,false);
  assert.equal(authorizeCapture(context('lab_staff'),{...input,customer:{...input.customer,dentist_ids:[]}}).allowed,false);
  assert.equal(authorizeCapture(context('lab_staff',{capture_duty:null}),input).allowed,false);
  assert.equal(authorizeCapture(context('lab_admin'),input).allowed,false);
- assert.equal(authorizeCapture(context('clinic_admin'),input).allowed,false);
+ assert.equal(authorizeCapture(context('clinic_admin'),input).allowed,true);
+ assert.equal(authorizeCapture(context('clinic_staff'),input).allowed,true);
+ assert.equal(authorizeCapture(context('clinic_admin',{customer_id:'OTHER'}),input).allowed,false);
+ assert.equal(authorizeCapture(context('clinic_staff',{dentist_scope_restricted:true,allowed_dentist_ids:[]}),input).allowed,false);
+ assert.equal(authorizeCapture(context('clinic_admin',{permissions:['orders.read']}),input).allowed,false);
  const own={...input,customer:{...input.customer,kind:'independent_dentist'}};
  assert.equal(authorizeCapture(context('independent_dentist'),own).allowed,true);
 });

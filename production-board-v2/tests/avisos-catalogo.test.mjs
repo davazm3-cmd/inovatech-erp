@@ -158,7 +158,7 @@ test('AUD-47: forma del catálogo y reglas de fábrica (panel encendido, correo 
   }
   // Dirigidos: la regla de fábrica no fija ninguna (la audiencia de una regla no redirige un aviso dirigido). Desde AUD-61 ningún tipo
   // usa varias audiencias: «Compra por aprobar» fija la de quien aprueba compras y «OC aprobada», la de quien compra.
-  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind), ['nomina.ajustes_descartados', 'nomina.cancelacion_rechazada']);
+  assert.deepEqual(reglas.filter(r => r.audience_permission === null).map(r => r.kind), ['captura.cambio_clinica','captura.mensaje_clinica','captura.pedido_aceptado','captura.pedido_por_aprobar','captura.pedido_rechazado_clinica','captura.prueba_enviada','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada','nomina.ajustes_descartados','nomina.cancelacion_rechazada']);
   assert.deepEqual(['inventario.compra', 'inventario.oc_aprobada'].map(k => reglas.find(r => r.kind === k)?.audience_permission),
     ['inventario.aprobar_compras', 'inventario.comprar']);
   assert.throws(() => audienciaDeFabrica('no.existe'), /fuera del catálogo/);

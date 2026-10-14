@@ -5,12 +5,14 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
 import DentalWorkEditor from '@/components/dental/DentalWorkEditor';
 import DentalWorkDetails from '@/components/dental/DentalWorkDetails';
+import {erroresTextosCaptura,longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {dentalVariant,emptyDental,dentalErrors} from '../../../../shared/dental-model.mjs';
 import { forgetOperation, recalledOperation, recalledOperationContext, rememberOperation } from '@/lib/operations';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { CANTIDAD_TRABAJO_AYUDA, CANTIDAD_TRABAJO_PATRON, CANTIDAD_TRABAJO_RECHAZO, errorCantidadTrabajo } from '@/lib/cantidadTrabajo';
 import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
+import SolicitudAltaPortal from '@/components/captura/SolicitudAltaPortal';
 
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
@@ -28,7 +30,7 @@ export default function AltaLocalPage() {
   const { id } = useParams();
   const location = useLocation();
   const basePath=location.pathname.startsWith('/ordenes')?'/ordenes':'/alta-local';
-  const [query,setQuery]=useState('');
+  const [query,setQuery]=useState(''),[orderView,setOrderView]=useState('activa');
   const [nextCursor,setNextCursor]=useState(null);
   const [loadingData,setLoadingData]=useState(false);
   const navigate = useNavigate();
@@ -41,6 +43,7 @@ export default function AltaLocalPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [solicitantes, setSolicitantes] = useState([]);
+  const [customerChoices, setCustomerChoices] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const displayedCatalog = [
     ...categoryOrder.flatMap((category) => catalog.filter((item) => item.category === category)),
@@ -75,6 +78,15 @@ export default function AltaLocalPage() {
   // «Corregir y reenviar» desde el tablero: misma orden devuelta, corregida en el contexto de captura de su cliente.
   const corregir = searchParams.get('corregir');
   const clienteCorregir = searchParams.get('cliente');
+  const targetCustomerId = selectedContext?.customer?.id ?? (selectedContext?.kind === 'lab_staff' && selectedContext.capture_all_customers === true ? clienteCorregir : null);
+  useEffect(() => {
+    if (!selectedContext?.capture_all_customers) { setCustomerChoices([]); return undefined; }
+    let active = true;
+    api(`/captura/referencias?context_id=${encodeURIComponent(contextId)}`, {headers:{'X-Order-Context':contextId}})
+      .then((value) => { if (active) setCustomerChoices(value.customers ?? []); })
+      .catch(() => { if (active) setCustomerChoices([]); });
+    return () => { active = false; };
+  }, [contextId, selectedContext]);
   const [corregirMsg, setCorregirMsg] = useState('');
   const recoveryOptions = () => {
     // El acuse se consulta en el contexto con el que se envió (o, si no se recuerda, en el elegido).
@@ -108,13 +120,13 @@ export default function AltaLocalPage() {
     if (!selectedContext) return;
     const options = { headers: { 'X-Order-Context': contextId } };
     const canRead = selectedContext.permissions.includes('orders.read');
-    const canCreate = selectedContext.permissions.includes('orders.create');
+    const canCreate = selectedContext.can_capture === true;
     setLoadingData(true);
     const tasks = id
       ? [api(`/orders/${encodeURIComponent(id)}`, options).then((value) => { if (active && value?.order_id === id) {setDetail(value);setDetailKey(`${contextId}|${id}`);} })]
       : [
-          ...(canRead ? [api(`/orders?q=${encodeURIComponent(query)}`, options).then((value) => { if (active) {setOrders(value.items);setNextCursor(value.next_cursor);} })] : []),
-          ...(canCreate ? [api('/alta/solicitantes', options).then((value) => { if (active) setSolicitantes(value.items); }),
+          ...(canRead ? [api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, options).then((value) => { if (active) {setOrders(value.items);setNextCursor(value.next_cursor);} })] : []),
+          ...(canCreate ? [...(targetCustomerId ? [api(`/alta/solicitantes?customer_id=${encodeURIComponent(targetCustomerId)}`, options).then((value) => { if (active) setSolicitantes(value.items); })] : []),
             api('/alta/catalogo', options).then((value) => { if (active) setCatalog(value.items); })] : []),
         ];
     Promise.allSettled(tasks).then((results) => {
@@ -125,19 +137,19 @@ export default function AltaLocalPage() {
       if (rejected) {setDetail(null);setDetailKey('');setError(rejected.reason.message);if(rejected.reason.status===401){setSession(null);setContexts(null);}}
     });
     return () => { active = false; };
-  }, [session, id, contexts, contextId, selectedContext, query]);
+  }, [session, id, contexts, contextId, selectedContext, query, orderView, targetCustomerId]);
 
   // Duplicar (1/2): elige el contexto de captura del cliente de la orden de origen.
   useEffect(() => {
     if (!duplicar || contextId || !contexts) return;
-    const ctx = contexts.find((c) => c.customer?.id === clienteDuplicado && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
+    const ctx = contexts.find((c) => c.can_capture === true && (c.customer?.id === clienteDuplicado || c.kind === 'lab_staff' && c.capture_all_customers === true) && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
     if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); return p; });
     else setDuplicadoMsg('No tiene un contexto de captura con lectura y alta para el cliente de esa orden: no se puede duplicar.');
   }, [duplicar, contextId, contexts, clienteDuplicado, setSearchParams]);
   // Corregir: elige el contexto de captura del cliente de la orden (lectura y alta), como al duplicar.
   useEffect(() => {
     if (!corregir || contextId || !contexts) return;
-    const ctx = contexts.find((c) => c.customer?.id === clienteCorregir && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
+    const ctx = contexts.find((c) => c.can_capture === true && (c.customer?.id === clienteCorregir || c.kind === 'lab_staff' && c.capture_all_customers === true) && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
     if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); return p; });
     else setCorregirMsg('No tiene un contexto de captura con lectura y alta para el cliente de esa orden: no puede corregirla.');
   }, [corregir, contextId, contexts, clienteCorregir, setSearchParams]);
@@ -156,7 +168,7 @@ export default function AltaLocalPage() {
           dental: variant ? (w.clinical_details_status === 'authorized' && w.details ? w.details : emptyDental(variant)) : null };
       }));
       setDuplicadoMsg('Borrador NUEVO a partir de una orden existente: revise paciente, trabajos, datos dentales e instrucciones antes de enviarlo.');
-      setSearchParams((prev) => { const p = new URLSearchParams(prev); p.delete('duplicar'); p.delete('cliente'); return p; });
+      setSearchParams((prev) => { const p = new URLSearchParams(prev); p.delete('duplicar'); return p; });
     }).catch((failure) => { if (active) setDuplicadoMsg(`No se pudo leer la orden a duplicar: ${failure.message}`); });
     return () => { active = false; };
   }, [duplicar, id, selectedContext, catalog, solicitantes, contextId, setSearchParams]);
@@ -196,17 +208,19 @@ export default function AltaLocalPage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (sending.current || pending || !session || !selectedContext?.customer) return;
+    if (sending.current || pending || !session || !selectedContext || !targetCustomerId) return;
+    const erroresTexto=erroresTextosCaptura({patient,instructions,works});
+    if(erroresTexto.length){setError(erroresTexto[0]);return;}
     for(const work of works){const item=catalog.find(x=>x.catalog_item_id===work.item);if(!item){setError('Seleccione una variante por trabajo.');return;}if(dentalVariant(item.details_schema_version)&&(!work.dental||dentalErrors(work.dental).length)){setError('Revise los datos dentales de cada trabajo.');return;}}
     // AUD-01: la misma regla de cantidad que el servidor (máximo dos decimales); el servidor decide.
     for(const [i,work] of works.entries()){const motivo=errorCantidadTrabajo(work.quantity);if(motivo){setError(`La cantidad del trabajo ${i+1} ${motivo}.`);return;}}
     const operationId = crypto.randomUUID();
     const payload = {
-      contract_version: '2', context_id: selectedContext.context_id, customer_id: selectedContext.customer.id,
+      contract_version: '2', context_id: selectedContext.context_id, customer_id: targetCustomerId,
       header: {
         patient_reference: patient.trim(), requesting_dentist_id: dentist,
         origin_channel: 'captura_local_ensayo', origin_reference: null, received_at: null,
-        requested_due_date: dueDate || null, instructions: instructions || null,
+        requested_due_date: dueDate || null, instructions: instructions.trim(),
       },
       works: works.map((work) => {
         const item = catalog.find((entry) => entry.catalog_item_id === work.item);
@@ -214,8 +228,8 @@ export default function AltaLocalPage() {
         return {
           client_work_key: work.key, category: item.category,
           catalog_item_id: item.catalog_item_id, catalog_item_version: item.catalog_item_version,
-          description: work.description || null, quantity: work.quantity, unit: item.unit,
-          instructions: work.instructions || null, details_schema_version: item.details_schema_version, details: work.dental || {},
+          description: work.description.trim(), quantity: work.quantity, unit: item.unit,
+          instructions: work.instructions.trim(), details_schema_version: item.details_schema_version, details: work.dental || {},
         };
       }),
     };
@@ -272,7 +286,7 @@ export default function AltaLocalPage() {
   }
   async function loadMore(){
     if(!nextCursor||busy)return;setBusy(true);
-    try{const result=await api(`/orders?q=${encodeURIComponent(query)}&cursor=${nextCursor}`,{headers:{'X-Order-Context':contextId}});setOrders(old=>[...old,...result.items]);setNextCursor(result.next_cursor);}catch(e){setError(e.message);}finally{setBusy(false);}
+    try{const result=await api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}&cursor=${nextCursor}`,{headers:{'X-Order-Context':contextId}});setOrders(old=>[...old,...result.items]);setNextCursor(result.next_cursor);}catch(e){setError(e.message);}finally{setBusy(false);}
   }
 
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
@@ -292,8 +306,13 @@ export default function AltaLocalPage() {
         <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy || Boolean(pending)} onChange={(event) => {
           setDentist(''); setError(''); setDetail(null); setOrders([]);
           setSearchParams(event.target.value ? { context: event.target.value } : {});
-        }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{item.customer?.display_name || 'Órdenes asignadas'} · {item.kind}</option>)}</select></label>
+        }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{item.customer?.display_name || (item.capture_all_customers ? 'Recepción · todos los clientes' : 'Órdenes asignadas')} · {item.kind}</option>)}</select></label>
+        {selectedContext?.capture_all_customers && <label className="block">Cliente de la orden<select className={control} aria-label="Cliente de la orden" value={targetCustomerId ?? ''} disabled={busy || Boolean(pending) || Boolean(corregir || duplicar)} onChange={(event) => {
+          setDentist(''); setSolicitantes([]);
+          setSearchParams((prev) => { const p = new URLSearchParams(prev); if(event.target.value)p.set('cliente',event.target.value);else p.delete('cliente'); return p; });
+        }}><option value="">Seleccione explícitamente</option>{customerChoices.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>}
         {contexts?.length === 0 && <p>No hay contextos autorizados para una nueva alta. No se atribuye un cliente por defecto.</p>}
+        {selectedContext?.kind === 'clinic_admin' && <SolicitudAltaPortal contextId={contextId} csrfToken={session.csrf_token} />}
         {pending && <section aria-label="Recuperación de envío" className="rounded-md border p-4 space-y-3">
           <h2 className="font-semibold">Envío pendiente de confirmar</h2><p className="break-all text-sm">Operación: {pending}</p>
           <p className="text-sm">No se almacenan datos del paciente en el navegador. Tras recargar, solo se conserva esta referencia de recuperación.</p>
@@ -334,28 +353,29 @@ export default function AltaLocalPage() {
             <p>Revisión del laboratorio: pendiente. Incorporación: pendiente.</p><p>Línea y ruta: sin definición operativa en este ensayo. Sin ejecución productiva.</p>
           </article>)}
         </section> : <p>{error?'No se pudo cargar la orden. Puede volver al listado o recargar.':!selectedContext?'Seleccione el contexto autorizado para consultar esta orden.':'Cargando orden autorizada…'}</p> : corregir ? (
-          selectedContext && selectedContext.customer?.id === clienteCorregir && catalog.length && solicitantes.length
-            ? <CorreccionOrden orderId={corregir} context={selectedContext} session={session} catalog={catalog} solicitantes={solicitantes} />
+          selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
+            ? <CorreccionOrden orderId={corregir} context={{...selectedContext,customer:{id:targetCustomerId}}} session={session} catalog={catalog} solicitantes={solicitantes} />
             : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>
         ) : <>
-          <form onSubmit={submit} className="space-y-4" aria-label="Capturar orden">
+          {selectedContext && selectedContext.can_capture !== true && <p role="status">Este contexto conserva lectura de órdenes anteriores, pero no autoriza una nueva captura. Elija un contexto de recepción explícito.</p>}
+          {selectedContext?.can_capture === true && <form onSubmit={submit} className="space-y-4" aria-label="Capturar orden">
             <h2 className="text-xl font-semibold">Capturar y enviar al laboratorio</h2>
             {!solicitantes.length && <p>No hay solicitantes autorizados disponibles. Se requiere vínculo y concesión explícita del servidor.</p>}
             {hayDentalDePrueba && <p role="note" data-testid="alta-dental-prueba-no-disponible" className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las variantes con datos dentales usan un catálogo de prueba no aprobado: en esta instalación no se ofrecen.</p>}
             <fieldset disabled={busy || Boolean(pending) || !solicitantes.length || !catalog.length} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="space-y-1 block">Paciente (referencia)<Input required value={patient} onChange={(event) => setPatient(event.target.value)} /></label>
+                <label className="space-y-1 block">Paciente (referencia)<Input required aria-label="Paciente (referencia)" value={patient} aria-describedby="contador-paciente" aria-invalid={longitudTexto(patient)>300} onChange={(event) => setPatient(event.target.value)} /><span id="contador-paciente" className="block text-xs">{longitudTexto(patient)} / 300 caracteres</span></label>
                 <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(event) => setDentist(event.target.value)}><option value="">Seleccione un solicitante autorizado</option>{solicitantes.map((item) => <option key={item.requesting_dentist_id} value={item.requesting_dentist_id}>{item.display_name} ({item.capture_contexts.join(', ')})</option>)}</select></label>
                 <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" min={hoyLocal()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /><span className="block text-xs text-muted-foreground">Hoy o una fecha posterior.</span></label>
               </div>
-              <label className="space-y-1 block">Instrucciones comunes (opcional)<textarea className={control} value={instructions} onChange={(event) => setInstructions(event.target.value)} /></label>
+              <label className="space-y-1 block">Instrucciones comunes (opcional)<textarea className={control} aria-label="Instrucciones comunes (opcional)" value={instructions} aria-describedby="contador-instrucciones" aria-invalid={longitudTexto(instructions)>10000} onChange={(event) => setInstructions(event.target.value)} /><span id="contador-instrucciones" className="block text-xs">{longitudTexto(instructions)} / 10,000 caracteres</span></label>
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">
                 <legend className="px-1 font-semibold">Trabajo {index + 1}</legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>Variante del trabajo {index + 1}<select aria-label={`Variante del trabajo ${index + 1}`} className={control} required value={work.item} onChange={(event) => editWork(work.key, 'item', event.target.value)}><option value="">Seleccione categoría / variante</option>{displayedCatalog.map((item) => <option key={item.catalog_item_id} value={item.catalog_item_id} disabled={dentalDePrueba(item)}>{categories[item.category] || item.category} · {item.display_name}{dentalDePrueba(item) ? ' · catálogo dental de prueba (no disponible)' : ''}</option>)}</select></label>
                   <label>Cantidad del trabajo {index + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={work.quantity} onChange={(event) => editWork(work.key, 'quantity', event.target.value)} /></label>
-                  <label>Descripción del trabajo {index + 1} (opcional)<Input value={work.description} onChange={(event) => editWork(work.key, 'description', event.target.value)} /></label>
-                  <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} value={work.instructions} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /></label>
+                  <label>Descripción del trabajo {index + 1} (opcional)<Input aria-label={`Descripción del trabajo ${index + 1} (opcional)`} value={work.description} aria-describedby={`contador-description-${work.key}`} aria-invalid={longitudTexto(work.description)>10000} onChange={(event) => editWork(work.key, 'description', event.target.value)} /><span id={`contador-description-${work.key}`} className="block text-xs">{longitudTexto(work.description)} / 10,000 caracteres</span></label>
+                  <label>Instrucciones del trabajo {index + 1} (opcional)<textarea className={control} aria-label={`Instrucciones del trabajo ${index + 1} (opcional)`} value={work.instructions} aria-describedby={`contador-instructions-${work.key}`} aria-invalid={longitudTexto(work.instructions)>10000} onChange={(event) => editWork(work.key, 'instructions', event.target.value)} /><span id={`contador-instructions-${work.key}`} className="block text-xs">{longitudTexto(work.instructions)} / 10,000 caracteres</span></label>
                 </div>
                 {work.dental?<DentalWorkEditor key={`${work.key}-${work.item}`} title={`Trabajo ${index+1}`} value={work.dental} onChange={value=>editWork(work.key,'dental',value)}/>:<p className="text-sm text-muted-foreground">Esta variante conserva captura básica; no incluye editor dental completo.</p>}
                 <p className="text-sm">Este conjunto avanza unido. Para avances independientes, agregue trabajos separados.</p>
@@ -363,9 +383,9 @@ export default function AltaLocalPage() {
               </fieldset>)}
               <div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => setWorks((current) => [...current, newWork()])}>Agregar trabajo</Button><Button type="submit">Enviar orden al laboratorio</Button></div>
             </fieldset>
-          </form>
-          <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2><label className="block">Buscar paciente<Input value={query} onChange={e=>setQuery(e.target.value)} /></label>{loadingData&&<p>Cargando órdenes…</p>}
-            <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api('/orders', { headers: { 'X-Order-Context': contextId } }).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
+          </form>}
+          <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2><label>Vista de órdenes<select value={orderView} disabled={busy} onChange={e=>setOrderView(e.target.value)}><option value="activa">Activas en mi vista</option><option value="archivada">Archivadas en mi vista</option><option value="descartada">Borradores descartados propios</option><option value="todas">Todas las autorizadas</option></select></label><label className="block">Buscar paciente<Input value={query} onChange={e=>setQuery(e.target.value)} /></label>{loadingData&&<p>Cargando órdenes…</p>}
+            <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, { headers: { 'X-Order-Context': contextId } }).then((value) => {setOrders(value.items);setNextCursor(value.next_cursor);}).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
             {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
             <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`${basePath}/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · <span data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</span></p></li>)}</ul>{nextCursor&&<Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
           </section>

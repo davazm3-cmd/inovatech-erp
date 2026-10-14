@@ -26,8 +26,13 @@ export function registrarComandosCaja({command, config}) {
     execute: async ({client: c, auth, key, body}) => {
       if (!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2', [config.labId, body.customer_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'cliente inexistente');
       await mensajeroValido(c, config, body.courier_staff_id);
-      if (body.order_id && !(await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=$2 AND customer_id=$3', [config.labId, body.order_id, body.customer_id])).rowCount) {
-        fail(422, 'CLIENTE_DISTINTO', 'la orden no pertenece al cliente');
+      if (body.order_id) {
+        const orden = (await c.query(`SELECT o.customer_id,o.submitted_at,oa.cancelled_at FROM orders o
+          JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+          WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, body.order_id])).rows[0];
+        if (!orden || orden.customer_id !== body.customer_id) fail(422, 'CLIENTE_DISTINTO', 'la orden no pertenece al cliente');
+        if (orden.submitted_at === null || orden.cancelled_at !== null)
+          fail(409, 'ORDEN_NO_OPERATIVA', 'un borrador o una orden cancelada no se puede asociar a nuevo efectivo');
       }
       if (body.shipment_id && !(await c.query('SELECT 1 FROM logistics_shipments WHERE laboratory_id=$1 AND id=$2 AND customer_id=$3', [config.labId, body.shipment_id, body.customer_id])).rowCount) {
         fail(422, 'CLIENTE_DISTINTO', 'el envío no pertenece al cliente');

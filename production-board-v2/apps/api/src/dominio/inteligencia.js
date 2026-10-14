@@ -196,8 +196,10 @@ const DIA_SQL = `WITH b AS (SELECT clock_timestamp() AS ahora,(clock_timestamp()
     (b.hoy-1)::timestamp AT TIME ZONE $2 AS ini_ayer,b.hoy FROM b)`;
 export async function kpisHoy(c, ctx) {
   const t = await fila(c, `${DIA_SQL} SELECT
-    (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.submitted_at>=v.ini_hoy AND o.submitted_at<=v.ahora)::text AS ing,
-    (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.submitted_at>=v.ini_ayer AND o.submitted_at<=v.ayer_ahora)::text AS ing_p,
+    (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=v.ini_hoy AND o.submitted_at<=v.ahora)::text AS ing,
+    (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=v.ini_ayer AND o.submitted_at<=v.ayer_ahora)::text AS ing_p,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_hoy AND oa.delivered_at<=v.ahora)::text AS ent,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_ayer AND oa.delivered_at<=v.ayer_ahora)::text AS ent_p,
     (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL AND pu.cancelled_at IS NULL)::text AS prod,
@@ -226,7 +228,8 @@ export async function kpisHoy(c, ctx) {
 // Agenda del día: pendientes con fecha de hoy derivados de los hechos (no hay horarios inventados).
 export async function agendaHoy(c, ctx) {
   const x = await fila(c, `SELECT
-    (SELECT count(*) FROM order_admin WHERE laboratory_id=$1 AND review_status<>'revisada_conforme' AND cancelled_at IS NULL)::int AS por_revisar,
+    (SELECT count(*) FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id)
+      WHERE oa.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.review_status<>'revisada_conforme' AND oa.cancelled_at IS NULL)::int AS por_revisar,
     (SELECT count(*) FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL AND cancelled_at IS NULL
       AND committed_due_date=$2::date)::int AS compromisos_hoy,
     (SELECT count(*) FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
@@ -294,7 +297,8 @@ export function notaCanceladas(k) {
     .filter(Boolean).join(' ');
 }
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
-  FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id`;
+  FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+  WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id`;
 const enRango = (dias, rg) => dias >= rg.min && (rg.max === null || dias <= rg.max);
 const rangoDe = (lista, dias) => lista.find(rg => enRango(dias, rg)) ?? null;
 // Alertas que aún dependen de un módulo sin conectar (ninguna desde la fase 2; se conserva la clave en la respuesta).
@@ -439,8 +443,10 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
       ${isoText('u.ultima')} AS ultima_orden_at,($2::date-(u.ultima AT TIME ZONE $3)::date) AS dias,u.total::int AS ordenes_total,
       (SELECT oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
+        AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL
         ORDER BY o.submitted_at DESC LIMIT 1) AS ultima_orden,
-      CASE WHEN $4::int IS NULL THEN NULL ELSE (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
+      CASE WHEN $4::int IS NULL THEN NULL ELSE (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+        WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id AND oa.cancelled_at IS NULL
         AND o.submitted_at>=(($2::date-($4::int-1))::timestamp AT TIME ZONE $3))::int END AS ordenes_ventana,
       CASE WHEN $5::boolean THEN coalesce(hist.s,0)::numeric(14,2)::text END AS historico
       FROM u JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,u.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
@@ -455,6 +461,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
   if (tipo === 'clientes_nuevos') {
     const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}), p AS (SELECT DISTINCT ON (o.customer_id) o.customer_id,o.id AS order_id,oa.folio,o.submitted_at,oa.amount
         FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL
+          AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL
         ORDER BY o.customer_id,o.submitted_at,o.id)
       SELECT cu.display_name AS cliente,cu.kind AS tipo_cliente,${isoText('cu.created_at')} AS alta,p.folio AS primera_orden,${isoText('p.submitted_at')} AS primera_orden_at,
         (SELECT string_agg(DISTINCT ci.category,', ') FROM works w JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
@@ -501,7 +508,8 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
 export const PRIMERA_CALIDAD_SQL = `(SELECT e.unit_id,min(e.at) AS t FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.to_station_id)
   WHERE e.laboratory_id=$1 AND e.type='entrada' AND s.kind='calidad' GROUP BY e.unit_id) f`;
 export async function kpisProduccion(c, ctx, w) {
-  const rec = await dosVentanas(c, ctx, w, {desde: 'orders o', col: 'o.submitted_at', donde: 'o.laboratory_id=$1'});
+  const rec = await dosVentanas(c, ctx, w, {desde: 'orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)',
+    col: 'o.submitted_at', donde: 'o.laboratory_id=$1 AND oa.cancelled_at IS NULL'});
   const prod = await dosVentanas(c, ctx, w, {desde: PRIMERA_CALIDAD_SQL, col: 'f.t'});
   const lib = await dosVentanas(c, ctx, w, {desde: 'quality_inspections qi', col: 'qi.at', agg: 'count(DISTINCT qi.unit_id) %F', donde: "qi.laboratory_id=$1 AND qi.outcome='aprobada'"});
   const ent = await dosVentanas(c, ctx, w, {desde: 'order_admin oa', col: 'oa.delivered_at', donde: 'oa.laboratory_id=$1'});
@@ -795,14 +803,19 @@ export async function kpisClientes(c, ctx, w) {
       SELECT count(DISTINCT o.customer_id) FILTER (WHERE o.submitted_at>=v.ini AND o.submitted_at<v.fin)::text AS v,
         count(DISTINCT o.customer_id) FILTER (WHERE o.submitted_at>=v.pini AND o.submitted_at<v.pfin)::text AS p,
         (SELECT count(*) FROM customers cu WHERE cu.laboratory_id=$1)::int AS total
-      FROM v,orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at>=v.pini`, [ctx.lab, ctx.tz, dias]);
+      FROM v,orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND oa.cancelled_at IS NULL AND o.submitted_at>=v.pini`, [ctx.lab, ctx.tz, dias]);
     out.push(r('clientes.activos', a.v, a.p, {periodo: `Últimos ${dias} días`, comparador: `vs. ${dias} días previos`, cobertura: `De ${a.total} clientes registrados`}));
   }
-  const n = await dosVentanas(c, ctx, w, {desde: `(SELECT o.customer_id,min(o.submitted_at) AS t FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id) f`, col: 'f.t'});
+  const n = await dosVentanas(c, ctx, w, {desde: `(SELECT o.customer_id,min(o.submitted_at) AS t FROM orders o
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id) f`, col: 'f.t'});
   out.push(r('clientes.nuevos', n.v, n.p, {cobertura: 'Primera orden registrada del cliente responsable'}));
   const ret = await fila(c, `WITH cw AS (SELECT DISTINCT o.customer_id,CASE WHEN o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz THEN 0
       WHEN o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz THEN 1 WHEN o.submitted_at>=$6::timestamptz AND o.submitted_at<$7::timestamptz THEN 2 END AS w
-    FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at>=$6::timestamptz AND o.submitted_at<$3::timestamptz)
+    FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND oa.cancelled_at IS NULL
+      AND o.submitted_at>=$6::timestamptz AND o.submitted_at<$3::timestamptz)
     SELECT n1,r0,n2,r1,CASE WHEN n1>0 THEN round(100.0*r0/n1,1)::text END AS v,CASE WHEN n2>0 THEN round(100.0*r1/n2,1)::text END AS p FROM (SELECT
       (SELECT count(*) FROM cw WHERE w=1)::int AS n1,(SELECT count(*) FROM cw a WHERE a.w=1 AND EXISTS(SELECT 1 FROM cw b WHERE b.w=0 AND b.customer_id=a.customer_id))::int AS r0,
       (SELECT count(*) FROM cw WHERE w=2)::int AS n2,(SELECT count(*) FROM cw a WHERE a.w=2 AND EXISTS(SELECT 1 FROM cw b WHERE b.w=1 AND b.customer_id=a.customer_id))::int AS r1) t`,
@@ -825,7 +838,8 @@ export async function kpisClientes(c, ctx, w) {
 }
 export async function topClientes(c, ctx, w) {
   return filas(c, `WITH oc AS (SELECT o.customer_id,count(*) FILTER (WHERE o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz)::int AS ot_periodo,
-      count(*)::int AS ot_total,max(o.submitted_at) AS ultima FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id),
+      count(*)::int AS ot_total,max(o.submitted_at) AS ultima FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id),
     ch AS (SELECT customer_id,sum(importe) AS cargado FROM (${ingresoEn('$4', '$5', '$7')}) m WHERE $6::boolean GROUP BY customer_id),
     ve AS (SELECT s.customer_id,sum(s.saldo) AS vencido FROM (${SALDOS_SQL}) s WHERE $6::boolean AND s.saldo>0 AND s.due_date<$5::date AND NOT s.por_decidir
       GROUP BY s.customer_id)
@@ -1073,7 +1087,8 @@ export async function entregasPorSede(c, ctx, w) {
 // Coberturas medidas (numerador / denominador) por fuente: qué tan completos están los registros que usan los KPI.
 const COBERTURAS = [
   {id: 'ordenes_sede', fuente: 'ordenes', titulo: 'Órdenes aprobadas con sede asignada', afecta: 'Ingreso y entregas por sede',
-    sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'`},
+    sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin
+      WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND cancelled_at IS NULL`},
   {id: 'pasos_tecnico', fuente: 'produccion', titulo: 'Salidas de estación con técnico registrado', afecta: 'Productividad por persona (Destajo)',
     salidas: 'tecnico'},
   {id: 'pasos_inicio', fuente: 'produccion', titulo: 'Salidas de estación con inicio registrado', afecta: 'Tiempo trabajado vs. espera',
@@ -1085,7 +1100,8 @@ const COBERTURAS = [
       WHERE pu.laboratory_id=$1 AND pu.status IN ('lista','entregada')`},
   {id: 'finanzas_cargo', fuente: 'finanzas', titulo: 'Órdenes aprobadas con importe que tienen cargo', afecta: 'Ingreso cargado y cartera',
     sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM charges ch WHERE ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden'))::int AS num,
-      count(*)::int AS den FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0`},
+      count(*)::int AS den FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0
+      AND oa.cancelled_at IS NULL`},
   {id: 'entregas_evidencia', fuente: 'ordenes', titulo: 'Entregas con evidencia registrada', afecta: 'Confirmación de entrega',
     sql: `SELECT count(*) FILTER (WHERE evidence IS NOT NULL)::int AS num,count(*)::int AS den FROM order_deliveries WHERE laboratory_id=$1`},
   // Fase 2
@@ -1130,10 +1146,12 @@ const CONFLICTOS = [
       AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status<>'entregada') ORDER BY oa.folio`},
   {id: 'orden_aprobada_sin_cargo', severidad: 'alta', fuentes: 'Órdenes ↔ Cuentas por cobrar', descripcion: 'Órdenes aprobadas con importe y sin cargo',
     sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0
+      AND oa.cancelled_at IS NULL
       AND NOT EXISTS(SELECT 1 FROM charges ch WHERE ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden') ORDER BY oa.folio`},
   {id: 'cargo_distinto_importe', severidad: 'alta', fuentes: 'Órdenes ↔ Cuentas por cobrar', descripcion: 'Cargos cuyo importe difiere del importe congelado de la orden',
     sql: `SELECT ch.folio AS ref FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
-      WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND oa.amount IS DISTINCT FROM ch.amount ORDER BY ch.folio`},
+      WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND oa.cancelled_at IS NULL
+      AND oa.amount IS DISTINCT FROM ch.amount ORDER BY ch.folio`},
   {id: 'liberada_sin_inspeccion', severidad: 'alta', fuentes: 'Calidad ↔ Producción', descripcion: 'UP liberadas sin inspección aprobada registrada',
     sql: `SELECT pu.code AS ref FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.quality_status='aprobada' OR pu.status IN ('lista','entregada'))
       AND NOT EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada') ORDER BY pu.unit_number`},
@@ -1156,7 +1174,8 @@ const BRECHAS = [
   {id: 'salidas_sin_tecnico', modulo: 'Producción', detalle: 'Salidas de estación sin técnico registrado', afecta: 'Productividad por persona y Destajo',
     ...hallazgoSalidas('e.technician_staff_id IS NULL')},
   {id: 'ordenes_sin_sede', modulo: 'Órdenes', detalle: 'Órdenes aprobadas sin sede asignada', afecta: 'Indicadores por sede',
-    sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.site_id IS NULL ORDER BY oa.folio`},
+    sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme'
+      AND oa.cancelled_at IS NULL AND oa.site_id IS NULL ORDER BY oa.folio`},
   {id: 'entregas_sin_evidencia', modulo: 'Órdenes', detalle: 'Entregas registradas sin evidencia', afecta: 'Confirmación de entrega',
     sql: `SELECT oa.folio AS ref FROM order_deliveries d JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id)
       WHERE d.laboratory_id=$1 AND d.evidence IS NULL ORDER BY d.delivered_at DESC`},

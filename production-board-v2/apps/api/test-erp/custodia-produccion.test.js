@@ -312,9 +312,9 @@ test('la base exige que un consumo desde la custodia quede reflejado en ella y q
 });
 
 // ── Versión del trabajo: lo consumido en una versión anterior conserva su costo y no cubre la demanda corregida ────────────
-const ctxRecepcion = async () => (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
+const ctxRecepcion = async () => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
 async function corregirCantidad(orderId, workId, quantity) {
   let d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
   let r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/revision`, {expected_revision: d.revision, observations: 'Cantidad por corregir (prueba)'});

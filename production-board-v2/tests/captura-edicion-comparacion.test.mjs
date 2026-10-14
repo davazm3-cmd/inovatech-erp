@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {mismoTrabajo} from '../shared/captura-edicion-comparacion.mjs';
+const work=()=>({catalog_item_id:'item',catalog_item_version:'1',quantity:'1.000',description:null,instructions:'Texto',urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:'stable',catalog_item_id:'item',catalog_item_version:'1',clinical_data:{},teeth:[{tooth:11,role:'unidad'}],connectors:[]}]});
+test('Datos administrativos/readDTO no generan revisión clínica nueva',()=>{const a=work(),b=structuredClone(a);b.quantity='1';b.admin_revision='20';b.work_revision='9';b.client_work_key='otro';assert.equal(mismoTrabajo(a,b),true);});
+test('Claves/dientes/materia/urgencia/instrucción real cambian la versión',()=>{for(const change of [b=>b.lines[0].line_key='nueva',b=>b.lines[0].teeth[0].tooth=12,b=>b.lines[0].material_item_id='material',b=>b.urgent=true,b=>b.instructions='']){const a=work(),b=structuredClone(a);change(b);assert.equal(mismoTrabajo(a,b),false);}});
+test('Ordinal de arrays no altera contenido y null/missing equivalen',()=>{const a=work(),b=structuredClone(a);b.lines[0].material_item_id=null;b.lines[0].teeth[0].shade_other=null;assert.equal(mismoTrabajo(a,b),true);});

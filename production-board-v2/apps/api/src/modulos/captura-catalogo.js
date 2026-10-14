@@ -1,0 +1,84 @@
+import {randomUUID} from 'node:crypto';
+import {z} from 'zod';
+import {ApiError,authFor} from '../security.js';
+import {customerContext} from '../customer-access.js';
+import {uuid,parse,textoCaptura} from '../contracts.js';
+import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail} from '../comun.js';
+import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
+
+const optText = z.string().trim().min(1).max(100).nullable();
+const nonNegative = z.number().int().min(0).max(2147483647).nullable();
+const role = z.strictObject({role:z.enum(PAPELES_CAPTURA),admits_normal:z.boolean(),admits_ausente:z.boolean(),admits_implante:z.boolean()});
+const cell = z.strictObject({extension:z.enum(['unilateral','bilateral','sin_separar']),from_pieces:z.number().int().min(1),
+  to_pieces:z.number().int().min(1).nullable(),active:z.boolean(),charge_unit:z.enum(['protesis','pieza']).nullable(),
+  business_days:nonNegative,included_pieces:nonNegative,all_pieces_included:z.boolean(),included_clasps:nonNegative,
+  all_clasps_included:z.boolean(),price_key:z.string().trim().min(1).max(100)});
+const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.string().trim().min(1).max(200),
+  unit:z.string().trim().min(1).max(100),details_schema_version:z.string().trim().min(1).max(100),synthetic:z.boolean(),enabled:z.boolean(),
+  concept_class:z.enum(['principal','material','extra']).nullable(),charge_unit:z.enum(UNIDADES_COBRO).nullable(),
+  material_mode:z.enum(['pide_material','incluye_material','no_aplica']).nullable(),
+  restoration_kind:z.enum(['definitiva','provisional','ambas','no_aplica']).nullable(),business_days:nonNegative,
+  implant_data_policy:z.enum(['obligatorio','aviso']).nullable(),retention:z.enum(['atornillada_directa','sobre_pilar_personalizado','sobre_pilar_prefabricado','cementada']).nullable(),
+  odontogram_symbol:optText,odontogram_color:z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable(),
+  allowed_arches:z.array(z.enum(['superior','inferior'])),double_arch:z.boolean().nullable(),
+  coverages:z.array(z.enum(['completa','parcial_anterior','parcial_posterior'])),clinical_fields:z.array(z.enum(CAMPOS_CLINICOS)),
+  removable_clinical_mode:z.enum(['parcial','total','sobredentadura']).nullable().optional().default(null),
+  service_group:z.enum(['digital','trabajo_existente']).nullable().optional().default(null),
+  orthodontic_subgroup_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional().default(null),
+  size_axis:z.enum(['piezas','sin_tamano']).nullable(),cut_points:z.array(z.number().int().min(1)),
+  separates_extension:z.boolean().nullable(),clasp_includable:z.boolean().nullable(),suggested_proof_codes:z.array(z.string().trim().min(1).max(100)),
+  roles:z.array(role),cells:z.array(cell)});
+const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:textoCaptura(500).min(1),concept});
+const detailSql=`SELECT i.id,i.category,i.current_version::text AS revision,to_jsonb(v)-'laboratory_id'-'item_id' AS definition,
+  (SELECT t.label FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_label,
+  (SELECT t.ordinal FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_ordinal,
+  coalesce((SELECT jsonb_agg(to_jsonb(r)-'laboratory_id'-'item_id'-'version' ORDER BY role) FROM catalog_item_version_roles r
+    WHERE (r.laboratory_id,r.item_id,r.version)=(v.laboratory_id,v.item_id,v.version)),'[]'::jsonb) AS roles,
+  coalesce((SELECT jsonb_agg(to_jsonb(s)-'laboratory_id'-'item_id'-'version' ORDER BY extension,from_pieces) FROM removable_size_cells s
+    WHERE (s.laboratory_id,s.item_id,s.version)=(v.laboratory_id,v.item_id,v.version)),'[]'::jsonb) AS cells
+  FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)`;
+const dbErrors={};
+for(const code of ['NO_AUTORIZADO','REVISION_CAMBIO','CONCEPTO_INCOMPLETO','DATOS_INVALIDOS','PRUEBA_NO_VALIDA','SUBGRUPO_NO_VALIDO','PRECIO_INCLUIDO','PRECIO_CELDA_PENDIENTE']) {
+  dbErrors[code]=[code==='NO_AUTORIZADO'?403:code==='REVISION_CAMBIO'?409:422,code,code];
+}
+dbErrors['23514']=[422,'DATOS_INVALIDOS','La declaración clínica viola una restricción del catálogo.'];
+dbErrors['23505']=[422,'DATOS_INVALIDOS','Una declaración clínica está duplicada.'];
+export async function registrar({app,pool,config}) {
+  app.get('/api/v1/captura/catalogo',async req=>readOnly(pool,async c=>{
+    const auth=await authFor(c,config,req.cookies.innovatech_session);
+    const selected=req.headers['x-order-context'];
+    const resolved=selected?await customerContext(c,auth,selected):null;
+    const privileged=labScope(auth,'catalogo.gestionar')||labScope(auth,'configuracion.leer');
+    const admin=privileged&&(!resolved||['lab_staff','lab_admin','technician'].includes(resolved.context.kind));
+    if(!admin){
+      const {context}=resolved??await customerContext(c,auth,selected);
+      if(!context.permissions.some(p=>p==='orders.read'||p==='orders.create')||context.kind==='lab_staff'&&!labScope(auth,'ordenes.crear'))throw new ApiError(403,'NO_AUTORIZADO');
+    }
+    const q=parse(z.strictObject({category:z.enum(TIPOS_CAPTURA).optional(),q:z.string().trim().max(200).optional()}),req.query??{});
+    const rows=(await c.query(`${detailSql} WHERE i.laboratory_id=$1 AND ($2::text IS NULL OR i.category=$2)
+      AND ($3::boolean OR (v.enabled AND v.concept_class IS NOT NULL AND v.charge_unit IS NOT NULL))
+      AND ($4::text IS NULL OR strpos(v.search_key,$4)>0) ORDER BY subgroup_ordinal NULLS LAST,v.display_name,i.id`,
+      [config.labId,q.category??null,admin,q.q?claveBusquedaConcepto(q.q):null])).rows;
+    return {items:rows}; // La proyección no contiene precios ni condiciones comerciales.
+  }));
+  app.get('/api/v1/captura/catalogo/:id',async req=>readOnly(pool,async c=>{
+    const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,'catalogo.gestionar','configuracion.leer');
+    const {id}=parse(z.strictObject({id:uuid}),req.params);
+    const row=(await c.query(`${detailSql} WHERE i.laboratory_id=$1 AND i.id=$2`,[config.labId,id])).rows[0];
+    if(!row) fail(404,'NO_ENCONTRADO'); return row;
+  }));
+  commandRoute(app,pool,config)('/api/v1/captura/catalogo',{
+    name:'guardarConceptoCaptura',permissions:['catalogo.gestionar'],schema:bodySchema,
+    receipt:receiptFrom({operation_id:uuid,item_id:uuid,revision}),
+    execute:async({client:c,auth,body,key})=>{
+      if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
+      const id=body.item_id??randomUUID();
+      const payload={...body.concept,search_key:claveBusquedaConcepto(body.concept.display_name)};
+      const result=await guarded(dbErrors,()=>c.query('SELECT public.captura_guardar_concepto($1,$2,$3,$4,$5,$6)::text AS version',
+        [config.labId,auth.user_id,key,id,body.expected_revision,JSON.stringify(payload)]));
+      await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',action:'concepto_guardado',entity:'catalogo',entityId:id,
+        operation:key,data:{reason:body.reason,version:result.rows[0].version}});
+      return {status:201,result:{operation_id:key,item_id:id,revision:String(result.rows[0].version)}};
+    }
+  });
+}

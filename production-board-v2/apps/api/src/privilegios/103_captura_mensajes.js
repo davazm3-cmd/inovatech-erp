@@ -1,0 +1,2 @@
+export const MIGRACION='103_captura_mensajes.sql';
+export const PRIVILEGIOS={table:{order_messages:['SELECT','INSERT'],order_message_reads:['SELECT','INSERT'],order_message_notice_contexts:['SELECT','INSERT']},columns:{order_message_reads:{UPDATE:['last_read_seq','revision','read_at']}},guardedBy:{order_message_reads:[['guard_message_read','guard_message_read']],order_message_notice_contexts:[['guard_message_notice_context','guard_message_notice_context']]}};

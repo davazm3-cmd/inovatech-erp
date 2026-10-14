@@ -101,20 +101,30 @@ test('economía: importes solo con ordenes.economia o finanzas.leer y cuadrados 
 
   // Vista previa del portal: la economía exige que la clínica la tenga habilitada Y que quien consulta tenga permiso.
   const pSin = await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl}/portal`);
-  assert.equal(pSin.body.ve.estado_cuenta, true);
+  const visibilidadActual = (await owner.query('SELECT visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [lab, cl])).rows[0].visibility;
+  assert.equal(pSin.body.ve.estado_cuenta, visibilidadActual.includes('estado_cuenta'));
   assert.equal(pSin.body.cuenta_visible, false);
   assert.equal(pSin.body.cuenta, null);
   assert.ok(pSin.body.ordenes.length && pSin.body.ordenes.every(o => !('monto' in o) && !('saldo' in o)));
-  const pCon = await http.get(S.direccion, `/api/v1/dentistas/clientes/${cl}/portal`);
+  // Caso positivo propio: otros archivos pueden cambiar la política de la clínica sembrada.
+  const clConCuenta = await crearClinica(S.admin, {estado: 'activo', portal: {visibilidad: ['ordenes', 'estado_cuenta'], quien_crea: 'dentistas', quien_aprueba: 'laboratorio'}});
+  const previaSin = await http.get(S.recepcion, `/api/v1/dentistas/clientes/${clConCuenta}/portal`);
+  assert.equal(previaSin.body.ve.estado_cuenta, true);
+  assert.equal(previaSin.body.cuenta_visible, false);
+  assert.equal(previaSin.body.cuenta, null);
+  const pCon = await http.get(S.direccion, `/api/v1/dentistas/clientes/${clConCuenta}/portal`);
   assert.equal(pCon.body.cuenta_visible, true);
-  assert.equal(pCon.body.cuenta.saldo, esperado);
+  assert.equal(pCon.body.cuenta.saldo, '0.00');
   const doc = await dentistaPorCodigo('DOC-001');
   assert.deepEqual((await http.get(S.recepcion, `/api/v1/dentistas/doctores/${doc}`)).body.economia, {visible: false});
   assert.equal((await http.get(S.direccion, `/api/v1/dentistas/doctores/${doc}`)).body.economia.visible, true);
 });
 
 test('alta de clínica: persistencia completa, idempotencia, permisos y validaciones del servidor', async () => {
-  const doc9 = await dentistaPorCodigo('DOC-009');
+  // R-30: el dentista de esta alta no debe conservar otro vínculo activo.
+  const nuevoDoctor = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre: `Dr. Alta clínica ${sufijo()} · SINTÉTICO`});
+  assert.equal(nuevoDoctor.status, 201, JSON.stringify(nuevoDoctor.body));
+  const doc9 = nuevoDoctor.body.dentist_id;
   const body = altaClinica({dentistas: [doc9], responsable: {nombre: 'Responsable financiero de prueba', rol: 'Pagos', email: 'pagos@example.invalid'},
     portal: {visibilidad: ['ordenes', 'historial'], quien_crea: 'ambos', quien_aprueba: 'laboratorio'}});
   assert.equal((await http.post(S.tecnico, '/api/v1/dentistas/clientes', body)).status, 403);
@@ -296,20 +306,23 @@ test('contactos y portal: responsable financiero protegido y visibilidad aplicad
   }
 });
 
-test('vínculos N:M: vincular, repetir sin cambio y desvincular sin transferir órdenes', async () => {
+test('R-30: mover el único vínculo activo, repetir sin cambio y conservar órdenes históricas', async () => {
   const id = await crearClinica();
   const doc3 = await dentistaPorCodigo('DOC-003'), cl2 = await clientePorCodigo('CLN-002');
   const antes = (await owner.query(`SELECT count(*)::int AS n FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND h.requesting_dentist_id=$3`, [lab, cl2, doc3])).rows[0].n;
   assert.equal((await http.post(S.tecnico, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: true})).status, 403);
-  let r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: true});
-  assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(r.body.cambio, true);
-  r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: true});
-  assert.equal(r.body.cambio, false);
-  r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: cl2, dentista_id: doc3, activo: false});
-  assert.equal(r.body.cambio, true);
+  let r;
   try {
+    // No se intenta crear dos vínculos activos: la SPEC exige uno por dentista.
+    r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: cl2, dentista_id: doc3, activo: false});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.cambio, true);
+    r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: true});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.cambio, true);
+    r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: true});
+    assert.equal(r.body.cambio, false);
     assert.deepEqual((await owner.query('SELECT active FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3', [lab, cl2, doc3])).rows[0], {active: false});
     const despues = (await owner.query(`SELECT count(*)::int AS n FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND h.requesting_dentist_id=$3`, [lab, cl2, doc3])).rows[0].n;
@@ -317,6 +330,8 @@ test('vínculos N:M: vincular, repetir sin cambio y desvincular sin transferir �
     const activos = (await http.get(S.recepcion, `/api/v1/dentistas/doctores/${doc3}`)).body.vinculos.filter(v => v.activo).map(v => v.cliente_id);
     assert.ok(activos.includes(id) && !activos.includes(cl2), 'la ficha refleja el vínculo nuevo y el desactivado');
   } finally {
+    r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: id, dentista_id: doc3, activo: false});
+    assert.equal(r.status, 200);
     r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: cl2, dentista_id: doc3, activo: true});
     assert.equal(r.status, 200);
   }
@@ -332,7 +347,7 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
   const cl2 = await clientePorCodigo('CLN-002');
   const nombre = `Dra. Prueba ${sufijo()} · SINTÉTICA`, codigo = `TDOC-${sufijo()}`;
   const body = {nombre, codigo, especialidad: 'implantologia', telefono: '+52 00 0000 7777', email: 'doctora@example.invalid', canal: 'email', segmento: 'nuevo',
-    clinicas: [cl2], cuenta_independiente: {nombre: `Consultorio ${nombre}`, estado: 'activo'}};
+    clinicas: [], cuenta_independiente: {nombre: `Consultorio ${nombre}`, estado: 'activo'}};
   assert.equal((await http.post(S.tecnico, '/api/v1/dentistas/doctores', body)).status, 403);
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, especialidad: 'cardiologia'})).status, 400);
   let r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', body);
@@ -340,16 +355,18 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
   const {dentist_id: id, customer_id: cuenta} = r.body;
   const links = (await owner.query(`SELECT cu.kind,cd.active FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
     WHERE cd.laboratory_id=$1 AND cd.dentist_id=$2 ORDER BY cu.kind`, [lab, id])).rows;
-  assert.deepEqual(links, [{kind: 'clinic', active: true}, {kind: 'independent_dentist', active: true}]);
+  assert.deepEqual(links, [{kind: 'independent_dentist', active: true}], 'R-30: una cuenta propia activa no coexiste con clínica activa');
   assert.deepEqual((await owner.query('SELECT display_name,active FROM dentists WHERE laboratory_id=$1 AND id=$2', [lab, id])).rows[0], {display_name: nombre, active: true});
   assert.equal((await owner.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, cuenta])).rows[0].status, 'activo');
   r = await http.post(S.recepcion, `/api/v1/dentistas/doctores/${id}/cuenta-independiente`, {nombre: 'Otra cuenta', estado: 'activo'});
   assert.equal(r.body.code, 'CUENTA_EXISTENTE');
-  // Doctor existente sin cuenta propia: se crea su cliente independiente y el vínculo.
+  // Doctor existente sin cuenta propia: libera primero su clínica activa; la ficha histórica permanece.
   r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre: `Dr. Sin cuenta ${sufijo()} · SINTÉTICO`, clinicas: [cl2]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.customer_id, null);
   const sinCuenta = r.body.dentist_id;
+  r = await http.post(S.recepcion, '/api/v1/dentistas/vinculos', {cliente_id: cl2, dentista_id: sinCuenta, activo: false});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await http.post(S.recepcion, `/api/v1/dentistas/doctores/${sinCuenta}/cuenta-independiente`, {nombre: 'Consultorio propio', estado: 'suspendido'})).body.code,
     'ESTADO_INICIAL_NO_PERMITIDO');
   r = await http.post(S.recepcion, `/api/v1/dentistas/doctores/${sinCuenta}/cuenta-independiente`, {nombre: 'Consultorio propio (prueba)', estado: 'prospecto'});
@@ -400,7 +417,7 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
     assert.equal(r.status, 409);
     assert.equal(r.body.code, 'DOCTOR_SIN_CLINICA');
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM dentist_profiles WHERE laboratory_id=$1 AND code=$2', [lab, sinClinica])).rows[0].n, 0);
-    r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, codigo: `TDOC-${sufijo()}`, cuenta_independiente: null});
+    r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, codigo: `TDOC-${sufijo()}`, clinicas: [cl2], cuenta_independiente: null});
     assert.equal(r.status, 201, JSON.stringify(r.body));
   } finally {
     const cur = (await http.get(S.admin, '/api/v1/configuracion/ajustes/clientes.independientes')).body;
@@ -476,8 +493,11 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
 
 test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); uno más grande se rechaza', async () => {
   const id = await crearClinica();
-  const cabecera = Buffer.from('solid escaneo sintetico\n');
-  const stl = bytes => Buffer.concat([cabecera, Buffer.alloc(bytes - cabecera.length, 0x20)]);
+  const stl = bytes => {
+    const content = Buffer.alloc(bytes, 0x20);
+    content.write('solid escaneo sintetico\n');
+    return content;
+  };
   const subir = (payload, nombre) => http.raw(S.recepcion, {method: 'POST',
     url: `/api/v1/archivos?${new URLSearchParams({entidad: 'cliente', id, nombre, visibilidad: 'interna'})}`, payload,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
@@ -487,16 +507,26 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
   assert.equal(sobreTopeAnterior.status, 201, `31 MiB se rechazaba con el tope anterior de 30 MiB: ${JSON.stringify(sobreTopeAnterior.body)}`);
   const justo = await subir(stl(60 * 1048576), 'escaneo-60-mib.stl');
   assert.equal(justo.status, 201, JSON.stringify(justo.body));
-  // Por encima de 60 MiB lo corta el tope técnico del cuerpo de la ruta (el máximo del esquema de la política), antes de
-  // leer la política: SOLICITUD_DEMASIADO_GRANDE. El rechazo POR LA POLÍTICA se prueba en la prueba siguiente (REQ-23).
+  // El parser corta el cuerpo antes de leer la política; el contrato sigue indicando el límite y la extensión.
   const grande = await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl');
-  assert.deepEqual([grande.status, grande.body.code], [413, 'SOLICITUD_DEMASIADO_GRANDE']);
+  assert.deepEqual([grande.status, grande.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE']);
+  assert.match(grande.body.message, /60 MiB.*\.stl/);
+  // DICOM también comparte el tope técnico, aunque el parser lo rechace antes de examinar la firma.
+  const dicom = Buffer.alloc(61 * 1048576, 0x20);
+  dicom.write('DICM', 128, 'ascii');
+  const grandeDicom = await subir(dicom, 'escaneo-61-mib.dcm');
+  assert.deepEqual([grandeDicom.status, grandeDicom.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE']);
+  assert.match(grandeDicom.body.message, /60 MiB.*\.dcm/);
 });
 
 test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por tipo y respeta el límite menor que fije el laboratorio', async () => {
   const id = await crearClinica();
   const MiB = 1048576;
-  const conCabecera = cabecera => bytes => Buffer.concat([Buffer.from(cabecera), Buffer.alloc(bytes - cabecera.length, 0x20)]);
+  const conCabecera = cabecera => bytes => {
+    const content = Buffer.alloc(bytes, 0x20);
+    content.write(cabecera);
+    return content;
+  };
   const pdf = conCabecera('%PDF-1.4\n'), stl = conCabecera('solid escaneo sintetico\n');
   const subir = (payload, nombre) => http.raw(S.recepcion, {method: 'POST',
     url: `/api/v1/archivos?${new URLSearchParams({entidad: 'cliente', id, nombre, visibilidad: 'interna'})}`, payload,
@@ -510,19 +540,41 @@ test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por t
   r = await subir(pdf(10 * MiB + 1), 'informe-10-mib-mas-uno.pdf');
   assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
   assert.match(r.body.message, /10 MiB para \.pdf/);
-  // Límite menor del laboratorio: Configuración baja el STL a 2 MiB (comando real); se restaura al terminar.
-  const w = await http.post(S.admin, ruta, {expected_revision: cur.revision, payload: {...cur.payload, limites_mib: {...cur.payload.limites_mib, stl: 2}},
+  // CA-145: Configuración baja STL a 40 MiB; el archivo de 45 MiB debe rechazarlo esa política.
+  const w = await http.post(S.admin, ruta, {expected_revision: cur.revision, payload: {...cur.payload, limites_mib: {...cur.payload.limites_mib, stl: 40}},
     reason: 'Prueba REQ-23: límite menor de STL (sintético)'});
   assert.equal(w.status, 200, JSON.stringify(w.body));
   try {
-    r = await subir(stl(2 * MiB), 'escaneo-2-mib.stl');
+    r = await subir(stl(40 * MiB), 'escaneo-40-mib.stl');
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    r = await subir(stl(2 * MiB + 1), 'escaneo-2-mib-mas-uno.stl');
+    r = await subir(stl(40 * MiB + 1), 'escaneo-40-mib-mas-uno.stl');
     assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
-    assert.match(r.body.message, /2 MiB para \.stl/);
+    assert.match(r.body.message, /40 MiB para \.stl/);
+    r = await subir(stl(45 * MiB), 'escaneo-45-mib.stl');
+    assert.deepEqual([r.status, r.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE'], JSON.stringify(r.body));
+    assert.match(r.body.message, /40 MiB para \.stl/);
   } finally {
     const ahora = (await http.get(S.admin, ruta)).body;
     const x = await http.post(S.admin, ruta, {expected_revision: ahora.revision, payload: cur.payload, reason: 'Restaurar la política de archivos (prueba REQ-23)'});
+    assert.equal(x.status, 200, JSON.stringify(x.body));
+  }
+  // Un tipo conocido sin límite configurado pide configuración; una extensión desconocida sigue siendo 415.
+  const sinPdf = await http.get(S.admin, ruta);
+  const limites = {...sinPdf.body.payload.limites_mib};
+  delete limites.pdf;
+  const sinLimite = await http.post(S.admin, ruta, {expected_revision: sinPdf.body.revision,
+    payload: {...sinPdf.body.payload, limites_mib: limites}, reason: 'Prueba CA-145: tipo conocido sin límite'});
+  assert.equal(sinLimite.status, 200, JSON.stringify(sinLimite.body));
+  try {
+    r = await subir(Buffer.from('%PDF-1.4\n'), 'sin-limite.pdf');
+    assert.deepEqual([r.status, r.body.code], [409, 'CONFIGURACION_PENDIENTE'], JSON.stringify(r.body));
+    assert.match(r.body.message, /\.pdf/);
+    r = await subir(Buffer.from('archivo'), 'desconocido.xyz');
+    assert.deepEqual([r.status, r.body.code], [415, 'TIPO_NO_ADMITIDO'], JSON.stringify(r.body));
+  } finally {
+    const ahora = (await http.get(S.admin, ruta)).body;
+    const x = await http.post(S.admin, ruta, {expected_revision: ahora.revision, payload: cur.payload,
+      reason: 'Restaurar la política de archivos (prueba CA-145)'});
     assert.equal(x.status, 200, JSON.stringify(x.body));
   }
 });
@@ -540,10 +592,13 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   const antes = (await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl1}`)).body.ordenes.activas;
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001'});
   const h = (await http.get(S.recepcion, `/api/v1/dentistas/historial?cliente=${cl1}&limit=100`)).body;
-  const sqlN = (await owner.query('SELECT count(*)::int AS n FROM orders WHERE laboratory_id=$1 AND customer_id=$2', [lab, cl1])).rows[0].n;
+  const sqlN = (await owner.query('SELECT count(*)::int AS n FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL', [lab, cl1])).rows[0].n;
   assert.equal(h.filtrados, sqlN);
-  assert.equal(h.items[0].order_id, orderId, 'la orden recién capturada aparece primero');
-  assert.equal(h.items[0].estado_general, 'en-revision');
+  // En una suite compartida puede haber otras órdenes con ingreso posterior; buscar la propia por folio único.
+  const folio = (await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).rows[0].folio;
+  const propia = (await http.get(S.recepcion, `/api/v1/dentistas/historial?cliente=${cl1}&q=${encodeURIComponent(folio)}&limit=100`)).body.items.find(i => i.order_id === orderId);
+  assert.ok(propia, 'la orden capturada aparece en el historial filtrado por su folio');
+  assert.equal(propia.estado_general, 'en-revision');
   assert.ok(h.items.length > 0 && h.items.every(i => i.cliente_id === cl1 && !('patient_reference' in i) && !('paciente' in i)));
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cl1}`)).body.ordenes.activas, antes + 1);
   const entregadas = (await http.get(S.recepcion, '/api/v1/dentistas/historial?estado=entregada&limit=100')).body;
@@ -558,7 +613,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(mal.body.code, 'CURSOR_INCOMPATIBLE');
 
   const est = (await http.get(S.recepcion, '/api/v1/dentistas/estadisticas?periodo=todo')).body;
-  const tot = (await owner.query('SELECT count(*)::int AS n,count(*) FILTER (WHERE oa.delivered_at IS NOT NULL)::int AS e FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1', [lab])).rows[0];
+  const tot = (await owner.query('SELECT count(*)::int AS n,count(*) FILTER (WHERE oa.delivered_at IS NOT NULL)::int AS e FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL', [lab])).rows[0];
   assert.equal(est.ordenes.total, tot.n);
   assert.equal(est.entrega.entregadas, tot.e);
   assert.equal(est.economia.visible, false);

@@ -341,10 +341,10 @@ test('AUD-106: estadoParaClinica separa «Devuelta», «Aceptada» y «En revisi
 
 test('AUD-106: la clínica ve «Devuelta», «Aceptada» y «En revisión» separados en la captura, en su detalle y en la vista previa del portal de Dentistas', async () => {
   // Una clínica en la que captura Recepción, con el portal mostrando órdenes e historial (se restituye al terminar).
-  const cli = await uno(`SELECT cu.id,cp.code,oc.id AS context_id FROM order_contexts oc JOIN customers cu ON (cu.laboratory_id,cu.id)=(oc.laboratory_id,oc.customer_id)
+  const cli = await uno(`SELECT cu.id,cp.code,oc.id AS context_id FROM order_contexts oc JOIN customers cu ON cu.laboratory_id=oc.laboratory_id
     JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
     JOIN customer_portal_settings ps ON (ps.laboratory_id,ps.customer_id)=(cu.laboratory_id,cu.id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cu.kind='clinic' ORDER BY cp.code LIMIT 1`, [lab, USERS.recepcion]);
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cu.kind='clinic' ORDER BY cp.code LIMIT 1`, [lab, USERS.recepcion]);
   assert.ok(cli, 'la semilla tiene una clínica en la que captura Recepción');
   const det = ok(await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}`));
   const configurar = async (visibilidad, revision) => ok(await http.post(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}/portal/configuracion`, {expected_revision: revision,
@@ -360,10 +360,10 @@ test('AUD-106: la clínica ve «Devuelta», «Aceptada» y «En revisión» sepa
     return item?.aggregate_state;
   };
   const portal = async orderId => ok(await http.get(S.direccion, `/api/v1/dentistas/clientes/${cli.id}/portal`)).ordenes.find(x => x.order_id === orderId)?.estado_externo;
-  const comparar = async (orderId, esperado, tablero) => {
+  const comparar = async (orderId, esperado, tablero, portalEsperado = esperado) => {
     assert.equal((await detalle(orderId)).estado_general, tablero, 'el tablero no cambia');
     assert.deepEqual({captura: await captura(orderId), lista: await lista(orderId), portal: await portal(orderId)},
-      {captura: esperado, lista: esperado, portal: esperado}, `${esperado} (tablero ${tablero})`);
+      {captura: esperado, lista: esperado, portal: portalEsperado === null ? undefined : portalEsperado}, `${esperado} (tablero ${tablero})`);
   };
   try {
     const o = await capturarOrden(http, S.recepcion, {customerCode: cli.code, patient: paciente('Paciente estados clínica')});
@@ -386,7 +386,7 @@ test('AUD-106: la clínica ve «Devuelta», «Aceptada» y «En revisión» sepa
     await devolver(b.orderId);
     await comparar(b.orderId, 'devuelta', 'en-revision');
     ok(await cancelar(b.orderId));
-    await comparar(b.orderId, 'cancelada', 'cancelada');
+    await comparar(b.orderId, 'cancelada', 'cancelada', null);
   } finally {
     const ahora = ok(await http.get(S.recepcion, `/api/v1/dentistas/clientes/${cli.id}`));
     await configurar(det.portal.visibilidad ?? [], ahora.portal.revision);

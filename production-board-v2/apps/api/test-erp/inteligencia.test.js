@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS, pagosYCostos} from './helpers.js';
 import {operacion, sid, FINANZAS_ID} from '../src/semillas/_util.js';
 import {ambito} from '../src/ajustes/index.js';
-import {alertas, TOPE_FILAS} from '../src/dominio/inteligencia.js';
+import {alertas, TOPE_FILAS, ULTIMAS_SQL} from '../src/dominio/inteligencia.js';
 
 // Inteligencia de Negocios sobre PostgreSQL real. Cada prueba crea sus propios datos y compara los indicadores con
 // consultas INDEPENDIENTES a la base (otra formulación, misma definición). No dependen del orden de ejecución.
@@ -29,6 +29,44 @@ before(async () => {
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
 const CON_PAGOS = ['admin', 'direccion', 'finanzas'];
+
+test('CA-002: un borrador privado no suma a por revisar ni al historial de clientes BI', async () => {
+  const customer = (await uno("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'", [lab])).customer_id;
+  const context = (await uno(`SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND customer_id IS NULL AND capture_duty='reception' AND kind='lab_staff' LIMIT 1`,
+    [lab, USERS.recepcion])).id;
+  const dentist = (await uno('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active LIMIT 1', [lab, customer])).dentist_id;
+  const item = await uno(`SELECT ci.id,ci.current_version,cv.unit,cv.details_schema_version FROM catalog_items ci
+    JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
+    WHERE ci.laboratory_id=$1 AND ci.category='fija' AND cv.enabled LIMIT 1`, [lab]);
+  assert.ok(item, 'la semilla provee un concepto sintético para el borrador');
+  const antes = await http.get(S.coordinador, '/api/v1/inteligencia/hoy');
+  assert.equal(antes.status, 200, JSON.stringify(antes.body));
+  const agenda = body => body.agenda.find(x => x.id === 'por_revisar').conteo;
+  const historia = async () => (await uno(`WITH u AS (${ULTIMAS_SQL}) SELECT total::int,ultima FROM u WHERE customer_id=$2`, [lab, customer]));
+  const previa = await historia();
+  const id = randomUUID(), work = randomUUID(), c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,capture_schema)
+      VALUES($1,$2,$3,NULL,NULL,2,$4,$5,'captura-v1')`, [lab, id, USERS.recepcion, customer, context]);
+    await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id)
+      VALUES($1,$2,1,'Borrador BI SINTÉTICO',$3)`, [lab, id, dentist]);
+    await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)', [lab, work, id]);
+    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,details_schema_version,details)
+      VALUES($1,$2,1,$3,$4,'Trabajo BI SINTÉTICO',1,$5,$6,'{}')`, [lab, work, item.id, item.current_version, item.unit, item.details_schema_version]);
+    await c.query('SET CONSTRAINTS ALL IMMEDIATE');
+    await c.query('COMMIT');
+  } catch (error) {await c.query('ROLLBACK'); throw error;}
+  finally {c.release();}
+  const persisted = await uno(`SELECT o.submitted_at,a.review_status FROM orders o JOIN order_admin a ON (a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.id=$2`, [lab, id]);
+  assert.equal(persisted.submitted_at, null);
+  assert.equal(persisted.review_status, 'borrador');
+  const despues = await http.get(S.coordinador, '/api/v1/inteligencia/hoy');
+  assert.equal(despues.status, 200, JSON.stringify(despues.body));
+  assert.equal(agenda(despues.body), agenda(antes.body));
+  assert.deepEqual(await historia(), previa);
+});
 
 // Usuario sintético con concesiones directas (para combinaciones que ningún rol sembrado tiene).
 async function usuarioCon(permisos) {
@@ -100,7 +138,8 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   const r = (await http.get(S.direccion, '/api/v1/inteligencia/produccion?periodo=30d')).body;
   const d = `(now() AT TIME ZONE '${tz}')::date-29`;
   const x = await uno(`SELECT
-    (SELECT count(*) FROM orders WHERE laboratory_id=$1 AND (submitted_at AT TIME ZONE $2)::date>=${d})::text AS recibidas,
+    (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND (o.submitted_at AT TIME ZONE $2)::date>=${d})::text AS recibidas,
     (SELECT count(*) FROM order_admin WHERE laboratory_id=$1 AND (delivered_at AT TIME ZONE $2)::date>=${d})::text AS entregadas,
     (SELECT round(avg(extract(epoch FROM oa.delivered_at-o.submitted_at)/86400),1)::text FROM order_admin oa JOIN orders o ON o.id=oa.order_id
       WHERE oa.laboratory_id=$1 AND (oa.delivered_at AT TIME ZONE $2)::date>=${d}) AS ciclo,
@@ -202,9 +241,10 @@ test('hoy: una orden capturada y un pago recibido hoy mueven los indicadores del
   assert.ok(h.filas.some(f => f.folio === folio), 'la orden nueva aparece en los hechos del día');
   // La base compartida puede superar el tope de este detalle; el indicador sigue
   // siendo completo y el contrato existente debe declarar el recorte.
-  const total=Number((await uno(`SELECT count(*)::int AS n FROM orders WHERE laboratory_id=$1
-    AND submitted_at>=((now() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
-    AND submitted_at<(((now() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2)`,[lab,tz])).n);
+  const total=Number((await uno(`SELECT count(*)::int AS n FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL
+    AND o.submitted_at>=((now() AT TIME ZONE $2)::date::timestamp AT TIME ZONE $2)
+    AND o.submitted_at<(((now() AT TIME ZONE $2)::date+1)::timestamp AT TIME ZONE $2)`,[lab,tz])).n);
   assert.equal(kpi(despues, 'hoy.ordenes_ingresadas').valor,String(total),'el indicador conserva el conteo completo');
   assert.equal(h.filas.length,Math.min(total,TOPE_FILAS));
   assert.equal(h.truncado,total>TOPE_FILAS,'el recorte nunca se presenta como detalle completo');

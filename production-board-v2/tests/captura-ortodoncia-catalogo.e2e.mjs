@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {chromium} from 'playwright';
+import pg from 'pg';
+import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+
+const env=process.env;
+if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('Exige base y web propias del arnés.');
+const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
+
+test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin aparatos',{timeout:120000},async()=>{
+ const db=new pg.Pool(ownerDb(cargarConfig())),hyrax=randomUUID(),retentor=randomUUID(),adminContext=randomUUID();
+ const insert=async(id,name)=>{
+  const c=await db.connect();
+  try{await c.query('BEGIN');
+   await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'ortodoncia')",[LAB_ID,id]);
+   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,orthodontic_subgroup_code)
+    VALUES($1,$2,1,$3,'aparato','sin-detalles-v1',true,true,'principal',$4,'aparato','no_aplica','no_aplica',0,'expansores')`,[LAB_ID,id,name,name.toLowerCase()]);
+   await c.query('COMMIT');
+  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ };
+ const browser=await chromium.launch();
+ try{
+  await db.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'ortodoncia_subgrupos','expansores','Expansores SINTÉTICOS','{}'::jsonb)",[LAB_ID,randomUUID()]);
+  await insert(hyrax,'Hyrax con 2 bandas');await insert(retentor,'Retenedor de ensayo SINTÉTICO');
+  const customer=(await db.query("SELECT id FROM customers WHERE laboratory_id=$1 ORDER BY id LIMIT 1",[LAB_ID])).rows[0].id;
+  await db.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,'a0000000-0000-4000-8000-000000000001','lab_staff',$3)",[LAB_ID,adminContext,customer]);
+  await db.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.create'),($1,$2,'orders.read')",[LAB_ID,adminContext]);
+  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
+  await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
+  await page.waitForURL(u=>u.toString().startsWith(base));
+  const contexto=page.getByRole('combobox',{name:/Contexto de captura/});
+  await contexto.waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
+  await contexto.selectOption(adminContext);
+  const tipo=page.getByRole('combobox',{name:/^Tipo/});await tipo.selectOption('ortodoncia');
+  const concepto=page.getByRole('combobox',{name:/Concepto principal/});
+  await page.waitForFunction(id=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Concepto principal')&&[...s.options].some(o=>o.value===id)),hyrax);
+  await page.getByRole('searchbox',{name:'Buscar conceptos'}).fill('hyrax');
+  assert.deepEqual(await concepto.locator('option').allTextContents(),['Seleccione el concepto','Hyrax con 2 bandas']);
+  assert.equal(await concepto.locator('optgroup').first().getAttribute('label'),'Expansores SINTÉTICOS');
+  await page.getByRole('searchbox',{name:'Buscar conceptos'}).fill('inexistente');
+  await page.getByText('No hay aparatos de ortodoncia que coincidan con «inexistente».').waitFor();
+  await db.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
+   SELECT laboratory_id,item_id,2,display_name,unit,details_schema_version,synthetic,false,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days
+   FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[]) AND version=1`,[LAB_ID,[hyrax,retentor]]);
+  await db.query('UPDATE catalog_items SET current_version=2 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,[hyrax,retentor]]);
+  await page.reload();await contexto.waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
+  await contexto.selectOption(adminContext);
+  await tipo.selectOption('ortodoncia');
+  await page.getByText('Aún no tienes aparatos de ortodoncia.').waitFor();
+  const link=page.getByRole('link',{name:'Abrir configuración de catálogos'});
+  assert.equal(await link.getAttribute('href'),'/?modulo=configuracion&pestana=catalogos');
+  await link.click();await page.waitForURL(u=>u.searchParams.get('modulo')==='configuracion'&&u.searchParams.get('pestana')==='catalogos');
+  await page.getByText('Catálogos técnicos',{exact:true}).first().waitFor();
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();await db.end();}
+});

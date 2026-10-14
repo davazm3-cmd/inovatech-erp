@@ -74,8 +74,8 @@ async function esperar(condicion, mensaje, ms = 30000) {
 // Alta real (contrato 2) con la sesión de Recepción en su contexto del cliente; el despachador de la API reserva la receta.
 async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zirconio · EJEMPLO', variants = [variant], patient}) {
   const yo = (await lectura(page, '/session')).body.user_id;
-  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code=$2`, [yo, customerCode]);
+  const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code=$2`, [yo, customerCode]);
   const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
   const works = [];
   for (const v of variants) {
@@ -502,12 +502,23 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
 
 test('G · sin plazos ni restricciones configurados, Producción no supone valores (DEF-05): «configuración pendiente» y «—»', async () => {
   const coord = await login('coordinador');
-  // Se simula un laboratorio sin esos dos ámbitos quitándolos de la respuesta real de la estructura (la base no cambia).
-  await coord.page.route('**/api/v1/produccion/estructura', async (route) => {
+  // Se simula un laboratorio sin esos dos ámbitos quitándolos del resumen que lee el tablero (la base no cambia).
+  await coord.page.route('**/api/v1/produccion/resumen', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
-    body.settings['produccion.plazos'] = null;
-    body.settings['produccion.restricciones'] = null;
+    body.estructura.settings['produccion.plazos'] = null;
+    body.estructura.settings['produccion.restricciones'] = null;
+    body.parametros.plazos = null;
+    body.parametros.restricciones = null;
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    await route.fulfill({response: r, json: body});
+  });
+  await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -521,7 +532,8 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
   await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
-  await coord.page.unroute('**/api/v1/produccion/estructura');
+  await coord.page.unroute('**/api/v1/produccion/resumen');
+  await coord.page.unroute('**/api/v1/produccion/tablero*');
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');

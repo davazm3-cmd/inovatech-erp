@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import {detallesRechazo} from './captura-errors.js';
 import cookie from '@fastify/cookie';
 import pg from 'pg';
 import {randomUUID} from 'node:crypto';
@@ -17,10 +18,11 @@ import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
-import {labPermissions} from './comun.js';
+import {labPermissions,labScope} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
 import {vigilarConexiones,calentarConexiones} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
+import {extension} from './dominio/archivos.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
 // Se registran en orden de nombre después de los módulos núcleo; un módulo nunca modifica rutas ajenas.
@@ -106,6 +108,11 @@ export async function createApp(config,options={}) {
   });
   app.setErrorHandler((error,req,reply)=>{
    const status=error instanceof ApiError?error.status:error.statusCode===413?413:error.statusCode===400?400:503;
+   // El cuerpo de un archivo de 60 MiB + 1 se rechaza en el parser, antes de entrar en la ruta.
+   // Conservar el tope técnico sin perder el código y el mensaje de R-145.
+   const archivoSobreTope=status===413&&error.code==='FST_ERR_CTP_BODY_TOO_LARGE'&&
+    ['/api/v1/archivos','/api/v1/captura/preparaciones/:id/archivos'].includes(req.routeOptions?.url);
+   const ext=archivoSobreTope?extension(req.query?.nombre??''):null;
    // Error inesperado: se registra en stderr con el request_id que recibe el cliente (sin cookies, cabeceras ni cuerpo).
    if(status===503) console.error(JSON.stringify({level:'error',request_id:req.id,method:req.method,route:req.routeOptions?.url??null,
     code:error.code??null,message:String(error.message).slice(0,300),where:String(error.stack??'').split('\n').slice(1,3).map(l=>l.trim())}));
@@ -113,8 +120,8 @@ export async function createApp(config,options={}) {
    if(error instanceof ApiError&&(status===401||status===403)) {
     seguridad(req,error.code==='CSRF_INVALIDO'?'csrf_rechazado':status===401?'sesion_rechazada':'permiso_rechazado',{estado:status,codigo:error.code});
    }
-   reply.code(status).send({code:error.code&&error instanceof ApiError?error.code:status===413?'SOLICITUD_DEMASIADO_GRANDE':status===400?'DATOS_INVALIDOS':'SERVICIO_NO_DISPONIBLE',
-    message:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserve la clave de operación.':'Solicitud inválida.',request_id:req.id});
+   reply.code(status).send({code:archivoSobreTope?'ARCHIVO_DEMASIADO_GRANDE':error.code&&error instanceof ApiError?error.code:status===413?'SOLICITUD_DEMASIADO_GRANDE':status===400?'DATOS_INVALIDOS':'SERVICIO_NO_DISPONIBLE',
+    message:archivoSobreTope?`El archivo .${ext??'?'} supera el máximo de 60 MiB para .${ext??'?'}.`:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserve la clave de operación.':'Solicitud inválida.',...(error instanceof ApiError?detallesRechazo(error):{}),request_id:req.id});
   });
   await registerOidc(app,pool,config,{proveedor,seguridad});
   // Salud (OPE-09): comprueba la base con un tiempo límite corto, sin sesión y sin datos. El proveedor de identidad se
@@ -145,9 +152,11 @@ export async function createApp(config,options={}) {
   });
   app.get('/api/v1/alta/solicitantes',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
-   const {context,customer}=await customerContext(pool,a,contextoRequerido(req));
-   if(!context.permissions.includes('orders.create')||!customer||!['independent_dentist','clinic_dentist','lab_staff'].includes(context.kind)) throw new ApiError(403,'NO_AUTORIZADO');
-   const q=parse(pageQuery,req.query);
+   const {context,customer:fixedCustomer}=await customerContext(pool,a,contextoRequerido(req));
+   const q=parse(pageQuery.extend({customer_id:uuid.optional()}),req.query);
+   const globalReception=context.kind==='lab_staff'&&context.capture_all_customers===true;
+   const customer=globalReception&&q.customer_id?(await pool.query('SELECT * FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,q.customer_id])).rows[0]:fixedCustomer;
+   if(!context.permissions.includes('orders.create')||context.kind==='lab_staff'&&(context.capture_duty!=='reception'||!labScope(a,'ordenes.crear'))||!customer||q.customer_id&&q.customer_id!==customer.id||!['independent_dentist','clinic_dentist','lab_staff'].includes(context.kind)) throw new ApiError(403,'NO_AUTORIZADO');
    const rows=(await pool.query(`SELECT d.id,d.display_name FROM dentists d JOIN customer_dentists cd
     ON (cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id)
     WHERE d.laboratory_id=$1 AND cd.customer_id=$2 AND d.active AND cd.active
@@ -159,7 +168,7 @@ export async function createApp(config,options={}) {
   app.get('/api/v1/alta/catalogo',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    const {context}=await customerContext(pool,a,contextoRequerido(req));
-   if(!context.permissions.includes('orders.create')) throw new ApiError(403,'NO_AUTORIZADO');
+   if(!context.permissions.includes('orders.create')||context.kind==='lab_staff'&&(context.capture_duty!=='reception'||!labScope(a,'ordenes.crear'))) throw new ApiError(403,'NO_AUTORIZADO');
    const items=(await pool.query(`SELECT i.id AS catalog_item_id,i.current_version AS catalog_item_version,i.category,v.display_name,v.unit,v.details_schema_version
     FROM catalog_items i JOIN catalog_item_versions v ON (i.laboratory_id,i.id,i.current_version)=(v.laboratory_id,v.item_id,v.version)
     WHERE i.laboratory_id=$1 AND v.enabled ORDER BY i.category`,[config.labId])).rows;
@@ -174,7 +183,7 @@ export async function createApp(config,options={}) {
    for(const row of rows) {
     try {
      const {context,customer}=await customerContext(pool,auth,row.id);
-     items.push({context_id:context.id,kind:context.kind,customer:customer?{id:customer.id,kind:customer.kind,display_name:customer.display_name}:null,dentist_id:context.dentist_id,permissions:context.permissions});
+     items.push({context_id:context.id,kind:context.kind,customer:customer?{id:customer.id,kind:customer.kind,display_name:customer.display_name}:null,dentist_id:context.dentist_id,permissions:context.permissions,capture_all_customers:context.capture_all_customers===true,can_capture:context.permissions.includes('orders.create')&&(context.kind==='lab_staff'?context.capture_duty==='reception'&&labScope(auth,'ordenes.crear'):['independent_dentist','clinic_dentist','clinic_admin','clinic_staff'].includes(context.kind))});
     } catch(e) {if(!(e instanceof ApiError)||e.status!==403) throw e;}
    }
    return {items};

@@ -29,6 +29,7 @@ import { formatCurrency } from '@/lib/format';
 import { evaluarTopeCredito } from '@/lib/credito';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
+import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
@@ -147,8 +148,8 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   // AUD-55: sin la economía y con un precio faltante, «Aprobar orden» se deshabilita y la explicación queda a la vista junto al
   // botón (y en aria-describedby), no solo en `title`: en Firefox un botón deshabilitado no muestra su title.
   const faltaPrecio = !economia && sinPrecio.length > 0 ? textoFaltaPrecio(sinPrecio) : null;
-  const valido = modo === 'observar' ? obs.trim().length > 0 : Boolean(fecha) && pendientes.length === 0 && !faltaPrecio
-    && (!manual || (importeValido(monto.trim()) && motivo.trim())) && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
+  const valido = modo === 'observar' ? longitudTexto(obs)>0 && longitudTexto(obs)<=4000 : Boolean(fecha) && pendientes.length === 0 && !faltaPrecio
+    && (!manual || (importeValido(monto.trim()) && motivo.trim() && longitudTexto(motivo)<=500)) && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
@@ -183,7 +184,8 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
             {modo === 'observar' ? (
               <div className="grid gap-1.5">
                 <Label className="text-xs">Observaciones para corregir</Label>
-                <Textarea value={obs} maxLength={4000} onChange={(e) => setObs(e.target.value)} className="min-h-[100px] text-sm" placeholder="Qué falta o qué se debe corregir" />
+                <Textarea value={obs} aria-invalid={longitudTexto(obs)>4000} onChange={(e) => setObs(e.target.value)} className="min-h-[100px] text-sm" placeholder="Qué falta o qué se debe corregir" />
+                <small className={longitudTexto(obs)>4000?'text-red-700':'text-muted-foreground'}>{longitudTexto(obs)} / 4,000 caracteres{longitudTexto(obs)>4000?' · Acorte las observaciones para guardar.':''}</small>
               </div>
             ) : (
               <>
@@ -234,7 +236,8 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                         {manual && (
                           <div className="mt-2 grid gap-2 sm:grid-cols-2">
                             <Input value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Importe (MXN, hasta 2 decimales)" aria-label="Importe manual" className="h-8 bg-background text-xs text-foreground" inputMode="decimal" />
-                            <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo del importe manual" className="h-8 bg-background text-xs text-foreground" />
+                            <Input value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" aria-label="Motivo del importe manual" className="h-8 bg-background text-xs text-foreground" />
+                            <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
                             {monto.trim() !== '' && !importeValido(monto.trim()) && <span className="text-[10px] text-red-700 sm:col-span-2">Importe de 0 o más, sin signo y con hasta 2 decimales.</span>}
                             {importeValido(monto.trim()) && Number(monto.trim()) === 0 && <span className="text-[10px] sm:col-span-2" data-testid="aprobacion-sin-cargo">Con importe 0 la orden se aprueba sin cargo.</span>}
                           </div>
@@ -400,12 +403,13 @@ export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
           </div>
           <div className="grid gap-1.5">
             <Label className="text-xs">Motivo</Label>
-            <Textarea value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-sm" />
+            <Textarea value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)} className="min-h-[70px] text-sm" />
+            <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !Object.keys(cambios).length || !motivo.trim()} onClick={enviar} className="gap-1.5">
+          <Button disabled={busy || !Object.keys(cambios).length || !motivo.trim() || longitudTexto(motivo)>500} onClick={enviar} className="gap-1.5">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Guardar cambios
           </Button>
         </DialogFooter>
@@ -451,13 +455,13 @@ export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
         </DialogHeader>
         <div className="grid gap-1.5">
           <Label htmlFor="motivo-regreso-revision">Motivo</Label>
-          <Textarea id="motivo-regreso-revision" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)}
+          <Textarea id="motivo-regreso-revision" value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)}
             placeholder="Por qué se anula la devolución (p. ej., se devolvió la orden equivocada)" />
-          <span className="text-[11px] text-muted-foreground">{motivo.length}/500</span>
+          <span className={longitudTexto(motivo)>500?'text-[11px] text-red-700':'text-[11px] text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</span>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
-          <Button disabled={busy || !motivo.trim()} onClick={enviar} data-testid="regresar-revision-confirmar">
+          <Button disabled={busy || !motivo.trim() || longitudTexto(motivo)>500} onClick={enviar} data-testid="regresar-revision-confirmar">
             {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Regresar a revisión
           </Button>
         </DialogFooter>
@@ -496,6 +500,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
   };
   const completo = works.length > 0 && works.every((w) => cubiertos[w.work_id]);
   const enviar = async () => {
+    if (!motivo.trim() || longitudTexto(motivo)>500 || !justificacion.trim() || longitudTexto(justificacion)>1000) return;
     setBusy(true);
     try {
       await enviarComando(`/tablero/ordenes/${order.id}/cabecera`, { expected_revision: order.revision, ...cambios, reason: motivo.trim(),
@@ -541,18 +546,20 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
                 No afecta al trabajo {w.position} · {w.name}
               </label>
             ))}
-            <Textarea value={justificacion} maxLength={1000} onChange={(e) => setJustificacion(e.target.value)} className="min-h-[56px] text-sm"
+            <Textarea value={justificacion} aria-invalid={longitudTexto(justificacion)>1000} onChange={(e) => setJustificacion(e.target.value)} className="min-h-[56px] text-sm"
               placeholder="Por qué el cambio no afecta lo que se fabrica" aria-label="Justificación del impacto" />
+            <small className={longitudTexto(justificacion)>1000?'text-red-700':'text-muted-foreground'}>{longitudTexto(justificacion)} / 1,000 caracteres{longitudTexto(justificacion)>1000?' · Acorte la justificación para guardar.':''}</small>
             <p className="text-[11px] text-muted-foreground">Si el cambio afecta la fabricación, no se registra aquí: su evaluación está pendiente de definir.</p>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="fechas-motivo" className="text-xs">Motivo</Label>
-            <Textarea id="fechas-motivo" value={motivo} maxLength={2000} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-sm" />
+            <Textarea id="fechas-motivo" value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-sm" />
+            <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !Object.keys(cambios).length || !completo || !justificacion.trim() || !motivo.trim()} onClick={enviar} className="gap-1.5">
+          <Button disabled={busy || !Object.keys(cambios).length || !completo || !justificacion.trim() || longitudTexto(justificacion)>1000 || !motivo.trim() || longitudTexto(motivo)>500} onClick={enviar} className="gap-1.5">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Guardar fechas
           </Button>
         </DialogFooter>
@@ -566,7 +573,7 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
 // material entregado y avisa en el momento a Almacén; si hay cargo, avisa a Finanzas, que decide la nota de crédito. Nada se
 // libera solo. D27, opción 1 (David, 2026-10-05): también una orden en producción; sus unidades pasan a «cancelada» y salen del
 // tablero, de Calidad y de Logística, y el destajo de lo hecho se paga normal.
-const MOTIVO_CANCELACION_MAX = 400;
+const MOTIVO_CANCELACION_MAX = 500;
 export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
   const enProduccion = (order.unitsInFlow ?? 0) + (order.unitsReady ?? 0);
@@ -574,6 +581,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) setMotivo(''); }, [open]);
   const enviar = async () => {
+    if (!motivo.trim() || longitudTexto(motivo)>MOTIVO_CANCELACION_MAX) return;
     setBusy(true);
     try {
       const r = await enviarComando(`/tablero/ordenes/${order.id}/cancelacion`, { expected_revision: order.revision, reason: motivo.trim() });
@@ -619,14 +627,13 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
         )}
         <div className="grid gap-1.5">
           <Label htmlFor="motivo-cancelacion">Motivo</Label>
-          {/* H-105: el servidor acepta hasta 400 caracteres y los guarda completos; antes aceptaba 1000 y recortaba en silencio. */}
-          <Textarea id="motivo-cancelacion" value={motivo} maxLength={MOTIVO_CANCELACION_MAX} onChange={(e) => setMotivo(e.target.value)}
+          <Textarea id="motivo-cancelacion" value={motivo} aria-invalid={longitudTexto(motivo)>MOTIVO_CANCELACION_MAX} onChange={(e) => setMotivo(e.target.value)}
             placeholder="Por qué se cancela (p. ej., el dentista no volvió con el caso)" />
-          <span className="text-[11px] text-muted-foreground" data-testid="motivo-cancelacion-contador">{motivo.length}/{MOTIVO_CANCELACION_MAX}</span>
+          <span className={longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?'text-[11px] text-red-700':'text-[11px] text-muted-foreground'} data-testid="motivo-cancelacion-contador">{longitudTexto(motivo)} / {MOTIVO_CANCELACION_MAX} caracteres{longitudTexto(motivo)>MOTIVO_CANCELACION_MAX?' · Acorte el motivo para guardar.':''}</span>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Volver</Button>
-          <Button variant="destructive" disabled={busy || !motivo.trim()} onClick={enviar} data-testid="cancelar-orden-confirmar">
+          <Button variant="destructive" disabled={busy || !motivo.trim() || longitudTexto(motivo)>MOTIVO_CANCELACION_MAX} onClick={enviar} data-testid="cancelar-orden-confirmar">
             {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Cancelar orden
           </Button>
         </DialogFooter>

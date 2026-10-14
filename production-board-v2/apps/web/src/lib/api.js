@@ -99,13 +99,13 @@ export async function command(path, body, { key = newKey(), headers = {}, signal
 
 // Subida binaria de un archivo a una entidad (metadatos en la consulta). Las pantallas la envían por
 // `useCommand().subirArchivo`, con la misma retención de clave que los comandos.
-export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, key = newKey() }) {
-  const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}) });
+export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, solicitudCambio, key = newKey(), headers = {} }) {
+  const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}), ...(solicitudCambio ? { solicitud_cambio: solicitudCambio } : {}) });
   const token = await tokenVigente();
   const response = await fetch(`/api/v1/archivos?${params}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': token, 'Idempotency-Key': key },
+    headers: { ...headers, Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': token, 'Idempotency-Key': key },
     body: file,
   });
   const parsed = await parse(response);
@@ -115,8 +115,8 @@ export async function upload({ entidad, id, file, visibilidad = 'interna', categ
 }
 
 // Descarga autenticada (CSV, archivos). Abre el diálogo de guardado del navegador.
-export async function download(path, fallbackName = 'descarga') {
-  const response = await fetch(`/api/v1${path}`, { credentials: 'same-origin' });
+export async function download(path, fallbackName = 'descarga', { headers = {}, method = 'GET' } = {}) {
+  const response = await fetch(`/api/v1${path}`, { method, credentials: 'same-origin', headers: method === 'POST' ? { ...headers, 'X-CSRF-Token': await tokenVigente() } : headers });
   revisar401(response.status, path);
   if (!response.ok) throw new ApiError(response.status, await parse(response));
   const blob = await response.blob();
