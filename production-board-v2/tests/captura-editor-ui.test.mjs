@@ -32,3 +32,10 @@ test('CA-248: la pantalla conserva cantidad histórica sin cambio tras bajar el 
 });
 
 test('El concepto no reemplaza el tipo elegido ni lo infiere si está vacío',()=>{for(const category of ['', 'fija']){const f=ui.nuevoFormularioCaptura();f.works[0].category=category;assert.deepEqual(ui.seleccionarPrincipalCaptura(f,f.works[0].id,item),f);}const f=ready();assert.equal(ui.payloadCaptura(f,id(5),id(6)).works[0].selected_type,'servicios');});
+
+test('CA-086: Ortodoncia sin aparato muestra V-180 y conserva el tipo elegido',()=>{
+ const f=ready();f.works[0].category='ortodoncia';f.works[0].catalog_item_id='';f.works[0].catalog_item_version='';f.works[0].lines=[];
+ const errors=ui.erroresFormularioCaptura(f,[],{contextId:id(5),customerId:id(6)});
+ assert.ok(errors.includes('El trabajo 1 de ortodoncia necesita al menos un aparato.'));
+ assert.equal(ui.payloadCaptura(f,id(5),id(6)).works[0].selected_type,'ortodoncia');
+});

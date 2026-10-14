@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-13. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 sin iniciar**. Aplica al worktree `feat/captura-f1-validacion` (HEAD base `4a4e4b9`). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-13. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `9bbda230` al cerrar S3, sin commit de S3). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -15,7 +15,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 | Fase | Backlog de aceptación | Sprint siguiente y resultado observable | Dependencia principal |
 |---|---|---|---|
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
-| 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 provisional: capturar un trabajo de ortodoncia con aparato y límite de cantidad visible (CA-086); S4 provisional: convertir un presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
+| 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 provisional: convertir un presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
 | 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 provisional: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
 | 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 provisional: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
@@ -93,3 +93,18 @@ David pidió resolver los pendientes de aceptación de CA-015/016 antes de inici
 Regresión final con Node 22 y arnés aislado: `npm ci --ignore-scripts --no-audit --no-fund` salida 0; build y lint repetidos tras instalar, salida 0; unitarias repetidas **495/495**; API global **1547/1550** aprobadas en **44 grupos**, cero fallidas/canceladas y tres subpruebas de navegador omitidas por `--sin-servidores` (ejecutadas en el arnés de navegador); grupo principal **1364/1364**. Navegadores focales repetidos **13/13**. Aislamiento de base **30/30**. Tras agregar cobertura de Salud a la migración 171, base nueva→migraciones→semillas→auditoría e instalación sin ejemplos→auditoría salieron 0; la instalación dio **36/36**, sin errores ni avisos. Las bases y contenedores desechables se retiraron. Registros: `/private/tmp/captura-s2a-t5-{npm-ci,build-after-ci,lint-after-ci,unit-after-ci,api-final,install-audit,dbiso-final}.log`.
 
 La primera API global de tarea 5 falló **47/1399** y omitió tres subpruebas. Destapó un disparador de Salud ausente en la tabla nueva de vínculos y contaminación entre archivos de prueba que revocaban permisos de usuarios sembrados; se corrigieron la migración 171 y la partición por bases de `dev/erp/test-api.mjs`, y se repitió la suite completa hasta verde. No quedan bloqueos de S2-A. No hubo commit, push, merge, PR ni despliegue.
+
+## S3 · aparato de ortodoncia y cantidad visible (CA-086)
+
+**Resultado funcional comprometido:** desde Captura se registra y se edita un trabajo sintético de Ortodoncia con un aparato de cantidad entera positiva. La cotización y el detalle conservan la cantidad y el precio del concepto; un trabajo sin aparato y una cantidad cero se rechazan con el código de la SPEC. Con el tope que configure el laboratorio, el formulario muestra el máximo y rechaza un valor mayor sin recortarlo, igual que el servidor. CASO-048 y CASO-064 aportan aparatos y precios de 900 y 1,800; la fecha histórica inválida de CASO-064 pertenece a CA-127 y no se usa en esta focal.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Fijar el contrato CA-086 y reproducir la brecha | Prueba focal aislada para dos aparatos sintéticos con precios fuente, trabajo sin líneas, cantidad cero y tope. El rechazo vacío debe fallar antes de la corrección por código distinto; sin escrituras parciales. |
+| 2 | Cerrar validación de alta y edición | API aislada: 1 × 900 y 1 × 1,800 guardados/cotizados; vacío `TRABAJO_VACIO`, cero `CANTIDAD_INVALIDA`, sobre tope mensaje exacto y cantidad intacta; probar alta y edición sin afectar otros tipos. |
+| 3 | Cotejar formulario, detalle y ayuda | Navegador OIDC/API/BD aislado: seleccionar aparato, ver el tope, rechazar valor excesivo sin recortar, guardar cantidad válida y editarla; leer el detalle y cotización. Corregir pantalla solo ante defecto reproducido. |
+| 4 | Regresión y aceptación | Build, lint, unitarias y API global en arnés; navegador focal, aislamiento de BD e instalación sin ejemplos solo si cambia esquema. Actualizar CA-086 a `verificado` únicamente con todos los resultados y límites registrados. |
+
+Un solo sprint activo y una tarea en curso. No se amplían CA-000/087/092/248 por asociación; sus pruebas existentes sirven de regresión. No se prevé migración. Cualquier dependencia externa se registra con la fila precisa, sin abrir auditoría general.
+
+**Cierre S3: 4/4 tareas.** CA-086 quedó `verificado` en la [matriz](CONCILIACION-CAPTURA-ORDEN.md) con focal API **3/3**, navegador **1/1**, formulario **10/10**, build/lint salida 0, unitarias **496/496** y API global **1550/1553** aprobadas (tres Playwright omitidas en modo sin servidores, cero fallidas). El detalle, la vista previa y la cotización guardada se leyeron tras editar la cantidad. No hubo migración, bloqueo, commit, push, merge, PR ni despliegue. S4 conserva estado provisional y no está iniciado.

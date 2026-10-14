@@ -44,6 +44,7 @@ const aislados = [
   ['api_ca015_p10', 'captura-ca015-p10.test.js'],
   ['api_ca015_p7', 'captura-ca015-p7.test.js'],
   ['api_ca248_cantidades', 'captura-ca248-cantidades.test.js'],
+  ['api_ca086_ortodoncia', 'captura-ca086-ortodoncia.test.js'],
   ['api_ca026_matrix', 'captura-ca026-matrix.test.js'],
   ['api_ca033_sucursal', 'captura-ca033-sucursal.test.js'],
   ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],

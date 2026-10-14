@@ -55,7 +55,12 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
   if(s.state==='implante'&&s.tooth>50)warnings.push({codigo:'IMPLANTE_TEMPORAL',mensaje:`Marcó implante en el diente temporal ${s.tooth}. Revise si es correcto.`,diente:s.tooth});
  }
  const workids=new Set();for(const [wi,w] of captura.works.entries()){
-  if(!closed(w,WORK_KEYS)||!UUID.test(w.id??'')||workids.has(w.id)||!Array.isArray(w.lines)||!w.lines.length){error('DATOS_INVALIDOS','Trabajo y líneas inválidos.',{trabajo:wi+1});continue;}workids.add(w.id);
+  if(!closed(w,WORK_KEYS)||!UUID.test(w.id??'')||workids.has(w.id)||!Array.isArray(w.lines)){error('DATOS_INVALIDOS','Trabajo y líneas inválidos.',{trabajo:wi+1});continue;}workids.add(w.id);
+  if(!w.lines.length){
+   if(w.selected_type==='ortodoncia'||catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`)?.category==='ortodoncia')error('TRABAJO_VACIO',`El trabajo ${wi+1} de ortodoncia necesita al menos un aparato.`,{trabajo:wi+1});
+   else error('DATOS_INVALIDOS','Trabajo y líneas inválidos.',{trabajo:wi+1});
+   continue;
+  }
   const main=catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`),lnos=new Set(),lkeys=new Set();
   for(const e of validarPrincipalDeclarado([w],catalogo))error(e.codigo,e.mensaje,{trabajo:wi+1});
   for(const l of w.lines){const meta=catalogo.get(`${l.catalog_item_id}/${l.catalog_item_version}`),extra={trabajo:wi+1,linea:l.line_no};

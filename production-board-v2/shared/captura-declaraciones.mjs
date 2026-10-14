@@ -3,6 +3,7 @@ import{TIPOS_CAPTURA}from'./captura-catalogo.mjs';
 export const MODOS_CLINICOS_REMOVIBLE=Object.freeze(['parcial','total','sobredentadura']);
 export function validarPrincipalDeclarado(works,catalogo=null){
  const errors=[];for(const[i,w]of works.entries()){
+  if(w.selected_type==='ortodoncia'&&Array.isArray(w.lines)&&w.lines.length===0){errors.push({codigo:'TRABAJO_VACIO',mensaje:`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`,trabajo:i+1});continue;}
   if(!w.catalog_item_id||!w.catalog_item_version||!w.lines?.some(l=>l.line_no===1&&l.catalog_item_id&&l.catalog_item_version)){errors.push({codigo:'CAMPO_OBLIGATORIO',mensaje:'Elija el tipo de prótesis y su variante.',trabajo:i+1});continue;}
   if(w.selected_type!=null&&!TIPOS_CAPTURA.includes(w.selected_type))errors.push({codigo:'DATOS_INVALIDOS',mensaje:'Seleccione un tipo de trabajo válido.',trabajo:i+1});
   const main=catalogo?.get(`${w.catalog_item_id}/${w.catalog_item_version}`);

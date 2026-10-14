@@ -82,7 +82,7 @@ export function erroresFormularioCaptura(form,catalog,{contextId,customerId,toda
  if(form.header.received_at&&!instanteRecepcion(form.header.received_at))errors.push('Revise la fecha y hora de recepción.');
  if(!form.works.length)errors.push('Agregue al menos un trabajo.');
  for(const [i,w]of form.works.entries()){
-  if(!w.catalog_item_id)errors.push(`Seleccione el concepto principal del trabajo ${i+1}.`);
+  if(!w.catalog_item_id)errors.push(w.category==='ortodoncia'&&!w.lines.length?`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`:`Seleccione el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
   if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} no puede ser anterior a hoy.`);
  }
