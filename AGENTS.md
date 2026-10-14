@@ -38,3 +38,22 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05). Despliegues, tareas programadas, servicios pagados o
   recursos de nube requieren autorización explícita de David.
+
+## Continuidad y herramientas de IA
+- Al retomar, leer `docs/CONTINUIDAD-IA.md`: distingue antecedentes, decisiones vigentes y estado comprobable. Confirmar
+  rama, commit y cambios con Git; una nota histórica no acredita el estado actual ni amplía una autorización.
+- El verificador puede inspeccionar y ejecutar pruebas pertinentes con el aislamiento de §Verificación. Solo puede
+  producir resultados y temporales propios de las pruebas; no modifica fuentes, debilita pruebas ni corrige hallazgos.
+  Para cambios documentales, verificar lectura, referencias y diff; no ejecutar suites del ERP sin una razón funcional.
+- Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
+  trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
+  o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.
+- Antes de usar una biblioteca o modificar una integración, identificar la versión del proyecto y consultar Context7;
+  si no está disponible, usar documentación oficial y señalar la incertidumbre. Enviar solo consultas públicas, sin
+  código, rutas, datos ni secretos del ERP. `.mcp.json` declara el Context7 existente para Claude, sin credenciales.
+
+## Tarea activa de captura
+- Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
+- Estado al 2026-10-13: S1 (CA-149/246) cerró 5/5 tareas; S2 cerró 3/3 y su ampliación S2-A cerró 5/5. CA-015/016 constan verificadas en la matriz y S3 no se inició. Consultar el último corte de `CAPTURA-ACTIVA.md` y confirmar Git antes de atribuir este estado al árbol actual. Mantener un sprint activo y una tarea en curso.
+- Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
+  relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.
