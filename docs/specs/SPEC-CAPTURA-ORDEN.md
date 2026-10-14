@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-10-05 · **Versión:** 1.0, **aprobada por David el 2026-10-05** (Borrador 2 con todas las decisiones de §15 cerradas). El plan
 para construirla está en `docs/specs/PLAN-CONSTRUCCION-CAPTURA-ORDEN.md` · **Base:** la radiografía de la captura de orden de LABDEN, aprobada por David
-(`docs/specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md`) · **Ninguna interpretación aparece como decisión:** solo lo que David
+([radiografía histórica archivada](../../../lab-inovatech-archivo/docs-specs/RADIOGRAFIA-CAPTURA-ORDEN-LABDEN.md), fuera del repositorio por D6) · **Ninguna interpretación aparece como decisión:** solo lo que David
 decidió (C1 a C19, sus decisiones del 2026-10-04, sus respuestas del 2026-10-05 a las fichas de §15.3 y su segunda
 ronda del mismo día) lleva fecha y
 fuente; lo que esta SPEC deduce o propone va marcado [I], con su fundamento. Ya no queda ninguna ficha DEC-CAP abierta; las
@@ -543,7 +543,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | L19 | Dar de alta usuarios del portal y sus contextos | Adición: comando controlado (A9; DEC-CAP-39) | — | Con su rol y, para el personal, la restricción opcional a ciertos dentistas o sucursales; nunca concede permisos internos | R-28 |
 | L20 | Leer y escribir en el chat de la orden | `ordenes.leer` con alcance laboratorio [I] | Todos | Desde que la orden deja de ser privada; en una orden cerrada solo se lee; no hay canal interno: lo interno va en las notas internas (Decisión de David, 2026-10-05, DEC-CAP-44) | R-238 a R-240 |
 | L21 | Reclasificar la visibilidad de un archivo, viejo o nuevo: de interno o comercial a compartido, o al revés | `ordenes.gestionar` [I] | Administración, Recepción, Coordinación [I] | Con motivo de 1 a 500 caracteres; queda en un registro de solo alta con quién y cuándo; la clínica nunca reclasifica (Decisión de David, 2026-10-05, CLI-03); nunca en una orden cerrada (V-270; Decisión de David, 2026-10-05) | R-147 |
-| L22 | Exportar listados (CSV) con el nombre del paciente | Adición `ordenes.exportar_pacientes` (A11; nombre propuesto [I]) | Los roles a los que el laboratorio dé el permiso | Sin el permiso, el listado con el nombre del paciente no se exporta (V-323) (Decisión de David, 2026-10-05, CLI-05 y TRV-05). *(Decisión de David, 2026-10-06, AUD-24: «Imprimir / PDF» del listado también cuenta; sin el permiso sale sin la columna Paciente.)* | R-34 |
+| L22 | Exportar listados (CSV) con el nombre del paciente | Adición `ordenes.exportar_pacientes` (A11; nombre propuesto [I]) | Los roles a los que el laboratorio dé el permiso | Sin el permiso, el CSV y «Imprimir / PDF» del listado salen sin la columna Paciente; con él, la incluyen (CLI-05, TRV-05 y AUD-24, decisión de David del 2026-10-06). V-323 quedó sustituida y conserva su número. | R-34 |
 
 **Matriz por actor con la semilla de ensayo.** Resume §3.3.1 y §3.4 para los cinco actores del laboratorio. Cambia si el
 laboratorio cambia los roles (TRV-01): la autoridad es el permiso.
@@ -557,7 +557,7 @@ laboratorio cambia los roles (TRV-01): la autoridad es el permiso.
 | Aceptar o devolver (L4, L5) | Sí | No | Sí | No | No |
 | Fijar dinero: % de urgencia, descuentos y ajustes, recotizar (L6) | Sí | No | No | No | No |
 | Cambiar fechas, prioridad o sede con motivo (L7, L8) | Sí | Sí | Sí | No | No |
-| Cancelar (L9) | Sí [I] | Sí [I] | Sí [I] | No | No |
+| Cancelar (L9) | Sí | No | Sí | No | No |
 | Descancelar, reabrir o corregir un estado (L10) | Sí | No | No | No | No |
 | Archivar en su vista (L11) | Sí | Sí | Sí | Sí | Sí |
 | Iniciar una repetición (L12) | No¹ | Sí | No¹ | No | No |
@@ -616,7 +616,7 @@ laboratorio o de quien él designe en roles (L10). Qué rol de ejemplo recibe ca
 | A8 | Contexto de recepción para todos los clientes activos | Que recepción capture para cualquier cliente sin un contexto por cliente | `order_contexts` (hoy `lab_staff` exige cliente: `migrations/004_manual_payment_grants.sql:5`) | Decisión de David (2026-10-05, DEC-CAP-66) [O]: uno para todos los clientes activos, con el cliente elegido de forma explícita y validado en cada alta; la forma del contexto es [I] |
 | A9 | Comando controlado de usuarios del portal | Alta, suspensión, baja y concesiones de usuarios del portal. Hoy solo el propietario o la semilla crean contextos | Función de la base como las de 020 y 021 | Decisión de David (2026-10-04, DEC-CAP-39) [O]: el laboratorio da de alta; la forma de la función (`guardarUsuarioPortal`, nombre propuesto) es [I] |
 | A10 | Permiso `ordenes.exportar` | Exportar a exocad. Solo personal del laboratorio, que además lee el detalle clínico; nunca un usuario del portal; cada exportación queda registrada (L16, R-150, V-302) | `permissions`; los roles a los que el laboratorio lo dé | Decisión de David (2026-10-05, DEC-CAP-45 y DEC-CAP-101) [O]: exportar exige su propio permiso, que DEC-CAP-101 no quita; el nombre es propuesta [I] |
-| A11 | Permiso `ordenes.exportar_pacientes` | Exportar listados (CSV) con el nombre del paciente (L22, V-323) | `permissions`; los roles a los que el laboratorio lo dé | Decisión de David (2026-10-05, CLI-05 y TRV-05) [O]: exige un permiso explícito; el nombre es propuesta [I] |
+| A11 | Permiso `ordenes.exportar_pacientes` | Incluir el nombre del paciente en CSV e impresión/PDF del listado (L22; AUD-24) | `permissions`; los roles a los que el laboratorio lo dé | Decisiones de David (2026-10-05, CLI-05 y TRV-05; 2026-10-06, AUD-24) [O]: exige un permiso explícito; el nombre es propuesta [I] |
 
 La sucursal de la clínica y la del vínculo de cada dentista son datos: los describe §5.4. No hay cédula del dentista (DEC-CAP-72).
 
@@ -1042,9 +1042,11 @@ Un caso puede ser una orden con varios trabajos o un grupo de órdenes del mismo
 
 **Pasos**
 
-1. Quien captura sube los archivos a la orden, aunque sea borrador, antes de enviarla. Cada archivo se valida al
-   subirlo.
-2. Al enviar o registrar, el comando confirma la lista de archivos y enlaces de esa versión.
+1. Si ya hay un borrador guardado, quien captura sube los archivos a esa orden antes de enviarla. Para el alta
+   directa, prepara archivos y enlaces en un lote temporal autorizado para la persona, el contexto, el cliente y el
+   dentista solicitante. Cada archivo se valida al subirlo; preparar el lote no crea cabecera ni trabajos.
+2. Al enviar o registrar, el comando confirma la lista exacta de archivos y enlaces del borrador o del lote temporal.
+   Si falta un elemento declarado, rechaza el alta directa sin guardar cabecera ni trabajos.
 3. Después, cada lado agrega o retira según el estado (§9.6). Retirar pide motivo y se puede restaurar.
 4. Si la orden ya tiene un enlace de escaneo vigente, el nuevo lo reemplaza, salvo que quien lo carga marque «Agregar
    como enlace adicional» (R-246).
@@ -3389,9 +3391,9 @@ si ya hay uno parecido. Darle acceso al portal es otro paso (R-28).
   nombre se guarda como lo escribió el usuario.
 - En pantalla, el nombre del paciente lo ve quien fabrica o entrega: en la orden, todo usuario del laboratorio con
   acceso a ella (R-24).
-- Exportar listados (CSV) con el nombre del paciente exige un permiso explícito, `ordenes.exportar_pacientes` [I nombre]
-  (A11); sin él, se responde 403 (V-323). Hoy el CSV de órdenes lo lleva para cualquiera con `ordenes.leer`
-  (`src/modulos/tablero-ordenes.js:486`): cambia.
+- Incluir el nombre del paciente en el CSV o en «Imprimir / PDF» del listado exige el permiso explícito
+  `ordenes.exportar_pacientes` [I nombre] (A11). Sin él, ambos listados se generan sin la columna Paciente; con él,
+  la incluyen (AUD-24). V-323, que pedía 403, quedó sustituida y conserva su número.
 - La retención y la disociación de los datos del paciente quedan pendientes de criterio legal; no se fija plazo.
 
 - **Origen:** Decisión documentada (SPEC-02: paciente sin padrón y sin deduplicar como identidad,
@@ -5820,7 +5822,10 @@ Producción pide confirmar con motivo (R-142; DEC-CAP-47).
 
 ##### R-144 · Archivos en el alta y en el portal: se suben antes de enviar y nada se pierde
 
-La clínica y el laboratorio adjuntan archivos a la orden, también a un borrador, antes de enviarla.
+La clínica y el laboratorio adjuntan archivos a la orden, también a un borrador, antes de enviarla. En el alta
+directa sin borrador previo, se suben a un lote temporal ligado a la persona y su contexto de captura; el comando de
+alta los incorpora a la orden en la misma transacción que cabecera y trabajos. Un lote descartado o vencido no se
+puede enviar.
 
 - Cada archivo se sube uno por uno, con un comando idempotente y su propio resultado visible: subido, o rechazado y por
   qué. En la captura cada archivo muestra su estado: subiendo, listo, o con error y su motivo.
@@ -6233,8 +6238,10 @@ laboratorio autorizado a capturar, según los roles que fija el laboratorio (dec
 
 Registrar, publicar o enviar una orden guarda en una transacción la
 cabecera, todos los trabajos, el plan de pruebas, los elementos enviados, los enlaces de escaneo y la lista de archivos
-ya subidos. Si algo falla, no se guarda nada y la pantalla dice qué falló, junto al campo. Nunca anuncia «orden creada»
-si falta una parte. La confirmación muestra el folio y la lista de trabajos.
+ya subidos. En el alta directa, los archivos y enlaces se preparan antes en un lote temporal, sin crear orden;
+el comando comprueba su lista exacta y los incorpora dentro de esa única transacción. Si algo falla, no se guarda
+cabecera ni trabajos y la pantalla dice qué falló, junto al campo. Nunca anuncia «orden creada» si falta una parte.
+La confirmación muestra el folio y la lista de trabajos.
 
 - **Origen:** Corrige RL-314, H-65 y H-63: en LABDEN pruebas y archivos van en peticiones aparte, «best-effort», y la
   pantalla anuncia éxito aunque fallen (`apps/app/src/app/doctor/orders/new/page.tsx:219`;
@@ -8340,7 +8347,7 @@ V-354 y V-355; el máximo de los datos clínicos de texto es [I]). La tabla anot
 | V-309 | **Retirada por decisión de David (2026-10-05):** solo el laboratorio aprueba cargos. Era: pasar a producción, o «Aceptar y pasar a producción» (T11), sin la aprobación de la clínica de la cotización vigente. No se valida nada | — | — | — | — | R-176 y R-230 |
 | V-313 | Sucursal obligatoria: vínculo del dentista sin sucursal, o clínica con sucursales que aún no decide si la exige | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{clínica} exige sucursal y {dentista} no tiene una en su vínculo. Asígnela en Dentistas.» o «Falta decidir si {clínica} exige sucursal.» [C] V-007 | R-33 |
 | V-314 | Dar de alta a un dentista independiente como cliente con `clientes.independientes.permitir_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.» | R-229 |
-| V-323 | Exportar un listado (CSV) con el nombre del paciente sin `ordenes.exportar_pacientes` (CLI-05 y TRV-05; A11) | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-34 |
+| V-323 | **Sustituida por AUD-24 (2026-10-06); número conservado.** Antes exigía 403 al exportar un CSV con el nombre del paciente sin `ordenes.exportar_pacientes`. Ahora el CSV y «Imprimir / PDF» del listado se generan sin la columna Paciente; con el permiso, la incluyen. | — | — | 200 · listado con las columnas permitidas | — | R-34 |
 | V-317 | Crear la cuenta del portal de un dentista independiente con `clientes.independientes.portal_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.» | R-28 y R-229 |
 
 Notas de la tabla: V-048 conserva el alta rápida de LABDEN (H-109, `apps/app/src/app/lab/orders/new/page.tsx:547` —
@@ -8351,8 +8358,8 @@ decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargo
 V-313 aplican R-229, R-230 y R-33 (DEC-CAP-40, DEC-CAP-55, DEC-CAP-68 y DEC-CAP-80); SOLO_CLINICA y OPCION_NO_DISPONIBLE
 son sub-códigos nuevos de esta área [I]. V-314 y V-317 dan efecto a las casillas de todo el laboratorio
 `permitir_independientes` y `portal_independientes` (R-229, resolución [I] de DEC-CAP-40) y reutilizan
-OPCION_NO_DISPONIBLE [I]. V-323 aplica la decisión de David (2026-10-05, CLI-05 y TRV-05) con el código general de
-permisos.
+OPCION_NO_DISPONIBLE [I]. V-323 conserva el número de la validación sustituida por AUD-24: el listado sale sin
+Paciente cuando falta el permiso.
 
 ### 8.5 Fechas
 
@@ -9819,7 +9826,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-031 | R-31 | Una captura del laboratorio y un pedido del portal sin dentista | Se registran o envían | 422 › `CAMPO_OBLIGATORIO` y nada se guarda, para cualquier actor | V-042 |
 | CA-032 | R-32 | Recepción con `dentistas.gestionar` a media captura; la clínica ya tiene a «Ana López» | Da de alta rápida a «Dra. Ana López» solo con su nombre | Aviso de dentista parecido; si confirma, queda vinculado al cliente, sin usuario ni correo inventado, y la captura conserva todo lo escrito | V-048 |
 | CA-033 | R-33 | Una clínica que exige sucursal, con un dentista ligado a una sucursal activa, otro ligado a una que se desactivó y otro sin sucursal en su vínculo; otra clínica con sucursales que aún no decide si la exige | Se pide por cada dentista; un pedido trae una sucursal elegida en el navegador; se pide en la segunda clínica | El del dentista de la sucursal activa se guarda con ella; la sucursal del navegador se rechaza (400 › `CAMPO_NO_PERMITIDO`); el de la sucursal inactiva, 422 › `SUCURSAL_INVALIDA`; el del dentista sin sucursal y el de la segunda clínica, 409 `CONFIGURACION_PENDIENTE`. Ninguna ficha ni orden tiene cédula | V-044; V-313 |
-| CA-034 | R-34 | CASO-001, paciente «Jorge Santiago Cortés» | Se captura, para otro dentista, una orden con «  jorge   santiago cortes »; y otra con un paciente de 301 caracteres | La segunda guarda el nombre como se escribió, sin los espacios de los bordes, y su llave de comparación es igual a la de CASO-001 («jorge santiago cortes»); la de 301 caracteres se rechaza sin recortar. Un usuario sin `ordenes.exportar_pacientes` pide el CSV de órdenes con el nombre del paciente: 403 (V-323); con el permiso, sale; un técnico ve el nombre en la pantalla de la orden | A-02; A-18; V-323 |
+| CA-034 | R-34 | CASO-001, paciente «Jorge Santiago Cortés» | Se captura, para otro dentista, una orden con «  jorge   santiago cortes »; y otra con un paciente de 301 caracteres | La segunda guarda el nombre como se escribió, sin los espacios de los bordes, y su llave de comparación es igual a la de CASO-001 («jorge santiago cortes»); la de 301 caracteres se rechaza sin recortar. El CSV responde 200 sin la columna ni el nombre del paciente cuando falta `ordenes.exportar_pacientes`; con el permiso, responde 200 y los incluye. «Imprimir / PDF» del listado sigue la misma regla (AUD-24); un técnico ve el nombre en la pantalla de la orden. V-323 quedó sustituida. | A-02; A-18; AUD-24 |
 | CA-035 | R-35 | Dos borradores del laboratorio; una hoja del dentista con un folio de papel anterior a la aplicación | Se descarta uno y se registra el otro con los datos de la hoja; se envía directo a la API un campo de folio externo | El borrador no tiene folio; al registrar recibe el siguiente folio, sin hueco. Ninguna pantalla pide folio externo y ni la orden, ni la hoja ni la impresión muestran el folio de papel; el campo enviado por la API se rechaza (400 › `CAMPO_NO_PERMITIDO`, R-13) | DEC-CAP-79; DEC-CAP-81 |
 | CA-036 | R-36 | Un pedido con instrucciones generales y de un trabajo | Se escriben 10,000 caracteres, después 10,001; después se cambian y se vacían | 10,000 se guarda; 10,001 da 400 › `TEXTO_DEMASIADO_LARGO` sin recortar; cada cambio crea versión con autor y motivo; vaciar se guarda vacío | V-031; V-032 |
 | CA-037 | R-37 | Un pedido en revisión | El revisor lo devuelve con observaciones de 4,000 caracteres | Las observaciones quedan en la revisión y la clínica las ve; la orden no tiene un campo «observaciones» aparte | V-256 |

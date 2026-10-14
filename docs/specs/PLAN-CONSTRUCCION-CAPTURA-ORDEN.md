@@ -1,5 +1,7 @@
 # Plan de construcción · Captura de orden (Inovatech)
 
+> **Ejecución vigente:** [Plan de cierre por sprints](PLAN-CIERRE-CAPTURA-ORDEN.md). Este documento conserva el roadmap de construcción y sus puertas de fase.
+
 **Fecha:** 2026-10-05 · **Fuente única:** `docs/specs/SPEC-CAPTURA-ORDEN.md` v1.0, aprobada por David el 2026-10-05.
 Este plan dice **cómo** construirla: en qué orden, con qué reglas, con qué agentes y con qué instrucciones.
 **Qué** construir lo dice la SPEC. Si este plan y la SPEC difieren, vale la SPEC.
@@ -46,14 +48,15 @@ Este plan dice **cómo** construirla: en qué orden, con qué reglas, con qué a
 - **Sin reglas fiscales:** ni IVA ni CFDI.
 - **Sin servicios externos nuevos** (correo, WhatsApp, push, IA de pago) si la SPEC no lo dice.
 - **Migraciones:**
-  - numeradas a partir de la **siguiente libre al momento de crearla**. Hoy la última es la 052, y otra sesión sigue
-    agregando: revisar antes de numerar.
+  - numeradas a partir de la **siguiente libre al momento de crearla**, inspeccionando migraciones y cambios de otras
+    sesiones. La 052 era la última al redactar este plan el 2026-10-05; es un antecedente, no el número actual.
   - Una migración por tema.
   - La instalación desde cero debe pasar siempre: base nueva → todas las migraciones → todas las semillas → auditoría.
 
 ### 1.3 Ramas y trabajo en paralelo (AGENTS.md)
 - **Git (decisiones de David del 2026-10-05):** repositorio nuevo y privado `davazm3-cmd/inovatech-erp`, rama principal
-  `main`. Mientras dura la limpieza previa a la primera subida, git es solo local (§3, «Paso 0»).
+  `main`. La limpieza y primera subida son antecedentes concluidos según §3, «Paso 0» (2026-10-06);
+  el estado de cada sesión se confirma con Git, no se deduce de esa etapa histórica.
 - Ramas:
   - siempre existen `main` y `dev`, y todo cambio va a `dev`;
   - cada fase o subfase trabaja en su worktree;
@@ -75,12 +78,12 @@ Este plan dice **cómo** construirla: en qué orden, con qué reglas, con qué a
 
    La implementación debe dar **el mismo importe y el mismo desglose** que la calculadora en los 70 casos y en las
    sondas, con una prueba que compara los dos.
-4. Pasan:
-   - `npm run test:api`;
-   - `npm run erp:test`;
-   - `npm run test:db-isolation`;
-   - la instalación desde cero;
-   - y, en las fases con pantalla, `npm run erp:e2e`.
+4. Pasan las comprobaciones de §5.3, desde `production-board-v2` y después de leer sus scripts:
+   - la suite de API dentro de `dev/erp/entorno-prueba.mjs` (equivalente al wrapper `npm run test:api`);
+   - `npm run test:db-isolation`, en su clúster desechable;
+   - la base nueva migrada y sembrada por el arnés y la instalación sin datos de ejemplo con `--instalar`;
+   - y, en las fases con pantalla, las suites de navegador pertinentes dentro del mismo arnés.
+   Nunca se ejecutan `erp:test` ni `erp:e2e` directamente contra la base de trabajo.
 5. Ninguna prueba anterior se rompe ni se borra para «hacer pasar» la fase.
 6. Se documentan:
    - en `ERP-PENDIENTES.md`, una sección nueva de la fase con lo hecho, la verificación y lo pendiente;
@@ -141,7 +144,9 @@ Pasos:
 - **Conciliar lo que ya existe** contra la SPEC. La otra sesión ya hizo parte:
   - 049: archivos de 60 MiB;
   - 052: cancelar en producción.
-  - Salida: tabla «regla → ya existe / falta / choca» en `docs/specs/CONCILIACION-CAPTURA-ORDEN.md`.
+  - Salida prevista: tabla «regla → ya existe / falta / choca» en `docs/specs/CONCILIACION-CAPTURA-ORDEN.md`.
+    **Continuidad (2026-10-10):** ese documento no se encontró en este checkout. Falta localizar la evidencia o producir
+    la salida cuando se autorice esa conciliación; su ausencia no demuestra que el trabajo no se haya realizado.
 - **Investigar los módulos vecinos** (SPEC §14.0, punto 7):
   - DEC-1 (rutas y ciclo de prueba en Producción);
   - DEC-3 (destajo);
@@ -275,7 +280,7 @@ paralelo sobre los mismos archivos.**
 |---|---|---|---|
 | **Investigador** | `Explore` (solo lectura) | Al iniciar la fase | Lista «regla → código que ya existe (archivo:línea) / falta / choca», con las migraciones y pruebas que hay que tocar |
 | **Constructor** | `general-purpose`, con `isolation: worktree` cuando ya haya git | Después del investigador | Migración, comandos, validaciones, pantallas y las pruebas de cada CA de la fase |
-| **Verificador adversarial** | `general-purpose` (solo lectura, o editando un plan aparte) | Al terminar el constructor | Problemas reales con evidencia: regla mal implementada, CA que pasa por accidente, dinero distinto del oráculo, aislamiento roto |
+| **Verificador adversarial** | `general-purpose` (inspección y pruebas aisladas; sin modificar fuentes) | Al terminar el constructor | Problemas reales con evidencia: regla mal implementada, CA que pasa por accidente, dinero distinto del oráculo, aislamiento roto |
 | **Corrector** | `general-purpose` | Si el verificador encuentra algo | Correcciones y nueva corrida de pruebas; repite hasta que el verificador no encuentre nada |
 
 **Paralelismo permitido:**
@@ -324,18 +329,38 @@ idempotentes, historia de solo alta, sin valores de fábrica, sin JSON libre, mi
 - Cada validación usa el código y el mensaje exactos de §8.
 - Cada criterio CA de §11 de estas reglas se vuelve una prueba automática.
 - Si una regla [I] resulta imposible, detente en esa parte y repórtala; no improvises.
-Corre: npm run test:api, npm run erp:test, npm run test:db-isolation y la instalación desde cero.
-En la fase de precio, además, la prueba de paridad con production-board-v2/tests/oraculo/calc-spec.mjs.
-Devuelve: archivos cambiados, pruebas nuevas y resultado de cada corrida.
+Antes de ejecutar pruebas, lee los scripts y production-board-v2/docs/ERP-LOCAL-MAC.md §5.
+Desde production-board-v2, usa el arnés; estos ejemplos se ejecutan en secuencia:
+node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso cap_f3_s1_api --sin-servidores -- npm run erp:test
+npm run test:db-isolation
+node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso cap_f3_s1_inst --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
+En fases con pantalla, además:
+node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso cap_f3_s1_web --web 3022 --api 3122 -- npm run erp:e2e
+Sustituye los casos de ejemplo por identificadores propios de tu fase, sesión y corrida ([a-z0-9_], máximo 40 caracteres),
+sin reutilizar casos de otra sesión. El primer comando crea una base nueva, migrada y sembrada; --instalar comprueba
+la instalación sin datos de ejemplo. No ejecutes erp:test ni erp:e2e fuera del arnés, ni anides npm run test:api dentro
+de él: ese script ya es un wrapper del arnés. Las otras suites pertinentes se ejecutan una por una según ERP-LOCAL-MAC §5,
+con --instalar cuando requieran una instalación sin datos de ejemplo y con pares de puertos libres de los rangos
+web 3021–3029 / API 3121–3129. Si falta la pila local o los puertos están ocupados, informa el bloqueo; no detengas
+procesos ajenos ni crees infraestructura de nube. No cambies archivos fuera de tu alcance para obtener verde.
+En la fase de precio, además, la prueba de paridad con tests/oraculo/calc-spec.mjs; si requiere base o navegador,
+ejecútala también dentro del arnés.
+Devuelve: archivos cambiados, pruebas nuevas, comandos y resultados (aprobadas, fallidas, omitidas y no ejecutadas).
 ```
 
 ### 5.4 Verificador adversarial
 ```
-Eres verificador adversarial de la fase {Fn}. Supón que hay errores.
+Eres verificador adversarial de la fase {Fn}. Supón que hay errores y conserva la separación entre verificar y corregir.
+Inspecciona archivos, diffs y evidencia existente. Puedes ejecutar pruebas pertinentes después de leer sus scripts:
+usa los comandos y el arnés de §5.3, con casos propios y puertos libres; test:db-isolation usa su clúster desechable.
+Solo puedes generar resultados, logs, capturas y temporales propios de las pruebas en rutas previstas e ignoradas o
+en un temporal propio. No operes sobre datos reales, la base de trabajo ni procesos ajenos. No actualices snapshots
+esperados ni definiciones de pruebas. Si falta evidencia, registra «no ejecutada» o «no verificable» y el bloqueo.
+Para cambios exclusivamente documentales, revisa texto, referencias y diff; no ejecutes suites del ERP.
 Compara el código con las reglas {R-a a R-b} y los criterios {CA-a a CA-b} de docs/specs/SPEC-CAPTURA-ORDEN.md.
 Busca:
 - reglas a medias;
-- pruebas que pasan sin probar nada (rompe la regla a propósito y mira si la prueba falla);
+- pruebas que podrían pasar sin comprobar la regla: inspecciona sus aserciones y explica el hueco con evidencia;
 - dinero distinto del oráculo calc-spec.mjs;
 - consultas sin laboratorio;
 - un 404 antes de un 403;
@@ -343,7 +368,11 @@ Busca:
 - valores de fábrica;
 - mensajes distintos a los de §8;
 - textos de pantalla distintos a §10.
-No edites el código. Devuelve cada problema con evidencia (archivo:línea, prueba que lo muestra) y la regla que viola.
+No modifiques código fuente, pruebas ni planes; no debilites aserciones ni corrijas hallazgos. Conserva el trabajo de
+otras sesiones. Alterar deliberadamente una regla para comprobar si una prueba falla requiere otro alcance autorizado
+y un entorno aislado. Entrega los problemas al corrector; el verificador no hace la corrección.
+Devuelve cada problema con evidencia (archivo:línea, prueba o resultado existente si lo hay) y la regla que viola.
+Distingue hallazgos estáticos de comportamiento probado; no inventes una corrida ni declares aprobado lo no ejecutado.
 ```
 
 ### 5.5 Corrector

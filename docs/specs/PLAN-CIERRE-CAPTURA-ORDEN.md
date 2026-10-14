@@ -1,0 +1,95 @@
+# Plan de cierre por sprints · Captura de orden
+
+Fecha: 2026-10-13. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 sin iniciar**. Aplica al worktree `feat/captura-f1-validacion` (HEAD base `4a4e4b9`). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+
+## Punto de partida comprobado
+
+- La [matriz de conciliación](CONCILIACION-CAPTURA-ORDEN.md) contiene 244 filas CA: 6 `verificado` y 238 `pendiente` al preparar este plan. Son estados de aceptación, **no un porcentaje de código construido**. Los cuatro bloques `docs/tareas/CAPTURA-TRAZABILIDAD-CA-001.md` a `-004.md` diagnostican 244/244, con mucha evidencia parcial. Sus dictámenes estáticos y las brechas históricas de la matriz no acreditan por sí solos el código actual.
+- [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md), corte a84, registra build/lint 0, unitarias 493/493 y API 1503/1503 en el arnés aislado; a85 solo concilió cinco filas con evidencia anterior. Es una base de regresión, no aceptación automática de las otras 238 filas.
+- Hay trabajo sin integrar en la rama. Antes de cada sprint se confirma rama, HEAD, índice, propietarios de archivos y diff; no se mezclan cambios ajenos. La revisión de hoy fue documental y no ejecutó suites.
+
+## Fases y secuencia provisional
+
+Un solo sprint activo y una tarea en curso. Las filas futuras indican el **siguiente resultado pequeño** de cada fase; sus tareas se fijarán al arrancarlas según evidencia fresca. El resto de criterios de la fase queda en su backlog, sin declararse terminado por proximidad.
+
+| Fase | Backlog de aceptación | Sprint siguiente y resultado observable | Dependencia principal |
+|---|---|---|---|
+| 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
+| 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 provisional: capturar un trabajo de ortodoncia con aparato y límite de cantidad visible (CA-086); S4 provisional: convertir un presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
+| 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 provisional: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
+| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 provisional: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
+| 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
+
+La secuencia es provisional después de S2: se adelanta trabajo desbloqueado sin convertir una decisión pendiente en regla. El plan de construcción original conserva su mapa F0–F10 y puertas de fase; este documento gobierna el **orden de cierre por sprints**.
+
+## S1 · Enlaces de escaneo claros y seguros
+
+**Resultado demostrable:** en una orden sintética, agregar un enlace HTTPS, ver por qué se rechaza uno inválido, reemplazar el vigente o conservar ambos, consultar el historial con autor/fecha y enviar la orden usando el enlace como elemento recibido. Criterios objetivo: **CA-149 y CA-246** (SPEC §11.8; R-149/R-246; V-038/V-204/V-346/V-347). Estado conocido: ambos `pendiente` en la matriz; `captura-escaneo.test.js` y `captura-escaneo.test.mjs` prueban gran parte del servidor, y `CapturaArchivosPanel.jsx` contiene V-347. Falta cotejo integral y observación de pantalla. No se presupone defecto de producto donde solo falta prueba.
+
+| Orden | Tarea pequeña | Estado conocido y cambio necesario | Dependencia | Prueba enfocada y condición de cierre |
+|---|---|---|---|---|
+| 1 | CA-149: URL y mensajes | La API rechaza variantes, pero la prueba actual acepta indistintamente 400/422 y no coteja cada causa. Precisar el resultado para `http`, credenciales, puerto, barra invertida y 2,049 caracteres; corregir validador o mensaje solo si una aserción falla. | Contexto autorizado y validador existente. | Prueba pura y HTTP aislada con código/mensaje de V-038/V-204 o causa aplicable por entrada; ningún rechazo crea enlace ni normaliza una URL inválida para aceptarla. |
+| 2 | CA-149: autoría, retiro e historia | Agregar/retirar y los eventos ya tienen pruebas parciales; falta afirmar autor y fecha visibles en lectura/historia. Completar proyección solo si la prueba lo demuestra necesario. | Tarea 1: enlace válido. | HTTP aislada: enlace vigente y retirado conservan URL, autor y fecha; `enlace_agregado`/`enlace_retirado` presentes; revisiones de orden, cabecera y administración no suben. |
+| 3 | CA-149: enlace como elemento enviado | Hay lógica que reconoce enlaces vigentes; falta el recorrido de envío con ese elemento. Ajustar solo el paso que falle. | Tarea 2 y comando de envío existente. | HTTP aislada: una orden con el enlace vigente como elemento se envía sin `ELEMENTO_REQUERIDO`, y la lectura confirma el elemento y su enlace. |
+| 4 | CA-246: reemplazo y adicional | La API ya prueba reemplazo por omisión, adicional y 409 del histórico; faltan aserciones completas de autor/fecha, eventos y versiones en la misma secuencia exacta. Corregir comportamiento únicamente si la focal queda roja. | Tarea 2: primer enlace vigente. | HTTP aislada: URL2 reemplaza URL1; URL3 queda adicional; URL1 permanece histórica con autor/fecha; sustituir URL1 da `ENLACE_NO_VIGENTE`; `enlace_agregado` por alta y sin aumento de revisión. |
+| 5 | CA-246: aviso y acciones en pantalla | El componente contiene V-347, pero falta comprobarlo en un recorrido de navegador. Ajustar pantalla/ayuda solo si el recorrido falla. | Tarea 4, sesión sintética y arnés de navegador. | Navegador aislado: antes de añadir URL2 aparece V-347; la opción «Agregar como enlace adicional» conserva ambos; historial distingue vigente/reemplazado con autor/fecha. |
+
+**Alcance excluido:** exocad CA-150–157, bytes/fotos CA-144–148, mensajes generales, permisos de otras operaciones, clientes reales, despliegue y rediseño del panel. No se prevé migración. Un hallazgo ajeno se anota en el backlog; solo entra a S1 si impide añadir, reemplazar, leer o enviar el enlace, y se registra el motivo.
+
+**Definición de terminado de S1:** cinco tareas cerradas con aserciones del dado/cuando/entonces; recorrido sintético reproducible; CA-149 y CA-246 actualizados en la matriz **solo si cumplen completos**, con archivos y logs. Si una condición falla, queda pendiente con causa exacta. Por tarea se ejecuta la focal pertinente en el arnés aislado; al cerrar, build, lint, unitarias, navegador focal y **una** API global por el cambio del contrato HTTP compartido. Se registran aprobadas, fallidas, omitidas y no ejecutadas. `test:db-isolation` e instalación sin semillas solo si cambia esquema/migración; si eso ocurre, se informa antes de ampliar el alcance. No se debilitan pruebas. El resumen de cierre separa tareas terminadas/comprometidas, cambios funcionales, CA verificados, pruebas y bloqueos.
+
+**Comprobación personal de David:** con datos de ejemplo, abrir una orden de Captura, agregar `https://escaneos.ejemplo.test/1`, intentar una URL inválida y leer su motivo, agregar `/2` y ver V-347, agregar `/3` como adicional, y consultar el historial para ver `/1` reemplazado con autor y fecha y `/2` y `/3` vigentes. Enviar la orden con enlace como elemento. El cierre adjuntará la prueba de navegador, la focal API y la fila de CA-149/246 para reproducir los pasos; no se usarán datos de LABDEN.
+
+**Dudas indispensables para iniciar S1:** ninguna. No depende de precio, concepto clínico ni prueba física. David autorizó ejecutar S1 el 2026-10-13; el estado comprobable de su ejecución está en `docs/tareas/CAPTURA-ACTIVA.md`.
+
+## Bloqueos separados de la cola ejecutable
+
+- CA-000 y paridad clínica completa: faltan siete fuentes clínicas aprobadas para CASO-015/021/022/023/033/034/069. CA-055/057 requieren decisión de concepto clínico/comercial. Mientras tanto avanzan accesos, enlaces, flujos y validaciones con reglas confirmadas.
+- R-143 requiere circuito físico DEC-1/RUT-04; CA-150–157/CA-154 exigen apertura DentalDB/WorkParams y puente posterior reales. No se presentan como cerrados por pruebas sintéticas.
+- Cambio de material y cancelación individual con UP (CA-175/178/195) dependen del contrato Inventarios DEC-CAP-88 y material UP. Los sprints de solicitud de cambio, estados y mensajes pueden avanzar.
+
+## Cierre S1 · 2026-10-13
+
+Se cerraron las **5/5 tareas comprometidas**. Cambio funcional: el historial visible de enlaces ahora muestra la fecha de alta. La validación de URL, autoría, retiro, enlace como elemento enviado y reemplazo/adicional ya existían; se certificaron con aserciones precisas. La [matriz](CONCILIACION-CAPTURA-ORDEN.md) marca CA-149 y CA-246 verificadas; quedan **8/244 verificadas y 236 pendientes** como estado formal de aceptación, no como avance de construcción.
+
+Evidencia: validador puro 5/5, API de escaneo 6/6, envío/lectura 2/2, navegador real 1/1, unitarias 493/493, build y lint salida 0 con Node 22. Los 25 grupos aislados de la primera API global pasaron; su grupo principal quedó 1362/1363 (1 fallo no identificado porque la salida quedó truncada). La repetición **solo** del grupo principal con log íntegro `/private/tmp/captura-s1-api-main2.log` pasó 1363/1363; no se presenta como una sola global íntegramente verde. Bases eliminadas. Sin cambio de esquema: aislamiento de BD e instalación limpia no se repitieron. Detalle y limitación en `docs/tareas/CAPTURA-ACTIVA.md`.
+
+S2 se concretó en el corte operativo de `CAPTURA-ACTIVA.md` antes de editar pruebas. Se trabajó una tarea a la vez.
+
+## S2 · Permisos de revisión y estado de la orden
+
+**Resultado funcional:** con una orden sintética, Recepción puede leerla pero no aceptar, devolver, cancelar ni administrar su estado; Coordinación puede aceptar, devolver y cancelar, pero no administrar; Administración puede administrar. La pantalla y la ayuda muestran esas mismas facultades. Este sprint cubre las filas **L4, L5, L9 y L10** de §3.4 como recorte de CA-015/016. Las demás filas siguen pendientes y CA-015/016 solo se marcarán verificadas si se demuestra toda su matriz.
+
+| Orden | Tarea | Prueba enfocada y condición de cierre |
+|---|---|---|
+| 1 | L4/L5: aceptación y devolución según `ordenes.revisar` | API aislada: actor autorizado ejecuta ambos caminos con órdenes sintéticas; Recepción recibe 403, sin campos de orden en el error ni escritura; capacidad y botones de revisión coherentes. |
+| 2 | L9/L10: cancelación y administración de estado según permisos distintos | API aislada: Coordinación cancela, Recepción recibe 403; solo Administración puede descancelar/reabrir/anular devolución según estado. Respuestas denegadas sin datos internos ni cambio de estado. |
+| 3 | Presentación y ayuda del mismo recorte | Navegador aislado con actores sintéticos: cada uno ve solo las acciones permitidas; prueba de coherencia rompe si difieren SPEC, guarda, capacidad, botón o texto de ayuda. |
+
+**Cierre de S2:** tres tareas terminadas con evidencia de servidor y navegador; build, lint, unitarias y API global ejecutadas con Node 22. Las pruebas de base y navegador usan `dev/erp/entorno-prueba.mjs`. Registrar fallos, omisiones y lo no ejecutado; ningún cambio de esquema previsto. Un defecto fuera de estas cuatro filas se anota como bloqueo localizado, sin ampliar la auditoría.
+
+## Cierre S2 · 2026-10-13
+
+**3/3 tareas comprometidas y terminadas.** L4/L5: la API comprueba lectura de Recepción seguida de 403 para aceptación y devolución, sin `order_id` ni escritura; Administración completa ambos recorridos. L9/L10: Recepción no cancela, Coordinación cancela y no administra, Administración descancela; reabrir y anular devolución tienen éxitos existentes en `captura-incorporacion-circuito.test.js` y la focal S2 comprueba el 403 de Coordinación para las tres rutas. El navegador sintético comprueba revisión/cancelación por actor y descancelación visible solo para Administración tras cancelar. La coherencia entre SPEC, guarda, capacidad, interfaz y ayuda pasa 2/2. No hubo cambio funcional de producto: el comportamiento existente se certificó con pruebas más precisas.
+
+Pruebas con Node 22 y arnés aislado: API focal de revisión 6/6; estado 4/4; navegador 1/1; coherencia 2/2; unitarias 493/493; build y lint salida 0; API global 1504/1504 en 26 grupos, principal 1363/1363, cero fallas/omitidas/canceladas. Logs globales: `/private/tmp/captura-s2-{build,lint,unit,api}.log`. La primera focal de revisión falló por un identificador duplicado en la prueba y la primera ampliación de navegador por selector ambiguo; se corrigieron y repitieron hasta verde. Las bases del arnés se eliminaron. Sin esquema nuevo: `test:db-isolation` e instalación sin semillas no se ejecutaron. [CA-015/016](CONCILIACION-CAPTURA-ORDEN.md) permanecen pendientes porque §3.3–3.5 requiere el resto de las filas. Sin commit, push, merge, PR ni despliegue.
+
+## S2-A · aceptación integral de permisos antes de S3
+
+David pidió resolver los pendientes de aceptación de CA-015/016 antes de iniciar S3. Esta ampliación se ejecutó como una sola unidad, una tarea a la vez. Cada fila conservó su estado hasta tener evidencia ejecutada; las pruebas previas fueron punto de partida para la batería de R-16.
+
+| Orden | Tarea | Resultado y condición de cierre |
+|---|---|---|
+| 1 | Inventariar §3.3–3.5 y las pruebas existentes | Tabla de cada fila con API, actor autorizado/denegado, DTO, UI y ayuda; brechas concretas sin abrir otras reglas de la SPEC. |
+| 2 | Cerrar visibilidad de datos §3.3 | Pruebas HTTP aisladas por audiencia y contexto: datos permitidos, rechazo por alcance y ausencia de campos ocultos; corregir solo los defectos reproducidos. |
+| 3 | Cerrar acciones L1–L22 | Cada fila tiene éxito del actor con permiso y 403 sin él (o ausencia de acción para prohibición absoluta), sin escritura en rechazo; UI y ayuda coherentes con el servidor. |
+| 4 | Cerrar acciones P1–P15 | Igual para administrador, personal y dentistas del portal, incluyendo alcance, revocación y economía contextual. |
+| 5 | Regresión y decisión de aceptación | Build, lint, unitarias, API global y navegador pertinente en arnés aislado; matriz CA-015/016 `verificado` solo si todas las filas cumplen. Un bloqueo externo o decisión pendiente se registra con fila exacta y evidencia; S3 sigue sin iniciar. |
+
+## Cierre S2-A · 2026-10-13
+
+**5/5 tareas comprometidas y terminadas.** El [inventario](../tareas/CAPTURA-S2A-PERMISOS.md) acredita 27/27 filas de visibilidad, 22/22 acciones de laboratorio y 15/15 acciones de portal en API/DTO y UI/ayuda, con las prohibiciones absolutas P12/P13 probadas por rechazo. [CA-015 y CA-016](CONCILIACION-CAPTURA-ORDEN.md) pasan a `verificado` por esa evidencia integral. S3 no se inició.
+
+Regresión final con Node 22 y arnés aislado: `npm ci --ignore-scripts --no-audit --no-fund` salida 0; build y lint repetidos tras instalar, salida 0; unitarias repetidas **495/495**; API global **1547/1550** aprobadas en **44 grupos**, cero fallidas/canceladas y tres subpruebas de navegador omitidas por `--sin-servidores` (ejecutadas en el arnés de navegador); grupo principal **1364/1364**. Navegadores focales repetidos **13/13**. Aislamiento de base **30/30**. Tras agregar cobertura de Salud a la migración 171, base nueva→migraciones→semillas→auditoría e instalación sin ejemplos→auditoría salieron 0; la instalación dio **36/36**, sin errores ni avisos. Las bases y contenedores desechables se retiraron. Registros: `/private/tmp/captura-s2a-t5-{npm-ci,build-after-ci,lint-after-ci,unit-after-ci,api-final,install-audit,dbiso-final}.log`.
+
+La primera API global de tarea 5 falló **47/1399** y omitió tres subpruebas. Destapó un disparador de Salud ausente en la tabla nueva de vínculos y contaminación entre archivos de prueba que revocaban permisos de usuarios sembrados; se corrigieron la migración 171 y la partición por bases de `dev/erp/test-api.mjs`, y se repitió la suite completa hasta verde. No quedan bloqueos de S2-A. No hubo commit, push, merge, PR ni despliegue.
