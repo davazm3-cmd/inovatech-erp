@@ -5183,7 +5183,19 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   contradice el diseño vigente de la 081 («poner en cuarentena el evento no cambia la demanda»), en el que se apoyan las
   reservas y el camino rápido de Diferencias; aplicarla solo al camino de respaldo haría que ambos caminos dieran
   resultados distintos.
-- **Aplicado (rama `fix/diferencias-cuarentena`, sin subir):** el camino de respaldo descarta, como ya hace la proyección
+- **Aplicado (rama `fix/diferencias-cuarentena`, PR #31):** el camino de respaldo descarta, como ya hace la proyección
   de la 099, las líneas cuyo artículo no es un uuid; la lista deja de responder 500 y no cambia qué evento cuenta como
-  demanda. **Pendiente de David:** si además quiere que un evento en cuarentena deje de contar como demanda en todo el
-  sistema, es un cambio de la 081 con migración nueva, no de Diferencias.
+  demanda.
+- **«Que la cuarentena deje de contar como demanda en todo el sistema» (David pidió resolverlo, 2026-10-15): evaluado y
+  no aplicado.** El barrido de lectores muestra que la regla vigente es parte de un flujo diseñado, no un descuido:
+  · la cuarentena no solo atrapa eventos malformados: también errores técnicos repetidos o un almacén o artículo
+    desactivado (056), con una demanda válida y real; quitarla dejaría el estimado D20 del trabajo en 0 mientras dura la
+    cuarentena, y Diferencias, Salud de materiales y la conciliación mostrarían el consumo real como exceso;
+  · H-13 (recorrido f, `demanda-cuarentena.test.js`) exige que una orden con la demanda en cuarentena se vea como
+    «demanda pendiente», nunca «sin demanda», y que Calidad pida justificación; `reservarAlAprobar` usa el mismo evento
+    para contarla «en curso»;
+  · el bloqueo real (500 de Diferencias) ya lo corrige el PR #31 sin cambiar la regla.
+  Cambiarla sería una regla de inventario nueva sin confirmación del laboratorio (AGENTS). Si el laboratorio la pide, el
+  diseño es una migración nueva (104 o la siguiente libre): `inventory_work_demand_refresh` elige el último
+  `orden_enviada` no en cuarentena, un disparador sobre el cambio de `quarantined_at` recalcula la demanda y la huella
+  y el recuento de la 099 se actualizan; `inventory_work_demand_event` (reservas, consulta de un trabajo) no cambia.
