@@ -74,7 +74,10 @@ async function notices(user,orderId){
 test('CA216: remitente, dentista y administrador reciben un aviso por dos trabajos; persona ajena no y revocación lo oculta',async()=>{
  const f=await fixture();
  assert.equal((await owner.query('SELECT submitted_by FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,f.id])).rows[0].submitted_by,sender.user);
- const accepted=await post(`${base}/${f.id}/aceptacion`,acceptance(f));assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ const acceptancePath=`${base}/${f.id}/aceptacion`,body=acceptance(f),key=randomUUID();
+ const accepted=await http.post(admin,acceptancePath,body,{key,extraHeaders:{'x-order-context':context}});assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ const replay=await http.post(admin,acceptancePath,body,{key,extraHeaders:{'x-order-context':context}});assert.equal(replay.status,200,JSON.stringify(replay.body));assert.deepEqual(replay.body,accepted.body);
+ assert.equal(await count('order_events',f.id,"AND type='pedido_aceptado'"),1,'una aceptación escribe un evento');
  const rows=(await owner.query('SELECT id,audience_user_id,body FROM notifications WHERE laboratory_id=$1 AND entity_id=$2 AND kind=$3 ORDER BY audience_user_id',[config.labId,f.id,noticeKind])).rows;
  assert.deepEqual(rows.map(r=>r.audience_user_id).sort(),[sender.user,dentistUser.user,portal.user].sort());
  assert.equal(new Set(rows.map(r=>r.id)).size,3);

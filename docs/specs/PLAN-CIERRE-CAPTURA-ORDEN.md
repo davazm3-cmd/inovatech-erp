@@ -229,3 +229,17 @@ Una tarea en curso a la vez. No se presupone migración ni cambio de producto; C
 Un sprint y una tarea en curso a la vez. No se presupone migración ni regla nueva de destinatarios; CA-240 conserva su cierre separado.
 
 **Cierre S11:** 4/4 tareas terminadas; [CA-238](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API 2/2 con cuatro actores, borrador, entrega y otra clínica; navegador 1/1 con hilo compartido y entrega en solo lectura. Build/lint salida 0 y unitarias 509/509. Tres intentos API previos fallaron por transiciones inválidas del fixture, registradas en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Sin cambio de producto, integración ni esquema.
+
+## S12 · aviso de pedido aceptado (CA-216)
+
+**Resultado funcional comprometido:** aceptar por API un pedido sintético de dos trabajos emite un aviso interno con ambos trabajos para cada destinatario vigente del portal, sin duplicados al reintentar. Apagar la regla de ese tipo suprime nuevos avisos sin impedir la aceptación ni alterar otras reglas. No se envía correo ni WhatsApp.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Línea base y destinatarios | Ejecutar la focal CA-216 en base aislada; cotejar R-216, §9.9, regla y evento. Precisar lo que ya acredita y lo que falta. |
+| 2 | Evento, replay y canal | API aislada: aceptación única por orden con dos trabajos en cada aviso dirigido; reintento sin duplicar, otra clínica sin aviso y regla apagada sin afectar la aceptación. Verificar que el camino no despacha canal externo. |
+| 3 | Regresión y conciliación | Build, lint, unitarias y focal aislada; API global si cambia servidor/HTTP, navegador si cambia pantalla, DB isolation e instalación si hay migración. Registrar fallas, omisiones y no ejecutadas; verificar CA-216 solo con evidencia y hacer commit local selectivo. |
+
+Una tarea en curso a la vez. No se presupone cambio de producto, integración o esquema.
+
+**Cierre S12:** 3/3 tareas terminadas; [CA-216](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 2/2 con aceptación de dos trabajos, destinatarios, replay, evento único y regla apagada; build/lint 0 y unitarias 509/509. Sin cambio de producto o esquema. Pruebas no ejecutadas y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
