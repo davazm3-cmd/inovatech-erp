@@ -111,3 +111,48 @@ test('F8: borrador nativo privado y presupuesto publicado respetan dueño y pol�
  assert.equal((await autorizarChat(c,config,portalAuth,{orderId:id,contextId:ctx})).side,'clinica');
  }finally{await c.query('ROLLBACK');c.release();}
 });
+
+test('CA-239: 2,000 íntegros, rechazos exactos, replay y nombre congelado en orden aceptada',async()=>{
+ const accepted=(await owner.query(`SELECT o.id FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+  WHERE o.laboratory_id=$1 AND a.approved_at IS NOT NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL ORDER BY o.id LIMIT 1`,[config.labId])).rows[0];
+ assert.ok(accepted,'se necesita una orden aceptada sintética');
+ const path=`/api/v1/captura/ordenes/${accepted.id}/mensajes`,key=randomUUID(),body='😀'.repeat(2000);
+ const original=(await owner.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2',[config.labId,USERS.recepcion])).rows[0].display_name;
+ const before=Date.now(),sent=await http.post(recepcion,path,{text:body},{key}),after=Date.now();
+ assert.equal(sent.status,201,JSON.stringify(sent.body));
+ const retry=await http.post(recepcion,path,{text:body},{key});assert.equal(retry.status,201);assert.deepEqual(retry.body,sent.body);
+ const row=(await owner.query(`SELECT body,side,author_id,author_name,author_role,at,operation_id FROM order_messages
+  WHERE laboratory_id=$1 AND id=$2`,[config.labId,sent.body.message_id])).rows[0];
+ assert.equal(row.body,body);assert.equal(row.side,'laboratorio');assert.equal(row.author_id,USERS.recepcion);
+ assert.equal(row.author_name,original);assert.ok(row.author_role);assert.equal(row.operation_id,key);
+ assert.ok(new Date(row.at).getTime()>=before-1000&&new Date(row.at).getTime()<=after+1000);
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_messages WHERE laboratory_id=$1 AND order_id=$2 AND author_id=$3 AND operation_id=$4',[config.labId,accepted.id,USERS.recepcion,key])).rows[0].n,1);
+ const tooLong=await http.post(recepcion,path,{text:'😀'.repeat(2001)});
+ assert.equal(tooLong.status,400,JSON.stringify(tooLong.body));assert.equal(tooLong.body.code,'TEXTO_DEMASIADO_LARGO');
+ assert.equal(tooLong.body.message,'El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtelo para enviarlo.');
+ const blank=await http.post(recepcion,path,{text:' \n\ufeff '});
+ assert.equal(blank.status,422,JSON.stringify(blank.body));assert.equal(blank.body.code,'CAMPO_OBLIGATORIO');assert.equal(blank.body.message,'Escriba el mensaje.');
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_messages WHERE laboratory_id=$1 AND order_id=$2',[config.labId,accepted.id])).rows[0].n,1);
+ try{
+  await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,USERS.recepcion,'Nombre posterior · SINTÉTICO']);
+  const thread=await http.get(coordinador,path);assert.equal(thread.status,200,JSON.stringify(thread.body));
+  const persisted=thread.body.items.find(item=>item.id===sent.body.message_id);assert.ok(persisted);assert.equal(persisted.author_name,original);assert.equal(persisted.author_role,row.author_role);
+ }finally{await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,USERS.recepcion,original]);}
+});
+
+test('CA-239: la base rechaza UPDATE y DELETE del mensaje aceptado',async()=>{
+ const accepted=(await owner.query(`SELECT o.id FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+  WHERE o.laboratory_id=$1 AND a.approved_at IS NOT NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL ORDER BY o.id LIMIT 1`,[config.labId])).rows[0];
+ assert.ok(accepted);
+ const sent=await http.post(recepcion,`/api/v1/captura/ordenes/${accepted.id}/mensajes`,{text:'Mensaje inmutable CA-239 SINTÉTICO'});
+ assert.equal(sent.status,201,JSON.stringify(sent.body));const id=sent.body.message_id;
+ const c=await owner.connect();try{
+  await c.query('BEGIN');await c.query('SAVEPOINT ca239_update');
+  await assert.rejects(c.query('UPDATE order_messages SET body=body WHERE laboratory_id=$1 AND id=$2',[config.labId,id]),e=>/immutable/i.test(e.message));
+  await c.query('ROLLBACK TO SAVEPOINT ca239_update');await c.query('SAVEPOINT ca239_delete');
+  await assert.rejects(c.query('DELETE FROM order_messages WHERE laboratory_id=$1 AND id=$2',[config.labId,id]),e=>/immutable/i.test(e.message));
+  await c.query('ROLLBACK TO SAVEPOINT ca239_delete');await c.query('COMMIT');
+ }finally{c.release();}
+ const kept=(await owner.query('SELECT body FROM order_messages WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows;
+ assert.deepEqual(kept,[{body:'Mensaje inmutable CA-239 SINTÉTICO'}]);
+});

@@ -50,6 +50,6 @@ export default function CapturaChatPanel({orderId,contextId=null,cycle={},permis
    </>}
   <button type="button" disabled={loading||busy||uncertain} onClick={()=>load()}>Actualizar mensajes</button>
   {closed&&<p>La orden está cerrada. El chat se conserva en sólo lectura.</p>}
-  {canWrite&&<form onSubmit={enviar} noValidate><label>Mensaje<textarea value={text} onChange={e=>setText(e.target.value)} rows={4} disabled={busy||uncertain} aria-invalid={longitudTexto(text)>2000}/><small>{longitudTexto(text).toLocaleString('es-MX')} / 2,000 caracteres</small></label><button type="submit" disabled={busy||uncertain||Boolean(errorTextoChatCaptura(text))}>Enviar mensaje</button></form>}
+  {canWrite&&<form onSubmit={enviar} noValidate><label>Mensaje<textarea value={text} onChange={e=>{setText(e.target.value);setError('');}} rows={4} disabled={busy||uncertain} aria-invalid={longitudTexto(text)>2000}/><small>{longitudTexto(text).toLocaleString('es-MX')} / 2,000 caracteres</small></label>{longitudTexto(text)>2000&&<p role="alert">{errorTextoChatCaptura(text)}</p>}<button type="submit" disabled={busy||uncertain||Boolean(errorTextoChatCaptura(text))}>Enviar mensaje</button></form>}
  </details></section>;
 }

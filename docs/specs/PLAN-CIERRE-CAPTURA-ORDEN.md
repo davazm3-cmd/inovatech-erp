@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `5d57671` al iniciar S5). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `20d8c30` al iniciar S6). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -17,7 +17,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
 | 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 cerrado: convertir presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
 | 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 cerrado: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
-| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 provisional: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
+| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 cerrado: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
 
 La secuencia es provisional después de S2: se adelanta trabajo desbloqueado sin convertir una decisión pendiente en regla. El plan de construcción original conserva su mapa F0–F10 y puertas de fase; este documento gobierna el **orden de cierre por sprints**.
@@ -138,3 +138,16 @@ Un solo sprint activo y una tarea en curso. No se prevé migración. El estado o
 | 5 | Regresión y aceptación | Build, lint, unitarias, API global y navegador focal en arnés aislado; DB isolation e instalación sin ejemplos si hay migración. Conciliar CA-174 solo si el recorrido íntegro y los rechazos pasan, con fallas/omisiones explícitas. |
 
 Una tarea en curso cada vez. El estado operativo se registra en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). No se presupone migración: la tabla `order_change_requests` y el adaptador de aplicación ya existen; se verificará si requieren corrección antes de tocar esquema.
+
+## S6 · mensaje íntegro e inmutable (CA-239)
+
+**Resultado funcional comprometido:** en una orden aceptada sintética, enviar exactamente 2,000 caracteres y conservar texto, autor, lado, papel y hora del servidor; rechazar 2,001 sin recortar y espacios solos con los códigos de V-342/V-341; reintentar la misma clave sin duplicar; impedir UPDATE y DELETE; conservar el nombre original del autor aunque cambie su perfil. La pantalla muestra contador y error claros, y no ofrece edición ni borrado. CA-238/240 siguen con su propio estado de aceptación.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Contrato y base reproducible | Cotejar R-239, V-341/342/345, API, migración 103 y pantalla; ejecutar la API focal existente en arnés aislado e identificar brechas con aserciones precisas antes de cambiar producto. |
+| 2 | Límite, replay y autor congelado | API aislada: 2,000 caracteres íntegros y hora/lado/papel del servidor; 2,001 da 400 `TEXTO_DEMASIADO_LARGO` con cuenta exacta, espacios solos 422 `CAMPO_OBLIGATORIO`; ambos no escriben. Misma clave y cuerpo, un mensaje; nombre y papel persisten tras cambiar perfil. Corregir solo fallos reproducidos. |
+| 3 | Inmutabilidad y pantalla | Base aislada rechaza UPDATE y DELETE; navegador aislado de orden aceptada muestra contador permanente, error claro para 2,001, permite 2,000, muestra autor/lado/hora y ninguna acción de edición/borrado. Ajustar solo defectos observados. |
+| 4 | Regresión y conciliación | Build, lint, unitarias, API global y navegador focal; si hay migración, DB isolation e instalación sin ejemplos. Conciliar CA-239 solo si pasan los criterios íntegros; registrar fallidas, omitidas y no ejecutadas. |
+
+Una tarea en curso a la vez. `order_messages` y su disparador inmutable ya existen; no se presupone una migración.
