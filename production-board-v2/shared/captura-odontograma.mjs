@@ -4,6 +4,7 @@ import {validarPrincipalDeclarado}from './captura-declaraciones.mjs';
 // Captura F2: modelo normalizado compartido, R-39 a R-47, R-57, R-67, R-73 y R-250.
 // No precios, materiales ni dientes en JSON clínico; catálogo resuelto por el servidor.
 export const PAPELES=Object.freeze(['unidad','pilar_puente','pontico','diente_repuesto','pilar_removible','anclaje_componente','sitio_planeado']);
+const PAPEL_ETIQUETA=Object.freeze({unidad:'una unidad',pilar_puente:'un pilar de puente',pontico:'un póntico',diente_repuesto:'un diente repuesto',pilar_removible:'un pilar de removible',anclaje_componente:'un anclaje o componente',sitio_planeado:'un sitio planeado'});
 const FABRICA=new Set(['unidad','pilar_puente','pontico','diente_repuesto']);
 const ARCADAS={superior:[1,2,5,6],inferior:[3,4,7,8]};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -106,7 +107,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
      if(!text(t.mark_text))error('AVISO_SIN_MOTIVO',msg,{...extra,diente:t.tooth});else warnings.push({codigo:'COMBINACION_CON_MOTIVO',mensaje:msg,...extra,diente:t.tooth});
     }
     if(t.mark_text!=null&&(!text(t.mark_text)||longitudTexto(t.mark_text)>500)||t.tooth_mark==='otro'&&!text(t.mark_text)||t.tooth_mark!=null&&!['se_extraera','erupcion_o_brackets','reservorio','otro'].includes(t.tooth_mark))error('MARCA_INVALIDA','La marca necesita un texto válido de hasta 500 caracteres.',extra);
-    if((allowed||exceptionOnly)&&(t.pontic_type!=null&&(role!=='pontico'||!['anatomico','reducido','prensado'].includes(t.pontic_type))||t.abutment_type!=null&&(role!=='pilar_puente'||!['corona_completa','cofia'].includes(t.abutment_type))))error('ATRIBUTO_NO_APLICA','El tipo de póntico o de pilar de puente no corresponde al papel.',{...extra,diente:t.tooth});
+    if((allowed||exceptionOnly)&&(t.pontic_type!=null&&(role!=='pontico'||!['anatomico','reducido','prensado'].includes(t.pontic_type))||t.abutment_type!=null&&(role!=='pilar_puente'||!['corona_completa','cofia'].includes(t.abutment_type))))error('ATRIBUTO_NO_APLICA',t.abutment_type!=null&&role!=='pilar_puente'?`El tipo de pilar (corona completa o cofia) solo se indica en un pilar de puente; el ${t.tooth} es ${PAPEL_ETIQUETA[role]??role}.`:'El tipo de póntico o de pilar de puente no corresponde al papel.',{...extra,diente:t.tooth});
     if(t.shade_other!=null&&t.shade_code!=null||t.shade_other!=null&&(!text(t.shade_other)||longitudTexto(t.shade_other)>100)||t.shade_catalog!=null&&t.shade_catalog!=='colores'||(t.shade_catalog!=null)!==(t.shade_code!=null))error('COLOR_INVALIDO','Seleccione un color del catálogo o un texto Otro de hasta 100 caracteres.',extra);
     if(state==='implante'&&meta.implant_data_policy==='obligatorio'&&(!states.get(t.tooth)?.implant_system_code||!states.get(t.tooth)?.implant_connection_code))warnings.push({codigo:'DATO_REQUERIDO',mensaje:`Faltan datos del implante en el diente ${t.tooth}; el concepto los pide.`,...extra,diente:t.tooth,blocks_acceptance:true});
     if(t.mouth_order!=null&&(!Number.isInteger(t.mouth_order)||t.mouth_order<1||mouthorders.has(t.mouth_order)))error('ORDEN_BOCA_INVALIDO','El orden de boca debe ser único y positivo.',extra);mouthorders.add(t.mouth_order);

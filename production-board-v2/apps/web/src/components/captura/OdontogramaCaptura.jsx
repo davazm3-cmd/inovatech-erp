@@ -51,6 +51,9 @@ export function aplicarSeleccionEditor(value,{workId,lineKey,teeth,role,meta}){
  const order=ordenBoca(target.teeth.map(t=>t.tooth));target.teeth=target.teeth.map(t=>({...t,mouth_order:order.indexOf(t.tooth)+1}));
  return {value:next,applied,rejected};
 }
+// V-127: «Se aplicó «{concepto}» a {k} de {n} dientes.» y un renglón «No se aplicó a: {diente}: {motivo}.» por diente rechazado.
+export function avisoAplicacionEditor(concepto,k,n,rejected=[]){
+ return [`Se aplicó «${concepto??'Concepto sin configurar'}» a ${k} de ${n} dientes.`,...rejected.map(r=>`No se aplicó a: ${r.tooth}: ${String(r.reason).replace(/\.$/,'')}.`)].join('\n');}
 export function copiarDienteEditor(value,{workId,lineKey,source,destinations,meta}){
  const line=value.works.find(w=>w.id===workId)?.lines.find(l=>l.line_key===lineKey),origin=line?.teeth.find(t=>t.tooth===source);
  if(!origin)return {value,applied:[],rejected:destinations.map(tooth=>({tooth,reason:'El diente origen no está en la línea.'}))};
@@ -85,7 +88,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
  const selectRange=n=>{if(peer(n))return;const start=selectionAnchor.current;if(start==null){select(n);return;}setSelectedTeeth(xs=>ordenBoca([...new Set([...xs,...rangoEditor(value,start,n).filter(t=>!peer(t))]) ]));};
  const apply=(copy=false)=>{if(!line)return;const result=copy?copiarDienteEditor(value,{workId:work.id,lineKey:line.line_key,source:Number(copySource),destinations:selectedTeeth,meta}):aplicarSeleccionEditor(value,{workId:work.id,lineKey:line.line_key,teeth:selectedTeeth,role,meta});
   if(result.applied.length)emit(result.value);
-  setNotice(`Se aplicó a ${result.applied.length} de ${selectedTeeth.length} dientes.${result.rejected.length?' No se aplicó a: '+result.rejected.map(r=>`${r.tooth}: ${r.reason}`).join(' · '):''}`);
+  setNotice(avisoAplicacionEditor(meta?.display_name,result.applied.length,selectedTeeth.length,result.rejected));
   setSelectedTeeth([]);};
  const click=(n,event)=>{if(mode==='seleccion'){if(event?.shiftKey)selectRange(n);else select(n);}
   else emit(estadoDienteEditor(value,n,mode));};
@@ -103,7 +106,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
  const findTarget=async()=>{if(!contextId||!customerId||!lookupId.trim())return;const seq=++targetLookupSeq.current;setTargetBusy(true);setTargetError('');setTargetSource(null);try{const found=await api(`/captura/ordenes/${encodeURIComponent(lookupId.trim())}`,{headers:{'X-Order-Context':contextId}});if(found.customer_id!==customerId)throw Error('La orden original debe pertenecer a la misma clínica.');if(seq===targetLookupSeq.current)setTargetSource(found);}catch(e){if(seq===targetLookupSeq.current)setTargetError(describeError(e));}finally{if(seq===targetLookupSeq.current)setTargetBusy(false);}};
  return <section data-capture-id="captura.odontograma-captura.pantalla-01" data-help-id="captura.odontograma" className="captura-odontograma" aria-label="Odontograma de captura">
   <h2>Odontograma y líneas clínicas</h2><p>El estado describe la boca. Los conceptos y sus líneas determinan el trabajo; marcar Ausente o Implante no cobra.</p>
-  <fieldset disabled={disabled}><div><button type="button" onClick={undo} disabled={!history.past.length}>Deshacer acción del editor</button><button type="button" onClick={redo} disabled={!history.future.length}>Rehacer acción del editor</button>{notice&&<p data-capture-id="captura.odontograma-captura.estado-01" role="status">{notice}</p>}</div>
+  <fieldset disabled={disabled}><div><button type="button" onClick={undo} disabled={!history.past.length}>Deshacer acción del editor</button><button type="button" onClick={redo} disabled={!history.future.length}>Rehacer acción del editor</button>{notice&&<p data-capture-id="captura.odontograma-captura.estado-01" role="status" style={{whiteSpace:'pre-line'}}>{notice}</p>}</div>
    <label>Dentición<select data-capture-id="captura.odontograma-captura.campo-01" value={value?.dentition??''} onChange={e=>emit({...structuredClone(value),dentition:e.target.value})}><option value="">Seleccione la dentición</option><option value="adulta">Adulta</option><option value="infantil">Infantil</option><option value="mixta">Mixta</option></select></label>
    <div className="captura-odontograma-controles"><label>Trabajo activo<select data-capture-id="captura.odontograma-captura.campo-02" value={work?.id??''} onChange={e=>{setWork(e.target.value);setLine('');setRole('');setProposal(null);setSelectedTeeth([]);}}><option value="">Seleccione trabajo</option>{works.map((w,i)=><option value={w.id} key={w.id}>Trabajo {i+1}</option>)}</select></label>
     <label>Línea activa<select data-capture-id="captura.odontograma-captura.campo-03" value={line?.line_key??''} onChange={e=>{setLine(e.target.value);setRole('');setProposal(null);setSelectedTeeth([]);}}><option value="">Seleccione línea</option>{work?.lines.map(l=><option value={l.line_key} key={l.line_key}>Línea {l.line_no} · {metaMap.get(`${l.catalog_item_id}/${l.catalog_item_version}`)?.display_name??'Concepto sin configurar'}</option>)}</select></label>

@@ -46,7 +46,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await tooth(14).click();await tooth(16).click({modifiers:['Shift']});await tooth(13).click();
    for(const n of [13,14,15,16])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`Shift incluye ${n}`);
    await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
-   await odont.getByText(/Se aplicó a 2 de 3 dientes/).waitFor();await odont.getByText(/13: El diente está ausente/).waitFor();
+   await odont.getByText(/Se aplicó «[^»]+» a 2 de 3 dientes/).waitFor();await odont.getByText(/No se aplicó a: 13: El diente está ausente\./).waitFor();
    assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);assert.match(await tooth(15).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
 
@@ -62,7 +62,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await tooth(14).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
    await tooth(15).click();await tooth(16).click();await tooth(13).click();
    await odont.getByRole('combobox',{name:'Copiar desde diente'}).selectOption('14');await odont.getByRole('button',{name:'Copiar a la selección'}).click();
-   await odont.getByText(/Se aplicó a 2 de 3 dientes/).waitFor();assert.match(await tooth(16).getAttribute('aria-label'),/en línea activa/);
+   await odont.getByText(/Se aplicó «[^»]+» a 2 de 3 dientes/).waitFor();assert.match(await tooth(16).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Quitar diente 14 de esta línea'}).click();const warning=odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'});
    await warning.getByText(/Se quitará el diente 14/).waitFor();await warning.getByRole('button',{name:'Conservar datos'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Limpiar esta línea'}).click();await warning.getByText(/Se quitarán 3 dientes/).waitFor();await warning.getByRole('button',{name:'Confirmar y continuar'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);

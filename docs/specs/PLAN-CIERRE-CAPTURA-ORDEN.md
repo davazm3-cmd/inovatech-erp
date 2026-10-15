@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S22 cerrados (detalle abajo); S23 activo**. Aplica al worktree `feat/captura-f1-validacion` (HEAD del cierre de S22 al iniciar S23). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S23 cerrados (detalle abajo); S24 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -465,3 +465,50 @@ ya no da 503; textos literales de V-033 y V-355; CA-031 responde 400 `CAMPO_OBLI
 build 0, lint 0, unitarias 515/515, `test:api` 49 grupos, 1 589 aprobadas, 0 fallidas, 3 omitidas (Playwright en
 `--sin-servidores`). Siguiente: S23 (§11.3, CA-049, 051, 054, 056).
 
+
+## S23 · acciones del odontograma (§11.3, CA-049, 051, 054, 056) · 2026-10-15
+Línea base en CAPTURA-ACTIVA: las cuatro son parciales. Cuatro ejecutores Sonnet en paralelo, archivos propios y
+`--caso` `s23t1_*` a `s23t4_*`. V-127 y V-129 fijan texto literal: se alinea el producto.
+1. **CA-056 en shared.** Mensaje V-129 en `shared/captura-odontograma.mjs` y unitaria nueva: cofia o corona completa en
+   el pilar 35 válidas; en póntico y unidad `ATRIBUTO_NO_APLICA` con el texto de V-129; valor fuera del catálogo.
+2. **CA-056 por API.** Cofia en el pilar no cambia la cotización; cofia en póntico 422 `ATRIBUTO_NO_APLICA` sin guardar.
+3. **CA-051 y CA-054.** Aviso V-127 literal en `OdontogramaCaptura.jsx` (con su e2e); unitaria nueva: rechazos
+   informados por rango, cuadrante, arcada y todos; copiar deja el 13 ausente y copia tipo de póntico y de pilar.
+4. **CA-049.** Cambiar lo ya guardado crea versión nueva y la anterior queda en la historia; aclarar «quitar una
+   estructura» contra la SPEC y cubrirlo o dejar el hueco escrito.
+5. **Regresión y conciliación.**
+
+### Cierre de S23 · 2026-10-15
+5/5. CA-051, 054 y 056 verificadas; CA-049 parcial («quitar una estructura» sin acción propia y sin definición en la
+SPEC). Producto: textos V-127 (aplicar y copiar) y V-129 (tipo de pilar) literales. Regresión: build 0, lint 0,
+unitarias 525/525, e2e del odontograma con servidores 1/1, `test:api` 49 grupos 1 592 aprobadas, 0 fallidas, 3 omitidas.
+La primera corrida de `test:api` cortó en `api_lecturas` por tiempo agotado de consulta bajo carga (503); sola pasó 9/9 y
+la corrida completa repetida quedó verde.
+
+## Secuencia por sección S24–S47 y agentes por sprint · 2026-10-15
+David: «de acuerdo» con armar los sprints por sección completa, y pidió fijar cuántos agentes usar por sprint. Esta
+tabla sustituye a la provisional S24–S30. Conteos de la matriz al cerrar S23: unos 196 `pendiente`, de los cuales unos
+10 son externos (CA-000, 143, 150, 151, 154, 156, 157, 175, 178, 195) y no entran en sprints hasta tener el dato o la
+decisión. Cada sprint toma de 7 a 10 filas de una sola sección. Si la línea base muestra más trabajo de producto, se parte.
+
+| Sprint | Sección | Filas |
+|---|---|---:|
+| S24 | §11.4 tipos de trabajo (I): CA-064, 070, 081 y vecinas | 8 |
+| S25–S27 | §11.4 tipos de trabajo (II–IV), con CA-085, 087, 089 | 23 |
+| S28–S30 | §11.1 actores y acceso, parciales restantes | 23 |
+| S31–S32 | §11.3 odontograma, parciales restantes | 16 |
+| S33–S36 | §11.5 precio, sin fuentes de CA-000 | 33 |
+| S37–S38 | §11.6 fechas y urgencia | 14 |
+| S39–S40 | §11.7 elementos y pruebas, sin CA-143 | 11 |
+| S41 | §11.8 archivos, fuera de CA-150 a 157 | 7 |
+| S42–S44 | §11.9 estados y versiones, sin CA-175 y 178 | 25 |
+| S45–S46 | §11.10 cancelación y duplicados, sin CA-195 | 19 |
+| S47 | §11.11, §11.12 y filas sueltas | ≈12 |
+
+**Agentes por sprint (todos Sonnet).**
+- 1 explorador hace la línea base del sprint siguiente, solo leyendo, mientras corre la regresión del actual.
+- De 4 a 5 ejecutores en paralelo, uno por tarea y archivo propio, cada uno con su `--caso` en el arnés. En §11.5 son 5.
+- La regresión es una sola corrida secuencial, que hace la sesión principal o 1 verificador.
+- En total, de 6 a 7 agentes por sprint. No más de 5 a la vez con el arnés: con más carga aparecen tiempos agotados
+  ajenos al cambio (`lecturas` en S23).
+- Las decisiones de producto y los textos de la SPEC los resuelve la sesión principal.

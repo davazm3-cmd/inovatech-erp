@@ -1219,3 +1219,31 @@ producto con la SPEC, igual que en S22 y S23. Ninguna de las tres depende de las
 Regresión `/private/tmp/captura-s22-t5`: build 0, lint 0, unitarias 515/515, `test:api` 49 grupos 1 589 aprobadas,
 0 fallidas, 3 omitidas (Playwright con `--sin-servidores`), ninguna sin ejecutar. Matriz: CA-029, 030, 031, 033, 034,
 036, 037 y 038 verificadas; CA-032 y CA-035 parciales con el hueco escrito. Commit local sin push. Siguiente: S23.
+
+### Inicio S23 · 2026-10-15 · HEAD `2063f24`
+David: «dale al 24» (S22 se cerró primero; S23 y S24 en orden). Tareas 1–4 en paralelo con cuatro ejecutores Sonnet.
+
+**S23 tareas 1–4 (cuatro ejecutores Sonnet en paralelo).**
+- T1 CA-056 shared: ATRIBUTO_NO_APLICA por tipo de pilar fuera de un pilar de puente lleva V-129 literal
+  (`shared/captura-odontograma.mjs`, `PAPEL_ETIQUETA`). Interpretación registrada: `{papel}` va con artículo («el 36 es
+  un póntico») para que la frase sea gramatical. Póntico mal aplicado y valores fuera de catálogo conservan el mensaje
+  genérico (V-129 no los cubre). Nueva `tests/captura-ca056-tipo-pilar.test.mjs` 4/4; unitarias 519/519.
+- T2 CA-056 API (`captura-s23-pilar-api.test.js`, 2/2): puente 35-36-37; sin tipo, cofia o corona completa en el 35 →
+  2 800,00 en los tres y el tipo guardado en la línea; cofia en el póntico → 422 `ATRIBUTO_NO_APLICA` (diente 36), sin
+  escritura.
+- T3 CA-051/054: aviso V-127 literal (`avisoAplicacionEditor` en `OdontogramaCaptura.jsx`, concepto y un renglón por
+  diente) para aplicar y copiar; e2e ajustado; nueva `tests/captura-s23-seleccion-copia.test.mjs` 6/6 (rango, cuadrante,
+  arcada, todos con rechazos informados; copiar deja el 13 ausente y copia tipo de póntico y de pilar). Arcada y «todos»
+  se arman en el componente: la unitaria prueba la lógica pura que reciben.
+- T4 CA-049 (`captura-s23-ca049-version.test.js`, 1/1): orden enviada; quitar el 13 crea `work_revision` 2 y la 1 sigue
+  con 11-13; cambiar fija → implante crea la 3; la historia muestra dos `orden_editada` con motivo y antes/después.
+  Hueco: «quitar una estructura» (R-49) no tiene acción propia en Captura; la SPEC no define «estructura».
+En curso: e2e del odontograma con servidores (`s23_e2e_odonto`, web 3041/api 3141) y regresión completa.
+
+### Cierre S23 · 2026-10-15
+Regresión `/private/tmp/captura-s23-t5`: build 0, lint 0, unitarias 525/525; e2e del odontograma con servidores
+(`--web 3027 --api 3127`; el arnés solo admite web 3021–3029) 1/1; `test:api` 49 grupos 1 592 aprobadas, 0 fallidas,
+3 omitidas. Primera corrida cortada en `api_lecturas` (503 por tiempo agotado bajo carga; sola 9/9; repetida completa
+verde). Matriz: CA-051, 054, 056 verificadas; CA-049 parcial. David (2026-10-15): de acuerdo con la secuencia por
+sección S24–S47 y autoriza seguir sin supervisión hasta S47 con commit local por sprint; las decisiones de negocio se
+anotan y se le entregan juntas.
