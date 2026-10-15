@@ -47,7 +47,9 @@ test('CA209/212: actores y sesiones distintos, envío concurrente devuelve uno20
  assert.notEqual(session.token,otherSession.token);assert.notEqual(session.user,otherSession.user);
  const keys=[randomUUID(),randomUUID()],results=await Promise.all([submit(session,ctx,a,keys[0]),submit(otherSession,otherCtx,b,keys[1])]);
  assert.deepEqual(results.map(r=>r.status).sort(),[200,409],JSON.stringify(results.map(r=>r.body)));const winner=results[0].status===200?0:1,loser=1-winner,ds=[a,b],ss=[session,otherSession],cs=[ctx,otherCtx];
- assert.equal(results[loser].body.code,'DUPLICADO');const count=await events(ds[winner].order_id);assert.equal(count,1);
+ assert.equal(results[loser].body.code,'DUPLICADO');const winningFolio=(await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,ds[winner].order_id])).rows[0].folio;
+ assert.match(results[loser].body.message,/^No se puede guardar: ya existe la orden /);assert.ok(results[loser].body.message.includes(winningFolio));assert.match(results[loser].body.message,/capturada por .+ \(.+\)/);
+ const count=await events(ds[winner].order_id);assert.equal(count,1);
  assert.deepEqual((await submit(ss[loser],cs[loser],ds[loser],keys[loser])).body,results[loser].body);assert.equal(await events(ds[winner].order_id),count);
  assert.deepEqual((await submit(ss[winner],cs[winner],ds[winner],keys[winner])).body,results[winner].body);
  const state=(await owner.query('SELECT submitted_at FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,ds[loser].order_id])).rows[0];assert.equal(state.submitted_at,null);
@@ -69,7 +71,8 @@ test('CA210/223: portal fuera del alcance no recibe identidad; actividad legacy 
  for(const permission of ['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,portalCtx.id,permission]);
  const pol=await http.post(otherSession,`/api/v1/captura/clientes/${target.customer_id}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:target.revision,reason:'Portal SINTÉTICO duplicados'});assert.equal(pol.status,200,JSON.stringify(pol.body));
  const ps=await sesion(u),d=await draft(ps,portalCtx,patient),r=await submit(ps,portalCtx,d);assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'DUPLICADO');assert.equal(r.body.duplicate.outside_scope,true);assert.deepEqual(r.body.duplicate.visible,[]);
- for(const secret of [original.order_id,ctx.customer_id,dentist,patient])assert.ok(!JSON.stringify(r.body).includes(secret),`filtración de dato ${secret}`);
+ const hiddenFolio=(await owner.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,original.order_id])).rows[0].folio;
+ for(const secret of [original.order_id,hiddenFolio,ctx.customer_id,dentist,patient])assert.ok(!JSON.stringify(r.body).includes(secret),`filtración de dato ${secret}`);
  const activity=`/api/v1/tablero/ordenes/${original.order_id}/actividad`;const lab=await http.get(otherSession,activity);assert.equal(lab.status,200,JSON.stringify(lab.body));assert.ok(JSON.stringify(lab.body).includes('duplicado_bloqueado'));
  const portal=await http.get(ps,activity);assert.equal(portal.status,403);assert.ok(!JSON.stringify(portal.body).includes(patient));
  } finally {

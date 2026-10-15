@@ -286,3 +286,17 @@ Una tarea en curso a la vez. No se presupone migración ni cambio de producto.
 Una tarea en curso a la vez. No se presupone migración.
 
 **Cierre S15:** 3/4 tareas terminadas; [CA-225](CONCILIACION-CAPTURA-ORDEN.md) permanece `pendiente` porque faltó ejecutar «Cancelar» y «Volver» en navegador con captura sucia. Enter, navegación SPA y `beforeunload` tienen evidencia aislada; build/lint 0 y unitarias 509/509. La brecha se registra en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md) para otro sprint.
+
+## S16 · mensajes de duplicados por audiencia (CA-223)
+
+**Resultado funcional comprometido:** el rechazo de un duplicado fuera del alcance del portal y la ausencia de configuración de ventana no revelan folio, dentista, otro cliente ni nombre del laboratorio; el laboratorio conserva el detalle de su duplicado visible. No se cambia la política de duplicados.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Línea base y rutas de mensajes | Cotejar R-223/CA-223, proyección de duplicados, mensajes y pruebas actuales; registrar brechas sin auditoría general. |
+| 2 | Portal fuera de alcance y sin ventana | API aislada con envíos sintéticos: comprobar mensaje y cuerpo sin identificadores ajenos, y 409 de configuración sin nombre del ámbito. Corregir solo defecto reproducido. |
+| 3 | Laboratorio visible y regresión | API aislada exige detalle de orden, fecha y capturista para laboratorio autorizado; build, lint y unitarias. Conciliar CA-223 y hacer commit local selectivo. |
+
+Una tarea en curso a la vez. Sin migración prevista.
+
+**Cierre S16:** 3/3 tareas terminadas; [CA-223](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 7/7, build/lint 0 y unitarias 509/509; detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
