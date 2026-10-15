@@ -267,7 +267,7 @@ Los estados de esta tabla son pendientes de verificación integral, aunque exist
 | CA-224 | R-224 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-225 | R-225 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-226 | R-226 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
-| CA-227 | R-227 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
+| CA-227 | R-227 | pendiente (S7 parcial, 2026-10-14) | [Puerta de compilación](../../production-board-v2/dev/erp/verificar-ayuda-captura.mjs) y [catálogo](../../production-board-v2/shared/captura-ayuda.mjs): 35 guías y 45 anclas declaradas con referencia exacta. [Mutaciones](../../production-board-v2/tests/captura-ca227-compilacion.test.mjs) 5/5: tipo sin guía, id/regla/estado/permiso falsos, límite paciente 200 y ancla sin guía rechazados. [Pantalla](../../production-board-v2/apps/web/src/pages/CapturaOrdenPage.jsx) y [ayuda](../../production-board-v2/apps/web/src/components/captura/AyudaCaptura.jsx) muestran tema según campo enfocado, versión e ids estables; [navegador aislado](../../production-board-v2/tests/captura-ca227-ayuda.e2e.mjs) 1/1 (`s7_ca227_ui8`). Build, lint y unitarias 502/502, salida 0. Falta inventario y prueba exhaustivos de identificadores de cada campo, mensaje de error y estado en todas las superficies de Captura y contraste completo de cada afirmación de ayuda con reglas/órdenes/permisos/límites del servidor; no se certifica CA-227 completa. |
 | CA-228 | R-228 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 
 ## Límites externos confirmados

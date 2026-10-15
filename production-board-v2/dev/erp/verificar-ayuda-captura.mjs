@@ -22,8 +22,8 @@ export function verificarAyudaCapturaEnFuentes(root,{pageFile,guides=GUIAS_CAPTU
  const spec=path.resolve(root,'../docs/specs/SPEC-CAPTURA-ORDEN.md');
  if(existsSync(spec)){const text=readFileSync(spec,'utf8');for(const g of guides)for(const rule of g.rules??[])if(!text.includes(`##### ${rule} ·`))errors.push(`Regla no reconocida por SPEC: ${rule}`);}
  const publishedIds=new Set(guides.flatMap(g=>g.refs??[]));
- // Surfaces carrying stable anchors must have a published guide (editor leaves share their surface guide).
- for(const id of knownIds)if(!publishedIds.has(id)&&id!=='captura.ayuda'&&!['captura.guardar','captura.enviar'].includes(id)&&!guides.some(g=>id.startsWith(g.id+'.')))errors.push(`Ancla sin guía: ${id}`);
+ // Every declared field or surface anchor needs an exact published reference.
+ for(const id of knownIds)if(!publishedIds.has(id)&&id!=='captura.ayuda')errors.push(`Ancla sin guía: ${id}`);
  if(errors.length)throw new Error('Ayuda de captura inconsistente:\n'+errors.join('\n'));
  return {guides:guides.length,ids:knownIds.size,files:files.map(x=>path.relative(root,x.file))};
 }

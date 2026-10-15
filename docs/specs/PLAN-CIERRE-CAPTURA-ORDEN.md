@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `20d8c30` al iniciar S6). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `34155c9` al iniciar S7). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -17,7 +17,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
 | 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 cerrado: convertir presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
 | 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 cerrado: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
-| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 cerrado: mensaje de orden íntegro e inmutable con autor conservado (CA-239). Después, ayuda/asistente CA-227/228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
+| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 cerrado: mensaje de orden íntegro e inmutable con autor conservado (CA-239). S7 cerrado: puerta de ayuda y tema por campo (CA-227 parcial). Siguen inventario integral CA-227, asistente CA-228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
 
 La secuencia es provisional después de S2: se adelanta trabajo desbloqueado sin convertir una decisión pendiente en regla. El plan de construcción original conserva su mapa F0–F10 y puertas de fase; este documento gobierna el **orden de cierre por sprints**.
@@ -151,3 +151,18 @@ Una tarea en curso cada vez. El estado operativo se registra en [CAPTURA-ACTIVA]
 | 4 | Regresión y conciliación | Build, lint, unitarias, API global y navegador focal; si hay migración, DB isolation e instalación sin ejemplos. Conciliar CA-239 solo si pasan los criterios íntegros; registrar fallidas, omitidas y no ejecutadas. |
 
 Una tarea en curso a la vez. `order_messages` y su disparador inmutable ya existen; no se presupone una migración.
+
+## S7 · ayuda de captura vinculada a código y pantallas (CA-227)
+
+**Resultado funcional comprometido:** el paquete web falla al compilar si un tipo habilitado carece de guía, una guía cita un ancla/regla/estado/permiso inexistente o anuncia un límite distinto del servidor. La ayuda accesible en Captura muestra el tema del campo enfocado, con anclas estables en guías y respuestas. Este recorte no declara completa CA-227 hasta cotejar todos los mensajes y estados de todas las superficies de captura.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Línea base y corpus | Ejecutar la validación y pruebas de ayuda actuales; inventariar anclas de Captura y distinguir brecha funcional de cobertura. Registrar resultado antes de cambiar producto. |
+| 2 | Puerta de compilación del catálogo | Pruebas de mutación del verificador real: tipo sin guía, referencia/regla/estado/permiso falsos, límite 200 frente a 300 y ancla visible sin guía deben fallar; corpus vigente debe pasar build. Corregir únicamente las brechas reproducidas. |
+| 3 | Ayuda contextual en pantalla | Al enfocar un campo con `data-help-id`, la ayuda presenta su guía publicada; guías y respuesta tienen ids estables; la pantalla mantiene acceso desde el inicio. Prueba pura de resolución y navegador aislado con campo paciente, límite 300 y estado de versión. |
+| 4 | Regresión y conciliación | Build, lint, unitarias y navegador focal; API global solo si cambia contrato HTTP/servidor, y arnés de base solo si cambia esquema. Registrar aprobadas, fallidas, omitidas y no ejecutadas; actualizar matriz CA-227 según alcance realmente probado. |
+
+Una tarea en curso a la vez. CA-228 conserva su criterio separado de privacidad del asistente; no se supone un servicio externo ni migración.
+
+**Cierre S7:** 4/4 tareas comprometidas y terminadas. La compilación y las mutaciones prueban el catálogo/anclas declarados; el navegador aislado prueba el tema contextual y la respuesta con id estable. CA-227 permanece pendiente por el inventario integral de campos, errores y estados y por la conciliación semántica completa de la ayuda. Detalle, resultados y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
