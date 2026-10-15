@@ -25,9 +25,7 @@ export async function registrar({app,pool,config}) {
     parse(z.strictObject({}),req.query ?? {});
     const trace=crearTrazaFases('production_summary');
     try {
-      const data=await calcularTablero(c,auth);
-      trace?.mark('calcular_tablero');
-      const result=resumenTablero(data);
+      const result=await calcularTablero.resumen(c,auth);
       trace?.mark('resumen_tablero');
       return result;
     } finally { trace?.finish(); }

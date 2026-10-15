@@ -27,6 +27,7 @@ export async function calcularSaludParalela(c,ctx,auxiliar,{auditoriaInventario=
     let turno=0;
     const colas=[crearColaConsultas(c),crearColaConsultas(segunda)];
     const lecturas={
+      cliente:c.cliente??c,
       query(...args){return colas[turno++%2].query(...args);},
       queryMeasured(sql,params,onTiming){
         const lane=turno++%2;

@@ -4,6 +4,8 @@
 export function crearColaConsultas(client) {
  let fin=Promise.resolve();
  return {
+  // Identidad de la conexión subyacente: las cachés comparten por transacción (c.transaccion) a través de ella.
+  cliente:client.cliente??client,
   query(...args){
    const resultado=fin.then(()=>client.query(...args));
    fin=resultado.then(()=>{},()=>{});

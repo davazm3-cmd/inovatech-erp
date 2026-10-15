@@ -150,7 +150,7 @@ process.on('message',async m=>{if(m==='reset-sql'){queries.clear();waits.length=
   else if(m==='stats-compact')process.send({tipo:'stats-compact',...compact()});else if(m==='stop')await close();});
 process.once('disconnect',()=>void close());process.once('SIGTERM',()=>void close());
 try{const start=performance.now();
-  app=await nuevaApp({calentarConexiones:true,dispatcher:true,planificador:true,registro:true});
+  app=await nuevaApp({calentarConexiones:true,dispatcher:true,planificador:true,refrescador:true,registro:true});
   app.addHook('onRequest',(req,_reply,done)=>{rutaStorage.run(req.routeOptions?.url??req.url.split('?')[0],done);});
   if(cutDiagnostic){
     app.addHook('onRequest',(req,_reply,done)=>{

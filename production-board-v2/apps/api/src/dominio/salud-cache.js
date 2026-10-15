@@ -129,14 +129,16 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 const estadisticas=new Map();
 function contadorCache(nombre,fuente){
   let cuenta=estadisticas.get(nombre);
-  if(!cuenta){cuenta={fuente,productores:0,calculos_propios:0,hit:0,wait:0,miss:{},fallback:{}};estadisticas.set(nombre,cuenta);}
+  if(!cuenta){cuenta={fuente,productores:0,calculos_propios:0,hit:0,wait:0,huella_compartida:0,reservas:0,esperas_reserva:0,esperas_agotadas:0,miss:{},fallback:{}};estadisticas.set(nombre,cuenta);}
   return cuenta;
 }
 const sumar=(objeto,clave)=>{objeto[clave]=(objeto[clave]??0)+1;};
 // Un fallback calcula en la petición sin poblar la caché: se cuenta como cálculo propio, no como productor.
 const propio=(cuenta,motivo)=>{sumar(cuenta.fallback,motivo);cuenta.calculos_propios++;};
 export function estadisticasCache(){return Object.fromEntries([...estadisticas].map(([k,v])=>[k,structuredClone(v)]));}
-export function reiniciarEstadisticasCache(){for(const v of estadisticas.values()){v.productores=0;v.calculos_propios=0;v.hit=0;v.wait=0;v.miss={};v.fallback={};}}
+export function reiniciarEstadisticasCache(){for(const v of estadisticas.values()){v.productores=0;v.calculos_propios=0;v.hit=0;v.wait=0;v.huella_compartida=0;v.reservas=0;v.esperas_reserva=0;v.esperas_agotadas=0;v.miss={};v.fallback={};}}
+// Un lector que esperaría una reserva que nadie libera (refrescador caído) produce él mismo pasado este plazo.
+const ESPERA_RESERVA_MAX_MS=10_000;
 
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
   fuente='global',nombre='sin_nombre'}) {
@@ -149,14 +151,35 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   const pertinente=fuente==='unidades'?' AND public.unit_change_relevant($1,scope_kind,scope_id)':'';
   const entradas=new Map();
   let ultimaMarcaObservada;
-  const resolver=async (c,ctx,calcularActual=calcular)=>{
+  // Reserva (P7, D-A5b): contador de transacciones con marca anunciadas (antes de su COMMIT) y aún no cubiertas por un
+  // refresco ni canceladas. Mientras es > 0, un lector que no encuentra su clave espera (acotado) a que cambie y vuelve a
+  // resolver una vez, en vez de producir; el refrescador la libera al registrar su entrada (alRegistrar) y resuelve con
+  // esperarReserva:false para no esperarse a sí mismo.
+  let reservas=0,cambioReserva=null;
+  const avisarReserva=()=>{if(cambioReserva){const r=cambioReserva;cambioReserva=null;r.resolve();}};
+  const esperarCambioReserva=()=>{if(!cambioReserva){let resolve;const promise=new Promise(r=>{resolve=r;});cambioReserva={promise,resolve};}return cambioReserva.promise;};
+  const reservar=()=>{reservas++;cuenta.reservas++;};
+  const liberarReserva=(n=1)=>{reservas=Math.max(0,reservas-(Number.isFinite(n)?n:reservas));avisarReserva();};
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null}={})=>{
     const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
       propio(cuenta,'no_disponible');entradas.clear();return calcularActual(c,ctx);
     }
-    const leerRevision=()=>consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab]);
-    const revision=(await (traza?traza.medir('version',leerRevision):leerRevision())).rows[0];
+    // Una huella de catálogo por transacción: dentro de una misma lectura (misma instantánea) todas las cachés de la
+    // misma fuente y parámetros comparten la consulta; `ahora_ms` se corrige con el tiempo transcurrido desde que se leyó.
+    const parametros=fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab];
+    const transaccion=(c.cliente??c).transaccion,claveHuella=transaccion?.huellas instanceof Map?`${fuente}:${JSON.stringify(parametros)}`:null;
+    const leerRevision=async()=>{
+      if(claveHuella===null)return (await consultarFuente(versionSql,parametros)).rows[0];
+      let memo=transaccion.huellas.get(claveHuella);
+      if(memo)cuenta.huella_compartida++;
+      else{memo={leida:performance.now(),promise:consultarFuente(versionSql,parametros).then(r=>r.rows[0])};transaccion.huellas.set(claveHuella,memo);
+        memo.promise.catch(()=>{transaccion.huellas.delete(claveHuella);});}
+      const fila=await memo.promise;
+      return {...fila,ahora_ms:String(Number(fila.ahora_ms)+(performance.now()-memo.leida))};
+    };
+    const revision=await (traza?traza.medir('version',leerRevision):leerRevision());
     if(traza){
       traza.marca(ultimaMarcaObservada!==undefined&&ultimaMarcaObservada!==revision.ultima_transaccion);
       ultimaMarcaObservada=revision.ultima_transaccion;
@@ -219,14 +242,28 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
         // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
-        return resolver(c,ctx,calcularActual);
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar});
+      }
+      if(reservas>0&&esperarReserva&&!trasReserva){
+        cuenta.esperas_reserva++;
+        const limite=performance.now()+ESPERA_RESERVA_MAX_MS;
+        while(reservas>0&&performance.now()<limite){
+          let temporizador;
+          await Promise.race([esperarCambioReserva(),new Promise(resolve=>{temporizador=setTimeout(resolve,Math.max(1,limite-performance.now()));})]);
+          clearTimeout(temporizador);
+        }
+        if(reservas>0)cuenta.esperas_agotadas++;
+        // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar});
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
       entrada.promise=calcularActual(c,ctx).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
         .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
-    }else {const estado=entrada.ready?'hit':'wait';cuenta[estado]++;traza?.cache(estado);}
+      if(alRegistrar)try{alRegistrar(entrada);}catch{/* el aviso nunca afecta al productor */}
+    }else {const estado=entrada.ready?'hit':'wait';cuenta[estado]++;traza?.cache(estado);
+      if(alRegistrar)try{alRegistrar(entrada);}catch{/* idem */}}
     // Compartir cálculo entre peticiones equivalentes; cada consumidor recibe
     // su copia para que presentación o permisos no modifiquen la de otro actor.
     const value=await (traza?traza.medir('espera_cache',()=>entrada.promise):entrada.promise);
@@ -247,19 +284,20 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       &&Object.values(value).every(v=>v===null||['string','number','boolean','undefined'].includes(typeof v)))return value;
     return structuredClone(value);
   };
-  if(fuente==='global')return resolver;
-  return async(c,ctx,calcularActual=calcular)=>{
+  const publicar=f=>Object.assign(f,{reservar,liberarReserva,get reservas(){return reservas;}});
+  if(fuente==='global')return publicar(resolver);
+  return publicar(async(c,ctx,calcularActual=calcular,opciones={})=>{
     // Un DDL o REVOKE puede confirmarse entre el preflight y la consulta de la
     // marca. Recuperar sólo errores de esa consulta; un error del productor
     // conserva su causa y se propaga sin reintentar el cálculo.
     let errorDeFuente;
-    const observado={query:(...args)=>c.query(...args),consultarFuente:async(...args)=>{
+    const observado={cliente:c.cliente??c,query:(...args)=>c.query(...args),consultarFuente:async(...args)=>{
       try {return await c.query(...args);}
       catch(e) {errorDeFuente=e;throw e;}
     }};
     await c.query('SAVEPOINT historial_fuente');
     try {
-      const value=await resolver(observado,ctx,calcularActual);
+      const value=await resolver(observado,ctx,calcularActual,opciones);
       await c.query('RELEASE SAVEPOINT historial_fuente');
       return value;
     } catch(e) {
@@ -269,7 +307,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       entradas.clear();
       return calcularActual(c,ctx);
     }
-  };
+  });
 }
 
 // Inclusión conservadora de las transacciones completadas. Dos instantáneas

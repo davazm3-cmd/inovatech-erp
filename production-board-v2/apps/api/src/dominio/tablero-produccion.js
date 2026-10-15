@@ -12,6 +12,55 @@ import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-
 const unidadesEntregadasPorPreparacion=new WeakMap();
 const contextosComerciales=new WeakMap();
 
+// Autorización sintética del productor único del tablero (P7, opción A): la unión, declarada en un solo lugar, de los
+// permisos con alcance laboratorio que consultan leerDatosTablero, contexto() y precisionPronostico. La preparación se
+// produce con todas las fuentes y cada actor recibe una proyección según sus facetas reales. La prueba
+// «el productor consulta exactamente los permisos declarados» (tablero-autorizacion-productor.test.js) falla si el camino
+// del productor empieza a consultar un permiso que no está aquí.
+export const PERMISOS_PRODUCTOR_TABLERO=Object.freeze(['produccion.leer','ordenes.leer','calidad.leer','inteligencia.leer',
+  'inteligencia.gestionar','ordenes.economia','finanzas.leer','finanzas.cxp','inventario.leer','inventario.costos',
+  'destajo.leer','nomina.leer',...ambito('produccion.costos').leer]);
+export function autorizacionProductorTablero() {
+  return Object.freeze({user_id:null,session_id:null,sintetica:'productor_tablero',
+    grants:Object.freeze([...new Set(PERMISOS_PRODUCTOR_TABLERO)].map(permission=>Object.freeze({permission,scope:'laboratorio'})))});
+}
+
+// Facetas de visibilidad del actor real: las mismas cinco que hoy forman parte de la clave de la caché del tablero.
+export function facetasDe(auth) {
+  return Object.freeze({economia:['ordenes.economia','finanzas.leer'].some(p=>labScope(auth,p)),
+    costos:ambito('produccion.costos').leer.some(p=>labScope(auth,p)),
+    comercial:labScope(auth,'ordenes.leer'),ncs:['produccion.leer','calidad.leer'].some(p=>labScope(auth,p)),
+    bi:labScope(auth,'inteligencia.leer')});
+}
+const FACETAS_TODAS=Object.freeze({economia:true,costos:true,comercial:true,ncs:true,bi:true});
+// Solo comercial y ncs cambian la fila derivada de una UP (orden adaptada y no conformidades): parten la memo del motor.
+export const claveFacetasFila=f=>`${f.comercial?'c':'-'}${f.ncs?'n':'-'}`;
+export const claveFacetas=f=>`${f.economia?'e':'-'}${f.costos?'$':'-'}${f.comercial?'c':'-'}${f.ncs?'n':'-'}${f.bi?'b':'-'}`;
+
+// Proyección por actor como ENTRADA del modelo (P7, opción A): sobre la preparación única (producida con todas las
+// fuentes) devuelve la preparación que ese actor habría obtenido con su propia autorización. No muta la preparación
+// congelada; conserva la referencia a la base (`__base`) para que la memo de UP derivadas se comparta por combinación de
+// facetas que alteran la fila. Con todas las facetas devuelve la misma referencia.
+export function proyectarPreparado(preparado,facetas) {
+  if(facetas.economia&&facetas.costos&&facetas.comercial&&facetas.ncs&&facetas.bi)return preparado;
+  const base=preparado.__base??preparado;
+  const parametros={...preparado.parametros,
+    ...(facetas.costos?{}:{costs:null}),
+    ...(facetas.bi?{}:{forecastAccuracy:[],forecastEstado:'sin_permiso'})};
+  const entrada=facetas.comercial&&facetas.ncs?preparado.entrada:{...preparado.entrada,
+    ...(facetas.comercial?{}:{ordersById:{}}),
+    ...(facetas.ncs?{}:{ncsPorUnidad:{},ncsAbiertas:[]})};
+  // Sin costos: el payload del ámbito «produccion.costos» no sale en la estructura (como hoy en leerEstructura).
+  const estructura=facetas.costos?preparado.estructura:{...preparado.estructura,costs_visible:false,
+    settings:Object.fromEntries(Object.entries(preparado.estructura?.settings??{}).filter(([k])=>k!=='produccion.costos'))};
+  // Como el canónico: economyVisible y hayOrdenes viajan dentro del contexto comercial (prepararOperacion); sin
+  // ordenes.leer son false y null aunque el actor tenga economía.
+  return {...preparado,__base:base,__facetas:facetas,parametros,entrada,estructura,
+    orders:facetas.comercial?preparado.orders:[],ordersById:facetas.comercial?preparado.ordersById:{},
+    hayOrdenes:facetas.comercial?preparado.hayOrdenes:null,
+    economyVisible:facetas.comercial&&facetas.economia&&Boolean(preparado.economyVisible),costsVisible:facetas.costos&&Boolean(preparado.costsVisible)};
+}
+
 // Fin del día civil en la zona del laboratorio, independiente de TZ del proceso.
 export function crearFinDeDiaEnZona(timezone) {
   const parts = new Intl.DateTimeFormat('sv-SE', {timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -98,21 +147,27 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 // Reutiliza fuentes SQL, nunca el motor ni el reloj de la presentación. La
 // vigencia termina al salir el primer hecho de las ventanas móviles de 30 días
 // o al cambiar la fecha civil. No se usa una edad arbitraria como garantía.
+// Una lectura del tablero por configuración: la caché de la preparación única (sin facetas en la clave) y la memo del
+// resumen por generación, facetas y segundo de reloj.
+const lecturasTablero=new WeakMap();
+const RESUMENES_POR_PREPARACION=8;
 export function crearLecturaTablero(config) {
-  const cache=crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms});
+  let compartido=lecturasTablero.get(config);
+  if(!compartido){
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap()};
+    lecturasTablero.set(config,compartido);
+  }
+  const {cache,resumenes}=compartido;
   const reloj=async c=>(await c.query(`SELECT ${isoText('transaction_timestamp()')} AS ahora,
     (extract(epoch FROM transaction_timestamp())*1000)::text AS instante,
     (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
-  return async(c,auth,options={})=>{
-    const trace=crearTrazaDominioProduccion();
-    try {
-      const t=await medirAsync(trace,'reloj',()=>reloj(c));
-      const ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante,
-        visibilidad:{economia:['ordenes.economia','finanzas.leer'].some(p=>labScope(auth,p)),
-          costos:ambito('produccion.costos').leer.some(p=>labScope(auth,p)),
-          comercial:labScope(auth,'ordenes.leer'),ncs:['produccion.leer','calidad.leer'].some(p=>labScope(auth,p)),
-          bi:labScope(auth,'inteligencia.leer')},detalleEntregadas:Boolean(options.detalleEntregadas)};
-      const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
+  // Preparación única por generación (P7, opción A): la clave de la caché no lleva la visibilidad del actor ni el
+  // detalle de entregadas; el productor lee todas las fuentes con la autorización sintética y siempre con detalle, y
+  // cada actor recibe una proyección (proyectarPreparado) construida con su reloj.
+  const leer=async(c,trace,opciones={})=>{
+    const t=await medirAsync(trace,'reloj',()=>reloj(c));
+    const ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante};
+    const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
         const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
           (($2::date+1)::timestamp AT TIME ZONE $3),
           ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
@@ -126,16 +181,55 @@ export function crearLecturaTablero(config) {
               AND delivered_at<=transaction_timestamp()-interval '30 days'),
             (SELECT max(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
               AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
-        const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,auth,options,trace));
+        const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace));
         const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
         return medirSync(trace,'congelar_preparacion',()=>congelarLectura({preparacion:preparation,
           vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1}));
-      }));
+      },opciones));
+    return {t,raw};
+  };
+  const calcular=async(c,auth,options={})=>{
+    const trace=crearTrazaDominioProduccion();
+    try {
+      const {t,raw}=await leer(c,trace);
+      const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.
-      return medirSync(trace,'construir_preparado',()=>construirPreparado(raw.preparacion,config,false,t.ahora,trace));
+      return medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetasDe(auth))},config,false,t.ahora,trace));
     } finally { trace?.finish(); }
   };
+  // Resumen compartido por generación, facetas y segundo de reloj: dos lectores con la misma preparación y facetas en el
+  // mismo segundo reciben el mismo resumen (cambio de diseño declarado en el sprint 1; la respuesta conserva el
+  // `parametros.now` de quien lo calculó dentro de ese segundo). Sin la memo, 20 lectores simultáneos serializan en el
+  // hilo 20 construcciones del modelo (B0: 530–740 ms de p95 con la caché acertando).
+  calcular.resumen=async(c,auth)=>{
+    const trace=crearTrazaDominioProduccion();
+    try {
+      const {t,raw}=await leer(c,trace);
+      const {stations,preparado}=raw.preparacion,facetas=facetasDe(auth);
+      const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
+      let porClave=resumenes.get(preparado);
+      if(!porClave){porClave=new Map();resumenes.set(preparado,porClave);}
+      let resumen=porClave.get(clave);
+      if(resumen){trace?.sync('resumen_memo',()=>null);return resumen;}
+      const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetas)},config,false,t.ahora,trace));
+      resumen=congelarLectura(resumenTablero(data));
+      if(porClave.size>=RESUMENES_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
+      porClave.set(clave,resumen);
+      return resumen;
+    } finally { trace?.finish(); }
+  };
+  // Refrescador: puebla la preparación por el mismo camino, sin esperar la reserva que él mismo libera (alRegistrar se
+  // llama al registrar la entrada en la caché). Devuelve si la entrada producida ya está fuera de su vigencia (frontera
+  // temporal cruzada durante el refresco) para que el refrescador programe otro.
+  calcular.preparar=async(c,{alRegistrar=null}={})=>{
+    const {t,raw}=await leer(c,null,{esperarReserva:false,alRegistrar});
+    const instante=Number(t.instante);
+    return {vigente:!(instante<raw.desde_ms||instante>=raw.vence_ms),vence_ms:raw.vence_ms,desde_ms:raw.desde_ms};
+  };
+  calcular.reservar=()=>cache.reservar();
+  calcular.liberarReserva=n=>cache.liberarReserva(n);
+  return calcular;
 }
 
 export async function unidadesBajoDemanda(c,config,auth,{orderId,unitId}) {
@@ -167,9 +261,15 @@ function prepararTablero(raw,config) {
 function construirPreparado({stations,preparado},config,detalle=false,ahora=null,trace=null) {
   const p = ahora===null?preparado.parametros:{...preparado.parametros,now:ahora};
   let unidadesEntregadas;
-  if(Object.isFrozen(preparado)){
-    let map=unidadesEntregadasPorPreparacion.get(preparado);
-    if(!map){map=new WeakMap();unidadesEntregadasPorPreparacion.set(preparado,map);}
+  // La memo de UP derivadas vive en la preparación congelada (la base de una proyección) y se parte por la combinación
+  // de facetas que alteran la fila; las demás facetas comparten la misma derivación.
+  const base=preparado.__base??preparado,facetas=preparado.__facetas??FACETAS_TODAS;
+  if(Object.isFrozen(base)){
+    let porFacetas=unidadesEntregadasPorPreparacion.get(base);
+    if(!porFacetas){porFacetas=new Map();unidadesEntregadasPorPreparacion.set(base,porFacetas);}
+    const clave=claveFacetasFila(facetas);
+    let map=porFacetas.get(clave);
+    if(!map){map=new WeakMap();porFacetas.set(clave,map);}
     unidadesEntregadas={get:u=>map.get(u),set:(u,value)=>map.set(u,congelarLectura(value))};
   }
   const motor = crearMotorFlujo({STATIONS: stations, FLOW_NOW_ISO: p.now, STATION_FLOW: p.stationFlow,
@@ -181,6 +281,8 @@ function construirPreparado({stations,preparado},config,detalle=false,ahora=null
     timezone: config.laboratoryTimezone, finDeDia: crearFinDeDiaEnZona(config.laboratoryTimezone)});
   if (detalle) return {...preparado,parametros:p,motor,model:{units:motor.deriveProductionUnits(preparado.entrada)}};
   const model = medirSync(trace,'build_flow_model',()=>motor.buildFlowModel(preparado.entrada));
+  // `monto` es aditivo en el motor (no entra en ningún cálculo): sin economía se retira de la salida sin recalcular filas.
+  if(!facetas.economia)model.units=model.units.map(u=>u.monto==null?u:{...u,monto:null});
   model.eficienciaSerie = motor.flowEfficiencyTrend(model.units);
   model.sla.counts = {atRisk: model.sla.atRisk.length, ordersAtRisk: model.sla.ordersAtRisk.length, live: model.sla.live.length};
   model.sla.buckets = [h => h < 0, h => h >= 0 && h < 6, h => h >= 6 && h < 18, h => h >= 18 && h < 48, h => h >= 48]

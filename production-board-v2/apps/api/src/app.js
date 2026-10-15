@@ -15,6 +15,8 @@ import {authFor,refrescarSesion,ApiError} from './security.js';
 import {parse,pageQuery,uuid} from './contracts.js';
 import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
+import {emisorDe} from './cambios.js';
+import {crearRefrescadorTablero} from './refrescador-tablero.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
@@ -64,6 +66,8 @@ export async function createApp(config,options={}) {
  const registrar=linea=>{if(registro) registro({momento:new Date().toISOString(),...linea});};
  // OPE-08: identificador de petición único entre reinicios y réplicas (Fastify numera req-1, req-2… por proceso).
  const app=Fastify({logger:false,bodyLimit:256*1024,genReqId:()=>randomUUID()});
+ // Emisor de cambios de negocio de este pool (P7): los comandos, el despachador y el planificador avisan al confirmar.
+ app.decorate('cambios',emisorDe(pool));
  // Lecturas con las que se calientan las conexiones (cada módulo registra las suyas: fn(c), dentro de una transacción de solo
  // lectura). Se ejecutan antes de arrancar el despachador y el planificador, que también toman conexiones.
  const calentamientos=[];
@@ -82,8 +86,14 @@ export async function createApp(config,options={}) {
  // las pruebas, que llaman a app.planificador.tick()).
  const opcPlan=options.planificador===true?{}:options.planificador||null;
  const planificador=opcPlan?createPlanificador(pool,config,{...opcPlan,tareas:()=>tareasPlanificador(app)}):null;
- app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await pool.end();});
+ // P7 (D-A5b): refrescador del tablero de Producción, solo si el proceso lo pide (server.js y el arnés de volumen); las
+ // pruebas que no lo piden conservan «el primer lector produce». options.refrescador: true, o un objeto con costuras de
+ // prueba ({antesDeRefrescar}). Conexión propia fuera del cupo del pool.
+ const refrescador=options.refrescador?crearRefrescadorTablero(config,{cambios:app.cambios,...(options.refrescador===true?{}:options.refrescador)}):null;
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
+ // Arranca ya: solo se suscribe al emisor (no toma conexión ni temporiza nada hasta el primer commit con marca).
+ if(refrescador) {app.decorate('refrescador',refrescador);refrescador.start();}
  if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
  const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,

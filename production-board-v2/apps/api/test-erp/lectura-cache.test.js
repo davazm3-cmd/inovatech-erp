@@ -128,6 +128,23 @@ test('las estadísticas de caché cuentan por nombre productores, aciertos, espe
   }finally{release.resolve();await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();}
 });
 
+test('dos cachés globales en la misma transacción comparten la huella de catálogo; otra transacción la vuelve a leer',async()=>{
+  const a=await owner.connect();let huellas=0;
+  const observado={cliente:a,transaccion:null,query:async(...args)=>{if(String(args[0]).startsWith('WITH tablas AS'))huellas++;return a.query(...args);}};
+  const uno=crearCacheLectura({nombre:'huella_uno',calcular:async c=>leer(c)}),dos=crearCacheLectura({nombre:'huella_dos',calcular:async c=>leer(c)});
+  try{
+    await begin(a);a.transaccion={huellas:new Map()};
+    const antes=estadisticasCache().huella_dos?.huella_compartida??0;
+    await uno(observado,ctx);await dos(observado,ctx);
+    assert.equal(huellas,1,'una sola huella por transacción para dos cachés globales');
+    assert.equal((estadisticasCache().huella_dos.huella_compartida)-antes,1);
+    delete a.transaccion;await a.query('ROLLBACK');
+    await begin(a);
+    await uno(observado,ctx);
+    assert.equal(huellas,2,'sin estado de transacción cada caché lee su huella');
+  }finally{delete a.transaccion;await a.query('ROLLBACK').catch(()=>{});a.release();}
+});
+
 test('rollback conserva la entrada; un cambio confirmado obliga a recalcular',async()=>{
   let n=0;const cache=crearCacheLectura({calcular:async c=>{n++;return leer(c);}});
   async function read(){const c=await owner.connect();try{await begin(c);return await cache(c,ctx);}finally{await c.query('ROLLBACK');c.release();}}

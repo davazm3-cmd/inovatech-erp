@@ -1,4 +1,4 @@
-const FASES=new Set(['reloj','limites_vigencia','leer_datos_tablero','preparar_tablero',
+const FASES=new Set(['reloj','limites_vigencia','leer_datos_tablero','preparar_tablero','resumen_memo',
   'congelar_preparacion','espera_cache','construir_preparado','build_flow_model',
   'leer_unidades','leer_estructura','leer_historial','contexto_comercial',
   'leer_no_conformidades','leer_precision']);
