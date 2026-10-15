@@ -4980,6 +4980,17 @@ petición explícita (D-A5e y sprint 5).
   orden de magnitud. **512 MiB no es alcanzable con el diseño actual. Pendiente de David:** (a) aceptar la cifra (tope
   ≥ 1,5 GiB en el host, puerta con `VmHWM` en Linux ≤ 1,25 GiB); (b) sprint para bajar el heap; (c) cerrar antes la
   puerta diurna. Recomendación: (a) y luego (c).
+- **Decidida (David, 2026-10-15, «1 a y c»):** (a) se acepta la memoria medida: tope del contenedor de la API ≥ 1,5 GiB
+  en el host, la puerta mide `VmHWM` en Linux (`--api-contenedor`) con umbral de 1,25 GiB y la sonda RSS del Mac deja de
+  acreditar memoria; (c) el siguiente sprint cierra la puerta diurna (corridas siempre en horario activo, ≥ 08:00 de los
+  datos sintéticos). La agrupación por minuto de las salidas de la ventana de 30 días (D-A5c) **no** se eligió: la
+  frontera sigue exacta.
+- **Formateador ICU de las exportaciones CSV (David, 2026-10-15, «Si»):** autorizado el arreglo mecánico con paridad
+  exacta (un `Intl.DateTimeFormat` por exportación en Diferencias, Órdenes e Inventarios). El filtro por fila de
+  `tablero-produccion.js` (líneas 398 y 405) usa el mismo patrón y queda fuera de esa autorización.
+- **Railway (David, 2026-10-15, «hazlo TODO tú por mí»):** autoriza a la sesión el acceso CLI al proyecto de pruebas
+  12d066fd, el token de proyecto y la ampliación del volumen PostgreSQL de rendimiento. El inicio de sesión de la cuenta
+  dueña lo aprueba David en su navegador (la sesión no introduce contraseñas ni concede OAuth).
 
 **D-A4 [O] · Puerta de GO**
 - **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
@@ -5091,6 +5102,15 @@ petición explícita (D-A5e y sprint 5).
   Consumo 388/293 ms calientes (cumple), 1 458–1 823 junto a un corte de 3 967 ms, 6 688 tras la escritura.
 - **Por decidir:** hacer 4b/4c (descriptor sobre versión por generación) o aceptar por módulos.
 - **Fecha límite:** fin del sprint 4a. **Valor por omisión:** 4b.
+- **Decidida (David, 2026-10-15, «4b de D-A9»):** para la puerta diurna no se acepta por módulos: se sigue la rama
+  «descriptor sobre versión por generación». El 4b (Órdenes) ya está en `dev` desde P7 (informe del sprint 4b), así que
+  lo pendiente de esa rama es el 4c (Consumo), precedido de un diagnóstico diurno por fases de Órdenes y Consumo; las
+  metas se miden en horario activo.
+- **Diagnóstico diurno y decisión (David, 2026-10-15, «vamos con la 1»):** con la evidencia de la mañana, Consumo falla
+  de día porque su caché vence con la ventana de entregadas y el temporizador D-A5c solo cubría el tablero; Órdenes no
+  es diurno (oleada posterior a la escritura en Linux). Opciones presentadas: (1) temporizador de fronteras para las
+  lecturas refrescables, (2) agrupar por minuto, (3) aceptar como la ronda fría. Elegida la **(1)**, con puerta de
+  abandono hacia la (2). Plan: `ERP-P7-PUERTA-DIURNA-PLAN.md`.
 
 ---
 

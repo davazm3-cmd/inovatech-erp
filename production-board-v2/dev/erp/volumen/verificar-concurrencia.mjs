@@ -16,6 +16,7 @@ import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
 import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
+import {fallosMemoriaApi} from './memoria-api.mjs';
 import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
@@ -432,9 +433,7 @@ try{
       if(hora.escritor.programados!==10||hora.escritor.confirmados!==10||hora.escritor.fallidos||hora.escritor.omitidos)
         report.fallos.push(`Hora ${hora.hora}: escritor ${hora.escritor.confirmados}/10, fallidos=${hora.escritor.fallidos}, omitidos=${hora.escritor.omitidos}`);
       if(hora.recursos.api_rss_max_bytes===null||!hora.recursos.muestras_db||!hora.recursos.muestras_docker)
-        report.fallos.push(`Hora ${hora.hora}: recursos incompletos`);
-      if(hora.recursos.api_rss_max_bytes>512*1024*1024)
-        report.fallos.push(`Hora ${hora.hora}: RSS API >512 MiB`);}
+        report.fallos.push(`Hora ${hora.hora}: recursos incompletos`);}
       if(report.errores_medicion.length)report.fallos.push(`Jornada: ${report.errores_medicion.length} errores de medición`);
     }
     report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
@@ -507,6 +506,7 @@ finally{
   if(soloProduccion)report.fallos.push(...evaluarSoloProduccion({duracionSegundos:duration,cadenciaMs:think,sostenida:report.sostenida,
     oleadas:report.sostenida?.oleadas,valles:report.valles,api:report.api,recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
     erroresMedicion:report.errores_medicion,cadencia:report.cadencia_produccion}));
+  if(jornada)report.fallos.push(...fallosMemoriaApi(report.api,'Jornada: '));
   if(cadenciaFija&&!jornada)report.fallos.push(...evaluarRecursosCadenciaFija({
     duracionSegundos:duration,api:report.api,recursosDb:report.recursos_db,
     recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
