@@ -36,6 +36,11 @@ test('oleadas por cadencia y lecturas posteriores a la escritura',()=>{
   assert.deepEqual(r.post_escritura[0].lapso_ms,[60000,60410]);
   assert.equal(r.post_escritura[0].loop.elu_media,0.5,'ELU sobre el lapso real de la oleada posterior');
   assert.deepEqual(r.post_escritura[0].commits_ms,[59200,59400,59600]);
+  assert.equal(r.post_escritura[0].solapa_oleada,false);
+  const dentro=resumirOleadas({muestras,intervaloMs:60000,duracionMs:120000,modo:'cadencia',escrituras:[{inicio_ms:60100,fin_ms:60700,commits_ms:[60300]}]});
+  assert.equal(dentro.post_escritura[0].oleada_siguiente,2,'un commit dentro de la oleada 2 (60 000–60 410) se atribuye a la 2, no a la 3');
+  assert.equal(dentro.post_escritura[0].distancia_a_oleada_ms,-300);
+  assert.equal(dentro.post_escritura[0].solapa_oleada,true);
   assert.equal(r.todas['/a'].n,4);
 });
 

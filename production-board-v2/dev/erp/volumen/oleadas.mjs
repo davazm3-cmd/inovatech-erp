@@ -52,18 +52,19 @@ export function resumirOleadas({muestras,intervaloMs,duracionMs,modo='libre',esc
       rutas:porRuta(xs,presupuestos)};
   });
   // Lecturas posteriores a cada escritura. La referencia es el último COMMIT del
-  // ciclo (commits_ms), no el fin del ciclo con su lectura de verificación. En
-  // cadencia, la oleada posterior es la primera programada que inicia tras ese
-  // commit; en modo libre, las lecturas iniciadas en los 1,25 intervalos siguientes
-  // (las oleadas derivan). El loop se promedia sobre el lapso real de esas lecturas.
+  // ciclo (commits_ms), no el fin del ciclo con su lectura de verificación. La
+  // oleada posterior es la primera que aún no ha terminado al commit: la distancia
+  // lleva signo (negativa y solapa_oleada=true si el commit cayó dentro de ella).
+  // En modo libre, las lecturas iniciadas en los 1,25 intervalos siguientes (las
+  // oleadas derivan). El loop se promedia sobre el lapso real de esas lecturas.
   const postEscritura=escrituras.map((e,i)=>{
     const commit=e.commits_ms?.length?e.commits_ms[e.commits_ms.length-1]:e.fin_ms;
-    const siguiente=oleadas.find(o=>o.inicio_ms!==null&&o.inicio_ms>=commit);
+    const siguiente=oleadas.find(o=>o.fin_ms!==null&&o.fin_ms>=commit);
     const xs=modo==='cadencia'?(siguiente?muestras.filter(x=>x.programado_ms===siguiente.programado_ms):[])
       :muestras.filter(x=>x.inicio_ms>=commit&&x.inicio_ms<commit+intervaloMs*1.25);
     const lapso=xs.length?[Math.min(...xs.map(x=>x.inicio_ms)),Math.max(...xs.map(x=>x.fin_ms))]:null;
     return {escritura:i+1,inicio_ms:e.inicio_ms,fin_ms:e.fin_ms,commits_ms:e.commits_ms??null,commit_ms:commit,
-      distancia_a_oleada_ms:siguiente?siguiente.inicio_ms-commit:null,oleada_siguiente:siguiente?.oleada??null,
+      distancia_a_oleada_ms:siguiente?siguiente.inicio_ms-commit:null,oleada_siguiente:siguiente?.oleada??null,solapa_oleada:siguiente?siguiente.inicio_ms<commit:null,
       n:xs.length,lapso_ms:lapso,loop:lapso?loopEn(ventanasLoop,lapso[0],lapso[1]):{ventanas:0,elu_media:null,retraso_p95_max_ms:null},
       rutas:porRuta(xs,presupuestos)};
   });
