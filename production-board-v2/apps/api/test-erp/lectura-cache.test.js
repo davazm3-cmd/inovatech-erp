@@ -113,8 +113,14 @@ test('las estadísticas de caché cuentan por nombre productores, aciertos, espe
   try{
     await begin(a);await begin(b);
     const antes=estadisticasCache()[nombre]??{productores:0,calculos_propios:0,hit:0,wait:0,miss:{},fallback:{}};
-    const primera=cache(a,ctx);await new Promise(resolve=>setImmediate(resolve));
-    const segunda=cache(b,ctx);await new Promise(resolve=>setImmediate(resolve));
+    // Determinista (antes dependía de un setImmediate y fallaba en el runner de CI): el segundo lector solo arranca cuando
+    // el primero ya registró su productor, y la liberación solo ocurre cuando el segundo ya está esperando.
+    const hasta=async(cond,que)=>{for(let i=0;i<500&&!cond();i++)await new Promise(resolve=>setTimeout(resolve,10));assert.ok(cond(),que);};
+    const delta=k=>(estadisticasCache()[nombre]?.[k]??0)-(antes[k]??0);
+    const primera=cache(a,ctx);
+    await hasta(()=>delta('productores')===1,'el primer lector registra su productor');
+    const segunda=cache(b,ctx);
+    await hasta(()=>delta('wait')===1,'el segundo lector queda esperando');
     release.resolve();await Promise.all([primera,segunda]);
     await cache(a,ctx);
     const despues=estadisticasCache()[nombre];

@@ -4990,6 +4990,11 @@ petición explícita (D-A5e y sprint 5).
   arrancar la API) se **reporta pero no bloquea el GO**; GO = ventana sostenida y rondas 2–3 de la puerta de cinco minutos.
   Además, un día con puerta de abandono para las consultas propias de Salud (salidas, coberturas, conflictos y brechas):
   si al final Salud en frío no queda bajo 1,8 s, se deja así.
+- **Resultado del día de Salud (2026-10-15):** abandonado por su puerta. Las fases de Salud son secuenciales aunque solo
+  dos dependen de otra; lanzarlas en paralelo (rama local `perf/salud-fases-concurrentes`, 77/77 pruebas) dejó Salud en
+  frío en 2 409 / 2 385 ms, peor que sin el cambio (2 027–2 270): en la ronda fría la base de 2 vCPU ya está saturada
+  por los demás módulos y Diferencias calcula 3,2–3,6 s a la vez. Antes se probó calentar Salud al arrancar (8,45 s de
+  arranque, sin mejora; revertido). La rama queda sin fusionar como evidencia.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
