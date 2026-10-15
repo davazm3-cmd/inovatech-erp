@@ -1303,3 +1303,9 @@ Ver PLAN-CIERRE «Cierre de S24». Regresión en `/private/tmp/captura-s24-t5`. 
 Ver PLAN-CIERRE «Cierre de S25». Regresión en `/private/tmp/captura-s25`. Decisiones acumuladas para David: umbral de
 nombre parecido (CA-062), código y texto del rechazo del cambio de tipo después de enviar (CA-061), V-121 «pilar» frente
 a CA-010 (CA-067). Siguiente: S26 (CA-072, 076–080) con la línea base ya hecha.
+
+### Cierre S26 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S26». Regresión en `/private/tmp/captura-s26`. Decisiones nuevas para David: conector mayor
+(forma y ORD-01), pieza adicional y reparto de ganchos incluidos (R-76), 409 de §5.12 frente a V-162 sin valor,
+sobredentadura en Removible y unidad del aditamento (R-78), formato de la fórmula por línea (R-80). Siguiente: S27
+(CA-082–085, 087–089) con la línea base ya hecha.

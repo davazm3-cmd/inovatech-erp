@@ -2,7 +2,7 @@ import {ApiError} from '../security.js';
 import {problemasCaptura} from '../captura-errors.js';
 import {proyeccionClinicaCaptura} from './captura-ordenes-contrato.js';
 import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
-import {normalizarDeduccionesCaptura} from './captura-deducciones.js';
+import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {exigirTiposConConceptosActivos} from './captura-declaraciones.js';
 // Caller must authorize real context/customer/dentist before this read-only collector.
 // Return only the FULL strict schema result. A clinical projection is never writable.
@@ -14,7 +14,7 @@ export async function validarSolicitudCaptura(c,config,schema,raw){
  const projected=proyeccionClinicaCaptura.safeParse(raw);const clinical=[];
  if(projected.success){
   const v=projected.data,graph={dentition:v.header.dentition,tooth_states:v.tooth_states,works:v.works.map(w=>({id:w.client_work_key,revision:'1',...(w.selected_type?{selected_type:w.selected_type}:{}),catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
-  const catalog=await cargarCatalogoOdontograma(c,config,graph),deductions=await normalizarDeduccionesCaptura(c,config,graph,catalog);
+  const catalog=await cargarCatalogoOdontograma(c,config,graph),deductions=await normalizarDeduccionesCaptura(c,config,graph,catalog,{avisoUnilateral:await leerAvisoUnilateral(c,config)});
   clinical.push(...deductions.errors);
   if(!deductions.errors.length)clinical.push(...validarCapturaOdontograma(deductions.captura,catalog).errors);
  }

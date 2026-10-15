@@ -28,7 +28,7 @@ export function cantidadesCobro(line, meta, {cell=null,includedClasps=null}={}) 
   case 'protesis':
    if(!['superior','inferior'].includes(line.arch))fail('ARCADA_REQUERIDA');return [result('unico',1)];
   case 'gancho':{
-   const n=count(['anclaje_componente']);
+   const n=count(['pilar_removible']); // R-76: los ganchos marcados en el odontograma son pilar_removible
    if(!Number.isInteger(includedClasps)||includedClasps<0||includedClasps>n)fail('INCLUSION_GANCHOS_PENDIENTE');
    if(includedClasps&&!meta.clasp_includable)fail('GANCHO_NO_INCLUIBLE');
    return n===includedClasps?[]:[result('unico',n-includedClasps,{included_quantity:String(includedClasps)})];

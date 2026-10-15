@@ -1,4 +1,4 @@
-import {normalizarDeduccionesCaptura} from './captura-deducciones.js';
+import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {ApiError} from '../security.js';
 import {currentSettings} from '../comun.js';
 import {validarCapturaOdontograma,claveCantidadLineaCaptura} from '../../../../shared/captura-odontograma.mjs';
@@ -16,7 +16,7 @@ export async function persistirOdontograma(c,config,{orderId,headerRevision,capt
  const orden=(await c.query('SELECT o.header_revision FROM order_admin a JOIN orders o ON(o.laboratory_id,o.id)=(a.laboratory_id,a.order_id) WHERE a.laboratory_id=$1 AND a.order_id=$2 FOR UPDATE OF a',[config.labId,orderId])).rows[0];
  if(!orden||String(orden.header_revision)!==String(headerRevision))throw new ApiError(409,'REVISION_CAMBIO','La cabecera del odontograma cambió; vuelva a consultar la orden.');
  const catalogo=await cargarCatalogoOdontograma(c,config,captura);
- const deductions=await normalizarDeduccionesCaptura(c,config,captura,catalogo);
+ const deductions=await normalizarDeduccionesCaptura(c,config,captura,catalogo,{avisoUnilateral:await leerAvisoUnilateral(c,config)});
  if(deductions.errors.length){const e=deductions.errors[0];throw new ApiError(e.codigo==='CONFIGURACION_PENDIENTE'?409:422,e.codigo,e.mensaje);}
  captura=deductions.captura;
  const cantidades=(await currentSettings(c,config,'captura.cantidades'))?.payload??null;

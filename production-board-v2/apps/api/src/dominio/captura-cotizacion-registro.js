@@ -74,6 +74,21 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
    FROM work_lines l WHERE l.laboratory_id=$1 AND l.work_id=$2 AND l.work_revision=$3 ORDER BY l.line_no`,[config.labId,work.id,work.revision])).rows;
   if(!lines.length)fail('CONFIGURACION_PENDIENTE',409,'Faltan las líneas clínicas del trabajo.');
   const financial=[],included=[];
+  // R-76: los ganchos incluidos los declara la celda activa de la prótesis del trabajo; se reparten entre las líneas incluibles en orden.
+  let claspsLeft;
+  const ganchosIncluidos=async()=>{
+   if(claspsLeft!==undefined)return claspsLeft;
+   claspsLeft=0;
+   for(const l of lines){
+    const m=(await c.query('SELECT charge_unit FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2 AND version=$3',[config.labId,l.catalog_item_id,l.catalog_item_version])).rows[0];
+    if(m?.charge_unit!=='celda')continue;
+    const cl=(await c.query('SELECT active,included_clasps,all_clasps_included FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',
+     [config.labId,l.catalog_item_id,l.catalog_item_version,l.cell_extension,l.cell_from_pieces])).rows[0];
+    if(cl?.active)claspsLeft=cl.all_clasps_included?Infinity:cl.included_clasps??0;
+    break;
+   }
+   return claspsLeft;
+  };
   for(const line of lines){
    const defs=[{kind:'concepto',item:line.catalog_item_id,version:line.catalog_item_version},
     ...(line.material_item_id?[{kind:'material',item:line.material_item_id,version:line.material_item_version}]:[]),...agruparMaterialesReposicion(line.teeth)];
@@ -82,7 +97,13 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
     if(!meta?.charge_unit)fail('CONFIGURACION_PENDIENTE');
     const cell=meta.charge_unit==='celda'?(await c.query(`SELECT * FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5`,
      [config.labId,def.item,def.version,line.cell_extension,line.cell_from_pieces])).rows[0]:null;
-    let quantities;try{quantities=cantidadesCobro(def.replacement?{...line,teeth:def.teeth}:line,meta,{cell,includedClasps:meta.charge_unit==='gancho'&&!meta.clasp_includable?0:null});}catch(e){throw new ApiError(422,e.code,e.message);}
+    let includedClasps=null;
+    if(meta.charge_unit==='gancho'){
+     const marcados=new Set(line.teeth.filter(t=>t.role==='pilar_removible').map(t=>t.tooth)).size;
+     includedClasps=0;
+     if(meta.clasp_includable){includedClasps=Math.min(marcados,await ganchosIncluidos());claspsLeft-=includedClasps;}
+    }
+    let quantities;try{quantities=cantidadesCobro(def.replacement?{...line,teeth:def.teeth}:line,meta,{cell,includedClasps});}catch(e){throw new ApiError(422,e.code,e.message);}
     if(!quantities.length){included.push({concepto_id:def.item,concepto_revision:meta.version,unidad:meta.charge_unit,
       nombre:meta.display_name,work_line_key:line.line_key});continue;}
     for(const quantity of quantities){

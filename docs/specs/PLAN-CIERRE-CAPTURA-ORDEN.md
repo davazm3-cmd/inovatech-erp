@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S25 cerrados (detalle abajo); S26 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S26 cerrados (detalle abajo); S27 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -542,4 +542,23 @@ devolvía `RESULTADO_ILEGIBLE`); `captura-s25-ca062-alta` y `captura-s25-ca061-t
 cambian un ajuste compartido o necesitan un tipo sin conceptos; dos expresiones del e2e de odontograma siguen el texto
 nuevo de confirmación. Regresión: build 0, lint 0, unitarias 560/560, e2e 2/2, `test:api` 51 grupos 1 629 aprobadas,
 0 fallidas, 5 omitidas (3 Playwright sin servidores y 2 fuentes externas).
+
+
+## S26 · removible y extras · CA-072, 076, 077, 078, 079, 080 · 2026-10-15
+Línea base en CAPTURA-ACTIVA. El conector mayor no se construye: la SPEC no fija su forma de datos y su obligatoriedad es
+ORD-01; CA-072 y la parte de CA-079 que depende de él (V-160, V-358) quedan como decisión. Cuatro ejecutores Sonnet,
+`--caso` `s26t1_*` a `s26t4_*`, con archivos propios:
+1. V-163 y V-176 literales (`shared/captura-odontograma.mjs` y las pruebas que fijan el texto viejo).
+2. Cobro de ganchos sobre `pilar_removible` y ganchos incluidos de la celda (`shared/captura-cobro.mjs`,
+   `captura-cotizacion-registro.js`); CA-076 de punta a punta.
+3. V-162 con el ajuste `captura.removible.mostrar_aviso_unilateral` (`captura-deducciones.js` y sus llamadores;
+   `capturaSecciones.js`).
+4. Pruebas de CA-077, CA-078 y CA-080 (solo pruebas).
+
+### Cierre de S26 · 2026-10-15
+CA-077 verificada; CA-072, 076, 078, 079 y 080 parciales con el hueco escrito. Producto: V-163 y V-176 literales; el
+gancho se cobra por los `pilar_removible` marcados (también en el número de V-163) y descuenta los incluidos de la celda;
+V-162 conectado a su ajuste. Grupos aislados nuevos: `captura-s26-ca079-unilateral` (ajuste de removible) y
+`captura-s26-ca077-080` (política de precio por segmento). Regresión: build 0, lint 0, unitarias 568/568, e2e 2/2,
+`test:api` 53 grupos 1 645 aprobadas, 0 fallidas, 5 omitidas, 1 `todo` (fórmula por línea de R-80).
 

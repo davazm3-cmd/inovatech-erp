@@ -16,7 +16,7 @@ test('CA-248: 50 se acepta; 51 muestra el tope exacto sin alterar la cantidad',(
 
 test('CA-248: sin tope, 120 se acepta; el formato entero sigue obligatorio',()=>{
  assert.deepEqual(errors('120',null),[]);
- assert.deepEqual(errors('1.5',null).filter(e=>e.codigo==='CANTIDAD_INVALIDA').map(e=>e.mensaje),['La cantidad debe ser un entero mayor que cero.']);
+ assert.deepEqual(errors('1.5',null).filter(e=>e.codigo==='CANTIDAD_INVALIDA').map(e=>e.mensaje),['La cantidad debe ser un número entero mayor que cero.']);
 });
 
 test('CA-248: cantidades derivadas de dientes no reciben el tope',()=>{

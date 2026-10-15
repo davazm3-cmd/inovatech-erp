@@ -49,7 +49,7 @@ test('CA-086: cantidad cero y tope configurado se rechazan sin recorte',async()=
  const edit=(lines)=>({...original,expected_revision:saved.revision,reason:'Edición S3 SINTÉTICA',works:[{...original.works[0],work_id:saved.works[0].work_id,lines}]});
  for(const [lines,code,message] of [
   [[], 'TRABAJO_VACIO','El trabajo 1 de ortodoncia necesita al menos un aparato.'],
-  [[{...original.works[0].lines[0],quantity:'0'}],'CANTIDAD_INVALIDA','La cantidad debe ser un entero mayor que cero.'],
+  [[{...original.works[0].lines[0],quantity:'0'}],'CANTIDAD_INVALIDA','La cantidad debe ser un número entero mayor que cero.'],
   [[{...original.works[0].lines[0],quantity:'51'}],'CANTIDAD_INVALIDA','La cantidad máxima es 50.'],
  ]){
   const response=await env.post(`/api/v1/captura/ordenes/${valid.body.order_id}`,edit(lines));

@@ -87,10 +87,13 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    else if(meta.category==='guardas'&&!meta.allowed_arches?.includes(l.arch)&&!(l.arch==='ambas'&&meta.double_arch)){const lista=[...(meta.allowed_arches??[]),...(meta.double_arch?['ambas']:[])].join(' y ');error('ARCADA_NO_ADMITIDA',`${meta.display_name??'El concepto'} no se hace para la arcada ${l.arch}. Admite: ${lista||'ninguna'}.`,extra);}
    if(l.coverage!=null&&!meta.coverages?.includes(l.coverage))error('COBERTURA_INVALIDA','La cobertura no corresponde al concepto.',extra);
    if(['aparato','cantidad'].includes(meta.charge_unit)){
-    if(typeof l.quantity!=='string'||!(/^[1-9][0-9]*$/).test(l.quantity))error('CANTIDAD_INVALIDA','La cantidad debe ser un entero mayor que cero.',extra);
+    if(typeof l.quantity!=='string'||!(/^[1-9][0-9]*$/).test(l.quantity))error('CANTIDAD_INVALIDA','La cantidad debe ser un número entero mayor que cero.',extra);
     else if(tope_por_linea!=null&&!cantidades_sin_cambio.has(claveCantidadLineaCaptura(w,l))&&BigInt(l.quantity)>BigInt(tope_por_linea))error('CANTIDAD_INVALIDA',`La cantidad máxima es ${tope_por_linea}.`,extra);
    }
-   else if(l.quantity!=null)error('CANTIDAD_DEDUCIDA','La cantidad se deduce de los dientes o las arcadas.',extra);
+   else if(l.quantity!=null){
+    const porDiente=['gancho','pieza'].includes(meta.charge_unit),n=new Set(l.teeth.filter(t=>meta.charge_unit==='gancho'?t.role==='pilar_removible':['unidad','pilar_puente','pontico','diente_repuesto'].includes(t.role)).map(t=>t.tooth)).size;
+    error('CANTIDAD_DEDUCIDA',porDiente?`La cantidad de «${meta.display_name??'el concepto'}» sale de los ${meta.charge_unit==='gancho'?'ganchos':'dientes'} marcados (${n}); no se escribe a mano.`:'La cantidad se deduce de los dientes o las arcadas.',extra);
+   }
    const hasTarget=l.target_order_id!=null||l.target_work_id!=null,hasDescription=l.target_description!=null;
    if((l.target_order_id!=null)!==(l.target_work_id!=null)||hasTarget&&hasDescription||hasDescription&&(!text(l.target_description)||longitudTexto(l.target_description)>10000)||(hasTarget||hasDescription)&&(meta.category!=='servicios'||meta.service_group!=='trabajo_existente'))error('TRABAJO_OBJETIVO_INVALIDO','El trabajo objetivo debe ser una orden y trabajo originales, o la descripción de un aparato externo.',extra);
    if(meta.service_group==='trabajo_existente'&&!hasTarget&&!hasDescription)error('CAMPO_OBLIGATORIO',`Describa el trabajo sobre el que se hace «${meta.display_name??'el servicio'}».`,extra);

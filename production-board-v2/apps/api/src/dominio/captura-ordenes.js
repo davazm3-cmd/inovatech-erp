@@ -7,7 +7,7 @@ import{exigirMotivosCaptura,persistirReporteClinicoCaptura}from'./captura-motivo
 import{reporteClinicoCaptura}from'../../../../shared/captura-reporte-clinico.mjs';
 import {exigirPrincipalDeclaradoCaptura}from './captura-declaraciones.js';
 import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
-import {normalizarDeduccionesCaptura} from './captura-deducciones.js';
+import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {mismoTrabajo} from '../../../../shared/captura-edicion-comparacion.mjs';
 import {autorUrgenciaVersion} from '../../../../shared/captura-autor-urgencia.mjs';
 import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
@@ -113,7 +113,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  exigirPrincipalDeclaradoCaptura(body.works,catalogo);
  body={...body,works:body.works.map(w=>{const item=catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`),old=existing?.works.find(x=>x.work_id===w.work_id);const details=w.details??old?.details??{};const errors=validarDetallesPorEsquemaCaptura(item?.details_schema_version,details);if(errors.length)throw new ApiError(422,'DETALLE_CLINICO_INVALIDO',errors[0]);return{...w,details:proyectarDetallesColoresCaptura(details)};})};
  for(const w of body.works)await normalizarColoresVersionados(c,config,w.details,{previous:existing?.works.find(old=>old.work_id===w.work_id)?.details??{}});
- const deductions=await normalizarDeduccionesCaptura(c,config,inputGraph,catalogo);
+ const deductions=await normalizarDeduccionesCaptura(c,config,inputGraph,catalogo,{avisoUnilateral:await leerAvisoUnilateral(c,config)});
  rechazarProblemasClinicosCaptura(deductions.errors);
  body={...body,works:body.works.map((w,i)=>({...w,lines:deductions.captura.works[i].lines}))};
  const id=orderId??randomUUID(),head=existing?String(BigInt(existing.header_revision)+1n):'1',mapping=[];

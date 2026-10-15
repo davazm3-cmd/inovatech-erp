@@ -25,7 +25,7 @@ test('R75/R76: celda por pieza y prótesis, inactiva como faltante y nunca cero'
  assert.deepEqual(cantidadesCobro(line,{charge_unit:'celda'},{cell:{...cell,active:false}}),[{price_key:'unilateral_1_3',quantity:null,pending:'CELDA_INACTIVA'}]);
 });
 test('R76: gancho incluible requiere inclusión explícita y no admite saldo negativo',()=>{
- const line={teeth:[{tooth:16,role:'anclaje_componente'},{tooth:26,role:'anclaje_componente'}]};
+ const line={teeth:[{tooth:16,role:'pilar_removible'},{tooth:26,role:'pilar_removible'}]};
  assert.throws(()=>cantidadesCobro(line,{charge_unit:'gancho',clasp_includable:true}),{code:'INCLUSION_GANCHOS_PENDIENTE'});
  assert.deepEqual(cantidadesCobro(line,{charge_unit:'gancho',clasp_includable:true},{includedClasps:1}),[{price_key:'unico',quantity:'1',included_quantity:'1'}]);
  assert.throws(()=>cantidadesCobro(line,{charge_unit:'gancho',clasp_includable:false},{includedClasps:1}),{code:'GANCHO_NO_INCLUIBLE'});
