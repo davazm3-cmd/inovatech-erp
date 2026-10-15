@@ -82,6 +82,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    if(['total','sobredentadura'].includes(meta.removable_clinical_mode)&&!['superior','inferior'].includes(l.arch))error('ARCADA_REQUERIDA',`La prótesis ${meta.display_name??'seleccionada'} pide su arcada: superior o inferior.`,extra);
    if(l.declared_extension!=null&&(!['unilateral','bilateral'].includes(l.declared_extension)||meta.category!=='removible'))error('DECLARACION_NO_APLICA','La declaración de extensión sólo corresponde a una prótesis removible.',extra);
    if(l.arch!=null&&!['superior','inferior','ambas'].includes(l.arch)||l.arch==='ambas'&&!meta.double_arch&&meta.charge_unit!=='arcada'||meta.category==='removible'&&l.arch==='ambas')error('ARCADA_INVALIDA','Cada prótesis tiene una sola arcada.',extra);
+   if(meta.category==='implante'&&['arcada','protesis'].includes(meta.charge_unit)&&!l.arch&&new Set(l.teeth.map(t=>arcadaFDI(t.tooth))).size!==1)error('ARCADA_REQUERIDA',`Elija la arcada de «${meta.display_name??'el concepto'}»: superior o inferior.`,extra);
    if(meta.category==='guardas'&&!l.arch)error('ARCADA_REQUERIDA','Elija la arcada de la guarda: superior o inferior.',extra);
    else if(meta.category==='guardas'&&!meta.allowed_arches?.includes(l.arch)&&!(l.arch==='ambas'&&meta.double_arch)){const lista=[...(meta.allowed_arches??[]),...(meta.double_arch?['ambas']:[])].join(' y ');error('ARCADA_NO_ADMITIDA',`${meta.display_name??'El concepto'} no se hace para la arcada ${l.arch}. Admite: ${lista||'ninguna'}.`,extra);}
    if(l.coverage!=null&&!meta.coverages?.includes(l.coverage))error('COBERTURA_INVALIDA','La cobertura no corresponde al concepto.',extra);
@@ -118,16 +119,20 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
     if(FABRICA.has(role)&&['definitiva','provisional'].includes(mode)){const k=`${t.tooth}/${mode}`;if(pieces.has(k))error('PIEZA_DUPLICADA',`El diente ${t.tooth} ya tiene una pieza ${mode}. Un diente no lleva dos piezas definitivas ni dos provisionales.`,{...extra,diente:t.tooth});pieces.set(k,true);}
    }
    const bridge=['unidad_puente','papel_puente'].includes(meta.charge_unit),ordered=ordenBoca([...ns]);
-   if(bridge){if(ns.size<2||!l.teeth.some(t=>t.role==='pilar_puente'))error('PUENTE_SIN_PILAR','Un puente necesita al menos dos dientes y un pilar de puente.',extra);
-    if(new Set([...ns].map(arcadaFDI)).size>1)error('PUENTE_DOS_ARCADAS','Un puente no admite dientes de dos arcadas.',extra);
+   if(bridge){const dientes=ordered.join('-');
+    if(ns.size<2)error('PUENTE_CORTO','Un puente necesita al menos 2 dientes.',extra);
+    else if(!l.teeth.some(t=>t.role==='pilar_puente'))error('PUENTE_SIN_PILAR',`El puente ${dientes} no tiene pilar de puente. Marque al menos un diente o un implante como pilar de puente.`,extra);
+    if(new Set([...ns].map(arcadaFDI)).size>1)error('PUENTE_DOS_ARCADAS',`El puente une dientes de las dos arcadas (${dientes}). Un puente va en una sola arcada.`,extra);
     if(l.teeth.some(t=>t.mouth_order!==ordered.indexOf(t.tooth)+1))error('ORDEN_BOCA_INVALIDO','El puente debe guardar el orden de boca, no el orden numérico.',extra);
-    const full=ordenBoca(dientesDenticion('adulta'));if(ordered.some((n,i)=>i>0&&full.indexOf((((Math.floor(n/10)-1)%4)+1)*10+n%10)!==full.indexOf((((Math.floor(ordered[i-1]/10)-1)%4)+1)*10+ordered[i-1]%10)+1))warnings.push({codigo:'DIENTES_NO_SEGUIDOS',mensaje:'Los dientes del puente no son seguidos. Revise si hay un espacio cerrado.',...extra});
-    if(l.teeth.every(t=>t.role!=='pontico'))warnings.push({codigo:'PUENTE_SIN_PONTICO',mensaje:'¿Son coronas ferulizadas o falta marcar un ausente?',...extra});
-    if([ordered[0],ordered.at(-1)].some(n=>l.teeth.find(t=>t.tooth===n)?.role==='pontico'))warnings.push({codigo:'PONTICO_EN_EXTREMO',mensaje:'El puente tiene un póntico en extensión.',...extra});
+    const full=ordenBoca(dientesDenticion('adulta'));if(ordered.some((n,i)=>i>0&&full.indexOf((((Math.floor(n/10)-1)%4)+1)*10+n%10)!==full.indexOf((((Math.floor(ordered[i-1]/10)-1)%4)+1)*10+ordered[i-1]%10)+1)){const i=ordered.findIndex((n,k)=>k>0&&full.indexOf((((Math.floor(n/10)-1)%4)+1)*10+n%10)!==full.indexOf((((Math.floor(ordered[k-1]/10)-1)%4)+1)*10+ordered[k-1]%10)+1),prev=ordered[i-1],ref=ordenBoca(dientesDenticion(prev>50?'infantil':'adulta').filter(n=>arcadaFDI(n)===arcadaFDI(prev))),salta=ref[ref.indexOf(prev)+1]??ordered[i];warnings.push({codigo:'DIENTES_NO_SEGUIDOS',mensaje:`El puente ${dientes} salta el diente ${salta}. Si es un espacio cerrado, puede continuar.`,...extra});}
+    if(l.teeth.every(t=>t.role!=='pontico'))warnings.push({codigo:'PUENTE_SIN_PONTICO',mensaje:`El puente ${dientes} no tiene póntico. ¿Son coronas ferulizadas o falta marcar un diente ausente?`,...extra});
+    const extremos=[...new Set([ordered[0],ordered.at(-1)])].filter(n=>l.teeth.find(t=>t.tooth===n)?.role==='pontico');
+    if(extremos.length)warnings.push({codigo:'PONTICO_EN_EXTREMO',mensaje:`El puente ${dientes} tiene un póntico en el extremo (${extremos.join(' y ')}): es un puente en extensión. Revise que sea el diseño que quiere.`,...extra});
    }
    const pairs=new Set(),linked=new Set();for(const pair of l.connectors){if(!closed(pair,['tooth_a','tooth_b'])||!ns.has(pair.tooth_a)||!ns.has(pair.tooth_b)||arcadaFDI(pair.tooth_a)!==arcadaFDI(pair.tooth_b)||ordered.indexOf(pair.tooth_b)!==ordered.indexOf(pair.tooth_a)+1||pairs.has(`${pair.tooth_a}/${pair.tooth_b}`))error('CONECTOR_INVALIDO','Un conector une vecinos distintos en el orden de boca de la misma línea.',extra);else{pairs.add(`${pair.tooth_a}/${pair.tooth_b}`);linked.add(pair.tooth_a);linked.add(pair.tooth_b);}}
    if(bridge&&([...ns].some(n=>!linked.has(n))||pairs.size!==ns.size-1))error('ESTRUCTURA_SEPARADA','Todo diente de la estructura debe estar unido al menos a otro.',extra);
   }
+  if(main&&['fija','implante'].includes(main.category)&&w.lines.every(l=>Array.isArray(l?.teeth)&&!l.teeth.length&&!['arcada','protesis'].includes(catalogo.get(`${l.catalog_item_id}/${l.catalog_item_version}`)?.charge_unit)))error('TRABAJO_SIN_DIENTES',`Marque al menos un diente en el trabajo ${wi+1}. Si el pedido es solo un servicio (guía, modelo, diseño o escaneo), use el apartado de Servicios.`,{trabajo:wi+1});
   if(!lnos.has(1))error('PRINCIPAL_REQUERIDO','Cada trabajo necesita exactamente una línea principal.',{trabajo:wi+1});
  }
  return {errors,warnings};

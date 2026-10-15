@@ -42,14 +42,19 @@ import {useBlocker,useNavigate,useParams,useSearchParams} from 'react-router-dom
 import {api,describeError,setCsrfToken} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import OdontogramaCaptura,{catalogoEditor} from '@/components/captura/OdontogramaCaptura';
+import {NOMBRES_TIPO_CAPTURA,resumenDescarteTipo,mensajeConfirmarCambioTipo,mensajeTipoNoCambiaDespuesDeEnviar,mensajeTipoSinConceptos}from '../../../../shared/captura-declaraciones.mjs';
 import {erroresTextosCaptura,longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {validarCapturaOdontograma,claveCantidadLineaCaptura} from '../../../../shared/captura-odontograma.mjs';
 import {errorCantidadTrabajo} from '@/lib/cantidadTrabajo';
 import {admiteAtajoAmbasArcadas,expandirAmbasArcadasGuardas} from '@/components/captura/ambasArcadasGuardas.mjs';
+import {conceptosEnOtrosTipos} from '../../../../shared/captura-busqueda-nombre.mjs';
+import {claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
+import AvisoCeldaInactiva from '@/components/captura/AvisoCeldaInactiva';
 import './captura-orden.css';
 
 // R-60/CA-060: nombres y orden de los seis tipos según la SPEC.
-export const TIPOS_EDITOR={fija:'Fija',implante:'Implantes',removible:'Removible',guardas:'Guarda',ortodoncia:'Ortodoncia',servicios:'Servicios'};
+export const TIPOS_EDITOR=NOMBRES_TIPO_CAPTURA;
+export const ENLACE_CATALOGO_CAPTURA='/?modulo=configuracion&pestana=catalogos';
 const blankHeader=()=>({patient_reference:'',requesting_dentist_id:'',dentition:'',origin_channel:'',received_at:'',requested_due_date:'',instructions:''});
 export const nuevoTrabajoCaptura=()=>({id:crypto.randomUUID(),revision:'1',category:'',catalog_item_id:'',catalog_item_version:'',quantity:'1',description:'',instructions:'',urgent:false,requested_due_date:'',planned_proofs:[],plan_edited:false,lines:[]});
 export const nuevoFormularioCaptura=()=>({header:blankHeader(),sent_items:[],tooth_states:[],works:[nuevoTrabajoCaptura()]});
@@ -76,7 +81,9 @@ export function cantidadesSinCambioCaptura(form,saved){
  const previous=new Map((saved?.works??[]).map(w=>[w.work_id,w]));
  return new Set(form.works.flatMap(w=>(previous.get(w.work_id)?.lines??[]).map(l=>claveCantidadLineaCaptura({id:w.id},l))));
 }
-export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set()}={}){
+// V-078: con el catálogo ya cargado, un tipo elegido sin ningún concepto activo no se puede capturar.
+export const tipoSinConceptosCaptura=(catalog,category)=>Boolean(category&&Array.isArray(catalog)&&catalog.length&&!catalog.some(i=>i.category===category));
+export function erroresFormularioCaptura(form,catalog,{contextId,customerId,today,maximoPorLinea=null,cantidadesSinCambio=new Set(),esLaboratorio=true}={}){
  const errors=erroresTextosCaptura({patient:form.header.patient_reference,instructions:form.header.instructions,works:form.works});
  if(!contextId)errors.push('Seleccione el contexto de captura.');if(!customerId)errors.push('Seleccione el cliente responsable.');
  if(!form.header.patient_reference.trim())errors.push('Escriba el nombre o referencia del paciente.');
@@ -84,7 +91,8 @@ export function erroresFormularioCaptura(form,catalog,{contextId,customerId,toda
  if(form.header.received_at&&!instanteRecepcion(form.header.received_at))errors.push('Revise la fecha y hora de recepción.');
  if(!form.works.length)errors.push('Agregue al menos un trabajo.');
  for(const [i,w]of form.works.entries()){
-  if(!w.catalog_item_id)errors.push(w.category==='ortodoncia'&&!w.lines.length?`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`:`Seleccione el concepto principal del trabajo ${i+1}.`);
+  if(!w.catalog_item_id&&tipoSinConceptosCaptura(catalog,w.category))errors.push(mensajeTipoSinConceptos(w.category,esLaboratorio)); // V-078: no deja guardar
+  else if(!w.catalog_item_id)errors.push(w.category==='ortodoncia'&&!w.lines.length?`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`:`Seleccione el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
   if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} no puede ser anterior a hoy.`);
  }
@@ -170,6 +178,8 @@ export default function CapturaOrdenPage(){
  const onConversionReceipt=useCallback(receipt=>{setSaved(old=>estadoCapturaConfirmada(receipt,old));setRecoveryRequired(true);setNotice('Conversión registrada. Falta recuperar los datos actuales.');},[]);
  const onConversionCompleted=useCallback((receipt,fresh)=>{setSaved(fresh);setRecoveryRequired(false);setConversionEditing(false);const next=formularioDesdeOrdenCaptura(fresh);baseline.current=JSON.stringify(next);setForm(next);setReason('');setNotice(receipt.awaiting_clinic_approval?'El pedido espera la aprobación de la clínica.':'Presupuesto convertido en pedido para revisión del laboratorio.');},[]);
  const baseline=useRef(null);if(baseline.current===null)baseline.current=JSON.stringify(form);const dirty=JSON.stringify(form)!==baseline.current;
+ // R-62: búsqueda de concepto por trabajo; V-155: avisos de celda cerrados por quien captura.
+ const [busquedas,setBusquedas]=useState({}),[celdasCerradas,setCeldasCerradas]=useState(()=>new Set());
  const [clinicalReport,setClinicalReport]=useState(null),[clinicalReportError,setClinicalReportError]=useState('');
  useEffect(()=>{setClinicalReport(null);setClinicalReportError('');if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(e=>{if(active)setClinicalReportError(describeError(e));});return()=>{active=false;};},[saved?.order_id,saved?.revision,saved?.header_revision,saved?.works,contextId,dirty]);
  const clinicalReportCurrent=Boolean(!dirty&&clinicalReport&&String(clinicalReport.order_revision)===String(saved?.revision)&&String(clinicalReport.header_revision)===String(saved?.header_revision)&&clinicalReport.work_revisions?.length===(saved?.works??[]).length&&(saved?.works??[]).every(w=>clinicalReport.work_revisions?.some?.(v=>v.work_id===w.work_id&&String(v.revision)===String(w.work_revision))));
@@ -181,7 +191,7 @@ export default function CapturaOrdenPage(){
  const cantidadesSinCambio=cantidadesSinCambioCaptura(form,saved);
  const portalMoney=contextoMonetarioPortal(selected),portalDraft=Boolean(saved?.order_id&&!cycle.published_at&&cycle.review_status==='borrador');
  const portalRequest=solicitudVistaPortal({mode:saved?.order_id?'envio':'nuevo',body:payloadCaptura(form,contextId,chosenCustomer),order:saved,contextId});
- const validatePortal=()=>erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio}).concat(erroresElementosCaptura(form.sent_items??[]),...form.works.map(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));
+ const validatePortal=()=>erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)}).concat(erroresElementosCaptura(form.sent_items??[]),...form.works.map(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&!clinicApprovalPending&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  const quotePending=portalQuote.busy||portalQuote.uncertain,locked=editorLocked||quotePending;
  const navigationPending=casePending||nativePending||busy||preparingDirect||uncertain||quickDentistPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||printIncomplete||exocadIncomplete||changeRequestsIncomplete||workValidityIncomplete||clinicApprovalPending||filesIncomplete||proofPending||quotePending||hasStaged;
@@ -211,8 +221,9 @@ export default function CapturaOrdenPage(){
  const workField=(key,field,value)=>setForm(f=>({...f,works:f.works.map(w=>w.id===key?{...w,[field]:value}:w)}));
  const changeWorkType=(work,nextType)=>{
   if(work.category===nextType)return;
-  const details=[work.catalog_item_id?'el concepto principal':null,work.lines.length?`${work.lines.length} línea(s) clínicas`:null,work.planned_proofs?.length?`${work.planned_proofs.length} prueba(s) planificadas`:null].filter(Boolean);
-  if(details.length&&!window.confirm(`Cambiar el tipo quitará ${details.join(', ')} de este trabajo. Podrá deshacerlo antes de guardar. ¿Continuar?`))return;
+  if(nativeEditing&&work.work_id){setNotice(mensajeTipoNoCambiaDespuesDeEnviar);return;}
+  const details=resumenDescarteTipo(work);
+  if(details.length&&!window.confirm(mensajeConfirmarCambioTipo(details,nextType)))return;
   const before=structuredClone(form),after={...form,works:form.works.map(item=>item.id===work.id?{...item,category:nextType,catalog_item_id:'',catalog_item_version:'',lines:[],planned_proofs:[],plan_edited:false}:item)};
   setTypeUndo({before,after,workId:work.id});setForm(after);
  };
@@ -230,7 +241,7 @@ export default function CapturaOrdenPage(){
   }catch(e){if(confirmed){setRecoveryRequired(true);setError('La acción quedó registrada. Recupere los datos actuales antes de continuar; no cree otra intención.');}else{setUncertain(Boolean(e.incierto));setError(describeError(e));setDuplicate(e.body?.duplicate??null);if(e.code==='ARCHIVOS_DESACTUALIZADOS')setMediaFieldErrors(e.body?.field_errors??[]);if(e.code==='COTIZACION_CAMBIO'){setQuoteChanges(e.body?.quote_changes??null);portalQuote.clear();}if(!e.incierto)attempt.current=null;}return false;}
   finally{setBusy(false);inFlight.current=false;}
  };
- const save=async e=>{e.preventDefault();if(locked||conversionEditing||changeProposalEditing||quickDentistPending)return;if(!saved&&hasStaged){setError('Descarte los archivos y enlaces preparados antes de guardar un borrador.');return;}const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));setErrors(found);if(found.length)return;
+ const save=async e=>{e.preventDefault();if(locked||conversionEditing||changeProposalEditing||quickDentistPending)return;if(!saved&&hasStaged){setError('Descarte los archivos y enlaces preparados antes de guardar un borrador.');return;}const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));setErrors(found);if(found.length)return;
   const existing=saved?.order_id??saved?.id;
   if(existing&&(!reason.trim()||longitudTexto(reason)>500)){setErrors(['Escriba el motivo del cambio (1 a 500 caracteres).']);return;}
   if(!existing&&portalMoney&&!portalQuote.valid){setError('Consulte y acepte el costo actual antes de guardar.');return;}
@@ -250,7 +261,7 @@ export default function CapturaOrdenPage(){
  };
  const direct=async (action,acceptance=null)=>{
   if(saved||locked||quickDentistPending||submitPreparing.current||!permission||!chosenCustomer)return;
-  const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));setErrors(found);if(found.length)return;
+  const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));setErrors(found);if(found.length)return;
   if(filesIncomplete||proofPending){setError('Complete o retire de la cola los archivos pendientes antes de registrar.');return;}
   if(portalMoney&&!portalQuote.valid){setError('Consulte y acepte el costo actual antes de enviar.');return;}
   const quoteReference=portalMoney?portalQuote.view.result.quote_reference:null;
@@ -294,8 +305,10 @@ export default function CapturaOrdenPage(){
    <label data-help-id="captura.trabajos.buscar">Buscar conceptos<input data-capture-id="captura.captura-orden-page.campo-08" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
    <section data-capture-id="captura.captura-orden-page.pantalla-06" data-help-id="captura.trabajos" className="captura-trabajos"><h2>Trabajos de la orden</h2>{form.works.map((w,i)=>{
     const main=catalog.find(c=>c.id===w.catalog_item_id),extras=mainCatalog(w.category,'extra'),principales=mainCatalog(w.category,'principal'),sinAparatos=w.category==='ortodoncia'&&!catalog.some(c=>c.category==='ortodoncia'&&(c.definition??c).concept_class==='principal'&&(c.definition??c).enabled!==false);return <article data-capture-instance={w.id} key={w.id}><h3>Trabajo {i+1}</h3>{saved&&w.status_label&&<p data-capture-id="captura.captura-orden-page.mensaje-08" data-capture-kind="mensaje">Estado: {w.status_label} · {w.urgent?'Urgente':'Sin urgencia'} · Compromiso: {w.committed_due_date??'Sin compromiso fijado'}</p>}
-     <div className="captura-campos"><label data-help-id="captura.trabajo.tipo">Tipo<select data-capture-id="captura.captura-orden-page.campo-09" value={w.category} onChange={e=>changeWorkType(w,e.target.value)}><option value="">Seleccione el tipo</option>{Object.entries(TIPOS_EDITOR).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>{typeUndo?.workId===w.id&&<button type="button" onClick={undoWorkType}>Deshacer cambio de tipo</button>}
-      <label data-help-id="captura.trabajo.concepto">Concepto principal<select data-capture-id="captura.captura-orden-page.campo-10" value={w.catalog_item_id} onChange={e=>setPrincipal(w,catalog.find(c=>c.id===e.target.value))}><option value="">Seleccione el concepto</option>{opcionesConceptos(principales,w.category)}</select></label>
+     <div className="captura-campos"><label data-help-id="captura.trabajo.tipo">Tipo<select data-capture-id="captura.captura-orden-page.campo-09" value={w.category} disabled={Boolean(nativeEditing&&w.work_id)} title={nativeEditing&&w.work_id?mensajeTipoNoCambiaDespuesDeEnviar:undefined} onChange={e=>changeWorkType(w,e.target.value)}><option value="">Seleccione el tipo</option>{Object.entries(TIPOS_EDITOR).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>{typeUndo?.workId===w.id&&<button type="button" onClick={undoWorkType}>Deshacer cambio de tipo</button>}{tipoSinConceptosCaptura(catalog,w.category)&&<p role="alert" data-capture-id="captura.captura-orden-page.mensaje-v078">{mensajeTipoSinConceptos(w.category,['lab_staff','lab_admin','technician'].includes(selected?.kind))} <a href={ENLACE_CATALOGO_CAPTURA}>Ir al catálogo</a></p>}
+      <label data-help-id="captura.trabajo.concepto">Buscar concepto<input data-capture-id="captura.captura-orden-page.campo-15" type="search" value={busquedas[w.id]??''} onChange={e=>setBusquedas(b=>({...b,[w.id]:e.target.value}))}/></label>
+      {conceptosEnOtrosTipos(busquedas[w.id],w.category,catalog).map(x=><p key={x.id} data-capture-id="captura.captura-orden-page.estado-08" role="status">{x.texto}</p>)}
+      <label data-help-id="captura.trabajo.concepto">Concepto principal<select data-capture-id="captura.captura-orden-page.campo-10" value={w.catalog_item_id} onChange={e=>setPrincipal(w,catalog.find(c=>c.id===e.target.value))}><option value="">Seleccione el concepto</option>{opcionesConceptos(claveBusquedaConcepto(busquedas[w.id]??'')?principales.filter(c=>c.id===w.catalog_item_id||claveBusquedaConcepto((c.definition??c).display_name??'').includes(claveBusquedaConcepto(busquedas[w.id]))):principales,w.category)}</select></label>
       <label data-help-id="captura.trabajo.cantidad">Conjuntos de producción<input data-capture-id="captura.captura-orden-page.campo-11" inputMode="numeric" value={w.quantity} onChange={e=>workField(w.id,'quantity',e.target.value)}/><small data-capture-id="captura.captura-orden-page.mensaje-09" data-capture-kind="mensaje">Separados de piezas y unidades de cobro de las líneas.</small></label>
       <label data-help-id="captura.fechas.trabajo">Fecha deseada de este trabajo<input data-capture-id="captura.captura-orden-page.campo-12" type="date" min={refs?.laboratory_today} value={w.requested_due_date??''} onChange={e=>workField(w.id,'requested_due_date',e.target.value)}/></label><label data-help-id="captura.trabajos.urgencia" className="captura-checkbox"><input data-capture-id="captura.captura-orden-page.campo-13" type="checkbox" checked={w.urgent} onChange={e=>workField(w.id,'urgent',e.target.checked)}/>Urgente</label></div>
      {admiteAtajoAmbasArcadas(w,main)&&<p data-capture-id="captura.captura-orden-page.mensaje-10" data-capture-kind="mensaje"><button type="button" onClick={()=>setForm(f=>expandirAmbasArcadasGuardas(f,w.id,main))}>Ambas arcadas: crear dos guardas</button> Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.</p>}
@@ -310,6 +323,7 @@ export default function CapturaOrdenPage(){
    })}<button type="button" onClick={()=>setForm(f=>({...f,works:[...f.works,nuevoTrabajoCaptura()]}))}>Agregar trabajo</button></section>
    <ElementosCaptura value={form.sent_items??[]} available={unionElementosCaptura(refs?.technical_catalog?.filter(i=>i.catalog_key==='elementos_enviados')??[],form.works.map(w=>w.category))} onChange={next=>setForm(f=>({...f,sent_items:next}))} disabled={locked}/>
    {clinicalReportError&&<p data-capture-id="captura.captura-orden-page.error-03" role="alert">No se pudo recuperar el reporte clínico actual: {clinicalReportError}</p>}
+   {clinicalReportCurrent&&(clinicalReport?.warnings??[]).filter(x=>x.code==='V-155'&&x.deduccion&&!celdasCerradas.has(`${x.trabajo}:${x.linea}`)).map(x=><AvisoCeldaInactiva key={`${x.trabajo}:${x.linea}`} tipo={x.deduccion.concepto} extension={x.deduccion.extension} desde={x.deduccion.desde} hasta={x.deduccion.hasta} dientes={x.deduccion.dientes} ganchos={x.deduccion.ganchos} puedeActivar={Boolean(session?.lab_capabilities?.includes('catalogo.gestionar'))} onActivar={()=>window.open('/?modulo=configuracion&pestana=catalogos','_blank','noopener')} onCerrar={()=>setCeldasCerradas(c=>new Set([...c,`${x.trabajo}:${x.linea}`]))}/>)}
    <OdontogramaCaptura value={odontogramaFormularioCaptura(form)} catalog={catalogClinical} clinicalReport={clinicalReport} clinicalReportCurrent={clinicalReportCurrent} technicalCatalog={refs?.technical_catalog??[]} contextId={contextId} customerId={chosenCustomer} maximoPorLinea={refs?.tope_por_linea??null} cantidadesSinCambio={cantidadesSinCambio} onChange={v=>setForm(f=>aplicarOdontogramaCaptura(f,v))} disabled={locked}/>
    {saved&&<TextoCaptura helpId="captura.errores" label="Motivo del cambio" value={reason} max={500} onChange={setReason}/>}
    <button type="submit" disabled={locked||!refs||nativeEditing||conversionEditing||changeProposalEditing||!saved&&(hasStaged||portalMoney&&!portalQuote.valid)}>{saved?'Guardar cambios del borrador':'Guardar borrador privado'}</button>

@@ -3,9 +3,11 @@ import {problemasCaptura} from '../captura-errors.js';
 import {proyeccionClinicaCaptura} from './captura-ordenes-contrato.js';
 import {cargarCatalogoOdontograma,validarCapturaOdontograma} from './captura-odontograma.js';
 import {normalizarDeduccionesCaptura} from './captura-deducciones.js';
+import {exigirTiposConConceptosActivos} from './captura-declaraciones.js';
 // Caller must authorize real context/customer/dentist before this read-only collector.
 // Return only the FULL strict schema result. A clinical projection is never writable.
 export async function validarSolicitudCaptura(c,config,schema,raw){
+ await exigirTiposConConceptosActivos(c,config,raw); // V-078
  const parsed=schema.safeParse(raw),syntax=parsed.success?{field_errors:[],work_errors:[]}:problemasCaptura(parsed.error.issues,raw);
  // Valid strict requests keep the existing dedicated R219 / motive pipeline.
  if(parsed.success)return parsed.data;

@@ -1298,3 +1298,8 @@ Sin supervisión (autorización de David del mismo día). §11.4 (I): CA-064, 07
 Ver PLAN-CIERRE «Cierre de S24». Regresión en `/private/tmp/captura-s24-t5`. V-105 literal agregado al cierre
 (`ESTADO_ETIQUETA` en `shared/captura-odontograma.mjs`; `tests/captura-s24-ca063-estado.test.mjs` 2/2). Siguiente: S25
 (CA-061, 062, 065, 066, 067, 068, 069, 075), con la línea base ya hecha.
+
+### Cierre S25 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S25». Regresión en `/private/tmp/captura-s25`. Decisiones acumuladas para David: umbral de
+nombre parecido (CA-062), código y texto del rechazo del cambio de tipo después de enviar (CA-061), V-121 «pilar» frente
+a CA-010 (CA-067). Siguiente: S26 (CA-072, 076–080) con la línea base ya hecha.

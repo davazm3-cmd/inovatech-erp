@@ -6,14 +6,15 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {prepararGrupoServicio} from './serviciosCatalogoUI.mjs';
 
 export default function ServiciosConceptosConfig(){
- const{can}=useSession(),[items,setItems]=useState([]),[id,setId]=useState(''),[group,setGroup]=useState(''),[reason,setReason]=useState(''),[error,setError]=useState('');
+ const{can}=useSession(),[items,setItems]=useState([]),[id,setId]=useState(''),[group,setGroup]=useState(''),[reason,setReason]=useState(''),[error,setError]=useState(''),[avisos,setAvisos]=useState([]);
  const editable=can('catalogo.gestionar');
  const reload=useCallback(async()=>{const data=await api('/captura/catalogo?category=servicios');setItems(data.items);setId('');setGroup('');setReason('');setError('');},[]);
- const action=useAccionOrdenPendiente({reload,disabled:!editable});
+ const action=useAccionOrdenPendiente({reload,disabled:!editable,onCompleted:r=>setAvisos(r?.warnings??[])});
  useEffect(()=>{reload().catch(e=>setError(e.message||e.code));},[reload]);
  const item=items.find(v=>v.id===id);
  return <section aria-label="Clasificación de conceptos de Servicios"><p>Declare si cada servicio es digital o actúa sobre un trabajo existente. Esta versión no cambia las órdenes históricas.</p>
   {(error||action.error)&&<p role="alert">{error||action.error}</p>}
+  {avisos.map(a=><p key={a.item_id} role="status">{a.message}</p>)}
   {action.uncertain&&<button type="button" disabled={action.busy} onClick={action.retry}>Comprobar el mismo cambio de concepto</button>}
   {action.confirmed&&<button type="button" disabled={action.busy} onClick={action.recover}>Recuperar únicamente el catálogo actualizado</button>}
   <fieldset disabled={action.busy||action.uncertain||Boolean(action.confirmed)}>

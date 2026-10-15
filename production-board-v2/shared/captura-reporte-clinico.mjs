@@ -6,6 +6,9 @@ export function mensajesClinicos(list,tipo){
   const code=item.id??item.codigo;if(typeof code!=='string'||!code.trim())continue;
   const message={code,tipo,mensaje:item.mensaje};for(const p of positions)if(Number.isInteger(item[p])&&item[p]>0)message[p]=item[p];
   if(item.blocks_acceptance===true)message.blocks_acceptance=true;
+  // V-155: solo los datos clínicos de la celda deducida, campo por campo.
+  const d=item.deduccion;if(d&&typeof d==='object'){const n=x=>Number.isInteger(x)?x:null,list=x=>Array.isArray(x)?x.filter(Number.isInteger):[];
+   message.deduccion={concepto:typeof d.concepto==='string'?d.concepto:null,desde:n(d.desde),hasta:n(d.hasta),arcada:typeof d.arcada==='string'?d.arcada:null,extension:typeof d.extension==='string'?d.extension:null,piezas:n(d.piezas),dientes:list(d.dientes),ganchos:list(d.ganchos)};}
   const signature=JSON.stringify([message.code,message.trabajo,message.linea,message.diente,message.mensaje]);if(seen.has(signature))continue;seen.add(signature);result.push(message);
  }return result;
 }

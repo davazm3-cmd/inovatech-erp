@@ -3,8 +3,9 @@ import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {customerContext} from '../customer-access.js';
 import {uuid,parse,textoCaptura} from '../contracts.js';
-import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail} from '../comun.js';
+import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail,currentSettings} from '../comun.js';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
+import {avisosNombreConcepto} from '../../../../shared/captura-busqueda-nombre.mjs';
 
 const optText = z.string().trim().min(1).max(100).nullable();
 const nonNegative = z.number().int().min(0).max(2147483647).nullable();
@@ -69,18 +70,28 @@ export async function registrar({app,pool,config}) {
   }));
   commandRoute(app,pool,config)('/api/v1/captura/catalogo',{
     name:'guardarConceptoCaptura',permissions:['catalogo.gestionar'],schema:bodySchema,
-    receipt:receiptFrom({operation_id:uuid,item_id:uuid,revision}),
+    receipt:receiptFrom({operation_id:uuid,item_id:uuid,revision,warnings:z.array(z.strictObject({code:z.literal('NOMBRE_REPETIDO_O_PARECIDO'),message:z.string(),item_id:uuid,concept_name:z.string(),reason:z.enum(['igual','parecido'])}))}),
     execute:async({client:c,auth,body,key})=>{
       if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
       const id=body.item_id??randomUUID();
       if(body.concept.category==='guardas'&&body.concept.enabled&&body.concept.allowed_arches.length===0)
         throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene arcadas admitidas en el catálogo; no se puede capturar.`); // V-172
+      // V-357 (R-62): aviso, no bloqueo. En edición solo si el nombre normalizado cambió.
+      const claveNueva=claveBusquedaConcepto(body.concept.display_name);
+      const anterior=body.item_id?(await c.query('SELECT v.search_key FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]:null;
+      let warnings=[];
+      if(!anterior||anterior.search_key!==claveNueva){
+        const otros=(await c.query('SELECT i.id,i.category,v.display_name FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.category=$2 AND i.id<>$3',[config.labId,body.concept.category,id])).rows;
+        const umbral=(await currentSettings(c,config,'catalogo.nombres_parecidos'))?.payload?.umbral??null;
+        warnings=avisosNombreConcepto(body.concept.display_name,body.concept.category,otros,{umbral,excluirId:id})
+          .map(a=>({code:'NOMBRE_REPETIDO_O_PARECIDO',message:a.texto,item_id:a.id,concept_name:a.concepto,reason:a.motivo}));
+      }
       const payload={...body.concept,search_key:claveBusquedaConcepto(body.concept.display_name)};
       const result=await guarded(dbErrors,()=>c.query('SELECT public.captura_guardar_concepto($1,$2,$3,$4,$5,$6)::text AS version',
         [config.labId,auth.user_id,key,id,body.expected_revision,JSON.stringify(payload)]));
       await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',action:'concepto_guardado',entity:'catalogo',entityId:id,
         operation:key,data:{reason:body.reason,version:result.rows[0].version}});
-      return {status:201,result:{operation_id:key,item_id:id,revision:String(result.rows[0].version)}};
+      return {status:201,result:{operation_id:key,item_id:id,revision:String(result.rows[0].version),warnings}};
     }
   });
 }

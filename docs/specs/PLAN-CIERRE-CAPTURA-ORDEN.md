@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S24 cerrados (detalle abajo); S25 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S25 cerrados (detalle abajo); S26 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -520,4 +520,26 @@ desactivado», 409 `CONFIGURACION_PENDIENTE` de V-172 en la guarda sin arcadas, 
 0, lint 0, unitarias 536/536, e2e de ambas arcadas y odontograma 2/2 (la primera corrida falló por un texto viejo en el
 e2e, corregido), `test:api` 49 grupos 1 610 aprobadas, 0 fallidas, 3 omitidas. El texto de V-105 se cambió después de esa
 corrida; ninguna prueba de API afirma ese mensaje y las unitarias y el lint se repitieron en verde.
+
+
+## S25 · tipos de trabajo (II) · CA-061, 062, 065, 066, 067, 068, 069, 075 · 2026-10-15
+Línea base en CAPTURA-ACTIVA. Cinco ejecutores Sonnet, `--caso` `s25t1_*` a `s25t5_*`, archivos de producto sin cruce.
+1. **CA-061** cambio de tipo: V-073 y V-078 literales, lista de lo descartado, deshacer y bloqueo tras enviar
+   (`CapturaOrdenPage.jsx`, `captura-declaraciones.mjs`, `dominio/captura-ordenes.js`).
+2. **CA-062** aviso de nombre repetido en el alta del catálogo (V-357) y helper normalizado «está en {tipo}». El
+   umbral de nombre parecido no tiene valor en la SPEC: queda sin valor de fábrica y como decisión de David.
+3. **CA-066 y 067** `TRABAJO_SIN_DIENTES` (V-140), V-147, avisos de puente y V-092 (`captura-odontograma.mjs`,
+   `captura-cobro.mjs`).
+4. **CA-065, 068 y 069** pruebas de cotización por tipo (solo pruebas; semillas si falta un concepto de ejemplo).
+5. **CA-075** celda inactiva: detalle en `ACEPTACION_INCOMPLETA`, activación con versión nueva y permiso (V-155,
+   V-156), componente de aviso nuevo, sin editar la página.
+
+### Cierre de S25 · 2026-10-15
+CA-066, 068 y 069 verificadas; CA-061, 062, 065, 067 y 075 parciales con el hueco escrito en la matriz. Producto alineado
+a la SPEC: V-073, V-078, V-140, V-147, V-120 a V-125, V-155, V-357; búsqueda «está en {tipo}» y aviso de celda inactiva
+montados en el editor. Ajustes de regresión: el contrato de mensajes clínicos admite `deduccion` (sin ella la creación
+devolvía `RESULTADO_ILEGIBLE`); `captura-s25-ca062-alta` y `captura-s25-ca061-tipo` van en grupos aislados porque
+cambian un ajuste compartido o necesitan un tipo sin conceptos; dos expresiones del e2e de odontograma siguen el texto
+nuevo de confirmación. Regresión: build 0, lint 0, unitarias 560/560, e2e 2/2, `test:api` 51 grupos 1 629 aprobadas,
+0 fallidas, 5 omitidas (3 Playwright sin servidores y 2 fuentes externas).
 

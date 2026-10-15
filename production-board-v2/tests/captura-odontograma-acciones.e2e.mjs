@@ -77,9 +77,9 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    assert.match(await odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-16"]').textContent(),/Orden de boca: 16–15–14/);
    assert.equal(await odont.getByRole('textbox',{name:/Orden de boca/}).count(),0,'el orden deducido no se teclea');
    const type=page.getByRole('combobox',{name:'Tipo',exact:true});
-   page.once('dialog',async dialog=>{assert.match(dialog.message(),/el concepto principal/);assert.match(dialog.message(),/1 línea\(s\) clínicas/);await dialog.dismiss();});
+   page.once('dialog',async dialog=>{assert.match(dialog.message(),/el concepto principal/);assert.match(dialog.message(),/3 diente\(s\), 2 papel\(es\) de diente/);assert.match(dialog.message(),/podrá deshacerlo antes de guardar/);await dialog.dismiss();});
    await type.selectOption('removible');assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
-   page.once('dialog',async dialog=>{assert.match(dialog.message(),/Podrá deshacerlo antes de guardar/);await dialog.accept();});
+   page.once('dialog',async dialog=>{assert.match(dialog.message(),/podrá deshacerlo antes de guardar/);await dialog.accept();});
    await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await page.getByRole('button',{name:'Deshacer cambio de tipo'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',dialog=>dialog.accept());await type.selectOption('removible');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);

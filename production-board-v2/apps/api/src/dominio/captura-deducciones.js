@@ -32,7 +32,7 @@ export function deducirCapturaRemovible(captura,catalogo){
    if(cell){line.cell_extension=cell.extension;line.cell_from_pieces=cell.from_pieces;}
    // An inactive real row still gets selected; quotation owns PRECIOS_PENDIENTES. Never make a fake FK row or price0.
    if(!cell?.active)warnings.push({id:'V-155',mensaje:'La celda deducida no existe o está inactiva. La prótesis queda sin precio hasta configurar esa celda.',trabajo:wi+1,linea:line.line_no,
-    deduccion:{arcada:geometry.arch,extension:cellExtension,piezas:geometry.pieces,dientes:ordenBoca([...replacing]),ganchos:ordenBoca([...clasps])}});
+    deduccion:{concepto:meta.display_name??null,desde:cell?.from_pieces??null,hasta:cell?.to_pieces??null,arcada:geometry.arch,extension:cellExtension,piezas:geometry.pieces,dientes:ordenBoca([...replacing]),ganchos:ordenBoca([...clasps])}});
   }
   for(const n of replacing){if(n%10===8)warnings.push({id:'V-159',mensaje:`El tercer molar ${n} cuenta como pieza para el tamaño de la prótesis.`,trabajo:wi+1});if(clasps.has(n))warnings.push({id:'V-161',mensaje:`El diente ${n} está marcado para reponer y también lleva gancho. Revise.`,trabajo:wi+1});}
   const quadrants=geometry.arch==='superior'?[1,2]:geometry.arch==='inferior'?[3,4]:[];

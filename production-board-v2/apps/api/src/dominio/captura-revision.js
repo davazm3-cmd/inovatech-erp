@@ -17,6 +17,10 @@ import {porDecidir} from './ingreso-neto.js';
 import {eventoOrden} from './ordenes.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
+const PREFIJO_CELDA={unilateral:'U',bilateral:'B',sin_separar:'S'};
+// R-75 / V-155: la celda se nombra como el laboratorio la configura, por extensión y rango de piezas («U 4–7», «B 1–3», «B 8 o más»).
+export const etiquetaCeldaRemovible=(extension,desde,hasta)=>`${PREFIJO_CELDA[extension]??extension} ${hasta==null?`${desde} o más`:desde===hasta?desde:`${desde}–${hasta}`}`;
+export const mensajeCeldaInactiva=(n,celda)=>`La prótesis ${n} no tiene precio: la celda ${celda} está inactiva.`;
 export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision}){
  requireAny(auth,'ordenes.revisar');const resolved=await customerContext(c,auth,contextId,{lock:true});
  if(resolved.context.kind!=='lab_staff')fail('NO_AUTORIZADO',403);
@@ -53,12 +57,12 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  for(const error of validation.errors)add(error.codigo,error.mensaje);
  for(const warning of validation.warnings.filter(w=>w.blocks_acceptance))add(warning.codigo,warning.mensaje);
  const concepts=[];
- for(const work of dto.works){const items=[];for(const line of work.lines){
+ for(const [workIndex,work] of dto.works.entries()){const items=[];for(const line of work.lines){
   for(const [id,ver]of[[line.catalog_item_id,line.catalog_item_version],...(line.material_item_id?[[line.material_item_id,line.material_item_version]]:[])]){
    const meta=catalog.get(`${id}/${ver}`);
    if(meta?.charge_unit==='celda'){
-    const cell=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,ver,line.cell_extension,line.cell_from_pieces])).rows[0];
-    if(!cell?.active)add('CELDA_INACTIVA','La prótesis debe tener una celda activa.');
+    const cell=(await c.query('SELECT active,business_days,to_pieces FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,ver,line.cell_extension,line.cell_from_pieces])).rows[0];
+    if(!cell?.active)add('PRECIOS_PENDIENTES',mensajeCeldaInactiva(workIndex+1,etiquetaCeldaRemovible(line.cell_extension??line.deduced_extension,line.cell_from_pieces??line.deduced_pieces,cell?.to_pieces??null)));
     items.push({item_id:id,item_version:ver,business_days:cell?.business_days??null,item_name:meta?.display_name??null});
    }else items.push({item_id:id,item_version:ver,business_days:meta?.business_days??null,item_name:meta?.display_name??null});
   }
