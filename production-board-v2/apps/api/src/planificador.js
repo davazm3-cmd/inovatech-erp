@@ -4,6 +4,7 @@ import {ApiError, digest} from './security.js';
 import {canonical} from './contracts.js';
 import {receiptFrom, revision, shortText, fail, audit, isoText} from './comun.js';
 import {USUARIO_SISTEMA, usuarioSistema} from './usuario-sistema.js';
+import {emisorDe} from './cambios.js';
 
 // Planificador de tareas periódicas DENTRO de la API (AUD-100, TRV-03; autorizado por David el 2026-10-08, migración 076).
 // Sin cron del sistema ni servicios externos: un temporizador del propio proceso, como el despachador (dispatcher.js), que
@@ -70,6 +71,7 @@ export function estadoPlanificador(ajuste, {encendidas = 0, sistema = true} = {}
 // en pruebas; sin él, el reloj de la base.
 export async function ejecutarPlanificador(pool, config, tareas, {ahora = null, onError = e => console.error('[planificador]', e)} = {}) {
   const c = await pool.connect();
+  let anunciado = false;
   try {
     await c.query('BEGIN');
     await c.query("SET LOCAL lock_timeout='5s'");
@@ -116,14 +118,16 @@ export async function ejecutarPlanificador(pool, config, tareas, {ahora = null, 
     await c.query(`INSERT INTO scheduler_runs(laboratory_id,id,window_start,frequency_minutes,settings_revision,actor_id,started_at,status,tasks)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`, [config.labId, id, ventana, ajuste.frequency_minutes, ajuste.revision, sistema, inicio, status,
       JSON.stringify(resultados)]);
+    anunciado = true; emisorDe(pool).anunciar();
     await c.query('COMMIT');
+    anunciado = false; emisorDe(pool).confirmar();
     return {estado: 'ejecutada', id, ventana, status, tareas: resultados};
   } catch (e) {
     await c.query('ROLLBACK').catch(() => {});
     // Otra instancia registró la misma ventana en paralelo: no es un error, ya corrió.
     if (e?.code === '23505') return {estado: 'ya_corrio'};
     throw e;
-  } finally {c.release();}
+  } finally {if (anunciado) emisorDe(pool).cancelar(); c.release();}
 }
 
 // Bucle del proceso: revisa cada `intervalMs` (por defecto, un minuto; la frecuencia mínima es de 5) si toca una ejecución.

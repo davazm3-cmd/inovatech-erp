@@ -6,6 +6,7 @@ export function compactarCorteOrdenes(items,summary){
   const shared=['name','category','catalog_item_id','unit','line_code','dentist_id','dentist_name','customer_id',
     'customer_name','customer_kind','site_id','site_code','site_name','priority','review_status','incorporation_status',
     'estado_general','materials_status','payment_status','submitted_day','requested_due_date','committed_due_date','due_date'];
+  const sharedFields=new Set(shared);
   const share=value=>{
     if(value===null)return null;
     let ref=references.get(value);
@@ -18,7 +19,7 @@ export function compactarCorteOrdenes(items,summary){
     const keys=Object.keys(item).filter(k=>item[k]!==undefined),key=JSON.stringify(keys);
     let schema=schemas.get(key);
     if(schema===undefined){schema=columns.length;columns.push(keys);schemas.set(key,schema);}
-    return [schema,...keys.map(k=>k==='works'?item[k].map(encode):k==='economy'?encode(item[k]):shared.includes(k)?share(item[k]):item[k])];
+    return [schema,...keys.map(k=>k==='works'?item[k].map(encode):k==='economy'?encode(item[k]):sharedFields.has(k)?share(item[k]):item[k])];
   };
   return {items:items.map(encode),summary:{...summary,__orders_columns:columns,__orders_values:values,__orders_shared:shared}};
 }
@@ -47,9 +48,10 @@ export function expandirBloqueOrdenes(payload){
 export function expandirCorteOrdenes(result){
   const {__orders_columns:columns,__orders_values:values,__orders_shared:shared,...page}=result;
   if(!columns)return page;
+  const sharedFields=new Set(shared);
   const decode=row=>Object.fromEntries(columns[Array.isArray(row)?row[0]:row.s].map((key,i)=>{
     const value=Array.isArray(row)?row[i+1]:row.v[i];
-    return [key,key==='works'?value.map(decode):key==='economy' && values?decode(value):shared?.includes(key) && typeof value==='number'?values[value]:value];
+    return [key,key==='works'?value.map(decode):key==='economy' && values?decode(value):sharedFields.has(key) && typeof value==='number'?values[value]:value];
   }));
   return {...page,items:page.items.map(decode)};
 }

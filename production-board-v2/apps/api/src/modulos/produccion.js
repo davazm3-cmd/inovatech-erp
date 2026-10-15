@@ -151,9 +151,21 @@ const LISTA_UNIDADES_D20_SQL=LISTA_UNIDADES_SQL.replace(estadoMaterialesSql('w',
 const sinDetalleEntregadas=sql=>[INSPECCION_SQL,EVENTO_SQL,TECNICO_SQL].reduce((text,expr)=>
   text.replace(expr,`CASE WHEN pu.status='entregada' THEN NULL ELSE ${expr} END`),sql);
 const lecturasUnidades=new WeakMap();
+const unidadesSinImportes=new WeakMap();
+export function sinImportesUnidades(rows) {
+  // listaUnidades publica árboles JSON congelados. La identidad del arreglo
+  // identifica exactamente la fuente; no depende de actor, reloj ni vigencia.
+  if(!Object.isFrozen(rows))return rows.map(({amount_share,...row})=>row);
+  let items=unidadesSinImportes.get(rows);
+  if(!items){
+    items=Object.freeze(rows.map(({amount_share,...row})=>Object.freeze(row)));
+    unidadesSinImportes.set(rows,items);
+  }
+  return items;
+}
 export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
   let cache=lecturasUnidades.get(config);
-  if(!cache){cache=crearCacheLectura({limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
+  if(!cache){cache=crearCacheLectura({nombre:'unidades',limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
   const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
   const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async client=>{
     const bounds=(await client.query(`SELECT
@@ -176,8 +188,15 @@ async function listaUnidadesCanonica(c, config, dias,{detalleEntregadas=true}={}
   const valida=acceso ? (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida : false;
   await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
   const sql=valida ? LISTA_UNIDADES_D20_SQL : LISTA_UNIDADES_SQL;
+  const traceStart=process.env.P7_PHASE_TRACE==='1'?performance.now():null;
   const r = await c.query({name: `produccion-lista-unidades${valida?'-d20':''}${detalleEntregadas?'':'-metricas'}`,
     text: detalleEntregadas ? sql : sinDetalleEntregadas(sql), values: [config.labId, dias, config.laboratoryTimezone]});
+  if(traceStart!==null){
+    try{console.info(JSON.stringify({event:'p7_units_sql_trace',scope:'client_roundtrip_including_decode',
+      ms:Math.round((performance.now()-traceStart)*1000)/1000,rows:r.rows.length,
+      material_projection_valid:valida,delivered_detail:detalleEntregadas}));}
+    catch{/* La instrumentación nunca altera la lectura. */}
+  }
   await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
   for(const row of r.rows){delete row.__unit_number;delete row.__cycle_seconds;}
   return r;
@@ -193,7 +212,7 @@ export async function leerUnidadesDeOrden(c, config, auth, orderId, unitId) {
 const estructurasPorConfiguracion=new WeakMap();
 export async function leerEstructura(c, config, req, auth) {
     let cache=estructurasPorConfiguracion.get(config);
-    if(!cache){cache=crearCacheLectura({limite:4});estructurasPorConfiguracion.set(config,cache);}
+    if(!cache){cache=crearCacheLectura({nombre:'estructura',limite:4});estructurasPorConfiguracion.set(config,cache);}
     const base=await cache(c,{lab:config.labId},async client=>congelarLectura(await leerEstructuraCanonica(client,config)));
     // El ámbito económico se autoriza en esta petición; nunca forma parte
     // de la estructura común que pueden reutilizar los otros perfiles.
@@ -233,7 +252,7 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
     const now = (await c.query(`SELECT ${isoText('transaction_timestamp()')} AS now`)).rows[0].now;
     const rows = (await listaUnidades(c, config, q.dias_entregadas,opciones)).rows;
     const economia = ECONOMIA.some(p => labScope(auth, p));
-    const items=economia?rows:rows.map(({amount_share,...it})=>it);
+    const items=economia?rows:sinImportesUnidades(rows);
     // Trabajos aún sin incorporar (órdenes en revisión o aprobadas): visibles en el tablero, sin acciones de flujo.
     const pending = (await c.query(`SELECT o.id AS order_id,oa.folio,oa.review_status,oa.priority,h.patient_reference,d.display_name AS dentist_name,
       cu.display_name AS customer_name,w.id AS work_id,w.position,wv.catalog_item_id,cv.display_name AS work_name,ci.category,${isoText('o.submitted_at')} AS submitted_at,
@@ -248,7 +267,7 @@ export async function leerUnidades(c, config, req, auth,opciones={}) {
       JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
       WHERE o.laboratory_id=$1 AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND o.contract_version=2 AND w.retired_at IS NULL
         AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)
-      ORDER BY o.submitted_at`, [config.labId])).rows;
+      ORDER BY o.submitted_at,o.id,w.position,w.id`, [config.labId])).rows;
     const today = (await c.query('SELECT (transaction_timestamp() AT TIME ZONE $1)::date::text AS d',[config.laboratoryTimezone])).rows[0].d;
     // Procesadas hoy por estación: salidas de la estación y, en Entrega, las entregas (su cierre).
     const processedToday = (await c.query(`SELECT s.code,count(*)::int AS n FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
@@ -261,7 +280,7 @@ const historialesPorConfiguracion=new WeakMap();
 export async function leerHistorial(c, config, req, auth) {
     const q=parse(z.strictObject({dias:z.coerce.number().int().min(1).max(365).optional().default(30)}),req.query??{});
     let cache=historialesPorConfiguracion.get(config);
-    if(!cache){cache=crearCacheLectura({limite:4,fuente:'historial',vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
+    if(!cache){cache=crearCacheLectura({nombre:'historial',limite:4,fuente:'historial',vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
     const t=(await c.query(`SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora,
       (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
     const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async client=>{

@@ -1,7 +1,7 @@
 # Validación final en AWS: preparación, carga y recuperación
 
 Estado: procedimiento preparado, **no ejecutado ni autorizado para aprovisionar**.
-No selecciona servicios, tamaños ni precios. El objetivo local de rendimiento debe
+No aprueba servicios, tamaños ni precios. El objetivo local de rendimiento debe
 cerrarse primero. Los ensayos locales de adjuntos y pg_dump/pg_restore acreditan
 mecánica; no independencia administrativa, PITR, identidad ni recuperación AWS.
 
@@ -114,3 +114,86 @@ Si falla, mantener el destino sin tráfico, preservar evidencia y diagnosticar s
 eliminar origen/copias/versiones. No corregir reglas de negocio para obtener verde.
 La limpieza de recursos temporales y sus gastos se hace únicamente dentro del
 alcance que David autorice. Este documento no autoriza servicios ni despliegues.
+
+## Candidatura de arquitectura y costos · 2026-10-12
+
+Para presupuestar, se plantea México Central (`mx-central-1`) como origen,
+PostgreSQL 18 en RDS, API Node 22 en ECS Fargate tras ALB, web en S3 privado
+mediante CloudFront, adjuntos en S3 versionado, OIDC con MFA, secretos y claves
+gestionadas. Es una candidatura, no una selección aprobada. La clase de ocho
+vCPU es punto de partida de medición: el ensayo local con ocho CPU incumplió
+los presupuestos de latencia. Faltan región secundaria, custodio, proveedor de
+identidad, dominio, perfil real de archivos, retención y techo de gasto.
+
+Las [tarifas públicas de RDS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/mx-central-1/index.json),
+[Fargate](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonECS/current/mx-central-1/index.json)
+y [ALB](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSELB/current/mx-central-1/index.json)
+consultadas el 12 de octubre de 2026 producen esta cota **parcial** en USD,
+sin impuestos ni descuentos, con 100 GB gp3 y ALB de una LCU:
+
+| Ensayo o servicio | Base | API | Tiempo | Núcleo estimado |
+| --- | --- | --- | ---: | ---: |
+| Prueba acotada | db.m7i.2xlarge Single-AZ | Una tarea 2 vCPU/4 GB | 7 días | 151 USD |
+| Prueba mensual | db.m7i.2xlarge Single-AZ | Una tarea 2 vCPU/4 GB | 730 h | 657 USD |
+| Producción mensual | db.m7i.2xlarge Multi-AZ | Dos tareas 2 vCPU/4 GB | 730 h | 1 291 USD |
+
+No es costo total ni techo: faltan una posible segunda RDS de custodia,
+S3 y versiones, CloudFront, copias, tráfico,
+OIDC, red/NAT o endpoints, direcciones IPv4, KMS, secretos, registros y el
+simulacro con recursos temporales. Antes de autorizar se requiere una
+[cotización en AWS Pricing Calculator](https://docs.aws.amazon.com/pricing-calculator/latest/userguide/generate-estimate.html)
+con el perfil real, un límite aprobado y responsable de desmantelar la prueba.
+Las alertas de presupuesto no son un bloqueo automático del gasto.
+
+Hay una brecha de diseño de recuperación. Desde México Central, la
+[replicación nativa de backups RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReplicateBackups.html#USER_ReplicateBackups.supported-regions)
+enumera Irlanda (`eu-west-1`) y Norte de California (`us-west-1`) como destinos;
+la residencia fuera de México requiere decisión explícita. El PITR replicado
+admite una instancia Multi-AZ, no un clúster Multi-AZ. En cambio,
+[AWS Backup documenta](https://docs.aws.amazon.com/aws-backup/latest/devguide/backup-feature-availability.html)
+que copiar un backup continuo entre cuentas o regiones lo convierte en snapshot
+sin PITR en el destino. La primera opción por sí sola no demuestra custodia
+administrativa independiente; la segunda no demuestra RPO de 15 minutos ante
+pérdida del origen. No se puede certificar recuperación hasta diseñar y ensayar
+una solución que reúna ambos requisitos, o hasta que David delimite expresamente
+el escenario de falla aceptado sin alterar los objetivos AUD-17.
+
+AWS [lista una sola región en México](https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html):
+`mx-central-1`. Si los datos deben permanecer exclusivamente en México, una
+copia en otra región AWS contradice ese requisito. David debe decidir la
+residencia y la región secundaria antes de seleccionar este diseño.
+
+Una opción para una prueba de concepto es una [segunda RDS PostgreSQL en
+otra cuenta, suscrita mediante replicación lógica](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/PostgreSQL.Concepts.General.FeatureSupport.LogicalReplication.html),
+con respaldos PITR propios, acceso y claves controlados por el custodio, y
+medición del atraso desde un diario independiente. No es una solución lista:
+[PostgreSQL 18 no replica automáticamente](https://www.postgresql.org/docs/18/logical-replication-restrictions.html)
+DDL, roles, secuencias ni objetos grandes; se deben cubrir todas las tablas,
+migraciones, privilegios, proyecciones y adjuntos. Un slot retrasado puede
+retener WAL hasta agotar el origen. La prueba debe simular pérdida de acceso a
+la cuenta principal y acreditar RPO/RTO de extremo a extremo. Esta segunda
+base, su red y sus copias deben agregarse a la cotización antes de aprobar.
+## Custodia de adjuntos y costo secundario · 2026-10-12
+
+La [replicación S3 entre cuentas](https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-walkthrough-2.html)
+puede custodiar versiones de objetos. [S3 Replication Time Control](https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-time-control.html)
+informa que el 99,9 % se replica dentro de quince minutos: no garantiza que
+**cada** adjunto confirmado cumpla el RPO. Una opción por diseñar y probar es
+condicionar la confirmación de una operación a la custodia independiente de sus
+objetos y vigilar la antigüedad de la copia de base, deteniendo escrituras antes
+de rebasar el margen de quince minutos. Ni esa guardia ni una réplica lógica en
+otra cuenta están implementadas o verificadas. La aceptación sigue siendo el diario completo
+de operaciones y versiones recuperadas, no una métrica de retraso aislada.
+
+AWS [lista una sola región en México](https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html):
+`mx-central-1`. Si los datos deben permanecer exclusivamente en México, una
+copia en otra región AWS contradice ese requisito. David debe decidir la
+residencia y la región secundaria antes de seleccionar este diseño.
+
+Como **costo parcial**, la [tarifa pública de RDS en Norte de California](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/current/us-west-1/index.json)
+consultada el 2026-10-12 da, con 730 horas y 100 GB gp3, unos USD 310/mes
+para una segunda `db.m7i.xlarge` Single-AZ o USD 607/mes para
+`db.m7i.2xlarge` Single-AZ. Son clases candidatas, sujetas a disponibilidad y
+medición. Faltan transferencia, PITR/copias, objetos y versiones, cifrado,
+identidad, red, observabilidad, impuestos y simulacros. No son presupuesto ni
+autorización de gasto; cerrar alcance y cotización antes de aprovisionar.

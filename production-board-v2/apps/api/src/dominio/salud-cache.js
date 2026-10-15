@@ -2,6 +2,7 @@ import {filtroUnidadesSql} from './unidades-elegibles.js';
 import {equiposLista} from './inteligencia-modulos.js';
 import {saludDato} from './inteligencia.js';
 import {evaluarInstantaneasCache} from './instantanea-cache.js';
+import {trazaSalud} from './salud-trace.js';
 
 const lecturasInmutables=new WeakSet();
 // Solo árboles JSON (sin Date, Map ni objetos con métodos). Se congelan todas
@@ -9,20 +10,23 @@ const lecturasInmutables=new WeakSet();
 // en una envoltura nueva; nunca modifica estas fuentes.
 export function congelarLectura(value) {
   if(lecturasInmutables.has(value))return value;
-  const vistas=new WeakSet(),nuevas=[];let compartible=true;
+  const vistas=new WeakSet();let compartible=true;
   function freeze(v){
     if(v===null||typeof v!=='object'){if(typeof v==='function')compartible=false;return;}
     if(lecturasInmutables.has(v))return;
     if(vistas.has(v))return;vistas.add(v);
     const prototype=Object.getPrototypeOf(v);
     if(!Array.isArray(v)&&prototype!==Object.prototype&&prototype!==null){compartible=false;return;}
-    nuevas.push(v);
-    // Evitar un array de valores y otro de prototipos por cada UP/campo. El
-    // perfil mostró este recorrido entre los mayores costos del event loop.
+    // Recorrer las claves sin Object.values ni Object.entries evita arrays
+    // temporales por cada UP/campo; el perfil mostró un costo relevante aquí.
     for(const key in v)if(Object.hasOwn(v,key))freeze(v[key]);
     Object.freeze(v);
   }
-  freeze(value);if(compartible)for(const v of nuevas)lecturasInmutables.add(v);
+  freeze(value);
+  // La raíz basta para reconocer el árbol compartible en la siguiente lectura.
+  // Registrar cada nodo anidado hace crecer permanentemente la tabla WeakSet
+  // con todos los objetos del histórico anual, aunque el GC libere sus entradas.
+  if(compartible&&value!==null&&typeof value==='object')lecturasInmutables.add(value);
   return value;
 }
 
@@ -35,7 +39,7 @@ export function congelarLectura(value) {
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
-    AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items')
+    AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items','production_board_versions','read_versions','read_version_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
   cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
@@ -108,8 +112,8 @@ const UNIDADES_DISPONIBLE_SQL=`SELECT
   AND has_function_privilege(current_user,to_regprocedure('public.unit_change_fingerprint()')::oid,'EXECUTE')
   AND has_function_privilege(current_user,to_regprocedure('public.unit_change_relevant(uuid,text,uuid)')::oid,'EXECUTE') AS disponible`;
 
-export function crearCacheSalud({calcular=saludDato}={}) {
-  return crearCacheLectura({calcular,dependencias:async ctx=>{
+export function crearCacheSalud({calcular=saludDato,refrescables=null,prepararRefresco=null}={}) {
+  return crearCacheLectura({nombre:'salud',calcular,refrescables,prepararRefresco,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
     return eq.estado==='ok'?{estado:eq.estado,
       operativos:eq.datos.items.filter(x=>x.status!=='retirado').map(x=>Boolean(x.station_id))}:eq;
@@ -119,21 +123,91 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 // El mismo registro MVCC sirve para lecturas deterministas de negocio. El
 // llamador autoriza antes de entrar y aporta todos los filtros/visibilidades.
 // No usar con cálculos que dependan del paso del tiempo sin incluir su frontera.
+// Contadores de diagnóstico por nombre de caché (productores, aciertos, esperas
+// y motivo de cada fallo). Solo los lee el arnés de volumen; no cambian el
+// comportamiento ni guardan datos de negocio.
+const estadisticas=new Map();
+function contadorCache(nombre,fuente){
+  let cuenta=estadisticas.get(nombre);
+  if(!cuenta){cuenta={fuente,productores:0,calculos_propios:0,hit:0,wait:0,huella_compartida:0,reservas:0,esperas_reserva:0,esperas_agotadas:0,miss:{},fallback:{}};estadisticas.set(nombre,cuenta);}
+  return cuenta;
+}
+const sumar=(objeto,clave)=>{objeto[clave]=(objeto[clave]??0)+1;};
+// Un fallback calcula en la petición sin poblar la caché: se cuenta como cálculo propio, no como productor.
+const propio=(cuenta,motivo)=>{sumar(cuenta.fallback,motivo);cuenta.calculos_propios++;};
+export function estadisticasCache(){return Object.fromEntries([...estadisticas].map(([k,v])=>[k,structuredClone(v)]));}
+export function reiniciarEstadisticasCache(){for(const v of estadisticas.values()){v.productores=0;v.calculos_propios=0;v.hit=0;v.wait=0;v.huella_compartida=0;v.reservas=0;v.esperas_reserva=0;v.esperas_agotadas=0;v.miss={};v.fallback={};}}
+// Un lector que esperaría una reserva que nadie libera (refrescador caído) produce él mismo pasado este plazo.
+const ESPERA_RESERVA_MAX_MS=10_000;
+
+// Lecturas refrescables (P7, sprint 4a; extensión de D-A5b): con `refrescables` (el registro de la aplicación), la caché
+// recuerda las últimas `RECIENTES` claves que pidieron los lectores (contexto sin `ahora` y su productor) y expone
+// `refrescar(c)`, que el refrescador de lecturas llama tras un COMMIT con marca para producir esas claves con la
+// instantánea posterior, antes de que lleguen los lectores. Solo para productores que dependen únicamente del cliente y
+// del contexto que reciben (sin la conexión de la petición). Un contexto con funciones no se recuerda.
+const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global'}) {
+  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
+  if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
+  if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
+  const cuenta=contadorCache(nombre,fuente);
   const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:fuente==='unidades'?VERSION_UNIDADES_SQL:VERSION_SQL;
   const cambios=fuente==='historial'?'public.history_changes':fuente==='unidades'?'public.unit_changes':'public.health_changes';
   const pertinente=fuente==='unidades'?' AND public.unit_change_relevant($1,scope_kind,scope_id)':'';
   const entradas=new Map();
-  const resolver=async (c,ctx,calcularActual=calcular)=>{
+  let ultimaMarcaObservada;
+  // Reserva (P7, D-A5b): contador de transacciones con marca anunciadas (antes de su COMMIT) y aún no cubiertas por un
+  // refresco ni canceladas. Mientras es > 0, un lector que no encuentra su clave espera (acotado) a que cambie y vuelve a
+  // resolver una vez, en vez de producir; el refrescador la libera al registrar su entrada (alRegistrar) y resuelve con
+  // esperarReserva:false para no esperarse a sí mismo.
+  let reservas=0,cambioReserva=null;
+  const avisarReserva=()=>{if(cambioReserva){const r=cambioReserva;cambioReserva=null;r.resolve();}};
+  const esperarCambioReserva=()=>{if(!cambioReserva){let resolve;const promise=new Promise(r=>{resolve=r;});cambioReserva={promise,resolve};}return cambioReserva.promise;};
+  const reservar=()=>{reservas++;cuenta.reservas++;};
+  const liberarReserva=(n=1)=>{reservas=Math.max(0,reservas-(Number.isFinite(n)?n:reservas));avisarReserva();};
+  const recientes=new Map();
+  // `prepararRefresco(ctx)`: para contextos con funciones atadas a la petición (Salud: su lector de otros módulos),
+  // devuelve el contexto que usará el refresco; sin él, un contexto con funciones no se recuerda.
+  const recordar=(ctx,calcularActual)=>{
+    const {ahora,...resto}=ctx;
+    if(!prepararRefresco&&Object.values(resto).some(v=>typeof v==='function'))return;
+    const {leer:_leer,...visible}=resto,clave=JSON.stringify(visible);
+    recientes.delete(clave);recientes.set(clave,{ctx:prepararRefresco?prepararRefresco(resto):resto,calcular:calcularActual,usado:Date.now()});
+    while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
+  };
+  // Semillas (arranque, sprint 3): contextos que el refrescador produce al arrancar la API aunque nadie los haya pedido
+  // aún; solo con un productor fijo (`calcular`) que dependa del cliente y del contexto.
+  if(refrescables&&typeof calcular==='function')for(const ctx of semillas)recordar(ctx,calcular);
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false}={})=>{
+    if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
+    const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
-      entradas.clear();return calcularActual(c,ctx);
+      propio(cuenta,'no_disponible');entradas.clear();return calcularActual(c,ctx);
     }
-    const revision=(await consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab])).rows[0];
-    if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcularActual(c,ctx);}
-    const equipos=await dependencias(ctx);
+    // Una huella de catálogo por transacción: dentro de una misma lectura (misma instantánea) todas las cachés de la
+    // misma fuente y parámetros comparten la consulta; `ahora_ms` se corrige con el tiempo transcurrido desde que se leyó.
+    const parametros=fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab];
+    const transaccion=(c.cliente??c).transaccion,claveHuella=transaccion?.huellas instanceof Map?`${fuente}:${JSON.stringify(parametros)}`:null;
+    const leerRevision=async()=>{
+      if(claveHuella===null)return (await consultarFuente(versionSql,parametros)).rows[0];
+      let memo=transaccion.huellas.get(claveHuella);
+      if(memo)cuenta.huella_compartida++;
+      else{memo={leida:performance.now(),promise:consultarFuente(versionSql,parametros).then(r=>r.rows[0])};transaccion.huellas.set(claveHuella,memo);
+        memo.promise.catch(()=>{transaccion.huellas.delete(claveHuella);});}
+      const fila=await memo.promise;
+      return {...fila,ahora_ms:String(Number(fila.ahora_ms)+(performance.now()-memo.leida))};
+    };
+    const revision=await (traza?traza.medir('version',leerRevision):leerRevision());
+    if(traza){
+      traza.marca(ultimaMarcaObservada!==undefined&&ultimaMarcaObservada!==revision.ultima_transaccion);
+      ultimaMarcaObservada=revision.ultima_transaccion;
+    }
+    if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){
+      traza?.cache('fallback','coverage');propio(cuenta,'coverage');entradas.clear();return calcularActual(c,ctx);
+    }
+    const equipos=await (traza?traza.medir('equipos',()=>dependencias(ctx)):dependencias(ctx));
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
     // resto incluye fecha, laboratorio, configuración y visibilidad del actor.
     const {leer,ahora,...determinantes}=ctx;
@@ -142,11 +216,12 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     // lectores ya abiertos compartan su cálculo durante una escritura. El
     // horizonte no reemplaza las comprobaciones de commits tardíos de abajo.
     const key=JSON.stringify([catalogo,determinantes,equipos,ultima_transaccion]);
+    let motivoMiss=entradas.size?'key_mismatch':'empty';
     let entrada;
     while((entrada=entradas.get(key))){
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
-      if(entrada.desde!==undefined&&instante<entrada.desde)return calcularActual(c,ctx);
-      if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;break;}
+      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
+      if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;motivoMiss='expired';break;}
       // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
       // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
       // Ante formatos/horizontes incoherentes conservamos ambos controles SQL.
@@ -156,7 +231,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         ? await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion):prueba.incluye;
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
-      if(!posterior)return calcularActual(c,ctx);
+      if(!posterior){traza?.cache('fallback','old_snapshot');propio(cuenta,'old_snapshot');return calcularActual(c,ctx);}
       let cambio=false;
       if(prueba.necesitaConsulta){
         // La misma clave garantiza MAX actual=anterior=M y M<old.xmax.
@@ -174,20 +249,44 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       // comprobaciones SQL. Revalidarla evita que todos los lectores que vieron
       // la entrada vieja creen su propia auditoría después del mismo commit.
       if(entradas.get(key)!==entrada)continue;
-      if(cambio){entradas.delete(key);entrada=null;}
+      if(cambio){entradas.delete(key);entrada=null;motivoMiss='late_commit';}
       else {entradas.delete(key);entradas.set(key,entrada);}
       break;
     }
     if(!entrada){
+      // El cupo limita también productores activos. Expulsar sólo resultados
+      // terminados conserva la promesa que comparten lectores compatibles.
+      while(entradas.size>=limite){
+        const terminada=[...entradas].find(([,value])=>value.ready);
+        if(terminada){entradas.delete(terminada[0]);continue;}
+        await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
+        // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
+        // mientras esperábamos: repetir todas las comprobaciones MVCC.
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco});
+      }
+      if(reservas>0&&esperarReserva&&!trasReserva){
+        cuenta.esperas_reserva++;
+        const limite=performance.now()+ESPERA_RESERVA_MAX_MS;
+        while(reservas>0&&performance.now()<limite){
+          let temporizador;
+          await Promise.race([esperarCambioReserva(),new Promise(resolve=>{temporizador=setTimeout(resolve,Math.max(1,limite-performance.now()));})]);
+          clearTimeout(temporizador);
+        }
+        if(reservas>0)cuenta.esperas_agotadas++;
+        // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco});
+      }
+      traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
-      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
+      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
         .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
-      while(entradas.size>limite)entradas.delete(entradas.keys().next().value);
-    }
+      if(alRegistrar)try{alRegistrar(entrada);}catch{/* el aviso nunca afecta al productor */}
+    }else {const estado=entrada.ready?'hit':'wait';cuenta[estado]++;traza?.cache(estado);
+      if(alRegistrar)try{alRegistrar(entrada);}catch{/* idem */}}
     // Compartir cálculo entre peticiones equivalentes; cada consumidor recibe
     // su copia para que presentación o permisos no modifiquen la de otro actor.
-    const value=await entrada.promise;
+    const value=await (traza?traza.medir('espera_cache',()=>entrada.promise):entrada.promise);
     // La frontera puede cruzarse mientras se esperaba al productor. Validarla
     // también al recibir el resultado evita publicar filas vencidas o entregar
     // a una transacción antigua un intervalo temporal posterior al suyo.
@@ -195,7 +294,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined
         ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
         : Number(ctx.ahora);
-      if(instante<entrada.desde||instante>=entrada.vence)return calcularActual(c,ctx);
+      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
     }
     // Una envoltura congelada de valores primitivos no puede ser modificada
     // por un consumidor. Permite compartir JSON ya serializado sin copiar
@@ -205,19 +304,36 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       &&Object.values(value).every(v=>v===null||['string','number','boolean','undefined'].includes(typeof v)))return value;
     return structuredClone(value);
   };
-  if(fuente==='global')return resolver;
-  return async(c,ctx,calcularActual=calcular)=>{
+  // Produce (o confirma vigentes) las claves recientes con la instantánea de `c`; devuelve cuántas resolvió.
+  const refrescar=async c=>{
+    const limite=Date.now()-VENTANA_RECIENTES_MS;let n=0;
+    for(const [clave,r] of [...recientes]){
+      if(r.usado<limite){recientes.delete(clave);continue;}
+      await resolver(c,r.ctx,r.calcular,{esperarReserva:false,refresco:true});n++;
+    }
+    return n;
+  };
+  const publicar=f=>{
+    Object.assign(f,{reservar,liberarReserva,nombre});
+    Object.defineProperty(f,'reservas',{get:()=>reservas,enumerable:true});
+    if(refrescables){f.refrescar=refrescar;Object.defineProperty(f,'recientes',{get:()=>recientes.size,enumerable:true});}
+    if(refrescables)refrescables.push(f);
+    return f;
+  };
+  if(fuente==='global')return publicar(resolver);
+  if(refrescables)throw new Error('Solo las lecturas de fuente global son refrescables');
+  return publicar(async(c,ctx,calcularActual=calcular,opciones={})=>{
     // Un DDL o REVOKE puede confirmarse entre el preflight y la consulta de la
     // marca. Recuperar sólo errores de esa consulta; un error del productor
     // conserva su causa y se propaga sin reintentar el cálculo.
     let errorDeFuente;
-    const observado={query:(...args)=>c.query(...args),consultarFuente:async(...args)=>{
+    const observado={cliente:c.cliente??c,query:(...args)=>c.query(...args),consultarFuente:async(...args)=>{
       try {return await c.query(...args);}
       catch(e) {errorDeFuente=e;throw e;}
     }};
     await c.query('SAVEPOINT historial_fuente');
     try {
-      const value=await resolver(observado,ctx,calcularActual);
+      const value=await resolver(observado,ctx,calcularActual,opciones);
       await c.query('RELEASE SAVEPOINT historial_fuente');
       return value;
     } catch(e) {
@@ -227,7 +343,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       entradas.clear();
       return calcularActual(c,ctx);
     }
-  };
+  });
 }
 
 // Inclusión conservadora de las transacciones completadas. Dos instantáneas

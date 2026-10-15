@@ -1,0 +1,14 @@
+*
+!package.json
+!package-lock.json
+!apps/
+!apps/api/
+!apps/api/package.json
+!apps/api/src/
+!apps/api/src/**
+!apps/api/migrations/
+!apps/api/migrations/**
+!apps/web/
+!apps/web/package.json
+!shared/
+!shared/**

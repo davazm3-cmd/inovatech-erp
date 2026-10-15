@@ -6,23 +6,44 @@ import {cursorFor, page, INT, isoText} from './comun.js';
 const autorizacion = auth => createHash('sha256').update(canonical({revision: String(auth.auth_revision),
   permisos: [...new Set(auth.grants.map(g => canonical(g)))].sort(), links: [...auth.links].sort(), factor: auth.second_factor})).digest('hex');
 
+const LIMPIEZA_VENCIDOS_MS=30_000,limpiezaVencidos=new Map();
 // Se llama dentro del comando en REPEATABLE READ; ni los GET ni el navegador escriben estos cortes.
-export async function guardarConsulta(c, config, auth, resource, filters, {items=[],totalItems=items.length,summary,chunkSize=1,encodeChunk=items=>({__items:items}),encodedChunks=null}) {
+// `version` (P7 sprint 2, solo Producción): {id, posiciones, reloj, economia}. El corte es un descriptor sobre una versión
+// compartida por generación: guarda las posiciones de sus filas y el reloj del corte, sin filas propias.
+// `bloques` (P7 sprint 4b, Órdenes): {id,total}. El corte referencia los bloques de una versión de lectura compartida.
+export async function guardarConsulta(c, config, auth, resource, filters, {items=[],totalItems=items.length,summary,chunkSize=1,encodeChunk=items=>({__items:items}),encodedChunks=null,version=null,bloques=null}) {
+  if(bloques){
+    if(!Number.isSafeInteger(bloques.total)||bloques.total<0)throw new Error('Total interno incompatible');
+    totalItems=bloques.total;
+  }else if(version){
+    if(!Array.isArray(version.posiciones)||!version.posiciones.every(Number.isSafeInteger))throw new Error('Posiciones internas inválidas');
+    totalItems=version.posiciones.length;
+  }else{
   if(![1,50].includes(chunkSize))throw new Error('Tamaño interno de bloque inválido');
   if(!Number.isSafeInteger(totalItems)||totalItems<0||encodedChunks===null&&totalItems!==items.length)throw new Error('Total interno incompatible');
   if(encodedChunks!==null&&(chunkSize!==50||encodedChunks.length!==Math.ceil(totalItems/50)))throw new Error('Bloques internos incompatibles');
+  }
   const id = randomUUID();
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
-  // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso.
-  await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
-    SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+  // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso. La de vencidos del laboratorio corre
+  // a lo sumo una vez cada 30 s por proceso (P7, sprint 3): con 20 cortes simultáneos todos borraban las mismas filas y,
+  // en REPEATABLE READ, chocaban (40001) y se reintentaban. Un corte vencido no se lee (paginaConsulta lo rechaza).
+  const ahora=Date.now();
+  if(ahora-(limpiezaVencidos.get(config.labId)??0)>=LIMPIEZA_VENCIDOS_MS){
+    limpiezaVencidos.set(config.labId,ahora);
+    await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
+      SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+  }
   await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN (
     SELECT id FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 ORDER BY created_at DESC,id OFFSET 2)`, [config.labId, auth.user_id, resource]);
-  const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary)
-    VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',$7)
+  const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary,version_id)
+    VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+interval '5 minutes',$7,$8)
     RETURNING ${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at`,
   [config.labId, id, auth.user_id, resource, autorizacion(auth), filters,
-    {...summary,total:totalItems,...(chunkSize>1?{__chunk_size:chunkSize}:{})}])).rows[0];
+    bloques ? {...summary,total:totalItems,__bloques:{id:bloques.id}}
+      : version ? {...summary,total:totalItems,__version:{id:version.id,reloj:version.reloj,economia:Boolean(version.economia),posiciones:version.posiciones}}
+      : {...summary,total:totalItems,...(chunkSize>1?{__chunk_size:chunkSize}:{})}, bloques?.id ?? version?.id ?? null])).rows[0];
+  if(version||bloques) return {consulta_id: id, ...meta};
   // Bloques privados: menos filas/FK/índices, con posiciones públicas por registro.
   const payload=encodedChunks??(chunkSize===1 ? items : Array.from({length:Math.ceil(items.length/chunkSize)},(_,i)=>encodeChunk(items.slice(i*chunkSize,(i+1)*chunkSize))));
   await c.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
@@ -30,7 +51,7 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   return {consulta_id: id, ...meta};
 }
 
-export async function paginaConsulta(c, config, auth, resource, {consulta_id, cursor, limit},{decodeChunk=payload=>payload.__items}={}) {
+export async function paginaConsulta(c, config, auth, resource, {consulta_id, cursor, limit},{decodeChunk=payload=>payload.__items,leerVersion=null,leerBloques=null}={}) {
   const query = (await c.query(`SELECT *,${isoText('created_at')} AS corte,${isoText('expires_at')} AS expires_at_text,
     expires_at>clock_timestamp() AS vigente FROM read_queries WHERE laboratory_id=$1 AND id=$2 AND actor_id=$3 AND resource=$4`,
   [config.labId, consulta_id, auth.user_id, resource])).rows[0];
@@ -40,12 +61,23 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
   const codec = cursorFor({resource, consulta_id, actor: auth.user_id, laboratory_id: config.labId, filters: query.filters});
   const cur = codec.decode(cursor, [INT]);
   if (cur && (BigInt(cur[0]) < 1n || BigInt(cur[0]) > 9223372036854775807n)) throw new ApiError(400, 'DATOS_INVALIDOS', 'Cursor inválido.');
-  const {__chunk_size:chunkSize,...summary}=query.summary;
+  const {__chunk_size:chunkSize,__version:version,__bloques:bloques,...summary}=query.summary;
   const after=BigInt(cur?.[0] ?? '0');
   let rows;
-  if(chunkSize===50){
+  if(version){
+    if(!leerVersion)throw new Error('Corte sobre versión sin lector de versión');
+    const desde=Number(after),posiciones=version.posiciones.slice(desde,desde+limit+1);
+    const filas=await leerVersion(version,posiciones);
+    if(!filas)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
+    rows=filas.map((payload,i)=>({position:String(desde+i+1),payload}));
+  }else if(chunkSize===50||bloques){
     const first=after/50n+1n,needed=Math.ceil((Number(after%50n)+limit+1)/50);
-    const chunks=(await c.query(`SELECT position::text AS position,payload FROM read_query_items
+    let chunks;
+    if(bloques){
+      if(!leerBloques)throw new Error('Corte sobre versión de lectura sin lector de bloques');
+      chunks=await leerBloques(bloques.id,Number(first),needed);
+      if(!chunks)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
+    }else chunks=(await c.query(`SELECT position::text AS position,payload FROM read_query_items
       WHERE laboratory_id=$1 AND query_id=$2 AND position>=$3::bigint ORDER BY read_query_items.position LIMIT $4`,
     [config.labId,consulta_id,first.toString(),needed])).rows;
     rows=chunks.flatMap(r=>decodeChunk(r.payload).map((payload,i)=>({position:((BigInt(r.position)-1n)*50n+BigInt(i)+1n).toString(),payload})))

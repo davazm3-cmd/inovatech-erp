@@ -65,7 +65,7 @@ export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config);
   // Solo DTO financiero: misma fecha civil, filtros y visibilidad; autorización
   // actual en cada petición. Invalidación exacta por cambios confirmados, sin TTL.
-  const leerRentabilidad=crearCacheLectura({limite:16,calcular:async(c,{ventana,vis,orden,hoy,busqueda})=>{
+  const leerRentabilidad=crearCacheLectura({nombre:'rentabilidad',limite:16,calcular:async(c,{ventana,vis,orden,hoy,busqueda})=>{
     const r=await rentabilidadOrdenes(c,{...ventana,vis,orden});
     const {ingreso_neto,...ajustes}=await ajustesIngreso(c,ventana);
     const k=await canceladasDelPeriodo(c,ventana);

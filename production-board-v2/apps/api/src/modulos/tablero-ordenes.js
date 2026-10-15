@@ -4,13 +4,19 @@ import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {prepararCsv} from '../csv.js';
 import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
+import {versionDeCorte,persistirVersionLectura,bloquesDeVersion,limpiarVersionesLectura} from '../dominio/version-lectura.js';
+
+// P7 sprint 4b: el corte de Órdenes referencia una versión de lectura compartida. ORDENES_CORTE_BLOQUES=1 vuelve a copiar
+// los bloques por actor (comparación y vuelta atrás sin desplegar otra versión).
+const CORTE_BLOQUES_POR_ACTOR=process.env.ORDENES_CORTE_BLOQUES==='1';
 import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
+import {separarHechosOrden, proyectarHechosOrden} from '../dominio/ordenes-hechos.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
-import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
+import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
@@ -19,6 +25,7 @@ import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../d
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
+import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
 // contextos comerciales); aquí se revisa, aprueba, incorpora, entrega y gestiona. El detalle clínico (`details`,
@@ -103,11 +110,8 @@ const LISTA_SQL = baseSql({materiales: 'abiertas'});
 // AUD-87 (David, 2026-10-08): `por_decidir` (orden cancelada antes de producción con saldo y sin «se cobra») solo sirve al estado
 // de cobro: es información económica y nunca sale del servidor por sí sola; sin economía tampoco el estado (como hoy).
 function proyectar(row, auth, today) {
-  const economia = verEconomia(auth);
-  const {order_amount, charge_id, charge_folio, charge_amount, balance, due_date, por_decidir: _porDecidir, ...rest} = row;
-  return {...rest, economy: economia
-    ? {visible: true, amount: order_amount, charge_id, charge_folio, charge_amount, balance, due_date, payment_status: estadoCobro(row, today)}
-    : {visible: false}};
+  const {publico, economico} = separarHechosOrden(row);
+  return proyectarHechosOrden(publico, economico, verEconomia(auth), today);
 }
 
 async function cargarOrden(c, config, orderId, {lock = false} = {}) {
@@ -144,7 +148,8 @@ const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laborato
 export async function leerOrdenesTablero(c, config, req, auth) {
     if (req.query?.consulta_id) {
       const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
-      return expandirCorteOrdenes(await paginaConsulta(c, config, auth, 'ordenes', q,{decodeChunk:expandirBloqueOrdenes}));
+      return expandirCorteOrdenes(await paginaConsulta(c, config, auth, 'ordenes', q,{decodeChunk:expandirBloqueOrdenes,
+        leerBloques:(id,primero,n)=>bloquesDeVersion(c,config,id,primero,n)}));
     }
     const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
       cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
@@ -165,10 +170,13 @@ export async function leerOrdenesTablero(c, config, req, auth) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
-  const leerCorteOrdenes=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
+  // Refrescable (sprint 4a de P7): el productor usa el cliente que le da la caché; su proyección depende solo de la
+  // faceta de economía, que forma parte de la clave.
+  const leerCorteOrdenes=crearCacheLectura({nombre:'corte_ordenes',limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,
+    refrescables:app.lecturasRefrescables??null});
   // Fuente privada común: el SQL no depende de la visibilidad económica.
   // La autorización y los cortes publicables siguen separados por permisos.
-  const leerFuenteOrdenes=crearCacheLectura({limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
+  const leerFuenteOrdenes=crearCacheLectura({nombre:'fuente_ordenes',limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
   // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
   app.calentarConexion?.(c => c.query('SELECT id FROM orders WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
@@ -202,14 +210,13 @@ export async function registrar({app, pool, config}) {
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
     solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
   });
-  command('/api/v1/tablero/ordenes/consultas', {
-    name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
-    authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
-    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
-    execute: async ({client: c, auth, body: q, key}) => {
+  // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
+  // calentador de arranque (sprint 3 de P7), con la misma clave.
+  const corteCompartido=async(c,auth,q,trace=null)=>{
       const today = await labToday(c, config);
       const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
-      const compact=await leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async()=>{
+      trace?.mark('preparar_contexto');
+      return leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async c=>{
       const fuente=await leerFuenteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,ahora},async()=>{
       const bounds=(await c.query(`SELECT
         (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
@@ -222,7 +229,7 @@ export async function registrar({app, pool, config}) {
         AND has_table_privilege(current_user,'public.health_material_facts','SELECT') AS acceso`)).rows[0];
       const proyeccionD20=acceso && (await c.query('SELECT public.health_material_valid($1) AS valida',[config.labId])).rows[0].valida;
       await c.query('SET LOCAL plan_cache_mode = force_generic_plan');
-      const rows = (await c.query({name:`ordenes-corte${proyeccionD20?'-d20':''}`,text:`WITH corte_ordenes AS MATERIALIZED (
+      const sourceQuery={name:`ordenes-corte${proyeccionD20?'-d20':''}`,text:`WITH corte_ordenes AS MATERIALIZED (
         SELECT a.order_id,a.delivered_at,a.cancelled_at,row_number() OVER (ORDER BY o.submitted_at DESC,o.id) AS position
         FROM order_admin a JOIN orders o ON (o.laboratory_id,o.id)=(a.laboratory_id,a.order_id)
         WHERE a.laboratory_id=$1 AND (
@@ -260,7 +267,8 @@ export async function registrar({app, pool, config}) {
         ${baseSql({materiales: 'abiertas', diaAlta: true,proyeccionD20,trabajosConjuntos:true})} WHERE o.laboratory_id=$1 AND (
         (oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
         OR coalesce(oa.delivered_at,oa.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
-        OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))`, values:[config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone]})).rows;
+        OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))`, values:[config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone]};
+      const rows = (await (trace ? trace.measure('ordenes_sql',()=>c.query(sourceQuery)) : c.query(sourceQuery))).rows;
       await c.query('SET LOCAL plan_cache_mode TO DEFAULT');
       // Ordenar referencias por el ordinal exacto evita volcar a disco el JSON
       // de miles de trabajos. PostgreSQL conserva desempates y microsegundos.
@@ -275,15 +283,45 @@ export async function registrar({app, pool, config}) {
       return congelarLectura({rows,hayOrdenes,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
         desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
       });
+      const proyectarComprimir=()=>{
       const candidates = fuente.rows.map(r => proyectar(r, auth, today));
       const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = fuente.hayOrdenes;
       const data=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
       const encodedChunks=Array.from({length:Math.ceil(data.items.length/50)},(_,i)=>compactarBloqueOrdenes(data.items.slice(i*50,(i+1)*50)));
       return congelarLectura({...data,encodedChunks,vence_ms:fuente.vence_ms,desde_ms:fuente.desde_ms});
+      };
+      return trace ? trace.measure('proyectar_comprimir',proyectarComprimir) : proyectarComprimir();
       });
-      const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
+  };
+  // Arranque (sprint 3 de P7): el corte con los filtros por defecto, con y sin economía, antes de aceptar peticiones.
+  app.calentadoresLectura?.push(async c=>{
+    const q=filtrosConsulta.parse({});
+    for(const economia of [true,false])await corteCompartido(c,{user_id:null,grants:[{permission:'ordenes.leer',scope:'laboratorio'},
+      ...(economia?[{permission:'ordenes.economia',scope:'laboratorio'}]:[])]},q);
+  });
+  command('/api/v1/tablero/ordenes/consultas', {
+    name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
+    authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
+    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
+    execute: async ({client: c, auth, body: q, key}) => {
+      const trace=crearTrazaFases('orders_cut');
+      try {
+      const compact=await corteCompartido(c,auth,q,trace);
+      trace?.mark('resolver_corte');
+      let cut;
+      if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
+      else {
+        // Sprint 4b: una versión por corte compartido; el primer actor la persiste y los demás solo la referencian.
+        const version=versionDeCorte(compact,'ordenes');
+        await persistirVersionLectura(c,config,version);
+        trace?.mark('persistir_version');
+        await limpiarVersionesLectura(c,config,version.id);
+        cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
+      }
+      trace?.mark('guardar_consulta');
       return {status: 201, result: {operation_id: key, ...cut}};
+      } finally {trace?.finish();}
     },
   });
 

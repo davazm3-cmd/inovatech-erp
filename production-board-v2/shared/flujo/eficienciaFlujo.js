@@ -85,8 +85,22 @@ export function eficienciaEstimada(unidades, dias, jornadaH) {
 }
 
 // Serie diaria para la gráfica: medida y estimada por separado (cada punto con su fuente).
-export const serieEficiencia = (unidades, dias, jornadaH) =>
-  dias.map((d) => ({ iso: d, medida: eficienciaMedida(unidades, [d]).valor, estimada: eficienciaEstimada(unidades, [d], jornadaH).valor }));
+// Conservar el orden de las UP dentro de cada día mantiene las sumas y redondeos
+// idénticos; la serie evita recorrer todas las UP dos veces por cada día.
+export const serieEficiencia = (unidades, dias, jornadaH) => {
+  const buscados = new Set(dias),porDia = new Map();
+  for (const u of unidades) {
+    const d = u.entregaDia;
+    if (!d || !buscados.has(d)) continue;
+    let xs = porDia.get(d);
+    if (!xs) {xs=[];porDia.set(d,xs);}
+    xs.push(u);
+  }
+  return dias.map((d) => {
+    const xs=porDia.get(d)??[];
+    return {iso:d,medida:eficienciaMedida(xs,[d]).valor,estimada:eficienciaEstimada(xs,[d],jornadaH).valor};
+  });
+};
 
 // Indicador del periodo (barra ejecutiva / Producción): la medida cuando existe; si no, la estimación rotulada «est.».
 // El delta solo compara valores de la misma fuente.

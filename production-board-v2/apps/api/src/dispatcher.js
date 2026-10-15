@@ -1,5 +1,6 @@
 import {RESERVATION_CONSUMER,inventoryReservationConsumer} from './inventory.js';
 import {notify} from './comun.js';
+import {emisorDe} from './cambios.js';
 import {projectDispatcherError} from './error-projection.js';
 
 export const defaultConsumers={orden_enviada:[{name:RESERVATION_CONSUMER,handle:inventoryReservationConsumer}]};
@@ -51,6 +52,7 @@ export function createDispatcher(pool,config,{consumers=defaultConsumers,deferre
  const excluded=deferred.filter(t=>!(consumers[t]?.length));
  async function processOne() {
   const c=await pool.connect();
+  let anunciado=false;
   try {
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
    const event=(await c.query(`SELECT * FROM business_events WHERE laboratory_id=$1 AND published_at IS NULL AND quarantined_at IS NULL
@@ -91,9 +93,13 @@ export function createDispatcher(pool,config,{consumers=defaultConsumers,deferre
     onError(Object.assign(e,{event_id:event.id,event_type:event.type,attempt_count:row?.attempt_count,next_attempt_at:row?.next_attempt_at,status,transient}));
     result={event,status,delivered:0,skipped:0};
    }
+   // La entrega deja marca (business_events, event_deliveries y lo que escriban los consumidores): se anuncia antes del
+   // COMMIT y se confirma después, como un comando.
+   anunciado=true;emisorDe(pool).anunciar();
    await c.query('COMMIT');
+   anunciado=false;emisorDe(pool).confirmar();
    return result;
-  } catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {c.release();}
+  } catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {if(anunciado)emisorDe(pool).cancelar();c.release();}
  }
  async function tick() {
   const summary={events:0,published:0,failed:0,quarantined:0,delivered:0,skipped:0};

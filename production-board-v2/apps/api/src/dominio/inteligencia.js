@@ -2,6 +2,7 @@ import {fail, labScope, currentSettings, isoText} from '../comun.js';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
 import {movimientosIngreso, netoPorCliente, resumenCanceladas, porDecidir, fueraDelDso, ETIQUETA_POR_DECIDIR, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
+import {trazaSalud} from './salud-trace.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
 import {PERSONAS, bultosEnRuta, equiposAlertas, equiposResumen, equiposBloqueos, equiposLista, inventarioReorden, inventarioValor, inventarioProveedores, inventarioReportes,
@@ -1258,18 +1259,19 @@ async function kpisCobertura(c, coberturas, fts) {
   ]};
 }
 export async function saludDato(c, ctx, {lecturasConcurrentes=false,auditoriaInventario=null}={}) {
-  const salidas = await salidasSalud(c, ctx);
-  const coberturas = await coberturasSalud(c, ctx, salidas);
-  const conflictos = await hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar')));
-  const brechas = await hallazgos(c, ctx, BRECHAS, {salidas_sin_tecnico: salidas.salidas_sin_tecnico,
-    salidas_sin_participacion: salidas.salidas_sin_participacion});
+  const traza=trazaSalud(ctx),medir=(nombre,fn)=>traza?traza.medir(nombre,fn):fn();
+  const salidas = await medir('salidas',()=>salidasSalud(c, ctx));
+  const coberturas = await medir('coberturas',()=>coberturasSalud(c, ctx, salidas));
+  const conflictos = await medir('conflictos',()=>hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar'))));
+  const brechas = await medir('brechas',()=>hallazgos(c, ctx, BRECHAS, {salidas_sin_tecnico: salidas.salidas_sin_tecnico,
+    salidas_sin_participacion: salidas.salidas_sin_participacion}));
   // Conciliación de Inventarios (auditoría de consistencia, dominio/consistencia-inventario.js): sus comprobaciones de error
   // son conflictos (libro ↔ saldo, custodia ↔ bitácora, reservas, devoluciones, cargos, costos congelados, bitácora de
   // comandos); el sobrante de trabajos entregados y la demanda sin procesar son brechas que se corrigen en Inventarios.
   // Cada comprobación con diferencias es su propio conflicto; si todas cuadran, una sola fila lo dice. Los ejemplos (folio,
   // artículo, lote, almacén) solo se muestran a quien consulta Inventarios.
-  const inventario = auditoriaInventario ? await auditoriaInventario(c,{lab:ctx.lab})
-    : await auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes});
+  const inventario = await medir('inventario',()=>auditoriaInventario ? auditoriaInventario(c,{lab:ctx.lab})
+    : auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes}));
   const errores = inventario.checks.filter(x => x.level === 'error');
   const refs = x => (ctx.inventario ? x.examples.map(e => e.ref) : []);
   for (const x of errores.filter(e => e.failures)) {
@@ -1286,8 +1288,8 @@ export async function saludDato(c, ctx, {lecturasConcurrentes=false,auditoriaInv
       conteo: x.failures, ejemplos: refs(x)});
   }
   const reglasConciliacion = conflictos.filter(x => !x.id.startsWith('inventario_')).length + errores.length;
-  const fts = await fuentes(c, ctx);
-  const base = await kpisCobertura(c, coberturas, fts);
+  const fts = await medir('fuentes',()=>fuentes(c, ctx));
+  const base = await medir('kpis',()=>kpisCobertura(c, coberturas, fts));
   const kpis = [
     ...base.kpis,
     r('salud.conflictos', String(conflictos.reduce((a, x) => a + x.conteo, 0)), undefined, {periodo: 'Al corte', cobertura: `${reglasConciliacion} regla(s) de conciliación evaluadas`}),

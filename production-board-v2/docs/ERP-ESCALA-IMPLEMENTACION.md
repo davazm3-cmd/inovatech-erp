@@ -963,6 +963,11 @@ fallos, se archivan fuera de Git en
 
 ## Puntos 6 y 7 · trabajo en curso, 2026-10-11
 
+La decisión y secuencia de cierre revisadas por tres perspectivas independientes
+están en [ERP-P6-PLAN-PRINCIPAL.md](ERP-P6-PLAN-PRINCIPAL.md). P6 ya fue
+medido y falló; la aceptación de capacidad queda abierta mientras se ejecuta
+la remediación prevista en P7.
+
 El PR #11 se fusionó en `dev` (`626a2ca`), con los cinco controles de CI
 aprobados. Este bloque parte de ese commit en `feat/concurrencia-20-identidades`.
 Los puntos 6 y 7 todavía no están cerrados ni integrados: las mediciones de
@@ -1702,3 +1707,415 @@ producto. Cada arnés eliminó su base al terminar. Firefox confirma el flujo
 UI de estas muestras pequeñas; CSV superior a 20 000 filas, volumen anual,
 permisos y p95 concurrente tienen oráculos API/SQL separados. El punto 7 y
 el objetivo de dos segundos siguen abiertos; AWS permanece al final.
+
+### Reanudación tras bloqueo del Mac · 2026-10-12
+
+El punto 5 sigue cerrado en `dev` por el PR #11. La rama aislada de
+reanudación partió de `origin/dev` en `b45d5a6`; la copia de trabajo principal
+tenía cambios ajenos y no se alteró. Se recuperó el verificador de aceptación
+de cinco minutos y se ejecutó contra un clon desechable del año sintético,
+PostgreSQL con cuota de 2 CPU/3 GiB y API Node 22. El ensayo incluyó veinte
+identidades, primera ronda fría, tres rondas, lecturas cada 60 s, un ciclo de
+escritura inmediato con intervalo de 360 s, diez rutas (incluidas las tres
+páginas), y sondeos de base/Docker.
+
+El informe local `/private/tmp/inovatech-p7-aceptacion-resume-20261012.json`
+rechazó la aceptación, sin errores HTTP ni de medición. La captura, corrección
+y cancelación respondieron 201/200/200 y fueron visibles. Las páginas tuvieron
+p95 sostenido de 76–102 ms, pero los cortes y Salud excedieron presupuesto:
+
+| Ruta | Primera p95 (ms) | Sostenida p95 (ms) | Límite (ms) |
+| --- | ---: | ---: | ---: |
+| Resumen | 2 395 | 1 432 | 2 000 |
+| Corte de Producción | 1 771 | 2 408 | 2 000 |
+| Corte de Órdenes | 1 050 | 1 790 | 600 |
+| Salud | 3 083 | 3 166 | 2 000 |
+| Corte de Consumo por UP | 1 020 | 2 412 | 1 000 |
+
+RSS máximo de la API: 658 276 352 bytes frente a 512 MiB; heap usado al
+terminar: 405 511 464 bytes. El pool tuvo p95 de espera de 1,39 ms y hasta 21
+conexiones totales. No se atribuye el pico de memoria a un componente sin un
+perfil de retención. La segunda oleada sostenida concentra las respuestas
+largas, pero las muestras aún no tienen marca temporal por petición.
+
+Un diagnóstico adicional observó 20 marcas frías y 20 `UPDATE` de
+`business_events` del dispatcher cuando la cola sintética no se preparó. La
+aceptación sí vació 1 062 eventos antes del arranque y registró cuatro marcas
+durante el ciclo de escritura. La atribución intentada por `xmin` se descartó:
+los comandos usan `SAVEPOINT`, de modo que el `xmin` de la fila puede ser un
+subxid distinto al xid principal de `health_changes`. Sus informes privados
+son exploratorios y no acreditan una causa para la oleada sostenida.
+
+El punto 7 sigue abierto. Se requiere medir tiempo y memoria por fase de la
+creación de cortes, corregir las rutas sobre presupuesto y repetir la
+aceptación; después faltan la jornada de diez horas y AWS. La corrección del
+manifiesto de recuperación rechaza `version_id` literal `null`, inválido para
+un respaldo recuperable. Pasaron build, lint y 272/272 unitarias en una
+ejecución aislada. La primera ejecución simultánea con build/lint registró
+271/272 y no se usa como aprobación de la suite.
+
+Una instrumentación opcional del hijo API, en otro clon anual con la cola
+preparada, registró la primera ronda mixta sin datos de órdenes en el perfil.
+Las 180 respuestas fueron correctas; el SLA volvió a fallar. Antes del primer
+POST de corte, tras las lecturas de Resumen, RSS ya había subido a unos 393 MB
+decimales desde 53 MB al iniciar el proceso. El máximo de la ronda fue
+603 930 624 bytes. Por eso los bloques persistidos no explican por sí solos
+todo el consumo. Los sesenta payloads serializados sumaron aproximadamente
+16,2 MiB Producción, 22,5 MiB Órdenes y 28,0 MiB Consumo; son tamaños de
+transferencia de este ensayo, no memoria retenida ni bytes en disco.
+
+Desde la reserva de `operations` hasta el primer `INSERT read_queries`, los
+p95 medidos fueron 1 050 ms Producción, 490 ms Órdenes y 1 014 ms Consumo.
+Desde ese `INSERT` hasta `COMMIT`, los p95 fueron 266, 232 y 244 ms,
+respectivamente. Son fases observadas dentro de peticiones concurrentes, sin
+atribución exclusiva de CPU/memoria; el tiempo previo a la reserva y la red
+también cuentan en HTTP. El perfil no mide aún bytes retenidos por las cachés
+ni identifica el objeto causante del pico. Su informe está en
+`/private/tmp/inovatech-p7-memoria-arranque-20261012.json`.
+
+Un perfil de CPU separado, también sobre clon anual y con cola preparada,
+encontró entre las funciones JS con más muestras propias a
+`deriveProductionUnits` (208), el recorrido de congelación (142),
+compactación asíncrona de bloques (129), `guardarConsulta` (103) y la serie
+de eficiencia de flujo (77 en su archivo, además de 52 en `delPeriodo`).
+Las muestras del profiler no son tiempos exclusivos exactos ni comparables
+directamente con p95 HTTP; orientan experimentos de función pura. El perfil
+está en `/private/tmp/inovatech-p7-cpu-arranque-20261012.json.cpuprofile`.
+
+Se ensayó una candidata SQL de Consumo que calcula `materials_status` una vez
+por trabajo, solo dentro de una transacción RR de lectura en un clon anual. Hubo
+paridad exacta de las 9 064 filas y su orden, pero también 9 064 trabajos
+distintos: no había repetición que amortizar. A/B/A cliente dio 628/155/158
+ms; la primera cifra es fría y no se compara directamente con la candidata
+caliente. `EXPLAIN ANALYZE` caliente registró 120 ms base y 142 ms candidata,
+con sobrecarga de instrumentación. Se descarta; no se cambió la consulta del
+producto. Informe: `/private/tmp/inovatech-p7-status-trabajo-20261012.json`.
+
+La serie diaria de eficiencia de flujo se agrupó en una pasada por fecha sin
+cambiar fórmula ni orden de las UP. La prueba de paridad con 26 000 unidades y
+30 días pasó. En un benchmark puro de Node 22, mediana 7,14→1,55 ms y p95
+13,24→2,06 ms en 80 mediciones alternadas; esta mejora local no demuestra
+todavía un p95 HTTP ni el objetivo del punto 7.
+
+El diagnóstico siguiente, sobre otro clon anual con la cola preparada, atribuyó
+duraciones SQL por cliente y fase sin guardar consultas, parámetros ni filas.
+Las 180 respuestas de la primera ronda fueron correctas; el SLA volvió a
+fallar: p95 de 2 855 ms en Resumen, 1 263 ms en el corte de Órdenes, 3 456 ms
+en Salud y 1 492 ms en Consumo. El máximo RSS fue 547 930 112 bytes (~523 MiB).
+En los veinte cortes de Producción, la fase entre reserva y guardado llegó a
+1 157 ms y acumuló hasta 840 ms de consultas por cliente en un corte; el
+residual fuera de SQL llegó a 1 070 ms. Son intervalos concurrentes, por lo
+que no se suman ni se atribuyen a CPU exclusiva. Solo uno de veinte cortes de
+Órdenes ejecutó la fuente SQL completa, coherente con la reutilización de
+fuente; los demás siguieron pagando proyección y persistencia. En Consumo,
+dos cortes ejecutaron las fuentes completas. La clasificación de consultas
+desconocidas queda como «otra»; no se infiere una causa específica de ellas.
+Informes: `/private/tmp/inovatech-p7-sql-fases-20261012.json` y su
+`*.api-memoria.json`.
+
+La primera suite API del checkout reanudado aprobó 994/996. Las dos fallas
+fueron de login OIDC porque el contenedor Keycloak del proyecto de ensayo
+estaba detenido; tras generarlo y levantarlo, esas dos pruebas pasaron 2/2
+en una base nueva del arnés. Repetida completa con el proveedor sano, la suite
+API aprobó **996/996**, sin omitidas ni fallidas. El aislamiento de base de datos pasó
+37/37, 4/4 y 31/31 en su clúster desechable, que se retiró al terminar.
+
+Una microoptimización del empaquetado privado de Órdenes reemplazó búsquedas
+repetidas en 23 nombres compartidos por un `Set`, conservando exactamente los
+2 028 645 bytes de JSON del benchmark de 9 064 órdenes y cinco trabajos por
+orden. En 30 pares alternados, la mediana bajó de 33,12 a 31,33 ms y el p95
+de 49,94 a 43,91 ms. Es una ganancia local pequeña; no acredita 600 ms HTTP.
+
+Se descartó bajar el nivel de compresión del bloque de Órdenes. Con 4 227
+órdenes sintéticas y 85 bloques, 30 pares alternados de Node 22 dieron una
+mediana de 26,33 ms y 1,74 MB con el nivel vigente; el nivel cero tardó
+5,52 ms pero produjo 4,16 MB (2,38 veces), y Huffman tardó 15,09 ms pero
+produjo 2,29 MB (+31 %). Todos se expandieron sin pérdida y pasaron 5/5
+pruebas del codec. El posible ahorro de CPU es pequeño frente a los 382 ms
+p95 de `guardar_items` observados en la ronda de Órdenes, y aumentar bytes
+puede empeorar esa fase. No se cambió la compresión del producto.
+
+La primera corrida del navegador aprobó 12/13. El caso restante sí navegó a
+Producción, pero al recargar restauró `?modulo=produccion&pestana=capacidad`;
+la prueba esperaba columnas del Tablero de Flujo sin seleccionar esa pestaña.
+Una captura del navegador confirmó que Capacidad mostraba sus métricas y la
+API respondía 200. El recorrido se corrigió para elegir explícitamente
+Tablero de Flujo antes de buscar estaciones; no se aumentó el plazo ni se
+cambió el producto. La suite completa corregida aprobó **13/13**. Sobre este
+checkout también aprobaron build, lint y **277/277** unitarias. El build
+conserva el aviso conocido de paquete web mayor a 500 kB.
+
+Se ensayó aisladamente solapar las ramas independientes de Salud cuando el
+lector dispone de dos conexiones con la misma instantánea. La candidata
+conservó el JSON completo en una regresión DB y drenó las consultas antes de
+liberar conexiones tras un error (4/4); las pruebas puras pasaron 2/2. Un
+A/B/A con procesos frescos y tres clones desechables del mismo año de 26 036
+órdenes, 20 identidades, cola preparada y PostgreSQL 2 CPU/3 GiB dio p95
+frío de Salud A1/B/A2 de **8 108/6 061/5 718 ms** (12 respuestas 200 en cada
+uno), y RSS API de **539 656 192/546 537 472/560 709 632 bytes**. La
+candidata fue 343 ms más lenta que el segundo control y Resumen y el corte de
+Producción también fueron más lentos que ambos controles. La caída de A1 a
+A2 impide atribuir mejora al cambio; se descarta sin integrarlo. Informes:
+`/private/tmp/inovatech-salud-aba-{a1,b,a2}-20261012.json`. Este ensayo
+registró una variación fuerte del host; no reemplaza la aceptación de cinco
+minutos sobre una misma revisión.
+
+La aceptación repetida sobre `15cb15d` más la documentación posterior,
+`/private/tmp/inovatech-p7-aceptacion-final-20261012.json`, volvió a usar un
+clon anual desechable, 20 identidades, tres ráfagas, cinco minutos sostenidos y
+captura, corrección y cancelación. Esas tres escrituras devolvieron 201/200/200
+y fueron visibles; las 151 lecturas sostenidas devolvieron 200 o 201, sin error
+HTTP ni error de medición. **No aprobó**. En la primera ráfaga los p95 de
+Resumen, corte de Órdenes, Salud y corte de Consumo UP fueron **2 461/900/2 846/
+1 140 ms** frente a presupuestos **2 000/600/2 000/1 000 ms**. En sostenida,
+los cortes de Producción, Órdenes, Salud y Consumo UP dieron **2 641/2 136/
+4 199/2 684 ms**, también por encima de sus presupuestos. El RSS máximo de la
+API fue **615 514 112 bytes** frente a 512 MiB. Las dos ráfagas calientes sí
+cumplieron sus presupuestos. El arnés eliminó la base al terminar; el código
+de salida 1 refleja correctamente la puerta fallida.
+
+La inspección de Resumen y Salud no encontró una reducción acotada con impacto
+defendible: las fuentes equivalentes ya comparten productor, el Resumen frío
+lee el año completo y calcula métricas necesarias, y el solapamiento de Salud
+falló el A/B/A. Se documentó una opción de bloques durables compartidos de
+Órdenes y Consumo en `ERP-CORTES-BLOQUES-COMPARTIDOS-EXPERIMENTO.md`.
+Puede quitar copias repetidas, pero necesita coordinar los comandos antes de
+fijar su instantánea y adaptar la cobertura de Salud; no se integró una
+migración experimental sin evidencia de que cierre el primer p95 o el RSS.
+Por estos resultados siguen abiertos los puntos 6 y 7; no se inicia la
+jornada de diez horas ni se certifica capacidad en AWS sobre esta revisión.
+
+### Retención de memoria del congelador de lecturas
+
+En un perfil anual de la API sobre `b45d5a6`, el `WeakSet` global de
+`congelarLectura` registraba todos los nodos de cada árbol JSON. Su tabla
+interna ocupó **16 777 256 bytes** tras GC, con 1 162 729 slots. Dos textos
+completos de Consumo por UP seguían retenidos en resultados de caché y
+ocupaban **8 261 016 + 8 206 096 bytes**. La variante experimental
+`6776bfb` marca sólo la raíz compartible después de congelar recursivamente
+el árbol; las raíces especiales con `Date` o `Map` siguen sin compartirse.
+En su snapshot anual, la tabla del `WeakSet` ocupó **1 048 616 bytes**.
+Los snapshots tienen cargas de duración distinta; prueban el mecanismo y
+los objetos retenidos, pero no una reducción causal exacta del RSS.
+
+Un microbenchmark aislado en Node 22.23.3, con 100 000 filas sintéticas y
+aproximadamente un millón de objetos, alternó base/candidato/base/candidato:
+el heap adicional tras GC fue **33 566 984 bytes** en ambas bases y
+**9 240 bytes** en ambos candidatos; el pico RSS fue aproximadamente
+**261/186/261/186 MB** y congelar tardó **197/119/194/122 ms**.
+Pasaron cuatro pruebas puras de identidad, subárbol compartido, mutación,
+objeto especial y ciclo, build, lint, **266/266** pruebas sin base tras build
+y **11/11** pruebas de caché en el arnés aislado. El primer `npm test` se
+ejecutó antes del build y falló sólo por `dist/apps/web/assets` ausente;
+se repitió tras cumplir ese prerrequisito. No se versionaron las sondas.
+
+Dos A/B/A HTTP cortos usaron clones anuales frescos del mismo origen,
+20 identidades, una ronda fría, 60 s sostenidos con pausa de 10 s y un ciclo
+sintético de captura/corrección/cancelación. En el primero sólo cambió
+`salud-cache.js` según el manifiesto SHA-256, pero B activó `--expose-gc`
+para un snapshot **después** de fijar el pico RSS; esta diferencia de flag
+limita la atribución de latencia. En el segundo se usó el mismo código
+instrumentado con modo `todos/raíz/todos`, `--expose-gc` en las tres y sin
+snapshot. Las cifras son A1/B/A2:
+
+| Ensayo | RSS máximo (MiB) | Corte Producción frío / sostenido p95 (ms) | Corte Consumo frío / sostenido p95 (ms) |
+| --- | ---: | ---: | ---: |
+| Código base/raíz/base | 542,1 / 500,5 / 620,7 | 1 791/2 105/1 557 · 2 211/2 766/2 417 | 1 201/1 449/1 190 · 2 523/3 747/2 728 |
+| Modo todos/raíz/todos | 536,6 / 523,0 / 556,8 | 1 921/1 401/1 697 · 2 684/2 437/2 668 | 893/1 049/1 037 · 3 027/2 838/2 601 |
+
+En el segundo A/B/A, las **59 727** llamadas por corrida recorrieron
+**1 139 311/1 828 619/1 139 269** nodos y tardaron en conjunto
+**684/573/735 ms** en `congelarLectura`. Marcar sólo raíces repite el
+recorrido de algunos subárboles, pero en esta carga cuesta menos que
+insertar cada nodo en el `WeakSet`. En las seis corridas hubo cero errores
+HTTP, exactamente un ciclo 201/200/200 visible, tres guardas de proyección
+válidas y ningún marcador de orden nueva pendiente. Los clones se eliminaron.
+La variante reduce memoria, pero **no garantiza RSS bajo 512 MiB** en el
+segundo ensayo ni cierra los p95 de Producción y Consumo. Estos 60 s tampoco
+sustituyen la aceptación de cinco minutos ni la jornada de diez horas.
+
+### Texto diferido de Consumo por UP: ensayo descartado
+
+Se probó en una rama aislada construir el JSON completo de la ruta heredada
+`GET /api/v1/inventario/consumo-up` sólo cuando alguien lo pide, usando los
+bloques ya comprimidos del corte paginado. El objetivo era evitar los dos
+textos de aproximadamente **8,30 y 8,25 MB** retenidos en el caché de cortes.
+En un clon anual por variante, los GET de administrador y técnico conservaron
+**exactamente los mismos bytes y SHA-256**: 8 301 817 bytes
+(`155e792741e803c946207387c8781692c4dcb42986a98127ba90218cc13f1b7e`)
+y 8 246 894 bytes
+(`173df91015c4d0883cafaf9860a7b69864b1acfd42adfb09a63dab78de9d00bd`).
+El primer GET tardó **45,2/82,8 ms** en el control/candidato para administrador
+y **50,3/69,7 ms** para técnico; la segunda lectura con memoización tardó
+**38,5/36,1 ms** y **32,3/50,1 ms**, respectivamente. El ensayo focal tuvo
+cero errores HTTP, aunque falló el gate global por p95 de otras rutas.
+
+El A/B/A siguiente utilizó tres clones anuales independientes, API fresca,
+veinte sesiones, 60 segundos de carga sostenida y una escritura sintética por
+réplica. Las fuentes tuvieron SHA-256 iguales; sólo cambió el modo diagnóstico
+`always/lazy/always`. No se mezcló la variante experimental de WeakSet.
+
+| Métrica | Control A1 | Texto diferido B | Control A2 |
+| --- | ---: | ---: | ---: |
+| RSS máximo API (MiB) | 543,23 | **570,70** | 544,98 |
+| p95 Consumo, primer corte (ms) | 1 540 | 1 282 | 1 257 |
+| p95 Consumo, sostenido (ms) | 3 640 | 2 663 | 3 094 |
+| p95 Producción, sostenido (ms) | 2 286 | 1 522 | 1 923 |
+
+Hubo cero errores HTTP; las tres escrituras dieron 201/200/200, fueron
+visibles y dejaron cero marcadores sin consumir. Cada clon se eliminó al
+terminar. Aunque el p95 de Consumo bajó en B, quedó por encima de su límite
+de un segundo y el RSS aumentó unos 26 MiB respecto a ambos controles,
+superando el máximo de 512 MiB en las tres rondas. El experimento **no acredita
+una reducción de memoria del proceso** ni cierra el punto 7. El código
+candidato permanece separado y no se integra.
+
+### Aceptación de cinco minutos de la marca por raíz
+
+Se repitió la aceptación anual con veinte identidades, tres ráfagas (primera
+fría), 300 segundos sostenidos y un ciclo de captura/corrección/cancelación en
+dos clones desechables del mismo origen. El candidato `1bf061d` incluye el
+cambio de `congelarLectura`; el control en el worktree de
+`experiment/p7-consumo-fuente-compartida` conserva el congelador anterior.
+Ambos completaron 151 lecturas sostenidas, escrituras 201/200/200 visibles,
+cero errores de medición y cero marcadores de orden sin consumir. Informes
+locales: `/private/tmp/inovatech-p7-aceptacion-{memoria,control}-20261012.json`.
+
+| Medida | Raíz | Control anterior |
+| --- | ---: | ---: |
+| RSS máximo API | 834 387 968 B | 882 638 848 B |
+| Heap usado final | 301 033 272 B | 402 784 256 B |
+| p95 sostenido Producción corte | 2 490 ms | 2 793 ms |
+| p95 sostenido Órdenes corte | 1 985 ms | 2 393 ms |
+| p95 sostenido Salud | 3 600 ms | 4 560 ms |
+| p95 sostenido Consumo corte | 2 644 ms | 3 495 ms |
+
+El A/B/A corto anterior también redujo memoria retenida y tiempo de congelación
+con la variante por raíz. Las corridas largas fueron secuenciales y el host
+varía, por lo que la diferencia de p95 y RSS no es una garantía causal exacta.
+El control reciente también subió respecto a la aceptación anterior de
+615 514 112 B, lo que muestra esa variación. El mecanismo de la tabla
+`WeakSet` y el heap final respaldan conservar el cambio, pero **ambas
+aceptaciones fallaron**: primera lectura de Resumen, Órdenes, Salud y Consumo,
+las cuatro rutas sostenidas anteriores y RSS sobre 512 MiB. La raíz tampoco
+cierra los puntos 6 y 7 ni autoriza la jornada de diez horas.
+
+Verificación de la revisión integrada con Node 22.23.3: build y lint
+aprobaron; pruebas unitarias **281/281**; suite API en el arnés aislado
+**996/996**, sin fallidas ni omitidas; aislamiento de base aprobado en su
+clúster desechable; navegador Chromium **6/6** (Producción 4, Órdenes 1,
+Consumo 1), en tres bases independientes. Las bases y el clúster temporales
+se eliminaron. La ejecución inicial de `test:api` sin `ERP_COMPOSE_PROJECT`
+no encontró el contenedor predeterminado apagado y no creó base; la repetición
+contra el proyecto aislado activo aprobó.
+
+### Validación en Railway del clon anual sintético
+
+La instalación de pruebas dispone de una API y una base PostgreSQL exclusivas
+para rendimiento, separadas de la instalación funcional. El procedimiento,
+guardas de identidad y resultados están en [ERP-RAILWAY-PRUEBAS.md](ERP-RAILWAY-PRUEBAS.md)
+y [RAILWAY.md](../dev/erp/volumen/RAILWAY.md). La restauración invalidó las tres
+proyecciones persistidas de Salud porque sus huellas dependen del catálogo del
+clúster; se reconstruyeron mediante las funciones existentes antes de repetir
+la aceptación. El arnés exige ahora que estén válidas antes de medir.
+
+La aceptación remota de cinco minutos con veinte identidades, proyecciones
+válidas y una escritura sintética visible produjo cero errores HTTP, pero
+incumplió Resumen **3 513 ms** (límite 2 000), corte de Producción **5 900 ms**
+(2 000), Órdenes **3 781 ms** (600), Salud **6 064 ms** (2 000) y Consumo
+**6 345 ms** (1 000). El RSS máximo fue **701 591 552 B**, por encima de
+**536 870 912 B**. Diferencias, Rentabilidad y las páginas cumplieron.
+La corrida comenzó con el proceso ya caliente; el pico de RSS no constituye
+una comparación A/B desde frío. Los puntos 6 y 7 y la jornada de diez horas
+siguen abiertos.
+
+Las trazas focalizadas atribuyeron **714 ms** de ida y vuelta al SQL de las
+**9 064** UP elegibles de Producción, **936 ms** a la lectura completa de esas
+unidades, **428 ms** al historial y **398 ms** al modelo. En la auditoría de
+Inventario, los dos conteos de cargos relevantes tardaron **581** y **257 ms**
+en el cliente; la latencia de esa medición incluye servidor, red y
+decodificación. Estas sondas no suman directamente al p95 HTTP ni prueban una
+causa única del RSS. La siguiente intervención requiere paridad exacta y una
+reducción demostrada del trabajo global de los productores; ninguna mejora
+local acredita por sí sola el presupuesto completo.
+
+El ensayo de compartir dos conteos de cargos de Salud conservó paridad en el
+clon anual local, pero su A/B/A de una sola instantánea dio **468/322/342 ms**
+para control/candidato/control: la ventaja frente al segundo control fue de
+unos **20 ms**. Se retiró del candidato sin desplegarlo. Un codec de filas RAW
+de Producción redujo bytes en una semilla de 30 filas, pero tampoco evita la
+consulta y el modelo globales; se retiró. La arquitectura aún por validar es
+una proyección transaccional de hechos por UP u orden, versionada para cortes
+de cinco minutos, con cobertura certificada y regreso al lector canónico al
+faltar una fuente. Antes de una migración se necesita demostrar, en una copia
+anual, huella de disco/WAL, paridad bajo escrituras y que su lectura deja de
+recorrer el conjunto completo. La base remota no estuvo disponible para esas
+mediciones finales: el túnel cerró el handshake y luego falló el DNS local.
+
+El análisis sin nueva carga de un heap snapshot local existente encontró cuatro
+entradas de la caché de Producción. Su grafo alcanza **118,4 MB** de un heap de
+**282,3 MB**, pero al retirar esas cuatro referencias solo **10,4 MB** quedan
+inalcanzables en ese snapshot. Es una aproximación de retención, no una medida
+de RSS ni del proceso Railway. Reducir el LRU de cuatro a una entrada podría
+elevar el p95 por más recálculos y no tiene evidencia suficiente para cerrar
+la brecha de memoria; se descarta ese cambio por ahora.
+
+La marca de Unidades de la migración 101 tampoco certifica una proyección de
+Órdenes: omite terminaciones, rutas de catálogo, cargos, aplicaciones de pago,
+créditos y decisiones de cobranza; además descarta cambios de órdenes sin UP,
+que el tablero sí incluye. `health_changes` cubre más tablas, pero solo marca
+laboratorio y XID, sin orden afectada ni generación publicada. Para Órdenes
+harán falta marcas propias y una generación transaccional serializada; usar el
+máximo XID como orden de commit sería incorrecto.
+
+En Producción, un experimento de solo lectura sobre el clon anual local
+comparó `UNIDADES_SQL` puntual con la lectura por conjunto en la misma
+instantánea. La fuente por conjunto devolvió **9 061 UP en 537 ms**; nueve UP
+estratificadas entre flujo, listas y entregadas tuvieron paridad JSON exacta
+con consultas puntuales de **14,6–31,9 ms**. Los **887 trabajos pendientes sin UP**
+siguen en una consulta separada. Nueve filas no prueban la paridad de todas,
+ni una proyección persistida: todavía hay que certificar las definiciones de
+vistas y funciones, la cobertura de cambios y el costo de escritura. Persistir
+RAW tampoco elimina por sí solo construir el modelo y resumen globales. Por
+estas razones no se creó la migración 102.
+
+Una comparación posterior exhaustiva en la misma clase de clon y una única
+transacción `REPEATABLE READ READ ONLY` confirmó **9 061/9 061** UP con valores,
+tipos y JSON anidado iguales: 3 133 en flujo, 974 listas y 4 954 entregadas.
+Las consultas puntuales secuenciales dieron p95 **19,23 ms**, pero sumaron
+**143,7 s**: un backfill o cambio global debe procesarse por conjunto. La
+serialización byte a byte aún difiere porque `flow_measure` ocupa otra posición
+entre las claves JSON del SQL puntual; cualquier proyección debe preservar el
+orden de columnas del contrato. Este resultado avala la fuente de filas, no
+prueba refresco transaccional, p95 HTTP ni RSS.
+
+Un prototipo desechable de invalidación transaccional, ejecutado mediante el
+arnés en una base recién creada, aprobó **2/2** pruebas. El disparador diferido
+marcó la proyección como no certificada tras captura, corrección y cancelación
+reales; una lectura `REPEATABLE READ` abierta antes del commit conservó su
+instantánea y una lectura nueva observó la invalidación. También se comprobaron
+`SAVEPOINT`/rollback, marca global y dos transacciones que confirmaron en orden
+inverso a sus XID. La función `unit_change_valid()` de la migración 101 pasó
+de verdadero a falso al añadir el disparador: falla cerrada, pero una eventual
+migración 102 tendría que actualizar y recertificar su huella. El prototipo
+solo invalida; **no refresca ni publica filas, no lo usa el lector y no se
+desplegó**. Su prueba está en
+[`proyeccion-transaccional-prototipo.mjs`](../dev/erp/volumen/proyeccion-transaccional-prototipo.mjs).
+
+En una lectura local del clon anual, las 9 061 filas RAW ocupan **14 010 363 B**
+de JSON compacto (13,36 MiB; promedio 1 546 B por fila). No equivale al
+tamaño físico de JSONB, índices o WAL. La base Railway de rendimiento tenía
+aproximadamente 600 MB libres en su volumen de 5 GB en la última inspección;
+la huella real de almacenamiento y escritura debe medirse en un clon
+desechable antes de llevar allí una proyección completa.
+
+El 13 de octubre se ensayó en un clon anual aislado solapar la auditoría
+exacta de Inventarios con las otras fases de Salud usando la segunda conexión
+en la misma instantánea. La prueba funcional dirigida aprobó **4/4** en una
+base desechable. El A/B/A de seis evaluaciones completas dio para control
+**1 429 / 1 148 / 1 070 ms** y candidato **1 387 / 2 001 / 1 343 ms**:
+no mostró una mejora reproducible. Los conteos coincidieron, pero las listas
+de cinco ejemplos cambiaron incluso entre controles porque la consulta actual
+usa `LIMIT 5` sin orden explícito. Se retiraron el flag, código y prueba del
+candidato; no hubo despliegue. Las mediciones del clon son una sonda, no un
+p95 HTTP concurrente ni una prueba de paridad byte a byte.

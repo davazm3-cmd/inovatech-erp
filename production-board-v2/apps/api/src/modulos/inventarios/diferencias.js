@@ -95,8 +95,9 @@ async function exigirCustodiaResuelta(c, config, w, sku, rol = 'línea') {
   return k;
 }
 
-export function registrarDiferencias({read, command, config}) {
-  const leerDiferencias=crearCacheLectura({limite:16});
+export function registrarDiferencias({read, command, config, app}) {
+  // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
+  const leerDiferencias=crearCacheLectura({nombre:'diferencias',limite:16,refrescables:app?.lecturasRefrescables??null});
   // ── Aceptar una diferencia ─────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/diferencias', {
     name: 'aceptarDiferencia', permissions: ACEPTAR,
@@ -384,7 +385,7 @@ export function registrarDiferencias({read, command, config}) {
       WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
       WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
-    const data = await leerDiferencias(c,{lab:config.labId,filtros:q},async()=> {
+    const data = await leerDiferencias(c,{lab:config.labId,filtros:q},async c=> {
       // Una guarda ausente, incompleta o inválida conserva el SQL canónico completo.
       const proyeccionD20 = await proyeccionMaterialValida(c, config.labId) && await demandaOriginalValida(c,config.labId);
       return (await c.query(`WITH base AS MATERIALIZED (${lineasSql(false, proyeccionD20)}),
