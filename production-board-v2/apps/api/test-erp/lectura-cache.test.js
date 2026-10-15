@@ -45,8 +45,11 @@ test('el límite conserva un productor pendiente para lectores de la misma insta
     calls.push(cache(observed[0],{...ctx,filtro:'A'}));await started.promise;
     calls.push(cache(observed[1],{...ctx,filtro:'B'}));
     calls.push(cache(observed[2],{...ctx,filtro:'C'}));
-    calls.push(cache(observed[3],{...ctx,filtro:'A'}));
-    await queries.promise;
+    // El cuarto lector (A) se reinserta al final de la LRU tras su comprobación SQL; alRegistrar avisa después de eso.
+    // Esperarlo (y no un tick) hace determinista qué resultado terminado se expulsa (fallaba por tiempos en CI).
+    const registrado=deferred();
+    calls.push(cache(observed[3],{...ctx,filtro:'A'},undefined,{alRegistrar:()=>registrado.resolve()}));
+    await queries.promise;await registrado.promise;
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(counts.get('A'),1,'la expulsión no inicia otro productor A');
     assert.equal(counts.get('C')??0,0,'una tercera clave espera un cupo pendiente');
