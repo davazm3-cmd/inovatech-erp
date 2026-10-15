@@ -330,7 +330,11 @@ export function registrarDiferencias({read, command, config, app}) {
         JOIN demandas u ON u.order_id=o.order_id AND u.work_id=o.work_id::text` : `SELECT o.work_id,(l->>'sku_id')::uuid AS sku_id,l->>'route_node' AS route_node FROM obras o
         JOIN demandas u ON u.order_id=o.order_id AND u.d->>'work_id'=o.work_id::text
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(u.d->'lines')='array' THEN u.d->'lines' ELSE '[]'::jsonb END
-          || CASE WHEN jsonb_typeof(u.d->'material_coverage')='array' THEN u.d->'material_coverage' ELSE '[]'::jsonb END) l`}
+          || CASE WHEN jsonb_typeof(u.d->'material_coverage')='array' THEN u.d->'material_coverage' ELSE '[]'::jsonb END) l
+        -- H-P7-01: una línea con un artículo que no es uuid (evento malformado, p. ej. en cuarentena) se descarta, como en
+        -- la proyección de la 099 (pg_input_is_valid); antes la conversión fallaba y la lista entera respondía 500. No cambia
+        -- qué evento cuenta como demanda (081: la cuarentena no cambia la demanda).
+        WHERE pg_input_is_valid(l->>'sku_id','uuid')`}
         UNION ALL SELECT co.work_id,co.sku_id,NULL FROM inventory_consumptions co JOIN obras o ON o.work_id=co.work_id
           WHERE co.laboratory_id=$1 AND co.work_revision=o.work_revision
         UNION ALL SELECT d.work_id,d.sku_id,NULL FROM inventory_demand_differences d JOIN obras o ON o.work_id=d.work_id WHERE d.laboratory_id=$1) x
