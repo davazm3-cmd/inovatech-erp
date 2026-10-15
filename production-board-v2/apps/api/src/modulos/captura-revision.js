@@ -21,6 +21,6 @@ export async function registrar({app,pool,config}){
   schema:z.strictObject({...base,quote_revision:revision,priority:z.enum(['normal','alta','urgente']),site_id:uuid.nullable(),
    observations:observaciones.nullable(),commitments:z.array(commitment).min(1)}),
   execute:async({client,auth,key,params,body})=>({status:200,result:await guarded(errors,()=>aceptarPedidoCaptura(client,config,{auth,key,orderId:params.id,body})),reference:params.id})});
- command('/api/v1/captura/ordenes/:id/devolucion',{...common,name:'devolverPedidoCaptura',schema:z.strictObject({...base,observations:textoCaptura(4000),flagged_works:z.array(trabajoDevuelto).default([])}),
+ command('/api/v1/captura/ordenes/:id/devolucion',{...common,name:'devolverPedidoCaptura',schema:z.strictObject({...base,observations:textoCaptura(4000,n=>`Las observaciones admiten hasta 4,000 caracteres; llevan ${n}.`),flagged_works:z.array(trabajoDevuelto).default([])}),
   execute:async({client,auth,key,params,body})=>({status:200,result:await guarded(errors,()=>devolverPedidoCaptura(client,config,{auth,key,orderId:params.id,body})),reference:params.id})});
 }

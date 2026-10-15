@@ -6,8 +6,9 @@ export const uuid=z.uuid();
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18);
 const text=z.string().trim().max(10000).nullable().optional().default(null);
 // Zod 4.4.3 mide .max() en unidades UTF-16; R-220 exige puntos de código.
-export const textoCaptura=max=>z.string().trim().superRefine((value,ctx)=>{
- if(longitudTexto(value)>max)ctx.addIssue({code:'too_big',origin:'string',maximum:max,inclusive:true,message:'texto demasiado largo'});
+// mensaje: texto de la SPEC para ese campo (p. ej. V-033, V-355); sin él se usa el mensaje genérico con la ruta.
+export const textoCaptura=(max,mensaje=null)=>z.string().trim().superRefine((value,ctx)=>{
+ if(longitudTexto(value)>max)ctx.addIssue({code:'too_big',origin:'string',maximum:max,inclusive:true,message:'texto demasiado largo',...(mensaje?{mensaje_limite:mensaje(longitudTexto(value))}:{})});
 });
 const textoLargoCaptura=textoCaptura(10000).nullable().optional().default(null);
 // ── Cantidad de un trabajo (AUD-01, David, 2026-10-06) ─────────────────────────────────────────────────────────────────
@@ -94,6 +95,7 @@ export function mensajeDatosInvalidos(error,value) {
  }
  const limite=issue.code==='too_big'&&issue.origin==='string'?mensajeLimiteCaptura(issue.path,valorEn(value,issue.path)):null;
  if(limite) return limite;
+ if(issue.mensaje_limite) return issue.mensaje_limite;
  if(issue.code==='too_big'&&issue.origin==='string'&&issue.message==='texto demasiado largo') {
   const ruta=rutaCampo(issue.path), actual=longitudTexto(valorEn(value,issue.path));
   return `El campo «${ruta}» admite hasta ${issue.maximum} caracteres; lleva ${actual}. Acórtelo para guardar.`;

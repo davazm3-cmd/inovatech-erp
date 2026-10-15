@@ -102,7 +102,8 @@ async function sucursalDeSolicitante(db,auth,customerId,link,{lock=false}={}) {
 
 // Captura nueva: cliente explícito, políticas y sucursal leídos de la base.
 // Compatible con contextos de recepción antiguos fijos y nuevos globales.
-export async function autorizarActorCaptura(db,config,auth,{context_id,customer_id,requesting_dentist_id},{lock=false}={}) {
+// Contexto y cliente, sin dentista: base de autorizarActorCaptura y del rechazo de un pedido sin dentista (CA-031).
+export async function autorizarContextoClienteCaptura(db,config,auth,{context_id,customer_id},{lock=false}={}) {
  if(config.labId!==auth.laboratory_id)throw new ApiError(403,'NO_AUTORIZADO');
  const resolved=await customerContext(db,auth,context_id,{lock});
  const ctx=resolved.context;
@@ -111,6 +112,10 @@ export async function autorizarActorCaptura(db,config,auth,{context_id,customer_
  if(!ctx.customer_id&&!(ctx.kind==='lab_staff'&&ctx.capture_all_customers))throw new ApiError(403,'NO_AUTORIZADO');
  const customer=(await db.query(`SELECT * FROM customers WHERE laboratory_id=$1 AND id=$2 AND active ${lock?'FOR UPDATE':''}`,[auth.laboratory_id,customer_id])).rows[0];
  if(!customer)throw new ApiError(403,'NO_AUTORIZADO');
+ return {ctx,customer};
+}
+export async function autorizarActorCaptura(db,config,auth,{context_id,customer_id,requesting_dentist_id},{lock=false}={}) {
+ const {ctx,customer}=await autorizarContextoClienteCaptura(db,config,auth,{context_id,customer_id},{lock});
  const link=(await db.query(`SELECT * FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3 AND active ${lock?'FOR SHARE':''}`,[auth.laboratory_id,customer_id,requesting_dentist_id])).rows[0];
  const dentist=(await db.query(`SELECT * FROM dentists WHERE laboratory_id=$1 AND id=$2 AND active ${lock?'FOR SHARE':''}`,[auth.laboratory_id,requesting_dentist_id])).rows[0];
  const model=dentist?{...dentist,customer_branch_id:link?.customer_branch_id}:null;

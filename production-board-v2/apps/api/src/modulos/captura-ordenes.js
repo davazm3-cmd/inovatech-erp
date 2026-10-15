@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope} from '../comun.js';
-import {customerContext,autorizarActorCaptura} from '../customer-access.js';
+import {customerContext,autorizarActorCaptura,autorizarContextoClienteCaptura} from '../customer-access.js';
 import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
 import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal,aceptarCostoAlEnviarNuevoPortal}from '../dominio/captura-portal-cotizacion.js';
@@ -73,13 +73,20 @@ export async function registrar({app,pool,config}){
   const selected=contextId(req);await customerContext(c,auth,selected);
   const {id}=parse(idParams,req.params);return leerOrdenCaptura(c,config,auth,id,selected);
  });
- const authBody=async({client:c,auth,body,lock})=>{
+ const authBody=schema=>async({client:c,auth,body,lock})=>{
   const identity=z.object({context_id:uuid,customer_id:uuid,header:z.object({requesting_dentist_id:uuid})}).safeParse(body);
+  // CA-031 (David, 2026-10-15): sin dentista, quien puede capturar para ese contexto y cliente recibe 400 › CAMPO_OBLIGATORIO.
+  const sinDentista=z.object({context_id:uuid,customer_id:uuid,header:z.object({requesting_dentist_id:z.null().optional()})}).safeParse(body);
+  if(!identity.success&&sinDentista.success){
+   await autorizarContextoClienteCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id},{lock});
+   const {requesting_dentist_id:_omitido,...header}=body.header;
+   await validarSolicitudCaptura(c,config,schema,{...body,header});
+  }
   if(!identity.success)throw new ApiError(403,'NO_AUTORIZADO');
   await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
  };
  for(const [path,schema,update]of [['/api/v1/captura/ordenes',cuerpoBorradorCaptura.extend({quote_reference:z.string().min(1).max(4096).optional(),duplicate_source_id:uuid.optional()}),false],['/api/v1/captura/ordenes/:id',cuerpoEditarBorradorCaptura,true]]){
-  command(path,{name:'guardarBorradorCaptura',isolation:'repeatable-read',schema:z.unknown().transform(raw=>{const result=schema.safeParse(raw);return result.success?result.data:raw;}),...(update?{params:idParams}:{}),permissions:null,authorize:authBody,
+  command(path,{name:'guardarBorradorCaptura',isolation:'repeatable-read',schema:z.unknown().transform(raw=>{const result=schema.safeParse(raw);return result.success?result.data:raw;}),...(update?{params:idParams}:{}),permissions:null,authorize:authBody(schema),
    record:async({client:c,auth,params,body})=>{
     const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock:false});
     if(update)await leerOrdenCaptura(c,config,auth,params.id,body.context_id);

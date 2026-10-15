@@ -31,7 +31,7 @@ export function problemasCaptura(issues,value){
   for(const path of paths){
    const campo=pathName(path)||'solicitud',received=valueAt(value,path);
    const limite=issue.code==='too_big'&&issue.origin==='string'
-    ? mensajeLimiteCaptura(path,received)??(issue.message==='texto demasiado largo'
+    ? issue.mensaje_limite??mensajeLimiteCaptura(path,received)??(issue.message==='texto demasiado largo'
       ? `El campo «${campo}» admite hasta ${issue.maximum} caracteres; lleva ${longitudTexto(received)}. Acórtelo para guardar.`:null)
     :null;
    let codigo,mensaje;

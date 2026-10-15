@@ -129,6 +129,6 @@ export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
  }
  const updated=(await c.query("UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text",[config.labId,orderId])).rows[0];
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'pedido_devuelto',data:{review_id:review,observations:body.observations,flagged_work_ids:flagged.map(w=>w.work_id)}});
- await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_devuelto',title:'Pedido devuelto para corrección',detail:body.observations,data:{review_id:review,flagged_work_ids:flagged.map(w=>w.work_id)}});
+ await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pedido_devuelto',title:'Pedido devuelto para corrección',detail:body.observations.slice(0,2000),data:{review_id:review,flagged_work_ids:flagged.map(w=>w.work_id)}});
  return {operation_id:key,order_id:orderId,revision:updated.revision,review_id:review};
 }

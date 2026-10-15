@@ -1162,3 +1162,60 @@ interno `DENTISTA_REQUERIDO`: es un nombre del oráculo, no de la API. CA-031 en
 Regresión (`/private/tmp/captura-s21-t5/`): build/lint 0; unitarias 515/515; `test:api` 48 grupos, 1574 aprobadas, 0
 fallidas, 3 omitidas (Playwright con `--sin-servidores`); ninguna sin ejecutar. CA-011, CA-012, CA-013 → verificado.
 Pendiente anotado: congelado real del importe al editar tras incorporar al circuito (CA-013). Sin migración.
+
+### Inicio S22 · 2026-10-15 · HEAD `1b59b3d`
+David: «dale al que sigue». Tareas 1–4 en paralelo con cuatro ejecutores Sonnet, archivos nuevos
+`captura-s22-{textos,folio,actores,trabajos}.test.js`, casos `s22t1_*`–`s22t4_*`.
+
+**S22 tareas 1–4 (cuatro ejecutores Sonnet en paralelo).**
+- T2 folio (`captura-s22-folio.test.js`): 1 prueba con 3 subpruebas, verde. CA-035: descartar no consume folio; folio
+  externo 400 `CAMPO_NO_PERMITIDO`; hoja y documento solo con el folio del laboratorio. No cubre «ninguna pantalla pide
+  folio externo».
+- T4 paciente y trabajos (`captura-s22-trabajos.test.js`): 2/2. CA-029 con CASO-057 (3 800,00; editar fija no toca el
+  `work_revision` de implantes; claves de línea conservadas; `quantity` 5 no mueve el total). CA-034: llave común entre
+  dentistas y técnico ve el paciente sin economía. Observación sin violación de la SPEC: la edición de un borrador privado
+  sube el `work_revision` de todos los trabajos (`dominio/captura-ordenes.js:126`); la de orden enviada no.
+- T1 textos (`captura-s22-textos.test.js`): CA-036 y CA-038 verdes; tres fallos de producto reales, corregidos:
+  (1) devolver con 2 001–4 000 caracteres daba **503**: el evento `pedido_devuelto` copiaba las observaciones a
+  `order_events.detail` (CHECK ≤ 2 000, `022_flujo.sql:175`); ahora se recorta a 2 000 como en notas, calidad y logística
+  (`dominio/captura-revision.js`); el texto completo sigue en `order_reviews`, que es lo que lee la clínica. (2–3) los
+  mensajes de 4 001 eran genéricos; `textoCaptura` admite el texto de la SPEC por campo y ahora salen V-355 (observaciones
+  al devolver) y V-033 (nota interna) literales (`contracts.js`, `captura-errors.js`, `modulos/captura-revision.js`,
+  `modulos/tablero-ordenes.js`).
+- T3 actores (`captura-s22-actores.test.js`): CA-030, CA-032 y cédula verdes. **CA-031 falla:** sin dentista la API
+  responde 403 `NO_AUTORIZADO` (`authBody` en `modulos/captura-ordenes.js` exige el dentista para autorizar antes de
+  validar). Corrección de mi parte: la línea base lo había dado como 400 y así se lo presenté a David al elegir la opción a;
+  se le explicó y se le pidió elegir entre hacer el cambio (autorizar contexto y cliente, luego 400) o dejar 403 en la SPEC.
+- Revisión propia: dos aserciones aceptaban «400 o 422»; sonda `s22_sonda` y se fijaron los códigos reales (400
+  `DATOS_INVALIDOS`). Focal `s22_focal1` (S22 textos, folio, trabajos + textos, revisión dos trabajos, notas) 24/24.
+
+**CA-031 con la opción a (David, 2026-10-15: «a»).** `authBody` (`modulos/captura-ordenes.js`): si el pedido trae
+contexto y cliente pero no dentista (ausente o null), se autorizan contexto y cliente con la nueva
+`autorizarContextoClienteCaptura` (extraída sin cambios de `autorizarActorCaptura`, `customer-access.js`) y se responde
+la validación estricta: 400 `DATOS_INVALIDOS` con `CAMPO_OBLIGATORIO` en `header.requesting_dentist_id`. Sin permiso
+sobre ese contexto o cliente sigue 403 sin detalle (aserción añadida con cliente ajeno e inexistente).
+`captura-s22-actores.test.js` 4/4 aislado; se registra como grupo aislado `api_s22_actores` en `dev/erp/test-api.mjs`
+porque activa la política de sucursal obligatoria, igual que `api_ca033_sucursal` (la corrida focal conjunta de ca033 con
+`captura-ordenes` falla por esa política compartida; `captura-ordenes` solo 6/6). En curso: regresión completa.
+
+**Preparación de S23 (CA-049, 051, 054, 056), solo lectura, explorador Sonnet.** El dictamen previo quedó viejo: ya
+existen `tests/captura-odontograma-acciones.test.mjs`, su `.e2e.mjs` y `tests/captura-ca055-057.test.mjs`. Las cuatro
+son parciales. Huecos: CA-049 sin aserción de «quitar una estructura» ni de versión nueva al cambiar lo guardado; CA-051
+con texto distinto de V-127 (sin el concepto y en un solo renglón) y sin rechazos por rango/cuadrante/todos ni duplicado
+entre trabajos; CA-054 sin afirmar que el 13 sigue ausente ni la copia de tipo de póntico/pilar; CA-056 sin precio
+invariable con cofia, sin 422 `ATRIBUTO_NO_APLICA` por la API y con mensaje genérico frente a V-129. V-127 y V-129 fijan
+el texto: se corrigen en producto, como V-033/V-355 en S22. Se abre al cerrar S22.
+
+**Preparación de S24 (CA-064, 070, 081), solo lectura, explorador Sonnet.** CA-064 no tiene ninguna prueba, y no
+existe una definición declarativa de bloques por tipo que se pueda comparar (despacho por `w.category` en
+`CapturaOrdenPage.jsx`). CA-070 ya cubre la retención obligatoria y la `atornillada_directa` (API y unitaria). Le
+falta el pilar personalizado en otra línea `anclaje_componente` del mismo diente, cobrado aparte, y la herencia de
+sistema y conexión. CA-081 está casi lista (`captura-ca081-ambas-arcadas.test.js`, unitaria y e2e). Faltan los textos
+de V-175 y V-171 que la SPEC fija palabra por palabra, el código `ARCADA_REQUERIDA` de V-170 cuando falta la arcada
+(hoy sale `ARCADA_NO_ADMITIDA`) y afirmar que no se guarda material inferior. Los textos y el código se alinean al
+producto con la SPEC, igual que en S22 y S23. Ninguna de las tres depende de las fuentes de CA-000.
+
+### Cierre S22 · 2026-10-15
+Regresión `/private/tmp/captura-s22-t5`: build 0, lint 0, unitarias 515/515, `test:api` 49 grupos 1 589 aprobadas,
+0 fallidas, 3 omitidas (Playwright con `--sin-servidores`), ninguna sin ejecutar. Matriz: CA-029, 030, 031, 033, 034,
+036, 037 y 038 verificadas; CA-032 y CA-035 parciales con el hueco escrito. Commit local sin push. Siguiente: S23.

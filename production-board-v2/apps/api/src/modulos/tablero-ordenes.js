@@ -952,7 +952,7 @@ export async function registrar({app, pool, config}) {
 
   // Notas internas (privadas del laboratorio). H-55 (R-185): en una orden cerrada no se crean, no se editan ni cambian de estado.
   const nota = z.strictObject({
-    body: textoCaptura(4000).min(1), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
+    body: textoCaptura(4000, n => `La nota interna admite hasta 4,000 caracteres; lleva ${n}.`).min(1), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
     type: z.enum(['aviso', 'tarea', 'recordatorio', 'incidencia']), priority: z.enum(['baja', 'normal', 'alta', 'critica']),
     responsible_user_id: uuid.nullable().optional().default(null), due_date: isoDate.nullable().optional().default(null),
     links: z.record(z.enum(['partida', 'estacion', 'incidencia', 'logistica', 'inventario', 'movimiento']), z.string().trim().min(1).max(80)).optional().default({}),

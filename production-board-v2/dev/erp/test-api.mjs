@@ -59,6 +59,7 @@ const aislados = [
   ['api_ca216_destinatarios', 'captura-ca216-destinatarios.test.js'],
   ['api_ca161_atomic', 'captura-alta-atomica.test.js'],
   ['api_ca161_direct', 'captura-ca161-alta-directa.test.js'],
+  ['api_s22_actores', 'captura-s22-actores.test.js'],
   ['api_lecturas', 'lecturas.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))

@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S21 cerrados (detalle abajo); S22 por iniciar**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `6f6b479` al iniciar S21). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S22 cerrados (detalle abajo); S23 activo**. Aplica al worktree `feat/captura-f1-validacion` (HEAD del cierre de S22 al iniciar S23). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -441,3 +441,27 @@ de `header.received_at` desde el portal nombra el campo (`CAMPO_NO_PERMITIDO`, V
 otra clínica responde 404 igual que una inexistente, conforme a V-004. Regresión: build/lint 0, unitarias 515/515,
 `test:api` 48 grupos 1574/1577 (3 Playwright omitidas por `--sin-servidores`), focal 16/16. Sin migración. Detalle en
 [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente: S22 (§11.2).
+
+## S22 · datos de la orden y paciente (§11.2, CA-029 a CA-038) · 2026-10-15
+Línea base de solo lectura en CAPTURA-ACTIVA (el dictamen previo quedó viejo: CA-032 ya tenía aserciones). CA-031 entra
+tras la decisión de David del mismo día. Cuatro ejecutores Sonnet en paralelo, cada uno con un archivo nuevo propio y su
+`--caso` (`s22t1_*` a `s22t4_*`), sin tocar producto: si una aserción de la SPEC falla, se informa y se decide antes de
+construir.
+1. **Textos y límites (CA-036, 037, 038).** Instrucciones editadas y vaciadas dejan versión con autor y motivo; nota
+   interna y observaciones de devolución: 4 000 se guarda, 4 001 se rechaza con `TEXTO_DEMASIADO_LARGO`; la nota no
+   aparece en la orden, la lista ni la historia del portal.
+2. **Folio (CA-035).** Descartar un borrador no consume folio; el folio externo se rechaza con `CAMPO_NO_PERMITIDO`.
+3. **Quién y para quién (CA-030, 031, 032, 033).** Pedido del portal con autor, contexto, quien envía, cliente,
+   sucursal, dentista, canal y hora del servidor; la sucursal enviada no cambia si después cambia el vínculo; sin
+   dentista 400 › `CAMPO_OBLIGATORIO` sin guardar; alta rápida sin usuario; ninguna cédula.
+4. **Paciente y trabajos (CA-029, 034).** CASO-057 con dos trabajos; editar uno no cambia el otro; `quantity` del trabajo
+   no cobra; llave del paciente comparable entre dentistas.
+5. **Regresión y conciliación.**
+
+### Cierre de S22 · 2026-10-15
+5/5. CA-029, 030, 031, 033, 034, 036, 037 y 038 verificadas; CA-032 y CA-035 parciales (aviso de parecido y «ninguna
+pantalla pide folio externo» solo se prueban en navegador). Cambios de producto: devolución de 2 001–4 000 caracteres
+ya no da 503; textos literales de V-033 y V-355; CA-031 responde 400 `CAMPO_OBLIGATORIO` (decisión de David). Regresión:
+build 0, lint 0, unitarias 515/515, `test:api` 49 grupos, 1 589 aprobadas, 0 fallidas, 3 omitidas (Playwright en
+`--sin-servidores`). Siguiente: S23 (§11.3, CA-049, 051, 054, 056).
+
