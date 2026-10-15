@@ -210,17 +210,13 @@ export async function registrar({app, pool, config}) {
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
     solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
   });
-  command('/api/v1/tablero/ordenes/consultas', {
-    name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
-    authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
-    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
-    execute: async ({client: c, auth, body: q, key}) => {
-      const trace=crearTrazaFases('orders_cut');
-      try {
+  // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
+  // calentador de arranque (sprint 3 de P7), con la misma clave.
+  const corteCompartido=async(c,auth,q,trace=null)=>{
       const today = await labToday(c, config);
       const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
       trace?.mark('preparar_contexto');
-      const compact=await leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async c=>{
+      return leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async c=>{
       const fuente=await leerFuenteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,ahora},async()=>{
       const bounds=(await c.query(`SELECT
         (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
@@ -297,6 +293,21 @@ export async function registrar({app, pool, config}) {
       };
       return trace ? trace.measure('proyectar_comprimir',proyectarComprimir) : proyectarComprimir();
       });
+  };
+  // Arranque (sprint 3 de P7): el corte con los filtros por defecto, con y sin economía, antes de aceptar peticiones.
+  app.calentadoresLectura?.push(async c=>{
+    const q=filtrosConsulta.parse({});
+    for(const economia of [true,false])await corteCompartido(c,{user_id:null,grants:[{permission:'ordenes.leer',scope:'laboratorio'},
+      ...(economia?[{permission:'ordenes.economia',scope:'laboratorio'}]:[])]},q);
+  });
+  command('/api/v1/tablero/ordenes/consultas', {
+    name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
+    authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
+    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
+    execute: async ({client: c, auth, body: q, key}) => {
+      const trace=crearTrazaFases('orders_cut');
+      try {
+      const compact=await corteCompartido(c,auth,q,trace);
       trace?.mark('resolver_corte');
       let cut;
       if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});

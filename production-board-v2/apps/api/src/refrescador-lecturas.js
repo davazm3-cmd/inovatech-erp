@@ -15,7 +15,7 @@ import {vigilarConexiones} from './conexiones.js';
 
 const registrarError=(where,e)=>console.error(JSON.stringify({level:'error',where,code:e?.code??null,message:String(e?.message??e).slice(0,300)}));
 
-export function crearRefrescadorLecturas(config,{cambios,lecturas,registrar=registrarError}={}) {
+export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[],registrar=registrarError}={}) {
   if(!cambios||typeof cambios.suscribir!=='function')throw new TypeError('El refrescador necesita el emisor de cambios');
   if(!Array.isArray(lecturas))throw new TypeError('El refrescador necesita el registro de lecturas refrescables');
   const pool=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
@@ -65,7 +65,19 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,registrar=regi
     async stop(){detenido=true;baja?.();baja=null;pendiente=false;for(const l of lecturas)l.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
     // Arranque (sprint 3 de P7): produce las semillas registradas (p. ej. la auditoría de inventario) antes de aceptar
     // peticiones.
-    async calentar(){if(detenido)return;programar();while(enCurso){await enCurso;}},
+    async calentar(){
+      if(detenido)return;
+      programar();while(enCurso){await enCurso;}
+      // Calentadores de los módulos (cortes con filtros por defecto): cada uno en su transacción; un fallo no detiene a los demás.
+      for(const calentador of calentadores){
+        const c=await pool.connect();
+        try {
+          await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');c.transaccion={huellas:new Map()};
+          await calentador(c);await c.query('COMMIT');contadores.calentados=(contadores.calentados??0)+1;
+        } catch(e) {contadores.fallidos++;registrar('refrescador-lecturas:calentador',e);await c.query('ROLLBACK').catch(()=>{});}
+        finally {delete c.transaccion;c.release();}
+      }
+    },
     async esperar(){while(enCurso){await enCurso;}},
     get activo(){return !detenido;},
     get contadores(){return {...contadores};},

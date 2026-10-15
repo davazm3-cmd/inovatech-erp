@@ -110,3 +110,16 @@ test('Salud: tras una captura el refrescador produce la Salud reciente y el lect
     assert.deepEqual(sinHora(refrescada),sinHora(propia));
   }finally{await app.close();await sin.close();}
 });
+
+test('arranque: los cortes por defecto de Órdenes y Consumo quedan calientes y el primer corte no produce',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try{
+    await app.refrescadorLecturas.calentar();
+    assert.equal(app.refrescadorLecturas.contadores.fallidos,0,'los calentadores no fallan');
+    const o0=de('corte_ordenes'),c0=de('consumo');
+    ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201);
+    ok(await http.post(admin,'/api/v1/inventario/consumo-up/lista/consultas',{}),201);
+    assert.equal(delta(o0,de('corte_ordenes')).productores,0,'el primer corte de Órdenes acierta');
+    assert.equal(delta(c0,de('consumo')).productores,0,'el primer corte de Consumo acierta');
+  }finally{await app.close();}
+});

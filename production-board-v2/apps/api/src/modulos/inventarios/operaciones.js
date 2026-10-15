@@ -583,6 +583,12 @@ export function registrarOperaciones({read, command, config, app}) {
     reply.type('application/json; charset=utf-8');
     return result.texto;
   });
+  // Arranque (sprint 3 de P7): el consumo por UP con los filtros por defecto, con y sin costos, antes de aceptar peticiones.
+  app?.calentadoresLectura?.push(async c=>{
+    const q=filtrosConsumo.parse({});
+    for(const costos of [true,false])await consumoPorUP(c,{user_id:null,grants:[{permission:'inventario.leer',scope:'laboratorio'},
+      ...(costos?[{permission:'inventario.costos',scope:'laboratorio'}]:[])]},q);
+  });
   command('/api/v1/inventario/consumo-up/lista/consultas',{
     name:'consultarConsumoUP',permissions:LEER,schema:filtrosConsumo,isolation:'repeatable-read',
     receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),

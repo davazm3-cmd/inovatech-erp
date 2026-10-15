@@ -71,6 +71,8 @@ export async function createApp(config,options={}) {
  app.decorate('cambios',emisorDe(pool));
  // Lecturas refrescables (P7 sprint 4a): cada módulo registra aquí sus cachés cuyo productor solo depende del cliente y del contexto.
  app.decorate('lecturasRefrescables',[]);
+ // Calentadores de arranque (sprint 3): fn(c) dentro de una transacción de solo lectura del refrescador de lecturas.
+ app.decorate('calentadoresLectura',[]);
  // Lecturas con las que se calientan las conexiones (cada módulo registra las suyas: fn(c), dentro de una transacción de solo
  // lectura). Se ejecutan antes de arrancar el despachador y el planificador, que también toman conexiones.
  const calentamientos=[];
@@ -94,7 +96,7 @@ export async function createApp(config,options={}) {
  // prueba ({antesDeRefrescar}). Conexión propia fuera del cupo del pool.
  const refrescador=options.refrescador?crearRefrescadorTablero(config,{cambios:app.cambios,...(options.refrescador===true?{}:options.refrescador)}):null;
  // Refrescador de lecturas (sprint 4a, extensión de D-A5b): mismo interruptor; options.refrescadorLecturas===false lo deja fuera.
- const refrescadorLecturas=options.refrescador&&options.refrescadorLecturas!==false?crearRefrescadorLecturas(config,{cambios:app.cambios,lecturas:app.lecturasRefrescables}):null;
+ const refrescadorLecturas=options.refrescador&&options.refrescadorLecturas!==false?crearRefrescadorLecturas(config,{cambios:app.cambios,lecturas:app.lecturasRefrescables,calentadores:app.calentadoresLectura}):null;
  app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await refrescadorLecturas?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  // Arranca ya: solo se suscribe al emisor (no toma conexión ni temporiza nada hasta el primer commit con marca).
