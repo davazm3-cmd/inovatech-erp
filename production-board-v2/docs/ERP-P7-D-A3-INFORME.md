@@ -76,3 +76,5 @@ Latencias: p95 de la ventana sostenida en ms. «VmHWM / RSS» es el pico; en el 
   - La memoria se revisa después con la cifra de Linux.
 
 Recomendación: **(a) ahora**, porque la máquina de producción se dimensiona con la cifra real, **y (c) como siguiente sprint**, con la puerta medida siempre en horario activo.
+
+**Decisión de David (2026-10-15):** (a) y (c). Se acepta la memoria medida (tope ≥ 1,5 GiB, puerta `VmHWM` en Linux ≤ 1,25 GiB) y el siguiente sprint cierra la puerta diurna con 4b/4c (D-A9). La frontera de 30 días sigue exacta. Registro en `ERP-DECISIONES-PENDIENTES.md` §4.14.
