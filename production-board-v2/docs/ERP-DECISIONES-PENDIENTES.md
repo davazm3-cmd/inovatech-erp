@@ -4998,8 +4998,9 @@ petición explícita (D-A5e y sprint 5).
 - **Margen de arranque (2026-10-15):** con el calentamiento en espera, el arranque varió 6,7–8,45 s en ocho corridas (regla
   del arnés: 8 s). Se probó dejar solo el tablero bloqueante y calentar lo demás tras escuchar: arranque 3,3–3,8 s, pero
   los calentadores compitieron con la ronda fría (Salud 8,9–10,3 s, Diferencias 6,5–7,5 s) y con la primera oleada
-  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir. Decisión pendiente de David: subir la regla de
-  arranque (p. ej. a 10 s) o recortar calentadores aceptando rondas frías más lentas.
+  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir.
+- **Regla de arranque decidida (David, 2026-10-15):** la regla del arnés sube de 8 a 10 s
+  (`verificar-concurrencia.mjs`); los calentadores se quedan como están.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
@@ -5031,7 +5032,7 @@ petición explícita (D-A5e y sprint 5).
   de otros módulos de la petición original y aborta sin guardar si falta alguna); el refrescador del tablero deja lista
   la versión del corte cuando hubo cortes en los últimos diez minutos y no hay otro refresco esperando; y con
   `calentarConexiones` la API prepara antes de escuchar el tablero, la auditoría de inventario y los cortes por defecto de
-  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s).
+  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s, 10 s desde el 2026-10-15).
 - **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
   corte de Órdenes) y el arranque en caliente quedan como están.
 
