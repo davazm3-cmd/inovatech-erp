@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S19 cerrados (detalle abajo); S20 por definir**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `a27366c` al iniciar S19). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S20 cerrados (detalle abajo); S21 por definir**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `f449ed1` al iniciar S20). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -390,3 +390,28 @@ aceptar (R-178, externa). Cambio de producto: la pantalla de Captura muestra est
 (CA-184). Sin migración ni cambio de API. Regresión: build/lint 0, unitarias 513/513, `test:api` 48 grupos 1564/1567
 (3 Playwright omitidas por `--sin-servidores`), navegador focal 1/1. Detalle en el corte de cierre de
 [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente según la secuencia provisional: S20 (CA-010, CA-028), por definir.
+
+## S20 · términos calificados y altas del portal (CA-010, CA-028) · 2026-10-15
+Filas de §11.1 sin aserción. Ejecución con subagentes Sonnet (exploradores y ejecutores), cada uno con sus archivos y su
+`--caso` (`s20t*`); una sola tarea en curso por responsable y S20 como único sprint activo.
+1. **Línea base y cotejo.** Mapear fuentes de texto visibles de Captura y el comando de usuarios del portal; anotar lo ya
+   afirmado y las brechas exactas de cada fila.
+2. **CA-010.** Prueba que recorre los textos visibles de Captura (pantallas, ayuda, mensajes, hoja) y rechaza «pilar»,
+   «revisión», «cuenta» de acceso y «sede» de clínica a secas; corregir solo los textos que la violen.
+3. **CA-028.** Pruebas del comando del laboratorio: alta con rol, suspensión y baja con motivo en la bitácora; personal
+   restringido a dentistas o sucursales; rechazo de permiso interno y de economía; el administrador de la clínica solo
+   solicita. Si falta una capa de producto, se detalla antes de construirla; sin decisiones de negocio nuevas.
+4. **Regresión y conciliación.** Build/lint/unitarias; `test:api` si cambia servidor; navegador si cambia pantalla;
+   aislamiento de base e instalación si hay migración; actualizar las dos filas; commit local selectivo.
+
+### Cierre S20 · 2026-10-15 · 4/4
+CA-010 y CA-028 a **verificado**. Cambios de producto solo de texto: 33 textos de Captura calificados según R-10; por
+decisión de David se quitaron «requiere revisión» del enlace no disponible y el saldo y la columna «en revisión» del estado
+de cuenta del portal, y la SPEC retiró el nombre de estado «En revisión» («Por aceptar»). Sin migración ni cambio de API.
+Regresión: build/lint 0, unitarias 515/515; `test:api` completo por grupos: los 47 aislados verdes salvo `api_lecturas`,
+que falló una vez con timeout SQL 57014 bajo la carga del clúster de escala de otra sesión y pasó 9/9 al repetirlo sin
+carga; grupo `api` 1368/1368; 3 Playwright omitidas por `--sin-servidores`. Navegador focal del texto verde y
+`captura-s2a-cuenta` 1/1. `captura-s2-permisos` arrastraba una expresión de S17 («Urgencia calculada»): corregida, 1/1.
+Adelanto de S21 (OK de David): `captura-estado-recuperacion` fallaba desde que nació (6251f9d) porque sembraba un contexto
+`lab_staff` sin `capture_duty`; corregida la siembra, 1/1. Detalle en
+[CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente según la secuencia provisional: S21, por definir.

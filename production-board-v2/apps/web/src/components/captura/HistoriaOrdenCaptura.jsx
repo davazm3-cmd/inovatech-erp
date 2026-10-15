@@ -57,7 +57,7 @@ export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=nul
     </li>)}</ul>
    </li>)}</ol>
   </section>}
-  {state.outputs.length>0&&<section data-capture-id="captura.historia-orden-captura.pantalla-03" aria-label="Impresiones y descargas"><h3>Impresiones y descargas</h3><ol>{state.outputs.map(output=><li key={output.id}>{output.kind==='impresion'?'Impresión':'Descarga'} de {output.subject==='archivo'?`archivo ${output.file_name??output.attachment_id}`:output.subject==='hoja_produccion'?'hoja de producción':'detalle clínico'}{output.byte_size!=null&&` · ${output.byte_size} bytes`} · revisión {output.order_revision} · {output.actor} · <time dateTime={output.at}>{fecha(output.at,state.zone)}</time></li>)}</ol></section>}
+  {state.outputs.length>0&&<section data-capture-id="captura.historia-orden-captura.pantalla-03" aria-label="Impresiones y descargas"><h3>Impresiones y descargas</h3><ol>{state.outputs.map(output=><li key={output.id}>{output.kind==='impresion'?'Impresión':'Descarga'} de {output.subject==='archivo'?`archivo ${output.file_name??output.attachment_id}`:output.subject==='hoja_produccion'?'hoja de producción':'detalle clínico'}{output.byte_size!=null&&` · ${output.byte_size} bytes`} · número de revisión {output.order_revision} · {output.actor} · <time dateTime={output.at}>{fecha(output.at,state.zone)}</time></li>)}</ol></section>}
   {state.outputCursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.outputCursor,true)}>Ver salidas anteriores</button>}
  </details></section>;
 }

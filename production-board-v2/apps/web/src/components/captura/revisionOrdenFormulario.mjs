@@ -2,7 +2,7 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 const civil=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||v.startsWith('0000'))return false;const date=new Date(v+'T00:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===v;};
 export function validarRevisionOrdenFormulario({order,contextId,quoteRevision,laboratoryToday,commitments,dateReasons,dateProposals,priority,siteId,sites}){
  const errors=[];if(!order?.order_id||!contextId||!order.admin_revision||!order.revision)errors.push('Falta el estado actual de la orden o su contexto.');
- if(!quoteRevision)errors.push('Falta la revisión de cotización guardada.');if(!civil(laboratoryToday))errors.push('Falta la fecha actual del laboratorio.');
+ if(!quoteRevision)errors.push('Falta el número de revisión de cotización guardada.');if(!civil(laboratoryToday))errors.push('Falta la fecha actual del laboratorio.');
  if(!['normal','alta','urgente'].includes(priority))errors.push('Seleccione la prioridad.');if(siteId&&!sites.some(s=>s.id===siteId&&s.active!==false))errors.push('La sede seleccionada no está disponible.');
  if(!Array.isArray(dateReasons)||!dateReasons.length)errors.push('Faltan los motivos de fecha compromiso definidos por el sistema.');
  if(!order?.works?.length||commitments.length!==order.works.length||new Set(commitments.map(c=>c.work_id)).size!==commitments.length)errors.push('Fije un compromiso para cada trabajo vigente.');

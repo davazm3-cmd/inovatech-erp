@@ -4,7 +4,7 @@ export function prepararAccionEstadoCaptura({metadata,action,reasonCode='',reaso
  if(!metadata?.capabilities?.[action]?.allowed)return{error:'La acción no está disponible en el estado actual.'};
  const body={context_id:metadata.context_id,expected_revision:metadata.admin_revision};
  if(action==='incorporar'){
-  const inc=metadata.incorporation;if(!inc?.quote_revision||!metadata.revision)return{error:'Falta la revisión actual de cotización o de orden.'};
+  const inc=metadata.incorporation;if(!inc?.quote_revision||!metadata.revision)return{error:'Falta el número de revisión actual de cotización o de orden.'};
   if(inc.mode==='por_trabajos'&&(!selectedWorkIds.length||new Set(selectedWorkIds).size!==selectedWorkIds.length||selectedWorkIds.some(id=>!inc.pending_works.some(w=>w.work_id===id))))return{error:'Seleccione los trabajos pendientes que entrarán a producción.'};
   return{path:`/captura/ordenes/${metadata.order_id}/incorporacion`,body:{...body,expected_order_revision:metadata.revision,quote_revision:inc.quote_revision,work_ids:inc.mode==='orden_completa'?null:selectedWorkIds}};
  }

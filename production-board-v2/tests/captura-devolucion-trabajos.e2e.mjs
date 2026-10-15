@@ -51,7 +51,7 @@ test('CA-169: revisor señala un trabajo y la clínica ve la nota en su contexto
   const read=async()=>{const response=await admin.page.request.get(`${base}/api/v1/captura/ordenes/${id}`,{headers});assert.equal(response.status(),200);return response.json();};
   await post(`/captura/ordenes/${id}/enviar`,{context_id:f.labContext,expected_revision:(await read()).revision,...(await mediosActuales(admin.page.request,base,headers,id))});
   await admin.page.goto(`${base}/captura/ordenes/${id}?context=${f.labContext}`);
-  const review=admin.page.getByRole('region',{name:'Revisión del pedido'});await review.getByRole('button',{name:'Devolver con observaciones'}).waitFor();
+  const review=admin.page.getByRole('region',{name:'Revisión del laboratorio'});await review.getByRole('button',{name:'Devolver con observaciones'}).waitFor();
   assert.equal(await review.getByRole('checkbox',{name:/Señalar trabajo/}).count(),2);
   await review.getByRole('checkbox',{name:/Señalar trabajo 2/}).check();
   await review.getByRole('textbox',{name:/Nota del trabajo 2/}).fill('Ajustar solo el segundo trabajo SINTÉTICO');

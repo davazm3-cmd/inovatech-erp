@@ -15,7 +15,7 @@ const sources={
 };
 const apiRoute={L4:'/aceptacion',L5:'/devolucion'};
 const uiButton={L4:'Aceptar pedido',L5:'Devolver con observaciones'};
-const stateActions={L9:{cancelar:'Cancelar orden'},L10:{descancelar:'Descancelar orden',reabrir:'Reabrir revisión',anular_devolucion:'Anular devolución'}};
+const stateActions={L9:{cancelar:'Cancelar orden'},L10:{descancelar:'Descancelar orden',reabrir:'Reabrir la revisión del laboratorio',anular_devolucion:'Anular devolución'}};
 const stateRoutes={cancelar:['cancelacion','cancelarOrdenCaptura'],descancelar:['descancelacion','descancelarOrdenCaptura'],reabrir:['reabrir-revision','reabrirRevisionCaptura'],anular_devolucion:['anular-devolucion','anularDevolucionCaptura']};
 
 function erroresCoherencia(src=sources,rows=FILAS_AYUDA_ACCIONES_CAPTURA,guides=GUIAS_CAPTURA){

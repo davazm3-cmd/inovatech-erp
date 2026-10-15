@@ -22,7 +22,7 @@ export default function AltaDirectaAceptacion({form,preview,onSubmit,disabled=fa
     <label>Explicación del motivo<textarea data-capture-id="captura.alta-directa-aceptacion.campo-04" value={value.reason??''} onChange={e=>update(work.id,'reason',e.target.value)}/></label>
    </fieldset>;
   })}
-  <fieldset disabled={disabled||!preview}><legend>Decisión de revisión</legend>
+  <fieldset disabled={disabled||!preview}><legend>Decisión de revisión del laboratorio</legend>
    <label>Prioridad<select data-capture-id="captura.alta-directa-aceptacion.campo-05" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">Seleccione</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></label>
    <label>Sede<select data-capture-id="captura.alta-directa-aceptacion.campo-06" value={siteId} onChange={e=>setSiteId(e.target.value)}><option value="">Sin sede seleccionada</option>{(preview?.sites??[]).filter(site=>site.active!==false).map(site=><option key={site.id} value={site.id}>{site.name||site.display_name}</option>)}</select></label>
    <label>Observaciones<textarea data-capture-id="captura.alta-directa-aceptacion.campo-07" value={observations} onChange={e=>setObservations(e.target.value)}/><small>{longitudTexto(observations)}/4000</small></label>

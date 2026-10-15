@@ -1037,3 +1037,84 @@ por `--sin-servidores`**; navegador focal `s19t5_ui` (web 3027, API 3127) **1/1*
 `test:db-isolation` ni la instalación real. Matriz: CA-160, 183, 184, 198 y 219 → **verificado**; CA-163 sigue **pendiente**
 solo por la demanda de material al aceptar (R-178, externa DEC-CAP-88). Siguiente: S20 (CA-010, CA-028) según la secuencia
 provisional del PLAN; no se inicia sin definirlo.
+
+## Inicio S20 · CA-010 y CA-028 · 2026-10-15
+S19 cerrado en `f449ed1`. David: «inicia S20 con subagentes». Cuatro tareas (detalle en el PLAN): 1 línea base, 2 CA-010,
+3 CA-028, 4 regresión y conciliación. **Solo la tarea 1 en curso**, con dos exploradores Sonnet de solo lectura.
+
+**S20 línea base CA-028 (explorador).** Producto existente: migración 166 (`capture_prepare_portal_invitation`,
+`capture_activate_portal_invitation`, `capture_change_portal_user`, `capture_request_portal_user`, guarda de permisos
+internos), rutas de invitación, estado y solicitud, y pantallas `PortalUsuarios.jsx` y `SolicitudAltaPortal.jsx`.
+`captura-usuarios-portal.test.js` ya afirma alta/suspensión/activación/baja con su acción en bitácora, restricción por
+dentistas, concesiones sin economía del personal, rechazo de permisos internos y solicitud del administrador de clínica.
+Brechas: motivo en la bitácora, restricción por sucursales, intento de economía para personal, independiente con portal
+apagado, personal sobre independiente y administrador de clínica en la ruta de invitación. Tarea 3 asignada a un ejecutor
+Sonnet (casos `s20t3_*`, solo pruebas); la línea base de CA-010 sigue en curso.
+
+**S20 tarea 1 terminada; tareas 2 y 3 en curso en paralelo (ejecutores Sonnet).** Línea base CA-010 (explorador): no hay
+prueba de terminología; ~25 textos visibles de Captura violan R-10 («Pilar» en hoja y cotización, «pilar» suelto en dos
+mensajes del odontograma, «revisión» a secas en unas 18 frases, «cuenta» de acceso en 3); «sede» se usa solo para el
+laboratorio y «sucursal» solo para la clínica. Se admiten «Tipo de pilar» (glosario de la SPEC, línea 353) y «sobre pilar
+personalizado/prefabricado» (retenciones de la SPEC). Fuera de alcance: `components/produccion/` (`Resumen.jsx`,
+`Actividad.jsx`), de producción y con otra sesión activa. Tarea 2: prueba nueva `tests/captura-ca010-terminos.test.mjs`,
+corrección de textos y alineación de pruebas que esperan el texto viejo (casos `s20t2_*`).
+
+**S20 tarea 3 terminada (CA-028), ejecutor Sonnet.** Seis pruebas nuevas en `captura-usuarios-portal.test.js`, sin cambio de
+producto: motivo (`data->>'reason'`) en la bitácora de alta preparada, alta, suspensión, activación, baja y solicitud;
+personal restringido a sucursales (`branch_scope_restricted` y `order_context_branch_scope`, sucursal sintética);
+economía o permisos internos pedidos por HTTP (`role_ids`, `grants`, `permissions`) rechazados sin intención ni invitación,
+y tras activar el rol de la API no puede conceder economía (`manual grant scope denied`) ni permisos internos
+(`PERMISO_PROTEGIDO`); independiente con portal apagado 422 `OPCION_NO_DISPONIBLE`; personal sobre independiente 422
+`ROL_INVALIDO`; administrador de clínica 403 en invitaciones y 201 en su solicitud, sin crear invitación. En la revisión
+quité un bloque que insertaba economía como propietario de la base y solo emitía un diagnóstico: el propietario salta las
+guardas por diseño y CA-028 exige el rechazo del comando. Corridas `s20t3_a` 6/3, `s20t3_b` 7/2 (errores de la prueba),
+`s20t3_c` 9/9, `s20t3_d` 9/9 y, tras la revisión, `s20t3_e` 9/9; lint limpio. Registros en `/private/tmp/captura-s20-t3/`.
+
+**S20 tarea 2 terminada (CA-010), ejecutor Sonnet; tarea 4 en curso.** Prueba nueva `tests/captura-ca010-terminos.test.mjs`
+(extrae con `@babel/parser` literales, plantillas y JSXText de las fuentes de Captura; en la API solo mensajes en español):
+33 violaciones con `f449ed1`, 0 después. Textos corregidos: «revisión» → «revisión del laboratorio» o «número de
+revisión» en pantalla, ayuda, duplicados y cancelación (API); «cuenta» de acceso → «usuario» (3); «Pilar» → «Pilar de
+puente» / «Tipo de pilar» en hoja y cotización, y «pilar de puente» en dos mensajes del odontograma. Pruebas de navegador
+alineadas al texto nuevo. **Dudas para David** (listadas en `DUDAS_PARA_DAVID` de la prueba, sin cambiar): «en revisión» y
+«En revisión» del saldo por decidir (AUD-73) en `CuentaPortalCaptura.jsx`, y «requiere revisión» del enlace de escaneo en
+`CapturaArchivosPanel.jsx`; además la SPEC nombra «En revisión» como estado (líneas ~8835 y ~8921), en tensión con R-10.
+Navegador del ejecutor: 6 focales 1/1. Dos fallas revisadas por mí: `captura-s2-permisos` esperaba «Urgencia: $» y S17
+(`aa41afb`) cambió la etiqueta a «Urgencia calculada»; alineada, `s20t4_captura_s2_permisos` 1/1.
+`captura-estado-recuperacion` falla por timeout del selector «Dentista solicitante» también sobre `f449ed1` (worktree
+temporal desechable, caso `s20t4_head_recup`, 0/1): **falla previa a S20, ajena a CA-010**, queda como hallazgo abierto.
+Regresión: build/lint 0, unitarias 516/516; `test:api` corriendo. Registros en `/private/tmp/captura-s20-t2/` y `-t4/`.
+
+**Decisiones de David sobre las dudas de CA-010 (2026-10-15).** (2) «requiere revisión» del enlace de escaneo: «Nadie
+debe revisarlo, quita eso» → `CapturaArchivosPanel.jsx` muestra «Enlace no disponible» y, si existe, el mensaje de
+validación; retirado de `DUDAS_PARA_DAVID` (prueba 3/3). (3) Nombre de estado «En revisión» en la SPEC: «no es necesario,
+quítalo» → un ejecutor Sonnet lo sustituye por «Por aceptar» solo donde nombra el estado (las citas de otros sistemas y
+los identificadores quedan). (1) «en revisión» del saldo por decidir (AUD-73): David pidió opciones; queda pendiente de su
+elección. **Incidencia de regresión:** `test:api` se detuvo en `api_lecturas` con 503 por timeout SQL 57014 en
+`/api/v1/produccion/eventos` (también sola, `s20t4_lecturas` 8/1) mientras el clúster de escala de la otra sesión usaba
+61 % de CPU; S20 no toca producción. El grupo `api` corre aparte (`s20t4_api`). Por indicación de David, el diagnóstico de
+`captura-estado-recuperacion` (tarea pequeña de S21) avanza en paralelo, solo lectura, con un verificador Sonnet.
+
+**SPEC sin el estado «En revisión» (decisión 3 aplicada).** 45 líneas cambiadas a «Por aceptar» (diagrama §5 alineado,
+transiciones, matrices, CA-037/115/118/124/148/166/169/170/182/192/201, DEC-CAP-100 «Lectura aplicada») y nota fechada
+junto a R-10. Quedan 14 menciones a propósito: evidencia de LABDEN, descripción del código actual de Inovatech, RL-221, el
+identificador `en_revision` y la cita literal de David en DEC-CAP-100 (la nota nueva la precisa). Solo cambió la SPEC.
+
+**Decisión 1 aplicada (David, 2026-10-15: «quítalo, no sirve de nada»).** `CuentaPortalCaptura.jsx` ya no muestra «Incluye
+$X en revisión.» ni la columna «En revisión» del saldo por decidir; la API conserva `saldo_en_revision` (lo usan otras
+pantallas). `DUDAS_PARA_DAVID` quedó vacía y se retiró de la prueba de términos (2/2). Navegador `captura-s2a-cuenta`
+1/1 (caso `s21_captura_s2a_cuenta`). CA-010 queda sin dudas abiertas. Fuera de Captura sigue «saldo en revisión» en la
+vista previa del portal de Dentistas (`PortalClinica.jsx`, AUD-89), decisión previa de David que no se tocó.
+
+**Diagnóstico de `captura-estado-recuperacion` (verificador Sonnet, solo lectura).** H3 (falla la petición) y H2 (la
+pantalla dejó de llenar el select) refutadas; H1 confirmada con otra causa: la prueba nació en `6251f9d` sembrando un
+contexto `lab_staff` sin `capture_duty`, que el producto trata como solo lectura (`can_capture:false`,
+`captura-ordenes.js:41`), así que nunca pide `/captura/referencias`. Defecto de la prueba, no del producto. Corrección
+aplicada (opción 1, la de las demás pruebas de navegador): `capture_duty='reception'` en el INSERT. Navegador
+`s21_captura_estado_recuperacion` **1/1**. Registros en `/private/tmp/captura-s21-diag/`.
+
+### Corte de cierre S20 · 2026-10-15 · 4/4
+Regresión: build/lint 0; unitarias 515/515 (una menos que antes: se retiró la prueba de dudas, ya resueltas); `test:api`
+por grupos: 47 aislados verdes salvo `api_lecturas` (57014 por carga externa; repetido sin carga `s20t4_lecturas2` 9/9);
+grupo `api` (`s20t4_api`) 1368/1368; 3 omitidas (Playwright con `--sin-servidores`); ninguna sin ejecutar. Navegador:
+focales del texto, `captura-s2-permisos` 1/1, `captura-s2a-cuenta` 1/1, `captura-estado-recuperacion` 1/1. CA-010 y
+CA-028 → verificado. Sin migración. Siguiente: definir S21 (CA-011/012/013 y §11.1) antes de iniciarlo.

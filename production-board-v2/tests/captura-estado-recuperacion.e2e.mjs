@@ -16,7 +16,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
    VALUES($1,$2,1,'Servicio navegador SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio navegador sintetico','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
   const customer=(await c.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[LAB_ID])).rows[0].customer_id;
-  await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,'a0000000-0000-4000-8000-000000000002','lab_staff',$3)",[LAB_ID,contextFixture,customer]);
+  await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,'a0000000-0000-4000-8000-000000000002','lab_staff',$3,'reception')",[LAB_ID,contextFixture,customer]);
   for(const permission of ['orders.read','orders.create'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[LAB_ID,contextFixture,permission]);
   await c.query(`INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancel-browser-sintetico','Cancelación navegador SINTÉTICA','{"exige_orden_relacionada":false}')`,[LAB_ID,randomUUID()]);
   const operation=randomUUID(),settingsRevision=(await c.query("SELECT (coalesce(max(revision),0)+1)::text revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[LAB_ID])).rows[0].revision;
@@ -68,7 +68,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await filesPanel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
   const pdf=Buffer.from('%PDF-1.4\nDocumento navegador SINTÉTICO\n%%EOF');
   await filesPanel.getByLabel('Elegir archivos').setInputFiles({name:'Documento navegador SINTÉTICO.pdf',mimeType:'application/pdf',buffer:pdf});
-  await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar esta orden para revisión')?.disabled===true);
+  await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar esta orden para revisión del laboratorio')?.disabled===true);
   const uploadPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/archivos');
   await filesPanel.getByRole('button',{name:'Subir archivo',exact:true}).click();
   const upload=await uploadPromise;assert.equal(upload.status(),201,await upload.text());const uploadReceipt=await upload.json();
@@ -79,7 +79,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await filesPanel.getByRole('button',{name:'Agregar enlace de escaneo',exact:true}).click();
   const scan=await scanPromise;assert.equal(scan.status(),201,await scan.text());
   const sentPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}/enviar`);
-  await page.getByRole('button',{name:'Enviar esta orden para revisión',exact:true}).click();
+  await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).click();
   const sent=await sentPromise;assert.equal(sent.status(),200,await sent.text());assert.ok((await sent.json()).folio);
   row=(await db.query(`SELECT o.submitted_at,a.review_status,h.instructions,
    (SELECT count(*)::int FROM order_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id AND e.kind='recibido')received,

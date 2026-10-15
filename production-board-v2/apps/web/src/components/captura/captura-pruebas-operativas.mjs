@@ -21,7 +21,7 @@ export function cuerpoEventoPrueba(proof,{action,contextId=null,note='',channelC
  if(actor.side==='laboratorio'){
   if(!channelCode)return {error:'Seleccione el canal por el que se registra esta acción.'};body.channel_code=channelCode;
   if(['aprobada','requiere_ajuste'].includes(action)){
-   if(actor.requestingDentistHasActivePortal!==false)return {error:'Solo el dentista con cuenta activa en el portal puede responder su prueba.'};
+   if(actor.requestingDentistHasActivePortal!==false)return {error:'Solo el dentista con usuario activo en el portal puede responder su prueba.'};
    if(!actor.requestingDentistId)return {error:'Falta identificar al dentista solicitante.'};body.on_behalf_dentist_id=actor.requestingDentistId;
   }
  }

@@ -18,4 +18,4 @@ export function cuerpoAjusteCaptura({contextId,revision,target,value,sign,reason
   action:'ajuste',amount:value,sign,reason:reason.trim()};
 }
 export const objetivosCotizacion=record=>record?.lines?.filter(l=>l.work_line_key&&l.line_kind&&l.price_key).map(l=>({
- work_line_key:l.work_line_key,line_kind:l.line_kind,price_key:l.price_key,label:`${l.display_name??'Concepto'} · ${l.line_kind==='material'?'Material':'Concepto'}${l.price_label?` · ${l.price_label}`:l.price_key==='pontico'?' · Póntico':l.price_key==='pilar_puente'?' · Pilar':''}`}))??[];
+ work_line_key:l.work_line_key,line_kind:l.line_kind,price_key:l.price_key,label:`${l.display_name??'Concepto'} · ${l.line_kind==='material'?'Material':'Concepto'}${l.price_label?` · ${l.price_label}`:l.price_key==='pontico'?' · Póntico':l.price_key==='pilar_puente'?' · Pilar de puente':''}`}))??[];

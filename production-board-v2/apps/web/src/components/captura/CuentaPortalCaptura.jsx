@@ -17,10 +17,9 @@ export default function CuentaPortalCaptura({contextId}){
   <h2>Estado de cuenta</h2>
   {account?<>
    <p data-capture-id="captura.cuenta-portal-captura.mensaje-01" data-capture-kind="mensaje">{account.customer.display_name} · Saldo: {dineroCaptura(account.summary.saldo)} · Vencido: {dineroCaptura(account.summary.vencido)}</p>
-   {Number(account.summary.saldo_en_revision)>0&&<p data-capture-id="captura.cuenta-portal-captura.mensaje-02" data-capture-kind="mensaje">Incluye {dineroCaptura(account.summary.saldo_en_revision)} en revisión.</p>}
    <h3>Órdenes con cargos</h3>
-   {account.orders.length?<table><thead><tr><th>Orden</th><th>Dentista</th><th>Importe</th><th>Pagos aplicados</th><th>Notas de crédito</th><th>Saldo</th><th>En revisión</th></tr></thead><tbody>
-    {account.orders.map(row=><tr key={row.order_id}><td>{row.orden_folio??'Sin folio'}</td><td>{row.dentista}</td><td>{dineroCaptura(row.importe)}</td><td>{dineroCaptura(row.pagos)}</td><td>{dineroCaptura(row.notas_credito)}</td><td>{dineroCaptura(row.saldo)}</td><td>{Number(row.saldo_en_revision)>0?dineroCaptura(row.saldo_en_revision):'—'}</td></tr>)}
+   {account.orders.length?<table><thead><tr><th>Orden</th><th>Dentista</th><th>Importe</th><th>Pagos aplicados</th><th>Notas de crédito</th><th>Saldo</th></tr></thead><tbody>
+    {account.orders.map(row=><tr key={row.order_id}><td>{row.orden_folio??'Sin folio'}</td><td>{row.dentista}</td><td>{dineroCaptura(row.importe)}</td><td>{dineroCaptura(row.pagos)}</td><td>{dineroCaptura(row.notas_credito)}</td><td>{dineroCaptura(row.saldo)}</td></tr>)}
    </tbody></table>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-03" data-capture-kind="mensaje">Sin órdenes con cargos.</p>}
    <h3>Pagos recientes</h3>
    {account.payments.length?<ul>{account.payments.map(row=><li key={row.folio}>{row.fecha} · {row.folio} · {dineroCaptura(row.monto)} · {row.metodo}</li>)}</ul>:<p data-capture-id="captura.cuenta-portal-captura.mensaje-04" data-capture-kind="mensaje">Sin pagos registrados.</p>}

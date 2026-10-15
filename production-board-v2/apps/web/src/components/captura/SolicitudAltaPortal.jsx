@@ -19,7 +19,7 @@ export default function SolicitudAltaPortal({contextId,csrfToken}){
  };
  return <section data-capture-id="captura.solicitud-alta-portal.pantalla-01" data-help-id="captura.solicitante" className="space-y-2 rounded-md border p-3" aria-label="Solicitar usuario del portal">
   <h2 className="font-semibold">Solicitar acceso para personal de la clínica</h2>
-  <p className="text-sm text-muted-foreground">La solicitud no crea una cuenta. El laboratorio revisa el alta y fija su alcance.</p>
+  <p className="text-sm text-muted-foreground">La solicitud no crea un usuario. El laboratorio revisa el alta y fija su alcance.</p>
   <div className="grid gap-2 sm:grid-cols-2">
    <label className="text-sm">Nombre<Input data-capture-id="captura.solicitud-alta-portal.campo-nombre" aria-label="Nombre del personal solicitado" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/></label>
    <label className="text-sm">Correo<Input data-capture-id="captura.solicitud-alta-portal.campo-correo" aria-label="Correo del personal solicitado" type="email" value={email} maxLength={255} onChange={e=>setEmail(e.target.value)}/></label>

@@ -35,7 +35,7 @@ Los estados de esta tabla son pendientes de verificación integral, aunque exist
 | CA-007 | R-07 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-008 | R-08 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-009 | R-09 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
-| CA-010 | R-10 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
+| CA-010 | R-10 | verificado | S20: [prueba de términos](../../production-board-v2/tests/captura-ca010-terminos.test.mjs) 2/2 recorre con @babel/parser los textos visibles de Captura (pantallas, ayuda, mensajes, hoja de producción, cotización, odontograma, mensajes de la API de cancelación) y rechaza «revisión», «pilar», «cuenta» de acceso y «sede» de clínica a secas; 33 textos corregidos a «revisión del laboratorio», «número de revisión», «usuario», «pilar de puente»/«tipo de pilar». Decisiones de David (2026-10-15): el enlace no disponible ya no dice «requiere revisión»; el estado de cuenta del portal ya no muestra el saldo «en revisión» ni su columna; la SPEC retira el nombre de estado «En revisión» por «Por aceptar». Navegador alineado (`captura-s2a-cuenta` 1/1 y focales del texto). Fuera de Captura queda «saldo en revisión» en la vista previa de Dentistas (AUD-89). |
 | CA-011 | R-11 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-012 | R-12 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-013 | R-13 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
@@ -53,7 +53,7 @@ Los estados de esta tabla son pendientes de verificación integral, aunque exist
 | CA-025 | R-25 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-026 | R-26 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-027 | R-27 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
-| CA-028 | R-28 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
+| CA-028 | R-28 | verificado | S20: [API aislada](../../production-board-v2/apps/api/test-erp/captura-usuarios-portal.test.js) 9/9: alta con rol, suspensión y baja con motivo en `audit_entries.data->>'reason'`; personal restringido a sucursales; rechazo de permiso de economía e interno por HTTP y por el rol de la API; dentista independiente con portal apagado 422 `OPCION_NO_DISPONIBLE`; personal sobre independiente 422 `ROL_INVALIDO`; administrador de la clínica 403 en invitaciones y 201 en su solicitud. Sin cambio de producto ni migración (funciones de la 166). |
 | CA-229 | R-229 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-230 | R-230 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |
 | CA-029 | R-29 | pendiente | Conciliar e implementar las capas indicadas por la SPEC; pruebas de fase. |

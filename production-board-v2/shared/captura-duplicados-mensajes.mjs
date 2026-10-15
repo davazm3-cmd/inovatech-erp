@@ -1,5 +1,5 @@
 const tipos={fija:'fija',removible:'removible',implante:'implantología',ortodoncia:'ortodoncia',guardas:'guardas',servicios:'servicios'};
-const estados={presupuesto:'presupuesto',borrador:'borrador',en_revision:'en revisión',requiere_correccion:'devuelta',revisada_conforme:'aceptada','en-revision':'en revisión',aprobada:'aceptada',entregada:'entregada',terminada:'terminada','en-proceso':'en producción'};
+const estados={presupuesto:'presupuesto',borrador:'borrador',en_revision:'en revisión del laboratorio',requiere_correccion:'devuelta',revisada_conforme:'aceptada','en-revision':'en revisión del laboratorio',aprobada:'aceptada',entregada:'entregada',terminada:'terminada','en-proceso':'en producción'};
 export function mensajeDuplicadoCaptura({side,visible=[],window}){
  const units={horas:'horas',dias_calendario:'días calendario',dias_habiles:'días hábiles'},span=`${window.valor} ${units[window.unidad]}`,v=visible[0];
  if(!v)return `No se puede enviar: el laboratorio ya tiene un pedido igual para este paciente en ${span}. Comuníquese con el laboratorio.`;

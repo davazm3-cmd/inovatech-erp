@@ -97,9 +97,9 @@ test('CA212b portal: fuente Entregada, V-224 y 409 al guardar copia idéntica',{
   const scan=await http.post(portal,`/api/v1/captura/ordenes/${saved.order_id}/escaneos`,{context_id:portalContext,url:'https://example.com/copia-portal-sintetica',replaces_link_id:null},{extraHeaders:{'x-order-context':portalContext}});
   assert.equal(scan.status,201,JSON.stringify(scan.body));
   await page.goto(`${base}/captura/ordenes/${saved.order_id}?context=${portalContext}`);
-  await page.getByRole('button',{name:'Enviar esta orden para revisión',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).waitFor();
   const sendResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${saved.order_id}/enviar`);
-  await page.getByRole('button',{name:'Enviar esta orden para revisión',exact:true}).click();const blocked=await sendResponse;
+  await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).click();const blocked=await sendResponse;
   assert.equal(blocked.status(),200,await blocked.text());
   assert.equal((await dto(original.id)).revision,source.revision,'la fuente entregada permanece intacta');
   assert.deepEqual(pageErrors,[]);
