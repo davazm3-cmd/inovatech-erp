@@ -4,12 +4,33 @@ import {chromium} from 'playwright';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+import {MENSAJE_PRIVACIDAD_AYUDA} from '../shared/captura-ayuda.mjs';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!/^312[1-9]$/.test(env.ERP_API_PORT??'')||!env.ERP_OIDC_PORT)throw Error('Exige base, web, API y OIDC propios del arnés ERP.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
+const privatePatient='PACIENTE-CA228-SINTETICO-PRIVADO';
 
-test('CA-227 navegador: ayuda inicial y tema publicado del campo enfocado',{timeout:120000},async()=>{
+async function consultarSinFiltracion(page,help,prompt,{publicGuide=false}={}){
+ await page.waitForLoadState('networkidle');
+ const requests=[];
+ const observe=request=>requests.push(request.url());
+ page.on('request',observe);
+ try{
+  await help.getByRole('textbox',{name:'Pregunta sobre el funcionamiento'}).fill(prompt);
+  await help.getByRole('button',{name:'Consultar ayuda publicada'}).click();
+  const answer=help.locator('#ayuda-respuesta');
+  if(publicGuide)await answer.locator('[data-guide-id]').first().waitFor();
+  else await answer.getByText(MENSAJE_PRIVACIDAD_AYUDA,{exact:true}).waitFor();
+  await page.waitForTimeout(100);
+  assert.deepEqual(requests,[],'consultar el asistente no hace peticiones de red');
+  assert.doesNotMatch(await answer.innerText(),/PACIENTE-CA228|987654\.32|NOTA-CA228/);
+  if(!publicGuide)assert.equal(await answer.locator('[data-guide-id]').count(),0);
+  return answer;
+ }finally{page.off('request',observe);}
+}
+
+test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{timeout:120000},async()=>{
  let browser;
  const db=new pg.Pool(ownerDb(cargarConfig()));
  try{
@@ -75,7 +96,7 @@ test('CA-227 navegador: ayuda inicial y tema publicado del campo enfocado',{time
   const answer=help.locator('#ayuda-respuesta');
   await answer.waitFor();
   assert.ok(await answer.locator('[data-guide-id]').count());
-  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Paciente CA-227 SINTÉTICO');
+  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(privatePatient);
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
   await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
   await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
@@ -93,10 +114,13 @@ test('CA-227 navegador: ayuda inicial y tema publicado del campo enfocado',{time
   await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const saved=await saveResponse;assert.equal(saved.status(),201,await saved.text());
   await page.getByRole('heading',{name:'Borrador guardado'}).waitFor();
+  assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),privatePatient);
   const cycle=page.locator('[data-capture-id="captura.captura-orden-page.estado-ciclo"]');
   assert.match(await cycle.innerText(),/borrador/i);
   assert.equal(await page.locator('[data-capture-id="captura.captura-orden-page.pantalla-estado-orden"]').getAttribute('data-help-id'),'captura.estado');
   assert.deepEqual(await duplicateIds(page),[],'borrador guardado conserva ids efectivos únicos');
+  await consultarSinFiltracion(page,help,`¿Cuánto cuesta mi orden ${privatePatient}?`);
+  await consultarSinFiltracion(page,help,`guardar ${privatePatient}`,{publicGuide:true});
   const portalContextId=randomUUID();
   const portalCustomer=randomUUID(),portalDentist=randomUUID();
   await db.query("INSERT INTO customers(laboratory_id,id,kind,display_name)VALUES($1,$2,'clinic','Clínica CA-227 SINTÉTICA')",[LAB_ID,portalCustomer]);
@@ -134,11 +158,13 @@ test('CA-227 navegador: ayuda inicial y tema publicado del campo enfocado',{time
   assert.equal(await portalPatient.isDisabled(),false,'política sintética habilita captura del personal');
   await portalPatient.focus();
   await portalHelp.locator('#ayuda-tema-activo[data-guide-id="captura.paciente"]').waitFor();
-  await portalPatient.fill('X'.repeat(301));
+  await portalPatient.fill(privatePatient+'X'.repeat(301-privatePatient.length));
   const portalLimit=portal.locator('[data-capture-instance="captura.paciente"] [data-capture-id="captura.captura-orden-page.error-contador-texto"]');
   assert.match(await portalLimit.innerText(),/300 caracteres.*Acorte el texto/);
   assert.deepEqual(await duplicateIds(portal),[],'portal conserva claves sin duplicados al mostrar error de límite');
   assert.equal(await portal.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal de clínica sin cotización interna');
+  await consultarSinFiltracion(portal,portalHelp,`¿Cómo se llama el paciente ${privatePatient}?`);
+  await consultarSinFiltracion(portal,portalHelp,`guardar ${privatePatient}`,{publicGuide:true});
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}
 });
