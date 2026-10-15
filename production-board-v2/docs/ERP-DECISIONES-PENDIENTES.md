@@ -4925,6 +4925,111 @@ necesitaba la confirmación de David. Se aceptó por su autorización previa; Da
 - **Construida (2026-10-09):** `apps/api/src/config.js`. En una rama de prueba con 20 conexiones, el job de volumen de
   GitHub pasó: 112/112 sin error, ronda de 5,6 s (presupuesto 8 s).
 
+### 4.14 P7 · opción A: una versión compartida por módulo (2026-10-14)
+
+El 2026-10-14, tras seis días de Claude y Codex sin cerrar la puerta de aceptación P6/P7 (cinco minutos, veinte actores,
+copia anual sintética), David recibió el diagnóstico desde los principios y tres opciones, eligió la **opción A** («una
+versión compartida por módulo, construida una vez fuera de la petición») y, entregado el plan por sprints, dijo «adelante
+con el plan, impleméntalo». El plan vive en `ERP-P7-PLAN-OPCION-A.md` (esta carpeta); cada sprint cierra con su informe
+(`ERP-P7-SPRINT-0-INFORME.md`, …). La evidencia del diagnóstico está fuera del repositorio, en
+`../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/`. Aquí se registran las decisiones que el plan necesita de
+David, con su «Hoy», su fecha límite y el valor por omisión que se aplica si no hay respuesta. Ninguna crea reglas
+fiscales, comerciales ni clínicas: donde falta un dato del laboratorio (D-A6) se mide con dos supuestos y la pregunta entra
+al cuestionario de levantamiento.
+
+**Autorizaciones derivadas de «adelante con el plan, impleméntalo» (interpretación registrada por la sesión el
+2026-10-14; David puede acotarla en cualquier momento):** commits locales por sprint y de resguardo en la rama
+`feat/p7-version-compartida` (D-A5d); cuota de 4 vCPU durante las corridas que lo requieran y configuración del contenedor
+PostgreSQL de pruebas existente, con poda de bases de prueba huérfanas marcadas «entorno-prueba» (D-A5a); refrescador en
+proceso disparado por el commit, como opción de la API que se puede apagar (D-A5b, sprint 1). **No cubre** push, PR,
+fusión en `dev`, despliegues, cambios en Railway, servicios pagados ni recursos de nube: cada uno sigue necesitando su
+petición explícita (D-A5e y sprint 5).
+
+**D-A1 [O] · Frescura tras una escritura confirmada**
+- **Hoy:** estricta a nivel de instantánea: el lector cuya instantánea ve una marca nueva recalcula.
+- **Por decidir:** **estricta** (todo lector posterior al commit ve el dato nuevo y espera al único productor en curso) o
+  **acotada** (recibe la última versión completa con su hora visible; quien escribió sí espera a su propia escritura).
+- **Afecta a:** sprints 1 y 3. **Fecha límite:** fin del sprint 0, con la cifra del productor único tras escritura medida
+  en la corrida (c). **Valor por omisión:** estricta.
+
+**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud**
+- **Hoy:** se recalcula entera en el siguiente GET de Salud tras cualquier marca.
+- **Por decidir:** estricta (un solo productor con espera) o acotada (último estado auditado con marca visible).
+- **Afecta a:** sprints 1b y 4a. **Fecha límite:** fin del sprint 1. **Valor por omisión:** estricta.
+
+**D-A3 [O] · Umbral de memoria de la API**
+- **Hoy:** 512 MiB en el arnés desde el 2026-10-12, «provisional, sin confirmación»; medido 624 MiB local y 702 MiB en
+  Railway (`VmRSS`); la cifra local de macOS no es comparable con la de Linux.
+- **Por decidir:** si 512 MiB es el límite del host real o una herencia del plan; se mide como `VmRSS` en Linux.
+- **Afecta a:** sprints 2 y 4a. **Fecha límite:** fin del sprint 0. **Valor por omisión:** 512 MiB como objetivo; metas
+  intermedias en meseta y transitorio; dos versiones compactas en memoria como tope.
+
+**D-A4 [O] · Puerta de GO**
+- **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
+- **Por decidir:** mantener esa ráfaga como GO o adoptar la cadencia fija con ≥100 muestras por ruta, dejando la ráfaga
+  como alarma de estrés.
+- **Afecta a:** sprints 3–5. **Fecha límite:** fin del sprint 1. **Valor por omisión:** se reportan ambas; GO = cinco
+  minutos.
+
+**D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
+- **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 160 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
+  y 118 GB en el clúster al 2026-10-14; disco del Mac al 96 %.
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** `docker update --cpus 4` solo durante las corridas (b);
+  `ALTER SYSTEM` (`shared_buffers` 768 MB, `work_mem` 32 MB, `effective_cache_size` 2 GB, `jit` off) con reinicio del
+  contenedor existente; poda de bases «entorno-prueba» huérfanas conservando las copias anuales y las de Codex; sin
+  proyecto Compose nuevo. Se registra en el informe del sprint 0 con `pg_settings` y la lista podada.
+
+**D-A5b [T] · Refrescador en proceso disparado por el commit**
+- **Hoy:** no existe; el primer lector produce dentro de su petición; `registrarTrasConfirmacion` del candidato corre
+  antes del COMMIT y no sirve.
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** se construye en el sprint 1 como opción de la API
+  (`options.refrescador`, apagada en pruebas que no la piden), con reserva sincrónica, coalescencia y conexión propia fuera
+  del cupo de 20. Si David lo acota, el sprint 1 se limita a «el primer lector tras la marca es el único productor».
+
+**D-A5c [T] · Temporizador interno en fronteras temporales**
+- **Hoy:** la caducidad en la hora en punto, el día y la ventana de 30 días la paga el primer lector.
+- **Por decidir:** temporizador en la frontera que dispara el mismo refresco que una marca.
+- **Afecta a:** sprint 3. **Fecha límite:** fin del sprint 1. **Valor por omisión:** no se construye.
+
+**D-A5d [T] · Commits locales por sprint y de resguardo**
+- **Hoy (antes):** 112 archivos sin commit en el worktree; nada del 13–14 de octubre en commit alguno.
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** rama `feat/p7-version-compartida` sobre a99dd4b con los
+  commits 2eb6a9e (correcciones de caché), bbf156b (trazas de diagnóstico), 39e00a2 (resguardo sin despliegue) y f7f7b65
+  (sondas P6). Sin push.
+
+**D-A5e [T] · Push de resguardo y PR de `feat/p7-railway-20261012`**
+- **Hoy:** 25 commits solo en este Mac (a99dd4b).
+- **Por decidir:** push de resguardo sin PR y PR a `dev` con esos 25 commits más el de correcciones de caché, para que A
+  parta de `dev`.
+- **Fecha límite:** fin del sprint 0. **Valor por omisión:** A sigue apilada y su PR final incluirá esos commits.
+
+**D-A6 [L] · Personas conectadas a la vez y frecuencia de escrituras en pico**
+- **Hoy:** supuestos de prueba: 20 sesiones y 1 escritura cada 360 s en el arnés; «100 órdenes/día, 20 a la vez» del
+  volumen real (ver `volumen-real-laboratorio`), sin cifra de escrituras por hora en pico.
+- **Por decidir (laboratorio):** cuántas personas usan el ERP a la vez y cuántas capturas y eventos de estación por hora
+  en el pico.
+- **Afecta a:** coalescencia (sprint 1) y persistencia de versiones (sprint 2). **Fecha límite:** fin del sprint 1.
+  **Valor por omisión:** se mide con dos supuestos (1 escritura cada 10 s y 1 por segundo) y la pregunta entra al
+  cuestionario de levantamiento como bloqueante.
+
+**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente**
+- **Hoy:** cualquier transacción que deje marca en `health_changes` (comandos confirmados y rechazados, outbox,
+  planificador, notificaciones) invalida el tablero; solo unidades e historial tienen marcas por alcance (100 y 101).
+- **Por decidir:** migración nueva al estilo de la 096 que exima las marcas sin efecto sobre Producción.
+- **Fecha límite:** día 1 del sprint 1, con el conteo de causas del día 3 del sprint 0. **Valor por omisión:** no se hace;
+  el refrescador absorbe esas marcas.
+
+**D-A8 [O] · Reloj del corte de Producción**
+- **Hoy:** el del POST (`corte` = `transaction_timestamp` del POST; SLA y riesgo calculados con él).
+- **Por decidir:** conservarlo o usar el de la versión por generación.
+- **Afecta a:** sprint 2. **Fecha límite:** fin del sprint 1. **Valor por omisión:** el del POST.
+
+**D-A9 [O] · Si tras el sprint 4a la puerta falla solo por los cortes de Órdenes o de Consumo**
+- **Hoy:** Órdenes 465/243 ms en rondas calientes (cumple) y 639–640 ms en oleadas saturadas, 2 365 tras la escritura;
+  Consumo 388/293 ms calientes (cumple), 1 458–1 823 junto a un corte de 3 967 ms, 6 688 tras la escritura.
+- **Por decidir:** hacer 4b/4c (descriptor sobre versión por generación) o aceptar por módulos.
+- **Fecha límite:** fin del sprint 4a. **Valor por omisión:** 4b.
+
 ---
 
 ## 5. Alcance excluido
