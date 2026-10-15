@@ -271,3 +271,18 @@ Un sprint y una tarea en curso a la vez. No se presupone migración.
 Una tarea en curso a la vez. No se presupone migración ni cambio de producto.
 
 **Cierre S14:** 3/3 tareas terminadas; [CA-226](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. El navegador OIDC/API/BD aislado existente pasó 1/1 con archivo fallido, recuperación, envío único y acuse completo; build/lint 0 y unitarias 509/509. No cambió producto ni prueba; detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S15 · navegación y envío explícito (CA-225)
+
+**Resultado funcional comprometido:** en captura con cambios, Enter en un campo no guarda ni envía; salir mediante navegación ofrece quedarse, descartar o guardar borrador; cerrar la pestaña pide confirmación. Los controles «Cancelar» y «Volver» que aparecen en Captura navegan o cierran su acción sin disparar comandos de envío. Las altas siguen teniendo un botón de acción explícito.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Inventario y línea base | Cotejar R-225, CA-225, función de Enter, guardas de salida y botones Cancelar/Volver; ejecutar focal pura y navegador SPA en arnés. Registrar brechas exactas. |
+| 2 | Enter y botones sin envío accidental | Navegador aislado con captura sucia: pulsar Enter en campo y los controles Cancelar/Volver alcanzables; comprobar cero POST de alta/envío y estado local coherente. Corregir solo defecto reproducido. |
+| 3 | Cierre de pestaña y salida con cambios | Playwright aislado: diálogo `beforeunload` al cerrar pestaña sucia y cancelarlo; navegación SPA ofrece quedarse, descartar y guardar borrador con un solo POST explícito. |
+| 4 | Regresión y conciliación | Build, lint, unitarias y navegador; API global si cambia servidor/HTTP, DB isolation e instalación si hay migración. CA-225 se verifica solo si toda la matriz se observa; registrar límites, hacer commit local selectivo. |
+
+Una tarea en curso a la vez. No se presupone migración.
+
+**Cierre S15:** 3/4 tareas terminadas; [CA-225](CONCILIACION-CAPTURA-ORDEN.md) permanece `pendiente` porque faltó ejecutar «Cancelar» y «Volver» en navegador con captura sucia. Enter, navegación SPA y `beforeunload` tienen evidencia aislada; build/lint 0 y unitarias 509/509. La brecha se registra en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md) para otro sprint.
