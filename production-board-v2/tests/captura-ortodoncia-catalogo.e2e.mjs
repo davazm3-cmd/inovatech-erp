@@ -25,7 +25,7 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   await db.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'ortodoncia_subgrupos','expansores','Expansores SINTÉTICOS','{}'::jsonb)",[LAB_ID,randomUUID()]);
   await insert(hyrax,'Hyrax con 2 bandas');await insert(retentor,'Retenedor de ensayo SINTÉTICO');
   const customer=(await db.query("SELECT id FROM customers WHERE laboratory_id=$1 ORDER BY id LIMIT 1",[LAB_ID])).rows[0].id;
-  await db.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,'a0000000-0000-4000-8000-000000000001','lab_staff',$3)",[LAB_ID,adminContext,customer]);
+  await db.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,'a0000000-0000-4000-8000-000000000001','lab_staff',$3,'reception')",[LAB_ID,adminContext,customer]);
   await db.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.create'),($1,$2,'orders.read')",[LAB_ID,adminContext]);
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
@@ -52,7 +52,7 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await contexto.selectOption(adminContext);
   await tipo.selectOption('ortodoncia');
-  await page.getByText('Aún no tienes aparatos de ortodoncia.').waitFor();
+  await page.getByText('Aún no hay aparatos de ortodoncia en el catálogo.').waitFor();
   const link=page.getByRole('link',{name:'Abrir configuración de catálogos'});
   assert.equal(await link.getAttribute('href'),'/?modulo=configuracion&pestana=catalogos');
   await link.click();await page.waitForURL(u=>u.searchParams.get('modulo')==='configuracion'&&u.searchParams.get('pestana')==='catalogos');

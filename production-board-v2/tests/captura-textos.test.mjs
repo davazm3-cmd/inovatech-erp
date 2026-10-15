@@ -74,7 +74,7 @@ test('F3: Otro y motivos de 100/500 admiten puntos de código completos',()=>{
  const cases=[
   [inner(shape.sent_items).element.options[1].shape.other_text,100],
   [inner(work.planned_proofs).element.options[1].shape.other_text,100],
-  [inner(line.clinical_data).shape.esquema_oclusal.unwrap().shape.other,100],
+  [(o=>(o.shape??o.in.shape).other)(inner(line.clinical_data).shape.esquema_oclusal.unwrap()),100],
   [tooth.shade_other,100],
   [tooth.mark_text,500],
   [inner(shape.motivos).element.shape.motivo,500],

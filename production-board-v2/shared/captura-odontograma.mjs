@@ -85,6 +85,9 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    if(meta.category==='implante'&&['arcada','protesis'].includes(meta.charge_unit)&&!l.arch&&new Set(l.teeth.map(t=>arcadaFDI(t.tooth))).size!==1)error('ARCADA_REQUERIDA',`Elija la arcada de «${meta.display_name??'el concepto'}»: superior o inferior.`,extra);
    if(meta.category==='guardas'&&!l.arch)error('ARCADA_REQUERIDA','Elija la arcada de la guarda: superior o inferior.',extra);
    else if(meta.category==='guardas'&&!meta.allowed_arches?.includes(l.arch)&&!(l.arch==='ambas'&&meta.double_arch)){const lista=[...(meta.allowed_arches??[]),...(meta.double_arch?['ambas']:[])].join(' y ');error('ARCADA_NO_ADMITIDA',`${meta.display_name??'El concepto'} no se hace para la arcada ${l.arch}. Admite: ${lista||'ninguna'}.`,extra);}
+   if(meta.category==='guardas'&&l.coverage==null&&meta.coverages?.length>1)error('CAMPO_OBLIGATORIO',`Elija la cobertura de la guarda: ${meta.coverages.map(c=>c.replace(/_/g,' ')).join(', ')}.`,extra);
+   if(meta.category==='servicios'&&meta.charge_unit==='arcada'&&!l.arch)error('ARCADA_REQUERIDA',`Elija las arcadas de «${meta.display_name??'el servicio'}»: se cobra por arcada.`,extra);
+   if(meta.category==='servicios'&&meta.charge_unit==='pieza'&&!l.teeth.length)error('TRABAJO_SIN_DIENTES',`Marque los dientes de «${meta.display_name??'el servicio'}»: se cobra por pieza.`,extra);
    if(l.coverage!=null&&!meta.coverages?.includes(l.coverage))error('COBERTURA_INVALIDA','La cobertura no corresponde al concepto.',extra);
    if(['aparato','cantidad'].includes(meta.charge_unit)){
     if(typeof l.quantity!=='string'||!(/^[1-9][0-9]*$/).test(l.quantity))error('CANTIDAD_INVALIDA','La cantidad debe ser un número entero mayor que cero.',extra);
@@ -100,7 +103,11 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    if(l.retention!=null&&!['atornillada_directa','sobre_pilar_personalizado','sobre_pilar_prefabricado','cementada'].includes(l.retention)||l.retention!=null&&meta.retention!=null&&l.retention!==meta.retention)error('RETENCION_INCOMPATIBLE','La retención no corresponde al concepto.',extra);
    const cd=l.clinical_data??{};if(!datosClinicosValidos(cd,meta))error('DETALLE_CLINICO_INVALIDO','Los datos clínicos deben corresponder al esquema cerrado del concepto.',extra);
    const ns=new Set(),mouthorders=new Set();for(const t of l.teeth){if(!closed(t,TOOTH_KEYS)||ns.has(t.tooth)){error('DATOS_INVALIDOS','No repita dientes ni claves desconocidas en una línea.',extra);continue;}ns.add(t.tooth);position(t.tooth);
-    if(meta.category!=='removible'&&l.arch&&l.arch!=='ambas'&&arcadaFDI(t.tooth)!==l.arch)error('DIENTE_FUERA_DE_ARCADA','El diente no pertenece a la arcada de la línea.',{...extra,diente:t.tooth});
+    if(meta.category!=='removible'&&l.arch&&l.arch!=='ambas'&&arcadaFDI(t.tooth)!==l.arch){
+     if(meta.category==='guardas'&&meta.concept_class==='extra'&&['pieza','gancho'].includes(meta.charge_unit))error('EXTRA_FUERA_DE_LINEA',`El extra «${meta.display_name??'el extra'}» va en dientes de esta guarda; el ${t.tooth} no está en ella.`,{...extra,diente:t.tooth});
+     else if(meta.category==='guardas')error('DIENTE_DE_OTRA_ARCADA',`El diente ${t.tooth} es ${arcadaFDI(t.tooth)} y esta guarda es ${l.arch}. Quítelo o páselo a una guarda de esa arcada.`,{...extra,diente:t.tooth});
+     else error('DIENTE_FUERA_DE_ARCADA','El diente no pertenece a la arcada de la línea.',{...extra,diente:t.tooth});
+    }
     for(const e of erroresMaterialReposicion(t,meta,catalogo))error(e.codigo,e.mensaje,{...extra,diente:t.tooth});
     const state=states.get(t.tooth)?.state??'normal',role=t.role;
     if(state==='implante'&&['fija','implante'].includes(meta.category)&&['unidad','pilar_puente'].includes(role)&&meta.retention==null&&l.retention==null)

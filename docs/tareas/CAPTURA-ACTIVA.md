@@ -1309,3 +1309,7 @@ Ver PLAN-CIERRE «Cierre de S26». Regresión en `/private/tmp/captura-s26`. Dec
 (forma y ORD-01), pieza adicional y reparto de ganchos incluidos (R-76), 409 de §5.12 frente a V-162 sin valor,
 sobredentadura en Removible y unidad del aditamento (R-78), formato de la fórmula por línea (R-80). Siguiente: S27
 (CA-082–085, 087–089) con la línea base ya hecha.
+
+### Cierre S27 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S27». Regresión en `/private/tmp/captura-s27`. Siguiente: S28 (siguientes filas pendientes
+por dependencia) con línea base nueva.

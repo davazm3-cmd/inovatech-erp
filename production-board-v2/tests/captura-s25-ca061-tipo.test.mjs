@@ -27,6 +27,11 @@ test('V-078: variantes [L] y [C] con el nombre del tipo',()=>{
  assert.equal(mensajeTipoSinConceptos('guardas',false),'Por ahora el laboratorio no recibe pedidos de Guarda.');
 });
 
+test('V-185 (R-87): ortodoncia usa su texto específico en lugar del genérico de V-078',()=>{
+ assert.equal(mensajeTipoSinConceptos('ortodoncia',true),'Aún no hay aparatos de ortodoncia en el catálogo. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.');
+ assert.equal(mensajeTipoSinConceptos('ortodoncia',false),'Por ahora el laboratorio no recibe pedidos de ortodoncia.');
+});
+
 test('V-078: la pantalla no deja guardar un trabajo cuyo tipo no tiene conceptos y el enlace apunta a una ruta de Configuración',()=>{
  const form={header:{patient_reference:'Paciente SINTÉTICO',requesting_dentist_id:'d',dentition:'adulta'},works:[{...page.nuevoTrabajoCaptura(),category:'guardas'}],sent_items:[]};
  const catalog=[{id:'c1',category:'fija',definition:{display_name:'Corona SINTÉTICA'}}];

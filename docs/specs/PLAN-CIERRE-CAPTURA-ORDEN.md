@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S26 cerrados (detalle abajo); S27 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S27 cerrados (detalle abajo); S28 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -562,3 +562,25 @@ V-162 conectado a su ajuste. Grupos aislados nuevos: `captura-s26-ca079-unilater
 `captura-s26-ca077-080` (política de precio por segmento). Regresión: build 0, lint 0, unitarias 568/568, e2e 2/2,
 `test:api` 53 grupos 1 645 aprobadas, 0 fallidas, 5 omitidas, 1 `todo` (fórmula por línea de R-80).
 
+
+## S27 · guardas, ortodoncia y servicios · CA-082–085, 087–089 · 2026-10-15
+Línea base en CAPTURA-ACTIVA. CA-086 ya verificada. Cuatro ejecutores Sonnet, `--caso` `s27t1_*` a `s27t4_*`:
+1. Validador compartido (`shared/captura-odontograma.mjs`): V-173 `DIENTE_DE_OTRA_ARCADA`, V-177, V-178
+   `EXTRA_FUERA_DE_LINEA`, V-182 y V-183 literales; la prueba de CA-085 sigue el código de la SPEC.
+2. Odontograma de guarda (`OdontogramaCaptura.jsx` y un `.mjs` nuevo): V-174 y solo la arcada de la guarda.
+3. Ortodoncia sin aparatos: V-185 [L] y [C] en servidor y pantalla (`CapturaOrdenPage.jsx`, declaraciones).
+4. Pruebas de CA-083, 084, 088 y 089 (solo pruebas).
+
+### Cierre de S27 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-083, 084, 085, 087, 088. Parcial: CA-082 (texto de «arcada distinta» no dado; sin navegador de la
+  sugerencia), CA-089 (guarda entregada como `test.todo`).
+- Producto: V-173/V-177/V-178/V-182/V-183 literales en el validador; odontograma de guarda con solo su arcada y V-174;
+  V-185 sustituye a V-078 en ortodoncia. Corregido un defecto real de R-84: una opción técnica configurada por el
+  laboratorio respondía 503 porque el contrato enviaba `other:null` al disparador de 147.
+- Pruebas desactualizadas corregidas: `captura-ortodoncia-catalogo.e2e.mjs` creaba un contexto de recepción sin
+  `capture_duty`; `captura-textos.test.mjs` leía el esquema técnico antes de la transformación.
+- Grupos aislados nuevos: `api_s27_v185`, `api_s27_guardas_servicios`.
+- Regresión (`/private/tmp/captura-s27`): build y lint 0; unitarias 580/580; navegador 4/4 (ambas arcadas, acciones del
+  odontograma, ortodoncia, servicio existente); `test:api` 55 grupos, 1 662 aprobadas, 0 fallidas, 5 omitidas, 2 `todo`.
+- Decisiones para David: concepto de guarda con una sola cobertura; texto V-174 para arcada distinta; literal de
+  R-87/CA-087 frente a V-185; código del rechazo de Servicios sin líneas.

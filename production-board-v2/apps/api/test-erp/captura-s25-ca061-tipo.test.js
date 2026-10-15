@@ -16,7 +16,8 @@ before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=
 after(async()=>{await app?.close();await owner.end();});
 const ordenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
 const sinConceptos=async()=>{
- for(const tipo of TIPOS_CAPTURA){const n=(await owner.query(`SELECT count(*)::int n FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+ for(const tipo of TIPOS_CAPTURA){if(tipo==='ortodoncia')continue; // V-185 (R-87) tiene su propia prueba y texto
+  const n=(await owner.query(`SELECT count(*)::int n FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
   WHERE i.laboratory_id=$1 AND i.category=$2 AND v.enabled AND v.concept_class IS NOT NULL AND v.charge_unit IS NOT NULL`,[config.labId,tipo])).rows[0].n;if(!n)return tipo;}
  return null;
 };

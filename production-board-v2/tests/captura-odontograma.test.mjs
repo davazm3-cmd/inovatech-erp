@@ -49,7 +49,7 @@ test('CA073: remoción usa dientes repuestos y ganchos sin cobrarlos como piezas
 });
 test('CA047/082: JSON clínico rechaza precios y datos fuera del concepto; guarda no cambia arcada',()=>{
  const c=capture();c.works[0].lines[0].clinical_data={precio:'0'};assert.ok(codes(validate(c)).includes('DETALLE_CLINICO_INVALIDO'));
- c.works[0].lines[0].clinical_data={};c.works[0].lines[0].arch='inferior';assert.ok(codes(validate(c,concept({category:'guardas',allowed_arches:['inferior']}))).includes('DIENTE_FUERA_DE_ARCADA'));
+ c.works[0].lines[0].clinical_data={};c.works[0].lines[0].arch='inferior';assert.ok(codes(validate(c,concept({category:'guardas',allowed_arches:['inferior']}))).includes('DIENTE_DE_OTRA_ARCADA'));
  c.works[0].lines[0].quantity='2';assert.ok(codes(validate(c)).includes('CANTIDAD_DEDUCIDA'));
 });
 

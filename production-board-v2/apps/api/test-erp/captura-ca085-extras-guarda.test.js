@@ -45,6 +45,6 @@ test('CA-085: gancho en el 37 no se guarda en la guarda superior',async()=>{
  body.works[0].lines.push(lineaSonda(clasp,{line_no:2,arch:'superior',teeth:[{tooth:37,role:'unidad'}]}));
  const beforeCount=(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
  const rejected=await env.post('/api/v1/captura/ordenes',body);
- assert.equal(rejected.status,422,JSON.stringify(rejected.body));assert.equal(rejected.body.code,'DIENTE_FUERA_DE_ARCADA');
+ assert.equal(rejected.status,422,JSON.stringify(rejected.body));assert.equal(rejected.body.code,'EXTRA_FUERA_DE_LINEA');
  assert.equal((await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n,beforeCount);
 });
