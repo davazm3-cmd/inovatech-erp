@@ -172,7 +172,8 @@ try{
         offset_ms:inicioSostenida===null?null:performance.now()-inicioSostenida});}catch(e){report.errores_medicion.push(e.message);}
       busyDocker=false;resolve();}));
   },report.intervalos_recursos_ms.docker);
-  if(report.arranque.arranque_ms>8000)report.fallos.push('Arranque >8 s');
+  // Regla de arranque: 10 s (David, 2026-10-15; antes 8 s).
+  if(report.arranque.arranque_ms>10000)report.fallos.push('Arranque >10 s');
   const allowed=new Map(),hashes=new Map();
   for(const profile of profiles){const s=people.find(p=>p.profile===profile).s,items=[];
     if(process.argv.includes('--primera-fria')){

@@ -4998,8 +4998,9 @@ petición explícita (D-A5e y sprint 5).
 - **Margen de arranque (2026-10-15):** con el calentamiento en espera, el arranque varió 6,7–8,45 s en ocho corridas (regla
   del arnés: 8 s). Se probó dejar solo el tablero bloqueante y calentar lo demás tras escuchar: arranque 3,3–3,8 s, pero
   los calentadores compitieron con la ronda fría (Salud 8,9–10,3 s, Diferencias 6,5–7,5 s) y con la primera oleada
-  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir. Decisión pendiente de David: subir la regla de
-  arranque (p. ej. a 10 s) o recortar calentadores aceptando rondas frías más lentas.
+  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir.
+- **Regla de arranque decidida (David, 2026-10-15):** la regla del arnés sube de 8 a 10 s
+  (`verificar-concurrencia.mjs`); los calentadores se quedan como están.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
@@ -5031,7 +5032,7 @@ petición explícita (D-A5e y sprint 5).
   de otros módulos de la petición original y aborta sin guardar si falta alguna); el refrescador del tablero deja lista
   la versión del corte cuando hubo cortes en los últimos diez minutos y no hay otro refresco esperando; y con
   `calentarConexiones` la API prepara antes de escuchar el tablero, la auditoría de inventario y los cortes por defecto de
-  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s).
+  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s, 10 s desde el 2026-10-15).
 - **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
   corte de Órdenes) y el arranque en caliente quedan como están.
 
@@ -5182,7 +5183,19 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   contradice el diseño vigente de la 081 («poner en cuarentena el evento no cambia la demanda»), en el que se apoyan las
   reservas y el camino rápido de Diferencias; aplicarla solo al camino de respaldo haría que ambos caminos dieran
   resultados distintos.
-- **Aplicado (rama `fix/diferencias-cuarentena`, sin subir):** el camino de respaldo descarta, como ya hace la proyección
+- **Aplicado (rama `fix/diferencias-cuarentena`, PR #31):** el camino de respaldo descarta, como ya hace la proyección
   de la 099, las líneas cuyo artículo no es un uuid; la lista deja de responder 500 y no cambia qué evento cuenta como
-  demanda. **Pendiente de David:** si además quiere que un evento en cuarentena deje de contar como demanda en todo el
-  sistema, es un cambio de la 081 con migración nueva, no de Diferencias.
+  demanda.
+- **«Que la cuarentena deje de contar como demanda en todo el sistema» (David pidió resolverlo, 2026-10-15): evaluado y
+  no aplicado.** El barrido de lectores muestra que la regla vigente es parte de un flujo diseñado, no un descuido:
+  · la cuarentena no solo atrapa eventos malformados: también errores técnicos repetidos o un almacén o artículo
+    desactivado (056), con una demanda válida y real; quitarla dejaría el estimado D20 del trabajo en 0 mientras dura la
+    cuarentena, y Diferencias, Salud de materiales y la conciliación mostrarían el consumo real como exceso;
+  · H-13 (recorrido f, `demanda-cuarentena.test.js`) exige que una orden con la demanda en cuarentena se vea como
+    «demanda pendiente», nunca «sin demanda», y que Calidad pida justificación; `reservarAlAprobar` usa el mismo evento
+    para contarla «en curso»;
+  · el bloqueo real (500 de Diferencias) ya lo corrige el PR #31 sin cambiar la regla.
+  Cambiarla sería una regla de inventario nueva sin confirmación del laboratorio (AGENTS). Si el laboratorio la pide, el
+  diseño es una migración nueva (104 o la siguiente libre): `inventory_work_demand_refresh` elige el último
+  `orden_enviada` no en cuarentena, un disparador sobre el cambio de `quarantined_at` recalcula la demanda y la huella
+  y el recuento de la 099 se actualizan; `inventory_work_demand_event` (reservas, consulta de un trabajo) no cambia.
