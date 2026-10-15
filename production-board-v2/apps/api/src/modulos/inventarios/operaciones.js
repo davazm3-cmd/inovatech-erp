@@ -168,8 +168,10 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
     excess_reason_code: z.string().nullable().optional(), covered_accepted_quantity: z.string().optional()})), reservations: z.array(z.object({reservation_id: z.string(), fulfilled: z.string(), quantity: z.string(), status: z.string()})),
   open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
 
-export function registrarOperaciones({read, command, config}) {
-  const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms});
+export function registrarOperaciones({read, command, config, app}) {
+  // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
+  const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms,
+    refrescables:app?.lecturasRefrescables??null});
   // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
   // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net
@@ -494,7 +496,9 @@ export function registrarOperaciones({read, command, config}) {
     q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
     const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
-    const result=await leerConsumo(c,{lab:config.labId,metodo,costos:verCostos(auth),filtros:q,ahora},async()=>{
+    const result=await leerConsumo(c,{lab:config.labId,metodo,costos:verCostos(auth),filtros:q,ahora},async c=>{
+    // El productor usa el cliente que le da la caché (el de la petición, o el del refrescador de lecturas).
+    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     const proyeccionD20 = await proyeccionMaterialValida(c, config.labId);
     const bounds=q.estado==='todas'?null:(await c.query(`SELECT
         (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,

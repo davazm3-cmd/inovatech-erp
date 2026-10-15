@@ -158,8 +158,9 @@ export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
   const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
-  const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,calcular:(c,{lab})=>auditarInventario(c,{labId:lab},
-    {lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
+  // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce tras un COMMIT.
+  const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,refrescables:app.lecturasRefrescables??null,
+    calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
   const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {

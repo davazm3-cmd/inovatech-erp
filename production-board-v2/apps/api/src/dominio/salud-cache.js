@@ -140,8 +140,14 @@ export function reiniciarEstadisticasCache(){for(const v of estadisticas.values(
 // Un lector que esperaría una reserva que nadie libera (refrescador caído) produce él mismo pasado este plazo.
 const ESPERA_RESERVA_MAX_MS=10_000;
 
+// Lecturas refrescables (P7, sprint 4a; extensión de D-A5b): con `refrescables` (el registro de la aplicación), la caché
+// recuerda las últimas `RECIENTES` claves que pidieron los lectores (contexto sin `ahora` y su productor) y expone
+// `refrescar(c)`, que el refrescador de lecturas llama tras un COMMIT con marca para producir esas claves con la
+// instantánea posterior, antes de que lleguen los lectores. Solo para productores que dependen únicamente del cliente y
+// del contexto que reciben (sin la conexión de la petición). Un contexto con funciones no se recuerda.
+const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global',nombre='sin_nombre'}) {
+  fuente='global',nombre='sin_nombre',refrescables=null}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
   if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
@@ -160,7 +166,16 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   const esperarCambioReserva=()=>{if(!cambioReserva){let resolve;const promise=new Promise(r=>{resolve=r;});cambioReserva={promise,resolve};}return cambioReserva.promise;};
   const reservar=()=>{reservas++;cuenta.reservas++;};
   const liberarReserva=(n=1)=>{reservas=Math.max(0,reservas-(Number.isFinite(n)?n:reservas));avisarReserva();};
-  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null}={})=>{
+  const recientes=new Map();
+  const recordar=(ctx,calcularActual)=>{
+    const {ahora,...resto}=ctx;
+    if(Object.values(resto).some(v=>typeof v==='function'))return;
+    const clave=JSON.stringify(resto);
+    recientes.delete(clave);recientes.set(clave,{ctx:resto,calcular:calcularActual,usado:Date.now()});
+    while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
+  };
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false}={})=>{
+    if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
     const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
@@ -242,7 +257,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
         // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
-        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar});
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco});
       }
       if(reservas>0&&esperarReserva&&!trasReserva){
         cuenta.esperas_reserva++;
@@ -254,7 +269,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         }
         if(reservas>0)cuenta.esperas_agotadas++;
         // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
-        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar});
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco});
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
@@ -284,8 +299,24 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       &&Object.values(value).every(v=>v===null||['string','number','boolean','undefined'].includes(typeof v)))return value;
     return structuredClone(value);
   };
-  const publicar=f=>Object.assign(f,{reservar,liberarReserva,get reservas(){return reservas;}});
+  // Produce (o confirma vigentes) las claves recientes con la instantánea de `c`; devuelve cuántas resolvió.
+  const refrescar=async c=>{
+    const limite=Date.now()-VENTANA_RECIENTES_MS;let n=0;
+    for(const [clave,r] of [...recientes]){
+      if(r.usado<limite){recientes.delete(clave);continue;}
+      await resolver(c,r.ctx,r.calcular,{esperarReserva:false,refresco:true});n++;
+    }
+    return n;
+  };
+  const publicar=f=>{
+    Object.assign(f,{reservar,liberarReserva,nombre});
+    Object.defineProperty(f,'reservas',{get:()=>reservas,enumerable:true});
+    if(refrescables){f.refrescar=refrescar;Object.defineProperty(f,'recientes',{get:()=>recientes.size,enumerable:true});}
+    if(refrescables)refrescables.push(f);
+    return f;
+  };
   if(fuente==='global')return publicar(resolver);
+  if(refrescables)throw new Error('Solo las lecturas de fuente global son refrescables');
   return publicar(async(c,ctx,calcularActual=calcular,opciones={})=>{
     // Un DDL o REVOKE puede confirmarse entre el preflight y la consulta de la
     // marca. Recuperar sólo errores de esa consulta; un error del productor

@@ -17,6 +17,7 @@ import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
 import {emisorDe} from './cambios.js';
 import {crearRefrescadorTablero} from './refrescador-tablero.js';
+import {crearRefrescadorLecturas} from './refrescador-lecturas.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
 import {labPermissions} from './comun.js';
@@ -68,6 +69,8 @@ export async function createApp(config,options={}) {
  const app=Fastify({logger:false,bodyLimit:256*1024,genReqId:()=>randomUUID()});
  // Emisor de cambios de negocio de este pool (P7): los comandos, el despachador y el planificador avisan al confirmar.
  app.decorate('cambios',emisorDe(pool));
+ // Lecturas refrescables (P7 sprint 4a): cada módulo registra aquí sus cachés cuyo productor solo depende del cliente y del contexto.
+ app.decorate('lecturasRefrescables',[]);
  // Lecturas con las que se calientan las conexiones (cada módulo registra las suyas: fn(c), dentro de una transacción de solo
  // lectura). Se ejecutan antes de arrancar el despachador y el planificador, que también toman conexiones.
  const calentamientos=[];
@@ -90,10 +93,13 @@ export async function createApp(config,options={}) {
  // pruebas que no lo piden conservan «el primer lector produce». options.refrescador: true, o un objeto con costuras de
  // prueba ({antesDeRefrescar}). Conexión propia fuera del cupo del pool.
  const refrescador=options.refrescador?crearRefrescadorTablero(config,{cambios:app.cambios,...(options.refrescador===true?{}:options.refrescador)}):null;
- app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await pool.end();});
+ // Refrescador de lecturas (sprint 4a, extensión de D-A5b): mismo interruptor; options.refrescadorLecturas===false lo deja fuera.
+ const refrescadorLecturas=options.refrescador&&options.refrescadorLecturas!==false?crearRefrescadorLecturas(config,{cambios:app.cambios,lecturas:app.lecturasRefrescables}):null;
+ app.addHook('onClose',async()=>{proveedor.cerrar?.();await dispatcher?.stop();await planificador?.stop();await refrescador?.stop();await refrescadorLecturas?.stop();await pool.end();});
  if(dispatcher) {app.decorate('dispatcher',dispatcher);app.addHook('onReady',async()=>dispatcher.start());}
  // Arranca ya: solo se suscribe al emisor (no toma conexión ni temporiza nada hasta el primer commit con marca).
  if(refrescador) {app.decorate('refrescador',refrescador);refrescador.start();}
+ if(refrescadorLecturas) {app.decorate('refrescadorLecturas',refrescadorLecturas);refrescadorLecturas.start();}
  if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
  const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,

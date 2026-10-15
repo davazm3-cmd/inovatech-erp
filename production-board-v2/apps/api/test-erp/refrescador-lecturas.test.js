@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {estadisticasCache} from '../src/dominio/salud-cache.js';
+
+// P7 opción A, sprint 4a: el refrescador de lecturas (extensión de D-A5b) produce tras un COMMIT con marca las claves
+// recientes de consumo por UP, diferencias y auditoría de inventario; los lectores siguientes aciertan sin producir.
+const de=nombre=>{const t=estadisticasCache()[nombre]??{productores:0,hit:0,wait:0};return {productores:t.productores,hit:t.hit,wait:t.wait};};
+const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
+const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+
+test('tras una captura, el refrescador produce consumo y diferencias recientes y los lectores aciertan',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try{
+    assert.ok(app.refrescadorLecturas?.activo,'el refrescador de lecturas arranca con el del tablero');
+    const nombres=app.lecturasRefrescables.map(l=>l.nombre).sort();
+    assert.deepEqual(nombres,['auditoria_inventario','consumo','diferencias']);
+    // Lecturas que dejan claves recientes.
+    ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
+    ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const r0=app.refrescadorLecturas.contadores;
+    await capturarOrden(http,recepcion,{patient:'Refrescador lecturas · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const r1=app.refrescadorLecturas.contadores;
+    assert.ok(r1.refrescos>r0.refrescos,'hubo refresco tras el commit');
+    assert.ok(r1.claves-r0.claves>=2,'refrescó al menos consumo y diferencias');
+    assert.equal(r1.fallidos,r0.fallidos,'sin refrescos fallidos');
+    const c0=de('consumo'),d0=de('diferencias');
+    ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
+    ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    assert.equal(delta(c0,de('consumo')).productores,0,'el lector de consumo no produce');
+    assert.equal(delta(d0,de('diferencias')).productores,0,'el lector de diferencias no produce');
+  }finally{await app.close();}
+});
+
+test('la respuesta tras el refresco es la misma que calcularía el lector (consumo y diferencias)',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  const sin=await nuevaApp({refrescador:false}),http2=cliente(sin);
+  try{
+    ok(await http.get(admin,'/api/v1/inventario/consumo-up'));ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    await capturarOrden(http,recepcion,{patient:'Paridad refresco · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const refrescado=[ok(await http.get(admin,'/api/v1/inventario/consumo-up')),ok(await http.get(admin,'/api/v1/inventario/diferencias'))];
+    // Otra aplicación sin refrescador comparte el proceso y la caché por configuración solo si es la misma; aquí cada
+    // aplicación registra sus propias cachés, así que la segunda calcula en la petición.
+    const propio=[ok(await http2.get(admin,'/api/v1/inventario/consumo-up')),ok(await http2.get(admin,'/api/v1/inventario/diferencias'))];
+    assert.deepEqual(refrescado,propio);
+  }finally{await app.close();await sin.close();}
+});
+
+test('sin lecturas recientes el refrescador no calcula nada y libera la reserva',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion');
+  try{
+    const r0=app.refrescadorLecturas.contadores;
+    await capturarOrden(http,recepcion,{patient:'Sin recientes · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const r1=app.refrescadorLecturas.contadores;
+    assert.equal(r1.claves-r0.claves,0);
+    assert.ok(app.lecturasRefrescables.every(l=>l.reservas===0),'ninguna reserva queda tomada');
+  }finally{await app.close();}
+});

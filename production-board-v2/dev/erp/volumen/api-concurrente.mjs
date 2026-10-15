@@ -124,7 +124,7 @@ const compact=()=>{const windowPeak=peakRssWindow,heapWindowPeak=peakHeapWindow,
   peakRssWindow=m.rss;peakHeapWindow=m.heapUsed;peakOldWindow=viejo;
   return {rss_max_bytes:peakRss,rss_ventana_max_bytes:windowPeak,heap_max_bytes:peakHeap,heap_ventana_max_bytes:heapWindowPeak,
     heap_viejo_max_bytes:peakOld,heap_viejo_ventana_max_bytes:oldWindowPeak,
-    cola_max:maxQueue,conexiones_max_total:maxTotalConnections,cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null,versiones:estadisticasVersiones()};};
+    cola_max:maxQueue,conexiones_max_total:maxTotalConnections,cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null,refrescador_lecturas:app?.refrescadorLecturas?.contadores??null,versiones:estadisticasVersiones()};};
 const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,
     max_ms:Math.max(maxDelayMs??0,delay.count?delay.max/1e6:0),ventanas,actual:ventana(),ventanas_omitidas:ventanasOmitidas,
