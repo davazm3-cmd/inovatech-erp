@@ -86,6 +86,8 @@ function produccion() {
   const issuer = httpsUrl('OIDC_ISSUER');
   const ssl = env('DB_SSL') ?? 'require';
   if (!['require', 'disable'].includes(ssl)) throw new Error('DB_SSL inválido: require o disable');
+  const dbCa = env('DB_SSL_CA');
+  if (dbCa && ssl !== 'require') throw new Error('DB_SSL_CA exige DB_SSL=require');
   return Object.freeze({
     environment: 'produccion', apiHost: env('API_HOST') || '127.0.0.1', apiPort: puerto('API_PORT', ERP_DEFAULTS.api),
     labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin: origin.origin,
@@ -95,7 +97,8 @@ function produccion() {
     segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT,
+      ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true, ...(dbCa ? {ca: dbCa} : {})}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
     owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},

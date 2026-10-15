@@ -34,6 +34,7 @@ el gestor de secretos del servicio donde corre, nunca en el repositorio ni en un
 | `DB_NAME` | sí | — | Base del laboratorio. |
 | `DB_PASSWORD` | sí, secreto | — | Contraseña de `innovatech_api`, solo caracteres ASCII imprimibles. `migrar` le asigna su verificador SCRAM (§4.7). |
 | `DB_SSL` | no | `require` | `require` (TLS verificado) o `disable`. |
+| `DB_SSL_CA` | no | — | Certificado CA PEM del servidor PostgreSQL cuando usa una CA privada. Con `DB_SSL=require` se verifica el certificado y el nombre de `DB_HOST`; no se desactiva la verificación. |
 | `DB_POOL_MAX` | no | `20` | Conexiones de la API (AUD-132). Se abren y se calientan al arrancar; PostgreSQL debe admitir al menos estas más las de respaldo y mantenimiento (de fábrica admite 100). |
 | `DB_OWNER_PASSWORD` | solo administración, secreto | — | Contraseña de `innovatech_owner`. La piden `migrar`, `instalar`, `vincular-identidad` y la auditoría; la API no. |
 | `API_HOST` / `API_PORT` | no | `127.0.0.1` / `3120` | Dónde escucha la API. |

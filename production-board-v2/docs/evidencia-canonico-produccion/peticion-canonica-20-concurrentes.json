@@ -1,0 +1,321 @@
+{
+  "source_kind": "existing canonical diagnostic, off20a HTTP p95 request",
+  "phase": {
+    "label": "off20a",
+    "concurrency": 20,
+    "waves": 3,
+    "n": 60,
+    "rss_max_bytes": 655867904,
+    "errors": 0
+  },
+  "client": {
+    "status": 201,
+    "elapsed_ms": 1297.14,
+    "response_bytes": 189
+  },
+  "server": {
+    "elapsed_ms": 1270.135,
+    "before_serialization_ms": 1270.096,
+    "serialization_ms": 0.002,
+    "send_ms": 0.037,
+    "response_bytes": 189
+  },
+  "intervals": [
+    {
+      "kind": "pool",
+      "start_ms": 0.015,
+      "end_ms": 0.024,
+      "elapsed_ms": 0.009,
+      "rows": null,
+      "label": null
+    },
+    {
+      "kind": "sql",
+      "start_ms": 0.025,
+      "end_ms": 2.26,
+      "elapsed_ms": 2.235,
+      "rows": 0,
+      "label": "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 2.264,
+      "end_ms": 7.135,
+      "elapsed_ms": 4.871,
+      "rows": 1,
+      "label": "SELECT s.*,u.display_name,u.auth_revision FROM sessions s JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id) WHERE s.token_hash=$"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 7.136,
+      "end_ms": 11.695,
+      "elapsed_ms": 4.559,
+      "rows": 0,
+      "label": "SELECT permission,scope,dentist_id FROM user_grants WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 11.697,
+      "end_ms": 12.868,
+      "elapsed_ms": 1.171,
+      "rows": 1,
+      "label": "SELECT role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 12.869,
+      "end_ms": 18.913,
+      "elapsed_ms": 6.044,
+      "rows": 1,
+      "label": "SELECT permission,scope,dentist_id FROM role_permissions WHERE laboratory_id=$1 AND role_id=ANY($2::uuid[])"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 18.926,
+      "end_ms": 27.303,
+      "elapsed_ms": 8.377,
+      "rows": 0,
+      "label": "SELECT dentist_id FROM user_dentist_links WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 27.315,
+      "end_ms": 36.328,
+      "elapsed_ms": 9.013,
+      "rows": 0,
+      "label": "COMMIT"
+    },
+    {
+      "kind": "pool",
+      "start_ms": 36.341,
+      "end_ms": 36.347,
+      "elapsed_ms": 0.006,
+      "rows": null,
+      "label": null
+    },
+    {
+      "kind": "sql",
+      "start_ms": 36.347,
+      "end_ms": 42.165,
+      "elapsed_ms": 5.818,
+      "rows": 0,
+      "label": "BEGIN ISOLATION LEVEL REPEATABLE READ"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 42.167,
+      "end_ms": 45.495,
+      "elapsed_ms": 3.328,
+      "rows": 0,
+      "label": "SET LOCAL lock_timeout='5s'"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 45.496,
+      "end_ms": 47.944,
+      "elapsed_ms": 2.449,
+      "rows": 1,
+      "label": "SELECT set_config('innovatech.zona_laboratorio',$1,true)"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 47.947,
+      "end_ms": 49.163,
+      "elapsed_ms": 1.216,
+      "rows": 1,
+      "label": "SELECT s.*,u.display_name,u.auth_revision FROM sessions s JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id) WHERE s.token_hash=$"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 49.169,
+      "end_ms": 49.942,
+      "elapsed_ms": 0.773,
+      "rows": 0,
+      "label": "SELECT permission,scope,dentist_id FROM user_grants WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 49.943,
+      "end_ms": 50.884,
+      "elapsed_ms": 0.941,
+      "rows": 1,
+      "label": "SELECT role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 50.887,
+      "end_ms": 52.389,
+      "elapsed_ms": 1.503,
+      "rows": 1,
+      "label": "SELECT permission,scope,dentist_id FROM role_permissions WHERE laboratory_id=$1 AND role_id=ANY($2::uuid[])"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 52.391,
+      "end_ms": 54.818,
+      "elapsed_ms": 2.427,
+      "rows": 0,
+      "label": "SELECT dentist_id FROM user_dentist_links WHERE laboratory_id=$1 AND user_id=$2"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 54.821,
+      "end_ms": 56.462,
+      "elapsed_ms": 1.641,
+      "rows": 0,
+      "label": "SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 56.476,
+      "end_ms": 60.329,
+      "elapsed_ms": 3.853,
+      "rows": 1,
+      "label": "INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 60.333,
+      "end_ms": 109.987,
+      "elapsed_ms": 49.654,
+      "rows": 1,
+      "label": "SELECT s.*,u.display_name,u.auth_revision FROM sessions s JOIN users u ON (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id) WHERE s.token_hash=$"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 109.988,
+      "end_ms": 110.75,
+      "elapsed_ms": 0.762,
+      "rows": 0,
+      "label": "SELECT permission,scope,dentist_id FROM user_grants WHERE laboratory_id=$1 AND user_id=$2 FOR SHARE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 110.751,
+      "end_ms": 111.841,
+      "elapsed_ms": 1.09,
+      "rows": 1,
+      "label": "SELECT role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$2 FOR SHARE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 111.842,
+      "end_ms": 113.376,
+      "elapsed_ms": 1.534,
+      "rows": 1,
+      "label": "SELECT permission,scope,dentist_id FROM role_permissions WHERE laboratory_id=$1 AND role_id=ANY($2::uuid[]) FOR SHARE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 113.377,
+      "end_ms": 115.042,
+      "elapsed_ms": 1.665,
+      "rows": 0,
+      "label": "SELECT dentist_id FROM user_dentist_links WHERE laboratory_id=$1 AND user_id=$2 FOR SHARE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 115.044,
+      "end_ms": 116.455,
+      "elapsed_ms": 1.41,
+      "rows": 1,
+      "label": "SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3 FOR UPDATE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 116.464,
+      "end_ms": 117.683,
+      "elapsed_ms": 1.218,
+      "rows": 0,
+      "label": "SAVEPOINT business"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 117.707,
+      "end_ms": 126.253,
+      "elapsed_ms": 8.546,
+      "rows": 1,
+      "label": "SELECT to_char((transaction_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS ahora, (extract(epoch FROM transaction_timestamp("
+    },
+    {
+      "kind": "sql",
+      "start_ms": 126.259,
+      "end_ms": 640.017,
+      "elapsed_ms": 513.758,
+      "rows": 1,
+      "label": "WITH tablas AS ( SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHE"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1025.661,
+      "end_ms": 1028.113,
+      "elapsed_ms": 2.452,
+      "rows": 1,
+      "label": "SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1028.114,
+      "end_ms": 1039.503,
+      "elapsed_ms": 11.389,
+      "rows": 0,
+      "label": "DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN ( SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() "
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1039.505,
+      "end_ms": 1047.445,
+      "elapsed_ms": 7.94,
+      "rows": 0,
+      "label": "DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN ( SELECT id FROM read_queries WHERE laboratory_id=$1 AN"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1047.489,
+      "end_ms": 1159.791,
+      "elapsed_ms": 112.303,
+      "rows": 1,
+      "label": "INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary) VALUES($1,$2,$3,$4,$5,$6,clock_timesta"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1160.599,
+      "end_ms": 1267.295,
+      "elapsed_ms": 106.696,
+      "rows": 100,
+      "label": "INSERT INTO read_query_items(laboratory_id,query_id,position,payload) SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY AS x("
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1267.297,
+      "end_ms": 1268.22,
+      "elapsed_ms": 0.923,
+      "rows": 1,
+      "label": "UPDATE operations SET status='confirmed',http_status=$4,result=$5,order_id=$6 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1268.221,
+      "end_ms": 1268.655,
+      "elapsed_ms": 0.433,
+      "rows": 1,
+      "label": "SELECT pg_current_xact_id_if_assigned() AS xid"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1268.656,
+      "end_ms": 1269.215,
+      "elapsed_ms": 0.559,
+      "rows": 0,
+      "label": "SELECT scope_kind,scope_id FROM public.unit_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time() AND transaction_id=$2:"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 1269.218,
+      "end_ms": 1270.085,
+      "elapsed_ms": 0.868,
+      "rows": 0,
+      "label": "COMMIT"
+    }
+  ]
+}

@@ -15,20 +15,24 @@ import {ejecutarCadenciaFija,esperarHasta} from './cadencia-fija.mjs';
 import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
+import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
 const jornada=process.argv.includes('--jornada-10h');
+const cadenciaFija=process.argv.includes('--cadencia-fija')||jornada;
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
 // La jornada operativa confirmada dura diez horas; el arnés debe poder medirla completa.
 if(!Number.isInteger(duration)||duration<0||duration>36000||!Number.isInteger(think)||think<100||think>60000
   ||!Number.isInteger(writeThink)||writeThink<1000||writeThink>600000)throw Error('Duración o pausa inválidas');
 if(jornada&&(mode!=='mixto'||duration!==36000||think!==60000||writeThink!==360000
   ||!process.argv.includes('--escrituras')))throw Error('Jornada requiere modo mixto, 36 000 s, lectura 60 s y escritura 360 s');
-if(jornada&&(existsSync(output)||existsSync(output+'.checkpoint.json')||existsSync(output+'.api.log')))
-  throw Error('Jornada requiere --resultado nuevo; no se sobrescribe evidencia anterior');
+if(cadenciaFija&&!jornada&&(mode!=='mixto'||duration<6000||duration>7200||think!==60000||writeThink!==360000
+  ||!process.argv.includes('--escrituras')))throw Error('Cadencia fija requiere modo mixto, 6 000–7 200 s, lectura 60 s y escritura 360 s');
+if(cadenciaFija&&(existsSync(output)||existsSync(output+'.checkpoint.json')||existsSync(output+'.api.log')))
+  throw Error('Cadencia fija requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
@@ -40,7 +44,7 @@ const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
   primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
-  jornada_10h:jornada,
+  jornada_10h:jornada,cadencia_fija:cadenciaFija,
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
 report.proyecciones_iniciales=await estadoProyecciones();
 const root=fileURLToPath(new URL('../../../apps/api/',import.meta.url));
@@ -83,7 +87,7 @@ function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
 });}
 let base;
 let timerDb,timerDocker,timerCheckpoint,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
-let jornadaEstado=null,checkpointPendiente=Promise.resolve(),inicioSostenida=null;
+let jornadaEstado=null,cadenciaEstado=null,checkpointPendiente=Promise.resolve(),inicioSostenida=null;
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
 // Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
 report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
@@ -167,9 +171,25 @@ try{
     if(jornada)guardarCheckpointAtomico(output+'.checkpoint.json',
       {version:1,estado:'preparado',final:false,commit:report.commit,base:report.base,
         guardado_epoch:new Date().toISOString()});
-    const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[];
+    const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[],lecturasCadencia=[],escritoresCadencia=[],resultadosEscrituraCadencia=[];
     inicioSostenida=start;
     let ciclosEscritura=0;
+    if(cadenciaFija&&!jornada){
+      cadenciaEstado={lecturas:lecturasCadencia,escritores:escritoresCadencia,
+        resultados_escritura:resultadosEscrituraCadencia,muestras:samples,escrituras:writes};
+      const checkpoint=async(final=false)=>guardarCheckpointAtomico(output+'.checkpoint.json',{
+        version:1,final,commit:report.commit,base:report.base,
+        inicio_epoch:new Date(performance.timeOrigin+start).toISOString(),guardado_epoch:new Date().toISOString(),
+        elapsed_ms:Math.min(duration*1000,Math.max(0,performance.now()-start)),
+        plan:{lectores:20,intervalo_lectura_ms:think,intervalo_escritura_ms:writeThink,
+          lecturas_previstas:20*Math.ceil(duration*1000/think),escrituras_previstas:Math.ceil(duration*1000/writeThink)},
+        ...cadenciaEstado,recursos_db:report.recursos_db,recursos_docker:report.recursos_docker,
+        fallos:report.fallos,errores_medicion:report.errores_medicion});
+      cadenciaEstado.checkpoint=checkpoint;
+      await checkpoint();
+      timerCheckpoint=setInterval(()=>{checkpointPendiente=checkpointPendiente.then(()=>checkpoint())
+        .catch(e=>report.fallos.push(`Checkpoint de cadencia: ${e.message}`));},60_000);
+    }
     if(jornada){
       jornadaEstado={inicio:start,muestras:samples,escrituras:writes,lecturas:[],escritores:[],
         resultados_escritura:[],api_horarias:[]};
@@ -208,18 +228,21 @@ try{
         const r=await call(p.s,resource.path,resource.body);
         samples.push({ruta:resource.path,perfil:p.profile,actor:index,status:r.status,ms:r.ms,
           bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
-          ...(jornada?{programado_ms:slot*think}: {})});
+          ...(cadenciaFija?{programado_ms:slot*think}: {})});
         if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
         if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-          if(jornada||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
+          if(cadenciaFija||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
             bytes:page.bytes,error:page.error,inicio_ms:page.startedAt-start,fin_ms:page.endedAt-start,programado_ms:slot*think});
           if(page.status!==200||!Array.isArray(page.body?.items)||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
     };
     const load=people.map(async(p,index)=>{
       const rs=allowed.get(p.profile);
       if(!rs?.length){report.fallos.push(`Jornada sin rutas autorizadas: ${p.profile}`);return;}
-      if(jornada){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,atrasoMaxMs:5_000,
-        ejecutar:slot=>read(p,index,slot),evento:e=>jornadaEstado.lecturas.push({actor:index,...e})});return;}
+      if(cadenciaFija){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,atrasoMaxMs:5_000,
+        ejecutar:slot=>read(p,index,slot),evento:e=>{
+          const item={actor:index,...e};
+          if(jornada)jornadaEstado.lecturas.push(item);else lecturasCadencia.push(item);
+        }});return;}
       let slot=0;while(performance.now()<deadline){await read(p,index,slot++);
         await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));}
     });
@@ -236,19 +259,29 @@ try{
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
           writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true,
             inicio_ms:inicioEscritura-start,fin_ms:performance.now()-start,
-            ...(jornada?{programado_ms:slot*writeThink,ms:performance.now()-inicioEscritura}: {})});
-          if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
-            estado:'ok',ms:performance.now()-inicioEscritura});
+            ...(cadenciaFija?{programado_ms:slot*writeThink,ms:performance.now()-inicioEscritura}: {})});
+          if(cadenciaFija){const result={programado_ms:slot*writeThink,estado:'ok',ms:performance.now()-inicioEscritura};
+            if(jornada)jornadaEstado.resultados_escritura.push(result);else resultadosEscrituraCadencia.push(result);}
         }catch(e){report.fallos.push('Escritura sostenida: '+e.message);
-          if(jornada)jornadaEstado.resultados_escritura.push({programado_ms:slot*writeThink,
-            estado:'error',ms:performance.now()-inicioEscritura,error:e.message});}
+          if(cadenciaFija){const result={programado_ms:slot*writeThink,estado:'error',ms:performance.now()-inicioEscritura,error:e.message};
+            if(jornada)jornadaEstado.resultados_escritura.push(result);else resultadosEscrituraCadencia.push(result);}}
       };
-      load.push((jornada?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,atrasoMaxMs:5_000,
-        ejecutar:writeCycle,evento:e=>jornadaEstado.escritores.push(e)})
+      load.push((cadenciaFija?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,atrasoMaxMs:5_000,
+        ejecutar:writeCycle,evento:e=>{if(jornada)jornadaEstado.escritores.push(e);else escritoresCadencia.push(e);}})
         :ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,escribir:writeCycle}))
-        .then(result=>{ciclosEscritura=jornada?result.iniciados:result;}));
+        .then(result=>{ciclosEscritura=cadenciaFija?result.iniciados:result;}));
     }
     await Promise.all(load);
+    if(cadenciaFija&&!jornada)await esperarHasta(deadline);
+    if(cadenciaFija&&!jornada){
+      const lecturasOmitidas=lecturasCadencia.filter(e=>e.tipo==='omitido').length;
+      const escriturasOmitidas=escritoresCadencia.filter(e=>e.tipo==='omitido').length;
+      report.cadencia={lecturas:lecturasCadencia,escritores:escritoresCadencia,
+        lecturas_programadas:lecturasCadencia.length,lecturas_omitidas:lecturasOmitidas,
+        escrituras_programadas:escritoresCadencia.length,escrituras_omitidas:escriturasOmitidas,
+        resultados_escritura:resultadosEscrituraCadencia,checkpoint:output+'.checkpoint.json'};
+      if(lecturasOmitidas||escriturasOmitidas)report.fallos.push(`Cadencia fija: ${lecturasOmitidas} lecturas y ${escriturasOmitidas} escrituras omitidas`);
+    }
     if(jornada){await esperarHasta(deadline);
       clearInterval(timerCheckpoint);await checkpointPendiente;
       await jornadaEstado.checkpoint(true);
@@ -278,9 +311,14 @@ try{
       if(report.errores_medicion.length)report.fallos.push(`Jornada: ${report.errores_medicion.length} errores de medición`);
     }
     report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
-      recursos:Object.fromEntries((mode==='mixto'&&duration===300?recursosHorarios:resources).map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
+      recursos:Object.fromEntries((mode==='mixto'&&(duration===300||cadenciaFija)?recursosHorarios:resources).map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
         if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};
+    if(cadenciaFija&&!jornada){
+      for(const [path,metrics] of Object.entries(report.sostenida.recursos))
+        if(metrics.n<100)report.fallos.push(`Cadencia fija ${path}: ${metrics.n}/100 muestras`);
+      if(!writes.length)report.fallos.push('Cadencia fija sin escritura confirmada');
+    }
     console.log(JSON.stringify({sostenida:report.sostenida.recursos,escrituras:writes.length}));
   }
   const pending=message('stats');api.send('stats');report.api=await pending;
@@ -305,7 +343,11 @@ finally{
     protocolo:{primeraFria:process.argv.includes('--primera-fria'),escrituras:process.argv.includes('--escrituras'),
       pausaMs:think,intervaloEscrituraMs:writeThink,proyecto:process.env.ERP_COMPOSE_PROJECT,puerto:config.db.port},
     recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
+  if(cadenciaFija&&!jornada)report.fallos.push(...evaluarRecursosCadenciaFija({
+    duracionSegundos:duration,api:report.api,recursosDb:report.recursos_db,
+    recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
   if(jornadaEstado)try{await jornadaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final: ${e.message}`);}
+  if(cadenciaEstado)try{await cadenciaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final de cadencia: ${e.message}`);}
   if(api.exitCode===null){const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
     const timer=setTimeout(()=>api.kill('SIGTERM'),10000);await stopped;clearTimeout(timer);}
   await owner.end();report.aprobado=report.fallos.length===0;writeFileSync(output,JSON.stringify(report,null,2),{mode:0o600});

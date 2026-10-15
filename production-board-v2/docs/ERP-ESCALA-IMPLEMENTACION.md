@@ -963,6 +963,11 @@ fallos, se archivan fuera de Git en
 
 ## Puntos 6 y 7 · trabajo en curso, 2026-10-11
 
+La decisión y secuencia de cierre revisadas por tres perspectivas independientes
+están en [ERP-P6-PLAN-PRINCIPAL.md](ERP-P6-PLAN-PRINCIPAL.md). P6 ya fue
+medido y falló; la aceptación de capacidad queda abierta mientras se ejecuta
+la remediación prevista en P7.
+
 El PR #11 se fusionó en `dev` (`626a2ca`), con los cinco controles de CI
 aprobados. Este bloque parte de ese commit en `feat/concurrencia-20-identidades`.
 Los puntos 6 y 7 todavía no están cerrados ni integrados: las mediciones de
@@ -2003,3 +2008,114 @@ Consumo 1), en tres bases independientes. Las bases y el clúster temporales
 se eliminaron. La ejecución inicial de `test:api` sin `ERP_COMPOSE_PROJECT`
 no encontró el contenedor predeterminado apagado y no creó base; la repetición
 contra el proyecto aislado activo aprobó.
+
+### Validación en Railway del clon anual sintético
+
+La instalación de pruebas dispone de una API y una base PostgreSQL exclusivas
+para rendimiento, separadas de la instalación funcional. El procedimiento,
+guardas de identidad y resultados están en [ERP-RAILWAY-PRUEBAS.md](ERP-RAILWAY-PRUEBAS.md)
+y [RAILWAY.md](../dev/erp/volumen/RAILWAY.md). La restauración invalidó las tres
+proyecciones persistidas de Salud porque sus huellas dependen del catálogo del
+clúster; se reconstruyeron mediante las funciones existentes antes de repetir
+la aceptación. El arnés exige ahora que estén válidas antes de medir.
+
+La aceptación remota de cinco minutos con veinte identidades, proyecciones
+válidas y una escritura sintética visible produjo cero errores HTTP, pero
+incumplió Resumen **3 513 ms** (límite 2 000), corte de Producción **5 900 ms**
+(2 000), Órdenes **3 781 ms** (600), Salud **6 064 ms** (2 000) y Consumo
+**6 345 ms** (1 000). El RSS máximo fue **701 591 552 B**, por encima de
+**536 870 912 B**. Diferencias, Rentabilidad y las páginas cumplieron.
+La corrida comenzó con el proceso ya caliente; el pico de RSS no constituye
+una comparación A/B desde frío. Los puntos 6 y 7 y la jornada de diez horas
+siguen abiertos.
+
+Las trazas focalizadas atribuyeron **714 ms** de ida y vuelta al SQL de las
+**9 064** UP elegibles de Producción, **936 ms** a la lectura completa de esas
+unidades, **428 ms** al historial y **398 ms** al modelo. En la auditoría de
+Inventario, los dos conteos de cargos relevantes tardaron **581** y **257 ms**
+en el cliente; la latencia de esa medición incluye servidor, red y
+decodificación. Estas sondas no suman directamente al p95 HTTP ni prueban una
+causa única del RSS. La siguiente intervención requiere paridad exacta y una
+reducción demostrada del trabajo global de los productores; ninguna mejora
+local acredita por sí sola el presupuesto completo.
+
+El ensayo de compartir dos conteos de cargos de Salud conservó paridad en el
+clon anual local, pero su A/B/A de una sola instantánea dio **468/322/342 ms**
+para control/candidato/control: la ventaja frente al segundo control fue de
+unos **20 ms**. Se retiró del candidato sin desplegarlo. Un codec de filas RAW
+de Producción redujo bytes en una semilla de 30 filas, pero tampoco evita la
+consulta y el modelo globales; se retiró. La arquitectura aún por validar es
+una proyección transaccional de hechos por UP u orden, versionada para cortes
+de cinco minutos, con cobertura certificada y regreso al lector canónico al
+faltar una fuente. Antes de una migración se necesita demostrar, en una copia
+anual, huella de disco/WAL, paridad bajo escrituras y que su lectura deja de
+recorrer el conjunto completo. La base remota no estuvo disponible para esas
+mediciones finales: el túnel cerró el handshake y luego falló el DNS local.
+
+El análisis sin nueva carga de un heap snapshot local existente encontró cuatro
+entradas de la caché de Producción. Su grafo alcanza **118,4 MB** de un heap de
+**282,3 MB**, pero al retirar esas cuatro referencias solo **10,4 MB** quedan
+inalcanzables en ese snapshot. Es una aproximación de retención, no una medida
+de RSS ni del proceso Railway. Reducir el LRU de cuatro a una entrada podría
+elevar el p95 por más recálculos y no tiene evidencia suficiente para cerrar
+la brecha de memoria; se descarta ese cambio por ahora.
+
+La marca de Unidades de la migración 101 tampoco certifica una proyección de
+Órdenes: omite terminaciones, rutas de catálogo, cargos, aplicaciones de pago,
+créditos y decisiones de cobranza; además descarta cambios de órdenes sin UP,
+que el tablero sí incluye. `health_changes` cubre más tablas, pero solo marca
+laboratorio y XID, sin orden afectada ni generación publicada. Para Órdenes
+harán falta marcas propias y una generación transaccional serializada; usar el
+máximo XID como orden de commit sería incorrecto.
+
+En Producción, un experimento de solo lectura sobre el clon anual local
+comparó `UNIDADES_SQL` puntual con la lectura por conjunto en la misma
+instantánea. La fuente por conjunto devolvió **9 061 UP en 537 ms**; nueve UP
+estratificadas entre flujo, listas y entregadas tuvieron paridad JSON exacta
+con consultas puntuales de **14,6–31,9 ms**. Los **887 trabajos pendientes sin UP**
+siguen en una consulta separada. Nueve filas no prueban la paridad de todas,
+ni una proyección persistida: todavía hay que certificar las definiciones de
+vistas y funciones, la cobertura de cambios y el costo de escritura. Persistir
+RAW tampoco elimina por sí solo construir el modelo y resumen globales. Por
+estas razones no se creó la migración 102.
+
+Una comparación posterior exhaustiva en la misma clase de clon y una única
+transacción `REPEATABLE READ READ ONLY` confirmó **9 061/9 061** UP con valores,
+tipos y JSON anidado iguales: 3 133 en flujo, 974 listas y 4 954 entregadas.
+Las consultas puntuales secuenciales dieron p95 **19,23 ms**, pero sumaron
+**143,7 s**: un backfill o cambio global debe procesarse por conjunto. La
+serialización byte a byte aún difiere porque `flow_measure` ocupa otra posición
+entre las claves JSON del SQL puntual; cualquier proyección debe preservar el
+orden de columnas del contrato. Este resultado avala la fuente de filas, no
+prueba refresco transaccional, p95 HTTP ni RSS.
+
+Un prototipo desechable de invalidación transaccional, ejecutado mediante el
+arnés en una base recién creada, aprobó **2/2** pruebas. El disparador diferido
+marcó la proyección como no certificada tras captura, corrección y cancelación
+reales; una lectura `REPEATABLE READ` abierta antes del commit conservó su
+instantánea y una lectura nueva observó la invalidación. También se comprobaron
+`SAVEPOINT`/rollback, marca global y dos transacciones que confirmaron en orden
+inverso a sus XID. La función `unit_change_valid()` de la migración 101 pasó
+de verdadero a falso al añadir el disparador: falla cerrada, pero una eventual
+migración 102 tendría que actualizar y recertificar su huella. El prototipo
+solo invalida; **no refresca ni publica filas, no lo usa el lector y no se
+desplegó**. Su prueba está en
+[`proyeccion-transaccional-prototipo.mjs`](../dev/erp/volumen/proyeccion-transaccional-prototipo.mjs).
+
+En una lectura local del clon anual, las 9 061 filas RAW ocupan **14 010 363 B**
+de JSON compacto (13,36 MiB; promedio 1 546 B por fila). No equivale al
+tamaño físico de JSONB, índices o WAL. La base Railway de rendimiento tenía
+aproximadamente 600 MB libres en su volumen de 5 GB en la última inspección;
+la huella real de almacenamiento y escritura debe medirse en un clon
+desechable antes de llevar allí una proyección completa.
+
+El 13 de octubre se ensayó en un clon anual aislado solapar la auditoría
+exacta de Inventarios con las otras fases de Salud usando la segunda conexión
+en la misma instantánea. La prueba funcional dirigida aprobó **4/4** en una
+base desechable. El A/B/A de seis evaluaciones completas dio para control
+**1 429 / 1 148 / 1 070 ms** y candidato **1 387 / 2 001 / 1 343 ms**:
+no mostró una mejora reproducible. Los conteos coincidieron, pero las listas
+de cinco ejemplos cambiaron incluso entre controles porque la consulta actual
+usa `LIMIT 5` sin orden explícito. Se retiraron el flag, código y prueba del
+candidato; no hubo despliegue. Las mediciones del clon son una sonda, no un
+p95 HTTP concurrente ni una prueba de paridad byte a byte.
