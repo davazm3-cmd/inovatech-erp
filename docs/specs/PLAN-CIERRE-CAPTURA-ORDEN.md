@@ -199,3 +199,18 @@ David autorizó el 2026-10-14 que **cada sprint terminado desde S8 lleve su prop
 Una tarea en curso a la vez. No se presupone cambio de API, integración externa ni migración; cualquier defecto observado se corrige en el ámbito de R-228.
 
 **Cierre S9:** 4/4 tareas comprometidas y terminadas; [CA-228](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. El asistente existente ya respetaba el contrato y no requirió modificación de producto; S9 añadió pruebas puras y de navegador para la frontera de datos. Build/lint salida 0, unitarias 509/509 y navegador final 1/1 en base aislada eliminada. El primer navegador coincidió con una carga clínica del guardado y falló 0/1 por una aserción de tráfico demasiado temprana; se corrigió la espera y dos repeticiones pasaron. API global no ejecutada porque no cambió servidor ni contrato HTTP; DB isolation e instalación sin ejemplos no ejecutadas por ausencia de migración. [Detalle](../tareas/CAPTURA-ACTIVA.md).
+
+## S10 · lectura individual y avisos del chat (CA-240)
+
+**Resultado funcional comprometido:** en una orden sintética con dos personas de clínica y dos de laboratorio, el mensaje del laboratorio produce avisos dirigidos a la clínica con folio y autor, sin texto; abrir el chat marca leído solo para quien lo abre. El camino inverso conserva destinatarios por persona. El evento `mensaje_enviado` tampoco contiene texto. La pantalla y la API deben coincidir sin canal externo.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Fijar contrato y línea base | Cotejar R-240, §9.9, prueba HTTP y componente; ejecutar focal API en base aislada. Registrar brecha exacta antes de cambiar producto. |
+| 2 | Cerrar contrato por persona y privacidad | API aislada con dos usuarios por lado: GET sin marcar, POST de lectura individual, avisos de ambos sentidos sin texto ni destinatario del mismo lado, eventos sin texto y revocación sin fuga. Corregir solo defectos reproducidos. |
+| 3 | Recorrer apertura real en pantalla | Navegador aislado con dos sesiones de laboratorio y mensaje sintético de clínica: antes de abrir, ambos tienen pendiente; abrir el chat marca solo una persona, muestra el mensaje y el aviso no expone su texto. Verificar también que el otro conserva su pendiente. |
+| 4 | Regresión y aceptación | Build, lint, unitarias, focal API y navegador en arnés; API global si cambia servidor/HTTP; aislamiento e instalación sin ejemplos si hay migración. Registrar aprobadas, fallidas, omitidas y no ejecutadas; actualizar CA-240 solo con el contrato completo y hacer commit local selectivo. |
+
+Una tarea en curso a la vez. No se presupone migración ni cambio de producto; CA-238 conserva su aceptación separada.
+
+**Cierre S10:** 4/4 tareas comprometidas y terminadas; [CA-240](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. La API aislada prueba cuatro personas y avisos de ambos sentidos sin texto; el navegador aislado prueba dos sesiones del laboratorio y apertura individual. Build/lint salida 0, unitarias 509/509, focal API 1/1 y navegador 1/1. No cambió producto ni esquema; la API global, DB isolation e instalación sin ejemplos no se ejecutaron por alcance. Resultados fallidos previos del fixture y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).

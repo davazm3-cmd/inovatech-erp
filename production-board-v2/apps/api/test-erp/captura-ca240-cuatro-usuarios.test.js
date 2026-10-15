@@ -60,6 +60,10 @@ test('CA240: cuatro personas, aviso al otro lado sin texto, lectura individual y
  for(const e of events){assert.ok(!JSON.stringify(e).includes(textLab));assert.ok(!JSON.stringify(e).includes(textClinic));}
  assert.equal((await getChat(labA)).body.unread_count,1,'el autor no cuenta su mensaje');
  assert.equal((await getChat(labB)).body.unread_count,2,'el segundo usuario del laboratorio no ha abierto el chat');
+ const labOpened=await http.post(labA,messagePath()+'/lectura',{last_read_seq:2});
+ assert.equal(labOpened.status,200,JSON.stringify(labOpened.body));
+ assert.equal((await getChat(labA)).body.unread_count,0,'abrir el laboratorio marca solo a esta persona');
+ assert.equal((await getChat(labB)).body.unread_count,2,'la segunda persona del laboratorio conserva su pendiente');
  await owner.query('UPDATE order_contexts SET active=false WHERE laboratory_id=$1 AND id=$2',[config.labId,ctxA]);
  assert.equal((await getChat(clinicA,ctxA)).status,403);
  const unrelated=(await owner.query("SELECT id FROM customers WHERE laboratory_id=$1 AND kind='clinic' AND id<>$2 AND active LIMIT 1",[config.labId,order.customerId])).rows[0].id,otherContext=randomUUID();
