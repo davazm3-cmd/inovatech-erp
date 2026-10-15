@@ -51,11 +51,14 @@ test('dos comandos con marca solapados: a lo sumo dos refrescos y ningún lector
     await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO'}),capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO'})]);
     await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
-    assert.ok(r1.refrescos-r0.refrescos>=1&&r1.refrescos-r0.refrescos<=2,'coalescencia: uno en curso y a lo sumo uno pendiente');
+    const refrescos=r1.refrescos-r0.refrescos;
+    assert.ok(refrescos>=1&&refrescos<=2,'coalescencia: uno en curso y a lo sumo uno pendiente');
+    // Si la instantánea del primer refresco ya vio los dos COMMIT, el segundo encuentra la entrada vigente y no produce.
+    const trasRefrescos=tablero(),d=delta(antes,trasRefrescos);
+    assert.ok(d.productores>=1&&d.productores<=refrescos,'todos los productores son refrescos');
     const lecturas=await leer(http,admin,10);
     assert.ok(lecturas.every(r=>r.status===200));
-    const d=delta(antes,tablero());
-    assert.equal(d.productores,r1.refrescos-r0.refrescos,'todos los productores son refrescos; los lectores aciertan tras el último commit');
+    assert.equal(delta(trasRefrescos,tablero()).productores,0,'los lectores aciertan tras el último commit');
   }finally{await app.close();}
 });
 
