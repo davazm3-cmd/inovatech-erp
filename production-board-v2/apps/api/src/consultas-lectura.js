@@ -6,6 +6,7 @@ import {cursorFor, page, INT, isoText} from './comun.js';
 const autorizacion = auth => createHash('sha256').update(canonical({revision: String(auth.auth_revision),
   permisos: [...new Set(auth.grants.map(g => canonical(g)))].sort(), links: [...auth.links].sort(), factor: auth.second_factor})).digest('hex');
 
+const LIMPIEZA_VENCIDOS_MS=30_000,limpiezaVencidos=new Map();
 // Se llama dentro del comando en REPEATABLE READ; ni los GET ni el navegador escriben estos cortes.
 // `version` (P7 sprint 2, solo Producción): {id, posiciones, reloj, economia}. El corte es un descriptor sobre una versión
 // compartida por generación: guarda las posiciones de sus filas y el reloj del corte, sin filas propias.
@@ -24,9 +25,15 @@ export async function guardarConsulta(c, config, auth, resource, filters, {items
   }
   const id = randomUUID();
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', ['read_queries', `${config.labId}:${auth.user_id}:${resource}`]);
-  // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso.
-  await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
-    SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+  // Limpieza acotada al laboratorio actual, y límite de tres cortes por actor/recurso. La de vencidos del laboratorio corre
+  // a lo sumo una vez cada 30 s por proceso (P7, sprint 3): con 20 cortes simultáneos todos borraban las mismas filas y,
+  // en REPEATABLE READ, chocaban (40001) y se reintentaban. Un corte vencido no se lee (paginaConsulta lo rechaza).
+  const ahora=Date.now();
+  if(ahora-(limpiezaVencidos.get(config.labId)??0)>=LIMPIEZA_VENCIDOS_MS){
+    limpiezaVencidos.set(config.labId,ahora);
+    await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
+      SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100)`, [config.labId]);
+  }
   await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 AND id IN (
     SELECT id FROM read_queries WHERE laboratory_id=$1 AND actor_id=$2 AND resource=$3 ORDER BY created_at DESC,id OFFSET 2)`, [config.labId, auth.user_id, resource]);
   const meta = (await c.query(`INSERT INTO read_queries(laboratory_id,id,actor_id,resource,authorization_hash,filters,expires_at,summary,version_id)
