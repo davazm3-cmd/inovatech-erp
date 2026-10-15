@@ -100,6 +100,14 @@ export async function createApp(config,options={}) {
  // Arranca ya: solo se suscribe al emisor (no toma conexión ni temporiza nada hasta el primer commit con marca).
  if(refrescador) {app.decorate('refrescador',refrescador);refrescador.start();}
  if(refrescadorLecturas) {app.decorate('refrescadorLecturas',refrescadorLecturas);refrescadorLecturas.start();}
+ // Arranque (sprint 3 de P7): con calentarConexiones (server.js y el arnés), las lecturas compartidas se producen antes de
+ // escuchar; el primer lector tras un reinicio no paga el cálculo en frío. Un fallo no impide arrancar.
+ if(calentar&&(refrescador||refrescadorLecturas)) app.addHook('onReady',async()=>{
+  const t0=performance.now();
+  try {await refrescador?.calentar();await refrescadorLecturas?.calentar();}
+  catch(e) {registrar({nivel:'aviso',evento:'lecturas_calientes_fallo',mensaje:String(e?.message??e).slice(0,200)});}
+  registrar({nivel:'info',evento:'lecturas_calientes',duracion_ms:Math.round(performance.now()-t0)});
+ });
  if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
  const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,

@@ -99,3 +99,16 @@ test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y
     assert.equal(d.hit,5);
   } finally { await app.close(); }
 });
+
+// Sprint 3 (arranque): calentar() produce la preparación antes del primer lector; el primer Resumen tras arrancar acierta.
+test('arranque: calentar produce la preparación y el primer lector no produce',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try {
+    const r0=app.refrescador.contadores;
+    await app.refrescador.calentar();
+    assert.equal(app.refrescador.contadores.refrescos-r0.refrescos,1,'un refresco de arranque');
+    const antes=tablero();
+    const r=await http.get(admin,'/api/v1/produccion/resumen');assert.equal(r.status,200);
+    assert.equal(delta(antes,tablero()).productores,0,'el primer lector acierta');
+  } finally { await app.close(); }
+});

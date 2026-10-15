@@ -82,6 +82,9 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
     async stop(){detenido=true;baja?.();baja=null;bajaVigencias?.();bajaVigencias=null;pendiente=false;
       if(temporizadorFrontera){clearTimeout(temporizadorFrontera);temporizadorFrontera=null;}
       lectura.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
+    // Arranque (sprint 3 de P7): produce la preparación del tablero antes de que la API acepte peticiones, para que el
+    // primer corte tras un reinicio no pague la lectura en frío dentro de su petición.
+    async calentar(){if(detenido)return;programar();while(enCurso){await enCurso;}},
     // Solo pruebas y diagnóstico: espera a que no haya refresco en curso ni pendiente.
     async esperar(){while(enCurso){await enCurso;}},
     get activo(){return !detenido;},

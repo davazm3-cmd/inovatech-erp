@@ -147,7 +147,7 @@ const ESPERA_RESERVA_MAX_MS=10_000;
 // del contexto que reciben (sin la conexión de la petición). Un contexto con funciones no se recuerda.
 const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global',nombre='sin_nombre',refrescables=null}) {
+  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[]}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
   if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
@@ -174,6 +174,9 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     recientes.delete(clave);recientes.set(clave,{ctx:resto,calcular:calcularActual,usado:Date.now()});
     while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
   };
+  // Semillas (arranque, sprint 3): contextos que el refrescador produce al arrancar la API aunque nadie los haya pedido
+  // aún; solo con un productor fijo (`calcular`) que dependa del cliente y del contexto.
+  if(refrescables&&typeof calcular==='function')for(const ctx of semillas)recordar(ctx,calcular);
   const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false}={})=>{
     if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
     const traza=fuente==='global'?trazaSalud(ctx):null;

@@ -63,6 +63,9 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,registrar=regi
   return Object.freeze({
     start(){if(!detenido)return;detenido=false;baja=cambios.suscribir(suscriptor);},
     async stop(){detenido=true;baja?.();baja=null;pendiente=false;for(const l of lecturas)l.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
+    // Arranque (sprint 3 de P7): produce las semillas registradas (p. ej. la auditoría de inventario) antes de aceptar
+    // peticiones.
+    async calentar(){if(detenido)return;programar();while(enCurso){await enCurso;}},
     async esperar(){while(enCurso){await enCurso;}},
     get activo(){return !detenido;},
     get contadores(){return {...contadores};},

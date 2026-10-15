@@ -160,6 +160,7 @@ export async function registrar({app, pool, config}) {
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
   // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce tras un COMMIT.
   const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,refrescables:app.lecturasRefrescables??null,
+    semillas:[{lab:config.labId}],
     calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
   const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).

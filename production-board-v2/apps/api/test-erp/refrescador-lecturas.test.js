@@ -55,14 +55,15 @@ test('la respuesta tras el refresco es la misma que calcularía el lector (consu
   }finally{await app.close();await sin.close();}
 });
 
-test('sin lecturas recientes el refrescador no calcula nada y libera la reserva',async()=>{
+test('sin lecturas recientes el refrescador solo produce la semilla de arranque y libera la reserva',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion');
   try{
     const r0=app.refrescadorLecturas.contadores;
     await capturarOrden(http,recepcion,{patient:'Sin recientes · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const r1=app.refrescadorLecturas.contadores;
-    assert.equal(r1.claves-r0.claves,0);
+    // Solo la semilla de arranque (auditoría de inventario, vigente diez minutos desde el arranque); nada más.
+    assert.ok(r1.claves-r0.claves<=1,'solo la semilla de arranque');
     assert.ok(app.lecturasRefrescables.every(l=>l.reservas===0),'ninguna reserva queda tomada');
   }finally{await app.close();}
 });
@@ -78,5 +79,17 @@ test('corte de Órdenes: tras una captura el refrescador produce el corte recien
     assert.equal(delta(o0,de('corte_ordenes')).productores,0,'el corte siguiente no produce');
     const total=async id=>ok(await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=1`)).total;
     assert.equal(await total(despues.consulta_id),await total(antes.consulta_id)+1,'el corte refrescado incluye la orden nueva');
+  }finally{await app.close();}
+});
+
+test('arranque: la auditoría de inventario sembrada se produce antes del primer lector de Salud',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try{
+    const a0=de('auditoria_inventario');
+    await app.refrescadorLecturas.calentar();
+    const a1=de('auditoria_inventario');
+    assert.ok(a1.productores-a0.productores<=1,'a lo sumo un productor de arranque');
+    ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    assert.equal(delta(a1,de('auditoria_inventario')).productores,0,'Salud reutiliza la auditoría de arranque');
   }finally{await app.close();}
 });
