@@ -115,7 +115,7 @@ export async function persistirVersion(c,config,v) {
   if(!existe){
     v.persistiendo=true;
     try {
-      const payload=await serializarVersion(v);
+      const payload=(v.payload?await v.payload:null)??await serializarVersion(v);
       // ON CONFLICT: otra transacción pudo confirmarla después de nuestra instantánea (REPEATABLE READ responde 40001 y el
       // comando se reintenta con una instantánea que ya la ve).
       await c.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)

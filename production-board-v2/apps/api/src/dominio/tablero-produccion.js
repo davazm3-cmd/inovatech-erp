@@ -8,7 +8,7 @@ import {crearCacheLectura,congelarLectura} from './salud-cache.js';
 import {ambito} from '../ajustes/index.js';
 import {crearColaConsultas} from '../cola-consultas.js';
 import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-trace.js';
-import {construirVersion} from './version-tablero.js';
+import {construirVersion,serializarVersion} from './version-tablero.js';
 
 const unidadesEntregadasPorPreparacion=new WeakMap();
 const contextosComerciales=new WeakMap();
@@ -176,7 +176,7 @@ const MODELOS_POR_PREPARACION=2;
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
-    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set()};
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -250,6 +250,7 @@ export function crearLecturaTablero(config) {
         if(options.version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
         return data;
       }
+      if(options.version)compartido.ultimoCorte=Date.now();
       return modeloDelSegundo(t,raw,facetas,trace,Boolean(options.version));
     } finally { trace?.finish(); }
   };
@@ -286,6 +287,20 @@ export function crearLecturaTablero(config) {
     const {t,raw}=await leer(c,null,{esperarReserva:false,alRegistrar});
     const instante=Number(t.instante);
     return {vigente:!(instante<raw.desde_ms||instante>=raw.vence_ms),vence_ms:raw.vence_ms,desde_ms:raw.desde_ms};
+  };
+  // Sprint 3: el refrescador deja también la versión compacta de la clave de facetas completa (la de los perfiles con
+  // órdenes y no conformidades) construida y serializada, fuera de las peticiones: el primer corte de la generación solo
+  // la inserta, y la memo de filas que llena este modelo acelera el modelo de ese corte. Solo si hubo cortes de
+  // Producción en los últimos diez minutos (lo decide quien llama con `cortesRecientes`).
+  calcular.cortesRecientes=()=>Date.now()-compartido.ultimoCorte<10*60_000;
+  calcular.precalcularVersion=async c=>{
+    const {t,raw}=await leer(c,null,{esperarReserva:false});
+    const {stations,preparado}=raw.preparacion;
+    construirPreparado({stations,preparado},config,false,t.ahora);
+    const v=versionDePreparado(preparado);
+    if(v&&!v.payload)v.payload=serializarVersion(v).catch(()=>null);
+    if(v?.payload)await v.payload;
+    return Boolean(v);
   };
   calcular.reservar=()=>cache.reservar();
   calcular.liberarReserva=n=>cache.liberarReserva(n);

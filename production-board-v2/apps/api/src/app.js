@@ -106,7 +106,7 @@ export async function createApp(config,options={}) {
  // escuchar; el primer lector tras un reinicio no paga el cálculo en frío. Un fallo no impide arrancar.
  if(calentar&&(refrescador||refrescadorLecturas)) app.addHook('onReady',async()=>{
   const t0=performance.now();
-  try {await refrescador?.calentar();await refrescadorLecturas?.calentar();}
+  try {await Promise.all([refrescador?.calentar(),refrescadorLecturas?.calentar()]);}
   catch(e) {registrar({nivel:'aviso',evento:'lecturas_calientes_fallo',mensaje:String(e?.message??e).slice(0,200)});}
   registrar({nivel:'info',evento:'lecturas_calientes',duracion_ms:Math.round(performance.now()-t0)});
  });

@@ -112,3 +112,22 @@ test('arranque: calentar produce la preparación y el primer lector no produce',
     assert.equal(delta(antes,tablero()).productores,0,'el primer lector acierta');
   } finally { await app.close(); }
 });
+
+// Sprint 3: con cortes recientes, el refrescador deja construida y serializada la versión de la generación nueva; el
+// primer corte de esa generación la reutiliza (misma versión, sin serializar en su petición).
+test('versión precalculada: el refrescador la deja lista y el primer corte de la generación la usa',async()=>{
+  const {estadisticasVersiones}=await import('../src/dominio/version-tablero.js');
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try {
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    const r0=app.refrescador.contadores,v0=estadisticasVersiones();
+    await capturarOrden(http,recepcion,{patient:'Versión precalculada · SINTÉTICO'});
+    await app.refrescador.esperar();
+    const r1=app.refrescador.contadores;
+    assert.ok((r1.versiones_precalculadas??0)-(r0.versiones_precalculadas??0)>=1,'precalculó al menos una versión');
+    const construidas=estadisticasVersiones().construidas;
+    assert.ok(construidas>v0.construidas,'la versión nueva se construyó en el refresco');
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    assert.equal(estadisticasVersiones().construidas,construidas,'el corte no construyó otra versión');
+  } finally { await app.close(); }
+});

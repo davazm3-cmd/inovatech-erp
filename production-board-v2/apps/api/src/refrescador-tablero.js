@@ -55,6 +55,9 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
       if(antesDeRefrescar)await antesDeRefrescar();
       cubre=confirmadasSinCubrir;confirmadasSinCubrir=0;
       const {vigente}=await lectura.preparar(c,{alRegistrar:liberar});
+      // Con la generación ya publicada, y solo si no hay otro refresco esperando y hubo cortes recientes, deja lista la versión
+      // del corte (sprint 3): el primer corte de la generación solo la inserta.
+      if(vigente&&!pendiente&&lectura.cortesRecientes()){await lectura.precalcularVersion(c);contadores.versiones_precalculadas=(contadores.versiones_precalculadas??0)+1;}
       await c.query('COMMIT');
       contadores.refrescos++;
       // Frontera cruzada durante el refresco (hora en punto, día, ventana de 30 días): la entrada nació vencida.

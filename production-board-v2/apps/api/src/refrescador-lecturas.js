@@ -67,16 +67,21 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
     // peticiones.
     async calentar(){
       if(detenido)return;
-      programar();while(enCurso){await enCurso;}
-      // Calentadores de los módulos (cortes con filtros por defecto): cada uno en su transacción; un fallo no detiene a los demás.
-      for(const calentador of calentadores){
-        const c=await pool.connect();
+      // Semillas (refresco ordinario) y calentadores de los módulos (cortes con filtros por defecto) en paralelo, cada
+      // calentador en su transacción de una conexión temporal que se cierra al terminar: el arranque no suma sus tiempos.
+      const temporal=vigilarConexiones(new pg.Pool({...config.db,max:Math.max(1,calentadores.length),min:0}));
+      const uno=async calentador=>{
+        const c=await temporal.connect();
         try {
           await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');c.transaccion={huellas:new Map()};
           await calentador(c);await c.query('COMMIT');contadores.calentados=(contadores.calentados??0)+1;
         } catch(e) {contadores.fallidos++;registrar('refrescador-lecturas:calentador',e);await c.query('ROLLBACK').catch(()=>{});}
         finally {delete c.transaccion;c.release();}
-      }
+      };
+      try {
+        programar();
+        await Promise.all([(async()=>{while(enCurso){await enCurso;}})(),...calentadores.map(uno)]);
+      } finally {await temporal.end();}
     },
     async esperar(){while(enCurso){await enCurso;}},
     get activo(){return !detenido;},
