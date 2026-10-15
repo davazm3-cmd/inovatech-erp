@@ -6,6 +6,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import v8 from 'node:v8';
 import {config,owner,nuevaApp} from '../../../apps/api/test-erp/helpers.js';
 import {estadisticasCache,reiniciarEstadisticasCache} from '../../../apps/api/src/dominio/salud-cache.js';
+import {estadisticasVersiones,reiniciarEstadisticasVersiones} from '../../../apps/api/src/dominio/version-tablero.js';
 import {exigirBaseDePrueba} from './comun.mjs';
 if(!process.send)throw Error('Se requiere IPC del verificador');
 await exigirBaseDePrueba(owner,config.db.database);await owner.end();
@@ -55,6 +56,10 @@ const SQL_FIJAS=[
   ['reloj_tablero',(sql)=>sql.includes('AS instante,')&&sql.includes('AS hoy')],
   ['comprobacion_commit_tardio',(sql)=>sql.includes(' AS cambio')],
   ['insert_paginas',(sql)=>sql.startsWith('INSERT INTO read_query_items')],
+  ['insert_version',(sql)=>sql.startsWith('INSERT INTO production_board_versions')],
+  ['leer_version',(sql)=>sql.startsWith('SELECT payload FROM production_board_versions')],
+  ['limpiar_versiones',(sql)=>sql.startsWith('DELETE FROM production_board_versions')],
+  ['candado_version',(sql)=>sql.includes('pg_try_advisory_xact_lock')],
   ['insert_consulta',(sql)=>sql.startsWith('INSERT INTO read_queries')],
   ['auditoria_conteo',(sql)=>sql.startsWith('SELECT count(*)::int AS total FROM (')],
   ['consumo_unidades',(sql)=>sql.includes('SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name')],
@@ -119,7 +124,7 @@ const compact=()=>{const windowPeak=peakRssWindow,heapWindowPeak=peakHeapWindow,
   peakRssWindow=m.rss;peakHeapWindow=m.heapUsed;peakOldWindow=viejo;
   return {rss_max_bytes:peakRss,rss_ventana_max_bytes:windowPeak,heap_max_bytes:peakHeap,heap_ventana_max_bytes:heapWindowPeak,
     heap_viejo_max_bytes:peakOld,heap_viejo_ventana_max_bytes:oldWindowPeak,
-    cola_max:maxQueue,conexiones_max_total:maxTotalConnections,cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null};};
+    cola_max:maxQueue,conexiones_max_total:maxTotalConnections,cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null,versiones:estadisticasVersiones()};};
 const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,
     max_ms:Math.max(maxDelayMs??0,delay.count?delay.max/1e6:0),ventanas,actual:ventana(),ventanas_omitidas:ventanasOmitidas,
@@ -143,7 +148,7 @@ function detenerMonitores(){clearInterval(samples);clearInterval(ventanasTimer);
 async function close(){detenerMonitores();await app?.close();process.exit(0);}
 // Cada petición del padre se responde con un mensaje del mismo tipo.
 process.on('message',async m=>{if(m==='reset-sql'){queries.clear();waits.length=0;cutRequests.length=0;for(const f of fijas.values()){f.n=0;f.total_ms=0;f.max_ms=0;f.errores=0;f.duraciones_ms.length=0;f.por_ruta={};}process.send({tipo:'reset-sql'});}
-  else if(m==='reset-cache'){reiniciarEstadisticasCache();process.send({tipo:'reset-cache'});}
+  else if(m==='reset-cache'){reiniciarEstadisticasCache();reiniciarEstadisticasVersiones();process.send({tipo:'reset-cache'});}
   else if(m==='gc-heap')process.send({tipo:'gc-heap',...heapTrasGc()});
   else if(m==='stats')process.send({tipo:'stats',...stats()});
   else if(m==='cut-diagnostic')process.send({tipo:'cut-diagnostic',requests:cutRequests});

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from './helpers.js';
 import {authFor} from '../src/security.js';
 import {guardarConsulta} from '../src/consultas-lectura.js';
-import {expandirBloqueOrdenes} from '../src/dominio/corte-ordenes.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {finDeDiaEnZona,crearFinDeDiaEnZona,calcularTablero,resumenTablero} from '../src/dominio/tablero-produccion.js';
 let app,http,admin;
@@ -21,11 +20,17 @@ test('el resumen conserva métricas globales y no transfiere colecciones complet
   assert.equal(summary.model.units.length,0); assert.ok(summary.model.stations.every(s=>s.units.length===0));
   assert.equal(summary.model.sla.atRisk.length,0);assert.ok(summary.model.sla.counts.live>0);
   const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
-  const storage=(await owner.query('SELECT summary FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0];
-  assert.ok(storage.summary.__production_nodes.length>0);
-  const storedItems=(await owner.query('SELECT payload FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows;
-  assert.equal(storage.summary.__chunk_size,50);
-  assert.ok(storedItems.flatMap(r=>expandirBloqueOrdenes(r.payload)).every(r=>!('nodes' in r) && Number.isInteger(r.__nodes_ref) && Number.isInteger(r.__schema) && Array.isArray(r.__values)));
+  // P7 sprint 2: el corte es un descriptor (versión, reloj y posiciones) sobre la versión compacta de su generación,
+  // persistida una sola vez; no guarda filas propias.
+  const storage=(await owner.query('SELECT summary,version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0];
+  assert.ok(storage.version_id);assert.equal(storage.summary.__version.id,storage.version_id);
+  assert.equal(storage.summary.__version.posiciones.length,storage.summary.total);
+  assert.ok(storage.summary.__version.posiciones.every(Number.isInteger));
+  assert.ok(!('__production_nodes' in storage.summary));assert.ok(!('__chunk_size' in storage.summary));
+  const storedItems=(await owner.query('SELECT count(*)::int AS n FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows[0];
+  assert.equal(storedItems.n,0);
+  const version=(await owner.query('SELECT rows_total,bytes FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,storage.version_id])).rows[0];
+  assert.ok(version&&version.rows_total>=storage.summary.total&&version.bytes>0);
   let cursor=null; const ids=[];
   do{const page=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));
     assert.ok(page.items.length<=5);assert.deepEqual(page.model.kpis,summary.model.kpis);

@@ -1,6 +1,6 @@
 const PHASES = {
   production_summary:new Set(['calcular_tablero','resumen_tablero']),
-  production_cut:new Set(['calcular_tablero','filtrar_ordenar','compactar_corte','comprimir_bloques','guardar_consulta']),
+  production_cut:new Set(['calcular_tablero','filtrar_ordenar','compactar_corte','comprimir_bloques','guardar_consulta','posiciones','persistir_version']),
   orders_cut:new Set(['preparar_contexto','resolver_corte','guardar_consulta']),
   consumption_cut:new Set(['resolver_corte','guardar_consulta']),
 };

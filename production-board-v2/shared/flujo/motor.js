@@ -8,6 +8,12 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 // Derivación pura de una UP activa a partir de su memo preparada: no muta la memo ni lee estado global.
 // `memo`: {unidad, procesoAntesMin, procesoMin, restanteH, startedTs}; `PLAZOS`: {jornadaH, umbralRiesgoH} (pueden faltar).
+// Derivación pura de una pendiente memorizada: misma fórmula y mismo orden de claves que la rama de `pending`.
+export function derivarUnidadPendiente(estable, nowMs) {
+  const edad=round1(Math.max(0,nowMs-estable.createdTs)/(24*HOUR));
+  return {...estable,flowAgeDays:edad,leadTimeDays:edad};
+}
+
 export function derivarUnidadActiva(memo, nowMs, PLAZOS) {
   const now = nowMs;
   const jornada = PLAZOS?.jornadaH ?? null;
@@ -298,10 +304,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
   // Trabajos de órdenes aún no incorporadas: entran al tablero como CREADA en la primera estación de su ruta.
   for (const w of pending) {
     const estable=contexto.unidadesPendientes?.get(w);
-    if(estable){
-      const edad=round1(Math.max(0,now-estable.createdTs)/DAY);
-      units.push({...estable,flowAgeDays:edad,leadTimeDays:edad});continue;
-    }
+    if(estable){units.push(derivarUnidadPendiente(estable,now));continue;}
     const order = ordersById[w.order_id] || null;
     const r = routing[w.catalog_item_id];
     const nodes = r ? rutas[r.key] || [] : [];

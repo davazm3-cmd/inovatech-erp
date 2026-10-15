@@ -8,9 +8,29 @@ import {crearCacheLectura,congelarLectura} from './salud-cache.js';
 import {ambito} from '../ajustes/index.js';
 import {crearColaConsultas} from '../cola-consultas.js';
 import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-trace.js';
+import {construirVersion} from './version-tablero.js';
 
 const unidadesEntregadasPorPreparacion=new WeakMap();
 const contextosComerciales=new WeakMap();
+const versionesPorPreparacion=new WeakMap();
+
+// Versión compacta (sprint 2) de una preparación proyectada: una por preparación y clave de facetas de fila, hecha con
+// las mismas filas memorizadas que acaba de usar el modelo del actor. Null si la preparación no es la congelada
+// compartida o si falta alguna fila memorizada (el corte cae entonces al formato de bloques).
+function versionDePreparado(preparado) {
+  const base=preparado.__base??preparado,facetas=preparado.__facetas??FACETAS_TODAS;
+  if(!Object.isFrozen(base))return null;
+  const clave=claveFacetasFila(facetas);
+  let porClave=versionesPorPreparacion.get(base);
+  if(!porClave){porClave=new Map();versionesPorPreparacion.set(base,porClave);}
+  let v=porClave.get(clave);
+  if(v)return v;
+  const memo=unidadesEntregadasPorPreparacion.get(base)?.get(clave);
+  if(!memo)return null;
+  v=construirVersion({memo,entrada:preparado.entrada,clave,plazos:preparado.parametros?.plazos??null});
+  if(v)porClave.set(clave,v);
+  return v;
+}
 
 // Autorización sintética del productor único del tablero (P7, opción A): la unión, declarada en un solo lugar, de los
 // permisos con alcance laboratorio que consultan leerDatosTablero, contexto() y precisionPronostico. La preparación se
@@ -200,7 +220,11 @@ export function crearLecturaTablero(config) {
       const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.
-      return medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetasDe(auth))},config,false,t.ahora,trace));
+      const proyectado=proyectarPreparado(preparado,facetasDe(auth));
+      const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace));
+      // Corte (sprint 2): la versión compacta de esta preparación y facetas de fila, construida tras el modelo.
+      if(options.version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
+      return data;
     } finally { trace?.finish(); }
   };
   // Resumen compartido por generación, facetas y segundo de reloj: dos lectores con la misma preparación y facetas en el

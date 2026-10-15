@@ -484,7 +484,7 @@ try{
   const atribuibles=noExentas.reduce((n,o)=>n+o.n,0),planificador=noExentas.filter(o=>o.sistema).reduce((n,o)=>n+o.n,0);
   report.marcas_atribucion={comandos_no_exentos:atribuibles-planificador,planificador,comandos_rechazados:noExentas.filter(o=>o.status==='rejected').reduce((n,o)=>n+o.n,0),
     sin_comando:Math.max(0,report.marcas_durante-atribuibles),nota:'sin_comando = marcas de outbox, notificaciones u otras transacciones sin fila en operations; planificador = tareas con actor del sistema'};
-  for(const table of ['business_events','event_deliveries','notifications','operations','scheduler_runs','read_queries','read_query_items','users','stock_reservations','health_material_facts']){
+  for(const table of ['business_events','event_deliveries','notifications','operations','scheduler_runs','read_queries','read_query_items','production_board_versions','users','stock_reservations','health_material_facts']){
     const rows=(await owner.query(`SELECT xmin::text AS xid,count(*)::int AS filas FROM ${table} WHERE laboratory_id=$1 AND xmin::text=ANY($2::text[]) GROUP BY xmin::text`,[config.labId,marks])).rows;
     if(rows.length)report.causas_marcas.push({tabla:table,transacciones:rows});
   }

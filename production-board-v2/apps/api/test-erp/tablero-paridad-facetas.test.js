@@ -83,3 +83,44 @@ test('el resumen memorizado se comparte por vector y segundo y distingue vectore
     await c.query('ROLLBACK');
   }finally{delete c.transaccion;c.release();}
 });
+
+// P7 sprint 2: página a página, las filas servidas desde la versión compacta (posiciones del corte, reloj del corte y
+// facetas del actor) son las del canónico en la misma instantánea, para los diez vectores y filtros por defecto y no
+// por defecto; y la versión es una por preparación y clave de facetas de fila.
+test('paridad página a página: versión compacta derivada con el reloj del corte frente al canónico',async t=>{
+  const {filasDePagina}=await import('../src/dominio/version-tablero.js');
+  const {expandirCorteProduccion}=await import('../src/dominio/corte-produccion.js');
+  const lectura=crearLecturaTablero({...config});
+  const cfg={...config};
+  const c=await owner.connect();
+  try{
+    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    c.transaccion={huellas:new Map()};
+    const versionPorClave=new Map();let paginas=0;
+    for(const [nombre,auth] of Object.entries(vectores)){
+      const facetas=facetasDe(auth);
+      const canonico=await calcularTablero(c,cfg,auth,{detalleEntregadas:true});
+      const nuevo=await lectura(c,auth,{version:true});
+      const v=nuevo.version;assert.ok(v,`versión ${nombre}`);
+      assert.equal(v.total,nuevo.model.units.length,`la versión tiene una fila por fila del modelo (${nombre})`);
+      const clave=`${facetas.comercial}/${facetas.ncs}`;
+      if(versionPorClave.has(clave))assert.equal(versionPorClave.get(clave),v,`una versión por clave de facetas de fila (${nombre})`);
+      else versionPorClave.set(clave,v);
+      const indice=new Map(nuevo.model.units.map((u,i)=>[u,i])),reloj=new Date(nuevo.parametros.now).getTime();
+      const casos=[filtros({}),filtros({entregadas:true}),filtros({vista:'inspeccion'}),filtros({vista:'riesgo',prioridad:'urgente'}),filtros({q:'UP-'})];
+      for(const f of casos){
+        const items=ordenarUnidades(nuevo.model.units.filter(u=>coincideUnidad(u,f,nuevo.hoy,nuevo.motor,config.laboratoryTimezone)),nuevo.motor,nuevo.model.stations,f.vista);
+        const posiciones=items.map(u=>indice.get(u));
+        assert.ok(posiciones.every(Number.isInteger),`posiciones ${nombre}`);
+        const k=corte(canonico,f),esperado=expandirCorteProduccion({...k.summary,items:k.items}).items;
+        assert.equal(posiciones.length,esperado.length,`total ${nombre} ${JSON.stringify(f)}`);
+        for(let i=0;i<posiciones.length;i+=50,paginas++)
+          assert.deepEqual(wire(filasDePagina(v,posiciones.slice(i,i+50),reloj,facetas.economia)),esperado.slice(i,i+50),
+            `página ${i/50+1} ${nombre} ${JSON.stringify(f)}`);
+      }
+    }
+    assert.ok(paginas>=Object.keys(vectores).length,'al menos una página por vector (algunos filtros pueden quedar vacíos)');
+    t.diagnostic(`páginas comparadas: ${paginas}`);
+    await c.query('ROLLBACK');
+  }finally{delete c.transaccion;c.release();}
+});
