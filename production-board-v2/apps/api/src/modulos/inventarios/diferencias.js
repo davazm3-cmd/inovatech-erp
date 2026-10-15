@@ -96,7 +96,7 @@ async function exigirCustodiaResuelta(c, config, w, sku, rol = 'línea') {
 }
 
 export function registrarDiferencias({read, command, config}) {
-  const leerDiferencias=crearCacheLectura({limite:16});
+  const leerDiferencias=crearCacheLectura({nombre:'diferencias',limite:16});
   // ── Aceptar una diferencia ─────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/diferencias', {
     name: 'aceptarDiferencia', permissions: ACEPTAR,

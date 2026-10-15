@@ -16,6 +16,8 @@ import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
 import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
+import {resumirOleadas} from './oleadas.mjs';
+import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
@@ -23,6 +25,20 @@ const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
 const jornada=process.argv.includes('--jornada-10h');
 const cadenciaFija=process.argv.includes('--cadencia-fija')||jornada;
+// Protocolo «solo Producción» (plan P7 §1): los 20 actores ejecutan por turno la
+// cadena Resumen → POST corte → GET página con cadencia fija de --pausa-ms.
+const soloRutas=arg('--solo-rutas',null);
+const escrituraEnMs=Number(arg('--escritura-en-ms','0'));
+const escrituraUp=process.argv.includes('--escritura-up');
+if(soloRutas!==null&&soloRutas!=='produccion')throw Error('--solo-rutas admite solo «produccion»');
+if(soloRutas&&(mode!=='mixto'||cadenciaFija))throw Error('--solo-rutas produccion requiere --modo mixto sin --cadencia-fija ni jornada');
+if(soloRutas&&think<5000)throw Error('--solo-rutas produccion requiere --pausa-ms >= 5000 (el protocolo usa 60 000)');
+if(escrituraUp&&!soloRutas&&duration===300)throw Error('--escritura-up no es la escritura de la puerta mixta de 300 s; úsala con --solo-rutas produccion u otra duración');
+if(!Number.isInteger(escrituraEnMs)||escrituraEnMs<0||escrituraEnMs>36000000)throw Error('--escritura-en-ms inválido');
+if((escrituraEnMs||escrituraUp)&&(cadenciaFija||!process.argv.includes('--escrituras')))throw Error('--escritura-en-ms y --escritura-up requieren --escrituras sin cadencia fija ni jornada');
+if(escrituraEnMs&&escrituraEnMs>=duration*1000)throw Error('--escritura-en-ms debe caer dentro de la fase sostenida');
+// gc() forzado en los valles: solo con cadencia (oleadas sincronizadas) o si se pide expresamente en mixto libre.
+const vallesGc=process.argv.includes('--valles-gc');
 if(!output||!['finanzas','mixto'].includes(mode)||!Number.isInteger(rounds)||rounds<1||rounds>20)throw Error('Opciones inválidas');
 // La jornada operativa confirmada dura diez horas; el arnés debe poder medirla completa.
 if(!Number.isInteger(duration)||duration<0||duration>36000||!Number.isInteger(think)||think<100||think>60000
@@ -45,7 +61,21 @@ const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
   jornada_10h:jornada,cadencia_fija:cadenciaFija,
+  protocolo_p7:{solo_rutas:soloRutas,escritura_en_ms:escrituraEnMs,escritura_up:escrituraUp,cadencia_ms:soloRutas?think:null,valles_gc:vallesGc,
+    phase_trace:process.env.P7_PHASE_TRACE==='1',
+    escrituras_previstas:process.argv.includes('--escrituras')?Math.max(1,Math.ceil((duration*1000-escrituraEnMs)/writeThink)):0,
+    // Protocolo fijo del plan P7 §1: misma pausa, intervalo de escritura, primera ronda fría, corte primero, cola preparada, contenedor y puerto.
+    canonico:think===60_000&&writeThink===360_000&&duration===300&&['--primera-fria','--primero-corte-produccion','--preparar-cola','--escrituras'].every(f=>process.argv.includes(f))
+      &&process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465},
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
+report.inicio_db=(await owner.query('SELECT clock_timestamp() AS t')).rows[0].t.toISOString();
+// Entorno medido: configuración de PostgreSQL y cuota del contenedor (distingue las corridas (a) y (b) del sprint 0).
+report.entorno={pg_settings:Object.fromEntries((await owner.query(`SELECT name,setting||coalesce(unit,'') AS valor,source FROM pg_settings
+  WHERE name IN ('shared_buffers','work_mem','effective_cache_size','jit','max_connections','maintenance_work_mem','max_parallel_workers_per_gather','server_version')`)).rows.map(r=>[r.name,{valor:r.valor,origen:r.source}]))};
+if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)try{
+  const inspect=JSON.parse(execFileSync('docker',['inspect','inovatech-escala-20261009-postgres-1','--format','{{json .HostConfig}}'],{encoding:'utf8'}));
+  report.entorno.contenedor={nano_cpus:inspect.NanoCpus,memoria_bytes:inspect.Memory,shm_bytes:inspect.ShmSize};
+}catch(e){report.errores_medicion.push('docker inspect: '+e.message);}
 report.proyecciones_iniciales=await estadoProyecciones();
 const root=fileURLToPath(new URL('../../../apps/api/',import.meta.url));
 const files=p=>readdirSync(p,{withFileTypes:true}).flatMap(x=>x.isDirectory()?files(join(p,x.name)):[join(p,x.name)]);
@@ -75,9 +105,10 @@ for(let i=0;i<20;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
 report.horizonte_inicial=(await owner.query('SELECT max(transaction_id)::text AS xid FROM health_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
 const log=openSync(output+'.api.log','wx',0o600);
 report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado solo para diagnóstico':'producto';
+// --expose-gc solo habilita la sonda de heap en los valles; no cambia la carga.
 const api=fork(new URL('api-concurrente.mjs',import.meta.url),
-  ['--sin-paralelismo','--diagnostico-event-loop'].filter(flag=>process.argv.includes(flag)),{
-  stdio:['ignore',log,log,'ipc'],...(process.argv.includes('--perfil-cpu')?{execArgv:['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']}: {})});closeSync(log);
+  ['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag)),{
+  stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
 function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>end(Error(`Sin mensaje ${tipo}`)),timeout);
   const received=m=>{if(m.tipo==='error')end(Error(m.mensaje));else if(m.tipo===tipo)end(null,m);};
@@ -85,19 +116,23 @@ function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
   function end(e,m){clearTimeout(timer);api.off('message',received);api.off('exit',exited);e?reject(e):resolve(m);}
   api.on('message',received);api.once('exit',exited);
 });}
+api.on('error',e=>report.errores_medicion.push('ipc: '+e.message));
+const pedir=tipo=>{if(!api.connected||api.exitCode!==null)return Promise.reject(Error(`API no disponible para ${tipo}`));const pending=message(tipo);try{api.send(tipo);}catch(e){return Promise.reject(e);}return pending;};
 let base;
 let timerDb,timerDocker,timerCheckpoint,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
 let jornadaEstado=null,cadenciaEstado=null,checkpointPendiente=Promise.resolve(),inicioSostenida=null;
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
 // Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
 report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
-function call(s,path,body,{key=randomUUID(),extraHeaders={}}={}){return new Promise(resolve=>{const start=performance.now(),data=body===undefined?null:JSON.stringify(body);
+let enVuelo=0;
+function call(s,path,body,{key=randomUUID(),extraHeaders={}}={}){return new Promise(resolve=>{const start=performance.now(),data=body===undefined?null:JSON.stringify(body);enVuelo++;
   const req=request(base+path,{method:data===null?'GET':'POST',headers:{connection:'close',cookie:`innovatech_session=${s.token}`,
     origin:config.origin,'x-csrf-token':s.csrf,...(data===null?{}:{'content-type':'application/json','content-length':Buffer.byteLength(data),'idempotency-key':key}),...extraHeaders}},res=>{
     const chunks=[];res.on('data',d=>chunks.push(d));res.on('error',e=>done(0,null,e.message));
     res.on('end',()=>{try{const bytes=Buffer.concat(chunks);done(res.statusCode,JSON.parse(bytes),null,bytes.length);}catch(e){done(0,null,e.message);}});
   });req.setTimeout(30000,()=>req.destroy(Error('CLIENT_TIMEOUT')));req.on('error',e=>done(0,null,e.message));req.end(data);
-  function done(status,body,error,bytes=0){const end=performance.now();resolve({status,body,error,bytes,key,ms:end-start,startedAt:start,endedAt:end});}
+  let resuelto=false;
+  function done(status,body,error,bytes=0){if(resuelto)return;resuelto=true;enVuelo--;const end=performance.now();resolve({status,body,error,bytes,key,ms:end-start,startedAt:start,endedAt:end});}
 });}
 const resources=mode==='finanzas'?[
   {path:'/api/v1/finanzas/rentabilidad/ordenes',budget:1500},
@@ -112,6 +147,11 @@ const resources=mode==='finanzas'?[
 ];
 const recursosHorarios=resources.flatMap(resource=>resource.page?
   [resource,{path:resource.page,budget:2000}]:[resource]);
+// Solo Producción: las dos rutas y su página; los demás módulos no se leen.
+const soloProduccion=soloRutas==='produccion';
+if(soloProduccion){const produccion=resources.filter(r=>r.path.startsWith('/api/v1/produccion/'));resources.length=0;resources.push(...produccion);
+  recursosHorarios.length=0;recursosHorarios.push(...resources.flatMap(resource=>resource.page?[resource,{path:resource.page,budget:2000}]:[resource]));}
+const presupuestos=Object.fromEntries(recursosHorarios.map(r=>[r.path,r.budget]));
 const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
 try{
   report.arranque=await message('ready');base=report.arranque.url;
@@ -166,13 +206,30 @@ try{
     report.rondas.push({numero:round+1,recursos:grouped,muestras:samples});console.log(JSON.stringify({ronda:round+1,recursos:grouped}));
   }
   if(duration){
-    const writer=await sesion('recepcion'),admin=await sesion('admin'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
+    const writer=await sesion('recepcion'),admin=await sesion('admin'),tecnico=await sesion('tecnico'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
+    // Escritura con UP: avances sobre UP elegibles (en flujo, fuera de Calidad, con nodo siguiente), una por ciclo.
+    const unidadesParaAvanzar=escrituraUp?(await owner.query(`SELECT pu.id FROM production_units pu
+      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      WHERE pu.laboratory_id=$1 AND pu.status='en_flujo' AND s.kind<>'calidad'
+        AND EXISTS (SELECT 1 FROM route_nodes n WHERE n.laboratory_id=pu.laboratory_id AND n.route_id=pu.route_id AND n.version=pu.route_version AND n.ordinal>pu.node_ordinal)
+      ORDER BY pu.entered_at,pu.id LIMIT 500`,[config.labId])).rows.map(r=>r.id):[];
+    if(escrituraUp&&!unidadesParaAvanzar.length)throw Error('Escritura con UP: la copia no tiene UP elegibles para avanzar');
+    report.escritura_up_elegibles=escrituraUp?(await owner.query(`SELECT count(*)::int AS n FROM production_units pu
+      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+      WHERE pu.laboratory_id=$1 AND pu.status='en_flujo' AND s.kind<>'calidad'
+        AND EXISTS (SELECT 1 FROM route_nodes n WHERE n.laboratory_id=pu.laboratory_id AND n.route_id=pu.route_id AND n.version=pu.route_version AND n.ordinal>pu.node_ordinal)`,[config.labId])).rows[0].n:null;
+    report.horizonte_unidades=(await owner.query('SELECT coalesce(max(transaction_id)::text,\'0\') AS xid FROM unit_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
+    // Contadores de caché de las rondas aparte de los de la fase sostenida.
+    if(!jornada){report.cache_rondas=(await pedir('stats-compact')).cache;await pedir('reset-cache');
+      const previas=await pedir('stats');const esperasPrevias=previas.esperas_ms;
+      report.sql_rondas={sql:previas.sql.map(({durations_ms,...x})=>x),sql_fijas:previas.sql_fijas,esperas:{n:esperasPrevias.length,p95_ms:esperasPrevias.length?p95(esperasPrevias):null,max_ms:esperasPrevias.length?Math.max(...esperasPrevias):null}};
+      await pedir('reset-sql');}
     if(jornada){const pending=message('stats-compact');api.send('stats-compact');await pending;}
     if(jornada)guardarCheckpointAtomico(output+'.checkpoint.json',
       {version:1,estado:'preparado',final:false,commit:report.commit,base:report.base,
         guardado_epoch:new Date().toISOString()});
     const start=performance.now(),deadline=start+duration*1000,samples=[],writes=[],lecturasCadencia=[],escritoresCadencia=[],resultadosEscrituraCadencia=[];
-    inicioSostenida=start;
+    inicioSostenida=start;report.inicio_sostenida_epoch=new Date(performance.timeOrigin+start).toISOString();
     let ciclosEscritura=0;
     if(cadenciaFija&&!jornada){
       cadenciaEstado={lecturas:lecturasCadencia,escritores:escritoresCadencia,
@@ -223,22 +280,27 @@ try{
         .catch(e=>report.fallos.push(`Checkpoint de jornada: ${e.message}`));};
       timerCheckpoint=setInterval(programarCheckpoint,60_000);
     }
-    const read=async(p,index,slot)=>{
-        const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
+    const leerRecurso=async(p,index,slot,resource)=>{
         const r=await call(p.s,resource.path,resource.body);
         samples.push({ruta:resource.path,perfil:p.profile,actor:index,status:r.status,ms:r.ms,
           bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
-          ...(cadenciaFija?{programado_ms:slot*think}: {})});
+          ...(cadenciaFija||soloProduccion?{programado_ms:slot*think}: {})});
         if(r.status!==(resource.body?201:200))report.fallos.push(`Sostenida ${resource.path}: ${r.status}`);
         if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-          if(cadenciaFija||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
+          if(cadenciaFija||soloProduccion||(mode==='mixto'&&duration===300))samples.push({ruta:resource.page,perfil:p.profile,actor:index,status:page.status,ms:page.ms,
             bytes:page.bytes,error:page.error,inicio_ms:page.startedAt-start,fin_ms:page.endedAt-start,programado_ms:slot*think});
           if(page.status!==200||!Array.isArray(page.body?.items)||page.body.items.length>50)report.fallos.push('Página sostenida inválida');}
+    };
+    const read=async(p,index,slot)=>{
+        const rs=allowed.get(p.profile);
+        // Solo Producción: cada actor recorre toda la cadena en su turno, en orden fijo (Resumen, corte, página).
+        if(soloProduccion){for(const resource of rs)await leerRecurso(p,index,slot,resource);return;}
+        await leerRecurso(p,index,slot,rs[(index+slot)%rs.length]);
     };
     const load=people.map(async(p,index)=>{
       const rs=allowed.get(p.profile);
       if(!rs?.length){report.fallos.push(`Jornada sin rutas autorizadas: ${p.profile}`);return;}
-      if(cadenciaFija){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,atrasoMaxMs:5_000,
+      if(cadenciaFija||soloProduccion){await ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:think,atrasoMaxMs:5_000,
         ejecutar:slot=>read(p,index,slot),evento:e=>{
           const item={actor:index,...e};
           if(jornada)jornadaEstado.lecturas.push(item);else lecturasCadencia.push(item);
@@ -247,18 +309,47 @@ try{
         await new Promise(resolve=>setTimeout(resolve,Math.min(think,Math.max(0,deadline-performance.now()))));}
     });
     if(process.argv.includes('--escrituras')){
+      let siguienteUp=0;
       const writeCycle=async(slot=0)=>{const inicioEscritura=performance.now();
-        try{const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
+        try{
+          if(escrituraUp){
+            // Un avance de UP por ciclo: marca production_units y production_unit_events (unit_changes).
+            // Elegibilidad comprobada en cada ciclo: la UP sigue en flujo, fuera de Calidad y con nodo siguiente.
+            let unitId,revision;
+            for(let intentos=0;intentos<unidadesParaAvanzar.length&&revision===undefined;intentos++){
+              const candidata=unidadesParaAvanzar[siguienteUp++%unidadesParaAvanzar.length];
+              const fila=(await owner.query(`SELECT pu.revision::text AS r FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+                WHERE pu.laboratory_id=$1 AND pu.id=$2 AND pu.status='en_flujo' AND s.kind<>'calidad'
+                  AND EXISTS (SELECT 1 FROM route_nodes n WHERE n.laboratory_id=pu.laboratory_id AND n.route_id=pu.route_id AND n.version=pu.route_version AND n.ordinal>pu.node_ordinal)`,[config.labId,candidata])).rows[0];
+              if(fila){unitId=candidata;revision=fila.r;}
+            }
+            if(revision===undefined)throw Error('Sin UP elegible para avanzar en este ciclo');
+            const advanced=await call(tecnico,`/api/v1/produccion/unidades/${unitId}/avance`,{expected_revision:revision});
+            if(advanced.status!==200)throw Error(`No se avanzó la UP: ${advanced.status} ${advanced.body?.code??''}`);
+            const commit=performance.now();
+            // Visible: la revisión confirmada creció y la UP dejó marca por alcance en unit_changes.
+            const despues=(await owner.query(`SELECT pu.revision::text AS r,EXISTS(SELECT 1 FROM unit_changes u WHERE u.laboratory_id=pu.laboratory_id
+              AND u.transaction_id>$3::xid8 AND u.scope_kind='unit' AND u.scope_id=pu.id) AS marcada
+              FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.id=$2`,[config.labId,unitId,report.horizonte_unidades])).rows[0];
+            const visible=despues!==undefined&&despues.r!==revision;
+            if(!visible)throw Error('Avance de UP no visible tras el 200');
+            writes.push({unit_id:unitId,avance:200,visible,marca_unidad:despues.marcada,inicio_ms:inicioEscritura-start,fin_ms:performance.now()-start,commits_ms:[commit-start],tipo:'up'});
+            return;
+          }
+          const created=await capturarOrden(http,writer,{patient:'Concurrencia sostenida · SINTÉTICO'});
+          const commits=[performance.now()-start];
           const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
           if(detail.status!==200)throw Error('No se leyó la orden capturada');
           const changed=await call(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'urgente',reason:'Corrección de prioridad · SINTÉTICO'});
           if(changed.status!==200)throw Error('No se corrigió la prioridad');
+          commits.push(performance.now()-start);
           const cancelled=await call(admin,path+'/cancelacion',{expected_revision:changed.body.revision,reason:'Cancelación de prueba · SINTÉTICO'});
           if(cancelled.status!==200)throw Error('No se canceló la orden');
+          commits.push(performance.now()-start);
           const verified=await call(admin,path);
           if(verified.status!==200||verified.body.estado_general!=='cancelada')throw Error('Cancelación no visible');
           writes.push({order_id:created.orderId,captura:201,correccion:200,cancelacion:200,visible:true,
-            inicio_ms:inicioEscritura-start,fin_ms:performance.now()-start,
+            inicio_ms:inicioEscritura-start,fin_ms:performance.now()-start,commits_ms:commits,tipo:'orden',
             ...(cadenciaFija?{programado_ms:slot*writeThink,ms:performance.now()-inicioEscritura}: {})});
           if(cadenciaFija){const result={programado_ms:slot*writeThink,estado:'ok',ms:performance.now()-inicioEscritura};
             if(jornada)jornadaEstado.resultados_escritura.push(result);else resultadosEscrituraCadencia.push(result);}
@@ -268,10 +359,37 @@ try{
       };
       load.push((cadenciaFija?ejecutarCadenciaFija({inicio:start,deadline,intervaloMs:writeThink,atrasoMaxMs:5_000,
         ejecutar:writeCycle,evento:e=>{if(jornada)jornadaEstado.escritores.push(e);else escritoresCadencia.push(e);}})
-        :ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,escribir:writeCycle}))
+        :esperarHasta(start+escrituraEnMs).then(()=>ejecutarCadenciaEscrituras({deadline,intervaloMs:writeThink,escribir:writeCycle})))
         .then(result=>{ciclosEscritura=cadenciaFija?result.iniciados:result;}));
     }
+    // Valles entre oleadas: pico de heap de la ventana (compact) y heap tras gc().
+    const valles=[],intervaloValle=cadenciaFija||soloProduccion?think:60_000;
+    if(!jornada&&report.arranque.gc_expuesto&&(cadenciaFija||soloProduccion||vallesGc))load.push((async()=>{
+      for(let k=0;k*intervaloValle+intervaloValle*0.75<duration*1000;k++){
+        const programado=start+k*intervaloValle+intervaloValle*0.75;
+        await esperarHasta(programado);if(performance.now()>=deadline)break;
+        // gc() detiene el hilo del hijo ~0,1 s: se espera a que no haya peticiones en vuelo (máximo 20 s).
+        const limiteEspera=performance.now()+20_000;
+        while(enVuelo>0&&performance.now()<limiteEspera)await new Promise(resolve=>setTimeout(resolve,100));
+        if(enVuelo>0){valles.push({oleada:k+1,programado_ms:programado-start,offset_ms:performance.now()-start,omitido:'peticiones_en_vuelo',en_vuelo:enVuelo});
+          report.errores_medicion.push(`valle ${k+1} omitido: ${enVuelo} peticiones en vuelo`);continue;}
+        try{const compacto=await pedir('stats-compact');const gc=await pedir('gc-heap');
+          valles.push({oleada:k+1,programado_ms:programado-start,offset_ms:performance.now()-start,en_vuelo:enVuelo,
+            heap_pico_ventana_bytes:compacto.heap_ventana_max_bytes,heap_viejo_pico_ventana_bytes:compacto.heap_viejo_ventana_max_bytes,rss_pico_ventana_bytes:compacto.rss_ventana_max_bytes,
+            heap_tras_gc_bytes:gc.heap_used,heap_viejo_tras_gc_bytes:gc.heap_viejo,rss_tras_gc_bytes:gc.rss,external_tras_gc_bytes:gc.external,
+            gc_duracion_ms:gc.duracion_ms,gc_instante_hijo_ms:gc.instante_ms,cache:compacto.cache});
+        }catch(e){report.errores_medicion.push('valle: '+e.message);}
+      }})());
     await Promise.all(load);
+    if(valles.length){
+      const vacio={productores:0,hit:0,wait:0,miss:{},fallback:{}};
+      const resta=(a,b)=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,typeof v==='number'?v-(b?.[k]??0):typeof v==='object'&&v!==null&&!Array.isArray(v)?resta(v,b?.[k]):v]));
+      report.valles=valles.map((v,i)=>{const previo=valles[i-1];
+        if(v.omitido||!previo||previo.omitido)return {...v,transitorio_heap_bytes:null,transitorio_heap_viejo_bytes:null};
+        return {...v,transitorio_heap_bytes:previo?v.heap_pico_ventana_bytes-previo.heap_tras_gc_bytes:null,
+          transitorio_heap_viejo_bytes:previo?v.heap_viejo_pico_ventana_bytes-previo.heap_viejo_tras_gc_bytes:null,
+          cache_delta:Object.fromEntries(Object.entries(v.cache??{}).map(([nombre,c])=>[nombre,resta(c,previo?.cache?.[nombre]??vacio)]))};});
+    }
     if(cadenciaFija&&!jornada)await esperarHasta(deadline);
     if(cadenciaFija&&!jornada){
       const lecturasOmitidas=lecturasCadencia.filter(e=>e.tipo==='omitido').length;
@@ -311,7 +429,7 @@ try{
       if(report.errores_medicion.length)report.fallos.push(`Jornada: ${report.errores_medicion.length} errores de medición`);
     }
     report.sostenida={segundos:duration,ms:performance.now()-start,pausa_ms:think,intervalo_escritura_ms:writeThink,ciclos_escritura:ciclosEscritura,escrituras:writes,muestras:samples,
-      recursos:Object.fromEntries((mode==='mixto'&&(duration===300||cadenciaFija)?recursosHorarios:resources).map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
+      recursos:Object.fromEntries((mode==='mixto'&&(duration===300||cadenciaFija||soloProduccion)?recursosHorarios:resources).map(resource=>{const xs=samples.filter(x=>x.ruta===resource.path);
         const metrics={n:xs.length,p95_ms:xs.length?p95(xs.map(x=>x.ms)):null,presupuesto_ms:resource.budget};
         if(xs.length&&metrics.p95_ms>resource.budget)report.fallos.push(`Sostenida ${resource.path} p95 >${resource.budget}`);return [resource.path,metrics];}))};
     if(cadenciaFija&&!jornada){
@@ -319,17 +437,42 @@ try{
         if(metrics.n<100)report.fallos.push(`Cadencia fija ${path}: ${metrics.n}/100 muestras`);
       if(!writes.length)report.fallos.push('Cadencia fija sin escritura confirmada');
     }
+    if(soloProduccion){
+      const omitidas=lecturasCadencia.filter(e=>e.tipo==='omitido').length;
+      report.cadencia_produccion={lecturas:lecturasCadencia,turnos_programados:lecturasCadencia.length,turnos_omitidos:omitidas};
+      if(omitidas)report.fallos.push(`Solo Producción: ${omitidas} turnos omitidos`);
+      if(process.argv.includes('--escrituras')&&!writes.length)report.fallos.push('Solo Producción sin escritura confirmada');
+    }
     console.log(JSON.stringify({sostenida:report.sostenida.recursos,escrituras:writes.length}));
   }
   const pending=message('stats');api.send('stats');report.api=await pending;
+  if(report.sostenida&&!jornada){
+    // Ventanas del event loop del hijo, llevadas al reloj de la fase sostenida del padre.
+    const loop=report.api.diagnostico_event_loop,origenPadre=performance.timeOrigin+inicioSostenida;
+    const ventanasLoop=loop?loop.ventanas.map(v=>({...v,inicio_ms:loop.origen_epoch_ms+v.inicio_ms-origenPadre,fin_ms:loop.origen_epoch_ms+v.fin_ms-origenPadre})):[];
+    report.sostenida.oleadas=resumirOleadas({muestras:report.sostenida.muestras,intervaloMs:cadenciaFija||soloProduccion?think:60_000,
+      duracionMs:duration*1000,modo:cadenciaFija||soloProduccion?'cadencia':'libre',escrituras:report.sostenida.escrituras,ventanasLoop,presupuestos});
+  }
   const ws=report.api.esperas_ms;report.api.esperas={n:ws.length,p95_ms:p95(ws),max_ms:Math.max(...ws)};delete report.api.esperas_ms;
   report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
   report.marcadores_orden_sin_consumir=(await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n;
   if(report.marcadores_orden_sin_consumir!==0)report.fallos.push('Marcadores de orden nueva sin consumir al finalizar');
   const marks=(await owner.query('SELECT transaction_id::text AS xid FROM health_changes WHERE laboratory_id=$1 AND transaction_id>$2::xid8',[config.labId,report.horizonte_inicial])).rows.map(x=>x.xid);
   report.marcas_durante=marks.length;report.causas_marcas=[];
+  report.marcas_unidades_durante=(await owner.query('SELECT count(*)::int AS n FROM unit_changes WHERE laboratory_id=$1 AND transaction_id>$2::xid8',[config.labId,report.horizonte_unidades??'0'])).rows[0].n;
   report.proyecciones_finales=await estadoProyecciones();
-  for(const table of ['business_events','event_deliveries','notifications','operations','read_queries','read_query_items','users','stock_reservations','health_material_facts']){
+  // Las filas escritas dentro del SAVEPOINT de un comando llevan el xid de la subtransacción y no casan con la marca
+  // (xid superior): los comandos se cuentan aparte por las filas de operations creadas desde el inicio del arnés.
+  report.operaciones_en_ventana=(await owner.query(`SELECT o.command,o.status,(u.system_kind IS NOT NULL) AS sistema,count(*)::int AS n FROM operations o
+    JOIN users u ON (u.laboratory_id,u.id)=(o.laboratory_id,o.actor_id)
+    WHERE o.laboratory_id=$1 AND o.created_at>=$2::timestamptz GROUP BY o.command,o.status,(u.system_kind IS NOT NULL) ORDER BY n DESC`,[config.labId,report.inicio_db])).rows;
+  // Cada comando no exento por la migración 096 deja exactamente una marca (confirmado o rechazado).
+  const exentos=new Set(['consultarOrdenes','consultarProduccion','consultarTrazabilidad','consultarNoConformidades','consultarRetrabajos','consultarConsumoUP']);
+  const noExentas=report.operaciones_en_ventana.filter(o=>!exentos.has(o.command));
+  const atribuibles=noExentas.reduce((n,o)=>n+o.n,0),planificador=noExentas.filter(o=>o.sistema).reduce((n,o)=>n+o.n,0);
+  report.marcas_atribucion={comandos_no_exentos:atribuibles-planificador,planificador,comandos_rechazados:noExentas.filter(o=>o.status==='rejected').reduce((n,o)=>n+o.n,0),
+    sin_comando:Math.max(0,report.marcas_durante-atribuibles),nota:'sin_comando = marcas de outbox, notificaciones u otras transacciones sin fila en operations; planificador = tareas con actor del sistema'};
+  for(const table of ['business_events','event_deliveries','notifications','operations','scheduler_runs','read_queries','read_query_items','users','stock_reservations','health_material_facts']){
     const rows=(await owner.query(`SELECT xmin::text AS xid,count(*)::int AS filas FROM ${table} WHERE laboratory_id=$1 AND xmin::text=ANY($2::text[]) GROUP BY xmin::text`,[config.labId,marks])).rows;
     if(rows.length)report.causas_marcas.push({tabla:table,transacciones:rows});
   }
@@ -338,11 +481,14 @@ try{
 finally{
   clearInterval(timerDb);clearInterval(timerDocker);clearInterval(timerCheckpoint);
   await probeDb;await probeDocker;await checkpointPendiente;
-  if(mode==='mixto'&&duration===300&&!jornada)report.fallos.push(...evaluarAceptacionCincoMinutos({
+  if(mode==='mixto'&&duration===300&&!jornada&&!soloProduccion)report.fallos.push(...evaluarAceptacionCincoMinutos({
     sostenida:report.sostenida,recursosEsperados:recursosHorarios.map(r=>r.path),api:report.api,
     protocolo:{primeraFria:process.argv.includes('--primera-fria'),escrituras:process.argv.includes('--escrituras'),
       pausaMs:think,intervaloEscrituraMs:writeThink,proyecto:process.env.ERP_COMPOSE_PROJECT,puerto:config.db.port},
     recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
+  if(soloProduccion)report.fallos.push(...evaluarSoloProduccion({duracionSegundos:duration,cadenciaMs:think,sostenida:report.sostenida,
+    oleadas:report.sostenida?.oleadas,valles:report.valles,api:report.api,recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
+    erroresMedicion:report.errores_medicion,cadencia:report.cadencia_produccion}));
   if(cadenciaFija&&!jornada)report.fallos.push(...evaluarRecursosCadenciaFija({
     duracionSegundos:duration,api:report.api,recursosDb:report.recursos_db,
     recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));

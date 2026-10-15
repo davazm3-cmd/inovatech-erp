@@ -37,7 +37,7 @@ export const finDeDiaEnZona = (day,timezone) => crearFinDeDiaEnZona(timezone)(da
 async function contextoComercial(c,config,unidades) {
   const ids=[...new Set([...unidades.items,...unidades.pending].map(u=>u.order_id))];
   let cache=contextosComerciales.get(config);
-  if(!cache){cache=crearCacheLectura({limite:4});contextosComerciales.set(config,cache);}
+  if(!cache){cache=crearCacheLectura({nombre:'contexto_comercial',limite:4});contextosComerciales.set(config,cache);}
   const base=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,ids},async client=>
     congelarLectura(await contextoComercialCanonico(client,config,ids)));
   return {...base,today:unidades.today,economy_visible:unidades.economy_visible};
@@ -99,7 +99,7 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 // vigencia termina al salir el primer hecho de las ventanas móviles de 30 días
 // o al cambiar la fecha civil. No se usa una edad arbitraria como garantía.
 export function crearLecturaTablero(config) {
-  const cache=crearCacheLectura({limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms});
+  const cache=crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms});
   const reloj=async c=>(await c.query(`SELECT ${isoText('transaction_timestamp()')} AS ahora,
     (extract(epoch FROM transaction_timestamp())*1000)::text AS instante,
     (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];

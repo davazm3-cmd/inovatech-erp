@@ -165,7 +165,7 @@ export function sinImportesUnidades(rows) {
 }
 export async function listaUnidades(c,config,dias,{detalleEntregadas=true}={}) {
   let cache=lecturasUnidades.get(config);
-  if(!cache){cache=crearCacheLectura({limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
+  if(!cache){cache=crearCacheLectura({nombre:'unidades',limite:4,fuente:'unidades',vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});lecturasUnidades.set(config,cache);}
   const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
   const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias,detalleEntregadas,ahora},async client=>{
     const bounds=(await client.query(`SELECT
@@ -212,7 +212,7 @@ export async function leerUnidadesDeOrden(c, config, auth, orderId, unitId) {
 const estructurasPorConfiguracion=new WeakMap();
 export async function leerEstructura(c, config, req, auth) {
     let cache=estructurasPorConfiguracion.get(config);
-    if(!cache){cache=crearCacheLectura({limite:4});estructurasPorConfiguracion.set(config,cache);}
+    if(!cache){cache=crearCacheLectura({nombre:'estructura',limite:4});estructurasPorConfiguracion.set(config,cache);}
     const base=await cache(c,{lab:config.labId},async client=>congelarLectura(await leerEstructuraCanonica(client,config)));
     // El ámbito económico se autoriza en esta petición; nunca forma parte
     // de la estructura común que pueden reutilizar los otros perfiles.
@@ -280,7 +280,7 @@ const historialesPorConfiguracion=new WeakMap();
 export async function leerHistorial(c, config, req, auth) {
     const q=parse(z.strictObject({dias:z.coerce.number().int().min(1).max(365).optional().default(30)}),req.query??{});
     let cache=historialesPorConfiguracion.get(config);
-    if(!cache){cache=crearCacheLectura({limite:4,fuente:'historial',vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
+    if(!cache){cache=crearCacheLectura({nombre:'historial',limite:4,fuente:'historial',vigencia:r=>r.vence,vigenciaDesde:r=>r.desde});historialesPorConfiguracion.set(config,cache);}
     const t=(await c.query(`SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora,
       (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
     const result=await cache(c,{lab:config.labId,tz:config.laboratoryTimezone,dias:q.dias,hoy:t.hoy,ahora:t.ahora},async client=>{

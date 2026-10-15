@@ -2,7 +2,7 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config} from './helpers.js';
-import {crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
+import {estadisticasCache,crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
 import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 const id=randomUUID(),otro=randomUUID(),tercero=randomUUID(),ctx={lab:config.labId,vis:{material:true},filtro:null};
 before(async()=>{for(const user of [id,otro,tercero])await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Inicial · SINTÉTICO']);});
@@ -103,6 +103,28 @@ test('un productor fallido libera el cupo y una escritura visible invalida la ve
     assert.equal((await cache(fresh,{...ctx,filtro:'otra'})).display_name,'Invalidación tras escritura · SINTÉTICO');
     assert.equal(runs,3,'la entrada anterior no sirve después del commit');
   }finally{await old.query('ROLLBACK');await fresh.query('ROLLBACK');old.release();fresh.release();}
+});
+
+test('las estadísticas de caché cuentan por nombre productores, aciertos, esperas y motivos de fallo',async()=>{
+  const nombre='prueba_estadisticas';
+  const release=deferred();let n=0;
+  const cache=crearCacheLectura({nombre,limite:2,calcular:async c=>{n++;await release.promise;return leer(c);}});
+  const a=await owner.connect(),b=await owner.connect();
+  try{
+    await begin(a);await begin(b);
+    const antes=estadisticasCache()[nombre]??{productores:0,hit:0,wait:0,miss:{},fallback:{}};
+    const primera=cache(a,ctx);await new Promise(resolve=>setImmediate(resolve));
+    const segunda=cache(b,ctx);await new Promise(resolve=>setImmediate(resolve));
+    release.resolve();await Promise.all([primera,segunda]);
+    await cache(a,ctx);
+    const despues=estadisticasCache()[nombre];
+    assert.equal(despues.productores-antes.productores,1,'un solo productor para la misma clave');
+    assert.equal((despues.miss.empty??0)-(antes.miss.empty??0),1,'el primer fallo es por caché vacía');
+    assert.equal(despues.wait-antes.wait,1,'el segundo lector espera al productor');
+    assert.equal(despues.hit-antes.hit,1,'el tercer lector acierta');
+    assert.equal(despues.fuente,'global');
+    assert.throws(()=>crearCacheLectura({nombre:'Nombre Inválido',calcular:async()=>null}),/Nombre de caché inválido/);
+  }finally{release.resolve();await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();}
 });
 
 test('rollback conserva la entrada; un cambio confirmado obliga a recalcular',async()=>{

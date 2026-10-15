@@ -56,7 +56,19 @@ salvo `postgres`; copia anual `innovatech_erp_local_test_p5_anual26000` (7 140 M
 
 ## Día 2 · Arnés mínimo, configuración y línea base B0
 
-_Pendiente._
+**Arnés (solo diagnóstico; la puerta `aceptacion-cinco-minutos.mjs` no cambia):**
+- `--solo-rutas produccion`: los 20 actores ejecutan por turno la cadena Resumen → POST corte → GET página con cadencia fija de `--pausa-ms` (atraso máximo 5 s); la puerta mixta no se evalúa en este modo.
+- `--escritura-en-ms N`: el primer ciclo de escritura empieza en t₀+N; cada escritura registra `commits_ms` (fin de cada comando) y el informe calcula `distancia_a_oleada_ms` hasta el primer inicio de la oleada siguiente.
+- `--escritura-up`: el ciclo es un avance de UP (técnico sembrado) sobre una UP en flujo fuera de Calidad con nodo siguiente (3 129 elegibles en la copia anual); marca `unit_changes`.
+- Informe: `sostenida.oleadas` (por oleada y ruta: `n`, p95, máximo, simultáneas, errores; ELU media y retraso p95 del event loop alineados al reloj del padre; lecturas post-escritura), `valles` (pico de heap de la ventana, heap tras `gc()`, transitorio, delta de contadores de caché por valle), `cache_rondas` y `api.cache` (contadores por caché y motivo: `productores`, `hit`, `wait`, `miss.{empty,key_mismatch,expired,late_commit}`, `fallback.{old_snapshot,time_boundary,coverage,no_disponible}`), `api.sql_fijas` (huella de catálogo, lista de unidades, pendientes sin UP, procesadas hoy, límites de vigencia, reloj, comprobación de commit tardío, INSERT de páginas/consulta/versión, conteos de auditoría, unidades de Consumo, corte de Órdenes, proyección válida), `operaciones_en_ventana` (comandos por nombre y estado desde el inicio del arnés) además de `causas_marcas` por `xmin`.
+- Hijo de la API con `--expose-gc` siempre; `gc()` solo en los valles (t = inicio de oleada + 75 % del intervalo).
+- `corte-aislado.mjs`: cadena Resumen → corte → página a concurrencia 1, tres arranques fríos y tres repeticiones calientes, con trazas de fase.
+- Contadores con nombre en `salud-cache.js` (sin cambio de comportamiento) y prueba «las estadísticas de caché cuentan por nombre…» en `lectura-cache.test.js` (15/15 en el arnés aislado); `tests/oleadas.test.mjs` (4/4).
+- Humo en un clon pequeño (`codexesc2k`, 251 MB, 232 UP en flujo), 20:00–20:12: solo Producción 30 s con cadencia de 10 s y escritura en t=8,5 s (3 oleadas de 60 muestras, 20 simultáneas por ruta, 0 turnos omitidos; `distancia_a_oleada_ms` 1 352; valles con heap tras `gc()` 78–81 MB y transitorio 50–52 MB; tablero: 0 productores en la oleada sin marca previa, 3 en la posterior a la escritura; 7 marcas = 6 comandos no exentos + 1 sin comando) y mixto 30 s con escritura de UP (3 avances 200, 3 marcas, `operaciones_en_ventana` las atribuye). Ambas corridas «aprobadas» por el arnés; sin cambios en la puerta.
+
+**Protocolo de corrida (fijo desde aquí):** Node 22.23.3; `ERP_COMPOSE_PROJECT=inovatech-escala-20261009 ERP_DB_PORT=55465 ERP_OIDC_PORT=58092`; copia anual `innovatech_erp_local_test_p5_anual26000`; `node dev/erp/entorno-prueba.mjs --caso <caso> --sin-servidores -- node dev/erp/volumen/clonar-evidencia.mjs innovatech_erp_local_test_p5_anual26000 dev/erp/volumen/verificar-concurrencia.mjs --resultado <json> --modo mixto --rondas 3 --segundos 300 --pausa-ms 60000 --intervalo-escritura-ms 360000 --primera-fria --primero-corte-produccion --preparar-cola --escrituras --diagnostico-event-loop --perfil-cpu` (mixto); solo Producción añade `--solo-rutas produccion`; las variantes añaden `--escritura-en-ms N` o `--escritura-up`. Las corridas empiezan entre los minutos 05 y 50 de la hora.
+
+**B0 (corrida a, 2 vCPU, valores de fábrica):** _pendiente_.
 
 ## Día 3 · Matriz decisiva
 

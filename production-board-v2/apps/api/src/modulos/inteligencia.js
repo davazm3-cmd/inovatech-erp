@@ -158,7 +158,7 @@ export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
   const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
-  const auditoriaInventario=crearCacheLectura({limite:4,calcular:(c,{lab})=>auditarInventario(c,{labId:lab},
+  const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,calcular:(c,{lab})=>auditarInventario(c,{labId:lab},
     {lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
   const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).

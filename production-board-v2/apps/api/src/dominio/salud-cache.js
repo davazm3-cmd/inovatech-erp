@@ -113,7 +113,7 @@ const UNIDADES_DISPONIBLE_SQL=`SELECT
   AND has_function_privilege(current_user,to_regprocedure('public.unit_change_relevant(uuid,text,uuid)')::oid,'EXECUTE') AS disponible`;
 
 export function crearCacheSalud({calcular=saludDato}={}) {
-  return crearCacheLectura({calcular,dependencias:async ctx=>{
+  return crearCacheLectura({nombre:'salud',calcular,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
     return eq.estado==='ok'?{estado:eq.estado,
       operativos:eq.datos.items.filter(x=>x.status!=='retirado').map(x=>Boolean(x.station_id))}:eq;
@@ -123,10 +123,27 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 // El mismo registro MVCC sirve para lecturas deterministas de negocio. El
 // llamador autoriza antes de entrar y aporta todos los filtros/visibilidades.
 // No usar con cálculos que dependan del paso del tiempo sin incluir su frontera.
+// Contadores de diagnóstico por nombre de caché (productores, aciertos, esperas
+// y motivo de cada fallo). Solo los lee el arnés de volumen; no cambian el
+// comportamiento ni guardan datos de negocio.
+const estadisticas=new Map();
+function contadorCache(nombre,fuente){
+  let cuenta=estadisticas.get(nombre);
+  if(!cuenta){cuenta={fuente,productores:0,calculos_propios:0,hit:0,wait:0,miss:{},fallback:{}};estadisticas.set(nombre,cuenta);}
+  return cuenta;
+}
+const sumar=(objeto,clave)=>{objeto[clave]=(objeto[clave]??0)+1;};
+// Un fallback calcula en la petición sin poblar la caché: se cuenta como cálculo propio, no como productor.
+const propio=(cuenta,motivo)=>{sumar(cuenta.fallback,motivo);cuenta.calculos_propios++;};
+export function estadisticasCache(){return Object.fromEntries([...estadisticas].map(([k,v])=>[k,structuredClone(v)]));}
+export function reiniciarEstadisticasCache(){for(const v of estadisticas.values()){v.productores=0;v.calculos_propios=0;v.hit=0;v.wait=0;v.miss={};v.fallback={};}}
+
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global'}) {
+  fuente='global',nombre='sin_nombre'}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
+  if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
+  const cuenta=contadorCache(nombre,fuente);
   const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:fuente==='unidades'?VERSION_UNIDADES_SQL:VERSION_SQL;
   const cambios=fuente==='historial'?'public.history_changes':fuente==='unidades'?'public.unit_changes':'public.health_changes';
   const pertinente=fuente==='unidades'?' AND public.unit_change_relevant($1,scope_kind,scope_id)':'';
@@ -136,7 +153,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
-      entradas.clear();return calcularActual(c,ctx);
+      propio(cuenta,'no_disponible');entradas.clear();return calcularActual(c,ctx);
     }
     const leerRevision=()=>consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab]);
     const revision=(await (traza?traza.medir('version',leerRevision):leerRevision())).rows[0];
@@ -145,7 +162,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       ultimaMarcaObservada=revision.ultima_transaccion;
     }
     if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){
-      traza?.cache('fallback','coverage');entradas.clear();return calcularActual(c,ctx);
+      traza?.cache('fallback','coverage');propio(cuenta,'coverage');entradas.clear();return calcularActual(c,ctx);
     }
     const equipos=await (traza?traza.medir('equipos',()=>dependencias(ctx)):dependencias(ctx));
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
@@ -160,7 +177,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     let entrada;
     while((entrada=entradas.get(key))){
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
-      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');return calcularActual(c,ctx);}
+      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
       if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;motivoMiss='expired';break;}
       // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
       // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
@@ -171,7 +188,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         ? await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion):prueba.incluye;
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
-      if(!posterior){traza?.cache('fallback','old_snapshot');return calcularActual(c,ctx);}
+      if(!posterior){traza?.cache('fallback','old_snapshot');propio(cuenta,'old_snapshot');return calcularActual(c,ctx);}
       let cambio=false;
       if(prueba.necesitaConsulta){
         // La misma clave garantiza MAX actual=anterior=M y M<old.xmax.
@@ -204,12 +221,12 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
         return resolver(c,ctx,calcularActual);
       }
-      traza?.cache('miss',motivoMiss);
+      traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
       entrada.promise=calcularActual(c,ctx).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
         .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
-    }else traza?.cache(entrada.ready?'hit':'wait');
+    }else {const estado=entrada.ready?'hit':'wait';cuenta[estado]++;traza?.cache(estado);}
     // Compartir cálculo entre peticiones equivalentes; cada consumidor recibe
     // su copia para que presentación o permisos no modifiquen la de otro actor.
     const value=await (traza?traza.medir('espera_cache',()=>entrada.promise):entrada.promise);
@@ -220,7 +237,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined
         ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
         : Number(ctx.ahora);
-      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');return calcularActual(c,ctx);}
+      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
     }
     // Una envoltura congelada de valores primitivos no puede ser modificada
     // por un consumidor. Permite compartir JSON ya serializado sin copiar

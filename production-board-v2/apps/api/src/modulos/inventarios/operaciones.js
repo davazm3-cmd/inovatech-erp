@@ -168,7 +168,7 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
   open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
 
 export function registrarOperaciones({read, command, config}) {
-  const leerConsumo=crearCacheLectura({limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms});
+  const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms});
   // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
   // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net

@@ -164,10 +164,10 @@ export async function leerOrdenesTablero(c, config, req, auth) {
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
-  const leerCorteOrdenes=crearCacheLectura({limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
+  const leerCorteOrdenes=crearCacheLectura({nombre:'corte_ordenes',limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
   // Fuente privada común: el SQL no depende de la visibilidad económica.
   // La autorización y los cortes publicables siguen separados por permisos.
-  const leerFuenteOrdenes=crearCacheLectura({limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
+  const leerFuenteOrdenes=crearCacheLectura({nombre:'fuente_ordenes',limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
   // El calentamiento comprueba conectividad, no ejecuta el historial completo veinte veces antes de escuchar.
   app.calentarConexion?.(c => c.query('SELECT id FROM orders WHERE laboratory_id=$1 LIMIT 1', [config.labId]));
 
