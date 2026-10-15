@@ -316,3 +316,17 @@ Una tarea en curso a la vez. Sin migración prevista.
 Un sprint y una tarea en curso a la vez. No se presupone migración.
 
 **Cierre S17:** 4/4 tareas terminadas; [CA-224](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. Navegador aislado 1/1 en odontograma y 1/1 en revisión, API global final 1560 aprobadas/3 omitidas previstas/0 fallidas, build/lint 0 y unitarias 513/513; detalle, fallos previos y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S18 · controles de salida de Captura (CA-225)
+
+**Resultado funcional comprometido:** los controles de retorno o cancelación alcanzables en Captura cierran su acción local, conservan la orden o sus cambios según el flujo y no crean, envían ni convierten una orden accidentalmente.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Alcance y línea base | Identificar «Cancelar» y «Volver» alcanzables con estado local modificado en los flujos de Captura y cotejar la brecha exacta de S15; probar la focal existente antes de cambiarla. |
+| 2 | Recorrido de botones | Navegador aislado: abrir al menos un retorno y una cancelación con datos locales escritos; pulsar los controles y comprobar cero POST de alta, envío o conversión y estado local coherente. Corregir solo defecto reproducido. |
+| 3 | Regresión y conciliación | Focales, build, lint y unitarias; API global si cambia servidor/HTTP. Actualizar CA-225 con evidencia y límites, registrar bloqueos si los hay y hacer commit local selectivo. |
+
+Un sprint y una tarea en curso a la vez. Sin migración prevista.
+
+**Cierre S18:** 3/3 tareas terminadas; [CA-225](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. «Cancelar acción» y «Volver» con datos locales escritos en navegador aislado 1/1 cada uno, build/lint 0 y unitarias 513/513. Detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).

@@ -74,7 +74,7 @@ async function send(page,testId,action,patient){
  return receipt;
 }
 
-test('R-160 navegador: registrar y aceptar, publicar presupuesto y enviar con costo visto',{timeout:240000},async()=>{
+test('R-160/CA-225 navegador: altas explícitas y Volver sin conversión',{timeout:240000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
  try{
   const f=await setup(db);browser=await chromium.launch();const lab=await login(browser,'admin-lab'),clinic=await login(browser,'logistica');
@@ -94,6 +94,19 @@ test('R-160 navegador: registrar y aceptar, publicar presupuesto y enviar con co
   const published=await send(lab.page,'captura-alta-directa-publicar','publicar',publishedPatient);
   assert.ok(published.published_at);assert.equal((await db.query('SELECT count(*)::int AS n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,published.order_id])).rows[0].n,1);
   await lab.page.getByRole('region',{name:'Confirmación de alta'}).getByText(/Válido hasta:/).waitFor();
+
+  await lab.page.goto(`${base}/captura/ordenes/${published.order_id}?context=${f.labContext}`);
+  const budgetActions=lab.page.getByRole('region',{name:'Acciones del presupuesto'});
+  let accidentalConversions=0;
+  lab.page.on('request',request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.includes(`/captura/ordenes/${published.order_id}/`))accidentalConversions++;});
+  await budgetActions.getByRole('button',{name:'Convertir en pedido',exact:true}).click();
+  const confirmation=budgetActions.getByRole('group',{name:'Confirmar conversión'});
+  await confirmation.getByRole('combobox',{name:'Canal de confirmación'}).selectOption('telefono');
+  await confirmation.getByRole('textbox',{name:'Quién confirmó'}).fill('Confirmación local SINTÉTICA sin envío');
+  await confirmation.getByRole('button',{name:'Volver',exact:true}).click();
+  assert.equal(await confirmation.count(),0,'Volver cierra la confirmación local');
+  assert.equal(accidentalConversions,0,'Volver no envía conversión ni otro comando');
+  assert.equal((await db.query('SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,published.order_id])).rows[0].n,0);
 
   const sentPatient=`CA161 portal SINTÉTICA ${randomUUID()}`;await fillOrder(clinic.page,f,f.portalContext,sentPatient);
   const cost=clinic.page.getByRole('region',{name:'Costo antes de guardar o enviar'});
