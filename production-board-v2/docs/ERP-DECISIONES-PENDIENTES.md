@@ -4995,6 +4995,11 @@ petición explícita (D-A5e y sprint 5).
   frío en 2 409 / 2 385 ms, peor que sin el cambio (2 027–2 270): en la ronda fría la base de 2 vCPU ya está saturada
   por los demás módulos y Diferencias calcula 3,2–3,6 s a la vez. Antes se probó calentar Salud al arrancar (8,45 s de
   arranque, sin mejora; revertido). La rama queda sin fusionar como evidencia.
+- **Margen de arranque (2026-10-15):** con el calentamiento en espera, el arranque varió 6,7–8,45 s en ocho corridas (regla
+  del arnés: 8 s). Se probó dejar solo el tablero bloqueante y calentar lo demás tras escuchar: arranque 3,3–3,8 s, pero
+  los calentadores compitieron con la ronda fría (Salud 8,9–10,3 s, Diferencias 6,5–7,5 s) y con la primera oleada
+  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir. Decisión pendiente de David: subir la regla de
+  arranque (p. ej. a 10 s) o recortar calentadores aceptando rondas frías más lentas.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
