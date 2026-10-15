@@ -47,7 +47,9 @@ export function commandRunner(pool,config) {
   try {
    if (isolation !== null && isolation !== 'repeatable-read') throw new Error('Aislamiento de comando inválido');
    await c.query(isolation === 'repeatable-read' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ' : 'BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
-   c.transaccion={huellas:new Map()};
+   // alConfirmar (P7, sprints 2 y 4b): avisos que solo valen si el negocio de este intento llega a COMMIT (p. ej. «la
+   // versión compartida quedó persistida»); se descartan al revertir el savepoint del negocio o la transacción.
+   c.transaccion={huellas:new Map(),alConfirmar:[]};
    // AUD-15 (H-90, migración 074): la zona del laboratorio (configuración del servidor) para los folios de Calidad que calcula la base.
    await c.query("SELECT set_config('innovatech.zona_laboratorio',$1,true)",[config.laboratoryTimezone]);
    // 1. Autoridad sin locks y operación previa sin locks: nada se reserva aún.
@@ -82,6 +84,7 @@ export function commandRunner(pool,config) {
    } catch(e) {
     if(!(e instanceof ApiError)) throw e;
     await c.query('ROLLBACK TO SAVEPOINT business');
+    c.transaccion.alConfirmar.length=0;
     status=e.status;result={code:e.code,message:e.message,operation_id:key,...rejectionContext};
     await c.query("UPDATE operations SET status='rejected',http_status=$4,result=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[...args,status,result]);
    }
@@ -90,6 +93,7 @@ export function commandRunner(pool,config) {
    if(!sinMarca.has(name)){anunciado=true;cambios.anunciar();}
    await c.query('COMMIT');
    if(anunciado){anunciado=false;cambios.confirmar();}
+   for(const f of c.transaccion.alConfirmar.splice(0))try{f();}catch{/* un aviso nunca afecta a la respuesta */}
    return reply.code(status).send(receipt(result));
   } catch(e) {await c.query('ROLLBACK');throw e;} finally {if(anunciado){anunciado=false;cambios.cancelar();}delete c.transaccion;c.release();}
  }

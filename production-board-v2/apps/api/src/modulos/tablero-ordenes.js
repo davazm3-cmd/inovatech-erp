@@ -4,6 +4,11 @@ import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {prepararCsv} from '../csv.js';
 import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
+import {versionDeCorte,persistirVersionLectura,bloquesDeVersion,limpiarVersionesLectura} from '../dominio/version-lectura.js';
+
+// P7 sprint 4b: el corte de Órdenes referencia una versión de lectura compartida. ORDENES_CORTE_BLOQUES=1 vuelve a copiar
+// los bloques por actor (comparación y vuelta atrás sin desplegar otra versión).
+const CORTE_BLOQUES_POR_ACTOR=process.env.ORDENES_CORTE_BLOQUES==='1';
 import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
 import {separarHechosOrden, proyectarHechosOrden} from '../dominio/ordenes-hechos.js';
@@ -143,7 +148,8 @@ const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laborato
 export async function leerOrdenesTablero(c, config, req, auth) {
     if (req.query?.consulta_id) {
       const q = parse(z.strictObject({consulta_id: uuid, cursor: cursorParam, limit: limitParam(100, 50)}), req.query);
-      return expandirCorteOrdenes(await paginaConsulta(c, config, auth, 'ordenes', q,{decodeChunk:expandirBloqueOrdenes}));
+      return expandirCorteOrdenes(await paginaConsulta(c, config, auth, 'ordenes', q,{decodeChunk:expandirBloqueOrdenes,
+        leerBloques:(id,primero,n)=>bloquesDeVersion(c,config,id,primero,n)}));
     }
     const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
       cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
@@ -292,7 +298,16 @@ export async function registrar({app, pool, config}) {
       return trace ? trace.measure('proyectar_comprimir',proyectarComprimir) : proyectarComprimir();
       });
       trace?.mark('resolver_corte');
-      const cut = await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
+      let cut;
+      if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
+      else {
+        // Sprint 4b: una versión por corte compartido; el primer actor la persiste y los demás solo la referencian.
+        const version=versionDeCorte(compact,'ordenes');
+        await persistirVersionLectura(c,config,version);
+        trace?.mark('persistir_version');
+        await limpiarVersionesLectura(c,config,version.id);
+        cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
+      }
       trace?.mark('guardar_consulta');
       return {status: 201, result: {operation_id: key, ...cut}};
       } finally {trace?.finish();}

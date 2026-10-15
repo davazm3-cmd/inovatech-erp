@@ -102,9 +102,11 @@ export async function deserializarVersion(id,payload) {
 }
 
 // La persiste el primer POST de corte que la usa y gana el candado de la versión; los demás no esperan ni insertan
-// (la sirven desde memoria). Dentro de la transacción del comando. Si esa transacción se revierte, la versión queda
-// marcada como persistida sin fila: sus páginas siguen saliendo de memoria y, si se expulsa o la API reinicia, el
-// corte responde CONSULTA_VENCIDA (se registra; no se reintenta para no pagar la serialización otra vez).
+// (la sirven desde memoria). Dentro de la transacción del comando; queda marcada como persistida solo tras su COMMIT.
+// «Persistida» solo cuando la transacción del corte confirma: si se revierte o se reintenta, otro corte la vuelve a
+// intentar. Fuera de un comando (pruebas que llaman directo) se marca en el acto.
+export function trasConfirmar(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alConfirmar))t.alConfirmar.push(f);else f();}
+
 export async function persistirVersion(c,config,v) {
   if(v.persistida||v.persistiendo)return false;
   const {ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['production_board_versions',v.id])).rows[0];
@@ -114,12 +116,14 @@ export async function persistirVersion(c,config,v) {
     v.persistiendo=true;
     try {
       const payload=await serializarVersion(v);
+      // ON CONFLICT: otra transacción pudo confirmarla después de nuestra instantánea (REPEATABLE READ responde 40001 y el
+      // comando se reintenta con una instantánea que ya la ve).
       await c.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)
-        VALUES($1,$2,$3,$4,$5,$6)`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
       contadores.persistidas++;
     } finally {v.persistiendo=false;}
   }
-  v.persistida=true;
+  trasConfirmar(c,()=>{v.persistida=true;});
   return true;
 }
 
