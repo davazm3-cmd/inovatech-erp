@@ -73,6 +73,8 @@ export async function registrar({app,pool,config}) {
     execute:async({client:c,auth,body,key})=>{
       if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
       const id=body.item_id??randomUUID();
+      if(body.concept.category==='guardas'&&body.concept.enabled&&body.concept.allowed_arches.length===0)
+        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene arcadas admitidas en el catálogo; no se puede capturar.`); // V-172
       const payload={...body.concept,search_key:claveBusquedaConcepto(body.concept.display_name)};
       const result=await guarded(dbErrors,()=>c.query('SELECT public.captura_guardar_concepto($1,$2,$3,$4,$5,$6)::text AS version',
         [config.labId,auth.user_id,key,id,body.expected_revision,JSON.stringify(payload)]));

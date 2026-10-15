@@ -42,7 +42,7 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
   await main.selectOption(concept);
   const shortcut=first.getByRole('button',{name:'Ambas arcadas: crear dos guardas'});await shortcut.waitFor();await shortcut.click();
   const works=page.locator('.captura-trabajos > article');assert.equal(await works.count(),2);
-  await works.first().getByText('Cada guarda se cobra y puede llevar material, urgencia y fecha propios.').waitFor();
+  await works.first().getByText('Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.').waitFor();
   const active=page.getByRole('combobox',{name:'Trabajo activo'}),options=await active.locator('option').evaluateAll(items=>items.filter(item=>item.value).map(item=>item.value));
   assert.equal(options.length,2);assert.notEqual(options[0],options[1]);
   await active.selectOption(options[0]);assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');

@@ -1247,3 +1247,54 @@ Regresión `/private/tmp/captura-s23-t5`: build 0, lint 0, unitarias 525/525; e2
 verde). Matriz: CA-051, 054, 056 verificadas; CA-049 parcial. David (2026-10-15): de acuerdo con la secuencia por
 sección S24–S47 y autoriza seguir sin supervisión hasta S47 con commit local por sprint; las decisiones de negocio se
 anotan y se le entregan juntas.
+
+### Inicio S24 · 2026-10-15 · HEAD `84f55a1`
+Sin supervisión (autorización de David del mismo día). §11.4 (I): CA-064, 070, 081 con tres ejecutores Sonnet (`s24t1_*` a `s24t3_*`) y cinco vecinas de §11.4 elegidas por un explorador.
+- S24-T3 CA-081: `ARCADA_REQUERIDA` con V-170 literal sin arcada; `ARCADA_NO_ADMITIDA` con V-171 («{concepto} no se hace
+  para la arcada {arcada}. Admite: {lista}.», lista unida con « y », interpretación propia); aviso V-175 literal en
+  `CapturaOrdenPage.jsx:300`. Nueva `tests/captura-s24-ca081-textos.test.mjs` 3/3; API ca081 con material por trabajo y
+  sin columna de material inferior; arnés `s24t3_a` 3/3; unitarias 528/528, lint 0. CASO-046 usa un concepto que incluye
+  material: el material propio por trabajo se prueba en la unitaria de ambas arcadas. Choque menor de la SPEC: V-170 dice
+  «superior o inferior» y R-82 admite «ambas» en doble arcada; se usó V-170 tal cual.
+- S24-T2 CA-070 (`captura-s24-ca070-pilar.test.js`, 2/2, `s24t2_c`): implante 46 con sistema y conexión; un trabajo con
+  dos líneas (corona `atornillada_directa` y pilar `anclaje_componente` de clase `extra`, misma categoría) → 1 650,00 en
+  dos filas de cobro (1 200 + 450); el anclaje no pide retención. Sistema o conexión propios en la línea del pilar → 400
+  `DATOS_INVALIDOS` con cuatro `CAMPO_NO_PERMITIDO` en `works[0].lines[1].teeth[0].implant_*`: usa los del diente.
+  Hallazgo: un `anclaje_componente` solo se cobra por `cantidad`, `gancho` o `aparato`, no por `pieza`.
+- Línea base de vecinas de §11.4 (explorador; CA-076, 078 y 080 sin revisar). CA-059 está casi lista (falta el texto
+  «concepto desactivado»). CA-060, 061, 063, 066, 067, 068, 069, 071, 073, 074, 075 y 077 son parciales. **Falta producto en
+  CA-062** (aviso de nombre repetido o «está en Servicios»), **CA-072** (no hay catálogo ni campo de conector mayor) y
+  **parte de CA-079** (V-160, V-162 y V-358 no existen; dependen de CA-072). CA-066 pide `TRABAJO_SIN_DIENTES`, que no
+  existe; hoy sale `CANTIDAD_CLINICA_REQUERIDA`. La UI dice «Implantología» y la SPEC dice «Implantes». Lotes: S25 =
+  CA-061, 062, 065, 066, 067, 068, 069, 075; S26 = CA-072, 076, 077, 078, 079, 080; S27 = CA-082 a 089 restantes.
+- S24-T4 (CA-059, 060, 063) y S24-T5 (CA-071, 074) lanzadas: `s24t4_*` y `s24t5_*`.
+- S24-T5 CA-071/074 (`captura-s24-removible.test.js`, 8/8, `s24t5_a`), con conceptos sintéticos que tienen los
+  precios de la SPEC:
+  - CA-071: dos totales con placa base → 5 800,00 (2 600 + 300 por arcada); sin variante en la inferior → 422
+    `CAMPO_OBLIGATORIO`, sin copiar la superior; dientes de dos arcadas → 422 `DIENTE_DE_OTRA_ARCADA` (V-154).
+  - CA-074: total sin dientes se guarda con tipo y arcada; V-158 sugiere sin imponer; gancho en el 18 → sin sugerencia,
+    2 700; el 18 marcado para reponer → V-158 + V-159 y cuenta pieza; mensajes literales.
+  - Las 70 fuentes de `captura-paridad-clinica-api-70` respaldan los importes de los CASO citados.
+  - Queda sin prueba: «la pantalla propone dos prótesis» de CA-071, que solo se ve en navegador.
+- S24-T4 CA-059/060/063 (`captura-s24-catalogo-tipos.test.js` 6/6 + `captura-catalogo` 14/14, `s24t4_a`; unitarias
+  534/534; lint 0). Cambios de producto:
+  - texto «concepto desactivado» de R-59 (`CotizacionCaptura.jsx:12`);
+  - guarda activa sin arcadas → 409 `CONFIGURACION_PENDIENTE` con V-172 (`modulos/captura-catalogo.js`; antes era 422
+    `CONCEPTO_INCOMPLETO` del CHECK), con la aserción vieja de `captura-catalogo.test.js` ajustada.
+  CA-059: conserva precio y queda `concept_inactive`; nuevo pedido → 422 `CONCEPTO_INACTIVO`; DELETE → 404. CA-060: seis
+  tipos; mover un concepto de tipo → 422 sin cambio. Pendiente: «Implantología» → «Implantes» (SPEC) en
+  `CapturaOrdenPage.jsx:51`, `CapturaCatalogosCampos.jsx:2` y `AltaLocalPage.jsx:18`; se hace al terminar T1.
+- S24-T1 CA-064: unitaria `captura-s24-ca064-definicion.test.mjs` 6/6 (alta, portal, presupuesto y edición son el mismo
+  componente con los mismos `data-capture-id`; la guarda muestra sus 7 campos y ningún bloque de otro tipo; impresión sin
+  despacho por tipo) y API `captura-s24-ca064-ida-vuelta.test.js` 2/2 (`s24t1_b`): crear, leer, editar y releer campo por
+  campo, y la hoja de producción con lo editado. Divergencia que queda: dos juegos de etiquetas de campos clínicos,
+  editor «Grosor objetivo en mm» / «Color del trabajo» frente a la hoja «Grosor» / «Color». La SPEC no fija esas
+  etiquetas; se anota como hueco.
+- Nombres de tipo según R-60/CA-060 («Fija, Implantes, Removible, Guarda, Ortodoncia y Servicios», en ese orden) en
+  `TIPOS_EDITOR` y `TIPOS_CATALOGO_CAPTURA`. Fuera de Captura siguen «Implantología» y «Guardas» (AltaLocal,
+  especialidades de dentistas, semillas de líneas): no son tipos de trabajo de la captura. Unitarias 534/534, lint 0.
+
+### Cierre S24 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S24». Regresión en `/private/tmp/captura-s24-t5`. V-105 literal agregado al cierre
+(`ESTADO_ETIQUETA` en `shared/captura-odontograma.mjs`; `tests/captura-s24-ca063-estado.test.mjs` 2/2). Siguiente: S25
+(CA-061, 062, 065, 066, 067, 068, 069, 075), con la línea base ya hecha.

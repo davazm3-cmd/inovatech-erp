@@ -1,5 +1,6 @@
 export const CAPTURA_CATALOGOS_UI=Object.freeze({elementos_enviados:'Lo que envía la clínica',pruebas:'Pruebas',canales_contacto:'Canales de contacto',motivos_repeticion:'Motivos de repetición',motivos_cancelacion:'Motivos de cancelación',motivos_correccion_estado:'Motivos de corrección de estado',implante_sistemas:'Sistemas de implante',implante_conexiones:'Conexiones de implante',guarda_esquemas:'Esquemas oclusales de guarda',guarda_bordes:'Bordes de guarda',guarda_ganchos:'Ganchos de guarda',guarda_niveles:'Niveles de protección de guarda',ortodoncia_subgrupos:'Subgrupos de aparatos de ortodoncia'});
-export const TIPOS_CATALOGO_CAPTURA={fija:'Fija',removible:'Removible',implante:'Implantología',ortodoncia:'Ortodoncia',guardas:'Guardas',servicios:'Servicios'};
+// R-60/CA-060: nombres y orden de los seis tipos según la SPEC.
+export const TIPOS_CATALOGO_CAPTURA={fija:'Fija',implante:'Implantes',removible:'Removible',guardas:'Guarda',ortodoncia:'Ortodoncia',servicios:'Servicios'};
 export function erroresAtributosCatalogoCaptura(key,value){
  const errors=[];
  if(['elementos_enviados','pruebas'].includes(key)&&!value.tipos_trabajo?.length)errors.push('Seleccione al menos un tipo de trabajo.');

@@ -77,7 +77,7 @@ test('R63: ausente en unidad rechaza; sitio planeado solo Servicios; implante ex
 });
 test('Guardas exigen arcada y double_arch; unidad libre/camposprecio se rechazan',async()=>{
   const r=await http.post(admin,path,body(complete({category:'guardas',charge_unit:'aparato'})));
-  assert.equal(r.status,422,JSON.stringify(r.body));
+  assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
   for(const extra of [{charge_unit:'libre'},{precio:'100.00'}]) {
     const invalid=await http.post(admin,path,body(complete(extra)));assert.equal(invalid.status,400);
   }

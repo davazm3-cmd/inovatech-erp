@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S23 cerrados (detalle abajo); S24 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S24 cerrados (detalle abajo); S25 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -512,3 +512,12 @@ decisión. Cada sprint toma de 7 a 10 filas de una sola sección. Si la línea b
 - En total, de 6 a 7 agentes por sprint. No más de 5 a la vez con el arnés: con más carga aparecen tiempos agotados
   ajenos al cambio (`lecturas` en S23).
 - Las decisiones de producto y los textos de la SPEC los resuelve la sesión principal.
+
+### Cierre de S24 · 2026-10-15
+CA-059, 060, 063, 070, 074 y 081 verificadas; CA-064 y 071 parciales (etiquetas clínicas duplicadas entre editor y
+hoja; «la pantalla propone dos prótesis»). Producto alineado a la SPEC: V-170, V-171, V-175, V-105, «concepto
+desactivado», 409 `CONFIGURACION_PENDIENTE` de V-172 en la guarda sin arcadas, nombres de tipos de R-60. Regresión: build
+0, lint 0, unitarias 536/536, e2e de ambas arcadas y odontograma 2/2 (la primera corrida falló por un texto viejo en el
+e2e, corregido), `test:api` 49 grupos 1 610 aprobadas, 0 fallidas, 3 omitidas. El texto de V-105 se cambió después de esa
+corrida; ninguna prueba de API afirma ese mensaje y las unitarias y el lint se repitieron en verde.
+

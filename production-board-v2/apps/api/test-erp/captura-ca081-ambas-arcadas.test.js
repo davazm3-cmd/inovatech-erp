@@ -26,6 +26,11 @@ test('CA-081: ambas arcadas de CASO-046 son dos trabajos, dos guardas de 1800 y 
  assert.deepEqual(saved.works.map(w=>w.urgent),[true,false]);
  assert.deepEqual(saved.works.map(w=>w.lines.length),[1,1]);
  assert.ok(saved.works.every(w=>w.lines[0].material_item_id===null));
+ assert.deepEqual(saved.works.map(w=>w.lines[0].material_item_id),body.works.map(w=>w.lines[0].material_item_id??null));
+ const cols=(await owner.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='work_lines' AND column_name ~ '(material|multiplic|inferior|lower)'")).rows.map(r=>r.column_name).sort();
+ assert.deepEqual(cols,['material_item_id','material_item_version'],'sin material inferior ni multiplicador');
+ const stored=(await owner.query('SELECT work_id,material_item_id,material_item_version FROM work_lines WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[])',[config.labId,[upper,lower]])).rows;
+ assert.equal(stored.length,2);assert.ok(stored.every(r=>r.material_item_id===null&&r.material_item_version===null));
  assert.equal(sourceConcept('ferula_fresada').precio,1800);
  const urgency=await env.post(`/api/v1/captura/ordenes/${id}/urgencia`,{context_id:env.context,expected_revision:saved.works[0].admin_revision,work_id:upper,pct:'0',reason:'Urgencia declarada SINTÉTICA sin recargo para comparar ambas guardas'});
  assert.equal(urgency.status,200,JSON.stringify(urgency.body));
