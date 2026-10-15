@@ -257,3 +257,17 @@ Una tarea en curso a la vez. No se presupone cambio de producto, integración o 
 Un sprint y una tarea en curso a la vez. No se presupone migración.
 
 **Cierre S13:** 3/3 tareas terminadas; [CA-221](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 4/4 prueba rechazo sin escritura y persistencia de los dos espacios interiores; build/lint 0 y unitarias 509/509. Sin cambio de producto o esquema; detalle y pruebas no ejecutadas en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S14 · acuse de envío del portal (CA-226)
+
+**Resultado funcional comprometido:** un archivo fallido impide enviar y no produce acuse de éxito; tras recuperarlo con la misma clave, el pedido se envía una vez y el portal muestra folio, trabajos, avisos vigentes y espera de aceptación del laboratorio, sin importes para personal clínico.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Línea base y contrato | Cotejar R-226, CA-226, componente y navegador existente; ejecutar el recorrido en arnés aislado e identificar brechas concretas. |
+| 2 | Recuperación y contenido del acuse | Navegador aislado: subida fallida y reintento con misma clave, botón bloqueado hasta resolver, envío una vez aun con lectura posterior fallida, acuse final con folio, trabajos, avisos y estado; sin precio en personal. Corregir solo defecto reproducido. |
+| 3 | Regresión y conciliación | Build, lint y unitarias; API global si cambia servidor/HTTP, DB isolation e instalación si hay migración. Registrar resultados y límites, actualizar CA-226 y hacer commit local selectivo. |
+
+Una tarea en curso a la vez. No se presupone migración ni cambio de producto.
+
+**Cierre S14:** 3/3 tareas terminadas; [CA-226](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. El navegador OIDC/API/BD aislado existente pasó 1/1 con archivo fallido, recuperación, envío único y acuse completo; build/lint 0 y unitarias 509/509. No cambió producto ni prueba; detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
