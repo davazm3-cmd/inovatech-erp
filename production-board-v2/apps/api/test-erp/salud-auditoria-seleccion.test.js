@@ -22,7 +22,10 @@ test('Salud conserva JSON y todos los errores; la auditoría completa sigue cont
   // Anomalías exclusivamente sintéticas y revertidas: la auditoría debe
   // detectarlas. No cambiar reglas ni borrar hechos para fabricar verde.
   await c.query('SET LOCAL session_replication_role=replica');
-  await c.query(`UPDATE stock_balances SET on_hand=on_hand+1 WHERE laboratory_id=$1 AND (sku_id,lot_id,warehouse_id) IN
+  // Otras pruebas pueden dejar el primer saldo en el máximo de numeric(14,4).
+  // Desviarlo en la dirección con espacio conserva la anomalía sin desbordar.
+  await c.query(`UPDATE stock_balances SET on_hand=CASE WHEN on_hand<=9999999998.9999 THEN on_hand+1 ELSE on_hand-1 END
+    WHERE laboratory_id=$1 AND (sku_id,lot_id,warehouse_id) IN
     (SELECT sku_id,lot_id,warehouse_id FROM stock_balances WHERE laboratory_id=$1 ORDER BY sku_id,lot_id,warehouse_id LIMIT 1)`,[config.labId]);
   const pair=(await c.query(`SELECT movement_id,prev_created FROM (
     SELECT s.movement_id,lag(m.created_at) OVER(PARTITION BY s.sku_id ORDER BY s.seq) AS prev_created

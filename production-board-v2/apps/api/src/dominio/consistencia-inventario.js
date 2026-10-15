@@ -307,6 +307,24 @@ const CHECKS_COSTOS = [
 ];
 
 export async function auditarInventario(c, config, {costos = true,lecturasConcurrentes=false,avisos=null} = {}) {
+  const trazar=process.env.P7_PHASE_TRACE==='1';
+  const inicio=trazar?process.hrtime.bigint():null;
+  const ms=desde=>Math.round(Number(process.hrtime.bigint()-desde)/1e3)/1e3;
+  const mediciones=trazar?[]:null,gruposMedidos=trazar?[]:null;
+  const consultar=async (registro,campo,sql,params)=>{
+    if(!trazar)return c.query(sql,params);
+    const desde=process.hrtime.bigint();
+    try{
+      if(!c.queryMeasured)return await c.query(sql,params);
+      return await c.queryMeasured(sql,params,tiempos=>{
+        const prefijo=campo.replace(/query_wall_ms$/,'');
+        registro[`${prefijo}queue_wait_ms`]=tiempos.queue_wait_ms;
+        registro[`${prefijo}client_roundtrip_ms`]=tiempos.client_roundtrip_ms;
+        if(tiempos.lane!==undefined)registro[`${prefijo}lane`]=tiempos.lane;
+      });
+    }
+    finally{registro[campo]=ms(desde);}
+  };
   const comprobaciones=[...CHECKS,...(costos?CHECKS_COSTOS:[])];
   const conocidos=new Set(comprobaciones.filter(x=>x[3]==='aviso').map(x=>x[0]));
   if(avisos!==null&&(!Array.isArray(avisos)||avisos.some(code=>!conocidos.has(code))))throw new TypeError('Selección interna de avisos inválida');
@@ -315,33 +333,47 @@ export async function auditarInventario(c, config, {costos = true,lecturasConcur
   const seleccion=avisos===null?null:new Set(avisos);
   if(!lecturasConcurrentes)c=crearColaConsultas(c);
   const grupos = new Map();
-  const estado=(await c.query('SELECT public.health_custody_valid($1) AS custodia,public.health_material_valid($1) AS material',[config.labId])).rows[0];
+  const estadoMedido=trazar?{}:null;
+  const estado=(await consultar(estadoMedido,'query_wall_ms',
+    'SELECT public.health_custody_valid($1) AS custodia,public.health_material_valid($1) AS material',[config.labId])).rows[0];
   const tareas=comprobaciones.filter(([code,,,level='error'])=>level!=='aviso'||seleccion===null||seleccion.has(code)).map(async([code,description,sql,level='error'])=>{
-    if (sql.grupo) {
-      // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
-      if (!grupos.has(sql.grupo)) {
-        grupos.set(sql.grupo, c.query(`SELECT * FROM (SELECT g.*,count(*) OVER (PARTITION BY g.codigo)::int AS total,
+    const registro=trazar?{code}:null,desde=trazar?process.hrtime.bigint():null;
+    if(trazar)mediciones.push(registro);
+    try {
+      if (sql.grupo) {
+        // Las filas del grupo se calculan una vez (las 5 primeras de cada comprobación y su total) y se reparten por código.
+        if (!grupos.has(sql.grupo)) {
+          const grupoMedido=trazar?{code:sql.grupo}:null;
+          if(trazar)gruposMedidos.push(grupoMedido);
+          grupos.set(sql.grupo, consultar(grupoMedido,'query_wall_ms',`SELECT * FROM (SELECT g.*,count(*) OVER (PARTITION BY g.codigo)::int AS total,
             row_number() OVER (PARTITION BY g.codigo) AS n FROM (${estado.material?GRUPOS[sql.grupo].proyectado:GRUPOS[sql.grupo].sql}) g) x WHERE x.n<=5`, [config.labId]).then(r=>r.rows));
+        }
+        const rows = (await grupos.get(sql.grupo)).filter(r => r.codigo === code);
+        const campos = GRUPOS[sql.grupo].campos[code];
+        return {code, description, level, failures: rows[0]?.total ?? 0,
+          examples: rows.map(r => Object.fromEntries([['ref', r.ref], ...campos.map(k => [k, r[k]])]))};
       }
-      const rows = (await grupos.get(sql.grupo)).filter(r => r.codigo === code);
-      const campos = GRUPOS[sql.grupo].campos[code];
-      return {code, description, level, failures: rows[0]?.total ?? 0,
-        examples: rows.map(r => Object.fromEntries([['ref', r.ref], ...campos.map(k => [k, r[k]])]))};
-    }
-    const consulta=estado.custodia?sql
-      .replaceAll('public.health_custody_delivery_ledger($1)','(SELECT f.id AS delivery_movement_id,f.* FROM public.health_custody_delivery f WHERE f.laboratory_id=$1) facts')
-      .replaceAll('public.health_custody_consumption_ledger($1)','(SELECT id AS consumption_id,quantity AS q FROM public.health_custody_consumption WHERE laboratory_id=$1) facts'):sql;
-    const params = code === 'OPERACION_SIN_BITACORA' ? [config.labId, [...COMANDOS_INVENTARIO]] : [config.labId];
-    // Contar sin referencias permite podar las búsquedas de folio, trabajo y SKU.
-    // Solo los ejemplos necesitan esas búsquedas. El llamador de producción mantiene
-    // ambas consultas en la misma transacción REPEATABLE READ READ ONLY.
-    const total=(await c.query(`SELECT count(*)::int AS total FROM (${consulta}) q`,params)).rows[0].total;
-    const rows=total?(await c.query(`SELECT * FROM (${consulta}) q LIMIT 5`,params)).rows:[];
-    return {code, description, level, failures: total, examples: rows};
+      const consulta=estado.custodia?sql
+        .replaceAll('public.health_custody_delivery_ledger($1)','(SELECT f.id AS delivery_movement_id,f.* FROM public.health_custody_delivery f WHERE f.laboratory_id=$1) facts')
+        .replaceAll('public.health_custody_consumption_ledger($1)','(SELECT id AS consumption_id,quantity AS q FROM public.health_custody_consumption WHERE laboratory_id=$1) facts'):sql;
+      const params = code === 'OPERACION_SIN_BITACORA' ? [config.labId, [...COMANDOS_INVENTARIO]] : [config.labId];
+      // Contar sin referencias permite podar las búsquedas de folio, trabajo y SKU.
+      // Solo los ejemplos necesitan esas búsquedas. El llamador de producción mantiene
+      // ambas consultas en la misma transacción REPEATABLE READ READ ONLY.
+      const total=(await consultar(registro,'count_query_wall_ms',`SELECT count(*)::int AS total FROM (${consulta}) q`,params)).rows[0].total;
+      const rows=total?(await consultar(registro,'examples_query_wall_ms',`SELECT * FROM (${consulta}) q LIMIT 5`,params)).rows:[];
+      return {code, description, level, failures: total, examples: rows};
+    } finally {if(trazar)registro.elapsed_ms=ms(desde);}
   });
   // Esperar TODAS incluso ante un error: ninguna consulta puede quedar viva
   // después de ROLLBACK/release. Promise.allSettled conserva el orden original.
   const terminadas=await Promise.allSettled(tareas),fallida=terminadas.find(x=>x.status==='rejected');
+  if(trazar){
+    try{console.info(JSON.stringify({event:'p7_inventory_audit_trace',scope:'producer',ms:ms(inicio),
+      lanes:lecturasConcurrentes?2:1,projected_material:Boolean(estado.material),projected_custody:Boolean(estado.custodia),
+      validity_query_wall_ms:estadoMedido.query_wall_ms,groups:gruposMedidos,checks:mediciones}));}
+    catch{/* La traza no cambia el resultado de la auditoría. */}
+  }
   if(fallida)throw fallida.reason;
   const checks=terminadas.map(x=>x.value);
   return {ok: checks.every(x => x.level !== 'error' || x.failures === 0), checks};

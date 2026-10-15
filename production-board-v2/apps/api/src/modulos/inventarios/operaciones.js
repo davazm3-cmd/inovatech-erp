@@ -12,6 +12,7 @@ import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumo
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {crearCacheLectura,congelarLectura} from '../../dominio/salud-cache.js';
+import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
 import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
 
@@ -487,7 +488,8 @@ export function registrarOperaciones({read, command, config}) {
   // Material por UP: demanda (reservas), surtido, consumo, devolución, neto y costo (con costos). Solo hechos persistidos.
   const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
     dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
-  const consumoPorUP=async(c,auth,q)=>{
+  const consumoPorUP=async(c,auth,q,trace=null)=>{
+    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
     const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
@@ -498,7 +500,7 @@ export function registrarOperaciones({read, command, config}) {
         (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
       FROM production_units WHERE laboratory_id=$1 AND status NOT IN ('en_flujo','lista')
       `,[config.labId,q.dias_entregadas])).rows[0];
-    const units = (await c.query(`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name,ci.category,pu.status,pu.quality_status,
+    const units = (await queryMeasured('unidades_sql',`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name,ci.category,pu.status,pu.quality_status,
         s.id AS station_id,s.code AS station_code,s.label AS station_label,${isoText('pu.delivered_at')} AS delivered_at,
         (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks,
         ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id', {proyeccionD20})} AS materials_status
@@ -515,7 +517,7 @@ export function registrarOperaciones({read, command, config}) {
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
     // pérdidas y bajas de su custodia). Costos con el método vigente.
-    const calculo = workIds.length ? (await c.query(`WITH
+    const calculo = workIds.length ? (await queryMeasured('materiales_sql',`WITH
       ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
         WHERE work_id=ANY($2::uuid[])),
       mv AS MATERIALIZED (SELECT work_id,sku_id,lot_id,movement_type,quantity FROM stock_movements WHERE laboratory_id=$1
@@ -562,7 +564,7 @@ export function registrarOperaciones({read, command, config}) {
     const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null,
       materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
     const kpi = metodo ? calculo?.kpi : null, porEstacion = metodo ? calculo?.estaciones ?? [] : [];
-    const lotes = workIds.length ? (await c.query(`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
+    const lotes = workIds.length ? (await queryMeasured('lotes_sql',`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
       AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
     const datos={costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},
       kpis: {ups: units.length, ups_en_flujo: units.filter(u => ['en_flujo', 'lista'].includes(u.status)).length, lotes_consumidos: lotes,
@@ -571,10 +573,13 @@ export function registrarOperaciones({read, command, config}) {
         retrabajos: units.reduce((a, u) => a + u.reworks, 0)},
       by_station: porEstacion, items};
     const {items:filas,...summary}=datos;
-    const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
-    return congelarLectura({__vence_ms:bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
-      __desde_ms:bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1,texto:JSON.stringify(datos),
-      paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
+    const prepararBloques=()=>{
+      const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
+      return congelarLectura({__vence_ms:bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
+        __desde_ms:bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1,texto:JSON.stringify(datos),
+        paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
+    };
+    return trace ? trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
     });
     return result;
   };
@@ -587,9 +592,14 @@ export function registrarOperaciones({read, command, config}) {
     name:'consultarConsumoUP',permissions:LEER,schema:filtrosConsumo,isolation:'repeatable-read',
     receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
     execute:async({client:c,auth,body,key})=>{
-      const data=await consumoPorUP(c,auth,body);
+      const trace=crearTrazaFases('consumption_cut');
+      try {
+      const data=await consumoPorUP(c,auth,body,trace);
+      trace?.mark('resolver_corte');
       const cut=await guardarConsulta(c,config,auth,'consumo-up',body,data.paginado);
+      trace?.mark('guardar_consulta');
       return {status:201,result:{operation_id:key,...cut}};
+      } finally {trace?.finish();}
     },
   });
   read('/api/v1/inventario/consumo-up/lista',LEER,async(c,req,auth)=>{

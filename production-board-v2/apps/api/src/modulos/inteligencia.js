@@ -17,6 +17,7 @@ import {hechos} from '../dominio/inteligencia-hechos.js';
 import {crearCacheSalud,crearCacheLectura} from '../dominio/salud-cache.js';
 import {auditarInventario} from '../dominio/consistencia-inventario.js';
 import {calcularSaludParalela} from '../dominio/salud-paralela.js';
+import {crearTrazaSalud,asociarTrazaSalud} from '../dominio/salud-trace.js';
 import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
@@ -384,11 +385,23 @@ export async function registrar({app, pool, config}) {
   });
 
   read('/api/v1/inteligencia/salud', LEER, async (c, req, auth) => {
+    const traza=crearTrazaSalud();
+    try {
     parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
+    const ctx = asociarTrazaSalud(await (traza?traza.medir('contexto',()=>contexto(c, config, auth, lector(req)))
+      :contexto(c, config, auth, lector(req))),traza);
+    if(traza){
+      // Solo eventos atendibles por el dispatcher; material_surtido se difiere
+      // deliberadamente. La sonda acota trabajo y no expone filas ni IDs.
+      const pendientes=await traza.medir('cola',()=>c.query(`SELECT count(*)::int AS n FROM (
+        SELECT 1 FROM business_events WHERE laboratory_id=$1 AND type='orden_enviada'
+          AND published_at IS NULL AND quarantined_at IS NULL LIMIT 1001) q`,[ctx.lab]));
+      traza.cola(pendientes.rows[0].n);
+    }
     const s = await leerSalud(c, ctx);
-    return {...cabecera(ctx), kpis: await finalizar(c, ctx, s.kpis, null), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
+    return {...cabecera(ctx), kpis: await (traza?traza.medir('finalizar',()=>finalizar(c, ctx, s.kpis, null)):finalizar(c, ctx, s.kpis, null)), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
       fuentes: s.fuentes, cobertura_minima_pct: s.cobertura_minima_pct};
+    }finally{traza?.finish();}
   // Salud siempre mide Equipos. Leerlo antes evita descartar y repetir toda la
   // conciliación en la primera apertura, sin tomar una segunda conexión anidada.
   }, ['/api/v1/equipos']);

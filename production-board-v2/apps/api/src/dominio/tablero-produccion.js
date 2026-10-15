@@ -7,6 +7,7 @@ import {contexto, precisionPronostico} from './inteligencia.js';
 import {crearCacheLectura,congelarLectura} from './salud-cache.js';
 import {ambito} from '../ajustes/index.js';
 import {crearColaConsultas} from '../cola-consultas.js';
+import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-trace.js';
 
 const unidadesEntregadasPorPreparacion=new WeakMap();
 const contextosComerciales=new WeakMap();
@@ -72,12 +73,13 @@ export async function calcularTablero(c, config, auth,{detalleEntregadas=false}=
   return construirTablero(await leerDatosTablero(c,config,auth,{detalleEntregadas}),config);
 }
 
-async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={}) {
+async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace=null) {
   // listaUnidades cambia plan_cache_mode solo para su sentencia preparada;
   // terminarla antes de las otras lecturas conserva ese alcance.
-  const unidades=await leerUnidades(c,config,{query:{dias_entregadas:30}},auth,{detalleEntregadas});
-  const estructura=await leerEstructura(c,config,{query:{}},auth);
-  const historial=await leerHistorial(c,config,{query:{dias:30}},auth);
+  const unidades=await medirAsync(trace,'leer_unidades',()=>
+    leerUnidades(c,config,{query:{dias_entregadas:30}},auth,{detalleEntregadas}));
+  const estructura=await medirAsync(trace,'leer_estructura',()=>leerEstructura(c,config,{query:{}},auth));
+  const historial=await medirAsync(trace,'leer_historial',()=>leerHistorial(c,config,{query:{dias:30}},auth));
   const lecturas=crearColaConsultas(c);
   const precision=async()=>{
     if(!labScope(auth,'inteligencia.leer'))return {estado:'sin_permiso'};
@@ -85,9 +87,10 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={}) {
     return {estado:'ok',datos:{precision:await precisionPronostico(lecturas,{...ctx,hoy:unidades.today})}};
   };
   const [ordenes,ncs,bi]=await Promise.all([
-    labScope(auth,'ordenes.leer')?contextoComercial(lecturas,config,unidades):null,
-    ['produccion.leer','calidad.leer'].some(p=>labScope(auth,p))?leerNoConformidades(lecturas,config,{query:{}},auth,true):null,
-    precision(),
+    labScope(auth,'ordenes.leer')?medirAsync(trace,'contexto_comercial',()=>contextoComercial(lecturas,config,unidades)):null,
+    ['produccion.leer','calidad.leer'].some(p=>labScope(auth,p))?
+      medirAsync(trace,'leer_no_conformidades',()=>leerNoConformidades(lecturas,config,{query:{}},auth,true)):null,
+    medirAsync(trace,'leer_precision',precision),
   ]);
   return {unidades,estructura,historial,ordenes,ncs,bi};
 }
@@ -101,13 +104,16 @@ export function crearLecturaTablero(config) {
     (extract(epoch FROM transaction_timestamp())*1000)::text AS instante,
     (transaction_timestamp() AT TIME ZONE $1)::date::text AS hoy`,[config.laboratoryTimezone])).rows[0];
   return async(c,auth,options={})=>{
-      const t=await reloj(c),ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante,
+    const trace=crearTrazaDominioProduccion();
+    try {
+      const t=await medirAsync(trace,'reloj',()=>reloj(c));
+      const ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante,
         visibilidad:{economia:['ordenes.economia','finanzas.leer'].some(p=>labScope(auth,p)),
           costos:ambito('produccion.costos').leer.some(p=>labScope(auth,p)),
           comercial:labScope(auth,'ordenes.leer'),ncs:['produccion.leer','calidad.leer'].some(p=>labScope(auth,p)),
           bi:labScope(auth,'inteligencia.leer')},detalleEntregadas:Boolean(options.detalleEntregadas)};
-      const raw=await cache(c,ctx,async client=>{
-        const bounds=(await client.query(`SELECT (extract(epoch FROM least(
+      const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
+        const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
           (($2::date+1)::timestamp AT TIME ZONE $3),
           ((date_trunc('hour',transaction_timestamp() AT TIME ZONE $3)+interval '1 hour') AT TIME ZONE $3),
           (SELECT min(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
@@ -119,13 +125,16 @@ export function crearLecturaTablero(config) {
             (SELECT max(delivered_at)+interval '30 days' FROM production_units WHERE laboratory_id=$1 AND status='entregada'
               AND delivered_at<=transaction_timestamp()-interval '30 days'),
             (SELECT max(at)+interval '30 days' FROM production_unit_events WHERE laboratory_id=$1 AND type IN ('entrada','salida','regreso')
-              AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0];
-        return congelarLectura({preparacion:prepararTablero(await leerDatosTablero(client,config,auth,options),config),
-          vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1});
-      });
+              AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
+        const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,auth,options,trace));
+        const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
+        return medirSync(trace,'congelar_preparacion',()=>congelarLectura({preparacion:preparation,
+          vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1}));
+      }));
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.
-      return construirPreparado(raw.preparacion,config,false,t.ahora);
+      return medirSync(trace,'construir_preparado',()=>construirPreparado(raw.preparacion,config,false,t.ahora,trace));
+    } finally { trace?.finish(); }
   };
 }
 
@@ -155,7 +164,7 @@ function prepararTablero(raw,config) {
   return {stations,preparado};
 }
 
-function construirPreparado({stations,preparado},config,detalle=false,ahora=null) {
+function construirPreparado({stations,preparado},config,detalle=false,ahora=null,trace=null) {
   const p = ahora===null?preparado.parametros:{...preparado.parametros,now:ahora};
   let unidadesEntregadas;
   if(Object.isFrozen(preparado)){
@@ -171,7 +180,7 @@ function construirPreparado({stations,preparado},config,detalle=false,ahora=null
     FORECAST_ESTADO: p.forecastEstado, RESTRICCIONES: p.restricciones ?? {pesos: null, saturacion: null, metaOtd: null},
     timezone: config.laboratoryTimezone, finDeDia: crearFinDeDiaEnZona(config.laboratoryTimezone)});
   if (detalle) return {...preparado,parametros:p,motor,model:{units:motor.deriveProductionUnits(preparado.entrada)}};
-  const model = motor.buildFlowModel(preparado.entrada);
+  const model = medirSync(trace,'build_flow_model',()=>motor.buildFlowModel(preparado.entrada));
   model.eficienciaSerie = motor.flowEfficiencyTrend(model.units);
   model.sla.counts = {atRisk: model.sla.atRisk.length, ordersAtRisk: model.sla.ordersAtRisk.length, live: model.sla.live.length};
   model.sla.buckets = [h => h < 0, h => h >= 0 && h < 6, h => h >= 6 && h < 18, h => h >= 18 && h < 48, h => h >= 48]

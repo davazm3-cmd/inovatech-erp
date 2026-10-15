@@ -26,7 +26,13 @@ export async function calcularSaludParalela(c,ctx,auxiliar,{auditoriaInventario=
     await segunda.query('SET LOCAL max_parallel_workers_per_gather=0');
     let turno=0;
     const colas=[crearColaConsultas(c),crearColaConsultas(segunda)];
-    const lecturas={query(...args){return colas[turno++%2].query(...args);}};
+    const lecturas={
+      query(...args){return colas[turno++%2].query(...args);},
+      queryMeasured(sql,params,onTiming){
+        const lane=turno++%2;
+        return colas[lane].queryMeasured(sql,params,tiempos=>onTiming({...tiempos,lane}));
+      },
+    };
     return await saludDato(lecturas,ctx,{lecturasConcurrentes:true,auditoriaInventario});
   } finally {
     try{await segunda.query('ROLLBACK');}catch{descartar=true;}

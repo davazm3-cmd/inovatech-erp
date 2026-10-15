@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
-import {listaUnidades,leerUnidades} from '../src/modulos/produccion.js';
+import {listaUnidades,leerUnidades,sinImportesUnidades} from '../src/modulos/produccion.js';
 import {authFor} from '../src/security.js';
 import {crearLecturaTablero} from '../src/dominio/tablero-produccion.js';
 import {crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
@@ -20,6 +20,34 @@ const read=async(cfg=config,onQuery=null)=>{
   return {rows:(await listaUnidades(proxy,cfg,30,{detalleEntregadas:false})).rows,producers};
  }finally{await c.query('ROLLBACK');c.release();}
 };
+
+test('filas sin importes se comparten solo por fuente inmutable; permisos y reloj se evalúan en cada lectura',async()=>{
+ const c=await runtime.connect(),cfg={...config},req={query:{dias_entregadas:30}};
+ const sinEconomia={grants:[]},conEconomia={grants:[{permission:'finanzas.leer',scope:'laboratorio'}]};
+ try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const source=(await listaUnidades(c,cfg,30)).rows;
+  assert.ok(Object.isFrozen(source));assert.ok(source.every(row=>Object.isFrozen(row)));
+  const denied=await leerUnidades(c,cfg,req,sinEconomia);
+  const allowed=await leerUnidades(c,cfg,req,conEconomia);
+  const deniedAgain=await leerUnidades(c,cfg,req,sinEconomia);
+  assert.strictEqual(allowed.items,source,'permiso económico recibe la fuente intacta');
+  assert.strictEqual(denied.items,deniedAgain.items,'misma fuente evita otra copia completa');
+  assert.notStrictEqual(denied.items,source);
+  assert.deepEqual(denied.items,source.map(({amount_share,...row})=>row),'filas, orden y campos iguales al código anterior');
+  assert.ok(denied.items.every(row=>!Object.hasOwn(row,'amount_share')));
+  assert.ok(allowed.items.some(row=>Object.hasOwn(row,'amount_share')));
+  assert.ok(Object.isFrozen(denied.items)&&denied.items.every(row=>Object.isFrozen(row)));
+  assert.throws(()=>{denied.items[0].priority='mutado';},TypeError);
+  assert.throws(()=>{denied.items.push({});},TypeError);
+  const nested=denied.items.find(row=>row.flow_measure)?.flow_measure;
+  assert.ok(nested&&Object.isFrozen(nested));
+  assert.throws(()=>{nested.visits=-1;},TypeError);
+  assert.equal(source[0].priority,allowed.items[0].priority,'ni la proyección ni su consumidor modifican la fuente');
+  const otherSource=(await listaUnidades(c,{...config},30)).rows;
+  assert.notStrictEqual(otherSource,source);
+  assert.notStrictEqual(sinImportesUnidades(otherSource),denied.items,'otra fuente no reutiliza la proyección');
+ }finally{await c.query('ROLLBACK');c.release();}
+});
 
 test('RAW conserva todas las filas mientras captura, corrección y cancelación actualizan la cartera sin UP',async()=>{
  assert.equal(await valid(),true);
