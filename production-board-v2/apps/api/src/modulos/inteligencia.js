@@ -8,6 +8,7 @@ import {readOnly, commandRoute, receiptFrom, requireAny, labScope, revision, sho
 import {ambito} from '../ajustes/index.js';
 import {registrarTareaPlanificador} from '../planificador.js';
 import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from '../dominio/inteligencia-kpis.js';
+import {saludDato} from '../dominio/inteligencia.js';
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
   advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
@@ -170,6 +171,17 @@ export async function registrar({app, pool, config}) {
     prepararRefresco:ctx=>({...ctx,leer:url=>Promise.resolve(ctx.leer(url)).then(r=>{
       if(r===PENDIENTE||r?.detalle===PENDIENTE.detalle)throw new Error(`Lectura de módulo no disponible para el refresco: ${url}`);
       return r;})})});
+  // Arranque (sprint 3 de P7): un cálculo de Salud con un perfil sintético amplio, en una sola conexión y SIN guardarlo en
+  // la caché (su clave no coincide con la de ningún usuario: sus lecturas de otros módulos responden «no disponible»).
+  // Solo calienta la base y los planes de las consultas de Salud para que el primer lector tras un reinicio no los pague.
+  app.calentadoresLectura?.push(async c=>{
+    const permisos=['inteligencia.leer','inventario.leer','inventario.costos','ordenes.leer','ordenes.economia','finanzas.leer',
+      'finanzas.cxp','produccion.leer','calidad.leer','nomina.leer','destajo.leer','equipos.leer','compras.leer'];
+    const auth={user_id:null,grants:permisos.map(permission=>({permission,scope:'laboratorio'}))};
+    const ctx=await contexto(c,config,auth,async()=>({estado:'error',detalle:'no disponible durante el arranque'}));
+    await c.query('SET LOCAL max_parallel_workers_per_gather=0');
+    await saludDato(c,ctx,{auditoriaInventario});
+  });
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
     let body = null;
