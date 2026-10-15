@@ -14,7 +14,7 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
   try{
     assert.ok(app.refrescadorLecturas?.activo,'el refrescador de lecturas arranca con el del tablero');
     const nombres=app.lecturasRefrescables.map(l=>l.nombre).sort();
-    assert.deepEqual(nombres,['auditoria_inventario','consumo','diferencias']);
+    assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias']);
     // Lecturas que dejan claves recientes.
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
     ok(await http.get(admin,'/api/v1/inventario/diferencias'));
@@ -58,5 +58,19 @@ test('sin lecturas recientes el refrescador no calcula nada y libera la reserva'
     const r1=app.refrescadorLecturas.contadores;
     assert.equal(r1.claves-r0.claves,0);
     assert.ok(app.lecturasRefrescables.every(l=>l.reservas===0),'ninguna reserva queda tomada');
+  }finally{await app.close();}
+});
+
+test('corte de Órdenes: tras una captura el refrescador produce el corte reciente y el siguiente corte no produce',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try{
+    const antes=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201);
+    await capturarOrden(http,recepcion,{patient:'Corte órdenes refresco · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const o0=de('corte_ordenes');
+    const despues=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201);
+    assert.equal(delta(o0,de('corte_ordenes')).productores,0,'el corte siguiente no produce');
+    const total=async id=>ok(await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=1`)).total;
+    assert.equal(await total(despues.consulta_id),await total(antes.consulta_id)+1,'el corte refrescado incluye la orden nueva');
   }finally{await app.close();}
 });
