@@ -154,7 +154,7 @@ const RESUMENES_POR_PREPARACION=8;
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
-    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap()};
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),vigencias:new Set()};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -167,6 +167,10 @@ export function crearLecturaTablero(config) {
   const leer=async(c,trace,opciones={})=>{
     const t=await medirAsync(trace,'reloj',()=>reloj(c));
     const ctx={lab:config.labId,tz:config.laboratoryTimezone,hoy:t.hoy,ahora:t.instante};
+    // D-A5c: quien produce una versión (lector o refrescador) avisa su vigencia en cuanto conoce sus límites, para que
+    // el refrescador programe la reconstrucción en la frontera (hora en punto, día civil, ventana de 30 días) y no la
+    // pague un lector. El aviso sale del productor, no del registro: la entrada se registra antes de calcularse.
+    const avisarVigencia=v=>{for(const f of compartido.vigencias)try{f(v);}catch{/* el aviso nunca afecta al productor */}};
     const raw=await medirAsync(trace,'espera_cache',()=>cache(c,ctx,async client=>{
         const bounds=await medirAsync(trace,'limites_vigencia',async()=>(await client.query(`SELECT (extract(epoch FROM least(
           (($2::date+1)::timestamp AT TIME ZONE $3),
@@ -183,8 +187,9 @@ export function crearLecturaTablero(config) {
               AND at<=transaction_timestamp()-interval '30 days')))*1000)::text AS desde`,[config.labId,t.hoy,config.laboratoryTimezone])).rows[0]);
         const source=await medirAsync(trace,'leer_datos_tablero',()=>leerDatosTablero(client,config,autorizacionProductorTablero(),{detalleEntregadas:true},trace));
         const preparation=medirSync(trace,'preparar_tablero',()=>prepararTablero(source,config));
-        return medirSync(trace,'congelar_preparacion',()=>congelarLectura({preparacion:preparation,
-          vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1}));
+        const vigencia={vence_ms:Math.floor(Number(bounds.vence))-1,desde_ms:Math.ceil(Number(bounds.desde))+1};
+        avisarVigencia(vigencia);
+        return medirSync(trace,'congelar_preparacion',()=>congelarLectura({preparacion:preparation,...vigencia}));
       },opciones));
     return {t,raw};
   };
@@ -235,6 +240,8 @@ export function crearLecturaTablero(config) {
   };
   calcular.reservar=()=>cache.reservar();
   calcular.liberarReserva=n=>cache.liberarReserva(n);
+  // Suscripción a las vigencias de las versiones producidas ({vence_ms,desde_ms}); devuelve la baja.
+  calcular.alProducir=f=>{compartido.vigencias.add(f);return ()=>compartido.vigencias.delete(f);};
   return calcular;
 }
 

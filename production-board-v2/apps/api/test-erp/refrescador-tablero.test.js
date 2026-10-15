@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
@@ -71,4 +71,31 @@ test('sin refrescador, el primer lector tras la marca sigue siendo el único pro
     const d=delta(antes,tablero());
     assert.equal(d.productores,1,'un solo productor entre veinte lectores simultáneos');
   }finally{await app.close();}
+});
+
+// D-A5c: la caducidad de la versión en una frontera temporal la reconstruye el refrescador, no el primer lector.
+test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y los lectores siguientes aciertan',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try {
+    await http.get(admin,'/api/v1/produccion/resumen');await app.refrescador.esperar();
+    // Un evento que sale de la ventana de 30 días dentro de ~1,5 s: la versión que lo incluya vence entonces.
+    const unit=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
+    assert.ok(unit);
+    await owner.query(`INSERT INTO production_unit_events(laboratory_id,id,unit_id,seq,type,at,actor_id)
+      SELECT $1,gen_random_uuid(),$2,coalesce(max(seq),0)+1,'entrada',now()-interval '30 days'+interval '1500 milliseconds',$3
+      FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2`,[config.labId,unit.id,USERS.admin]);
+    // La escritura directa deja marca sin aviso en proceso: este lector produce la versión que vence en ~1,5 s.
+    await http.get(admin,'/api/v1/produccion/resumen');
+    const r0=app.refrescador.contadores;
+    await new Promise(r=>setTimeout(r,2500));await app.refrescador.esperar();
+    const r1=app.refrescador.contadores;
+    assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,1,'un disparo en la frontera');
+    assert.equal(r1.refrescos-r0.refrescos,1,'un refresco por la frontera');
+    const antes=tablero();
+    const rs=await leer(http,admin,5);
+    for(const r of rs)assert.equal(r.status,200);
+    const d=delta(antes,tablero());
+    assert.equal(d.productores,0,'ningún lector produce tras la frontera');
+    assert.equal(d.hit,5);
+  } finally { await app.close(); }
 });

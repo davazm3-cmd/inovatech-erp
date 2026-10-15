@@ -74,3 +74,29 @@ Hallazgos de la tanda 1: (1) en las oleadas calientes el Resumen varía 245–69
 ## Cierre del sprint
 
 _Pendiente: meta dura, regla de cambio y decisión._
+
+### 2.2 Tanda 2 (s1b, 00:19–01:17; memo del Resumen en vuelo, commit 1990175)
+
+Siete corridas solo Producción (3 rondas × 5 min, 20 actores, copia anual, 2 vCPU, configuración D-A5a). Matriz completa en `_analisis/p7-diagnostico-20261014/sprint-1/matriz-s1b.md`.
+
+| corrida | productores | aciertos | miss | refrescos/agrupados | Resumen por oleada p95 (ms) | corte por oleada p95 (ms) | retraso del bucle p95 (ms) |
+|---|---|---|---|---|---|---|---|
+| t0 orden 1 | 5 | 159 | 3 key_mismatch, **2 expired** | 3/1 | 155 · **947** · 211 · 289 · **758** | 2161 · 1595 · 1747 · 1688 · 1613 | 140 · 193 · 113 · 69 · 167 |
+| t0 orden 2 | 3 | 199 | 3 key_mismatch | 3/2 | 142 · 424 · 369 · 171 · 403 | 2115 · 1732 · 3312 · 1587 · 1675 | 310 · 137 · 732 · 144 · 128 |
+| t0 UP 1 | 1 | 199 | 1 key_mismatch | 1/0 | 140 · **824** · 308 · 311 · 229 | 2457 · **5226** · 2097 · 1795 · 1878 | 101 · **1212** · 180 · 98 · 79 |
+| t0 UP 2 | 2 | 179 | 1 key_mismatch, **1 expired** | 1/0 | 207 · **1163** · 267 · 263 · 242 | 1954 · 2015 · 1760 · 1808 · 1730 | 191 · 259 · 274 · 339 · 165 |
+| antes orden 1 (COMMIT 628 ms antes) | 3 | 200 | 3 key_mismatch | 3/1 | 122 · 246 · 369 · 228 · 242 | 1701 · 1669 · 1758 · 1719 · 1607 | 87 · 140 · 285 · 661 · 135 |
+| antes orden 2 (COMMIT 640 ms antes) | 3 | 200 | 3 key_mismatch | 3/1 | 123 · 332 · 390 · 239 · 358 | 1714 · 1582 · 1574 · 1590 · 1576 | 176 · 176 · 213 · 149 · 283 |
+| antes UP 1 (COMMIT 507 ms antes) | 1 | 180 | 1 key_mismatch | 1/0 | 119 · 1040 · 212 · 224 · 263 | 1773 · 1752 · 1596 · 1468 · 1458 | 55 · 335 · 169 · 436 · 271 |
+
+RSS máximo del proceso: 554–621 MiB (tope de la puerta 512 MiB sobre p95 de muestras; aquí el máximo). Ningún lector produjo por una marca en ninguna corrida: los productores extra son `expired`.
+
+**Lectura contra las metas duras:**
+- **Productores por marca = 1:** cumplido en 7/7 (orden = 3 commits = 3 refrescos; UP = 1). Los 3 productores adicionales de las corridas t0 orden 1 y t0 UP 2 son `expired`: la versión caducó por la ventana móvil de 30 días, no por una marca.
+- **Resumen en t≈60 con escritura en t=0 ≤ 500 ms:** cumplido en 1/4 (orden 2: 424). Fallido en 3/4 por dos causas ajenas al productor: (a) **caducidad de la ventana de 30 días** (orden 1: 947 con 2 `expired`; UP 2: 1 163 con 1 `expired`): en la copia anual un evento sale de la ventana cada ≈12 s en horario activo (≈289 por hora en el borde; 0 en los 5 minutos de la ventana de prueba), así que la versión caduca entre oleadas y el primer lector la reconstruye («lo paga el primer lector», D-A5c); (b) **serialización síncrona de los cortes** (UP 1: 824 con retraso del bucle de 1 212 ms y 20 cortes de 5 226 ms en la misma oleada; sin `expired`): dos tercios del corte son comprimir y persistir ~100 páginas por actor (§2.1) y los 20 actores lo hacen a la vez en el hilo; el Resumen de los demás actores espera detrás. Es el objeto del sprint 2.
+- **COMMIT 300–800 ms antes de la oleada 2: Resumen ≤ max(1 300, 1,2 × productor):** cumplido en 3/3 (orden 246 y 332; UP 1 040 con 20 esperas de reserva atendidas por un solo productor).
+- **Paridad con el canónico:** cumplida en pruebas (`tablero-paridad-facetas`, 10 vectores, y las 40 pruebas de los seis archivos afectados, 40/40 en serie).
+
+**Decisión sobre D-A5c (temporizador de frontera):** la causa (a) no se puede medir «limpia» ni resolver con el productor único: con o sin escritura, la versión caduca cada ≈12 s por la ventana móvil. Se construye el temporizador en el refrescador como extensión de D-A5b, apagable con él (valor por omisión aplicado y revisable por David; cifras en §4.14): cada versión producida avisa su vigencia; al vencer, el refrescador reserva y reconstruye como si hubiera una marca. Consecuencia esperada en la copia anual: ≈25 refrescos por corrida de 5 min (uno cada ≈12 s, ≈1,4 s de productor cada uno en caliente), que se miden en la tanda 3 con los contadores `fronteras_programadas` y `refrescos`. La ventana de inicio de corridas (minutos 05–48, precaución contra la hora en punto) deja de aplicarse desde la tanda 3: cruzar la hora pasa a ser una prueba del temporizador.
+
+**Otros hallazgos de la tanda 2:** retraso del bucle de 661–732 ms en oleadas sin escritura (orden 1 oleada 3, antes orden 1 oleada 4), coincidente con cortes de 3,3 s: mismo mecanismo que (b). RSS por encima del tope en todas las corridas, por las páginas por actor en memoria (sprint 2 lo retira; se vuelve a medir allí).

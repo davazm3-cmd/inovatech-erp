@@ -10,6 +10,10 @@
 //    después del último. Cada refresco abre REPEATABLE READ READ ONLY en su conexión y pasa por el mismo camino que un
 //    lector (crearLecturaTablero → preparar), así la entrada nace con la instantánea posterior al COMMIT.
 //  · Si un refresco falla, libera la reserva y los lectores producen como siempre; nada depende de él para ser correcto.
+//  · Fronteras temporales (D-A5c): cada versión producida (por un lector o por el refrescador) avisa su vigencia; al
+//    vencer (hora en punto, día civil o un evento que sale de la ventana de 30 días) el refrescador reserva y
+//    reconstruye como si hubiera una marca. En la copia anual la ventana de 30 días se cruza cada ≈12 s en horario
+//    activo, así que sin esto el primer lector de cada oleada volvía a producir («expired»).
 import pg from 'pg';
 import {vigilarConexiones} from './conexiones.js';
 import {crearLecturaTablero} from './dominio/tablero-produccion.js';
@@ -22,8 +26,24 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
   // primer refresco no paga una conexión nueva.
   const pool=vigilarConexiones(new pg.Pool({...config.db,max:1,min:1,idleTimeoutMillis:0,keepAlive:true}));
   const lectura=crearLecturaTablero(config);
-  const contadores={reservas:0,confirmadas:0,refrescos:0,agrupados:0,fallidos:0,cancelaciones:0,fronteras:0};
-  let enCurso=null,pendiente=false,detenido=true,baja=null,confirmadasSinCubrir=0;
+  const contadores={reservas:0,confirmadas:0,refrescos:0,agrupados:0,fallidos:0,cancelaciones:0,fronteras:0,fronteras_programadas:0};
+  let enCurso=null,pendiente=false,detenido=true,baja=null,bajaVigencias=null,confirmadasSinCubrir=0;
+  let temporizadorFrontera=null,fronteraProgramada=null;
+  const FRONTERA_MAX_MS=3_600_000,FRONTERA_MIN_MS=1;
+  function programarFrontera({vence_ms}) {
+    if(detenido||!Number.isFinite(vence_ms))return;
+    if(temporizadorFrontera){clearTimeout(temporizadorFrontera);temporizadorFrontera=null;}
+    // Si la versión nueva vence en la misma frontera que ya disparó (reloj de la base por delante del de Node), se
+    // reintenta con una espera mínima en vez de girar.
+    const repetida=fronteraProgramada!==null&&vence_ms<=fronteraProgramada;
+    const espera=Math.min(FRONTERA_MAX_MS,Math.max(repetida?500:FRONTERA_MIN_MS,vence_ms-Date.now()+1));
+    temporizadorFrontera=setTimeout(()=>{
+      temporizadorFrontera=null;if(detenido)return;
+      fronteraProgramada=vence_ms;contadores.fronteras_programadas++;contadores.reservas++;
+      lectura.reservar();confirmadasSinCubrir++;programar();
+    },espera);
+    temporizadorFrontera.unref?.();
+  }
   async function refrescar() {
     const c=await pool.connect();
     // Las confirmaciones anteriores a esta instantánea quedan cubiertas por este refresco; las posteriores, por el siguiente.
@@ -58,8 +78,10 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
     cancelar(){if(detenido)return;contadores.cancelaciones++;lectura.liberarReserva(1);},
   });
   return Object.freeze({
-    start(){if(!detenido)return;detenido=false;baja=cambios.suscribir(suscriptor);},
-    async stop(){detenido=true;baja?.();baja=null;pendiente=false;lectura.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
+    start(){if(!detenido)return;detenido=false;baja=cambios.suscribir(suscriptor);bajaVigencias=lectura.alProducir(programarFrontera);},
+    async stop(){detenido=true;baja?.();baja=null;bajaVigencias?.();bajaVigencias=null;pendiente=false;
+      if(temporizadorFrontera){clearTimeout(temporizadorFrontera);temporizadorFrontera=null;}
+      lectura.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
     // Solo pruebas y diagnóstico: espera a que no haya refresco en curso ni pendiente.
     async esperar(){while(enCurso){await enCurso;}},
     get activo(){return !detenido;},

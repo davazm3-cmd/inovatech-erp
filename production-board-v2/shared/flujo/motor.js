@@ -2,10 +2,33 @@ export const categoriaDeLinea = (line) => ({ fija: 'fija', removible: 'removible
 import {unidadParaEficiencia,kpiEficienciaFlujo,serieEficiencia} from './eficienciaFlujo.js';
 import {kpiPrecisionPronostico} from './precisionPronostico.js';
 
+const HOUR = 3600 * 1000;
+const round1 = (n) => Math.round(n * 10) / 10;
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+
+// Derivación pura de una UP activa a partir de su memo preparada: no muta la memo ni lee estado global.
+// `memo`: {unidad, procesoAntesMin, procesoMin, restanteH, startedTs}; `PLAZOS`: {jornadaH, umbralRiesgoH} (pueden faltar).
+export function derivarUnidadActiva(memo, nowMs, PLAZOS) {
+  const now = nowMs;
+  const jornada = PLAZOS?.jornadaH ?? null;
+  const umbralRiesgo = PLAZOS?.umbralRiesgoH ?? null;
+  const preparada = memo;
+  const base=preparada.unidad;
+  const edadH=Math.max(0,(now-base.createdTs)/HOUR);
+  const proceso=preparada.procesoAntesMin+(preparada.startedTs ? Math.min(preparada.procesoMin,(now-preparada.startedTs)/60000):0);
+  const horasLaborables=jornada?Math.max(1,(edadH/24)*jornada):null;
+  const etaTs=now+preparada.restanteH*HOUR;
+  const bufferH=base.dueTs==null?null:round1((base.dueTs-etaTs)/HOUR);
+  const sla=bufferH!=null&&bufferH<0?'incumplido':bufferH!=null&&umbralRiesgo!=null&&bufferH<umbralRiesgo?'en-riesgo':'ok';
+  return {...base,flowAgeDays:round1(edadH/24),leadTimeDays:round1(edadH/24),
+    waitingHours:round1(Math.max(0,((preparada.startedTs??now)-base.enteredTs)/HOUR)),
+    capacidadConsumidaMin:Math.round(proceso),flowEfficiency:horasLaborables?clamp(Math.round(proceso/60/horasLaborables*100),0,100):null,
+    etaTs,bufferH,sla};
+}
+
 // Una instancia por cálculo: configuración y reloj no se comparten entre peticiones.
 export function crearMotorFlujo(contexto) {
 const {STATIONS,FLOW_NOW_ISO,STATION_FLOW,PLAZOS,FLOW_HISTORY,FLOW_COSTS,FLOW_EVENT_LABELS,CONSTRAINT_ACTIONS,CAPACITY_FORECAST,FORECAST_ACCURACY,FORECAST_ESTADO,RESTRICCIONES} = contexto;
-const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const ahora = () => new Date(FLOW_NOW_ISO).getTime();
 
@@ -33,8 +56,6 @@ const UP_ESTADOS = {
   ENTREGADA:  { label: 'Entregada',  tone: 'emerald' },
 };
 
-const round1 = (n) => Math.round(n * 10) / 10;
-const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const sum = (arr, fn) => arr.reduce((a, x) => a + (fn(x) || 0), 0);
 
 // ── Formato ────────────────────────────────────────────────────────────────
@@ -145,20 +166,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
     const estable=u.status==='entregada'?contexto.unidadesEntregadas?.get(u):null;
     if(estable){units.push(estable);continue;}
     const preparada=u.status!=='entregada'?contexto.unidadesActivas?.get(u):null;
-    if(preparada){
-      const base=preparada.unidad;
-      const edadH=Math.max(0,(now-base.createdTs)/HOUR);
-      const proceso=preparada.procesoAntesMin+(preparada.startedTs ? Math.min(preparada.procesoMin,(now-preparada.startedTs)/60000):0);
-      const horasLaborables=jornada?Math.max(1,(edadH/24)*jornada):null;
-      const etaTs=now+preparada.restanteH*HOUR;
-      const bufferH=base.dueTs==null?null:round1((base.dueTs-etaTs)/HOUR);
-      const sla=bufferH!=null&&bufferH<0?'incumplido':bufferH!=null&&umbralRiesgo!=null&&bufferH<umbralRiesgo?'en-riesgo':'ok';
-      units.push({...base,flowAgeDays:round1(edadH/24),leadTimeDays:round1(edadH/24),
-        waitingHours:round1(Math.max(0,((preparada.startedTs??now)-base.enteredTs)/HOUR)),
-        capacidadConsumidaMin:Math.round(proceso),flowEfficiency:horasLaborables?clamp(Math.round(proceso/60/horasLaborables*100),0,100):null,
-        etaTs,bufferH,sla});
-      continue;
-    }
+    if(preparada){units.push(derivarUnidadActiva(preparada,now,PLAZOS));continue;}
     const order = ordersById[u.order_id] || null;
     const hermanas = porOrden[u.order_id];
     const nodes = rutas[`${u.route_code}@${u.route_version}`] || [];

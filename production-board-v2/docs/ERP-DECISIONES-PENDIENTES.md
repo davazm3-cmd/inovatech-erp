@@ -4996,9 +4996,10 @@ petición explícita (D-A5e y sprint 5).
   del cupo de 20. Si David lo acota, el sprint 1 se limita a «el primer lector tras la marca es el único productor».
 
 **D-A5c [T] · Temporizador interno en fronteras temporales**
-- **Hoy:** la caducidad en la hora en punto, el día y la ventana de 30 días la paga el primer lector.
-- **Por decidir:** temporizador en la frontera que dispara el mismo refresco que una marca.
-- **Afecta a:** sprint 3. **Fecha límite:** fin del sprint 1. **Valor por omisión:** no se construye.
+- **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
+- **Cifras medidas (tanda 2 del sprint 1, 2026-10-15):** en la copia anual un evento sale de la ventana móvil de 30 días cada ≈12 s en horario activo (≈289 por hora en el borde), así que la versión caduca entre oleadas aunque no haya escrituras; en 2 de 4 corridas con escritura en t=0 el Resumen de la oleada siguiente subió a 947–1 163 ms por `expired` (meta ≤ 500). Con el volumen real (≈100 órdenes/día) la frecuencia es del mismo orden.
+- **Aplicada por omisión (2026-10-15, derivada de D-A5b; revisable):** el refrescador recibe la vigencia de cada versión producida y, al vencer, reserva y reconstruye como si hubiera una marca (`refrescador-tablero.js`, contadores `fronteras_programadas`; prueba «frontera de la ventana de 30 días»). Se apaga con el refrescador. Costo esperado en la copia anual: ≈1 refresco cada ≈12 s (≈1,4 s de productor en caliente), medido en la tanda 3. Alternativa si el costo resulta alto: cuantizar la frontera de la ventana al minuto (decisión de producto: una UP saldría de «últimos 30 días» hasta 59 s tarde).
+- **Afecta a:** sprint 1 (construida) y 3. **Fecha límite:** cumplida.
 
 **D-A5d [T] · Commits locales por sprint y de resguardo**
 - **Hoy (antes):** 112 archivos sin commit en el worktree; nada del 13–14 de octubre en commit alguno.
