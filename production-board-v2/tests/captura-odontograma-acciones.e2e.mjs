@@ -10,16 +10,17 @@ const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw Error('Exige base y web propios del arnés ERP.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
-test('CA-049–054: selección, aviso parcial, copiar, deshacer, confirmar y puente en navegador',{timeout:120000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig())),corona=randomUUID(),puente=randomUUID();
+test('CA-049–054/224: selección y resultados deducidos de puente y removible en navegador',{timeout:120000},async()=>{
+ const db=new pg.Pool(ownerDb(cargarConfig())),corona=randomUUID(),puente=randomUUID(),removible=randomUUID();
  try{
   const c=await db.connect();
   try{await c.query('BEGIN');
-   for(const [item,name,charge,roles] of [
-    [corona,'Corona UX SINTÉTICA','pieza',[['unidad',true,false,false]]],
-    [puente,'Puente UX SINTÉTICO','unidad_puente',[['pilar_puente',true,false,false],['pontico',true,true,false]]]
+   for(const [item,name,category,charge,roles] of [
+    [corona,'Corona UX SINTÉTICA','fija','pieza',[['unidad',true,false,false]]],
+    [puente,'Puente UX SINTÉTICO','fija','unidad_puente',[['pilar_puente',true,false,false],['pontico',true,true,false]]],
+    [removible,'Removible UX SINTÉTICO','removible','celda',[['diente_repuesto',false,true,false],['pilar_removible',true,false,false]]]
    ]){
-    await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[LAB_ID,item]);
+    await c.query('INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,$3)',[LAB_ID,item,category]);
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,odontogram_symbol,odontogram_color)
       VALUES($1,$2,1,$3,'pieza','sin-detalles-v1',true,true,'principal',$4,$5,'incluye_material','definitiva',0,'■','#123456')`,[LAB_ID,item,name,name.toLowerCase().replaceAll(' ','-'),charge]);
     for(const [role,normal,absent,implant] of roles)await c.query('INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,$3,$4,$5,$6)',[LAB_ID,item,role,normal,absent,implant]);
@@ -68,16 +69,27 @@ test('CA-049–054: selección, aviso parcial, copiar, deshacer, confirmar y pue
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
 
    page.once('dialog',dialog=>dialog.accept());await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(puente);
-   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pilar_puente');await tooth(14).click();await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
-   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pontico');await tooth(15).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(15).click();await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');
+   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(14).click();await tooth(15).click();await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 14'}).inputValue(),'pilar_puente');assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 15'}).inputValue(),'pontico');
    await odont.getByRole('button',{name:'Proponer conectores entre vecinos'}).click();await odont.getByRole('button',{name:'Confirmar conectores propuestos'}).click();
    const drawing=odont.getByRole('img',{name:/Puente con dientes/});await drawing.waitFor();assert.equal(await drawing.locator('line').count(),2);assert.match(await drawing.getAttribute('aria-label'),/conectores/);
+   assert.match(await odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-16"]').textContent(),/Orden de boca: 16–15–14/);
+   assert.equal(await odont.getByRole('textbox',{name:/Orden de boca/}).count(),0,'el orden deducido no se teclea');
    const type=page.getByRole('combobox',{name:'Tipo',exact:true});
    page.once('dialog',async dialog=>{assert.match(dialog.message(),/el concepto principal/);assert.match(dialog.message(),/1 línea\(s\) clínicas/);await dialog.dismiss();});
    await type.selectOption('removible');assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',async dialog=>{assert.match(dialog.message(),/Podrá deshacerlo antes de guardar/);await dialog.accept();});
    await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await page.getByRole('button',{name:'Deshacer cambio de tipo'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   page.once('dialog',dialog=>dialog.accept());await type.selectOption('removible');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);
+   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(16).click();await tooth(17).click();
+   await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');await tooth(16).click();await tooth(17).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   const deduced=odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-18"]');assert.match(await deduced.textContent(),/Deducido de dientes repuestos, ganchos y diseño bilateral: superior · unilateral · 2 piezas repuestas/);
+   assert.equal(await odont.getByRole('textbox',{name:/Deducido|Extensión|Piezas repuestas/}).count(),0,'arcada, extensión y piezas se muestran sin campo de resultado');
+   await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pilar_removible');await tooth(18).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();assert.match(await deduced.textContent(),/2 piezas repuestas · 1 gancho/,'el gancho tiene su propia cantidad y no suma una pieza');
+   await odont.getByRole('checkbox',{name:'Diseño bilateral'}).check();assert.match(await deduced.textContent(),/superior · bilateral · 2 piezas repuestas/);
+   await odont.getByRole('button',{name:'Quitar diente 17 de esta línea'}).click();await odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'}).getByRole('button',{name:'Confirmar y continuar'}).click();assert.match(await deduced.textContent(),/superior · bilateral · 1 pieza repuesta/);
    assert.deepEqual(errors,[]);
   }finally{await browser.close();}
  }finally{await db.end();}

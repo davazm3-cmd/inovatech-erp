@@ -256,6 +256,7 @@ Una tarea en curso a la vez. No se presupone cambio de producto, integración o 
 
 Un sprint y una tarea en curso a la vez. No se presupone migración.
 
+
 **Cierre S13:** 3/3 tareas terminadas; [CA-221](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 4/4 prueba rechazo sin escritura y persistencia de los dos espacios interiores; build/lint 0 y unitarias 509/509. Sin cambio de producto o esquema; detalle y pruebas no ejecutadas en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
 
 ## S14 · acuse de envío del portal (CA-226)
@@ -300,3 +301,18 @@ Una tarea en curso a la vez. No se presupone migración.
 Una tarea en curso a la vez. Sin migración prevista.
 
 **Cierre S16:** 3/3 tareas terminadas; [CA-223](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 7/7, build/lint 0 y unitarias 509/509; detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S17 · resultados deducidos en Captura (CA-224)
+
+**Resultado funcional comprometido:** Removible, Fija y revisión muestran cada resultado deducido con su origen; la persona cambia dientes, ganchos, diseño bilateral, papel o fecha con motivo y el resultado se recalcula, sin campo editable para sobrescribirlo.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Inventario y línea base | Cotejar R-224/CA-224 con componentes, derivaciones y pruebas actuales; ejecutar focales puras y señalar brechas concretas de las tres pantallas. |
+| 2 | Removible y Fija | Navegador aislado: cambiar entradas y verificar arcada, extensión, piezas, cantidad por gancho/pieza, papel inicial y orden de boca; ningún resultado deducido es editable. Corregir solo defecto reproducido. |
+| 3 | Revisión de fecha y recargo | Navegador/API aislados: propuesta de fecha con concepto origen y recargo calculado; cambio de entrada actualiza el resultado y la fecha compromiso solo se cambia con motivo. Corregir solo defecto reproducido. |
+| 4 | Regresión y conciliación | Focales, build, lint, unitarias; API global si cambia servidor/HTTP, aislamiento e instalación si hay migración. Registrar evidencia, cerrar CA-224 solo con todas las partes comprobadas y hacer commit local selectivo. |
+
+Un sprint y una tarea en curso a la vez. No se presupone migración.
+
+**Cierre S17:** 4/4 tareas terminadas; [CA-224](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. Navegador aislado 1/1 en odontograma y 1/1 en revisión, API global final 1560 aprobadas/3 omitidas previstas/0 fallidas, build/lint 0 y unitarias 513/513; detalle, fallos previos y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).

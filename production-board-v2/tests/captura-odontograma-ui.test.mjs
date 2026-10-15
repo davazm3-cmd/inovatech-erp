@@ -18,6 +18,13 @@ test('Selección mantiene fuente y no fabrica conectores/material; quitar borra 
  const proposal=ui.proponerConectoresEditor(l);assert.deepEqual(proposal,[{tooth_a:12,tooth_b:11},{tooth_a:11,tooth_b:21}]);assert.deepEqual(l.connectors,[]);
  next.works[0].lines[0].connectors=proposal;const removed=ui.alternarDienteEditor(next,id(1),id(3),11,'pontico');assert.equal(removed.works[0].lines[0].teeth.length,2);assert.deepEqual(removed.works[0].lines[0].connectors,[]);
 });
+test('CA-224: el papel inicial del puente sale del estado y se puede cambiar expresamente',()=>{
+ const v=value(),before=structuredClone(v),meta={charge_unit:'unidad_puente',roles:[{role:'pilar_puente',admits_normal:true,admits_ausente:false},{role:'pontico',admits_normal:true,admits_ausente:true}]};
+ v.tooth_states=[{tooth:12,state:'ausente'}];const selected=ui.aplicarSeleccionEditor(v,{workId:id(1),lineKey:id(3),teeth:[13,12],role:'',meta});
+ assert.deepEqual(selected.applied,[13,12]);assert.deepEqual(selected.value.works[0].lines[0].teeth.map(t=>[t.tooth,t.role,t.mouth_order]),[[13,'pilar_puente',1],[12,'pontico',2]]);
+ const overridden=ui.aplicarSeleccionEditor(v,{workId:id(1),lineKey:id(3),teeth:[13],role:'pontico',meta});assert.equal(overridden.value.works[0].lines[0].teeth[0].role,'pontico');
+ assert.deepEqual(v.works,before.works);
+});
 test('Cambiar boca comparte estado sin cambiar líneas ni inventar sistema de implante',()=>{
  const v=value();v.works[0].lines[0].teeth=[{tooth:11,role:'unidad'}];const next=ui.estadoDienteEditor(v,11,'implante');assert.deepEqual(next.tooth_states,[{tooth:11,state:'implante'}]);assert.deepEqual(next.works,v.works);assert.deepEqual(v.tooth_states,[]);
  const normal=ui.estadoDienteEditor(next,11,'normal');assert.deepEqual(normal.tooth_states,[]);assert.deepEqual(normal.works,next.works);

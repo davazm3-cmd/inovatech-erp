@@ -14,7 +14,7 @@ async function save(payload){
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');revision--;throw e;}finally{c.release();}
 }
-const works=()=>[{id:randomUUID(),conceptos:[{item_id:item.item_id,item_version:item.version,business_days:5}]}];
+const works=()=>[{id:randomUUID(),conceptos:[{item_id:item.item_id,item_version:item.version,business_days:5,item_name:'Concepto rápido SINTÉTICO'}]}];
 test('R124: sin calendario no se supone semana,409',async()=>{
  await assert.rejects(leerCalendarioCaptura(owner,config),e=>e.status===409&&e.code==='CONFIGURACION_PENDIENTE');
 });
@@ -30,11 +30,11 @@ test('R124: última versión futura no sustituye calendario actualmente vigente'
  assert.equal((await leerCalendarioCaptura(owner,config)).revision,'2');
 });
 test('R126: backend convierte instante a zona laboratorio y usa concepto más lento',async()=>{
- const w=works();w[0].conceptos.push({...w[0].conceptos[0],business_days:7});
+ const w=works();w[0].conceptos.push({...w[0].conceptos[0],business_days:7,item_name:'Concepto lento SINTÉTICO'});
  const input='2026-08-08T01:00:00Z';
  const date=(await owner.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS d',[input,config.laboratoryTimezone])).rows[0].d;
  const r=await proponerFechasCaptura(owner,config,{received_at:input,trabajos:w});
- assert.equal(r[0].proposal_base_date,date);assert.equal(r[0].proposal_business_days,7);assert.equal(r[0].proposal_calendar_revision,'2');
+ assert.equal(r[0].proposal_base_date,date);assert.equal(r[0].proposal_business_days,7);assert.equal(r[0].proposal_item_name,'Concepto lento SINTÉTICO');assert.equal(r[0].proposal_calendar_revision,'2');
  const nullBase=await proponerFechasCaptura(owner,config,{received_at:null,trabajos:w});
  assert.equal(nullBase[0].proposed_due_date,null);assert.equal(nullBase[0].aviso,'Falta registrar la recepción');
 });

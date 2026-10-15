@@ -1,5 +1,5 @@
-// La suite comparte una base por proceso. Los dos primeros archivos verifican la
-// ausencia de una política global. CA180 configura seis ámbitos globales y crea
+// La suite comparte una base por proceso. Los casos de duplicados verifican la
+// ausencia de una ventana global. CA180 configura seis ámbitos globales y crea
 // 63 órdenes hasta su estado final; CA081 y CA085 configuran políticas globales,
 // CA016 y la revisión de dos trabajos cambian la política de visibilidad de
 // una clínica compartida. Los casos S2-A también revocan permisos de roles de
@@ -14,6 +14,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dir = 'apps/api/test-erp';
 const aislados = [
   ['api_sin_duplicados', 'captura-duplicados.test.js'],
+  ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
   ['api_ca081', 'captura-ca081-ambas-arcadas.test.js'],

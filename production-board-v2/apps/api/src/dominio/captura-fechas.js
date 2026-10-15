@@ -26,7 +26,7 @@ export async function proponerFechasCaptura(c,config,{received_at,trabajos}) {
     }
     const proposed=proponerFechaCaptura({received_date:receivedDate,business_days:slowest.business_days,calendar:calendar.payload});
     proposals.push({work_id:work.id,proposed_due_date:proposed,proposal_base_date:receivedDate,
-      proposal_business_days:slowest.business_days,proposal_item_id:slowest.item_id,
+      proposal_business_days:slowest.business_days,proposal_item_id:slowest.item_id,proposal_item_name:slowest.item_name??null,
       proposal_item_version:slowest.item_version,proposal_calendar_revision:calendar.revision,
       aviso:receivedDate==null?'Falta registrar la recepción':null});
   }

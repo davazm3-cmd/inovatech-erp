@@ -1,8 +1,8 @@
 import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
-let app,http,admin,tech,configuracionPrevia;before(async()=>{configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);}finally{if(app)await app.close();await owner.end();}});
-async function fixture(c){
+let app,http,admin,tech,configuracionPrevia;before(async()=>{configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);}finally{if(app)await app.close();await owner.end();}});
+async function fixture(c,{receivedAt=null}={}){
  const lab=config.labId,order=randomUUID(),work=randomUUID(),item=randomUUID(),line=randomUUID();
  const ctx=(await c.query("SELECT oc.id,cd.customer_id FROM order_contexts oc JOIN customer_dentists cd ON cd.laboratory_id=oc.laboratory_id AND cd.active WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL ORDER BY cd.customer_id LIMIT 1",[lab,USERS.recepcion])).rows[0];
  const dentist=(await c.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active LIMIT 1',[lab,ctx.customer_id])).rows[0].dentist_id;
@@ -12,8 +12,8 @@ async function fixture(c){
  await c.query("INSERT INTO catalog_item_version_roles VALUES($1,$2,1,'unidad',true,false,false)",[lab,item]);
  await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema)
   VALUES($1,$2,$3,$3,2,$4,$5,$5,'captura-v1')`,[lab,order,USERS.recepcion,ctx.customer_id,ctx.id]);
- await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
-  VALUES($1,$2::uuid,1,'Paciente105SINTÉTICO '||$2::uuid::text,$3,'adulta')`,[lab,order,dentist]);
+ await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,received_at)
+  VALUES($1,$2::uuid,1,'Paciente105SINTÉTICO '||$2::uuid::text,$3,'adulta',$4)`,[lab,order,dentist,receivedAt]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[lab,work,order]);
  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)
   VALUES($1,$2,1,$3,1,1,'pieza','sin-detalles-v1','{}',false)`,[lab,work,item]);
@@ -90,4 +90,20 @@ test('API acepta pedido completo, conserva revisión/cotización, demanda sólo 
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM charges WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,0);
  const meta=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}/revision`,headers:{'x-order-context':f.context}});assert.equal(meta.status,200,JSON.stringify(meta.body));assert.equal(meta.body.quote.revision,'1');assert.equal(meta.body.quote.complete,true);assert.ok(!('total' in meta.body.quote));assert.equal(meta.body.date_proposals[0].proposed_due_date,null);
  const again=await http.post(admin,path,{...body,expected_revision:accepted.body.revision});assert.equal(again.status,409);assert.equal(again.body.code,'YA_APROBADA');
+});
+
+test('CA-224: revisión API identifica el concepto de mayor plazo de la propuesta',async()=>{
+ const c=await owner.connect();let f;
+ try{await c.query('BEGIN');f=await fixture(c,{receivedAt:new Date().toISOString()});
+  await c.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[f.lab,f.context]);
+  const revision=(await c.query("SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario'",[f.lab])).rows[0].revision;
+  const settingOperation=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','SINTETICO-CA224','confirmed',200,'{}')",[f.lab,USERS.admin,settingOperation]);
+  await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'laboratorio.calendario',$2,$3,$4,$5,'Calendario SINTÉTICO CA224')",[f.lab,revision,JSON.stringify({vigente_desde:'2020-01-01',dias_laborables:[1,2,3,4,5],dias_no_laborables:[],dias_abiertos_extraordinarios:[]}),USERS.admin,settingOperation]);
+  await c.query("INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,'laboratorio.calendario',$2)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[f.lab,revision]);
+  await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}'WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[f.lab,USERS.admin,f.operation]);
+  await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ const response=await http.raw(admin,{url:`/api/v1/captura/ordenes/${f.order}/revision`,headers:{'x-order-context':f.context}});
+ assert.equal(response.status,200,JSON.stringify(response.body));const proposal=response.body.date_proposals[0];
+ assert.equal(proposal.proposal_item_id,f.item);assert.equal(proposal.proposal_item_name,'Concepto105SINTÉTICO');assert.equal(proposal.proposal_business_days,0);assert.ok(proposal.proposed_due_date);assert.ok(proposal.proposal_base_date);
 });

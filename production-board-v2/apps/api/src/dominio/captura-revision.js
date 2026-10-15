@@ -59,8 +59,8 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
    if(meta?.charge_unit==='celda'){
     const cell=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,ver,line.cell_extension,line.cell_from_pieces])).rows[0];
     if(!cell?.active)add('CELDA_INACTIVA','La prótesis debe tener una celda activa.');
-    items.push({item_id:id,item_version:ver,business_days:cell?.business_days??null});
-   }else items.push({item_id:id,item_version:ver,business_days:meta?.business_days??null});
+    items.push({item_id:id,item_version:ver,business_days:cell?.business_days??null,item_name:meta?.display_name??null});
+   }else items.push({item_id:id,item_version:ver,business_days:meta?.business_days??null,item_name:meta?.display_name??null});
   }
  }concepts.push({id:work.work_id,conceptos:items});}
  const proposals=dto.header.received_at?await proponerFechasCaptura(c,config,{received_at:dto.header.received_at,trabajos:concepts}):
