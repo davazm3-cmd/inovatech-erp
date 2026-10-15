@@ -43,10 +43,14 @@ test('el límite conserva un productor pendiente para lectores de la misma insta
     const snapshots=await Promise.all(clients.map(async c=>(await c.query('SELECT pg_current_snapshot()::text AS s')).rows[0].s));
     assert.equal(new Set(snapshots).size,1,'las lecturas comparten exactamente la instantánea RR');
     calls.push(cache(observed[0],{...ctx,filtro:'A'}));await started.promise;
-    calls.push(cache(observed[1],{...ctx,filtro:'B'}));
+    // Cada lector hace consultas antes de registrarse: B se registra antes de lanzar C para que ocupe el segundo cupo, y el
+    // cuarto lector (A) se reinserta al final de la LRU antes de liberar; alRegistrar avisa tras cada registro. Esperar esos
+    // avisos, y no un tick, hace deterministas el cupo y la expulsión (fallaban por tiempos en CI).
+    const registradoB=deferred(),registrado=deferred();
+    calls.push(cache(observed[1],{...ctx,filtro:'B'},undefined,{alRegistrar:()=>registradoB.resolve()}));await registradoB.promise;
     calls.push(cache(observed[2],{...ctx,filtro:'C'}));
-    calls.push(cache(observed[3],{...ctx,filtro:'A'}));
-    await queries.promise;
+    calls.push(cache(observed[3],{...ctx,filtro:'A'},undefined,{alRegistrar:()=>registrado.resolve()}));
+    await queries.promise;await registrado.promise;
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(counts.get('A'),1,'la expulsión no inicia otro productor A');
     assert.equal(counts.get('C')??0,0,'una tercera clave espera un cupo pendiente');

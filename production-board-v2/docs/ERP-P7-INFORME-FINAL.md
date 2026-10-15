@@ -2,6 +2,17 @@
 
 Para David. Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md). Informes por sprint: [0](ERP-P7-SPRINT-0-INFORME.md), [1](ERP-P7-SPRINT-1-INFORME.md), [2](ERP-P7-SPRINT-2-INFORME.md), [4a](ERP-P7-SPRINT-4A-INFORME.md), [4b](ERP-P7-SPRINT-4B-INFORME.md), [3](ERP-P7-SPRINT-3-INFORME.md). Evidencia: `../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/`.
 
+> **Corrección del 2026-10-15, mañana (después de este informe).** Las corridas de este informe se hicieron entre la 01:00
+> y las 07:30, sin actividad en los datos sintéticos (0 fronteras de la ventana de 30 días). En horario activo (08:00 en
+> adelante) el mismo código **no pasa la puerta mixta ni en el Mac**: Consumo corte 1 432 ms (presupuesto 1 000), y en
+> Linux el corte de Órdenes 812–1 007 ms (600). La memoria «RSS ≤ 512 MiB» medida en el Mac no es válida: en Linux la API
+> llega a 0,8–1,4 GiB (`VmHWM`). Detalle, cifras y opciones en [ERP-P7-D-A3-INFORME.md](ERP-P7-D-A3-INFORME.md). El GO de
+> abajo vale solo para la puerta nocturna.
+>
+> **Sprint 5:** la jornada de 10 h no se ejecutó; su procedimiento (`ERP-VOLUMEN-JORNADA-10H.md`) exige antes una puerta
+> de cinco minutos en verde sobre el mismo SHA, y la diurna no lo está. La aceptación en Railway no se ejecutó: la sesión
+> de la CLI local no tiene acceso al proyecto de rendimiento y su volumen tenía 575 MB libres (el plan pide ≥ 1 GB).
+
 ## 1. Resultado
 
 **La puerta mixta de cinco minutos pasa en todo salvo un punto:** el primer cálculo de Salud justo después de arrancar la API (ronda fría) queda en 2 027, 2 174 y 2 270 ms frente a 2 000. Todo lo demás está en presupuesto en las dos repeticiones de la ronda c (8d3dec6) y en la corrida sobre el código final (424029b): la ventana sostenida completa, incluida la oleada posterior a la escritura que antes fallaba en cuatro módulos; las rondas 2 y 3; el resto de la ronda fría; el arranque (6,7–7,4 s, regla de 8 s) y la memoria en la puerta mixta (RSS 441–488 MiB, tope 512). El corte de Órdenes pasa con poco margen (419–590 ms frente a 600).
