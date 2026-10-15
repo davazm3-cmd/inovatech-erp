@@ -21,6 +21,28 @@ Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 3». Se ej
 
 **Error de procedimiento registrado:** la primera puerta mixta de este sprint arrancó su API mientras yo editaba el código del mismo worktree; se detuvo, se descartó (`sprint-3/descartadas/`) y las mediciones se repitieron desde un worktree fijo en el commit medido (`/private/tmp/inovatech-p7-medicion`).
 
-## 3. Mediciones
+## 3. Mediciones (copia anual, 2 vCPU, configuración de D-A5a; `_analisis/p7-diagnostico-20261014/sprint-3/`)
 
-_Pendiente: diagnóstico de fases en frío, puerta mixta ×2 y solo Producción ×1 sobre 7bc5de9._
+**Diagnóstico en frío con trazas (7bc5de9, `P7_PHASE_TRACE=1`):** el arranque en caliente tarda 6,1 s antes de escuchar; en la ronda fría el corte de Producción bajó de 3,6–4,2 s a 742–788 ms y Salud de 7,7 s a 2,6–2,8 s. Fases de Salud en frío: salidas 405, coberturas 508, conflictos 302, brechas 457, fuentes 126 ms, auditoría 0,6 ms (caliente); la sonda de la cola de eventos (791 ms) solo corre con las trazas activadas.
+
+**Puerta mixta de cinco minutos (p95 / presupuesto, ms):**
+
+| Ruta | Ronda b, 7bc5de9 (mixto 1 / 2) | Ronda c, 8d3dec6 (mixto 1 / 2) |
+|---|---|---|
+| Ronda fría: Producción corte (2 000) | 816 / 862 | 611 / 784 |
+| Ronda fría: Órdenes corte (600) | 209 / 120 | 124 / 107 |
+| Ronda fría: Consumo corte (1 000) | 837 / 511 | 602 / 430 |
+| Ronda fría: Diferencias (4 000) | 2 697 / 2 505 | 2 878 / 3 227 |
+| Ronda fría: **Salud** (2 000) | 1 964 / 1 815 | **2 027 / 2 174** |
+| Rondas 2 y 3 | todas en presupuesto | todas en presupuesto |
+| Sostenida: **Órdenes corte** (600) | **698 / 729** | 462 / 419 |
+| Sostenida: Salud (2 000) | 642 / 839 | 915 / 865 |
+| Sostenida: Consumo corte (1 000) | 717 / 781 | 521 / 456 |
+| Sostenida: Producción corte (2 000) | 717 / 841 | 405 / 448 |
+| **Arranque de la API** (regla del arnés: 8 s) | **9 295 / 9 192** | 7 226 / 7 434 |
+| RSS máximo (512 MiB) | 435 / 441 | 441 / 488 |
+| Fallos de la puerta | arranque; Órdenes sostenida | solo Salud en la ronda fría |
+
+En la ronda b la oleada posterior a la escritura subía todas las rutas a la vez (retraso del bucle 132 ms): el primer corte de Producción de la generación serializaba la versión (≈340 ms de hilo) y la insertaba. En la ronda c el refrescador deja la versión lista a los ≈5 s del COMMIT (si hubo cortes en los últimos diez minutos y no hay otro refresco esperando) y el arranque calienta en paralelo: el corte de Órdenes en esa oleada bajó a 462 / 419 ms y el arranque a 7,2–7,4 s. Con eso, **la ventana sostenida y las rondas 2 y 3 quedan en presupuesto en las dos repeticiones**; la única falla es el primer cálculo de Salud tras arrancar (27 y 174 ms sobre 2 000).
+
+Salud es el único productor que no puede precalcularse al arrancar para los usuarios reales: su clave depende de la visibilidad del perfil y del estado de Equipos, que se lee con la sesión de quien consulta. La ronda d prueba un calentador que ejecuta una vez el cálculo de Salud con un perfil sintético, sin guardarlo, solo para calentar la base y los planes (e50e27f).
