@@ -4973,6 +4973,13 @@ petición explícita (D-A5e y sprint 5).
 - **Decidida (David, 2026-10-15):** se mide `VmRSS` de la API en un contenedor Linux local con la imagen de
   `Dockerfile.api` antes de producción (preparación del sprint 5); si el margen frente a 512 MiB es justo, se acotan los
   calentadores de arranque o las versiones en memoria.
+- **Medido (2026-10-15, 08:09–08:59, `ERP-P7-D-A3-INFORME.md`):** en Linux, con la imagen de `Dockerfile.api` y la puerta
+  de siempre, `VmHWM` 913–1 233 MiB en la mixta y 789–1 410 MiB en solo Producción; el heap solo llega a 610–881 MB. La
+  sonda del Mac subestima la memoria (macOS comprime y no cuenta lo comprimido: heap 836 MB con RSS 570 MiB), así que
+  ninguna comprobación «≤ 512 MiB» del Mac acredita memoria. `MALLOC_ARENA_MAX=2` recorta lo retenido tras GC pero no el
+  orden de magnitud. **512 MiB no es alcanzable con el diseño actual. Pendiente de David:** (a) aceptar la cifra (tope
+  ≥ 1,5 GiB en el host, puerta con `VmHWM` en Linux ≤ 1,25 GiB); (b) sprint para bajar el heap; (c) cerrar antes la
+  puerta diurna. Recomendación: (a) y luego (c).
 
 **D-A4 [O] · Puerta de GO**
 - **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
