@@ -106,14 +106,23 @@ export async function deserializarVersion(id,payload) {
 // «Persistida» solo cuando la transacción del corte confirma: si se revierte o se reintenta, otro corte la vuelve a
 // intentar. Fuera de un comando (pruebas que llaman directo) se marca en el acto.
 export function trasConfirmar(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alConfirmar))t.alConfirmar.push(f);else f();}
+// Lo que deshace una reversión del comando (o del savepoint de su negocio). Fuera de un comando no hay nada que deshacer.
+export function trasRevertir(c,f){const t=(c.cliente??c).transaccion;if(Array.isArray(t?.alRevertir))t.alRevertir.push(f);}
 
 export async function persistirVersion(c,config,v) {
+  // Comprobar y marcar en el mismo tramo síncrono: dentro del proceso solo un corte pasa, y queda «guardándose» hasta su
+  // COMMIT o su reversión (si otro lo intentara tras ese COMMIT con una instantánea anterior, la inserción chocaría y el
+  // comando se reintentaría). El candado de la base cubre a otros procesos.
   if(v.persistida||v.persistiendo)return false;
-  const {ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['production_board_versions',v.id])).rows[0];
-  if(!ok){contadores.omitidas_lock++;return false;}
+  v.persistiendo=true;
+  const soltar=()=>{v.persistiendo=false;};
+  if(Array.isArray((c.cliente??c).transaccion?.alRevertir))trasRevertir(c,soltar);
+  let ok;
+  try {({ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['production_board_versions',v.id])).rows[0]);}
+  catch(e){soltar();throw e;}
+  if(!ok){contadores.omitidas_lock++;soltar();return false;}
   const existe=(await c.query('SELECT 1 FROM production_board_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,v.id])).rowCount>0;
   if(!existe){
-    v.persistiendo=true;
     try {
       const payload=(v.payload?await v.payload:null)??await serializarVersion(v);
       // ON CONFLICT: otra transacción pudo confirmarla después de nuestra instantánea (REPEATABLE READ responde 40001 y el
@@ -121,9 +130,9 @@ export async function persistirVersion(c,config,v) {
       await c.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,rows_total,bytes,payload)
         VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,[config.labId,v.id,`${v.clave}:${v.id}`,v.total,payload.length,payload]);
       contadores.persistidas++;
-    } finally {v.persistiendo=false;}
+    } catch(e) {if(!Array.isArray((c.cliente??c).transaccion?.alRevertir))v.persistiendo=false;throw e;}
   }
-  trasConfirmar(c,()=>{v.persistida=true;});
+  trasConfirmar(c,()=>{v.persistida=true;v.persistiendo=false;});
   return true;
 }
 

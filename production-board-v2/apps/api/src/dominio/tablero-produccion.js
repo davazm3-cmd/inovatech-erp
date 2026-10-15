@@ -176,7 +176,7 @@ const MODELOS_POR_PREPARACION=2;
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
-    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity};
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -291,9 +291,12 @@ export function crearLecturaTablero(config) {
   // Sprint 3: el refrescador deja también la versión compacta de la clave de facetas completa (la de los perfiles con
   // órdenes y no conformidades) construida y serializada, fuera de las peticiones: el primer corte de la generación solo
   // la inserta, y la memo de filas que llena este modelo acelera el modelo de ese corte. Solo si hubo cortes de
-  // Producción en los últimos diez minutos (lo decide quien llama con `cortesRecientes`).
-  calcular.cortesRecientes=()=>Date.now()-compartido.ultimoCorte<10*60_000;
+  // Producción en los últimos diez minutos Y alguno llegó después de la última versión precalculada: con escrituras
+  // continuas se precalcula a lo sumo una versión por tanda de cortes, no una por refresco (medido: con 1 escritura/s y
+  // sin esta condición, 95 versiones en 120 s, transitorio de 755 MB y RSS de 559 MiB).
+  calcular.cortesRecientes=()=>Date.now()-compartido.ultimoCorte<10*60_000&&compartido.ultimoCorte>compartido.ultimaPrecalculada;
   calcular.precalcularVersion=async c=>{
+    compartido.ultimaPrecalculada=Date.now();
     const {t,raw}=await leer(c,null,{esperarReserva:false});
     const {stations,preparado}=raw.preparacion;
     construirPreparado({stations,preparado},config,false,t.ahora);

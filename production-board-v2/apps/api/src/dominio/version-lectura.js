@@ -5,7 +5,7 @@
 // laboratorio forma parte de la clave), así que la versión son exactamente los bloques que antes se copiaban por actor.
 // En memoria, un LRU pequeño por id para servir páginas antes de que confirme quien la persiste.
 import {randomUUID} from 'node:crypto';
-import {trasConfirmar} from './version-tablero.js';
+import {trasConfirmar,trasRevertir} from './version-tablero.js';
 
 const VERSIONES_EN_MEMORIA=4;
 const porCorte=new WeakMap(),lru=new Map();
@@ -26,9 +26,15 @@ export function versionDeCorte(corte,resource) {
 // La persiste el primer corte que gana el candado; los demás no esperan ni insertan (sus páginas salen de memoria
 // hasta que confirme). Queda marcada como persistida solo tras el COMMIT de ese corte; si se revierte, otro la reintenta.
 export async function persistirVersionLectura(c,config,v) {
-  if(v.persistida)return false;
-  const {ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['read_versions',v.id])).rows[0];
-  if(!ok){contadores.omitidas_lock++;return false;}
+  // Comprobar y marcar en el mismo tramo síncrono (ver persistirVersion en version-tablero.js).
+  if(v.persistida||v.persistiendo)return false;
+  v.persistiendo=true;
+  const soltar=()=>{v.persistiendo=false;};
+  if(Array.isArray((c.cliente??c).transaccion?.alRevertir))trasRevertir(c,soltar);
+  let ok;
+  try {({ok}=(await c.query('SELECT pg_try_advisory_xact_lock(hashtext($1),hashtext($2)) AS ok',['read_versions',v.id])).rows[0]);}
+  catch(e){soltar();throw e;}
+  if(!ok){contadores.omitidas_lock++;soltar();return false;}
   if(!(await c.query('SELECT 1 FROM read_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,v.id])).rowCount){
     // ON CONFLICT: si otra transacción la confirmó después de nuestra instantánea, REPEATABLE READ responde 40001 y el
     // comando se reintenta; los bloques solo se insertan con la cabecera propia.
@@ -40,7 +46,7 @@ export async function persistirVersionLectura(c,config,v) {
       contadores.persistidas++;
     }
   }
-  trasConfirmar(c,()=>{v.persistida=true;});
+  trasConfirmar(c,()=>{v.persistida=true;v.persistiendo=false;});
   return true;
 }
 

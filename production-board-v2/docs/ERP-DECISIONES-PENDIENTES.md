@@ -4977,6 +4977,12 @@ petición explícita (D-A5e y sprint 5).
   como alarma de estrés.
 - **Afecta a:** sprints 3–5. **Fecha límite:** fin del sprint 1. **Valor por omisión:** se reportan ambas; GO = cinco
   minutos.
+- **Cifras al cierre de la noche (2026-10-15, código final 8d3dec6, dos repeticiones):** la puerta pasa en la ventana
+  sostenida completa, en las rondas 2 y 3 y en toda la ronda fría salvo **Salud: 2 027 y 2 174 ms frente a 2 000** (el
+  primer cálculo de Salud por perfil tras arrancar la API; no se puede precalcular al arrancar porque su clave depende de
+  la visibilidad del perfil y de Equipos leído con la sesión). Es la única diferencia entre la puerta actual y el verde.
+  Opciones: aceptar la ronda fría de Salud con ese margen, pedir la optimización de las consultas propias de Salud, o
+  mantener la regla y seguir.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
@@ -5004,6 +5010,11 @@ petición explícita (D-A5e y sprint 5).
   la petición); un módulo que nadie mira no se recalcula. Se apaga con `options.refrescador` (todo) o
   `options.refrescadorLecturas:false` (solo este). El plan (§3, 4a) preveía para esta falla volver a la decisión de host
   (C); se intenta antes esta palanca porque es la misma que resolvió Producción en el sprint 1.
+- **Ampliada en el sprint 3 (2026-10-15, por omisión, revisable):** Salud también es refrescable (reutiliza las lecturas
+  de otros módulos de la petición original y aborta sin guardar si falta alguna); el refrescador del tablero deja lista
+  la versión del corte cuando hubo cortes en los últimos diez minutos y no hay otro refresco esperando; y con
+  `calentarConexiones` la API prepara antes de escuchar el tablero, la auditoría de inventario y los cortes por defecto de
+  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s).
 
 **D-A5c [T] · Temporizador interno en fronteras temporales**
 - **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.

@@ -131,3 +131,18 @@ test('versión precalculada: el refrescador la deja lista y el primer corte de l
     assert.equal(estadisticasVersiones().construidas,construidas,'el corte no construyó otra versión');
   } finally { await app.close(); }
 });
+
+// Con escrituras seguidas y sin cortes nuevos, el refrescador no precalcula otra versión (una por tanda de cortes).
+test('versión precalculada: sin cortes nuevos, varias escrituras seguidas no precalculan más versiones',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try {
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    await capturarOrden(http,recepcion,{patient:'Precálculo 1 · SINTÉTICO'});await app.refrescador.esperar();
+    const p1=app.refrescador.contadores.versiones_precalculadas??0;
+    for(let i=2;i<=3;i++){await capturarOrden(http,recepcion,{patient:`Precálculo ${i} · SINTÉTICO`});await app.refrescador.esperar();}
+    assert.equal(app.refrescador.contadores.versiones_precalculadas??0,p1,'sin cortes nuevos no hay más precálculos');
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    await capturarOrden(http,recepcion,{patient:'Precálculo 4 · SINTÉTICO'});await app.refrescador.esperar();
+    assert.equal(app.refrescador.contadores.versiones_precalculadas,p1+1,'un corte nuevo habilita un precálculo');
+  } finally { await app.close(); }
+});

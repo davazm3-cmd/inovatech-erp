@@ -46,3 +46,16 @@ Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 3». Se ej
 En la ronda b la oleada posterior a la escritura subía todas las rutas a la vez (retraso del bucle 132 ms): el primer corte de Producción de la generación serializaba la versión (≈340 ms de hilo) y la insertaba. En la ronda c el refrescador deja la versión lista a los ≈5 s del COMMIT (si hubo cortes en los últimos diez minutos y no hay otro refresco esperando) y el arranque calienta en paralelo: el corte de Órdenes en esa oleada bajó a 462 / 419 ms y el arranque a 7,2–7,4 s. Con eso, **la ventana sostenida y las rondas 2 y 3 quedan en presupuesto en las dos repeticiones**; la única falla es el primer cálculo de Salud tras arrancar (27 y 174 ms sobre 2 000).
 
 Salud es el único productor que no puede precalcularse al arrancar para los usuarios reales: su clave depende de la visibilidad del perfil y del estado de Equipos, que se lee con la sesión de quien consulta. La ronda d prueba un calentador que ejecuta una vez el cálculo de Salud con un perfil sintético, sin guardarlo, solo para calentar la base y los planes (e50e27f).
+
+**Ronda d (e50e27f, calentador de Salud con perfil sintético y sin caché):** arranque 8 451 ms (regla de 8 s) y Salud en la ronda fría 2 258 ms, sin mejora frente a la ronda c. **Se revirtió** (5749cd8; el código final es el de 8d3dec6) y se detuvieron las corridas restantes de esa ronda.
+
+## 4. Cierre del sprint 3 (2026-10-15 04:50)
+
+| Meta dura (plan) | Resultado |
+|---|---|
+| Solo Producción: Resumen, corte y página dentro de presupuesto en ronda fría, oleada posterior a la escritura (orden y UP) y oleadas calientes | **Cumplida.** Ronda fría: corte 611–862 ms (antes 4 199–4 978); oleadas: corte ≤ 841, Resumen ≤ 571, página ≤ 212 ms (presupuesto 2 000) en las cuatro puertas mixtas de las rondas b y c; la corrida dedicada de solo Producción sobre el código final está en la verificación final |
+| Meta blanda: cadencia fija | No ejecutada (D-A4 por omisión: GO = cinco minutos) |
+| Regla: si D-A1 estricta y la espera tras la escritura con UP supera 2 000 ms, decisión de David | No se activa (1 040 ms en el sprint 1) |
+| Regla: si el worker no baja el retraso del bucle de 100 ms, se revierte | No se construyó: el retraso ya quedó en 21–132 ms sin él |
+
+**Decisión:** queda como código final el de la ronda c. La única falla de la puerta mixta es el primer cálculo de Salud tras arrancar la API (2 027 / 2 174 ms frente a 2 000); se entrega a David con D-A4.

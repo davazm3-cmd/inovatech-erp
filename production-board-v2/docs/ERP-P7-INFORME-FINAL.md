@@ -4,23 +4,27 @@ Para David. Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md). Informes p
 
 ## 1. Resultado
 
-_RESULTADO_
+**La puerta mixta de cinco minutos pasa en todo salvo un punto:** el primer cálculo de Salud justo después de arrancar la API (ronda fría) queda en 2 027 y 2 174 ms frente a 2 000. Todo lo demás está en presupuesto en las dos repeticiones finales (commit 8d3dec6, código final): la ventana sostenida completa, incluida la oleada posterior a la escritura que antes fallaba en cuatro módulos; las rondas 2 y 3; el resto de la ronda fría; el arranque (7,2–7,4 s, regla de 8 s) y la memoria (RSS 441–488 MiB, tope 512).
+
+En la línea base (B0), la misma puerta fallaba en la oleada posterior a la escritura en Salud (7,6–7,9 s), Consumo (5–6,4 s), corte de Producción (3–3,5 s), Órdenes (2,2–2,5 s) y Resumen (1,7–2,2 s), y en la ronda fría en cuatro rutas.
+
+Sobre la meta de 2 000 ms que preguntaste antes de dormir: se cumple en todas las rutas en operación normal; el único caso que la excede es el primer cálculo de Salud tras un reinicio, por 27–174 ms.
 
 ## 2. La puerta P6 (mixta de cinco minutos, 20 actores, copia anual de 26 000 órdenes, PostgreSQL de 2 vCPU)
 
 p95 en la ventana sostenida / presupuesto, ms. «Fría» es la ronda 1, la primera lectura de cada módulo tras arrancar la API.
 
-| Ruta (presupuesto) | B0 (antes de A) | Sprint 2 | 4a | 4b | 3, ronda c | 3, ronda d |
-|---|---|---|---|---|---|---|
-| Producción Resumen (2 000) | 1 705–2 238 | 485 / 595 | 287 / 424 | 392 / 473 | 255 / 254 | _D_ |
-| Producción corte (2 000) | 2 972–3 524 | 706 / 919 | 729 / 774 | 736 / 828 | 405 / 448 | _D_ |
-| Órdenes corte (600) | 2 200–2 500 | 2 883 / 3 028 | 588 / **742** | **680 / 636** | 462 / 419 | _D_ |
-| Salud (2 000) | 7 600–7 900 | **8 787 / 7 380** | 1 439 / 1 781 | 1 737 / 1 716 | 915 / 865 | _D_ |
-| Consumo corte (1 000) | 5 000–6 400 | **4 682 / 4 709** | 669 / 857 | 766 / 790 | 521 / 456 | _D_ |
-| Diferencias (4 000) | — | **6 822 / 5 831** | 126 / 175 | 68 / 111 | 121 / 140 | _D_ |
-| Ronda fría: rutas fuera de presupuesto | 4 | 4 | 4–5 | 4 | **1 (Salud 2 027 / 2 174)** | _D_ |
-| Arranque de la API (≤ 8 s) | 0,3 s | 0,3 s | 0,3 s | 0,3 s | 7,2 / 7,4 s | _D_ |
-| RSS máximo (512 MiB) | 558–820 | 488 / 499 | 472 / 446 | 418 / 434 | 441 / 488 | _D_ |
+| Ruta (presupuesto) | B0 (antes de A) | Sprint 2 | 4a | 4b | 3, ronda c (final) |
+|---|---|---|---|---|---|
+| Producción Resumen (2 000) | 1 705–2 238 | 485 / 595 | 287 / 424 | 392 / 473 | 255 / 254|
+| Producción corte (2 000) | 2 972–3 524 | 706 / 919 | 729 / 774 | 736 / 828 | 405 / 448|
+| Órdenes corte (600) | 2 200–2 500 | 2 883 / 3 028 | 588 / **742** | **680 / 636** | 462 / 419|
+| Salud (2 000) | 7 600–7 900 | **8 787 / 7 380** | 1 439 / 1 781 | 1 737 / 1 716 | 915 / 865|
+| Consumo corte (1 000) | 5 000–6 400 | **4 682 / 4 709** | 669 / 857 | 766 / 790 | 521 / 456|
+| Diferencias (4 000) | — | **6 822 / 5 831** | 126 / 175 | 68 / 111 | 121 / 140|
+| Ronda fría: rutas fuera de presupuesto | 4 | 4 | 4–5 | 4 | **1 (Salud 2 027 / 2 174)**|
+| Arranque de la API (≤ 8 s) | 0,3 s | 0,3 s | 0,3 s | 0,3 s | 7,2 / 7,4 s|
+| RSS máximo (512 MiB) | 558–820 | 488 / 499 | 472 / 446 | 418 / 434 | 441 / 488|
 
 ## 3. Qué se construyó (todo en commits locales; nada subido)
 
@@ -34,13 +38,23 @@ p95 en la ventana sostenida / presupuesto, ms. «Fría» es la ronda 1, la prime
 
 ## 4. Lo que queda y lo que decide David
 
-_PENDIENTES_
+1. **D-A4: ¿la ronda fría decide el GO?** Es lo único que separa la puerta del verde. Opciones: (a) aceptar que el primer cálculo de Salud tras un reinicio supere 2 s por menos de 0,2 s; (b) pedir una optimización de las consultas propias de Salud (salidas 405, coberturas 508, conflictos 302, brechas 457 ms en frío); (c) mantener la ronda fría como decisiva y seguir. Probé esta noche calentar Salud al arrancar con un perfil sintético: no bajó Salud y subió el arranque a 8,45 s; se revirtió.
+2. **Extensión de D-A5b (aplicada por omisión, revisable):** el refrescador de lecturas recalcula Salud, consumo, diferencias, auditoría y corte de Órdenes tras cada tanda de commits, solo para lo leído en los últimos diez minutos. Es la pieza que más movió la puerta; su costo es trabajo de fondo en la base con escrituras continuas.
+3. **Cambios de diseño declarados:** el modelo del tablero se comparte por segundo entre cortes y Resumen (el reloj del modelo es el del primero de ese segundo; la hora del corte no cambia); el arranque de la API tarda ≈7 s más porque prepara las lecturas antes de escuchar.
+4. **Hallazgo H-P7-01 (previo, no corregido):** un evento de orden malformado en cuarentena hace que la lista de Diferencias sin filtros responda 500 para todo el laboratorio. Hay que decidir qué demanda cuenta cuando el último evento está en cuarentena.
+5. **`erp-tablero-barras` (navegador):** falla igual antes del sprint 2 («la barra horizontal queda al pie del área visible», 751 ≠ 800); previa y ajena a P7.
+6. **Sin autorización, no ejecutado:** push, PR, fusión a `dev`, despliegue y el sprint 5 (jornada de 10 h y aceptación en Railway). D-A1 (estricta), D-A2 (estricta) y D-A3 (512 MiB) siguen con su valor por omisión; la cadencia fija de 6 000 s se omitió por D-A4.
+7. **No hecho del plan:** pieza 8 del sprint 1 (instantánea anterior con comprobación de marcas; la revisión mostró que debe evaluarla el productor), Diferencias con base por generación (4a, punto 3; no cambia la puerta) y el sprint 4c (Consumo como descriptor; su corte ya cumple). Las metas internas del sprint 2 para la página de Producción (p95 ≤ 60 ms) no se cumplen: queda en 113–212 ms, dentro de su presupuesto de 2 000.
 
 ## 5. Ramas, commits y cómo verificar
 
-_RAMAS_
+- Todo está en la rama local **`feat/p7-version-compartida`** (worktree `/private/tmp/inovatech-p7-railway`), que sale de a99dd4b (origin/dev + 25 commits de la línea anterior) y llega a la punta de esta noche. Las ramas intermedias (`feat/p7-s2-descriptor`, `feat/p7-s4a`, `feat/p7-s3-arranque`) son prefijos de ella y pueden borrarse. Nada se subió.
+- Migraciones nuevas: **102** (versión del tablero de Producción) y **103** (versiones de lectura de Órdenes), con sus contratos de privilegios; probadas con `test:db-isolation`.
+- Verificación final sobre la punta: _VERIFICACION_
+- Para repetir la puerta: `dev/erp/entorno-prueba.mjs --caso <caso> --sin-servidores -- node dev/erp/volumen/clonar-evidencia.mjs innovatech_erp_local_test_p5_anual26000 dev/erp/volumen/verificar-concurrencia.mjs --resultado <json> --modo mixto --rondas 3 --segundos 300 --pausa-ms 60000 --intervalo-escritura-ms 360000 --primera-fria --primero-corte-produccion --preparar-cola --escrituras --diagnostico-event-loop --perfil-cpu`, con `ERP_COMPOSE_PROJECT=inovatech-escala-20261009 ERP_DB_PORT=55465 ERP_OIDC_PORT=58092`.
 
 ## 6. Errores de procedimiento de esta noche
 
 - Medí una corrida desde el mismo worktree que estaba editando (sprint 3): se detuvo, se descartó y desde entonces se mide desde un worktree fijo en el commit medido.
-- Corrí pruebas mientras medía en dos ocasiones (primera corrida del sprint 2; dos corridas de solo Producción de la ronda c del sprint 3): esas corridas quedan marcadas y no se usan para conclusiones.
+- Corrí pruebas mientras medía en dos ocasiones (primera corrida del sprint 2; dos corridas de solo Producción de la ronda c del sprint 3, que además arrancaron con el worktree de medición recién movido): quedan marcadas y no se usan para conclusiones.
+- Probé un calentador de Salud (e50e27f) que empeoró el arranque; se revirtió (5749cd8) y la ronda d se detuvo.
