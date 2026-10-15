@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S20 cerrados (detalle abajo); S21 por definir**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `f449ed1` al iniciar S20). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S21 cerrados (detalle abajo); S22 por iniciar**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `6f6b479` al iniciar S21). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -415,3 +415,29 @@ carga; grupo `api` 1368/1368; 3 Playwright omitidas por `--sin-servidores`. Nave
 Adelanto de S21 (OK de David): `captura-estado-recuperacion` fallaba desde que nació (6251f9d) porque sembraba un contexto
 `lab_staff` sin `capture_duty`; corregida la siembra, 1/1. Detalle en
 [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente según la secuencia provisional: S21, por definir.
+
+## S21 · contexto y autoridad sin mezcla de facultades (CA-011, CA-012, CA-013) · 2026-10-15
+Filas de §11.1 con aserción parcial según el dictamen previo; se reconfirman con corrida fresca. Subagentes Sonnet con sus
+archivos y `--caso` (`s21t*`); una tarea en curso y S21 como único sprint activo. Las vecinas parciales de §11.1 quedan en
+su backlog: entran en otro sprint si la línea base muestra que comparten prueba sin crecer el lote.
+1. **Prueba de navegador `captura-estado-recuperacion`** (adelantada con OK de David). Hecha: sembraba un contexto
+   `lab_staff` sin `capture_duty`; corregida la siembra, 1/1 (commit `6f6b479`).
+2. **Línea base y cotejo.** Corrida fresca de las pruebas existentes de contexto, acceso y campos no permitidos; anotar por
+   fila qué parte del dado/cuando/entonces ya se afirma y la brecha exacta.
+3. **CA-011 y CA-013 (V-086).** Un usuario con contexto de recepción y otro de clínica: el pedido con el contexto de la
+   clínica toma cliente y dentista del contexto y rechaza `rol`, `customer_id`, `dentist_id` con 400 `CAMPO_NO_PERMITIDO`;
+   en un pedido de Guarda se rechazan `precio`, `descuento`, `porcentaje_urgencia`, `fecha_compromiso`, `fecha_recepcion`,
+   `nota_interna` y campos de Removible con el nombre del campo, sin guardar nada; una edición válida no cambia estado,
+   cliente, aceptación ni importe congelado.
+4. **CA-012 (V-001 a V-004).** Detalle de una orden de la clínica B pedido por la clínica A: 401 sin sesión, 403 sin
+   permiso sin revelar existencia, 400 con parámetro inválido; nunca 404 antes de 403 y ningún mensaje nombra orden,
+   dentista ni cliente ajenos. Si falta una capa de producto, se detalla antes de construirla.
+5. **Regresión y conciliación.** Build/lint/unitarias; `test:api` si cambia servidor; navegador si cambia pantalla;
+   actualizar las tres filas; commit local selectivo.
+
+### Cierre S21 · 2026-10-15 · 5/5
+CA-011, CA-012 y CA-013 a **verificado** con `captura-s21-autoridad.test.js` (4 pruebas). Cambio de producto: el rechazo
+de `header.received_at` desde el portal nombra el campo (`CAMPO_NO_PERMITIDO`, V-086). CA-012: con permiso, una orden de
+otra clínica responde 404 igual que una inexistente, conforme a V-004. Regresión: build/lint 0, unitarias 515/515,
+`test:api` 48 grupos 1574/1577 (3 Playwright omitidas por `--sin-servidores`), focal 16/16. Sin migración. Detalle en
+[CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente: S22 (§11.2).

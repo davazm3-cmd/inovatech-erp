@@ -89,7 +89,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  if(body.header.requested_due_date&&body.header.requested_due_date<today||body.works.some(w=>w.requested_due_date&&w.requested_due_date<today))throw new ApiError(422,'FECHA_PASADA','La fecha deseada no puede ser anterior a hoy.');
  const existing=orderId?await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true}):null;
  if(existing?.cycle.cancelled_at||existing?.cycle.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
- if(!edicionEnviada&&!kindLab(authority.context)&&body.header.received_at!==null&&!(conversionPresupuesto&&existing&&mismoInstanteRecepcion(body.header.received_at,existing.header.received_at)))throw new ApiError(400,'DATOS_INVALIDOS','El portal no puede fijar datos de recepción del laboratorio.');
+ if(!edicionEnviada&&!kindLab(authority.context)&&body.header.received_at!==null&&!(conversionPresupuesto&&existing&&mismoInstanteRecepcion(body.header.received_at,existing.header.received_at)))throw Object.assign(new ApiError(400,'DATOS_INVALIDOS','El portal no puede fijar datos de recepción del laboratorio.'),{field_errors:[{campo:'header.received_at',codigo:'CAMPO_NO_PERMITIDO',mensaje:'La solicitud trae un dato que este formulario no captura: header.received_at.'}],work_errors:[]});
  if(existing?.awaiting_clinic_approval)throw new ApiError(409,'APROBACION_CLINICA_PENDIENTE');
  if(conversionPresupuesto){
   if(!existing||!existing.cycle.published_at||existing.cycle.review_status!=='borrador'||existing.cycle.discarded_at||existing.cycle.cancelled_at||existing.cycle.delivered_at)throw new ApiError(409,'TRANSICION_INVALIDA');

@@ -1118,3 +1118,47 @@ por grupos: 47 aislados verdes salvo `api_lecturas` (57014 por carga externa; re
 grupo `api` (`s20t4_api`) 1368/1368; 3 omitidas (Playwright con `--sin-servidores`); ninguna sin ejecutar. Navegador:
 focales del texto, `captura-s2-permisos` 1/1, `captura-s2a-cuenta` 1/1, `captura-estado-recuperacion` 1/1. CA-010 y
 CA-028 → verificado. Sin migración. Siguiente: definir S21 (CA-011/012/013 y §11.1) antes de iniciarlo.
+
+### Inicio S21 · 2026-10-15 · HEAD `6f6b479`
+David: «dale a S21». Filas CA-011, CA-012, CA-013 (§11.1). Tarea 1 (prueba de navegador de recuperación) ya hecha en el
+cierre de S20. En curso: tarea 2, línea base y cotejo (explorador Sonnet, solo lectura, casos `s21t2_*`).
+
+**S21 tarea 2 hecha (línea base, verificador Sonnet).** Suites existentes 15/15 (`s21t2_a`–`d`); sonda propia 3/3
+(`s21t2_e`, `/private/tmp/captura-s21-t2/`). El producto cumple CA-011 y CA-013 salvo un hueco: `header.received_at` desde
+el portal daba 400 `DATOS_INVALIDOS` sin nombrar el campo (V-086 exige `CAMPO_NO_PERMITIDO` con el campo) → corregido en
+`dominio/captura-ordenes.js:92`. CA-012: orden real 401 → 403 → 400 → 404; con permiso, la orden de otra clínica responde
+404 idéntico a una inexistente; se lee conforme a V-004 («el recurso no existe, ya autorizado el actor») y a «nunca 404
+antes de 403»: no requiere decisión. Nombres de la API: no hay precio, descuento ni nota interna en el pedido (caen en
+`CAMPO_NO_PERMITIDO`); la fecha de recepción es `header.received_at`. En curso: tareas 3 y 4 en un archivo nuevo
+`captura-s21-autoridad.test.js` (ejecutor Sonnet, casos `s21t3_*`).
+
+**S21 tareas 3 y 4 hechas.** Archivo nuevo `apps/api/test-erp/captura-s21-autoridad.test.js` (ejecutor Sonnet) con cuatro
+pruebas: CA-011 (usuario con contexto de recepción y de clínica; campos de autoridad 400 `CAMPO_NO_PERMITIDO` con nombre;
+cliente/dentista ajenos y contexto cruzado 403; conteos sin cambio; control de laboratorio), CA-012 (401 → 403 → 400 →
+404; ajena e inexistente con cuerpo idéntico salvo `request_id`; sin datos ajenos en ningún cuerpo), CA-013 (19 campos ×
+lugar y `header.received_at` con su nombre) y edición: borrador del portal 200 sin cambiar cliente, estado, folio,
+aceptación ni congelado; orden aceptada → 409 `PEDIDO_ACEPTADO` (V-017/V-315) exacto en vista previa y edición, sin cambiar
+fila, importe, cotizaciones ni instrucciones. Revisión propia: la prueba aceptaba «403 o 409» y «≥400»; sonda
+`s21t3_sonda` mostró 409 `PEDIDO_ACEPTADO` y se fijó ese código. Límite: la orden aceptada no se incorporó al circuito,
+así que el congelado real del importe (`frozen_at`) no se ejerce; queda anotado. Focal `s21t3_e` (S21 + ordenes + edición
+portal + validación agregada) 16/16. En curso: tarea 5, regresión completa.
+
+**Preparación de S22 (§11.2, CA-029–038), solo lectura, sin corridas; explorador Sonnet.** El dictamen previo quedó viejo:
+CA-032 ya tiene aserciones (`captura-alta-rapida-dentista.e2e.mjs`, `.test.mjs`, `captura-alta-rapida-alcance.e2e.mjs`;
+falta afirmar «sin usuario»), CA-033 y CA-034 están casi listas (falta la ausencia de cédula y la llave cruzada entre
+dentistas). Parciales: CA-029 (CASO-057, edición de un trabajo sin tocar el otro, `quantity` no cobra), CA-030 (columnas
+de quién/cuándo del pedido de portal y sucursal enviada inmutable), CA-035 (`CAMPO_NO_PERMITIDO` del folio externo,
+impresión), CA-036 (versión con autor y motivo en cada edición de textos), CA-037 y CA-038 (4 000 se guarda y 4 001 se
+rechaza: posible error genérico de la base en vez de `TEXTO_DEMASIADO_LARGO`). Contradicción interna de la SPEC en CA-031:
+V-042 dice 422 `DENTISTA_REQUERIDO`, CA-031 dice 422 `CAMPO_OBLIGATORIO`, y el producto responde 400 `DATOS_INVALIDOS`
+con `CAMPO_OBLIGATORIO` en `header.requesting_dentist_id`: decisión de David antes de afirmarla.
+
+**Decisión de David sobre CA-031 (2026-10-15, «ale», leído como opción a).** El sistema queda como está: sin dentista
+responde 400 `DATOS_INVALIDOS` con `CAMPO_OBLIGATORIO` en `header.requesting_dentist_id` y no guarda nada. Se corrigieron
+V-042 y CA-031 en la SPEC con nota fechada. El oráculo de cálculo (`tests/oraculo/calc-spec.mjs:775`) conserva su bloqueo
+interno `DENTISTA_REQUERIDO`: es un nombre del oráculo, no de la API. CA-031 entra en S22.
+
+### Corte de cierre S21 · 2026-10-15 · 5/5
+Regresión (`/private/tmp/captura-s21-t5/`): build/lint 0; unitarias 515/515; `test:api` 48 grupos, 1574 aprobadas, 0
+fallidas, 3 omitidas (Playwright con `--sin-servidores`); ninguna sin ejecutar. CA-011, CA-012, CA-013 → verificado.
+Pendiente anotado: congelado real del importe al editar tras incorporar al circuito (CA-013). Sin migración.
