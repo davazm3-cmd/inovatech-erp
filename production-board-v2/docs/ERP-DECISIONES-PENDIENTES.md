@@ -4951,6 +4951,10 @@ petición explícita (D-A5e y sprint 5).
   **acotada** (recibe la última versión completa con su hora visible; quien escribió sí espera a su propia escritura).
 - **Afecta a:** sprints 1 y 3. **Fecha límite:** fin del sprint 0, con la cifra del productor único tras escritura medida
   en la corrida (c). **Valor por omisión:** estricta.
+- **Cifra medida (sprint 0, 2026-10-14):** productor único tras escritura ≈1,25 s si la escritura no toca UP y ≈2,3–2,6 s
+  si avanza una UP (la fuente de unidades también se invalida), con 20 lectores simultáneos; 1,4 s a concurrencia 1. Se
+  aplica el valor por omisión (estricta) hasta que David decida; con el refrescador (D-A5b) la espera solo ocurre si la
+  escritura cae dentro de ese intervalo antes de la lectura.
 
 **D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud**
 - **Hoy:** se recalcula entera en el siguiente GET de Salud tras cualquier marca.
@@ -4963,6 +4967,9 @@ petición explícita (D-A5e y sprint 5).
 - **Por decidir:** si 512 MiB es el límite del host real o una herencia del plan; se mide como `VmRSS` en Linux.
 - **Afecta a:** sprints 2 y 4a. **Fecha límite:** fin del sprint 0. **Valor por omisión:** 512 MiB como objetivo; metas
   intermedias en meseta y transitorio; dos versiones compactas en memoria como tope.
+- **Cifras medidas (sprint 0):** sonda local de macOS 558–820 MiB de RSS máximo y 833–919 MiB de heap máximo; meseta tras
+  `gc()` 158–218 MB; transitorio por oleada 150–390 MB (solo Producción). Sin respuesta de David: se aplica el valor por
+  omisión.
 
 **D-A4 [O] · Puerta de GO**
 - **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
@@ -4972,12 +4979,14 @@ petición explícita (D-A5e y sprint 5).
   minutos.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
-- **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 160 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
-  y 118 GB en el clúster al 2026-10-14; disco del Mac al 96 %.
+- **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
+  y 118 GB en el clúster al 2026-10-14 (podadas esa noche a 18 bases y 21 GB); disco del Mac al 96 % (71 % tras la poda).
 - **Decidida (2026-10-14, derivada de «adelante con el plan»):** `docker update --cpus 4` solo durante las corridas (b);
   `ALTER SYSTEM` (`shared_buffers` 768 MB, `work_mem` 32 MB, `effective_cache_size` 2 GB, `jit` off) con reinicio del
   contenedor existente; poda de bases «entorno-prueba» huérfanas conservando las copias anuales y las de Codex; sin
   proyecto Compose nuevo. Se registra en el informe del sprint 0 con `pg_settings` y la lista podada.
+- **Ejecutada (2026-10-14, 19:35 y 21:11):** 32 clones podados (118 GB → 21 GB); configuración aplicada y conservada;
+  cuota a 4 vCPU solo durante las dos corridas (b) y restaurada a 2. Resultado: la puerta siguió fallida (ver informe).
 
 **D-A5b [T] · Refrescador en proceso disparado por el commit**
 - **Hoy:** no existe; el primer lector produce dentro de su petición; `registrarTrasConfirmacion` del candidato corre
@@ -5002,6 +5011,7 @@ petición explícita (D-A5e y sprint 5).
 - **Por decidir:** push de resguardo sin PR y PR a `dev` con esos 25 commits más el de correcciones de caché, para que A
   parta de `dev`.
 - **Fecha límite:** fin del sprint 0. **Valor por omisión:** A sigue apilada y su PR final incluirá esos commits.
+- **Estado al cierre del sprint 0 (2026-10-14):** sin respuesta; se aplica el valor por omisión. Sin push de nada.
 
 **D-A6 [L] · Personas conectadas a la vez y frecuencia de escrituras en pico**
 - **Hoy:** supuestos de prueba: 20 sesiones y 1 escritura cada 360 s en el arnés; «100 órdenes/día, 20 a la vez» del
@@ -5018,6 +5028,9 @@ petición explícita (D-A5e y sprint 5).
 - **Por decidir:** migración nueva al estilo de la 096 que exima las marcas sin efecto sobre Producción.
 - **Fecha límite:** día 1 del sprint 1, con el conteo de causas del día 3 del sprint 0. **Valor por omisión:** no se hace;
   el refrescador absorbe esas marcas.
+- **Conteo del sprint 0:** en 300 s de carga con una escritura, 2–4 marcas: una por comando no exento y 0–1 del outbox;
+  planificador apagado. Sin cola pendiente no hay marcas espurias que justifiquen una migración ahora; se aplica el valor
+  por omisión.
 
 **D-A8 [O] · Reloj del corte de Producción**
 - **Hoy:** el del POST (`corte` = `transaction_timestamp` del POST; SLA y riesgo calculados con él).

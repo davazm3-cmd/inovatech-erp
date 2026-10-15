@@ -52,6 +52,13 @@ test('oleadas libres agrupan por intervalo de inicio y rechazan parámetros inv�
   assert.equal(r.oleadas[1].loop.ventanas,0);
   assert.equal(r.post_escritura[0].n,1,'en modo libre cubre 1,25 intervalos desde el commit (incluye la oleada derivada)');
   assert.equal(r.post_escritura[0].distancia_a_oleada_ms,60200);
+  // Una lectura de la oleada 1 iniciada tras el commit no diluye la ELU con las ventanas de reposo intermedias.
+  const ventanas=[{inicio_ms:0,fin_ms:2000,elu:{utilization:0.9}},...Array.from({length:58},(_,i)=>({inicio_ms:2000+i*1000,fin_ms:3000+i*1000,elu:{utilization:0.05}})),{inicio_ms:60000,fin_ms:62000,elu:{utilization:0.9}}];
+  const diluible=resumirOleadas({muestras:[{ruta:'/a',inicio_ms:1200,fin_ms:1900,ms:700,status:200},{ruta:'/a',inicio_ms:60500,fin_ms:61000,ms:500,status:200}],
+    intervaloMs:60000,duracionMs:90000,escrituras:[{inicio_ms:0,fin_ms:1100,commits_ms:[1000]}],ventanasLoop:ventanas});
+  assert.equal(diluible.post_escritura[0].n,2);
+  assert.equal(diluible.post_escritura[0].loop.ventanas,2,'solo las ventanas que solapan lecturas');
+  assert.equal(diluible.post_escritura[0].loop.elu_media,0.9);
   assert.throws(()=>resumirOleadas({muestras,intervaloMs:0,duracionMs:1}),/inválidos/);
   assert.throws(()=>resumirOleadas({muestras,intervaloMs:1,duracionMs:1,modo:'otro'}),/modo/);
 });

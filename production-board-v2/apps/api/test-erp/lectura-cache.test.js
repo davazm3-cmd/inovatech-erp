@@ -112,7 +112,7 @@ test('las estadísticas de caché cuentan por nombre productores, aciertos, espe
   const a=await owner.connect(),b=await owner.connect();
   try{
     await begin(a);await begin(b);
-    const antes=estadisticasCache()[nombre]??{productores:0,hit:0,wait:0,miss:{},fallback:{}};
+    const antes=estadisticasCache()[nombre]??{productores:0,calculos_propios:0,hit:0,wait:0,miss:{},fallback:{}};
     const primera=cache(a,ctx);await new Promise(resolve=>setImmediate(resolve));
     const segunda=cache(b,ctx);await new Promise(resolve=>setImmediate(resolve));
     release.resolve();await Promise.all([primera,segunda]);
@@ -122,6 +122,7 @@ test('las estadísticas de caché cuentan por nombre productores, aciertos, espe
     assert.equal((despues.miss.empty??0)-(antes.miss.empty??0),1,'el primer fallo es por caché vacía');
     assert.equal(despues.wait-antes.wait,1,'el segundo lector espera al productor');
     assert.equal(despues.hit-antes.hit,1,'el tercer lector acierta');
+    assert.equal(despues.calculos_propios-antes.calculos_propios,0,'ni el productor ni la espera son cálculos propios');
     assert.equal(despues.fuente,'global');
     assert.throws(()=>crearCacheLectura({nombre:'Nombre Inválido',calcular:async()=>null}),/Nombre de caché inválido/);
   }finally{release.resolve();await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();}

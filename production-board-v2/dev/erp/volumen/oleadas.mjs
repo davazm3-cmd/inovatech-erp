@@ -28,8 +28,11 @@ function porRuta(xs,presupuestos){
 // Media de la utilización del loop en las ventanas que solapan [desde,hasta]
 // y máximo del p95 de retraso de esas ventanas. Las ventanas llegan ya
 // expresadas en el reloj de las muestras (ms desde el inicio de la fase).
-function loopEn(ventanas,desde,hasta){
-  const solapan=ventanas.filter(v=>v.fin_ms>desde&&v.inicio_ms<hasta);
+function loopEn(ventanas,desde,hasta){return loopSobre(ventanas,[{inicio_ms:desde,fin_ms:hasta}]);}
+// Ventanas que solapan alguna de las lecturas dadas (no la envolvente): en modo
+// libre, las lecturas posteriores a una escritura pueden abarcar un valle de reposo.
+function loopSobre(ventanas,xs){
+  const solapan=ventanas.filter(v=>xs.some(x=>x.fin_ms>v.inicio_ms&&x.inicio_ms<v.fin_ms));
   if(!solapan.length)return {ventanas:0,elu_media:null,retraso_p95_max_ms:null};
   const elus=solapan.map(v=>v.elu?.utilization).filter(x=>typeof x==='number');
   const retrasos=solapan.map(v=>v.p95_ms).filter(x=>typeof x==='number');
@@ -65,7 +68,7 @@ export function resumirOleadas({muestras,intervaloMs,duracionMs,modo='libre',esc
     const lapso=xs.length?[Math.min(...xs.map(x=>x.inicio_ms)),Math.max(...xs.map(x=>x.fin_ms))]:null;
     return {escritura:i+1,inicio_ms:e.inicio_ms,fin_ms:e.fin_ms,commits_ms:e.commits_ms??null,commit_ms:commit,
       distancia_a_oleada_ms:siguiente?siguiente.inicio_ms-commit:null,oleada_siguiente:siguiente?.oleada??null,solapa_oleada:siguiente?siguiente.inicio_ms<commit:null,
-      n:xs.length,lapso_ms:lapso,loop:lapso?loopEn(ventanasLoop,lapso[0],lapso[1]):{ventanas:0,elu_media:null,retraso_p95_max_ms:null},
+      n:xs.length,lapso_ms:lapso,loop:lapso?loopSobre(ventanasLoop,xs):{ventanas:0,elu_media:null,retraso_p95_max_ms:null},
       rutas:porRuta(xs,presupuestos)};
   });
   return {modo,intervalo_ms:intervaloMs,oleadas,post_escritura:postEscritura,todas:porRuta(muestras,presupuestos)};

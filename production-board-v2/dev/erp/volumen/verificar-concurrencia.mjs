@@ -70,7 +70,7 @@ const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).
   rondas:[],fallos:[],permisos:[],fecha:new Date().toISOString()};
 report.inicio_db=(await owner.query('SELECT clock_timestamp() AS t')).rows[0].t.toISOString();
 // Entorno medido: configuración de PostgreSQL y cuota del contenedor (distingue las corridas (a) y (b) del sprint 0).
-report.entorno={pg_settings:Object.fromEntries((await owner.query(`SELECT name,setting||coalesce(unit,'') AS valor,source FROM pg_settings
+report.entorno={pg_settings:Object.fromEntries((await owner.query(`SELECT name,current_setting(name) AS valor,source FROM pg_settings
   WHERE name IN ('shared_buffers','work_mem','effective_cache_size','jit','max_connections','maintenance_work_mem','max_parallel_workers_per_gather','server_version')`)).rows.map(r=>[r.name,{valor:r.valor,origen:r.source}]))};
 if(process.env.ERP_COMPOSE_PROJECT==='inovatech-escala-20261009'&&config.db.port===55465)try{
   const inspect=JSON.parse(execFileSync('docker',['inspect','inovatech-escala-20261009-postgres-1','--format','{{json .HostConfig}}'],{encoding:'utf8'}));
@@ -109,7 +109,10 @@ report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado s
 const api=fork(new URL('api-concurrente.mjs',import.meta.url),
   ['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag)),{
   stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
-function message(tipo,timeout=15000){return new Promise((resolve,reject)=>{
+let deteniendo=false;
+api.once('exit',(code,signal)=>{if(!deteniendo)report.fallos.push(`API terminó durante la corrida: código ${code}, señal ${signal}`);});
+function message(tipo,timeout=15000){if(api.exitCode!==null||api.signalCode!==null)return Promise.reject(Error(`API terminada antes de ${tipo}`));
+  return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>end(Error(`Sin mensaje ${tipo}`)),timeout);
   const received=m=>{if(m.tipo==='error')end(Error(m.mensaje));else if(m.tipo===tipo)end(null,m);};
   const exited=code=>end(Error(`API terminó ${code}`));
@@ -382,7 +385,7 @@ try{
       }})());
     await Promise.all(load);
     if(valles.length){
-      const vacio={productores:0,hit:0,wait:0,miss:{},fallback:{}};
+      const vacio={productores:0,calculos_propios:0,hit:0,wait:0,miss:{},fallback:{}};
       const resta=(a,b)=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,typeof v==='number'?v-(b?.[k]??0):typeof v==='object'&&v!==null&&!Array.isArray(v)?resta(v,b?.[k]):v]));
       report.valles=valles.map((v,i)=>{const previo=valles[i-1];
         if(v.omitido||!previo||previo.omitido)return {...v,transitorio_heap_bytes:null,transitorio_heap_viejo_bytes:null};
@@ -452,6 +455,9 @@ try{
     const ventanasLoop=loop?loop.ventanas.map(v=>({...v,inicio_ms:loop.origen_epoch_ms+v.inicio_ms-origenPadre,fin_ms:loop.origen_epoch_ms+v.fin_ms-origenPadre})):[];
     report.sostenida.oleadas=resumirOleadas({muestras:report.sostenida.muestras,intervaloMs:cadenciaFija||soloProduccion?think:60_000,
       duracionMs:duration*1000,modo:cadenciaFija||soloProduccion?'cadencia':'libre',escrituras:report.sostenida.escrituras,ventanasLoop,presupuestos});
+    // Una meta «con N simultáneas» se evalúa solo con las oleadas cuya simultaneas_max de esa ruta es >= N (plan §1).
+    report.sostenida.simultaneidad=Object.fromEntries(recursosHorarios.map(({path})=>{const xs=report.sostenida.oleadas.oleadas.map(o=>o.rutas[path]?.simultaneas_max).filter(x=>x!=null);
+      return [path,{oleadas:xs.length,min:xs.length?Math.min(...xs):null,max:xs.length?Math.max(...xs):null,oleadas_con_20:xs.filter(x=>x>=20).length}];}));
   }
   const ws=report.api.esperas_ms;report.api.esperas={n:ws.length,p95_ms:p95(ws),max_ms:Math.max(...ws)};delete report.api.esperas_ms;
   report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
@@ -494,8 +500,8 @@ finally{
     recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));
   if(jornadaEstado)try{await jornadaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final: ${e.message}`);}
   if(cadenciaEstado)try{await cadenciaEstado.checkpoint(true);}catch(e){report.fallos.push(`Checkpoint final de cadencia: ${e.message}`);}
-  if(api.exitCode===null){const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
-    const timer=setTimeout(()=>api.kill('SIGTERM'),10000);await stopped;clearTimeout(timer);}
+  if(api.exitCode===null&&api.signalCode===null&&api.connected){deteniendo=true;const stopped=new Promise(resolve=>api.once('exit',resolve));api.send('stop');
+    const timer=setTimeout(()=>api.kill('SIGTERM'),10000),ultimo=setTimeout(()=>api.kill('SIGKILL'),20000);await stopped;clearTimeout(timer);clearTimeout(ultimo);}
   await owner.end();report.aprobado=report.fallos.length===0;writeFileSync(output,JSON.stringify(report,null,2),{mode:0o600});
 }
 if(!report.aprobado)process.exitCode=1;
