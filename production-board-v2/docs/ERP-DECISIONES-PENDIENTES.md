@@ -5168,5 +5168,11 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
 **H-P7-01 · Diferencias con un evento de orden malformado en cuarentena** (hallazgo de P7, 2026-10-15)
 - **Hoy:** la lista de Diferencias sin filtros toma el último evento `orden_enviada` de cada orden aunque esté en cuarentena;
   si ese evento trae un `sku_id` que no es uuid, la consulta falla (500) para todo el laboratorio.
-- **Decidida (David, 2026-10-15):** la demanda usa el último evento de la orden **que no esté en cuarentena**; un evento en
-  cuarentena no cuenta para Diferencias. Se corrige en una rama aparte con su prueba.
+- **Aprobada (David, 2026-10-15) y no aplicada tal cual:** «la demanda usa el último evento que no esté en cuarentena»
+  contradice el diseño vigente de la 081 («poner en cuarentena el evento no cambia la demanda»), en el que se apoyan las
+  reservas y el camino rápido de Diferencias; aplicarla solo al camino de respaldo haría que ambos caminos dieran
+  resultados distintos.
+- **Aplicado (rama `fix/diferencias-cuarentena`, sin subir):** el camino de respaldo descarta, como ya hace la proyección
+  de la 099, las líneas cuyo artículo no es un uuid; la lista deja de responder 500 y no cambia qué evento cuenta como
+  demanda. **Pendiente de David:** si además quiere que un evento en cuarentena deje de contar como demanda en todo el
+  sistema, es un cambio de la 081 con migración nueva, no de Diferencias.
