@@ -984,3 +984,56 @@ S17 quedó en el commit local `aa41afb`; rama `feat/captura-f1-validacion`, índ
 **S18 tarea 2 terminada; solo tarea 3 en curso.** `s18_ca225_cancel2` **1/1**: con motivo de retiro escrito, «Cancelar acción» cierra el formulario, conserva el enlace vigente y emite cero POST de retiro; la primera corrida falló por un selector accesible demasiado estrecho, se corrigió el selector sin cambiar producto. `s18_ca225_volver1` **1/1**: con canal y confirmante escritos, «Volver» cierra la confirmación, no emite POST de conversión y no crea revisión de la orden. Ambas bases desechables se eliminaron. Ningún defecto de producto reproducido.
 
 **Cierre S18 · 2026-10-15: 3/3 tareas terminadas frente a 3 comprometidas; ningún sprint ni tarea en curso.** [CA-225](../specs/CONCILIACION-CAPTURA-ORDEN.md) `verificado` con la evidencia S15 de Enter, navegación SPA y `beforeunload`, más los controles «Cancelar acción» y «Volver» ejecutados en S18 con entradas locales. Focales aisladas **1/1 + 1/1**, build/lint salida 0, `npm test` **513/513**; cero fallidas/omitidas/canceladas en las corridas finales. Primera focal de «Cancelar acción» falló por selector, después pasó. **No ejecutadas por alcance:** `npm ci` (manifiestos intactos), API global (sin cambio servidor/HTTP), DB isolation e instalación sin ejemplos (sin migración). Solo pruebas y documentación; ningún bloqueo funcional. Diff e índice revisados antes del commit local selectivo. Sin push, merge, PR, despliegue, datos reales ni recursos de LABDEN.
+
+## Inicio S19 · seis filas listas · 2026-10-15
+
+S18 quedó en el commit local `a27366c16d4b9f9834a89e5a0c2872d344bbdbb6`; rama `feat/captura-f1-validacion`, índice y árbol limpios antes de S19. Otra sesión trabaja otro tema del ERP en su propio worktree; no se toca. El [plan](../specs/PLAN-CIERRE-CAPTURA-ORDEN.md) ordena los 220 pendientes por dependencia y propone S19–S30. S19 compromete **5 tareas**, 0 terminadas y solo tarea 1 en curso, sobre CA-160, CA-163, CA-183, CA-184, CA-198 y CA-219, que la trazabilidad estática marcó con aserción del núcleo.
+
+**S19 tarea 1 terminada; solo tarea 2 en curso.** Línea base con Node 22 y arnés aislado, un caso propio por archivo (`s19_ca160`, `s19_ciclo`, `s19_ordenes`, `s19_dup`, `s19_indic`, `s19_estados`, `s19_cancel`, `s19_r219`): **38/38** API, cero fallidas/omitidas/canceladas, bases eliminadas; unitaria de estados **3/3**. Logs en `/private/tmp/captura-s19-t1/`. El cotejo con la SPEC, fila por fila, encontró que el dictamen «aserción del núcleo» de la trazabilidad no cubre todo el dado/cuando/entonces:
+- CA-160: falta afirmar que la clínica no ve el borrador ni el presupuesto sin publicar, que sí ve el publicado, que «registrar» deja «Por aceptar» y que «registrar y aceptar» deja los dos eventos de la misma operación.
+- CA-163: las pruebas son de dominio/base con un borrador del laboratorio; falta el borrador de la clínica invisible al laboratorio, fuera de «Por aceptar» y de duplicados, y el folio al enviar por HTTP. La «demanda al aceptar» remite a R-178 (externo DEC-CAP-88): solo se puede acreditar que no nace antes.
+- CA-183: API acreditada (indicadores con etiquetas exactas, estado intacto, retiro al regreso); la pantalla ya los pinta, sin recorrido que lo observe.
+- CA-184: API con dos trabajos del mismo tipo; la pantalla de Captura no muestra estado, urgencia ni compromiso por trabajo, y el detalle de producción muestra un compromiso único. Brecha de pantalla.
+- CA-198: falta afirmar que la cancelación queda en la historia como no vigente y que su registro no cambió.
+- CA-219: falta el removible con posiciones 1 a 7 y la sugerencia V-158 que no altera datos; el código se entrega como `DATOS_INVALIDOS` con subcódigo `AVISO_SIN_MOTIVO`.
+
+**Cambio de modo de ejecución (David, 2026-10-15: «si puedes meter subagentes para acelerar las tareas, por favor hazlo»).** S19 sigue siendo el único sprint activo; sus tareas 2, 3 y 4 avanzan en paralelo con ejecutores Sonnet, cada uno con archivos propios y casos del arnés distintos (`s19t3_*`, `s19t4_*`). La tarea 5 (regresión y conciliación) empieza solo cuando cierren las tres.
+
+**S19 tarea 2 terminada (CA-160/CA-163).** Dos pruebas nuevas al final de `apps/api/test-erp/captura-ca161-alta-directa.test.js`,
+con un contexto de laboratorio sobre la misma clínica del portal (creado en la primera prueba S19, sin tocar fuentes):
+- CA-160: el borrador del laboratorio da 404 al portal (lectura nativa y `/api/v1/orders`) y no sale en su lista; el
+  presupuesto publicado sí lo ve la clínica (política «todos»); `registrar` deja `en_revision`, «Por aceptar» y la orden en
+  la bandeja `estado=en-revision`, sin `pedido_aceptado`; `registrar_aceptar` es un solo comando (`operation_id` = clave) con
+  `orden_registrada` y `pedido_aceptado` una vez cada uno, estado `aceptada` y fuera de la bandeja.
+- CA-163: el borrador de la clínica no tiene folio, da 404 al laboratorio y no aparece en su lista ni en la bandeja; el del
+  laboratorio da 404 al portal; ninguno genera `business_events`; un registro del laboratorio con el mismo paciente y
+  dentista no lo toma como duplicado y recibe folio; al enviarse después el de la clínica, sí aplica la regla (409
+  `DUPLICADO`); la demanda `orden_enviada` es 0 antes de aceptar y 1 después. La demanda positiva de R-178 sigue externa.
+- Arnés: `s19t2_a` 0/2 (hook: el contexto dependía de otro `before`; error de la prueba), `s19t2_b` 2/2 (solo S19),
+  `s19t2_c` 15/15 (archivo completo). Registros en `/private/tmp/captura-s19-t2/`.
+
+**S19 tarea 4 terminada (CA-219), ejecutor Sonnet.** Caso nuevo en `captura-motivos-r219.test.js`: puente inferior con
+póntico Normal y parcial superior 1–7 en ambos lados en la misma orden; sin motivo da 422 `DATOS_INVALIDOS`›`AVISO_SIN_MOTIVO`
+con V-107 sobre el 35 y sin orden; con motivo da 201 y el motivo queda en el diente; V-158 sale una vez en `suggestions[]`
+(`tipo:'sugerencia'`), no en `warnings`, no pide motivo ni bloquea, e ignorarla deja los 14 dientes `diente_repuesto` como se
+enviaron (DTO, base y tras leer `reporte-clinico`). Arnés `s19t4_*`: 3/1, 3/1, 3/1 (errores de la prueba: orden de boca,
+`sed` de macOS, tabla `order_works` inexistente) y 4/4; lint verde; `npm test` 513/0/0. Registros en `/private/tmp/captura-s19-t4/`.
+Sin probar: aceptar la sugerencia (conversión a total).
+
+**S19 tarea 3 terminada (CA-183/184/198), ejecutor Sonnet.** Producto: `CapturaOrdenPage.jsx` agrega en «Estado de la orden»
+la lista «Estado de cada trabajo» (estado, Urgente/Normal, compromiso o «Compromiso por confirmar»), solo fuera de borrador;
+sin cambio de API ni esquema. Pruebas: nueva API `captura-s19-estado-trabajos.test.js` (CA-184: fija en producción y
+removible aceptado), nuevo navegador `tests/captura-s19-estados.e2e.mjs` (CA-183 y CA-184), y R197198 ampliado en
+`captura-cancelacion.test.js` (CA-198: filas de cancelación idénticas tras descancelar, historia con ambas, vigencia por
+`cycle.cancelled_at`). En la revisión quité una aserción que fijaba como requisito la ausencia de marca de vigencia en la
+historia. Corridas del ejecutor en `/private/tmp/captura-s19-t3/` (API 0/1 ×3 y 1/1; navegador 0/1 ×2 y 1/1; errores de las
+pruebas, no del producto). CA-163 se amplió en la tarea 5 con descartar/restaurar por HTTP y cero `stock_reservations`
+(`s19t2_d` 15/15).
+
+## Cierre S19 · 2026-10-15 · 5/5 tareas
+Regresión con Node 22 (registros en `/private/tmp/captura-s19-t5/`): `npm run build` 0; `npm run lint` 0; `npm test`
+**513/513**; `npm run test:api` en el arnés **48 grupos, 1564/1567 aprobadas, 0 fallidas/canceladas, 3 Playwright omitidas
+por `--sin-servidores`**; navegador focal `s19t5_ui` (web 3027, API 3127) **1/1**. Sin migración: no se corrieron
+`test:db-isolation` ni la instalación real. Matriz: CA-160, 183, 184, 198 y 219 → **verificado**; CA-163 sigue **pendiente**
+solo por la demanda de material al aceptar (R-178, externa DEC-CAP-88). Siguiente: S20 (CA-010, CA-028) según la secuencia
+provisional del PLAN; no se inicia sin definirlo.

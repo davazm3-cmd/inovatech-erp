@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `f5e409c` al iniciar S9). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S19 cerrados (detalle abajo); S20 por definir**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `a27366c` al iniciar S19). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -330,3 +330,63 @@ Un sprint y una tarea en curso a la vez. No se presupone migración.
 Un sprint y una tarea en curso a la vez. Sin migración prevista.
 
 **Cierre S18:** 3/3 tareas terminadas; [CA-225](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. «Cancelar acción» y «Volver» con datos locales escritos en navegador aislado 1/1 cada uno, build/lint 0 y unitarias 513/513. Detalle y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## Orden por dependencia de los pendientes y secuencia provisional S19–S30 · 2026-10-15
+
+Punto de partida comprobado con Git: rama `feat/captura-f1-validacion`, HEAD `a27366c`, índice y árbol limpios. La [matriz](CONCILIACION-CAPTURA-ORDEN.md) tiene **24 `verificado` y 220 `pendiente`**. Para ordenarlos no se abrió otra auditoría: se cruzó el estado de cada fila con el dictamen estático ya registrado en `docs/tareas/CAPTURA-TRAZABILIDAD-CA-001.md` a `-004.md` (2026-10-12/13), normalizando sus escalas: **listo** = aserción del núcleo ya existente; **parcial**; **sin aserción**; **externo** = requiere fuente, contrato o prueba real ajena al repositorio. Ese dictamen es anterior a S1–S18 y se reconfirma con una corrida fresca al abrir cada sprint; los 24 verificados no se repiten.
+
+| Sección SPEC | Pendientes | Listo | Parcial | Sin aserción | Externo |
+|---|---:|---:|---:|---:|---:|
+| §11.0 cálculo | 1 | – | – | – | CA-000 |
+| §11.1 actores y acceso | 28 | – | 26 | CA-010, 028 | – |
+| §11.2 datos y paciente | 10 | – | 9 | CA-032 | – |
+| §11.3 odontograma | 20 | – | 16 | CA-049, 051, 054, 056 | – |
+| §11.4 tipos de trabajo | 31 | – | 25 | CA-064, 070, 081, 085, 087, 089 | – |
+| §11.5 precio | 33 | – | 33 | – | – |
+| §11.6 fechas y urgencia | 14 | – | 12 | CA-129, 131 | – |
+| §11.7 elementos y pruebas | 12 | – | 10 | CA-141 | CA-143 |
+| §11.8 archivos y exocad | 12 | – | 7 | – | CA-150, 151, 154, 156, 157 |
+| §11.9 estados y versiones | 30 | CA-160, 163, 183, 184 | 24 | – | CA-175, 178 |
+| §11.10 cancelación y duplicados | 22 | CA-198 | 19 | CA-206 | CA-195 |
+| §11.11 bitácora y chat | 3 | – | 3 | – | – |
+| §11.12 validaciones | 4 | CA-219 | 3 | – | – |
+
+**Regla de orden.** (1) Primero las filas *listas*, porque solo exigen corrida fresca y cotejo del dado/cuando/entonces. (2) Después la cadena de dependencias de la SPEC: acceso y contexto (§11.1) → datos de la orden (§11.2) → odontograma (§11.3) → tipos de trabajo (§11.4) → precio (§11.5) → fechas (§11.6) → elementos, pruebas y archivos (§11.7–8) → estados y cancelación (§11.9–10) → bitácora y validaciones restantes. (3) Dentro de cada sección, las filas *sin aserción* se tratan antes que las parciales de su mismo tema, porque pueden esconder producto faltante. (4) Las diez filas *externas* quedan fuera de la cola hasta que llegue su fuente o contrato (siete fuentes clínicas de CA-000, R-143, exocad real, DEC-CAP-88/Inventarios); en §11.4–5 se excluye además cualquier caso que dependa de esas siete fuentes clínicas.
+
+| Sprint | Resultado observable provisional | Filas objetivo |
+|---|---|---|
+| **S19** | Seis filas listas conciliadas con corrida fresca | CA-160, 163, 183, 184, 198, 219 |
+| S20 | Palabras ambiguas y altas de cuenta del portal | CA-010, CA-028 (sin aserción, §11.1) |
+| S21 | Contexto y autoridad sin mezcla de facultades | CA-011, 012, 013 y vecinas parciales de §11.1 |
+| S22 | Datos de la orden y paciente | CA-032 y parciales de §11.2 |
+| S23 | Acciones del odontograma sin aserción | CA-049, 051, 054, 056 |
+| S24 | Tipos de trabajo sin aserción (I) | CA-064, 070, 081 |
+| S25 | Tipos de trabajo sin aserción (II) | CA-085, 087, 089 |
+| S26 | Precio: primer lote de parciales desbloqueados | por fijar al abrir S26 (§11.5 sin fuentes CA-000) |
+| S27 | Fechas y urgencia sin aserción | CA-129, 131 y vecinas de §11.6 |
+| S28 | Elementos y pruebas | CA-141 y parciales de §11.7 sin R-143 |
+| S29 | Archivos no exocad | parciales de §11.8 fuera de CA-150–157 |
+| S30 | Cancelación y duplicados sin aserción | CA-206 y vecinas de §11.10 sin CA-195 |
+
+La tabla es provisional: cada sprint fija sus 3–5 tareas al iniciarse con evidencia fresca y puede adelantar o partir un lote, sin convertir una decisión pendiente en regla. Aun completa, S30 no cierra las 220 filas: las parciales restantes de cada sección permanecen en su backlog y la aceptación final sigue en la fase 5.
+
+## S19 · conciliar las filas con aserción existente (CA-160, 163, 183, 184, 198, 219)
+
+**Resultado comprometido:** con la corrida fresca de las pruebas ya citadas en la trazabilidad, cada una de las seis filas queda `verificado` si sus aserciones reproducen todo el dado/cuando/entonces de §11.9, §11.10 o §11.12; si falta una condición, la fila conserva `pendiente` con la brecha exacta, y solo se completa la prueba o el producto cuando la brecha es pequeña y está dentro de la misma regla.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Línea base y cotejo | Ejecutar en el arnés aislado, con caso propio, las focales citadas para las seis filas; comparar cada aserción con la fila de la SPEC y registrar por fila qué parte queda acreditada y qué falta. |
+| 2 | Altas y borradores (CA-160, CA-163) | Cuatro maneras de guardar el alta con y sin permisos; borrador invisible al otro lado, fuera de duplicados, sin folio ni demanda, descartar/restaurar sin motivo y registrados, folio al enviar. Completar solo aserciones faltantes reproducidas. |
+| 3 | Indicadores, estado por trabajo y descancelación (CA-183, 184, 198) | Prueba enviada y entrega parcial como indicadores sin cambiar estado; cada trabajo con estado, urgencia y compromiso; descancelación agregada sin borrar ni modificar la cancelación. |
+| 4 | Avisos con motivo (CA-219) | 422 `AVISO_SIN_MOTIVO` con la lista; con motivo se guarda y devuelve avisos vigentes; la sugerencia no cambia datos. |
+| 5 | Regresión y conciliación | Build, lint y unitarias; API global solo si cambia servidor/HTTP; navegador si cambia pantalla; DB isolation e instalación sin ejemplos si hay migración. Actualizar las seis filas, registrar aprobadas/fallidas/omitidas/no ejecutadas y hacer commit local selectivo. |
+
+Un sprint y una tarea en curso a la vez. No se prevé migración. Las filas externas CA-175/178/195 de las mismas secciones no entran.
+
+### Cierre S19 · 2026-10-15 · 5/5
+Cinco filas a **verificado** (CA-160, 183, 184, 198, 219); CA-163 queda **pendiente** solo por la demanda de material al
+aceptar (R-178, externa). Cambio de producto: la pantalla de Captura muestra estado, urgencia y compromiso de cada trabajo
+(CA-184). Sin migración ni cambio de API. Regresión: build/lint 0, unitarias 513/513, `test:api` 48 grupos 1564/1567
+(3 Playwright omitidas por `--sin-servidores`), navegador focal 1/1. Detalle en el corte de cierre de
+[CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Siguiente según la secuencia provisional: S20 (CA-010, CA-028), por definir.

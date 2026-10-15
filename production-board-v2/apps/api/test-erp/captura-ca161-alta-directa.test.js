@@ -335,3 +335,113 @@ test('R-160: registrar y aceptar exige revisar, permite revisor sin economía y 
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_review_works WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id])).rows[0].n,2);
  assert.equal((await owner.query("SELECT count(*)::int AS n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='envio'",[config.labId,id])).rows[0].n,1);
 });
+
+// S19 · CA-160/CA-163: el laboratorio captura para la clínica del portal y cada lado consulta lo del otro.
+// Se crea en la primera prueba S19: los before de nivel superior no garantizan esperar al que prepara el portal.
+let labClinic;
+const ensureLabClinic=async()=>{if(labClinic)return labClinic;
+ const context=randomUUID();
+ await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,context,USERS.admin,portalEnv.customer_id]);
+ for(const permission of ['orders.read','orders.create','orders.economy.read'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,permission]);
+ labClinic={context,customer_id:portalEnv.customer_id,dentist_id:portalEnv.dentist_id};return labClinic;
+};
+const asLab=(path,value)=>http.post(admin,path,value,{extraHeaders:{'x-order-context':labClinic.context}});
+const readAs=(session,context,url)=>http.raw(session,{url,headers:{'x-order-context':context}});
+const prepareFor=async(session,scope)=>{const r=await http.post(session,'/api/v1/captura/preparaciones',{context_id:scope.context,customer_id:scope.customer_id,requesting_dentist_id:scope.dentist_id},{extraHeaders:{'x-order-context':scope.context}});assert.equal(r.status,201,JSON.stringify(r.body));return r.body.preparation_id;};
+const labDirect=async(clinical,action,extra={})=>asLab(route,{...clinical,preparation_id:await prepareFor(admin,labClinic),attachment_ids:[],scan_link_ids:[],action,...extra});
+const eventTypes=async id=>(await owner.query('SELECT type FROM order_events WHERE laboratory_id=$1 AND order_id=$2 ORDER BY at,id',[config.labId,id])).rows.map(r=>r.type);
+const inbox=async patient=>{const cut=await http.post(admin,'/api/v1/tablero/ordenes/consultas',{estado:'en-revision',q:patient});assert.equal(cut.status,201,JSON.stringify(cut.body));
+ const page=await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${cut.body.consulta_id}`);assert.equal(page.status,200,JSON.stringify(page.body));return page.body.items.map(x=>x.order_id);};
+const hiddenFromPortal=async id=>{
+ assert.equal((await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${id}`)).status,404);
+ assert.equal((await readAs(portal,portalEnv.context,`/api/v1/orders/${id}`)).status,404);
+};
+
+test('CA-160 S19: borrador y presupuesto según economía, «Por aceptar» y aceptación con sus dos eventos en un solo comando',async()=>{
+ await ensureLabClinic();const draft=body(labClinic),saved=await asLab('/api/v1/captura/ordenes',draft);
+ assert.equal(saved.status,201,JSON.stringify(saved.body));
+ await hiddenFromPortal(saved.body.order_id);
+ const list=await readAs(portal,portalEnv.context,`/api/v1/orders?q=${encodeURIComponent(draft.header.patient_reference)}`);
+ assert.equal(list.status,200,JSON.stringify(list.body));assert.deepEqual(list.body.items,[]);
+
+ const budget=body(labClinic),published=await labDirect(budget,'publicar');
+ assert.equal(published.status,201,JSON.stringify(published.body));assert.ok(published.body.published_at);
+ const seen=await readAs(portal,portalEnv.context,`/api/v1/orders/${published.body.order_id}`);
+ assert.equal(seen.status,200,JSON.stringify(seen.body));
+ const listed=await readAs(portal,portalEnv.context,`/api/v1/orders?q=${encodeURIComponent(budget.header.patient_reference)}`);
+ assert.deepEqual(listed.body.items.map(x=>x.order_id),[published.body.order_id]);
+
+ const registered=body(labClinic),reg=await labDirect(registered,'registrar');
+ assert.equal(reg.status,201,JSON.stringify(reg.body));assert.equal(reg.body.review_status,'en_revision');
+ const regDto=await readAs(admin,labClinic.context,`/api/v1/captura/ordenes/${reg.body.order_id}`);
+ assert.equal(regDto.status,200,JSON.stringify(regDto.body));assert.equal(regDto.body.cycle.status_label,'Por aceptar');
+ assert.deepEqual(await inbox(registered.header.patient_reference),[reg.body.order_id]);
+ assert.deepEqual((await eventTypes(reg.body.order_id)).filter(t=>t==='pedido_aceptado'),[]);
+
+ const accepted=body(labClinic),acceptance={priority:'normal',site_id:null,observations:null,commitments:accepted.works.map(work=>({
+  client_work_key:work.client_work_key,committed_due_date:commitmentDate,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso S19 SINTÉTICO'}))};
+ const key=randomUUID(),both=await http.post(admin,route,{...accepted,preparation_id:await prepareFor(admin,labClinic),attachment_ids:[],scan_link_ids:[],action:'registrar_aceptar',acceptance},
+  {key,extraHeaders:{'x-order-context':labClinic.context}});
+ assert.equal(both.status,201,JSON.stringify(both.body));assert.equal(both.body.review_status,'revisada_conforme');assert.equal(both.body.operation_id,key);
+ const types=await eventTypes(both.body.order_id);
+ assert.equal(types.filter(t=>t==='orden_registrada').length,1,types.join());assert.equal(types.filter(t=>t==='pedido_aceptado').length,1,types.join());
+ const acceptedDto=await readAs(admin,labClinic.context,`/api/v1/captura/ordenes/${both.body.order_id}`);
+ assert.equal(acceptedDto.body.cycle.status,'aceptada');
+ assert.deepEqual(await inbox(accepted.header.patient_reference),[]);
+});
+
+test('CA-163 S19: borradores de clínica y laboratorio privados, fuera de «Por aceptar» y de duplicados; folio al enviar y demanda al aceptar',async()=>{
+ await ensureLabClinic();const patient=`CA163 S19 SINTÉTICO ${randomUUID()}`;
+ const clinicDraft=body(portalEnv);clinicDraft.header.patient_reference=patient;clinicDraft.header.requesting_dentist_id=portalEnv.dentist_id;
+ const fromClinic=await http.post(portal,'/api/v1/captura/ordenes',clinicDraft,{extraHeaders:{'x-order-context':portalEnv.context}});
+ assert.equal(fromClinic.status,201,JSON.stringify(fromClinic.body));
+ const own=await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${fromClinic.body.order_id}`);
+ assert.equal(own.status,200,JSON.stringify(own.body));assert.equal(own.body.cycle.review_status,'borrador');assert.equal(own.body.cycle.folio??null,null);
+ assert.equal((await readAs(admin,labClinic.context,`/api/v1/captura/ordenes/${fromClinic.body.order_id}`)).status,404);
+ const labList=await readAs(admin,labClinic.context,`/api/v1/orders?q=${encodeURIComponent(patient)}`);
+ assert.equal(labList.status,200,JSON.stringify(labList.body));assert.deepEqual(labList.body.items,[]);
+ assert.deepEqual(await inbox(patient),[]);
+
+ const labDraft=body(labClinic);labDraft.header.patient_reference=`${patient} laboratorio`;
+ const fromLab=await asLab('/api/v1/captura/ordenes',labDraft);assert.equal(fromLab.status,201,JSON.stringify(fromLab.body));
+ await hiddenFromPortal(fromLab.body.order_id);
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM business_events WHERE laboratory_id=$1 AND order_id=ANY($2::uuid[])',[config.labId,[fromClinic.body.order_id,fromLab.body.order_id]])).rows[0].n,0);
+
+ assert.equal((await owner.query('SELECT count(*)::int AS n FROM stock_reservations WHERE laboratory_id=$1 AND order_id=ANY($2::uuid[])',[config.labId,[fromClinic.body.order_id,fromLab.body.order_id]])).rows[0].n,0);
+ // Descartar y restaurar: el cuerpo solo lleva contexto y revisión (sin motivo) y cada acción queda registrada.
+ const asPortal=(path,value)=>http.post(portal,path,value,{extraHeaders:{'x-order-context':portalEnv.context}});
+ for(const action of ['descartar','restaurar']){
+  const dto=(await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${fromClinic.body.order_id}`)).body;
+  const r=await asPortal(`/api/v1/captura/ordenes/${fromClinic.body.order_id}/${action}`,{context_id:portalEnv.context,expected_revision:dto.revision});
+  assert.equal(r.status,200,JSON.stringify(r.body));
+ }
+ assert.deepEqual((await owner.query("SELECT kind FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind IN('descarte','restauracion') ORDER BY order_revision",[config.labId,fromClinic.body.order_id])).rows.map(r=>r.kind),['descarte','restauracion']);
+ const ownTypes=await eventTypes(fromClinic.body.order_id);
+ assert.ok(ownTypes.includes('borrador_descartado')&&ownTypes.includes('borrador_restaurado'),ownTypes.join());
+ // Mismo paciente y dentista que el borrador de la clínica: el borrador no cuenta como duplicado.
+ const same=body(labClinic);same.header.patient_reference=patient;
+ const registered=await labDirect(same,'registrar');
+ assert.equal(registered.status,201,JSON.stringify(registered.body));assert.ok(registered.body.folio);
+ assert.equal((await eventTypes(fromClinic.body.order_id)).filter(t=>t==='duplicado_bloqueado').length,0);
+
+ const before=await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${fromClinic.body.order_id}`);
+ const links=[];const scan=await http.post(portal,`/api/v1/captura/ordenes/${fromClinic.body.order_id}/escaneos`,{context_id:portalEnv.context,url:`https://example.org/ca163/${randomUUID()}`,replaces_link_id:null},{extraHeaders:{'x-order-context':portalEnv.context}});
+ assert.equal(scan.status,201,JSON.stringify(scan.body));links.push(scan.body.link_id);
+ const current=await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${fromClinic.body.order_id}`);
+ const sent=await http.post(portal,`/api/v1/captura/ordenes/${fromClinic.body.order_id}/enviar`,{context_id:portalEnv.context,expected_revision:current.body.revision,attachment_ids:[],scan_link_ids:links},{extraHeaders:{'x-order-context':portalEnv.context}});
+ assert.equal(before.body.cycle.folio??null,null);
+ // El borrador de la clínica comparte paciente y dentista con la orden ya registrada: al enviarse, entra la regla de duplicados.
+ assert.equal(sent.status,409,JSON.stringify(sent.body));assert.equal(sent.body.code,'DUPLICADO');
+
+ assert.equal((await owner.query("SELECT count(*)::int AS n FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'",[config.labId,registered.body.order_id])).rows[0].n,0);
+ const accepted=await http.post(admin,`/api/v1/captura/ordenes/${registered.body.order_id}/aceptacion`,await (async()=>{
+  const dto=(await readAs(admin,labClinic.context,`/api/v1/captura/ordenes/${registered.body.order_id}`)).body;
+  const quote=await asLab(`/api/v1/captura/ordenes/${registered.body.order_id}/cotizacion`,{context_id:labClinic.context,expected_revision:dto.admin_revision,kind:'guardada',reason:null});
+  assert.equal(quote.status,201,JSON.stringify(quote.body));
+  const fresh=(await readAs(admin,labClinic.context,`/api/v1/captura/ordenes/${registered.body.order_id}`)).body;
+  return {context_id:labClinic.context,expected_revision:fresh.admin_revision,expected_order_revision:fresh.revision,quote_revision:quote.body.quote_revision,priority:'normal',site_id:null,observations:null,
+   commitments:fresh.works.map(w=>({work_id:w.work_id,committed_due_date:commitmentDate,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso S19 SINTÉTICO'}))};
+ })(),{extraHeaders:{'x-order-context':labClinic.context}});
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.equal((await owner.query("SELECT count(*)::int AS n FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'",[config.labId,registered.body.order_id])).rows[0].n,1);
+});
