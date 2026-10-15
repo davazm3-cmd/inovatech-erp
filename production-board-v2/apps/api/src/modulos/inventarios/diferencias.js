@@ -461,7 +461,8 @@ export function registrarDiferencias({read, command, config, app}) {
       WHERE d.laboratory_id=$1 AND ($2::date IS NULL OR d.requested_at>=($2::date::timestamp AT TIME ZONE $4)) AND ($3::date IS NULL OR d.requested_at<(($3::date+1)::timestamp AT TIME ZONE $4))
       ORDER BY d.number LIMIT 50001`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone])).rows;
     if (rows.length > 50000) fail(422, 'EXPORTACION_EXCEDIDA', 'la exportación excede 50000 filas; acótela con días');
-    const fechaHora = ts => (ts ? new Date(ts).toLocaleString('sv-SE', {timeZone: config.laboratoryTimezone}).slice(0, 16) : '');
+    const fmtFechaHora = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'});
+    const fechaHora = ts => (ts ? fmtFechaHora.format(new Date(ts)).slice(0, 16) : '');
     const celda = v => {
       let s = v === null || v === undefined ? '' : String(v);
       if (!/^-?\d+(\.\d+)?$/.test(s) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;

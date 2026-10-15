@@ -1098,6 +1098,7 @@ export async function registrar({app, pool, config}) {
           AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4))
           AND ($3::date IS NULL OR o.submitted_at<(($3::date+1)::timestamp AT TIME ZONE $4))
           ORDER BY o.submitted_at DESC,o.id`, [config.labId, q.dia_desde ?? null, q.dia_hasta ?? null, config.laboratoryTimezone]);
+        const fmtIngreso = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone});
         async function* filas() {
           for (;;) {
             if (req.raw.aborted) throw new Error('Exportación interrumpida por el cliente');
@@ -1107,7 +1108,7 @@ export async function registrar({app, pool, config}) {
               const r = proyectar(row, auth, today);
               yield [r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name,
                 r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
-                new Date(r.submitted_at).toLocaleDateString('sv-SE', {timeZone: config.laboratoryTimezone}), r.committed_due_date,
+                fmtIngreso.format(new Date(r.submitted_at)), r.committed_due_date,
                 `${r.units_delivered}/${r.units_total}`, ...(economia ? [r.economy.amount, r.economy.balance, r.economy.payment_status] : [])];
             }
           }
