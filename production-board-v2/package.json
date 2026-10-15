@@ -30,6 +30,7 @@
     "erp:restaurar": "node --env-file-if-exists=.env dev/erp/restaurar.mjs"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.7",
     "concurrently": "^10.0.4",
     "knip": "^6.32.1",
     "playwright": "^1.58.0"

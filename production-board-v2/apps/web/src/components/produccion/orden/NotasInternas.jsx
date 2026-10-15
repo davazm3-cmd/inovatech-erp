@@ -34,26 +34,26 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const toggleMencion = (id) => set('mentions', f.mentions.includes(id) ? f.mentions.filter((x) => x !== id) : [...f.mentions, id].slice(0, 20));
   return (
-    <div className="rounded-lg border bg-card p-3">
-      <Textarea value={f.body} aria-invalid={longitudTexto(f.body)>4000} onChange={(e) => set('body', e.target.value)} className="min-h-[80px] text-sm" placeholder="Escribe la nota interna…" />
-      <small className={longitudTexto(f.body)>4000?'text-red-700':'text-muted-foreground'}>{longitudTexto(f.body)} / 4,000 caracteres{longitudTexto(f.body)>4000?' · Acorte la nota para guardar.':''}</small>
+    <div data-help-id="captura.notas-internas" className="rounded-lg border bg-card p-3">
+      <Textarea data-capture-id="captura.notas-internas.campo-cuerpo" value={f.body} aria-invalid={longitudTexto(f.body)>4000} onChange={(e) => set('body', e.target.value)} className="min-h-[80px] text-sm" placeholder="Escribe la nota interna…" />
+      <small data-capture-id="captura.notas-internas.error-contador-cuerpo" data-capture-kind="error" className={longitudTexto(f.body)>4000?'text-red-700':'text-muted-foreground'}>{longitudTexto(f.body)} / 4,000 caracteres{longitudTexto(f.body)>4000?' · Acorte la nota para guardar.':''}</small>
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <Select value={f.category} onValueChange={(v) => set('category', v)}>
-          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger data-capture-id="captura.notas-internas.campo-categoria" className="h-8 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(CATEGORIAS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={f.type} onValueChange={(v) => set('type', v)}>
-          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger data-capture-id="captura.notas-internas.campo-tipo" className="h-8 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(TIPOS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={f.priority} onValueChange={(v) => set('priority', v)}>
-          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+          <SelectTrigger data-capture-id="captura.notas-internas.campo-prioridad" className="h-8 text-xs"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(PRIORIDADES).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}</SelectContent>
         </Select>
         <div className="grid gap-1 sm:col-span-2">
           <Label className="text-[11px]">Responsable</Label>
           <Select value={f.responsible_user_id} onValueChange={(v) => set('responsible_user_id', v)}>
-            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectTrigger data-capture-id="captura.notas-internas.campo-responsable" className="h-8 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-72">
               <SelectItem value="none">Sin responsable</SelectItem>
               {usuarios.map((u) => <SelectItem key={u.id} value={u.id}>{u.display_name}</SelectItem>)}
@@ -62,7 +62,7 @@ const NotaForm = ({ inicial, usuarios, onCancel, onSave, busy }) => {
         </div>
         <div className="grid gap-1">
           <Label className="text-[11px]">Vence</Label>
-          <Input type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} className="h-8 text-xs" />
+          <Input data-capture-id="captura.notas-internas.campo-vencimiento" type="date" value={f.due_date} onChange={(e) => set('due_date', e.target.value)} className="h-8 text-xs" />
         </div>
       </div>
       <div className="mt-2">
@@ -121,18 +121,18 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
     }
   };
 
-  if (notas.loading && !notas.data) return <LoadingState label="Cargando notas…" />;
-  if (notas.error) return <ErrorState description={describeError(notas.error)} onRetry={notas.reload} />;
+  if (notas.loading && !notas.data) return <div data-capture-id="captura.notas-internas.estado-carga" data-help-id="captura.notas-internas" role="status"><LoadingState label="Cargando notas…" /></div>;
+  if (notas.error) return <div data-capture-id="captura.notas-internas.error-carga" data-help-id="captura.notas-internas" role="alert"><ErrorState description={describeError(notas.error)} onRetry={notas.reload} /></div>;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+    <div data-capture-id="captura.notas-internas.pantalla-01" data-help-id="captura.notas-internas" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[11px] text-violet-700">
           <Lock className="h-3.5 w-3.5" /> Notas privadas del laboratorio · nunca visibles para el dentista
         </div>
         <div className="flex items-center gap-2">
           <Select value={filtro} onValueChange={setFiltro}>
-            <SelectTrigger className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
+            <SelectTrigger data-capture-id="captura.notas-internas.campo-filtro" className="h-8 w-[140px] text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="todas">Todas</SelectItem>
               {Object.entries(ESTADOS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
@@ -143,7 +143,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
       </div>
 
       {nueva && (
-        <div className="mt-3">
+        <div data-capture-instance="nueva" className="mt-3">
           <NotaForm inicial={VACIA} usuarios={usuarios.data?.items || []} busy={busy} onCancel={() => setNueva(false)}
             onSave={async (body) => { if (await ejecutar(() => enviarComando(`/tablero/ordenes/${ordenId}/notas`, body), 'Nota registrada')) setNueva(false); }} />
         </div>
@@ -154,7 +154,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
       ) : (
         <ul className="mt-3 space-y-2">
           {lista.map((n) => (
-            <li key={n.id} className="rounded-lg border bg-card p-3">
+            <li data-capture-instance={n.id} key={n.id} className="rounded-lg border bg-card p-3">
               {editando === n.id ? (
                 <NotaForm usuarios={usuarios.data?.items || []} busy={busy} onCancel={() => setEditando(null)}
                   inicial={{ body: n.body, category: n.category, type: n.type, priority: n.priority, responsible_user_id: n.responsible_user_id || 'none', due_date: n.due_date || '', mentions: n.mentions || [] }}
@@ -162,7 +162,7 @@ const NotasInternas = ({ ordenId, onChanged, cerrada = false }) => {
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', tone(ESTADOS[n.status]?.tone))}>{ESTADOS[n.status]?.label}</span>
+                    <span data-capture-id="captura.notas-internas.estado-nota" data-capture-kind="estado" className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', tone(ESTADOS[n.status]?.tone))}>{ESTADOS[n.status]?.label}</span>
                     <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', tone(PRIORIDADES[n.priority]?.tone))}>{PRIORIDADES[n.priority]?.label}</span>
                     <span className="text-[10px] text-muted-foreground">{TIPOS[n.type]} · {CATEGORIAS[n.category]}</span>
                     {n.due_date && <span className={cn('inline-flex items-center gap-1 text-[10px]', n.status === 'abierta' && n.due_date < hoy ? 'font-semibold text-red-700' : 'text-muted-foreground')}><CalendarClock className="h-3 w-3" /> {fmtFecha(`${n.due_date}T12:00:00`)}</span>}

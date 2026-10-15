@@ -31,22 +31,22 @@ export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=nul
   if(open)load();
   return()=>{request.current+=1;};
  },[orderId,contextId,refreshToken,open,load]);
- return <section data-help-id="captura.historia" aria-label="Historia de la orden"><details open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>Historia</summary>
-  <p>Versiones y eventos de esta orden.</p>{state.loading&&<p role="status">Consultando historia…</p>}{state.error&&<p role="alert">{state.error}</p>}
+ return <section data-capture-id="captura.historia-orden-captura.pantalla-01" data-help-id="captura.historia" aria-label="Historia de la orden"><details open={open} onToggle={event=>setOpen(event.currentTarget.open)}><summary>Historia</summary>
+  <p>Versiones y eventos de esta orden.</p>{state.loading&&<p data-capture-id="captura.historia-orden-captura.estado-01" role="status">Consultando historia…</p>}{state.error&&<p data-capture-id="captura.historia-orden-captura.error-01" role="alert">{state.error}</p>}
   <button type="button" disabled={state.loading} onClick={()=>load()}>Actualizar historia</button>
-  {!state.loading&&!state.items.length&&!state.outputs.length&&!state.cancelledQuotes.length&&!state.error&&<p>Sin eventos visibles en este contexto.</p>}
-  <ol>{state.items.map(event=><li key={event.id}><h3>{event.title}</h3><p>{event.actor} · <time dateTime={event.at}>{fecha(event.at,state.zone)}</time></p>
-   {event.detail&&<p style={{whiteSpace:'pre-wrap'}}>{event.detail}</p>}
-   {event.changes?.length>0&&<details><summary>Diferencias ({event.changes.length})</summary><ul>{event.changes.map((change,i)=><li key={`${event.id}-${i}`}><strong>{change.scope} · {change.field}</strong><p>Antes: {valor(change.before)}</p><p>Después: {valor(change.after)}</p></li>)}</ul></details>}
+  {!state.loading&&!state.items.length&&!state.outputs.length&&!state.cancelledQuotes.length&&!state.error&&<p data-capture-id="captura.historia-orden-captura.mensaje-01" data-capture-kind="mensaje">Sin eventos visibles en este contexto.</p>}
+  <ol>{state.items.map(event=><li data-capture-instance={event.id} key={event.id}><h3>{event.title}</h3><p>{event.actor} · <time dateTime={event.at}>{fecha(event.at,state.zone)}</time></p>
+   {event.detail&&<p data-capture-id="captura.historia-orden-captura.mensaje-02" data-capture-kind="mensaje" style={{whiteSpace:'pre-wrap'}}>{event.detail}</p>}
+   {event.changes?.length>0&&<details><summary>Diferencias ({event.changes.length})</summary><ul>{event.changes.map((change,i)=><li data-capture-instance={`${event.id}-${i}`} key={`${event.id}-${i}`}><strong>{change.scope} · {change.field}</strong><p data-capture-id="captura.historia-orden-captura.mensaje-03" data-capture-kind="mensaje">Antes: {valor(change.before)}</p><p data-capture-id="captura.historia-orden-captura.mensaje-04" data-capture-kind="mensaje">Después: {valor(change.after)}</p></li>)}</ul></details>}
    {event.commitments?.length>0&&<ul>{event.commitments.map(work=><li key={`${event.id}-${work.position}`}>Trabajo {work.position}: compromiso {work.committed_due_date}</li>)}</ul>}
   </li>)}</ol>
   {state.cursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.cursor)}>Ver eventos anteriores</button>}
-  {state.cancelledQuotes.length>0&&<section aria-label="Cotizaciones históricas de la orden cancelada">
-   <h3>Cotizaciones históricas · orden cancelada</h3><p>Estos importes son históricos; la orden cancelada no tiene importe ni saldo vigente.</p>
-   <ol>{state.cancelledQuotes.map(quote=><li key={quote.revision}>
+  {state.cancelledQuotes.length>0&&<section data-capture-id="captura.historia-orden-captura.pantalla-02" aria-label="Cotizaciones históricas de la orden cancelada">
+   <h3>Cotizaciones históricas · orden cancelada</h3><p data-capture-id="captura.historia-orden-captura.mensaje-05" data-capture-kind="mensaje">Estos importes son históricos; la orden cancelada no tiene importe ni saldo vigente.</p>
+   <ol>{state.cancelledQuotes.map(quote=><li data-capture-instance={quote.revision} key={quote.revision}>
     <h4>Cotización {quote.revision} · {importe(quote.total)}</h4>
-    <p>{quote.actor}{quote.at&&<> · <time dateTime={quote.at}>{fecha(quote.at,state.zone)}</time></>}</p>
-    {quote.reason&&<p>Motivo: {quote.reason}</p>}
+    <p data-capture-id="captura.historia-orden-captura.mensaje-06" data-capture-kind="mensaje">{quote.actor}{quote.at&&<> · <time dateTime={quote.at}>{fecha(quote.at,state.zone)}</time></>}</p>
+    {quote.reason&&<p data-capture-id="captura.historia-orden-captura.mensaje-07" data-capture-kind="mensaje">Motivo: {quote.reason}</p>}
     <ul>{quote.lines.map(line=><li key={`${quote.revision}-${line.line_no}`}>
      {line.display_name??'Concepto'} · {line.quantity} × {importe(line.unit_price)} · {line.price_status==='sin_precio'?'Sin precio':importe(line.line_amount)}
      {Number(line.line_discount_amount)>0&&<> · descuento {importe(line.line_discount_amount)}</>}
@@ -57,7 +57,7 @@ export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=nul
     </li>)}</ul>
    </li>)}</ol>
   </section>}
-  {state.outputs.length>0&&<section aria-label="Impresiones y descargas"><h3>Impresiones y descargas</h3><ol>{state.outputs.map(output=><li key={output.id}>{output.kind==='impresion'?'Impresión':'Descarga'} de {output.subject==='archivo'?`archivo ${output.file_name??output.attachment_id}`:output.subject==='hoja_produccion'?'hoja de producción':'detalle clínico'}{output.byte_size!=null&&` · ${output.byte_size} bytes`} · revisión {output.order_revision} · {output.actor} · <time dateTime={output.at}>{fecha(output.at,state.zone)}</time></li>)}</ol></section>}
+  {state.outputs.length>0&&<section data-capture-id="captura.historia-orden-captura.pantalla-03" aria-label="Impresiones y descargas"><h3>Impresiones y descargas</h3><ol>{state.outputs.map(output=><li key={output.id}>{output.kind==='impresion'?'Impresión':'Descarga'} de {output.subject==='archivo'?`archivo ${output.file_name??output.attachment_id}`:output.subject==='hoja_produccion'?'hoja de producción':'detalle clínico'}{output.byte_size!=null&&` · ${output.byte_size} bytes`} · revisión {output.order_revision} · {output.actor} · <time dateTime={output.at}>{fecha(output.at,state.zone)}</time></li>)}</ol></section>}
   {state.outputCursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.outputCursor,true)}>Ver salidas anteriores</button>}
  </details></section>;
 }

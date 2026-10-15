@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-14. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `34155c9` al iniciar S7). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5)**. Aplica al worktree `feat/captura-f1-validacion` (HEAD `8ec5083` al iniciar S8). Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -17,7 +17,7 @@ Un solo sprint activo y una tarea en curso. Las filas futuras indican el **sigui
 | 1. Entrada y medios seguros | §11.1–2, §11.7 y §11.8 hasta CA-149; CA-246 | **S1, S2 y S2-A cerrados abajo:** enlaces de escaneo claros e historial; recorte L4/L5/L9/L10 y aceptación integral de las 64 filas de permisos CA-015/016. | Contexto de orden, permisos y alta ya existentes; otros criterios de esta fase conservan su propio estado en la matriz. |
 | 2. Odontograma, trabajo y cotización | §11.3–6; CA-000 y cotización de §11.9 | S3 cerrado: aparato ortodóntico y límite visible (CA-086); S4 cerrado: convertir presupuesto conservando o recalculando el precio según actor (CA-167). | Catálogo y reglas confirmadas; CA-055/057 y siete fuentes clínicas quedan separados como bloqueados. |
 | 3. Flujo, estados y producción | §11.9–10, incluidos CA-159–212b | S5 cerrado: solicitud de cambio en una orden aceptada, bloqueo productivo y aviso de decisión (CA-174). Luego sprints pequeños de estados/cancelación. | Órdenes aceptadas y permisos; cancelación individual con UP depende de Inventarios/DEC-CAP-88. |
-| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 cerrado: mensaje de orden íntegro e inmutable con autor conservado (CA-239). S7 cerrado: puerta de ayuda y tema por campo (CA-227 parcial). Siguen inventario integral CA-227, asistente CA-228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
+| 4. Portal, mensajes, documentos y ayuda | §11.11–12 y archivos restantes de §11.8 | S6 cerrado: mensaje de orden íntegro e inmutable con autor conservado (CA-239). S7 cerró puerta de ayuda y tema por campo; S8 completó identificadores, contratos y CA-227. Siguen CA-228 y audiencias del portal en recortes. | Contextos/lecturas de fases 1 y 3; exocad se reserva para validación real. |
 | 5. Integración y aceptación final | CA-000, CA-180, §14.13 y criterios aún abiertos de cada fase | Sprints de recorridos completos y conciliación de los 244 CA; cada lote entrega un caso operable y su evidencia, sin confundir prueba verde con fila aceptada. | Sprints funcionales previos y fuentes/contratos externos aprobados. |
 
 La secuencia es provisional después de S2: se adelanta trabajo desbloqueado sin convertir una decisión pendiente en regla. El plan de construcción original conserva su mapa F0–F10 y puertas de fase; este documento gobierna el **orden de cierre por sprints**.
@@ -166,3 +166,21 @@ Una tarea en curso a la vez. `order_messages` y su disparador inmutable ya exist
 Una tarea en curso a la vez. CA-228 conserva su criterio separado de privacidad del asistente; no se supone un servicio externo ni migración.
 
 **Cierre S7:** 4/4 tareas comprometidas y terminadas. La compilación y las mutaciones prueban el catálogo/anclas declarados; el navegador aislado prueba el tema contextual y la respuesta con id estable. CA-227 permanece pendiente por el inventario integral de campos, errores y estados y por la conciliación semántica completa de la ayuda. Detalle, resultados y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S8 · completar identificadores y coherencia de ayuda (CA-227)
+
+**Resultado funcional comprometido:** todas las superficies de Captura alcanzables desde el editor tienen ids estables para pantalla, campo, mensaje de error y estado; cada campo se vincula con una guía publicada. El build detecta ausencias y contradicciones del catálogo con contratos de servidor que puedan comprobarse automáticamente. CA-227 solo pasa a `verificado` al demostrar todo el criterio, no por cantidad de anclas.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Inventario reproducible | Enumerar las superficies JSX de Captura y sus controles, errores y estados; clasificar ids estáticos, dinámicos o ausentes y referencias de guía. Registrar tamaño y brechas exactas, sin atribuir cobertura a un prefijo. |
+| 2 | Identificadores completos y puerta | Dar id estable a cada superficie, campo, error y estado faltante, incluyendo listas repetidas con id de tipo más clave de instancia cuando aplica; el build y pruebas de mutación fallan si se elimina una categoría o una referencia. |
+| 3 | Concordancia semántica | Comparar guía de tipos, estados, permisos, reglas y límites con catálogos/validadores/guardas del servidor; mutaciones sobre afirmaciones falsas deben fallar. Corregir texto o puerta solo ante brecha reproducida, sin inventar reglas clínicas. |
+| 4 | Recorridos visibles | Navegador aislado en contextos sintéticos de laboratorio y portal: abrir ayuda desde el inicio, enfocar campos, provocar errores y cambiar estados; comprobar ids, texto, límite y ausencia de contenido que el actor no pueda ver. |
+| 5 | Regresión y decisión CA-227 | Build, lint, unitarias, API global si cambia servidor/contrato, navegador focal y base aislada; DB isolation e instalación sin ejemplos si hay migración. Reconciliar matriz y registrar aprobadas, fallidas, omitidas, no ejecutadas y cualquier brecha restante antes de cerrar. |
+
+Una tarea en curso a la vez. CA-228 permanece separado. Ninguna guía puede afirmar una regla comercial, fiscal o clínica no confirmada.
+
+David autorizó el 2026-10-14 que **cada sprint terminado desde S8 lleve su propio commit local**, con solo sus archivos revisados y tras las pruebas de cierre. No autoriza push, merge, PR ni despliegue. S8 incluye expresamente el cierre integral de CA-227; si falta un criterio, registrar la brecha y conservar la fila pendiente, sin declarar terminado el sprint.
+
+**Cierre S8:** 5/5 tareas comprometidas y terminadas; CA-227 verificado en la [matriz](CONCILIACION-CAPTURA-ORDEN.md). El inventario AST cubre 44 fuentes, y la prueba de navegador final recorre laboratorio y portal con error, foco, borrador guardado, ids efectivos y contenido reservado. Build, lint y 506/506 unitarias pasaron. La API global se detuvo por un timeout SQL de `lecturas` ajeno a S8; ese grupo falló también en el primer reintento y pasó 9/9 en el segundo, mientras el grupo principal pasó 1360/1360. El conjunto de las últimas ejecuciones aisladas de los 46 grupos suma 1555 aprobadas, 3 omitidas previstas y 0 fallidas. Sin migración: DB isolation e instalación sin ejemplos no se ejecutaron. Detalle y registros en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).

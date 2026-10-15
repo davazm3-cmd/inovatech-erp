@@ -28,9 +28,9 @@ export default function PresupuestoOrdenPanel({order,contextId,disabled=false,on
   finally{inFlight.current=false;setBusy(false);}
  };
  const run=(action,body)=>{if(disabled||busy||uncertain||recovery)return Promise.reject(new Error('Resuelve la acción pendiente antes de continuar.'));attempt.current={path:`/captura/ordenes/${id}/presupuesto/${action}`,body};return send();};
- return <section data-help-id="captura.presupuesto" aria-label="Presupuesto de la orden">
-  {error&&<p role="alert">{error}</p>}
-  {uncertain&&<><p>El resultado está pendiente. Comprueba la misma acción.</p><button type="button" disabled={busy} onClick={()=>send().catch(()=>{})}>Comprobar la misma acción de presupuesto</button></>}
+ return <section data-capture-id="captura.presupuesto-orden-panel.pantalla-01" data-help-id="captura.presupuesto" aria-label="Presupuesto de la orden">
+  {error&&<p data-capture-id="captura.presupuesto-orden-panel.error-01" role="alert">{error}</p>}
+  {uncertain&&<><p data-capture-id="captura.presupuesto-orden-panel.mensaje-01" data-capture-kind="mensaje">El resultado está pendiente. Comprueba la misma acción.</p><button type="button" disabled={busy} onClick={()=>send().catch(()=>{})}>Comprobar la misma acción de presupuesto</button></>}
   {recovery&&<button type="button" disabled={busy} onClick={recover}>Recuperar el estado del presupuesto</button>}
   {data&&<PresupuestoAcciones order={data.order} capabilities={{...data.capabilities,canConvert:portal?false:data.capabilities.canConvert}} disabled={disabled||busy||uncertain||recovery||conversionEditing} onPublish={body=>run('publicar',body)} onConvert={body=>run('convertir',body)}/>}
   {data&&portal&&<ConversionPortalPanel order={{...data.order,order_id:id}} capabilities={data.capabilities} context={context} editBody={conversionEdit} editing={conversionEditing} onEditingChange={onConversionEditing} enviarComando={enviarComando} onReceipt={onReceipt} onCompleted={async(receipt,fresh)=>{await onConversionCompleted(receipt,fresh);await load();}} onPendingChange={onConversionPending} validate={validateConversion} disabled={disabled||busy||uncertain||recovery}/>}

@@ -56,11 +56,11 @@ export default function AltaRapidaDentista({customerId,contextId,dentists,onCrea
   };
   return <div data-testid="captura-alta-rapida-dentista">
     {!open&&<button type="button" disabled={disabled} onClick={openForm}>+ Nuevo dentista</button>}
-    {open&&<div><label>Nombre del nuevo dentista<input value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
-      {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Seleccione la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-      {meta?.required===true&&!meta.branches.length&&<p role="status">Esta clínica exige sucursal y no tiene una activa. Configure una sucursal antes de crear al dentista.</p>}
-      {meta?.required===null&&meta.branches.length>0&&<p role="status">La clínica tiene sucursales y aún no define si son obligatorias. Complete esa política en Dentistas.</p>}
-      {error&&<p role="alert">{error}</p>}
+    {open&&<div><label>Nombre del nuevo dentista<input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
+      {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Seleccione la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+      {meta?.required===true&&!meta.branches.length&&<p data-capture-id="captura.alta-rapida-dentista.estado-01" data-help-id="captura.solicitante" role="status">Esta clínica exige sucursal y no tiene una activa. Configure una sucursal antes de crear al dentista.</p>}
+      {meta?.required===null&&meta.branches.length>0&&<p data-capture-id="captura.alta-rapida-dentista.estado-02" data-help-id="captura.solicitante" role="status">La clínica tiene sucursales y aún no define si son obligatorias. Complete esa política en Dentistas.</p>}
+      {error&&<p data-capture-id="captura.alta-rapida-dentista.error-01" data-help-id="captura.solicitante" role="alert">{error}</p>}
       {confirmed?<button type="button" disabled={busy} onClick={()=>recover(confirmed)}>Recuperar dentista creado</button>
         :<button type="button" disabled={disabled||busy||!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}
       <button type="button" disabled={busy||uncertain} onClick={()=>{setOpen(false);setName('');setError('');setConfirmed(null);setMeta(null);setBranchId('');setBranchAssigned(false);markPending(false);}}>Cerrar</button>

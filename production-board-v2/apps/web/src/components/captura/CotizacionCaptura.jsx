@@ -3,13 +3,13 @@ import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objet
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 const motivoExcedido=texto=>longitudTexto(texto)>500;
-function ContadorMotivo({value}){const actual=longitudTexto(value);return <small className={actual>500?'captura-error':''}>{actual} / 500 caracteres{actual>500?' · Acorte el motivo para guardar.':''}</small>;}
+function ContadorMotivo({value,field}){const actual=longitudTexto(value);return <small data-capture-id="captura.cotizacion-captura.error-contador-motivo" data-capture-kind="error" data-capture-instance={field} data-help-id="captura.cotizacion" className={actual>500?'captura-error':''}>{actual} / 500 caracteres{actual>500?' · Acorte el motivo para guardar.':''}</small>;}
 
 function Desglose({title,record}){
- if(!record)return <section data-help-id="captura.cotizacion"><h3>{title}</h3><p>Aún no hay una cotización guardada.</p></section>;
- return <section data-help-id="captura.cotizacion"><h3>{title}</h3><p><strong>Total: {dineroCaptura(record.quote?.total)}</strong></p>
+ if(!record)return <section data-capture-id="captura.cotizacion-captura.pantalla-01" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3><p>Aún no hay una cotización guardada.</p></section>;
+ return <section data-capture-id="captura.cotizacion-captura.pantalla-02" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3><p><strong>Total: {dineroCaptura(record.quote?.total)}</strong></p>
   <table><caption>Desglose de {title.toLowerCase()}</caption><thead><tr><th>Concepto</th><th>Cantidad</th><th>Precio unitario</th><th>Origen</th><th>Descuento</th><th>Ajuste</th><th>Importe</th></tr></thead><tbody>
-   {(record.lines??[]).map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{l.display_name??'Concepto'}{l.line_kind==='material'?' · Material':''}{l.concept_inactive?' · Desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{l.quantity??'Pendiente'}</td><td>{l.price_status==='sin_cargo'?'Sin cargo':dineroCaptura(l.unit_price)}</td><td>{{lista:'Lista predeterminada',especial:'Precio especial',segmento:'Regla del segmento',segmento_excepcion:'Excepción del segmento'}[l.price_origin]??'Pendiente'}</td><td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{dineroCaptura(l.line_amount)}</td></tr>)}
+   {(record.lines??[]).map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{l.display_name??'Concepto'}{l.line_kind==='material'?' · Material':''}{l.concept_inactive?' · Desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{l.quantity??'Pendiente'}</td><td>{l.price_status==='sin_cargo'?'Sin cargo':dineroCaptura(l.unit_price)}</td><td>{{lista:'Lista predeterminada',especial:'Precio especial',segmento:'Regla del segmento',segmento_excepcion:'Excepción del segmento'}[l.price_origin]??'Pendiente'}</td><td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small data-capture-id="captura.cotizacion-captura.mensaje-01" data-capture-kind="mensaje"> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{dineroCaptura(l.line_amount)}</td></tr>)}
   </tbody></table>
   {(record.works??[]).map(w=><div key={w.work_id}><p>Subtotal: {dineroCaptura(w.subtotal)} · Descuento del dentista: {dineroCaptura(w.dentist_discount_amount)} · Urgencia: {dineroCaptura(w.urgency_amount)}</p>
    {(w.included_annotations??[]).map((a,i)=><p key={i}>{a.nombre??'Concepto'}: incluido</p>)}</div>)}
@@ -29,33 +29,33 @@ export default function CotizacionCaptura({commercialAccess,current,initial,prev
    context_id:contextId,expected_revision:commercialRevision,work_line_key:target.work_line_key,line_kind:target.line_kind,price_key:target.price_key,action:operation});
  };
  const chosenWork=works.find(w=>w.id===workId||w.work_id===workId);
- return <section data-help-id="captura.cotizacion" aria-label="Cotización de la orden"><h2>Cotización</h2>
-  {error&&<p role="alert">{error}</p>}
-  {commercialAccess.frozen&&<p>El precio está congelado. Puede consultar el desglose.</p>}
-  {commercialAccess.closed&&<p>La orden está cerrada.</p>}
+ return <section data-capture-id="captura.cotizacion-captura.pantalla-03" data-help-id="captura.cotizacion" aria-label="Cotización de la orden"><h2>Cotización</h2>
+  {error&&<p data-capture-id="captura.cotizacion-captura.error-01" role="alert">{error}</p>}
+  {commercialAccess.frozen&&<p data-capture-id="captura.cotizacion-captura.mensaje-02" data-capture-kind="mensaje">El precio está congelado. Puede consultar el desglose.</p>}
+  {commercialAccess.closed&&<p data-capture-id="captura.cotizacion-captura.mensaje-03" data-capture-kind="mensaje">La orden está cerrada.</p>}
   <Desglose title="Cotización inicial" record={initial}/><Desglose title="Cotización actual" record={current}/>
-  {preview&&<section data-help-id="captura.cotizacion" aria-label="Vista previa"><h3>Vista previa</h3><p>Total: {dineroCaptura(preview.total)}</p>
-   {(preview.avisos??[]).map((a,i)=><p key={i} role="status">{a.mensaje??a}</p>)}
-   {(preview.pendientes??[]).map((p,i)=><p key={i}>Precio pendiente: {p.mensaje??p.codigo??'concepto sin precio'}</p>)}
+  {preview&&<section data-capture-id="captura.cotizacion-captura.pantalla-04" data-help-id="captura.cotizacion" aria-label="Vista previa"><h3>Vista previa</h3><p data-capture-id="captura.cotizacion-captura.mensaje-04" data-capture-kind="mensaje">Total: {dineroCaptura(preview.total)}</p>
+   {(preview.avisos??[]).map((a,i)=><p data-capture-id="captura.cotizacion-captura.estado-01" data-capture-instance={a.codigo??a.mensaje??String(a)} key={i} role="status">{a.mensaje??a}</p>)}
+   {(preview.pendientes??[]).map((p,i)=><p data-capture-id="captura.cotizacion-captura.mensaje-05" data-capture-kind="mensaje" data-capture-instance={p.codigo??p.mensaje??String(p)} key={i}>Precio pendiente: {p.mensaje??p.codigo??'concepto sin precio'}</p>)}
   </section>}
   {puedeGuardarCotizacionCaptura(access,current)&&typeof adminRevision==='string'&&onSaveQuote&&<form onSubmit={e=>{e.preventDefault();if(motivoExcedido(quoteReason))return;onSaveQuote({context_id:contextId,expected_revision:adminRevision,kind:current?'recotizacion':'guardada',reason:quoteReason.trim()||null});}}>
-   <label>Motivo de la cotización<textarea required={!!current} value={quoteReason} aria-invalid={motivoExcedido(quoteReason)} onChange={e=>setQuoteReason(e.target.value)}/></label><ContadorMotivo value={quoteReason}/>
+   <label>Motivo de la cotización<textarea data-capture-id="captura.cotizacion-captura.campo-01" required={!!current} value={quoteReason} aria-invalid={motivoExcedido(quoteReason)} onChange={e=>setQuoteReason(e.target.value)}/></label><ContadorMotivo value={quoteReason} field="cotizacion"/>
    <button disabled={busy||motivoExcedido(quoteReason)}>{current?'Recotizar orden':'Guardar cotización'}</button>
   </form>}
   {editable&&onCommercial&&<form aria-label="Editar descuentos y ajustes" onSubmit={submitCommercial}>
-   <label>Línea de precio<select required value={targetIndex} onChange={e=>setTargetIndex(e.target.value)}><option value="">Seleccione una línea</option>{targets.map((t,i)=><option key={`${t.work_line_key}:${t.line_kind}:${t.price_key}`} value={String(i)}>{t.label}</option>)}</select></label>
-   <label>Operación<select value={operation} onChange={e=>setOperation(e.target.value)}><option value="descuento">Descuento</option><option value="ajuste">Ajuste</option><option value="retirar_descuento">Quitar descuento</option><option value="retirar_ajuste">Quitar ajuste</option></select></label>
-   {operation==='descuento'&&<><label>Tipo<select value={mode} onChange={e=>setMode(e.target.value)}><option value="pct">Porcentaje</option><option value="amount">Monto</option></select></label>
-    <label>Motivo<select required value={reasonCode} onChange={e=>setReasonCode(e.target.value)}><option value="">Seleccione un motivo</option>{reasonCodes.map(r=><option key={r.code} value={r.code}>{r.label}</option>)}</select></label></>}
-   {operation==='ajuste'&&<label>Sentido<select value={sign} onChange={e=>setSign(e.target.value)}><option value="+">Aumentar</option><option value="-">Disminuir</option></select></label>}
-   {['descuento','ajuste'].includes(operation)&&<><label>{operation==='descuento'&&mode==='pct'?'Porcentaje':'Monto'}<input required inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label>
-    <label>Detalle del motivo<textarea required={operation==='ajuste'||reasonCode==='otro'} value={reason} aria-invalid={motivoExcedido(reason)} onChange={e=>setReason(e.target.value)}/></label><ContadorMotivo value={reason}/></>}
+   <label>Línea de precio<select data-capture-id="captura.cotizacion-captura.campo-02" required value={targetIndex} onChange={e=>setTargetIndex(e.target.value)}><option value="">Seleccione una línea</option>{targets.map((t,i)=><option key={`${t.work_line_key}:${t.line_kind}:${t.price_key}`} value={String(i)}>{t.label}</option>)}</select></label>
+   <label>Operación<select data-capture-id="captura.cotizacion-captura.campo-03" value={operation} onChange={e=>setOperation(e.target.value)}><option value="descuento">Descuento</option><option value="ajuste">Ajuste</option><option value="retirar_descuento">Quitar descuento</option><option value="retirar_ajuste">Quitar ajuste</option></select></label>
+   {operation==='descuento'&&<><label>Tipo<select data-capture-id="captura.cotizacion-captura.campo-04" value={mode} onChange={e=>setMode(e.target.value)}><option value="pct">Porcentaje</option><option value="amount">Monto</option></select></label>
+    <label>Motivo<select data-capture-id="captura.cotizacion-captura.campo-05" required value={reasonCode} onChange={e=>setReasonCode(e.target.value)}><option value="">Seleccione un motivo</option>{reasonCodes.map(r=><option key={r.code} value={r.code}>{r.label}</option>)}</select></label></>}
+   {operation==='ajuste'&&<label>Sentido<select data-capture-id="captura.cotizacion-captura.campo-06" value={sign} onChange={e=>setSign(e.target.value)}><option value="+">Aumentar</option><option value="-">Disminuir</option></select></label>}
+   {['descuento','ajuste'].includes(operation)&&<><label>{operation==='descuento'&&mode==='pct'?'Porcentaje':'Monto'}<input data-capture-id="captura.cotizacion-captura.campo-07" required inputMode="decimal" value={value} onChange={e=>setValue(e.target.value)}/></label>
+    <label>Detalle del motivo<textarea data-capture-id="captura.cotizacion-captura.campo-08" required={operation==='ajuste'||reasonCode==='otro'} value={reason} aria-invalid={motivoExcedido(reason)} onChange={e=>setReason(e.target.value)}/></label><ContadorMotivo value={reason} field="ajuste"/></>}
    <button disabled={busy||!target||['descuento','ajuste'].includes(operation)&&motivoExcedido(reason)}>Guardar cambio comercial</button>
   </form>}
   {access.edit&&onUrgency&&<form aria-label="Porcentaje de urgencia" onSubmit={e=>{e.preventDefault();if(!chosenWork||typeof chosenWork.admin_revision!=='string'||motivoExcedido(urgencyReason))return;onUrgency({context_id:contextId,expected_revision:chosenWork.admin_revision,work_id:workId,pct:urgencyPct,reason:urgencyReason.trim()});}}>
-   <label>Trabajo urgente<select required value={workId} onChange={e=>setWorkId(e.target.value)}><option value="">Seleccione un trabajo</option>{works.filter(w=>w.urgent===true).map(w=><option key={w.id??w.work_id} value={w.id??w.work_id}>{w.display_name??w.description??'Trabajo'}</option>)}</select></label>
-   <label>Porcentaje<input required inputMode="decimal" value={urgencyPct} onChange={e=>setUrgencyPct(e.target.value)}/></label>
-   <label>Motivo<textarea required value={urgencyReason} aria-invalid={motivoExcedido(urgencyReason)} onChange={e=>setUrgencyReason(e.target.value)}/></label><ContadorMotivo value={urgencyReason}/>
+   <label>Trabajo urgente<select data-capture-id="captura.cotizacion-captura.campo-09" required value={workId} onChange={e=>setWorkId(e.target.value)}><option value="">Seleccione un trabajo</option>{works.filter(w=>w.urgent===true).map(w=><option key={w.id??w.work_id} value={w.id??w.work_id}>{w.display_name??w.description??'Trabajo'}</option>)}</select></label>
+   <label>Porcentaje<input data-capture-id="captura.cotizacion-captura.campo-10" required inputMode="decimal" value={urgencyPct} onChange={e=>setUrgencyPct(e.target.value)}/></label>
+   <label>Motivo<textarea data-capture-id="captura.cotizacion-captura.campo-11" required value={urgencyReason} aria-invalid={motivoExcedido(urgencyReason)} onChange={e=>setUrgencyReason(e.target.value)}/></label><ContadorMotivo value={urgencyReason} field="urgencia"/>
    <button disabled={busy||!chosenWork||typeof chosenWork.admin_revision!=='string'||motivoExcedido(urgencyReason)}>Guardar porcentaje de urgencia</button>
   </form>}
   {commercialAccess.canPublish===true&&onPublish&&<button disabled={busy} onClick={onPublish}>Publicar presupuesto</button>}

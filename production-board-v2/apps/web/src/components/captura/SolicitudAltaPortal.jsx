@@ -17,17 +17,17 @@ export default function SolicitudAltaPortal({contextId,csrfToken}){
    setName('');setEmail('');setReason('');history.reload();
   }catch(e){setNotice(describeError(e));}finally{setBusy(false);}
  };
- return <section className="space-y-2 rounded-md border p-3" aria-label="Solicitar usuario del portal">
+ return <section data-capture-id="captura.solicitud-alta-portal.pantalla-01" data-help-id="captura.solicitante" className="space-y-2 rounded-md border p-3" aria-label="Solicitar usuario del portal">
   <h2 className="font-semibold">Solicitar acceso para personal de la clínica</h2>
   <p className="text-sm text-muted-foreground">La solicitud no crea una cuenta. El laboratorio revisa el alta y fija su alcance.</p>
   <div className="grid gap-2 sm:grid-cols-2">
-   <label className="text-sm">Nombre<Input aria-label="Nombre del personal solicitado" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/></label>
-   <label className="text-sm">Correo<Input aria-label="Correo del personal solicitado" type="email" value={email} maxLength={255} onChange={e=>setEmail(e.target.value)}/></label>
-   <label className="text-sm sm:col-span-2">Motivo<Input aria-label="Motivo de solicitud de acceso" value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>
+   <label className="text-sm">Nombre<Input data-capture-id="captura.solicitud-alta-portal.campo-nombre" aria-label="Nombre del personal solicitado" value={name} maxLength={160} onChange={e=>setName(e.target.value)}/></label>
+   <label className="text-sm">Correo<Input data-capture-id="captura.solicitud-alta-portal.campo-correo" aria-label="Correo del personal solicitado" type="email" value={email} maxLength={255} onChange={e=>setEmail(e.target.value)}/></label>
+   <label className="text-sm sm:col-span-2">Motivo<Input data-capture-id="captura.solicitud-alta-portal.campo-motivo" aria-label="Motivo de solicitud de acceso" value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label>
   </div>
   <Button type="button" size="sm" disabled={busy||!name.trim()||!email.trim()||!reason.trim()} onClick={submit}>Solicitar alta</Button>
-  {notice&&<p role="status" className="text-sm">{notice}</p>}
-  {history.error&&<p role="alert" className="text-sm">{describeError(history.error)}</p>}
+  {notice&&<p data-capture-id="captura.solicitud-alta-portal.estado-01" data-help-id="captura.solicitante" role="status" className="text-sm">{notice}</p>}
+  {history.error&&<p data-capture-id="captura.solicitud-alta-portal.error-01" data-help-id="captura.solicitante" role="alert" className="text-sm">{describeError(history.error)}</p>}
   {(history.data?.items??[]).length>0&&<div className="text-xs"><strong>Solicitudes anteriores</strong><ul className="list-disc pl-5">{history.data.items.map(x=><li key={x.id}>{x.display_name} · {x.email}</li>)}</ul></div>}
  </section>;
 }

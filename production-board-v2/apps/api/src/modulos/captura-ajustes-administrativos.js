@@ -40,7 +40,7 @@ async function metadata(c,config,auth,id,contextId){
  const date_reasons=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows;
  return {order_id:id,revision:dto.revision,admin_revision:dto.admin_revision,header_revision:dto.header_revision,header:dto.header,
   cycle:dto.cycle,priority:admin.priority,site_id:admin.site_id,committed_due_date:admin.committed_due_date,works,sites,date_reasons,
-  laboratory_today:await labToday(c,config),can_change:Boolean(dto.cycle.approved_at&&!dto.cycle.cancelled_at&&!dto.cycle.delivered_at)};
+  laboratory_today:await labToday(c,config),can_change:Boolean(dto.cycle.approved_at&&!dto.cycle.cancelled_at&&!dto.cycle.delivered_at)&&!await llegoATerminada(c,config,id)};
 }
 async function execute(c,config,auth,key,id,body){
  const dto=await authority(c,config,auth,id,body.context_id,{lock:true});

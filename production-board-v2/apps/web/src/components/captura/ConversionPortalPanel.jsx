@@ -33,16 +33,16 @@ export default function ConversionPortalPanel({order,capabilities,context,editBo
  if(!order||!capabilities?.canConvert||capabilities.expired||!['clinic_admin','clinic_staff','clinic_dentist','independent_dentist'].includes(context?.kind))return null;
  const configured=typeof enviarComando==='function'&&typeof onCompleted==='function'&&typeof onReceipt==='function'&&typeof onEditingChange==='function';
  const blocked=!configured||disabled||phase!=='lista'||preview.busy||preview.uncertain;
- return <section aria-label="Propuesta clínica para convertir presupuesto">
-  {error&&<p role="alert">{error}</p>}
-  {phase==='incierto'&&<><p>Compruebe la misma conversión antes de iniciar otra acción.</p><button type="button" onClick={perform}>Comprobar la misma conversión</button></>}
-  {phase==='recuperar'&&<><p role="status">Conversión registrada. Falta recuperar la orden.</p><button type="button" onClick={recover}>Recuperar únicamente la orden convertida</button></>}
+ return <section data-capture-id="captura.conversion-portal-panel.pantalla-01" data-help-id="captura.presupuesto" aria-label="Propuesta clínica para convertir presupuesto">
+  {error&&<p data-capture-id="captura.conversion-portal-panel.error-01" data-help-id="captura.presupuesto" role="alert">{error}</p>}
+  {phase==='incierto'&&<><p data-capture-id="captura.conversion-portal-panel.mensaje-01" data-capture-kind="mensaje">Compruebe la misma conversión antes de iniciar otra acción.</p><button type="button" onClick={perform}>Comprobar la misma conversión</button></>}
+  {phase==='recuperar'&&<><p data-capture-id="captura.conversion-portal-panel.estado-01" data-help-id="captura.presupuesto" role="status">Conversión registrada. Falta recuperar la orden.</p><button type="button" onClick={recover}>Recuperar únicamente la orden convertida</button></>}
   {!editing?<>
    <button type="button" disabled={blocked||!order.quote_revision} onClick={()=>setConfirmUnchanged(true)}>Convertir presupuesto sin cambios</button>
-   {confirmUnchanged&&<div role="group" aria-label="Confirmar conversión sin cambios"><p>Se conservará la cotización guardada del presupuesto. El laboratorio revisará el pedido.</p><button type="button" disabled={blocked} onClick={convertUnchanged}>Confirmar pedido sin cambios</button><button type="button" disabled={blocked} onClick={()=>setConfirmUnchanged(false)}>Volver</button></div>}
+   {confirmUnchanged&&<div role="group" aria-label="Confirmar conversión sin cambios"><p data-capture-id="captura.conversion-portal-panel.mensaje-02" data-capture-kind="mensaje">Se conservará la cotización guardada del presupuesto. El laboratorio revisará el pedido.</p><button type="button" disabled={blocked} onClick={convertUnchanged}>Confirmar pedido sin cambios</button><button type="button" disabled={blocked} onClick={()=>setConfirmUnchanged(false)}>Volver</button></div>}
    <button type="button" disabled={blocked} onClick={()=>{setConfirmUnchanged(false);onEditingChange(true);}}>Editar propuesta y convertir presupuesto</button>
   </>:<>
-   <p>Edite los datos clínicos en el formulario de captura y explique el cambio. La propuesta no modifica el presupuesto hasta confirmar la conversión.</p>
+   <p data-capture-id="captura.conversion-portal-panel.mensaje-03" data-capture-kind="mensaje">Edite los datos clínicos en el formulario de captura y explique el cambio. La propuesta no modifica el presupuesto hasta confirmar la conversión.</p>
    <VistaCostoPortal view={preview.view} money={money} disabled={disabled||phase!=='lista'} busy={preview.busy} uncertain={preview.uncertain} error={preview.error} vigencia={order.quote_valid_until} onConsult={preview.consult} onConfirm={preview.confirm} onRetry={preview.retry}/>
    <button type="button" disabled={blocked||!preview.valid} onClick={convert}>{money?'Convertir aceptando el costo visto':'Confirmar propuesta clínica y convertir'}</button>
    <button type="button" disabled={blocked} onClick={()=>{preview.clear();onEditingChange(false);}}>Descartar la propuesta local</button>
