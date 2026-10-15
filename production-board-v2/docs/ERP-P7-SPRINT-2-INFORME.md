@@ -1,6 +1,6 @@
 # P7 · Opción A · Sprint 2: corte como descriptor sobre una versión por generación — informe
 
-Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 2». Antecedente: [ERP-P7-SPRINT-1-INFORME.md](ERP-P7-SPRINT-1-INFORME.md). Estado: no iniciado; esta sección es el mapa de implementación levantado el 2026-10-15 (00:20) por lectura del código en d86d065, para codificar sin volver a explorar.
+Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 2». Antecedente: [ERP-P7-SPRINT-1-INFORME.md](ERP-P7-SPRINT-1-INFORME.md). Estado: **cerrado el 2026-10-15** (§3). La sección 0 es el mapa de implementación levantado a las 00:20 por lectura del código en d86d065.
 
 ## 0. Mapa de implementación (lectura del código)
 
@@ -54,15 +54,68 @@ Medidas tomadas con una consulta de solo lectura a un clon sintético de la copi
 11. Quedan 3 cortes por actor (`OFFSET 2`); los vencidos se limpian de 100 en 100 solo al crear un corte: la limpieza de versiones depende de esos disparadores.
 12. La tabla nueva debe excluirse de `VERSION_SQL` (`salud-cache.js:42`) o se desactiva toda la caché.
 
-### 0.7 Diseño elegido (2026-10-15 01:35, sobre el mapa anterior)
+### 0.7 Diseño construido (2026-10-15, madrugada)
 
-- **Versión compacta por generación, en memoria y persistida.** Se construye la primera vez que un POST de corte usa una preparación (`raw` de la caché del tablero) a partir de la memo de facetas completas (la del productor): por cada fila de `model.units` en el orden del productor, `baseDeUnidad(fila)` (sin campos de reloj ni de facetas) más, en activas, los escalares de la memo (`procesoAntesMin`, `procesoMin`, `restanteH`, `startedTs`). Metadatos: `plazos`, `hoy`, `ordersById` proyectado a los 7 campos del corte más los que usan las pendientes, `ncsPorUnidad` como `{uuid:[codes]}`, `importes` `{uuid:monto}`, `vence_ms`/`desde_ms`. Índice `uuid → posición`. Identidad: `id` uuid fabricado al construirla; clave de generación = `ultima_transaccion` de la entrada de caché + `desde_ms`. En memoria: WeakMap `raw → versión` más LRU de 2 versiones por id para servir páginas de cortes cuya preparación ya salió de la caché.
-- **Persistencia** (`production_board_versions`, migración 102, GRANT SELECT/INSERT/DELETE): la hace el POST que gana `pg_try_advisory_xact_lock(hashtext('production_board_versions'), hashtext(generación))` y no encuentra la fila; los demás no esperan ni insertan. `payload` = deflateRaw(JSON) (≈1–2,5 MB); si el primer POST supera 600 ms por la persistencia, se pasa a segundo plano tras responder (regla de cambio del plan). `read_queries.version_id` referencia la versión; limpieza al crear un corte: versiones del laboratorio sin corte vigente que las referencie y distintas de la actual.
-- **POST de corte:** igual que hoy hasta `ordenarUnidades` (modelo con el reloj del corte y las facetas del actor); después, posiciones de sus filas en la versión (por `uuid`), resumen `resumenTablero(data)` y `guardarConsulta` con `chunkSize:0`, sin `read_query_items`, con `summary` = resumen + `__production_version`, `__production_clock` (ISO del reloj del corte), `__production_positions` (enteros). Si una fila del actor no está en la versión (no debería: misma preparación), el POST cae al formato de bloques de hoy y se cuenta (`cortes_fallback`).
-- **GET de página:** descriptor desde `read_queries` (sesión, actor, vencimiento, hash de autorización como hoy); versión desde memoria o desde la tabla (inflar + JSON.parse, cacheada en el LRU); 50 posiciones → filas base → `derivarUnidadActiva` / `derivarUnidadPendiente` con el reloj del corte → `proyectarUnidad` con las facetas del actor actual → `expandirCorteProduccion(compactarCorteProduccion(filas, resumen, {proyectarOrden:true}))` para devolver exactamente la forma de hoy (orden proyectado, `nodes` por referencia, deduplicación) sin tocar al cliente.
-- **Paridad:** página a página contra el canónico en la misma instantánea para los 10 vectores (prueba existente ampliada) y fila a fila `derivarUnidadActiva`/`proyectarUnidad` contra `deriveProductionUnits` (prueba unitaria autovalidante).
-- **Fuera de este sprint:** cambiar la memo del motor (sigue partida por facetas); el arnés `--api-url` con `VmRSS` en contenedor (punto 6) se registra como no ejecutado si no da tiempo esta noche.
+Se aparta de §0.3 en un punto, a favor de la paridad: la versión **no** guarda una base sin facetas para reponerlas por página (eso obligaba a replicar en una función nueva las reglas de visibilidad de `deriveProductionUnits`, con los riesgos que listó el levantamiento: campos que salen de la orden solo en pendientes, orden de claves, canceladas). En su lugar:
 
-## 1. Trabajo
+- **Versión = filas memorizadas del modelo.** Una por preparación (generación) y clave de facetas de fila (`claveFacetasFila`: comercial y no conformidades). Referencia, sin copiar, las mismas filas que `construirPreparado` memoriza para esa clave: UP activa → la memo `{unidad, procesoAntesMin, procesoMin, restanteH, startedTs}`; entregada → la fila estable; pendiente → la fila estable. Orden: `apiUnits` y después `pending`, el mismo de `model.units`. Construcción: `versionDePreparado` en `dominio/tablero-produccion.js`, `construirVersion` en `dominio/version-tablero.js`. La faceta economía no parte la memo: sin ella `monto` se anula al servir, como en `construirPreparado`.
+- **Página = derivación con el reloj del corte.** `filaDeVersion` aplica `derivarUnidadActiva` (las líneas que `deriveProductionUnits` aplica a una UP con memo, ahora función pura exportada del motor) o `derivarUnidadPendiente` (ídem para pendientes) con el reloj guardado en el descriptor; después la misma compactación/expansión de siempre para devolver la forma pública de hoy (orden proyectado a sus siete campos, `nodes` por referencia). Por construcción, la fila servida es la que el modelo del actor produjo en el POST.
+- **Descriptor.** `read_queries.summary.__version = {id, reloj, economia, posiciones}` más el resumen de siempre; `read_queries.version_id` (columna nueva de la 102, sin clave foránea a propósito: los cortes simultáneos de una generación la referencian antes de que confirme el primero). Sin `read_query_items`.
+- **Persistencia.** `production_board_versions` (102): el primer POST de una versión que gana `pg_try_advisory_xact_lock` la serializa (compactación + JSON + deflateRaw nivel 1) y la inserta; los demás no esperan ni insertan. Limpieza en cada corte: versiones de más de seis minutos que ningún corte vigente referencia. Memoria: LRU de dos versiones por id (D-A3), además de las que retiene su preparación viva. Una página cuya versión no está en memoria la carga de la tabla; si tampoco está, `CONSULTA_VENCIDA`.
+- **Vuelta atrás sin desplegar otra versión:** `PRODUCCION_CORTE_BLOQUES=1` restaura el formato de bloques por actor.
 
-_No iniciado._
+## 1. Trabajo (commits 0f9dbb2 y d63c467 en `feat/p7-s2-descriptor`)
+
+| Pieza | Dónde |
+|---|---|
+| Migración 102 y su contrato de privilegios; exclusión en las listas de marcas | `migrations/102_produccion_versiones.sql`, `privilegios/102_produccion_versiones.js`, `salud-cache.js`, `repartir.sql`, `verificar-concurrencia.mjs` |
+| Versión, página, persistencia, carga y limpieza | `dominio/version-tablero.js` (nuevo) |
+| Versión de la preparación proyectada | `dominio/tablero-produccion.js` (`versionDePreparado`, opción `version` de la lectura) |
+| Derivaciones puras | `shared/flujo/motor.js` (`derivarUnidadActiva`, `derivarUnidadPendiente`) |
+| Descriptor en el POST y página desde la versión | `modulos/tablero-produccion.js`, `consultas-lectura.js` |
+| Contadores del arnés | `api-concurrente.mjs` (`versiones`, `insert_version`, `leer_version`, `limpiar_versiones`, `candado_version`) |
+
+**Pruebas nuevas o cambiadas por diseño:**
+- `consultas-produccion.test.js` «el resumen conserva métricas globales…»: cambia por diseño (el corte ya no guarda `read_query_items` ni el diccionario de bloques; ahora afirma descriptor, posiciones, 0 filas propias y la versión persistida). El recorrido de páginas, KPI y rutas se conserva.
+- `tablero-paridad-facetas.test.js` «paridad página a página»: 10 vectores × 5 filtros (por defecto, entregadas, inspección, riesgo+urgente, búsqueda), 40 páginas comparadas con el canónico en la misma instantánea, todas iguales.
+- `corte-version.test.js` (nuevo): 20 cortes simultáneos de 20 actores distintos → una versión, una persistencia, 0 reintentos 40001/23505/40P01, 0 filas en `read_query_items`; corte anterior estable tras tres capturas; páginas iguales servidas desde la tabla tras expulsar la memoria; `CONSULTA_VENCIDA` si la versión ya no existe.
+- Hallazgo de la prueba de concurrencia: con el **mismo** usuario en 20 sesiones, la limpieza de «tres cortes por actor» da 40001 bajo REPEATABLE READ (comportamiento previo, no de este sprint); el arnés de volumen usa 20 usuarios distintos.
+
+**Verificación (d63c467):** `npm test` 317/317; `npm run build` y `npm run lint` verdes; `npm run test:api` **1 016/1 016**; navegador `erp-browser` 13/13 y `erp-paginacion-produccion` 4/4. Pendientes al cierre: `erp-tablero-barras` (1 de 2 falló: «la barra horizontal queda al pie del área visible», 751 ≠ 800, prueba de diseño de pantalla en Firefox; se repite contra la base anterior) y `test:db-isolation` (no arrancó: el worktree usa un enlace simbólico a `node_modules` que el contenedor aislado no ve; se repite con `npm ci`).
+
+## 2. Mediciones (d63c467; copia anual, 2 vCPU, configuración de D-A5a; matriz en `_analisis/p7-diagnostico-20261014/sprint-2/`)
+
+Declarado antes de medir: crecimiento máximo admitido de `production_board_versions`, 200 MB por hora de bytes persistidos.
+
+| Corrida | Corte p95 por oleada (ms) | Página p95 (máx) por oleada (ms) | Resumen p95 por oleada | Versiones persistidas (INSERT p95) | INSERT de páginas | Meseta tras gc / transitorio p95 (MB) | RSS máx (MiB) |
+|---|---|---|---|---|---|---|---|
+| solo, escritura de orden en t=0, 1 (*) | 632 · 682 · 635 · 658 · 618 | 213 · 96 · 117 · 315 · 235 (máx 320) | 114 · 359 · 276 · 286 · 294 | 1 (45 ms) | 0 | 137–151 / 227 | 597 |
+| solo, escritura de orden en t=0, 2 | 881 · 738 · 635 · 723 · 647 | 51 · 115 · 134 · 111 · 164 (máx 170) | 22 · 340 · 281 · 305 · 333 | 1 (55 ms) | 0 | 137–151 / 223 | 515 |
+| solo, escritura de UP en t=0 | 638 · 770 · 606 · 685 · 590 | 76 · 126 · 62 · 106 · 52 (máx 173) | 93 · 332 · 314 · 271 · 324 | 1 (47 ms) | 0 | 168–183 / 219 | 606 |
+| mixto 1 | 183 · **706** · 210 · 350 | 38 · 102 · 45 · 22 | 80 · 485 · 151 · — | 1 (218 ms) | 34 (Órdenes y Consumo) | — | 488 |
+| mixto 2 | 244 · **919** · 251 · 331 | 35 · 149 · 23 · 25 | 111 · 595 · 141 · — | 1 (203 ms) | 34 (Órdenes y Consumo) | — | 499 |
+
+(*) Durante esta corrida corrió en la misma máquina una tanda de pruebas del sprint 4a: sus cifras se reportan, pero la evaluación usa las otras dos corridas de solo Producción.
+
+Antes (sprint 1, tanda 3, mismas condiciones): corte 1 492–2 570 ms por oleada; INSERT de ~100 páginas por actor; meseta B0 158–218 MB; transitorio 150–390 MB.
+
+**Mixto (puerta completa):** sigue fallida, solo en la oleada posterior a la escritura y en los mismos cuatro recursos que antes: corte de Órdenes 2 883 / 3 028 ms (600), Salud 8 787 / 7 380 (2 000), Diferencias 6 822 / 5 831 (4 000) y corte de Consumo 4 682 / 4 709 (1 000). Las tres rutas de Producción cumplen sus presupuestos en las dos corridas (corte post-escritura 706 / 919 ms ≤ 2 000, meta blanda cumplida).
+
+**1 escritura por segundo durante 120 s:** no ejecutada en esta tanda (el arnés exige `--primera-fria` con `--primero-corte-produccion`); se corre con el sprint 4a.
+
+## 3. Cierre del sprint 2 (2026-10-15 02:45)
+
+| Meta dura (solo Producción) | Resultado |
+|---|---|
+| Corte caliente p95 ≤ 600 ms con 20 simultáneos | **Fallida** por poco: 590–881 ms (antes 1 492–2 570) |
+| Página p95 ≤ 60 ms y máximo ≤ 150 ms | **Fallida**: p95 52–164 ms, máximo hasta 173 ms |
+| INSERT de páginas de Producción por actor = 0 | **Cumplida** (0) |
+| Persistencias por generación = 1; INSERT de versión p95 ≤ 150 ms | **Cumplida** (1 por corrida; 45–55 ms en solo, 203–218 ms en mixto) |
+| Transitorio de oleada p95 ≤ 80 MB | **Fallida**: 219–227 MB (no bajó) |
+| Meseta tras gc ≤ meseta B0 + márgenes | **Cumplida**: 137–183 MB (B0 158–218) |
+| Paridad completa | **Cumplida**: 40 páginas idénticas al canónico en 10 vectores × 5 filtros; versión servida desde la tabla igual a la de memoria |
+| `test:db-isolation` e instalación desde cero con la 102 | ver cierre del 4a (no arrancó en el worktree del sprint 2 por el enlace a `node_modules`) |
+
+**Regla de cambio aplicada:** «si el transitorio no baja ≥ 100 MB, el costo está en el modelo por petición y la parte Node del sprint 3 se adelanta». Se confirmó con los datos: con la página por actor eliminada, el retraso del bucle sigue en 100–220 ms por oleada y cada uno de los 20 cortes construye su propio modelo (≈26 ms de hilo y ≈10 MB cada uno). Se adelantó la pieza Node: **el modelo completo se comparte entre los cortes y el Resumen del mismo segundo** (commit 9de8fd6, en la rama del 4a), el mismo cambio de diseño que el Resumen ya tenía desde el sprint 1. Se mide con el 4a. La regla de la persistencia («si el primer POST paga la persistencia y supera 600 ms…») no se activa: la persistencia cuesta 45–218 ms una vez por generación.
+
+**Decisión: seguir.** Las metas de latencia y memoria del corte quedan abiertas y se reevalúan con el modelo compartido.

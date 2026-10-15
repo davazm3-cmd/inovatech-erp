@@ -8,6 +8,10 @@ import {estadisticasCache} from '../src/dominio/salud-cache.js';
 const de=nombre=>{const t=estadisticasCache()[nombre]??{productores:0,hit:0,wait:0};return {productores:t.productores,hit:t.hit,wait:t.wait};};
 const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+// Diferencias acotada a una orden propia: en la suite completa la base compartida contiene un evento de orden malformado y
+// en cuarentena (nucleo-piloto-r3, R3-G3) con el que la lista sin filtros responde 500 (hallazgo previo, registrado en el
+// informe del sprint 4a); esta prueba no depende de lo que dejen otras.
+const diferenciasDe=orden=>`/api/v1/inventario/diferencias?order_id=${orden.orderId}`;
 
 test('tras una captura, el refrescador produce consumo y diferencias recientes y los lectores aciertan',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
@@ -16,8 +20,9 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
     const nombres=app.lecturasRefrescables.map(l=>l.nombre).sort();
     assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias']);
     // Lecturas que dejan claves recientes.
+    const propia=await capturarOrden(http,recepcion,{patient:'Diferencias propias · SINTÉTICO'});
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
-    ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    ok(await http.get(admin,diferenciasDe(propia)));
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const r0=app.refrescadorLecturas.contadores;
     await capturarOrden(http,recepcion,{patient:'Refrescador lecturas · SINTÉTICO'});
@@ -28,7 +33,7 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
     assert.equal(r1.fallidos,r0.fallidos,'sin refrescos fallidos');
     const c0=de('consumo'),d0=de('diferencias');
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
-    ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    ok(await http.get(admin,diferenciasDe(propia)));
     assert.equal(delta(c0,de('consumo')).productores,0,'el lector de consumo no produce');
     assert.equal(delta(d0,de('diferencias')).productores,0,'el lector de diferencias no produce');
   }finally{await app.close();}
@@ -38,13 +43,14 @@ test('la respuesta tras el refresco es la misma que calcularía el lector (consu
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   const sin=await nuevaApp({refrescador:false}),http2=cliente(sin);
   try{
-    ok(await http.get(admin,'/api/v1/inventario/consumo-up'));ok(await http.get(admin,'/api/v1/inventario/diferencias'));
+    const propia=await capturarOrden(http,recepcion,{patient:'Paridad diferencias · SINTÉTICO'});
+    ok(await http.get(admin,'/api/v1/inventario/consumo-up'));ok(await http.get(admin,diferenciasDe(propia)));
     await capturarOrden(http,recepcion,{patient:'Paridad refresco · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
-    const refrescado=[ok(await http.get(admin,'/api/v1/inventario/consumo-up')),ok(await http.get(admin,'/api/v1/inventario/diferencias'))];
+    const refrescado=[ok(await http.get(admin,'/api/v1/inventario/consumo-up')),ok(await http.get(admin,diferenciasDe(propia)))];
     // Otra aplicación sin refrescador comparte el proceso y la caché por configuración solo si es la misma; aquí cada
     // aplicación registra sus propias cachés, así que la segunda calcula en la petición.
-    const propio=[ok(await http2.get(admin,'/api/v1/inventario/consumo-up')),ok(await http2.get(admin,'/api/v1/inventario/diferencias'))];
+    const propio=[ok(await http2.get(admin,'/api/v1/inventario/consumo-up')),ok(await http2.get(admin,diferenciasDe(propia)))];
     assert.deepEqual(refrescado,propio);
   }finally{await app.close();await sin.close();}
 });

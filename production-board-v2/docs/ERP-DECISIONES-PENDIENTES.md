@@ -4994,6 +4994,16 @@ petición explícita (D-A5e y sprint 5).
 - **Decidida (2026-10-14, derivada de «adelante con el plan»):** se construye en el sprint 1 como opción de la API
   (`options.refrescador`, apagada en pruebas que no la piden), con reserva sincrónica, coalescencia y conexión propia fuera
   del cupo de 20. Si David lo acota, el sprint 1 se limita a «el primer lector tras la marca es el único productor».
+- **Extensión aplicada por omisión (2026-10-15, sprint 4a; revisable):** refrescador de lecturas para la auditoría de
+  inventario de Salud, el consumo por UP, las diferencias y el corte de Órdenes (`refrescador-lecturas.js`). Tras un
+  COMMIT con marca produce las claves que los lectores pidieron en los últimos diez minutos (dos por caché), con reserva y
+  coalescencia como el del tablero, en serie y con una conexión propia. Motivo medido: en la puerta mixta la oleada
+  posterior a la escritura falla porque cada módulo arranca su único productor cuando llega la oleada, todos a la vez
+  (Salud 8,3 s con un solo lector, Diferencias 7,1 s, Consumo 5,6 s, corte de Órdenes 2,9 s; sprint 1, tanda 1). Costo:
+  con escrituras continuas, un recálculo de cada módulo leído recientemente por cada tanda de commits agrupados (fuera de
+  la petición); un módulo que nadie mira no se recalcula. Se apaga con `options.refrescador` (todo) o
+  `options.refrescadorLecturas:false` (solo este). El plan (§3, 4a) preveía para esta falla volver a la decisión de host
+  (C); se intenta antes esta palanca porque es la misma que resolvió Producción en el sprint 1.
 
 **D-A5c [T] · Temporizador interno en fronteras temporales**
 - **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
