@@ -72,11 +72,11 @@ test('primera lectura excedida falla aunque el p95 global cumpla',()=>{
   for(let i=0;i<20;i++)r.muestras.push({ruta:path,status:200,slot:1,ms:100,error:null});
   assert.match(evaluarRailwayCincoMinutos(r).join(' '),/Primera lectura fuera de SLA/);
 });
-test('no aprueba una escritura incompleta ni RSS sobre 512 MiB',()=>{
-  const r=valid();r.escrituras[0].visible=false;r.rss_api[2].rss_bytes=513*1024*1024;
+test('no aprueba una escritura incompleta ni RSS sobre 1,25 GiB',()=>{
+  const r=valid();r.escrituras[0].visible=false;r.rss_api[2].rss_bytes=1281*1024*1024;
   const failures=evaluarRailwayCincoMinutos(r).join(' ');
   assert.match(failures,/Sin ciclo captura/);
-  assert.match(failures,/RSS API >512 MiB/);
+  assert.match(failures,/RSS API >1,25 GiB/);
 });
 test('requiere volumen anual y artefacto exacto del despliegue',()=>{
   const r=valid();r.volumen.ordenes=2000;r.despliegue.artifact_sha256='';

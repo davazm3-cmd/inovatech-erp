@@ -169,18 +169,36 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   const recientes=new Map();
   // `prepararRefresco(ctx)`: para contextos con funciones atadas a la petición (Salud: su lector de otros módulos),
   // devuelve el contexto que usará el refresco; sin él, un contexto con funciones no se recuerda.
+  const claveReciente=ctx=>{
+    const {ahora:_ahora,...resto}=ctx;
+    if(!prepararRefresco&&Object.values(resto).some(v=>typeof v==='function'))return null;
+    const {leer:_leer,...visible}=resto;return JSON.stringify(visible);
+  };
   const recordar=(ctx,calcularActual)=>{
-    const {ahora,...resto}=ctx;
-    if(!prepararRefresco&&Object.values(resto).some(v=>typeof v==='function'))return;
-    const {leer:_leer,...visible}=resto,clave=JSON.stringify(visible);
-    recientes.delete(clave);recientes.set(clave,{ctx:prepararRefresco?prepararRefresco(resto):resto,calcular:calcularActual,usado:Date.now()});
+    const clave=claveReciente(ctx);if(clave===null)return;
+    const {ahora:_ahora,...resto}=ctx,anterior=recientes.get(clave);
+    recientes.delete(clave);recientes.set(clave,{ctx:prepararRefresco?prepararRefresco(resto):resto,calcular:calcularActual,usado:Date.now(),vence:anterior?.vence});
     while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
+  };
+  // Fronteras de las lecturas refrescables (puerta diurna, 2026-10-15; extensión de D-A5c): cada clave reciente recuerda
+  // el vencimiento de la entrada que la sirvió, para que el refrescador de lecturas la reconstruya al vencer en vez de
+  // dejarla al primer lector (p. ej. consumo, cuando una UP entregada sale de la ventana de N días).
+  const anotarVencimiento=(clave,vence)=>{
+    const r=clave===null?undefined:recientes.get(clave);
+    if(!r||r.vence===vence)return;
+    r.vence=vence;if(Number.isFinite(vence))refrescables?.avisarVigencia?.();
+  };
+  const proximoVencimiento=()=>{
+    const limite=Date.now()-VENTANA_RECIENTES_MS;let minimo=Infinity;
+    for(const r of recientes.values())if(r.usado>=limite&&Number.isFinite(r.vence)&&r.vence<minimo)minimo=r.vence;
+    return minimo;
   };
   // Semillas (arranque, sprint 3): contextos que el refrescador produce al arrancar la API aunque nadie los haya pedido
   // aún; solo con un productor fijo (`calcular`) que dependa del cliente y del contexto.
   if(refrescables&&typeof calcular==='function')for(const ctx of semillas)recordar(ctx,calcular);
-  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false}={})=>{
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false,clave}={})=>{
     if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
+    if(clave===undefined)clave=refrescables?claveReciente(ctx):null;
     const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
@@ -262,7 +280,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
         // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
-        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco});
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco,clave});
       }
       if(reservas>0&&esperarReserva&&!trasReserva){
         cuenta.esperas_reserva++;
@@ -274,7 +292,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         }
         if(reservas>0)cuenta.esperas_agotadas++;
         // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
-        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco});
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave});
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
@@ -296,6 +314,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         : Number(ctx.ahora);
       if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');propio(cuenta,'time_boundary');return calcularActual(c,ctx);}
     }
+    if(refrescables)anotarVencimiento(clave,entrada.vence);
     // Una envoltura congelada de valores primitivos no puede ser modificada
     // por un consumidor. Permite compartir JSON ya serializado sin copiar
     // miles de objetos por sesión; el resto conserva su copia independiente.
@@ -309,14 +328,14 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     const limite=Date.now()-VENTANA_RECIENTES_MS;let n=0;
     for(const [clave,r] of [...recientes]){
       if(r.usado<limite){recientes.delete(clave);continue;}
-      await resolver(c,r.ctx,r.calcular,{esperarReserva:false,refresco:true});n++;
+      await resolver(c,r.ctx,r.calcular,{esperarReserva:false,refresco:true,clave});n++;
     }
     return n;
   };
   const publicar=f=>{
     Object.assign(f,{reservar,liberarReserva,nombre});
     Object.defineProperty(f,'reservas',{get:()=>reservas,enumerable:true});
-    if(refrescables){f.refrescar=refrescar;Object.defineProperty(f,'recientes',{get:()=>recientes.size,enumerable:true});}
+    if(refrescables){f.refrescar=refrescar;f.proximoVencimiento=proximoVencimiento;Object.defineProperty(f,'recientes',{get:()=>recientes.size,enumerable:true});}
     if(refrescables)refrescables.push(f);
     return f;
   };

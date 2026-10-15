@@ -10,7 +10,7 @@ const valido=()=>({
   recursosEsperados:[ruta,pagina],
   protocolo:{primeraFria:true,escrituras:true,pausaMs:60_000,intervaloEscrituraMs:360_000,
     proyecto:'inovatech-escala-20261009',puerto:55465},
-  api:{rss_max_bytes:400*1024*1024},
+  api:{rss_max_bytes:400*1024*1024,linux:{vmhwm_bytes:900*1024*1024}},
   recursosDb:[0,1,2,3,4].map(minuto=>({offset_ms:minuto*60_000+1000,conexiones:2,activas:1,idle_en_transaccion:0,esperando_bloqueo:0})),
   recursosDocker:[0,1,2,3,4].map(minuto=>({offset_ms:minuto*60_000+1000,cpu_pct_una_cpu:10,memoria:'1GiB / 3GiB',pids:'20'})),
   erroresMedicion:[],
@@ -30,11 +30,12 @@ test('rechaza página de corte sin muestras',()=>{
   assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/sin muestras.*produccion\/tablero/);
 });
 
-test('rechaza RSS máximo alto o ausente',()=>{
-  const evidencia=valido();evidencia.api.rss_max_bytes=513*1024*1024;
-  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/RSS API >512 MiB/);
-  delete evidencia.api.rss_max_bytes;
-  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/RSS API sin medición/);
+// D-A3 (a), David 2026-10-15: la memoria se acredita con VmHWM de Linux ≤ 1,25 GiB; la sonda RSS del Mac no la acredita.
+test('rechaza VmHWM de Linux alto o ausente; el RSS del Mac no acredita memoria',()=>{
+  const evidencia=valido();evidencia.api.linux.vmhwm_bytes=1281*1024*1024;
+  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/VmHWM API >1,25 GiB/);
+  delete evidencia.api.linux;
+  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/sin VmHWM de Linux/);
 });
 
 test('rechaza sondeos ausentes, parciales o con errores',()=>{

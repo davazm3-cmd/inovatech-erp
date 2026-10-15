@@ -10,6 +10,10 @@
 //  · Solo refresca claves usadas en los últimos diez minutos: un módulo que nadie mira no cuesta nada.
 //  · Se apaga con el mismo interruptor que el refrescador del tablero (options.refrescador); si falla, los lectores
 //    producen como siempre.
+//  · Fronteras temporales (puerta diurna, 2026-10-15; extensión de D-A5c): cada caché avisa el vencimiento de sus claves
+//    recientes; al llegar el menor, el refrescador reconstruye solo las cachés vencidas, como si hubiera una marca. De día
+//    la lista de consumo vence cada vez que una UP entregada sale de su ventana de N días y, sin esto, el primer lector
+//    después de la frontera calculaba dentro de su petición.
 import pg from 'pg';
 import {vigilarConexiones} from './conexiones.js';
 
@@ -19,8 +23,29 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
   if(!cambios||typeof cambios.suscribir!=='function')throw new TypeError('El refrescador necesita el emisor de cambios');
   if(!Array.isArray(lecturas))throw new TypeError('El refrescador necesita el registro de lecturas refrescables');
   const pool=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
-  const contadores={reservas:0,confirmadas:0,refrescos:0,claves:0,agrupados:0,fallidos:0,cancelaciones:0,ms_ultimo:0};
-  let enCurso=null,pendiente=false,detenido=true,baja=null,confirmadasSinCubrir=0;
+  const contadores={reservas:0,confirmadas:0,refrescos:0,claves:0,agrupados:0,fallidos:0,cancelaciones:0,ms_ultimo:0,
+    fronteras:0,fronteras_programadas:0};
+  let enCurso=null,pendiente=false,detenido=true,baja=null,confirmadasSinCubrir=0,completo=false;
+  let temporizadorFrontera=null,fronteraDisparada=null,repeticiones=0;
+  const FRONTERA_MAX_MS=3_600_000;
+  const vencida=lectura=>(lectura.proximoVencimiento?.()??Infinity)<=Date.now();
+  function programarFrontera() {
+    if(temporizadorFrontera){clearTimeout(temporizadorFrontera);temporizadorFrontera=null;}
+    if(detenido)return;
+    let vence=Infinity;
+    for(const lectura of lecturas){const v=lectura.proximoVencimiento?.()??Infinity;if(v<vence)vence=v;}
+    if(!Number.isFinite(vence))return;
+    // La misma frontera ya disparó y la entrada siguió vigente (reloj de la base por detrás del de Node): reintento corto.
+    const repetida=fronteraDisparada!==null&&vence<=fronteraDisparada;
+    // Si la frontera no avanza tras varios reintentos (p. ej. el refresco falla), se deja a los lectores, como sin refrescador.
+    repeticiones=repetida?repeticiones+1:0;if(repeticiones>10)return;
+    const espera=Math.min(FRONTERA_MAX_MS,Math.max(repetida?500:1,vence-Date.now()+1));
+    temporizadorFrontera=setTimeout(()=>{
+      temporizadorFrontera=null;if(detenido)return;
+      fronteraDisparada=vence;contadores.fronteras_programadas++;programar();
+    },espera);
+    temporizadorFrontera.unref?.();
+  }
   async function refrescarUna(lectura,cubre) {
     let liberada=false;
     const liberar=()=>{if(!liberada){liberada=true;lectura.liberarReserva(cubre);}};
@@ -38,9 +63,14 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
   }
   async function refrescar() {
     const t0=performance.now(),cubre=confirmadasSinCubrir;confirmadasSinCubrir=0;
+    // Sin commits por cubrir ni arranque, el refresco es de frontera: solo las cachés con una clave reciente vencida.
+    const soloFrontera=cubre===0&&!completo;completo=false;
     // Primero se liberan las cachés sin claves recientes (sus lectores no esperan detrás de los cálculos de las demás).
     const conRecientes=[];
-    for(const lectura of lecturas){if(detenido||!lectura.recientes)lectura.liberarReserva(cubre);else conRecientes.push(lectura);}
+    for(const lectura of lecturas){
+      if(detenido||!lectura.recientes||(soloFrontera&&!vencida(lectura)))lectura.liberarReserva(cubre);else conRecientes.push(lectura);
+    }
+    if(soloFrontera&&conRecientes.length)contadores.fronteras++;
     for(const lectura of conRecientes){
       if(detenido){lectura.liberarReserva(cubre);continue;}
       await refrescarUna(lectura,cubre);
@@ -53,6 +83,7 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
     enCurso=refrescar().catch(e=>{contadores.fallidos++;registrar('refrescador-lecturas',e);}).finally(()=>{
       enCurso=null;
       if(pendiente&&!detenido){pendiente=false;programar();}
+      else programarFrontera();
     });
   }
   const suscriptor=Object.freeze({
@@ -61,8 +92,12 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
     cancelar(){if(detenido)return;contadores.cancelaciones++;for(const l of lecturas)l.liberarReserva(1);},
   });
   return Object.freeze({
-    start(){if(!detenido)return;detenido=false;baja=cambios.suscribir(suscriptor);},
-    async stop(){detenido=true;baja?.();baja=null;pendiente=false;for(const l of lecturas)l.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
+    start(){if(!detenido)return;detenido=false;baja=cambios.suscribir(suscriptor);
+      // Un lector que produce una entrada con vencimiento lo avisa aquí; con un refresco en curso, se reprograma al acabar.
+      lecturas.avisarVigencia=()=>{if(!enCurso)programarFrontera();};},
+    async stop(){detenido=true;baja?.();baja=null;pendiente=false;delete lecturas.avisarVigencia;
+      if(temporizadorFrontera){clearTimeout(temporizadorFrontera);temporizadorFrontera=null;}
+      for(const l of lecturas)l.liberarReserva(Infinity);if(enCurso)await enCurso;await pool.end();},
     // Arranque (sprint 3 de P7): produce las semillas registradas (p. ej. la auditoría de inventario) antes de aceptar
     // peticiones.
     async calentar(){
@@ -79,7 +114,7 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
         finally {delete c.transaccion;c.release();}
       };
       try {
-        programar();
+        completo=true;programar();
         await Promise.all([(async()=>{while(enCurso){await enCurso;}})(),...calentadores.map(uno)]);
       } finally {await temporal.end();}
     },

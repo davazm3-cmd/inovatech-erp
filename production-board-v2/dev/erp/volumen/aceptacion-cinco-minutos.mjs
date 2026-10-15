@@ -1,5 +1,5 @@
 // Puerta de evidencia para la corrida mixta de cinco minutos.
-const RSS_MAX=512*1024*1024;
+import {fallosMemoriaApi} from './memoria-api.mjs';
 const numero=(n)=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
 const cincoMinutosCubiertos=muestras=>[0,1,2,3,4].every(minuto=>
   muestras.some(m=>numero(m?.offset_ms)&&m.offset_ms>=minuto*60_000&&m.offset_ms<(minuto+1)*60_000));
@@ -19,8 +19,7 @@ export function evaluarAceptacionCincoMinutos({sostenida,recursosEsperados,api,r
     !Array.isArray(sostenida.escrituras)||!sostenida.escrituras.some(e=>
       e.captura===201&&e.correccion===200&&e.cancelacion===200&&e.visible===true))
     fallos.push('Sostenida sin escritura exitosa y visible');
-  if(!numero(api?.rss_max_bytes)||api.rss_max_bytes===0)fallos.push('RSS API sin medición');
-  else if(api.rss_max_bytes>RSS_MAX)fallos.push('RSS API >512 MiB');
+  fallos.push(...fallosMemoriaApi(api));
   if(!Array.isArray(recursosDb)||!cincoMinutosCubiertos(recursosDb)||recursosDb.some(m=>
     !['conexiones','activas','idle_en_transaccion','esperando_bloqueo'].every(k=>numero(m?.[k]))))
     fallos.push('Sondeos PostgreSQL incompletos');
