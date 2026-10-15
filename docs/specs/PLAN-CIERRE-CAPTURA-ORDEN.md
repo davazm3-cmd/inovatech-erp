@@ -214,3 +214,18 @@ Una tarea en curso a la vez. No se presupone cambio de API, integración externa
 Una tarea en curso a la vez. No se presupone migración ni cambio de producto; CA-238 conserva su aceptación separada.
 
 **Cierre S10:** 4/4 tareas comprometidas y terminadas; [CA-240](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. La API aislada prueba cuatro personas y avisos de ambos sentidos sin texto; el navegador aislado prueba dos sesiones del laboratorio y apertura individual. Build/lint salida 0, unitarias 509/509, focal API 1/1 y navegador 1/1. No cambió producto ni esquema; la API global, DB isolation e instalación sin ejemplos no se ejecutaron por alcance. Resultados fallidos previos del fixture y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S11 · hilo único y estados del chat (CA-238)
+
+**Resultado funcional comprometido:** dentista, personal y administración de una clínica, más una persona del laboratorio, escriben y leen los mismos cuatro mensajes de un pedido enviado. Un borrador privado rechaza el chat; una orden entregada conserva lectura y rechaza escritura; otra clínica recibe 403 sin datos de la orden. No se introduce canal externo.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Contrato y línea base | Cotejar R-238, CA-238, guardas y pruebas existentes; ejecutar focal de mensajes en base aislada. Identificar la brecha exacta para los cuatro actores y estados. |
+| 2 | Cuatro actores y aislamiento | API aislada: los cuatro escriben en un hilo y todos leen los cuatro; otra clínica no lee ni escribe y el rechazo no revela existencia. Corregir solo defecto reproducido. |
+| 3 | Borrador, entrega y pantalla | API aislada: borrador 409 `TRANSICION_INVALIDA`, entregada 409 `ORDEN_CERRADA` con lectura intacta. Navegador aislado muestra hilo compartido y cierre sin caja de escritura. |
+| 4 | Regresión y conciliación | Build, lint, unitarias y focales aisladas; API global si cambia servidor/HTTP, DB isolation e instalación si hay migración. Registrar pruebas y límites; verificar CA-238 solo si todo pasa y hacer commit local selectivo. |
+
+Un sprint y una tarea en curso a la vez. No se presupone migración ni regla nueva de destinatarios; CA-240 conserva su cierre separado.
+
+**Cierre S11:** 4/4 tareas terminadas; [CA-238](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API 2/2 con cuatro actores, borrador, entrega y otra clínica; navegador 1/1 con hilo compartido y entrega en solo lectura. Build/lint salida 0 y unitarias 509/509. Tres intentos API previos fallaron por transiciones inválidas del fixture, registradas en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md). Sin cambio de producto, integración ni esquema.

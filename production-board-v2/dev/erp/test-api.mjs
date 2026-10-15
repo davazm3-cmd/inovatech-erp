@@ -54,6 +54,7 @@ const aislados = [
   ['api_ca027_sin_crear', 'ca027-sin-crear.test.js'],
   ['api_revision_dos', 'captura-revision-dos-trabajos.test.js'],
   ['api_ca240_cuatro', 'captura-ca240-cuatro-usuarios.test.js'],
+  ['api_ca238_hilo', 'captura-ca238-hilo.test.js'],
   ['api_ca216_destinatarios', 'captura-ca216-destinatarios.test.js'],
   ['api_ca161_atomic', 'captura-alta-atomica.test.js'],
   ['api_ca161_direct', 'captura-ca161-alta-directa.test.js'],
