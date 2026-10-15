@@ -106,8 +106,13 @@ report.horizonte_inicial=(await owner.query('SELECT max(transaction_id)::text AS
 const log=openSync(output+'.api.log','wx',0o600);
 report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado solo para diagnóstico':'producto';
 // --expose-gc solo habilita la sonda de heap en los valles; no cambia la carga.
-const api=fork(new URL('api-concurrente.mjs',import.meta.url),
-  ['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag)),{
+// D-A3: con --api-contenedor <imagen> la API corre en un contenedor Linux (imagen de Dockerfile.api) tras un puente con el
+// mismo IPC (api-contenedor.mjs); el informe añade VmRSS y VmHWM de /proc. Sin perfil de CPU en ese modo.
+const imagenContenedor=arg('--api-contenedor',null);
+if(imagenContenedor&&process.argv.includes('--perfil-cpu'))throw Error('--perfil-cpu no se admite con --api-contenedor');
+const api=fork(new URL(imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
+  [...(imagenContenedor?['--imagen',imagenContenedor]:[]),
+    ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag))],{
   stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
 let deteniendo=false;
 api.once('exit',(code,signal)=>{if(!deteniendo)report.fallos.push(`API terminó durante la corrida: código ${code}, señal ${signal}`);});
