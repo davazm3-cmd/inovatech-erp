@@ -28,3 +28,16 @@ test('CA218 prioridad403 contexto sin create sobre cuerpo inválido; datos clín
 test('CA218 solicitud válida conserva contrato cerrado/defaults y guarda guarda sin inventar recargo',async()=>{
  const b=body(),r=await http.post(staff,'/api/v1/captura/ordenes',b,{extraHeaders:{'x-order-context':staffContext}});assert.equal(r.status,201,JSON.stringify(r.body));const d=await http.raw(staff,{url:`/api/v1/captura/ordenes/${r.body.order_id}`,headers:{'x-order-context':staffContext}});assert.equal(d.status,200,JSON.stringify(d.body));assert.equal(d.body.header.patient_reference,b.header.patient_reference);assert.equal(d.body.works[0].urgent,false);
 });
+test('CA221: solo espacios es obligatorio; bordes se quitan sin colapsar espacios interiores',async()=>{
+ const blank=body();blank.header.patient_reference='   ';
+ const before=await counts(),rejected=await http.post(staff,'/api/v1/captura/ordenes',blank,{extraHeaders:{'x-order-context':staffContext}});
+ assert.equal(rejected.status,400,JSON.stringify(rejected.body));
+ assert.ok(rejected.body.field_errors.some(e=>e.campo==='header.patient_reference'&&e.codigo==='CAMPO_OBLIGATORIO'));
+ assert.deepEqual(await counts(),before,'un paciente vacío no escribe orden ni versiones');
+ const valid=body();valid.header.patient_reference='  Ana  López  ';
+ const created=await http.post(staff,'/api/v1/captura/ordenes',valid,{extraHeaders:{'x-order-context':staffContext}});assert.equal(created.status,201,JSON.stringify(created.body));
+ const read=await http.raw(staff,{url:`/api/v1/captura/ordenes/${created.body.order_id}`,headers:{'x-order-context':staffContext}});
+ assert.equal(read.status,200,JSON.stringify(read.body));assert.equal(read.body.header.patient_reference,'Ana  López');
+ const persisted=(await owner.query('SELECT patient_reference FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=1',[config.labId,created.body.order_id])).rows[0];
+ assert.equal(persisted.patient_reference,'Ana  López');
+});

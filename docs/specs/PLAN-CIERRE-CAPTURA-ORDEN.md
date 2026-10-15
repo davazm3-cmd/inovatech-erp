@@ -243,3 +243,17 @@ Un sprint y una tarea en curso a la vez. No se presupone migración ni regla nue
 Una tarea en curso a la vez. No se presupone cambio de producto, integración o esquema.
 
 **Cierre S12:** 3/3 tareas terminadas; [CA-216](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 2/2 con aceptación de dos trabajos, destinatarios, replay, evento único y regla apagada; build/lint 0 y unitarias 509/509. Sin cambio de producto o esquema. Pruebas no ejecutadas y límites en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
+
+## S13 · normalización del paciente (CA-221)
+
+**Resultado funcional comprometido:** el servidor trata `"   "` como vacío con `CAMPO_OBLIGATORIO` y conserva `"Ana  López"` con sus dos espacios interiores después de quitar los espacios externos. El rechazo no escribe orden.
+
+| Orden | Tarea pequeña | Prueba y condición de cierre |
+|---|---|---|
+| 1 | Contrato y línea base | Cotejar R-221, V-045, validador y prueba API existente; ejecutar la focal en base aislada y fijar lo que falta. |
+| 2 | Casos exactos de entrada y persistencia | API aislada: espacios solos `CAMPO_OBLIGATORIO` sin escritura; `"  Ana  López  "` guarda y devuelve `"Ana  López"` sin colapsar espacios interiores. Corregir solo fallo reproducido. |
+| 3 | Regresión y conciliación | Build, lint, unitarias y focal aislada; API global si cambia servidor/HTTP, navegador si cambia pantalla, DB isolation e instalación si hay migración. Registrar resultados, actualizar CA-221 y hacer commit selectivo. |
+
+Un sprint y una tarea en curso a la vez. No se presupone migración.
+
+**Cierre S13:** 3/3 tareas terminadas; [CA-221](CONCILIACION-CAPTURA-ORDEN.md) `verificado`. API aislada 4/4 prueba rechazo sin escritura y persistencia de los dos espacios interiores; build/lint 0 y unitarias 509/509. Sin cambio de producto o esquema; detalle y pruebas no ejecutadas en [CAPTURA-ACTIVA](../tareas/CAPTURA-ACTIVA.md).
