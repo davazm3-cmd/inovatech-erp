@@ -2,6 +2,7 @@ import {filtroUnidadesSql} from './unidades-elegibles.js';
 import {equiposLista} from './inteligencia-modulos.js';
 import {saludDato} from './inteligencia.js';
 import {evaluarInstantaneasCache} from './instantanea-cache.js';
+import {trazaSalud} from './salud-trace.js';
 
 const lecturasInmutables=new WeakSet();
 // Solo árboles JSON (sin Date, Map ni objetos con métodos). Se congelan todas
@@ -125,18 +126,28 @@ export function crearCacheSalud({calcular=saludDato}={}) {
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
   fuente='global'}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
+  if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
   const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:fuente==='unidades'?VERSION_UNIDADES_SQL:VERSION_SQL;
   const cambios=fuente==='historial'?'public.history_changes':fuente==='unidades'?'public.unit_changes':'public.health_changes';
   const pertinente=fuente==='unidades'?' AND public.unit_change_relevant($1,scope_kind,scope_id)':'';
   const entradas=new Map();
+  let ultimaMarcaObservada;
   const resolver=async (c,ctx,calcularActual=calcular)=>{
+    const traza=fuente==='global'?trazaSalud(ctx):null;
     const consultarFuente=c.consultarFuente??c.query.bind(c);
     if(fuente!=='global'&&!(await consultarFuente(fuente==='historial'?HISTORIAL_DISPONIBLE_SQL:UNIDADES_DISPONIBLE_SQL)).rows[0].disponible){
       entradas.clear();return calcularActual(c,ctx);
     }
-    const revision=(await consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab])).rows[0];
-    if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){entradas.clear();return calcularActual(c,ctx);}
-    const equipos=await dependencias(ctx);
+    const leerRevision=()=>consultarFuente(versionSql,fuente==='unidades'?[ctx.lab,ctx.dias??30]:[ctx.lab]);
+    const revision=(await (traza?traza.medir('version',leerRevision):leerRevision())).rows[0];
+    if(traza){
+      traza.marca(ultimaMarcaObservada!==undefined&&ultimaMarcaObservada!==revision.ultima_transaccion);
+      ultimaMarcaObservada=revision.ultima_transaccion;
+    }
+    if(revision.aislamiento!=='repeatable read'||!revision.completa||!revision.guarda||!revision.registro_valido){
+      traza?.cache('fallback','coverage');entradas.clear();return calcularActual(c,ctx);
+    }
+    const equipos=await (traza?traza.medir('equipos',()=>dependencias(ctx)):dependencias(ctx));
     // ahora es la hora de esta petición, no una dependencia de los cálculos. El
     // resto incluye fecha, laboratorio, configuración y visibilidad del actor.
     const {leer,ahora,...determinantes}=ctx;
@@ -145,11 +156,12 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     // lectores ya abiertos compartan su cálculo durante una escritura. El
     // horizonte no reemplaza las comprobaciones de commits tardíos de abajo.
     const key=JSON.stringify([catalogo,determinantes,equipos,ultima_transaccion]);
+    let motivoMiss=entradas.size?'key_mismatch':'empty';
     let entrada;
     while((entrada=entradas.get(key))){
       const instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
-      if(entrada.desde!==undefined&&instante<entrada.desde)return calcularActual(c,ctx);
-      if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;break;}
+      if(entrada.desde!==undefined&&instante<entrada.desde){traza?.cache('fallback','time_boundary');return calcularActual(c,ctx);}
+      if(entrada.vence!==undefined&&instante>=entrada.vence){entradas.delete(key);entrada=null;motivoMiss='expired';break;}
       // La misma clave ya demuestra catálogo y horizonte iguales. Interpretar
       // las instantáneas xid8 evita SQL cuando ningún commit tardío es posible.
       // Ante formatos/horizontes incoherentes conservamos ambos controles SQL.
@@ -159,7 +171,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         ? await incluyeDatos(c,snapshot,entrada.snapshot,entrada.ultima_transaccion):prueba.incluye;
       // Un lector antiguo no recibe datos de una instantánea futura ni
       // sustituye la entrada más nueva. Se calcula con su propia vista.
-      if(!posterior)return calcularActual(c,ctx);
+      if(!posterior){traza?.cache('fallback','old_snapshot');return calcularActual(c,ctx);}
       let cambio=false;
       if(prueba.necesitaConsulta){
         // La misma clave garantiza MAX actual=anterior=M y M<old.xmax.
@@ -177,20 +189,30 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       // comprobaciones SQL. Revalidarla evita que todos los lectores que vieron
       // la entrada vieja creen su propia auditoría después del mismo commit.
       if(entradas.get(key)!==entrada)continue;
-      if(cambio){entradas.delete(key);entrada=null;}
+      if(cambio){entradas.delete(key);entrada=null;motivoMiss='late_commit';}
       else {entradas.delete(key);entradas.set(key,entrada);}
       break;
     }
     if(!entrada){
+      // El cupo limita también productores activos. Expulsar sólo resultados
+      // terminados conserva la promesa que comparten lectores compatibles.
+      while(entradas.size>=limite){
+        const terminada=[...entradas].find(([,value])=>value.ready);
+        if(terminada){entradas.delete(terminada[0]);continue;}
+        await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
+        // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
+        // mientras esperábamos: repetir todas las comprobaciones MVCC.
+        return resolver(c,ctx,calcularActual);
+      }
+      traza?.cache('miss',motivoMiss);
       entrada={snapshot,ultima_transaccion};const nueva=entrada;
-      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
+      entrada.promise=calcularActual(c,ctx).then(value=>{nueva.ready=true;nueva.vence=vigencia(value);nueva.desde=vigenciaDesde(value);return value;})
         .catch(e=>{if(entradas.get(key)===nueva)entradas.delete(key);throw e;});
       entradas.set(key,entrada);
-      while(entradas.size>limite)entradas.delete(entradas.keys().next().value);
-    }
+    }else traza?.cache(entrada.ready?'hit':'wait');
     // Compartir cálculo entre peticiones equivalentes; cada consumidor recibe
     // su copia para que presentación o permisos no modifiquen la de otro actor.
-    const value=await entrada.promise;
+    const value=await (traza?traza.medir('espera_cache',()=>entrada.promise):entrada.promise);
     // La frontera puede cruzarse mientras se esperaba al productor. Validarla
     // también al recibir el resultado evita publicar filas vencidas o entregar
     // a una transacción antigua un intervalo temporal posterior al suyo.
@@ -198,7 +220,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
       const instante=ctx.ahora===undefined
         ? Number((await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora_ms')).rows[0].ahora_ms)
         : Number(ctx.ahora);
-      if(instante<entrada.desde||instante>=entrada.vence)return calcularActual(c,ctx);
+      if(instante<entrada.desde||instante>=entrada.vence){traza?.cache('fallback','time_boundary');return calcularActual(c,ctx);}
     }
     // Una envoltura congelada de valores primitivos no puede ser modificada
     // por un consumidor. Permite compartir JSON ya serializado sin copiar

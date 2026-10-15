@@ -22,6 +22,89 @@ test('lecturas equivalentes comparten cálculo y entregan copias independientes'
   }finally{release.resolve();await a.query('ROLLBACK');await b.query('ROLLBACK');a.release();b.release();}
 });
 
+test('el límite conserva un productor pendiente para lectores de la misma instantánea',async()=>{
+  const clients=await Promise.all(Array.from({length:4},()=>owner.connect()));
+  const started=deferred(),release=deferred(),queries=deferred();
+  const counts=new Map(),cache=crearCacheLectura({limite:2,calcular:async(_c,q)=>{
+    counts.set(q.filtro,(counts.get(q.filtro)??0)+1);
+    if(q.filtro==='A')started.resolve();
+    await release.promise;
+    return {filtro:q.filtro};
+  }});
+  let versions=0;
+  const observed=clients.map(c=>({query:async(...args)=>{
+    const result=await c.query(...args);
+    if(String(args[0]).includes('pg_current_snapshot()')&&++versions===4)queries.resolve();
+    return result;
+  }}));
+  const calls=[];
+  try{
+    await Promise.all(clients.map(begin));
+    const snapshots=await Promise.all(clients.map(async c=>(await c.query('SELECT pg_current_snapshot()::text AS s')).rows[0].s));
+    assert.equal(new Set(snapshots).size,1,'las lecturas comparten exactamente la instantánea RR');
+    calls.push(cache(observed[0],{...ctx,filtro:'A'}));await started.promise;
+    calls.push(cache(observed[1],{...ctx,filtro:'B'}));
+    calls.push(cache(observed[2],{...ctx,filtro:'C'}));
+    calls.push(cache(observed[3],{...ctx,filtro:'A'}));
+    await queries.promise;
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(counts.get('A'),1,'la expulsión no inicia otro productor A');
+    assert.equal(counts.get('C')??0,0,'una tercera clave espera un cupo pendiente');
+    release.resolve();
+    assert.deepEqual(await Promise.all(calls),[{filtro:'A'},{filtro:'B'},{filtro:'C'},{filtro:'A'}]);
+    await cache(observed[1],{...ctx,filtro:'B'});
+    assert.equal(counts.get('B'),2,'el resultado terminado más antiguo se expulsa al llenar el cupo');
+  }finally{release.resolve();await Promise.allSettled(calls);await Promise.all(clients.map(c=>c.query('ROLLBACK')));clients.forEach(c=>c.release());}
+});
+
+test('una instantánea incompatible calcula aparte aunque la clave tenga un productor pendiente',async()=>{
+  const old=await owner.connect(),fresh=await owner.connect(),release=deferred(),firstEntered=deferred(),secondEntered=deferred();
+  const empty={lab:randomUUID(),filtro:'igual'},runs=[];
+  const cache=crearCacheLectura({limite:1,calcular:async(c)=>{
+    runs.push(c);if(runs.length===1)firstEntered.resolve();if(runs.length===2)secondEntered.resolve();
+    await release.promise;return {valor:'SINTÉTICO'};
+  }});
+  const pending=[];
+  try{
+    await begin(old);const earlier=(await old.query('SELECT pg_current_snapshot()::text AS s')).rows[0].s;
+    await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',
+      [config.labId,otro,'Instantánea independiente · SINTÉTICO']);
+    await begin(fresh);const later=(await fresh.query('SELECT pg_current_snapshot()::text AS s')).rows[0].s;
+    assert.notEqual(earlier,later);
+    pending.push(cache(fresh,empty));
+    await firstEntered.promise;
+    pending.push(cache(old,empty));
+    await secondEntered.promise;
+    assert.equal(runs.length,2,'el lector antiguo no reutiliza datos de una vista futura');
+    release.resolve();await Promise.all(pending);
+  }finally{release.resolve();await Promise.allSettled(pending);await old.query('ROLLBACK');await fresh.query('ROLLBACK');old.release();fresh.release();}
+});
+
+test('un productor fallido libera el cupo y una escritura visible invalida la versión retenida',async()=>{
+  const old=await owner.connect(),fresh=await owner.connect();
+  let rejectFirst,firstEntered=deferred(),runs=0;
+  const gate=new Promise((_resolve,reject)=>{rejectFirst=reject;});
+  const cache=crearCacheLectura({limite:1,calcular:async(c,q)=>{
+    runs++;
+    if(q.filtro==='fallar'){firstEntered.resolve();await gate;}
+    return leer(c);
+  }});
+  try{
+    await begin(old);
+    const failed=cache(old,{...ctx,filtro:'fallar'}).catch(e=>e);
+    await firstEntered.promise;
+    const queued=cache(old,{...ctx,filtro:'otra'});
+    rejectFirst(new Error('Falla sintética'));
+    assert.match((await failed).message,/Falla sintética/);
+    await queued;assert.equal(runs,2,'el fallo libera el cupo para la siguiente clave');
+    await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',
+      [config.labId,id,'Invalidación tras escritura · SINTÉTICO']);
+    await begin(fresh);
+    assert.equal((await cache(fresh,{...ctx,filtro:'otra'})).display_name,'Invalidación tras escritura · SINTÉTICO');
+    assert.equal(runs,3,'la entrada anterior no sirve después del commit');
+  }finally{await old.query('ROLLBACK');await fresh.query('ROLLBACK');old.release();fresh.release();}
+});
+
 test('rollback conserva la entrada; un cambio confirmado obliga a recalcular',async()=>{
   let n=0;const cache=crearCacheLectura({calcular:async c=>{n++;return leer(c);}});
   async function read(){const c=await owner.connect();try{await begin(c);return await cache(c,ctx);}finally{await c.query('ROLLBACK');c.release();}}
