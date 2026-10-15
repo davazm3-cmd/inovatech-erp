@@ -49,9 +49,27 @@ Un lector cuya instantánea ve la marca de un commit obtiene datos que incluyen 
 - Resumen memorizado por (preparación, facetas, segundo): solo la ruta GET `/produccion/resumen`; el corte sigue construyendo su propio modelo con el reloj del POST (D-A8).
 - `monto` sin economía: las filas derivadas memorizadas están congeladas; la salida sin economía es una copia superficial por fila con `monto:null` (8 552 objetos, ≈1–2 ms), no una mutación.
 
+**Revisión adversaria del diseño (21:50–00:00; cuatro lentes: MVCC, concurrencia, visibilidad, encaje; verificación cruzada):** 43 hallazgos, 11 confirmados. Todos los confirmados de código ya estaban cubiertos por la implementación al verificarse (singleton por configuración, memo del Resumen antes de construir, `__base` para la memo de filas, huella por transacción, reserva por contador, proyección canónica de `economyVisible`/`hayOrdenes`); los residuales son de texto y quedaron en §0: pieza 8 aplazada, reserva por contador y liberación al registrar, emisor único por pool, comandos rechazados (dejan marca y disparan un refresco con datos iguales: se cuenta y se reporta), lectores de `/produccion/unidades` sin reserva (aceptado). Evidencia en `../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/revision-diseno-sprint1/`.
+
 ## 2. Mediciones (solo Producción, 2 vCPU, configuración de D-A5a conservada)
 
-_Pendiente._
+**Tanda 1 (2026-10-14 22:05–23:30, commit d86d065; JSON en `sprint-1/`, matriz en `sprint-1/matriz-s1.md`):** once corridas canónicas de 300 s (solo Producción salvo la última): escritura en t=0 (orden ×2, UP ×2), escritura antes de la oleada 2 (orden ×2 con `--escritura-en-ms 57900` → distancia 1,8 s, **no válida** para la meta; UP ×2 con 59 400 → distancia 479 y 498 ms, válidas), coalescencia (1 escritura cada 10 s: 30 ciclos / 90 commits; cada 1 s: 260 ciclos / 780 commits) y mixto ×1.
+
+| Medición | Resultado | Meta |
+|---|---|---|
+| Productores del tablero por marca (UP) | 1 (`key_mismatch`), `expired`/`old_snapshot`/`late_commit` = 0 | = 1 ✓ |
+| Productores por ciclo de orden (3 commits) | 3 refrescos (uno por commit); `expired` 1 en una corrida (frontera de 30 días) | = 1 por marca ✓ |
+| Lectores que produjeron en la petición | 0 en todas las corridas (hits 179–200 de 200) | 0 ✓ |
+| Resumen p95 de la oleada t≈60 con escritura en t=0 | orden: 688 y 1 264 ms (la segunda con `expired`); UP: 245 y 450 ms | ≤ 500 ms: UP ✓, orden ✗ (ver abajo) |
+| Resumen p95 con COMMIT 479–498 ms antes de la oleada 2 (UP) | 1 225 y 1 057 ms, 1 productor y 20 esperas de reserva | ≤ máx(1 300, 1,2 × 2,3 s) ✓ |
+| Resumen p95 con COMMIT 1,8 s antes de la oleada 2 (orden; medición no válida) | 502 y 486 ms, 0 esperas | — |
+| Coalescencia 1/10 s | 86 refrescos por 90 commits, 1 espera; Resumen sostenido 306 ms | productores por marca ≤ 1 ✓ |
+| Coalescencia 1/s | 607 refrescos por 780 commits (173 agrupados), 4 esperas; Resumen sostenido 501 ms; el refrescador corre en continuo | ≤ 1 ✓; carga continua (D-A6) |
+| Mixto (avance) | Resumen post-escritura 389 ms (B0: 1 705–2 238); corte 1 044 (B0: 2 972–3 524); Órdenes/Salud/Consumo fuera de presupuesto como en B0 | meta blanda Resumen ≤ 1 500 ✓, corte ≤ 3 000 ✓ |
+
+**Desglose del corte bajo 20 simultáneos (corrida diagnóstica de 120 s con `P7_PHASE_TRACE=1`, 00:15, 60 cortes):** `calcular_tablero` p50 394 ms (de los cuales `espera_cache` p50 134: huella de catálogo y reloj bajo carga; `construir_preparado` p50 26), `filtrar_ordenar` 3, `compactar_corte` 19, **`comprimir_bloques` p50 557 / p95 1 269 ms** (≈100 bloques deflate por corte, 20 cortes a la vez sobre el threadpool de 4 hilos) y **`guardar_consulta` p50 563 / p95 680 ms** (INSERT de ~100 páginas, consulta y limpieza). Dos tercios del corte son la persistencia por actor, que el sprint 2 elimina; el productor único ya no aparece en el corte (una sola `leer_datos_tablero` de 4,5 s en frío para 120 lecturas).
+
+Hallazgos de la tanda 1: (1) en las oleadas calientes el Resumen varía 245–690 ms porque la memo del Resumen guardaba el resultado y no la construcción en vuelo: 20 lectores del mismo segundo construían 20 modelos (corregido en la tanda 2: memo de la promesa); (2) el corte de Producción no cambia en este sprint (1,5–2,7 s con 20 simultáneos; sprint 2); (3) `huella_catalogo` 203 ejecuciones por 200 lecturas (una por petición: cada lectura es su propia transacción); (4) con 1 escritura por segundo el refrescador reconstruye en continuo (≈2 refrescos/s), lo que confirma la necesidad del dato de D-A6 y de medir `refrescos_sin_cambio` (comandos rechazados y commits sin efecto en el tablero).
 
 ## Cierre del sprint
 

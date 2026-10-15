@@ -210,10 +210,16 @@ export function crearLecturaTablero(config) {
       const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
       let porClave=resumenes.get(preparado);
       if(!porClave){porClave=new Map();resumenes.set(preparado,porClave);}
+      // Se memoriza la construcción en vuelo (no solo su resultado): los lectores que llegan mientras el primero construye
+      // comparten ese trabajo en vez de construir cada uno (20 simultáneos = 1 construcción). Es sincrónica, así que la
+      // promesa ya está resuelta al compartirse; un fallo se elimina de la memo y se propaga.
       let resumen=porClave.get(clave);
       if(resumen){trace?.sync('resumen_memo',()=>null);return resumen;}
-      const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetas)},config,false,t.ahora,trace));
-      resumen=congelarLectura(resumenTablero(data));
+      resumen=(async()=>{
+        const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetas)},config,false,t.ahora,trace));
+        return congelarLectura(resumenTablero(data));
+      })();
+      resumen.catch(()=>{if(porClave.get(clave)===resumen)porClave.delete(clave);});
       if(porClave.size>=RESUMENES_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
       porClave.set(clave,resumen);
       return resumen;
