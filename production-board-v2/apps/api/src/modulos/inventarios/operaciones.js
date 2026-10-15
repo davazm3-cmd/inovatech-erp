@@ -7,12 +7,13 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, estadoMaterialesSql, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {crearCacheLectura,congelarLectura} from '../../dominio/salud-cache.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
+import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
 import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
 
@@ -500,19 +501,9 @@ export function registrarOperaciones({read, command, config}) {
         (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
       FROM production_units WHERE laboratory_id=$1 AND status NOT IN ('en_flujo','lista')
       `,[config.labId,q.dias_entregadas])).rows[0];
-    const units = (await queryMeasured('unidades_sql',`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name,ci.category,pu.status,pu.quality_status,
-        s.id AS station_id,s.code AS station_code,s.label AS station_label,${isoText('pu.delivered_at')} AS delivered_at,
-        (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks,
-        ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id', {proyeccionD20})} AS materials_status
-      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
-      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-      JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
-      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      WHERE pu.laboratory_id=$1 AND ($2='todas' OR pu.status IN ('en_flujo','lista') OR coalesce(pu.delivered_at,pu.cancelled_at)>transaction_timestamp()-make_interval(days=>$3))
-        AND ($4::text IS NULL OR pu.code ILIKE $4 OR oa.folio ILIKE $4 OR cv.display_name ILIKE $4)
-      ORDER BY pu.unit_number`, [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
+    // Por conjuntos (sprint 4a de P7): mismo resultado fila a fila que las subconsultas por UP (dominio/consumo-unidades.js).
+    const units = (await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),
+      [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
     const workIds = [...new Set(units.map(u => u.work_id))];
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
