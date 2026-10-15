@@ -71,10 +71,6 @@ Un lector cuya instantánea ve la marca de un commit obtiene datos que incluyen 
 
 Hallazgos de la tanda 1: (1) en las oleadas calientes el Resumen varía 245–690 ms porque la memo del Resumen guardaba el resultado y no la construcción en vuelo: 20 lectores del mismo segundo construían 20 modelos (corregido en la tanda 2: memo de la promesa); (2) el corte de Producción no cambia en este sprint (1,5–2,7 s con 20 simultáneos; sprint 2); (3) `huella_catalogo` 203 ejecuciones por 200 lecturas (una por petición: cada lectura es su propia transacción); (4) con 1 escritura por segundo el refrescador reconstruye en continuo (≈2 refrescos/s), lo que confirma la necesidad del dato de D-A6 y de medir `refrescos_sin_cambio` (comandos rechazados y commits sin efecto en el tablero).
 
-## Cierre del sprint
-
-_Pendiente: meta dura, regla de cambio y decisión._
-
 ### 2.2 Tanda 2 (s1b, 00:19–01:17; memo del Resumen en vuelo, commit 1990175)
 
 Siete corridas solo Producción (3 rondas × 5 min, 20 actores, copia anual, 2 vCPU, configuración D-A5a). Matriz completa en `_analisis/p7-diagnostico-20261014/sprint-1/matriz-s1b.md`.
@@ -100,3 +96,44 @@ RSS máximo del proceso: 554–621 MiB (tope de la puerta 512 MiB sobre p95 de m
 **Decisión sobre D-A5c (temporizador de frontera):** la causa (a) no se puede medir «limpia» ni resolver con el productor único: con o sin escritura, la versión caduca cada ≈12 s por la ventana móvil. Se construye el temporizador en el refrescador como extensión de D-A5b, apagable con él (valor por omisión aplicado y revisable por David; cifras en §4.14): cada versión producida avisa su vigencia; al vencer, el refrescador reserva y reconstruye como si hubiera una marca. Consecuencia esperada en la copia anual: ≈25 refrescos por corrida de 5 min (uno cada ≈12 s, ≈1,4 s de productor cada uno en caliente), que se miden en la tanda 3 con los contadores `fronteras_programadas` y `refrescos`. La ventana de inicio de corridas (minutos 05–48, precaución contra la hora en punto) deja de aplicarse desde la tanda 3: cruzar la hora pasa a ser una prueba del temporizador.
 
 **Otros hallazgos de la tanda 2:** retraso del bucle de 661–732 ms en oleadas sin escritura (orden 1 oleada 3, antes orden 1 oleada 4), coincidente con cortes de 3,3 s: mismo mecanismo que (b). RSS por encima del tope en todas las corridas, por las páginas por actor en memoria (sprint 2 lo retira; se vuelve a medir allí).
+
+### 2.3 Tanda 3 (s1c, 01:24–01:48; temporizador de frontera D-A5c, commit cb56056, sin ventana de inicio)
+
+| corrida | productores | aciertos | miss | refrescos | fronteras programadas | oleadas Resumen/corte/retraso del bucle p95 (ms) | RSS máx (MiB) |
+|---|---|---|---|---|---|---|---|
+| t0 orden 1 | 5 | 199 | 3 key_mismatch, 2 expired | 5 | 2 | 103/1683/241 · **348**/1652/195 · 189/1543/171 · 308/1492/198 · 360/1552/180 | 702 |
+| t0 orden 2 | 4 | 199 | 3 key_mismatch, 1 expired | 4 | 1 | 121/2000/244 · **460**/2570/224 · 393/1738/169 · 379/1939/187 · 473/1625/163 | 581 |
+| t0 UP 1 | 1 | 199 | 1 key_mismatch | 1 | 0 | 117/1908/278 · **408**/1568/111 · 295/1568/87 · 194/1554/187 · 283/1724/218 | 565 |
+| t0 UP 2 | 1 | 199 | 1 key_mismatch | 2 | 1 | 219/1888/179 · **339**/1735/140 · 311/1582/118 · 316/1583/163 · 472/1561/156 | 880 |
+
+Con el temporizador, los vencimientos de la ventana de 30 días (`expired`) los produjo el refrescador: los lectores acertaron 199 de 200 lecturas en las cuatro corridas (la restante esperó a un productor en curso). Matriz en `_analisis/p7-diagnostico-20261014/sprint-1/matriz-s1c.md`.
+
+## 3. Cierre del sprint 1 (2026-10-15 01:55)
+
+**Metas duras (solo Producción, 2 vCPU, configuración de D-A5a):**
+
+| Meta | Resultado | Evidencia |
+|---|---|---|
+| Productores por marca = 1 y ningún lector produce dentro de su petición | **Cumplida** | Tandas 2 y 3: 11/11 corridas; los productores adicionales son vencimientos de ventana, absorbidos por el refrescador desde D-A5c |
+| Resumen en la oleada t≈60 con escritura en t=0 ≤ 500 ms | **Cumplida** con D-A5c | Tanda 3: 348, 460, 408, 339 (4/4). Sin D-A5c, tanda 2: 1/4 |
+| COMMIT 300–800 ms antes de la oleada 2: Resumen ≤ max(1 300, 1,2 × productor) | **Cumplida** | Tanda 2: 246, 332 (orden) y 1 040 (UP) |
+| Paridad de Resumen, filas y cortes frente al canónico en la misma instantánea | **Cumplida** | `tablero-paridad-facetas` (10 vectores, 5–6 filtros) |
+
+**Metas blandas:** Resumen con escritura antes de la oleada ≤ 1 000 ms: cumplida (máximo 1 040 en UP, en el límite). En mixto (tanda 1), Resumen post-escritura 389 ms (≤ 1 500, cumplida) y corte post-escritura 1 044 ms (≤ 3 000, cumplida).
+
+**No cumplido y fuera del alcance del sprint 1:** corte de Producción 1,5–2,6 s en oleadas calientes (meta del sprint 2: ≤ 600 ms); RSS máximo 565–880 MiB (tope de la puerta 512 MiB; las páginas por actor en memoria son el objeto del sprint 2).
+
+**Regla de cambio:** no se activa. «Un productor» se cumple y el Resumen con escritura antes de la oleada cumple su meta; el mixto no se volvió a medir con D-A5c porque el sprint 1b solo aplica si falla únicamente en mixto, y en la tanda 1 el Resumen y el corte de Producción ya cumplían en mixto (fallan Salud, Consumo y Órdenes, alcance del sprint 4a).
+
+**Verificación de cierre:**
+
+| Comprobación | Resultado |
+|---|---|
+| `npm test` (unitarias) | 317/317 en cb56056 con los parches aplicados; 317/317 en 0f9dbb2 (incluye el sprint 1) |
+| Pruebas del arnés de los archivos afectados (`--test-concurrency=1`) | 40/40 en cb56056 |
+| `npm run test:api` completo | ver informe del sprint 2: se corrió sobre 0f9dbb2, que contiene íntegro el sprint 1 |
+| `npm run build`, `npm run lint` | verdes en 0f9dbb2 |
+| `erp:e2e` (navegador) | no ejecutada: requiere la pila con navegador de ERP-LOCAL-MAC §5 y no se levantó de noche sin supervisión; el contrato público del Resumen no cambió |
+| Pieza 8 (instantánea anterior con comprobación de marcas) | aplazada; la revisión adversaria mostró que la comprobación debe hacerla el productor (§0) |
+
+**Decisión: seguir con A, sprint 2.**

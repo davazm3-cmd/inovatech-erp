@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
+import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
 import {estadisticasVersiones,olvidarVersiones} from '../src/dominio/version-tablero.js';
 
@@ -16,13 +16,17 @@ async function todas(http,s,consulta,limit=50){
     primera??=p;items.push(...p.items);cursor=p.next_cursor;}while(cursor);
   return {items,primera};
 }
-// Veinte actores distintos con el rol del administrador (como el arnés de volumen): el mismo usuario en veinte sesiones
-// serializa por su candado de cortes y su límite de tres cortes, que no es lo que se prueba aquí.
+// Veinte actores distintos (como el arnés de volumen): el mismo usuario en veinte sesiones serializa por su candado de
+// cortes y su límite de tres cortes, que no es lo que se prueba aquí. Rol propio con solo los permisos de la ruta, para
+// no aparecer en listas de otras pruebas (p. ej. gestores de cobranza).
 async function actores(n){
-  const s=[];
+  const rol=randomUUID(),s=[];
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)',[config.labId,rol,`Corte versión ${rol.slice(0,8)} · SINTÉTICO`]);
+  for(const p of ['produccion.leer','ordenes.leer'])
+    await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)",[randomUUID(),config.labId,rol,p]);
   for(let i=0;i<n;i++){const id=randomUUID();
     await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,id,`Corte versión ${i+1} · SINTÉTICO`]);
-    await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$2,role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$3',[config.labId,id,USERS.admin]);
+    await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)',[config.labId,id,rol]);
     s.push(await sesion(id));}
   return s;
 }
