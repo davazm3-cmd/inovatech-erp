@@ -4970,6 +4970,9 @@ petición explícita (D-A5e y sprint 5).
 - **Cifras medidas (sprint 0):** sonda local de macOS 558–820 MiB de RSS máximo y 833–919 MiB de heap máximo; meseta tras
   `gc()` 158–218 MB; transitorio por oleada 150–390 MB (solo Producción). Sin respuesta de David: se aplica el valor por
   omisión.
+- **Decidida (David, 2026-10-15):** se mide `VmRSS` de la API en un contenedor Linux local con la imagen de
+  `Dockerfile.api` antes de producción (preparación del sprint 5); si el margen frente a 512 MiB es justo, se acotan los
+  calentadores de arranque o las versiones en memoria.
 
 **D-A4 [O] · Puerta de GO**
 - **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
@@ -4983,6 +4986,10 @@ petición explícita (D-A5e y sprint 5).
   la visibilidad del perfil y de Equipos leído con la sesión). Es la única diferencia entre la puerta actual y el verde.
   Opciones: aceptar la ronda fría de Salud con ese margen, pedir la optimización de las consultas propias de Salud, o
   mantener la regla y seguir.
+- **Decidida (David, 2026-10-15, «adelante» a la recomendación):** la ronda fría (primera lectura de cada módulo tras
+  arrancar la API) se **reporta pero no bloquea el GO**; GO = ventana sostenida y rondas 2–3 de la puerta de cinco minutos.
+  Además, un día con puerta de abandono para las consultas propias de Salud (salidas, coberturas, conflictos y brechas):
+  si al final Salud en frío no queda bajo 1,8 s, se deja así.
 
 **D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
 - **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
@@ -5015,6 +5022,8 @@ petición explícita (D-A5e y sprint 5).
   la versión del corte cuando hubo cortes en los últimos diez minutos y no hay otro refresco esperando; y con
   `calentarConexiones` la API prepara antes de escuchar el tablero, la auditoría de inventario y los cortes por defecto de
   Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s).
+- **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
+  corte de Órdenes) y el arranque en caliente quedan como están.
 
 **D-A5c [T] · Temporizador interno en fronteras temporales**
 - **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
@@ -5154,3 +5163,10 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   - Las líneas citadas corresponden al árbol `production-board-v2` del 2026-10-03.
   - Los informes de las fases f2 y f3 de Finanzas, Inteligencia y Configuración no están en
     `_analisis/informes-modulos/`; sus pendientes se tomaron del resumen del encargo y se verificaron en el código.
+
+
+**H-P7-01 · Diferencias con un evento de orden malformado en cuarentena** (hallazgo de P7, 2026-10-15)
+- **Hoy:** la lista de Diferencias sin filtros toma el último evento `orden_enviada` de cada orden aunque esté en cuarentena;
+  si ese evento trae un `sku_id` que no es uuid, la consulta falla (500) para todo el laboratorio.
+- **Decidida (David, 2026-10-15):** la demanda usa el último evento de la orden **que no esté en cuarentena**; un evento en
+  cuarentena no cuenta para Diferencias. Se corrige en una rama aparte con su prueba.
