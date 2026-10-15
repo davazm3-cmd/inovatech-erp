@@ -112,8 +112,8 @@ const UNIDADES_DISPONIBLE_SQL=`SELECT
   AND has_function_privilege(current_user,to_regprocedure('public.unit_change_fingerprint()')::oid,'EXECUTE')
   AND has_function_privilege(current_user,to_regprocedure('public.unit_change_relevant(uuid,text,uuid)')::oid,'EXECUTE') AS disponible`;
 
-export function crearCacheSalud({calcular=saludDato}={}) {
-  return crearCacheLectura({nombre:'salud',calcular,dependencias:async ctx=>{
+export function crearCacheSalud({calcular=saludDato,refrescables=null,prepararRefresco=null}={}) {
+  return crearCacheLectura({nombre:'salud',calcular,refrescables,prepararRefresco,dependencias:async ctx=>{
     const eq=await equiposLista(ctx);
     return eq.estado==='ok'?{estado:eq.estado,
       operativos:eq.datos.items.filter(x=>x.status!=='retirado').map(x=>Boolean(x.station_id))}:eq;
@@ -147,7 +147,7 @@ const ESPERA_RESERVA_MAX_MS=10_000;
 // del contexto que reciben (sin la conexión de la petición). Un contexto con funciones no se recuerda.
 const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[]}) {
+  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
   if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
@@ -167,11 +167,13 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   const reservar=()=>{reservas++;cuenta.reservas++;};
   const liberarReserva=(n=1)=>{reservas=Math.max(0,reservas-(Number.isFinite(n)?n:reservas));avisarReserva();};
   const recientes=new Map();
+  // `prepararRefresco(ctx)`: para contextos con funciones atadas a la petición (Salud: su lector de otros módulos),
+  // devuelve el contexto que usará el refresco; sin él, un contexto con funciones no se recuerda.
   const recordar=(ctx,calcularActual)=>{
     const {ahora,...resto}=ctx;
-    if(Object.values(resto).some(v=>typeof v==='function'))return;
-    const clave=JSON.stringify(resto);
-    recientes.delete(clave);recientes.set(clave,{ctx:resto,calcular:calcularActual,usado:Date.now()});
+    if(!prepararRefresco&&Object.values(resto).some(v=>typeof v==='function'))return;
+    const {leer:_leer,...visible}=resto,clave=JSON.stringify(visible);
+    recientes.delete(clave);recientes.set(clave,{ctx:prepararRefresco?prepararRefresco(resto):resto,calcular:calcularActual,usado:Date.now()});
     while(recientes.size>RECIENTES)recientes.delete(recientes.keys().next().value);
   };
   // Semillas (arranque, sprint 3): contextos que el refrescador produce al arrancar la API aunque nadie los haya pedido

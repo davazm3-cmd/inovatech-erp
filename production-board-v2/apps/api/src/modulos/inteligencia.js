@@ -162,7 +162,14 @@ export async function registrar({app, pool, config}) {
   const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,refrescables:app.lecturasRefrescables??null,
     semillas:[{lab:config.labId}],
     calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
-  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario})});
+  // Refrescable (P7, sprint 3): el refresco reutiliza las lecturas de otros módulos que hizo la petición original (su
+  // lector solo sirve lo ya leído) y aborta sin guardar nada si alguna faltaba; la clave de Salud incluye el estado de
+  // Equipos, así que si Equipos cambió el lector no encuentra la entrada refrescada y calcula con su propia lectura.
+  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario}),
+    refrescables:app.lecturasRefrescables??null,
+    prepararRefresco:ctx=>({...ctx,leer:url=>Promise.resolve(ctx.leer(url)).then(r=>{
+      if(r===PENDIENTE||r?.detalle===PENDIENTE.detalle)throw new Error(`Lectura de módulo no disponible para el refresco: ${url}`);
+      return r;})})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
     let body = null;

@@ -18,7 +18,7 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
   try{
     assert.ok(app.refrescadorLecturas?.activo,'el refrescador de lecturas arranca con el del tablero');
     const nombres=app.lecturasRefrescables.map(l=>l.nombre).sort();
-    assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias']);
+    assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias','salud']);
     // Lecturas que dejan claves recientes.
     const propia=await capturarOrden(http,recepcion,{patient:'Diferencias propias · SINTÉTICO'});
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
@@ -92,4 +92,21 @@ test('arranque: la auditoría de inventario sembrada se produce antes del primer
     ok(await http.get(admin,'/api/v1/inteligencia/salud'));
     assert.equal(delta(a1,de('auditoria_inventario')).productores,0,'Salud reutiliza la auditoría de arranque');
   }finally{await app.close();}
+});
+
+test('Salud: tras una captura el refrescador produce la Salud reciente y el lector siguiente no produce; mismo resultado',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  const sin=await nuevaApp({refrescador:false}),http2=cliente(sin);
+  try{
+    ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    await capturarOrden(http,recepcion,{patient:'Salud refresco · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    assert.equal(app.refrescadorLecturas.contadores.fallidos,0,'el refresco de Salud no falla');
+    const s0=de('salud');
+    const refrescada=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    assert.equal(delta(s0,de('salud')).productores,0,'el lector de Salud no produce');
+    const propia=ok(await http2.get(admin,'/api/v1/inteligencia/salud'));
+    const sinHora=x=>JSON.parse(JSON.stringify(x,(k,v)=>['generado','generated_at','ahora','at','corte'].includes(k)?undefined:v));
+    assert.deepEqual(sinHora(refrescada),sinHora(propia));
+  }finally{await app.close();await sin.close();}
 });
