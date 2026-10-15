@@ -460,7 +460,13 @@ try{
       return [path,{oleadas:xs.length,min:xs.length?Math.min(...xs):null,max:xs.length?Math.max(...xs):null,oleadas_con_20:xs.filter(x=>x>=20).length}];}));
   }
   const ws=report.api.esperas_ms;report.api.esperas={n:ws.length,p95_ms:p95(ws),max_ms:Math.max(...ws)};delete report.api.esperas_ms;
-  report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
+  // Una transacción abierta de forma persistente es una fuga; un refresco del tablero en vuelo (P7) no lo es: se repite
+  // la lectura hasta 3 s antes de darla por fuga.
+  for(let intento=0;;intento++){
+    report.db_final=(await owner.query(`SELECT state,wait_event_type,count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND usename=$1 GROUP BY state,wait_event_type`,[config.db.user])).rows;
+    if(!report.db_final.some(x=>x.state==='idle in transaction')||intento>=6)break;
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
   report.marcadores_orden_sin_consumir=(await owner.query('SELECT count(*)::int AS n FROM history_new_orders')).rows[0].n;
   if(report.marcadores_orden_sin_consumir!==0)report.fallos.push('Marcadores de orden nueva sin consumir al finalizar');
   const marks=(await owner.query('SELECT transaction_id::text AS xid FROM health_changes WHERE laboratory_id=$1 AND transaction_id>$2::xid8',[config.labId,report.horizonte_inicial])).rows.map(x=>x.xid);
