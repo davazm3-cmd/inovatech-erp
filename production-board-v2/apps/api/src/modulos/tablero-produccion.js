@@ -41,7 +41,7 @@ export async function registrar({app,pool,config}) {
     execute:async({client:c,auth,body,key})=>{
       const trace=crearTrazaFases('production_cut');
       try {
-        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES});
+        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES});
         trace?.mark('calcular_tablero');
         let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
           data.motor,data.model.stations,body.vista);

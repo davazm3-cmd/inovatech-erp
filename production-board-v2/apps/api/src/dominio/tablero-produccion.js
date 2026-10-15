@@ -171,10 +171,12 @@ async function leerDatosTablero(c,config,auth,{detalleEntregadas=false}={},trace
 // resumen por generación, facetas y segundo de reloj.
 const lecturasTablero=new WeakMap();
 const RESUMENES_POR_PREPARACION=8;
+// Modelos completos compartidos por los cortes del mismo segundo (sprint 4a): pocos, porque cada uno pesa ≈10 MB.
+const MODELOS_POR_PREPARACION=2;
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
-    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),vigencias:new Set()};
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set()};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -213,6 +215,26 @@ export function crearLecturaTablero(config) {
       },opciones));
     return {t,raw};
   };
+  // Modelo completo compartido por segundo y facetas (sprint 4a): los cortes y el Resumen del mismo segundo construyen
+  // un solo modelo (20 cortes simultáneos = 1–2 modelos). El modelo compartido no se modifica: el corte filtra y ordena
+  // copias del arreglo y el resumen crea objetos nuevos. Cambio de diseño declarado, como el del Resumen en el sprint 1:
+  // el reloj del modelo es el de quien lo construyó dentro de ese segundo; la hora del corte (`corte`) sigue siendo la
+  // de su transacción.
+  const modeloDelSegundo=(t,raw,facetas,trace,conVersion)=>{
+    const {stations,preparado}=raw.preparacion;
+    const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
+    let porClave=compartido.modelos.get(preparado);
+    if(!porClave){porClave=new Map();compartido.modelos.set(preparado,porClave);}
+    let entrada=porClave.get(clave);
+    if(!entrada){
+      const proyectado=proyectarPreparado(preparado,facetas);
+      entrada={proyectado,data:medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace))};
+      while(porClave.size>=MODELOS_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
+      porClave.set(clave,entrada);
+    }else trace?.sync('modelo_compartido',()=>null);
+    if(conVersion&&!entrada.data.version)entrada.data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(entrada.proyectado));
+    return entrada.data;
+  };
   const calcular=async(c,auth,options={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
@@ -220,11 +242,15 @@ export function crearLecturaTablero(config) {
       const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.
-      const proyectado=proyectarPreparado(preparado,facetasDe(auth));
-      const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace));
-      // Corte (sprint 2): la versión compacta de esta preparación y facetas de fila, construida tras el modelo.
-      if(options.version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
-      return data;
+      const facetas=facetasDe(auth);
+      if(!options.compartirSegundo){
+        const proyectado=proyectarPreparado(preparado,facetas);
+        const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectado},config,false,t.ahora,trace));
+        // Corte (sprint 2): la versión compacta de esta preparación y facetas de fila, construida tras el modelo.
+        if(options.version)data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(proyectado));
+        return data;
+      }
+      return modeloDelSegundo(t,raw,facetas,trace,Boolean(options.version));
     } finally { trace?.finish(); }
   };
   // Resumen compartido por generación, facetas y segundo de reloj: dos lectores con la misma preparación y facetas en el
@@ -245,8 +271,7 @@ export function crearLecturaTablero(config) {
       let resumen=porClave.get(clave);
       if(resumen){trace?.sync('resumen_memo',()=>null);return resumen;}
       resumen=(async()=>{
-        const data=medirSync(trace,'construir_preparado',()=>construirPreparado({stations,preparado:proyectarPreparado(preparado,facetas)},config,false,t.ahora,trace));
-        return congelarLectura(resumenTablero(data));
+        return congelarLectura(resumenTablero(modeloDelSegundo(t,raw,facetas,trace,false)));
       })();
       resumen.catch(()=>{if(porClave.get(clave)===resumen)porClave.delete(clave);});
       if(porClave.size>=RESUMENES_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
