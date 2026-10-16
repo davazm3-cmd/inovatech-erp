@@ -1,7 +1,7 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
 import{prepararContextoSondas,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
-import{capturarConfiguracion,restaurarConfiguracion}from'./captura-configuracion-fixture.js';
+import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{cotizarCaptura}from'../src/dominio/captura-cotizacion.js';
 import{textoPreciosFaltantes,textoDescuentoSeQuitara}from'../../../shared/captura-textos-cotizacion.mjs';
 // S28-T3 · V-080 (aceptar con precio faltante, con y sin economía) y V-319 (descuento retirado nombra la línea). Datos SINTÉTICOS.
@@ -33,7 +33,7 @@ async function usuarioSinEconomia(){
  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id)VALUES($1,$2,$3)',[config.labId,uid,rid]);
  return sesion(uid);
 }
-before(async()=>{previa=await capturarConfiguracion(owner,config.labId,ALCANCES);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');sinEconomia=await usuarioSinEconomia();env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
+before(async()=>{previa=await capturarConfiguracion(owner,config.labId,[...ALCANCES,'laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');sinEconomia=await usuarioSinEconomia();env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
 after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,previa??[]);}finally{await app?.close();await owner.end();}});
 async function ordenSinPrecio(item,teeth=[14,15,16,17]){
  const made=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:rep(teeth)}))],{states:ausentes(teeth)}));

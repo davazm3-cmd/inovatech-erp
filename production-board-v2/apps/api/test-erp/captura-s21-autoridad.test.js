@@ -1,4 +1,4 @@
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -15,7 +15,7 @@ const ctxRow=async(id,user,kind,cust,perms,duty=null)=>{
  for(const p of perms)await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[lab,id,p]);
 };
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito']);
+ configuracionPrevia=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','laboratorio.calendario']);await instalarCalendarioSintetico(owner,lab,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);rec=await sesion('recepcion');admin=await sesion('admin');
  const cs=(await owner.query("SELECT cp.code,cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE cd.laboratory_id=$1 AND cp.code IN('CLN-001','CLN-002') AND cd.active ORDER BY cp.code",[lab])).rows;
  const a=cs.find(x=>x.code==='CLN-001'),b=cs.find(x=>x.code==='CLN-002');

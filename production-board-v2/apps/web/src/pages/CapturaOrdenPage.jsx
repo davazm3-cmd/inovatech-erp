@@ -25,11 +25,13 @@ import PresupuestoOrdenPanel from '../components/captura/PresupuestoOrdenPanel';
 import RevisionOrdenPanel from '../components/captura/RevisionOrdenPanel';
 import AjustesAdministrativosPanel from '../components/captura/AjustesAdministrativosPanel';
 import AyudaCaptura from '@/components/captura/AyudaCaptura';
+import AvisosQuitarUrgencia from '@/components/captura/AvisosQuitarUrgencia';
 import {guiaParaAnclaCaptura} from '../../../../shared/captura-ayuda.mjs';
 import CotizacionOrdenPanel from '@/components/captura/CotizacionOrdenPanel';
 import PruebasOrdenPanel from '@/components/captura/PruebasOrdenPanel';
 import CapturaChatPanel from '@/components/captura/CapturaChatPanel';
 import HistoriaOrdenCaptura from '@/components/captura/HistoriaOrdenCaptura';
+import {textoSubidasPendientes} from '../../../../shared/captura-textos-archivos.mjs';
 import CapturaArchivosPanel from '@/components/captura/CapturaArchivosPanel';
 import PreparacionArchivosCaptura from '@/components/captura/PreparacionArchivosCaptura';
 import AltaDirectaAceptacion from '@/components/captura/AltaDirectaAceptacion';
@@ -171,7 +173,8 @@ export default function CapturaOrdenPage(){
  const onPendingProofs=useCallback(pending=>setProofPending(pending),[]);
  const [filePending,setFilePending]=useState({pending:0,uploading:0,failed:0,uncertain:0});
  const onPendingFiles=useCallback(next=>setFilePending(next),[]);
- const filesIncomplete=Object.values(filePending).some(n=>n>0);
+ const filesIncomplete=['pending','uploading','failed','uncertain'].some(k=>filePending[k]>0);
+ const mensajeArchivosPendientes=()=>filePending.nombres?.length?textoSubidasPendientes({n:filePending.nombres.length,lista:filePending.nombres}):'Complete o retire de la cola los archivos pendientes antes de enviar.';
  const preparationRef=useRef(null),[hasStaged,setHasStaged]=useState(false),[mediaFieldErrors,setMediaFieldErrors]=useState([]),[directConfirmation,setDirectConfirmation]=useState(null),[preparingDirect,setPreparingDirect]=useState(false);
  const [reason,setReason]=useState(''),[typeUndo,setTypeUndo]=useState(null);
  const [nativeEditing,setNativeEditing]=useState(false),[nativePending,setNativePending]=useState(false);
@@ -191,6 +194,9 @@ export default function CapturaOrdenPage(){
  const [busquedas,setBusquedas]=useState({}),[celdasCerradas,setCeldasCerradas]=useState(()=>new Set());
  const [clinicalReport,setClinicalReport]=useState(null),[clinicalReportError,setClinicalReportError]=useState('');
  useEffect(()=>{setClinicalReport(null);setClinicalReportError('');if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(e=>{if(active)setClinicalReportError(describeError(e));});return()=>{active=false;};},[saved?.order_id,saved?.revision,saved?.header_revision,saved?.works,contextId,dirty]);
+ // V-320: la cotización guardada (solo lectura) aporta el % de urgencia que se perdería al quitar la casilla.
+ const [cotizacionGuardada,setCotizacionGuardada]=useState(null);
+ useEffect(()=>{setCotizacionGuardada(null);if(!saved?.order_id||!contextId||saved.commercialAccess?.canRead!==true)return;let active=true;api(`/captura/ordenes/${saved.order_id}/cotizacion`,{headers:{'X-Order-Context':contextId}}).then(r=>{if(active)setCotizacionGuardada(r?.current??null);}).catch(()=>{});return()=>{active=false;};},[saved?.order_id,saved?.admin_revision,contextId,saved?.commercialAccess?.canRead]);
  const clinicalReportCurrent=Boolean(!dirty&&clinicalReport&&String(clinicalReport.order_revision)===String(saved?.revision)&&String(clinicalReport.header_revision)===String(saved?.header_revision)&&clinicalReport.work_revisions?.length===(saved?.works??[]).length&&(saved?.works??[]).every(w=>clinicalReport.work_revisions?.some?.(v=>v.work_id===w.work_id&&String(v.revision)===String(w.work_revision))));
  const attempt=useRef(null),inFlight=useRef(false),submitPreparing=useRef(false),seq=useRef(0);const {enviarComando}=useCommand();
  const selected=contexts.find(c=>c.context_id===contextId),labContext=['lab_staff','lab_admin','technician'].includes(selected?.kind),labEconomy=Boolean(session?.lab_capabilities?.includes('ordenes.economia')||session?.lab_capabilities?.includes('finanzas.leer')),options={headers:{'X-Order-Context':contextId}};
@@ -259,7 +265,7 @@ export default function CapturaOrdenPage(){
   attempt.current={action:'save',path:existing?`/captura/ordenes/${encodeURIComponent(existing)}`:'/captura/ordenes',body:{...payloadCaptura(form,contextId,chosenCustomer),...(!existing&&portalMoney?{quote_reference:portalQuote.view.result.quote_reference}:{}),...(!existing&&duplicationView?.source_order_id?{duplicate_source_id:duplicationView.source_order_id}:{}),...(existing?{expected_revision:String(saved.revision),reason:reason.trim()}:{})},headers:options.headers};return await sendAttempt();
  };
  const saveAndLeave=async()=>{if(savingExit||navigationPending||readOnly||nativeEditing||conversionEditing||changeProposalEditing||blocker.state!=='blocked')return;setSavingExit(true);try{const savedSuccessfully=await save({preventDefault(){}});if(savedSuccessfully)blocker.proceed();else blocker.reset();}finally{setSavingExit(false);}};
- const submit=async()=>{const orderId=saved?.order_id??saved?.id;if(!orderId||busy||submitPreparing.current||uncertain||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||(printIncomplete||exocadIncomplete)||changeRequestsIncomplete||workValidityIncomplete||clinicApprovalPending)return;if(filesIncomplete||proofPending){setError('Complete o retire de la cola los archivos pendientes antes de enviar.');return;}if(dirty){setError('Guarde los cambios del borrador antes de enviarlo.');return;}
+ const submit=async()=>{const orderId=saved?.order_id??saved?.id;if(!orderId||busy||submitPreparing.current||uncertain||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||(printIncomplete||exocadIncomplete)||changeRequestsIncomplete||workValidityIncomplete||clinicApprovalPending)return;if(filesIncomplete||proofPending){setError(filesIncomplete?mensajeArchivosPendientes():'Complete o retire de la cola los archivos pendientes antes de enviar.');return;}if(dirty){setError('Guarde los cambios del borrador antes de enviarlo.');return;}
   if(portalMoney&&!portalQuote.valid){setError('Consulte y acepte el costo actual antes de enviar.');return;}
   submitPreparing.current=true;
   setBusy(true);setError('');let attachment_ids,scan_link_ids;
@@ -273,7 +279,7 @@ export default function CapturaOrdenPage(){
  const direct=async (action,acceptance=null)=>{
   if(saved||locked||quickDentistPending||submitPreparing.current||!permission||!chosenCustomer)return;
   const found=erroresFormularioCaptura(form,catalogClinical,{contextId,customerId:chosenCustomer,today:refs?.laboratory_today,maximoPorLinea:refs?.tope_por_linea,cantidadesSinCambio,esLaboratorio:['lab_staff','lab_admin','technician'].includes(selected?.kind)});found.push(...erroresElementosCaptura(form.sent_items??[]),...form.works.flatMap(w=>erroresPlanCaptura(w.planned_proofs??[],refs?.proof_policy)));setErrors(found);if(found.length)return;
-  if(filesIncomplete||proofPending){setError('Complete o retire de la cola los archivos pendientes antes de registrar.');return;}
+  if(filesIncomplete||proofPending){setError(filesIncomplete?mensajeArchivosPendientes():'Complete o retire de la cola los archivos pendientes antes de registrar.');return;}
   if(portalMoney&&!portalQuote.valid){setError('Consulte y acepte el costo actual antes de enviar.');return;}
   const quoteReference=portalMoney?portalQuote.view.result.quote_reference:null;
   submitPreparing.current=true;setPreparingDirect(true);setError('');setMediaFieldErrors([]);
@@ -323,6 +329,7 @@ export default function CapturaOrdenPage(){
       <label data-help-id="captura.trabajo.concepto">Concepto principal<select data-capture-id="captura.captura-orden-page.campo-10" value={w.catalog_item_id} onChange={e=>setPrincipal(w,catalog.find(c=>c.id===e.target.value))}><option value="">Seleccione el concepto</option>{opcionesConceptos(claveBusquedaConcepto(busquedas[w.id]??'')?principales.filter(c=>c.id===w.catalog_item_id||claveBusquedaConcepto((c.definition??c).display_name??'').includes(claveBusquedaConcepto(busquedas[w.id]))):principales,w.category)}</select></label>
       <label data-help-id="captura.trabajo.cantidad">Conjuntos de producción<input data-capture-id="captura.captura-orden-page.campo-11" inputMode="numeric" value={w.quantity} onChange={e=>workField(w.id,'quantity',e.target.value)}/><small data-capture-id="captura.captura-orden-page.mensaje-09" data-capture-kind="mensaje">Separados de piezas y unidades de cobro de las líneas.</small></label>
       <label data-help-id="captura.trabajos.urgencia" className="captura-checkbox"><input data-capture-id="captura.captura-orden-page.campo-13" type="checkbox" checked={w.urgent} onChange={e=>workField(w.id,'urgent',e.target.checked)}/>Urgente</label></div>
+     <AvisosQuitarUrgencia trabajos={form.works.map((t,j)=>j===i?t:{...t,urgent:true})} cotizacion={cotizacionGuardada}/>
      {admiteAtajoAmbasArcadas(w,main)&&<p data-capture-id="captura.captura-orden-page.mensaje-10" data-capture-kind="mensaje"><button type="button" onClick={()=>setForm(f=>expandirAmbasArcadasGuardas(f,w.id,main))}>Ambas arcadas: crear dos guardas</button> Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.</p>}
      {sinAparatos&&<p data-capture-id="captura.captura-orden-page.estado-06" role="status">{mensajeTipoSinConceptos('ortodoncia',['lab_staff','lab_admin','technician'].includes(selected?.kind))} {session?.lab_capabilities?.includes('configuracion.leer')&&<a href="/?modulo=configuracion&pestana=catalogos">Abrir configuración de catálogos</a>}</p>}
      {w.category==='ortodoncia'&&!sinAparatos&&search&&!principales.length&&<p data-capture-id="captura.captura-orden-page.estado-07" role="status">No hay aparatos de ortodoncia que coincidan con «{search}».</p>}

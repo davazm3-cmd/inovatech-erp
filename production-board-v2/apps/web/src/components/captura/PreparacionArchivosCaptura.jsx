@@ -1,7 +1,7 @@
 import {forwardRef,useCallback,useEffect,useImperativeHandle,useMemo,useRef,useState} from 'react';
 import {api,ApiError,csrfVigente,describeError,newKey} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
-import {clasesAdjuntoCaptura,erroresArchivoCaptura} from '@/components/captura/CapturaArchivosPanel';
+import {clasesAdjuntoCaptura,erroresArchivoCaptura,nombresAbiertosCaptura} from '@/components/captura/CapturaArchivosPanel';
 import {errorEnlaceEscaneo} from '../../../../../shared/captura-escaneo.mjs';
 
 function policyForFileCheck(policy){
@@ -19,7 +19,7 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
  const effectivePolicy=useMemo(()=>policyForFileCheck(filePolicy),[filePolicy]);
  const classes=clasesAdjuntoCaptura({actorSide,commercialAccess});
  const unresolved=queue.some(item=>['pendiente','subiendo','error','incierto'].includes(item.state));
- useEffect(()=>{onPendingChange?.({pending:queue.filter(f=>f.state==='pendiente').length+(scan.trim()?1:0),uploading:queue.filter(f=>f.state==='subiendo').length,failed:queue.filter(f=>f.state==='error').length,uncertain:queue.filter(f=>f.state==='incierto').length});},[queue,scan,onPendingChange]);
+ useEffect(()=>{onPendingChange?.({pending:queue.filter(f=>f.state==='pendiente').length+(scan.trim()?1:0),uploading:queue.filter(f=>f.state==='subiendo').length,failed:queue.filter(f=>f.state==='error').length,uncertain:queue.filter(f=>f.state==='incierto').length,nombres:nombresAbiertosCaptura(queue)});},[queue,scan,onPendingChange]);
  useEffect(()=>{onHasStaged?.(Boolean(preparationId&&(files.length||links.length)));},[preparationId,files.length,links.length,onHasStaged]);
  const ensure=useCallback(async()=>{
   if(preparation.current)return preparation.current;

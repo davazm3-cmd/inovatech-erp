@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S41 cerrados (detalle abajo); S42 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S42 cerrados (detalle abajo); S43 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -950,3 +950,37 @@ pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S4
   (`OPCION_NO_DISPONIBLE`) y `erp-uxresto-etapa6` H-113 (tablero de flujo vacío).
 - Decisiones nuevas para David: forma del alta de concepto; rótulos de la comparación de cotizaciones; columnas
   «Trabajo»/«Repetición»; vacíos de la fecha compromiso; respuesta de un solo trabajo como fila de trabajo (§5.3).
+
+## S42 · compromiso, urgencia, revisión y alta directa · CA-113, 123, 126, 127, 130, 132, 144, 234 · 2026-10-16
+1. CA-123, 127, 234: recepción automática del pedido solo digital (DEC-CAP-53), V-330 al registrar la recepción y
+   aviso a la clínica tras cambiar el compromiso.
+2. CA-130: aviso a quien ve importes al marcar urgencia y V-320 en pantalla antes de guardar.
+3. CA-113 y CA-126: V-252 en la aceptación sin economía y «Falta registrar la recepción» en `/revision`.
+4. CA-132 y CA-144: «Otro» vacío con V-202 y V-203 en versión [L]; V-208, V-210 y V-212 en el alta directa.
+
+### Cierre de S42 · 2026-10-16 · 7/7 tareas (4 previstas + 3 derivadas)
+- Verificados: CA-113, 123, 126, 127, 132, 144, 234. Parcial: CA-130 (falta navegador de V-320, pasa a S46). Matriz: 182
+  verificados, 51 parciales, 9 pendientes, 1 externo.
+- Producto: recepción automática del pedido solo digital al enviar o aprobar (DEC-CAP-53) y V-330; aviso a la clínica al
+  cambiar el compromiso, también por urgencia (migración 177 añade `ajustarAdministracionCaptura` a la guarda de avisos);
+  aviso a quien ve importes al fijar el % de urgencia y V-320 montado junto a «Urgente»; V-252 en la aceptación y en
+  `/revision`; «Falta registrar la recepción» en `/revision` y en la pantalla; «Otro» vacío con V-202 (422) y V-203 [L]/[C];
+  V-208, V-210 y V-212 en el alta directa (`shared/captura-textos-archivos.mjs`).
+- Decisión de David (2026-10-16), asentada en la SPEC (R-123, DEC-CAP-53, modelo de datos, CA-123): un pedido creado y
+  enviado en la misma operación (alta directa) guarda la recepción en la misma versión de la cabecera. Migración 178: guarda
+  propia de `order_header_versions` que solo admite `received_at` NULL→valor en una versión de la transacción en curso
+  (`pg_xact_status(xmin)`), el resto de la fila idéntico; DELETE sigue prohibido. El portal (crear, subir escaneo y enviar
+  son operaciones distintas) y el borrador enviado después crean su versión.
+- Pruebas adaptadas sin rebajar aserciones: ~40 archivos de `test-erp` instalan un calendario sintético
+  (`instalarCalendarioSintetico`, revisión siguiente libre) porque con recepción la aceptación lo exige; `captura-s29-cotejo`
+  responde la fecha deseada; `captura-edicion-noop-position` conserva `received_at`; e2e `captura-exocad` con calendario.
+- Grupos aislados nuevos: `api_s42_compromiso`, `api_s42_elementos`, `api_s42_portal_recepcion`, `api_s42_revision`,
+  `api_s42_urgencia` y `api_fechas` (`captura-fechas` exige base sin calendario).
+- Regresión (`/private/tmp/captura-s42b`): build y lint verdes; unitarias 781/781; e2e 12/12; CA-174 1/1; instalación 2/2;
+  API 103 grupos, 2 043 aprobadas, 2 fallidas, 5 omitidas, 8 todo. Fallidas previas y fuera de Captura:
+  `inteligencia` «alertas…» (falla igual en `2b071d9`; depende de la fecha) y `lecturas` «registro de eventos» (503
+  intermitente por carga, 9/9 y 8/9 al repetir; la sesión P7 corría su prueba pesada en la misma máquina).
+- Decisiones nuevas para David: texto y destinatarios del aviso de compromiso a la clínica; texto y filtro del aviso de
+  urgencia y si fijar el % recotiza; redacción de «{qué}» en V-252 y su código principal (`ACEPTACION_INCOMPLETA` con
+  subcódigo); definición de «solo digital» y actor de la recepción automática; recepción por archivo o enlace posterior al
+  envío (no implementada); órdenes congeladas sin recepción automática; V-330 solo en `ajustes-administrativos`.

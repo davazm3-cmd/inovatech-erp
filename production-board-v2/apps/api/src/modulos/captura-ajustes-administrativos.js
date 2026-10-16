@@ -7,6 +7,8 @@ import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {validarFechasCabecera,eventoOrden,llegoATerminada} from '../dominio/ordenes.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
 import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
+import {avisarCambioCaptura} from '../dominio/captura-avisos-cambio.js';
+import {avisosLlegadaTrabajo} from '../dominio/captura-recepcion-digital.js';
 import {validarCompromisoCaptura,MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO} from '../../../../shared/captura-fechas.mjs';
 import {mismoInstanteRecepcion} from '../../../../shared/captura-instantes.mjs';
 
@@ -64,6 +66,9 @@ async function execute(c,config,auth,key,id,body){
   try{await c.query('SELECT public.capture_change_commitment($1,$2,$3,$4,$5,$6,$7,$8)',[auth.user_id,key,body.context_id,id,body.work_id,body.committed_due_date,body.reason_code,body.reason??null]);}
   catch(error){const code=String(error.message).split(':')[0];if(['NO_AUTORIZADO','TRANSICION_INVALIDA','TRABAJO_AJENO','SIN_CAMBIOS','MOTIVO_REQUERIDO'].includes(code))throw new ApiError(code==='NO_AUTORIZADO'?403:code==='TRABAJO_AJENO'||code==='MOTIVO_REQUERIDO'?422:409,code);throw error;}
   base.admin_revision=String(BigInt(base.admin_revision)+1n);
+  // R-127/R-234: el cambio con motivo avisa a la clínica (fecha anterior, nueva y motivo); el motivo «urgencia» usa el mismo aviso.
+  const etiqueta=body.reason_code?(await c.query("SELECT label FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code=$1",[body.reason_code])).rows[0]?.label??null:null;
+  await avisarCambioCaptura(c,config,{auth,key,orderId:id,compromiso:{n:current.n,antes:current.committed_due_date,despues:body.committed_due_date,motivo:body.reason_code?(etiqueta??body.reason_code):null,texto:body.reason?.trim()||etiqueta}});
  }else if(body.kind==='fechas'){
   if(body.received_at===undefined&&body.requested_due_date===undefined)throw new ApiError(422,'SIN_CAMBIOS');
   if(dto.cycle.frozen_at)conflict('CAMBIO_PRODUCTIVO_REQUERIDO');
@@ -81,6 +86,8 @@ async function execute(c,config,auth,key,id,body){
   base.revision=(await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[lab,id,next])).rows[0].revision;
   base.admin_revision=(await c.query('UPDATE order_admin SET revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2 RETURNING revision::text',[lab,id])).rows[0].revision;
   base.header_revision=next;
+  // V-330: se registró la llegada de un pedido aceptado que no la tenía; se muestra la propuesta junto a la fecha vigente.
+  if(received&&!dto.header.received_at){const avisos=await avisosLlegadaTrabajo(c,config,{dto:await authority(c,config,auth,id,body.context_id)});if(avisos.length)base.avisos=avisos;}
  }else{
   if(body.kind==='prioridad'){
    const current=(await c.query('SELECT priority FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,id])).rows[0].priority;
@@ -101,7 +108,7 @@ export async function registrar({app,pool,config}){
  readRoute(app,pool,config)('/api/v1/captura/ordenes/:id/ajustes-administrativos',null,(c,req,auth)=>metadata(c,config,auth,parse(params,req.params).id,parse(uuid,req.headers['x-order-context'])));
  commandRoute(app,pool,config)('/api/v1/captura/ordenes/:id/ajustes-administrativos',{
   name:'ajustarAdministracionCaptura',params,schema,permissions:['ordenes.gestionar','ordenes.revisar'],
-  receipt:receiptFrom({operation_id:uuid,order_id:uuid,revision,admin_revision:revision,header_revision:revision}),
+  receipt:receiptFrom({operation_id:uuid,order_id:uuid,revision,admin_revision:revision,header_revision:revision,avisos:z.array(z.object({work_id:uuid,n:z.number(),proposed_due_date:z.string().nullable(),committed_due_date:z.string().nullable(),message:z.string()}))}),
   authorize:({client,auth,params:route,body})=>authority(client,config,auth,route.id,body.context_id),
   record:async({client,auth,params:route,body})=>{const dto=await authority(client,config,auth,route.id,body.context_id);return{contract_version:2,order_id:route.id,customer_id:dto.customer_id,context_id:body.context_id,requesting_dentist_id:dto.header.requesting_dentist_id,capture_schema:'captura-v1'};},
   execute:async({client,auth,key,params:route,body})=>({status:200,result:await execute(client,config,auth,key,route.id,body),reference:route.id})

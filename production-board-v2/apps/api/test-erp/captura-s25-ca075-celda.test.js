@@ -1,6 +1,6 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
-import{capturarConfiguracion,restaurarConfiguracion}from'./captura-configuracion-fixture.js';
+import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{prepararContextoSondas,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 // CA-075 / R-75 / V-155 / V-156: celda deducida inactiva = prótesis sin precio, orden no aceptable; solo quien administra el catálogo la activa.
 let app,http,admin,sinPermiso,env,previa;
@@ -18,7 +18,7 @@ async function configurarAceptacion(){
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}'WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,USERS.admin,op]);await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
-before(async()=>{previa=await capturarConfiguracion(owner,config.labId,ALCANCES);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');sinPermiso=await sesion('tecnico');env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
+before(async()=>{previa=await capturarConfiguracion(owner,config.labId,[...ALCANCES,'laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');sinPermiso=await sesion('tecnico');env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
 after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,previa??[]);}finally{await app?.close();await owner.end();}});
 const base='/api/v1/captura/ordenes';
 const rep=teeth=>teeth.map(tooth=>({tooth,role:'diente_repuesto'}));

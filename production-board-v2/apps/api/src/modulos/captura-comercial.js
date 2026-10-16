@@ -3,6 +3,7 @@ import {authFor} from '../security.js';
 import {parseCaptura} from '../captura-errors.js';
 import {uuid,textoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly} from '../comun.js';
+import {autorizarCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 import {guardarComercial,guardarUrgencia,permisosComerciales} from '../dominio/captura-comercial.js';
 import {textoPorcentajeUrgenciaInvalido,textoPorcentajeInvalido,textoMontoDescuentoInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
 const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=textoCaptura(500).min(1),motivo=textoCaptura(500).nullish();
@@ -39,5 +40,7 @@ export async function registrar({app,pool,config}){
   execute:async({client,auth,key,params,body})=>({status:200,result:await guardarComercial(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
  route('/api/v1/captura/ordenes/:id/urgencia',{...common,name:'guardarUrgenciaCaptura',
   schema:conDetalle(z.strictObject({context_id:uuid,expected_revision:rev,work_id:uuid,pct:pct(2),reason:text}),{urgencia:true}),
+  // El aviso a la clínica (avisarCambioCaptura) exige la operación con orden y contexto, como en la cotización.
+  record:async({client,auth,params,body})=>{const {order}=await autorizarCotizacionCaptura(client,config,auth,{orderId:params.id,contextId:body.context_id,write:true});return {contract_version:2,capture_schema:order.capture_schema,order_id:params.id,customer_id:order.customer_id,context_id:body.context_id,requesting_dentist_id:order.requesting_dentist_id};},
   execute:async({client,auth,key,params,body})=>({status:200,result:await guardarUrgencia(client,config,{auth,key,orderId:params.id,contextId:body.context_id,body})})});
 }

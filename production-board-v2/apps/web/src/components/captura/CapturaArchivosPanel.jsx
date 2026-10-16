@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,download,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import {errorEnlaceEscaneo,AVISO_REEMPLAZO_ESCANEO} from '../../../../../shared/captura-escaneo.mjs';
+import {textoSubidasPendientes} from '../../../../../shared/captura-textos-archivos.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 const EXTENSIONES_ADMITIDAS=new Set(['png','jpg','jpeg','webp','pdf','stl','ply','dcm']);
 export function clasesAdjuntoCaptura({actorSide='clinica',commercialAccess=false}={}){return actorSide==='laboratorio'?['compartida',...(commercialAccess?['comercial']:[]),'interna']:['compartida',...(commercialAccess?['comercial']:[])];}
@@ -11,7 +12,8 @@ export function erroresArchivoCaptura(file,policy){
 }
 export function pendientesArchivosCaptura(queue){return {pending:queue.filter(f=>f.state==='pendiente').length,uploading:queue.filter(f=>f.state==='subiendo').length,failed:queue.filter(f=>f.state==='error').length,uncertain:queue.filter(f=>f.state==='incierto').length};}
 // V-212: archivos que fallaron o siguen subiendo. {n} y {lista} salen de la cola; los listos no cuentan.
-export function mensajeSubidasPendientesCaptura(queue){const open=queue.filter(f=>f.state!=='listo');return `${open.length} archivo(s) no se subieron: ${open.map(f=>f.file.name).join(', ')}. Vuelva a intentarlo o quítelos antes de enviar.`;}
+export function mensajeSubidasPendientesCaptura(queue){const open=queue.filter(f=>f.state!=='listo');return textoSubidasPendientes({n:open.length,lista:open.map(f=>f.file.name)});}
+export function nombresAbiertosCaptura(queue){return queue.filter(f=>f.state!=='listo').map(f=>f.file.name);}
 export function enlaceVisibleCaptura(link){return link.valid!==false&&typeof link.url==='string'&&!errorEnlaceEscaneo(link.url);}
 const TIPOS_FOTO=new Set(['image/jpeg','image/png','image/webp']);
 function FotoAdjuntaCaptura({file,contextId}){
@@ -66,7 +68,7 @@ export default function CapturaArchivosPanel({orderId,contextId=null,cycle={},co
   catch(e){if(request===seq.current){setFiles([]);setLinks([]);setError(describeError(e));}}finally{if(request===seq.current)setLoading(false);}
  },[orderId,contextId,allowed,canReadScan]);
  useEffect(()=>{setFiles(initialFiles??[]);setLinks(initialLinks??[]);setQueue([]);setError('');if(initialFiles===null||initialLinks===null)load();return invalidate;},[load,initialFiles,initialLinks,invalidate]);
- useEffect(()=>{onPendingChange?.(pendientesArchivosCaptura(queue));},[queue,onPendingChange]);
+ useEffect(()=>{onPendingChange?.({...pendientesArchivosCaptura(queue),nombres:nombresAbiertosCaptura(queue)});},[queue,onPendingChange]);
  const hasPending=queue.some(f=>['pendiente','subiendo','error','incierto'].includes(f.state));
  useEffect(()=>{if(!hasPending&&!uncertain)return;const warn=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[hasPending,uncertain]);
  const sendUpload=async entry=>{if(sending.current)return;sending.current=true;setBusy(true);setQueue(q=>q.map(f=>f.id===entry.id?{...f,state:'subiendo',error:''}:f));

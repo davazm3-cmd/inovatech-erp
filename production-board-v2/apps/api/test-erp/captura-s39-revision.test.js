@@ -1,6 +1,6 @@
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
-import{capturarConfiguracion,restaurarConfiguracion}from'./captura-configuracion-fixture.js';
+import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{prepararContextoSondas,definicionSonda,conceptoSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 // S39-T1 (CA-169, CA-171, CA-176, CA-177). Fixtures SINTÉTICO.
 // Configuración que toca (el grupo debe correr aislado): settings_current de comercial.precios, comercial.descuento_dentista,
@@ -8,7 +8,7 @@ import{prepararContextoSondas,definicionSonda,conceptoSonda,lineaSonda,trabajoSo
 // y en CA-176 se quita un momento; se restaura); política del portal de una clínica (who_creates_orders:'ambos'); catálogo y
 // precios de la lista predeterminada (conceptos nuevos, sin tocar los existentes).
 let elemento,app,http,admin,env,previa,incorporacionPrevia,clinica,politicaPrevia;
-const ALCANCES=['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados'];
+const ALCANCES=['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario'];
 const base='/api/v1/captura/ordenes';
 const lab=config.labId;
 async function configurarAceptacion(){
@@ -34,7 +34,7 @@ const ruta=async()=>(await owner.query("SELECT r.id,r.line_id FROM production_ro
 let route;
 const conRuta=async item=>{await owner.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[lab,item.id,route.line_id,route.id]);return item;};
 before(async()=>{
- previa=await capturarConfiguracion(owner,lab,ALCANCES);incorporacionPrevia=await modoActual();
+ previa=await capturarConfiguracion(owner,lab,ALCANCES);await instalarCalendarioSintetico(owner,lab,USERS.admin);incorporacionPrevia=await modoActual();
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  await configurarAceptacion();await fijarModo('por_trabajos');route=await ruta();assert.ok(route,'Ruta publicada SINTÉTICA requerida');
 });

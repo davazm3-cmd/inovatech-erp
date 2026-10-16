@@ -1,6 +1,6 @@
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{owner,config,USERS,nuevaApp,cliente,sesion,capturarOrden}from'./helpers.js';
-import{capturarConfiguracion,restaurarConfiguracion}from'./captura-configuracion-fixture.js';
+import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 // S33-T4: cotejo por API de CA-002, CA-008 y CA-014. Datos SINTÉTICOS.
 // Grupo AISLADO (no corre en paralelo con otras suites del arnés): escribe ajustes globales (comercial.precios, comercial.descuento_dentista,
 // ordenes.duplicados, finanzas.credito, clientes.estados; se restauran en after), una concesión catalogo.gestionar y un motivo de corrección en
@@ -13,7 +13,7 @@ const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHe
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
 async function dto(id){const r=await http.raw(admin,{url:U(id),headers:{'x-order-context':context}});return OK(r);}
 before(async()=>{
- previa=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','ordenes.duplicados','finanzas.credito','clientes.estados']);
+ previa=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','ordenes.duplicados','finanzas.credito','clientes.estados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,lab,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');coordinador=await sesion('coordinador');
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query('SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1',[lab])).rows[0];assert.ok(source);

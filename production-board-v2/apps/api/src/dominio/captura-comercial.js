@@ -2,6 +2,7 @@ import {ApiError} from '../security.js';
 import {labScope,audit,guarded} from '../comun.js';
 import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
+import {avisarCambioCaptura} from './captura-avisos-cambio.js';
 import {textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 const fail=(code,status=422,message=code)=>{throw new ApiError(status,code,message);};
 export function permisosComerciales(auth){
@@ -65,5 +66,7 @@ export async function guardarUrgencia(c,config,{auth,key,orderId,contextId,body}
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:body.work_id,action:'urgencia_porcentaje_modificado',data:{order_id:orderId,pct:body.pct,reason:body.reason,revision:result.rows[0].revision,antes,despues}});
  await c.query(`INSERT INTO order_events(laboratory_id,id,order_id,actor_id,type,title,detail,data) VALUES($1,gen_random_uuid(),$2,$3,'urgencia_fijada','Porcentaje de urgencia fijado',$4,$5)`,
   [config.labId,orderId,auth.user_id,body.reason,JSON.stringify({work_id:body.work_id,antes,despues})]);
+ // R-130: avisa a quien ve importes en la clínica, con el total real guardado (una orden sin enviar no llega aquí: 404).
+ await avisarCambioCaptura(c,config,{auth,key,orderId,urgencia:{n:idx+1,antes:antes.pct,despues:despues.pct}});
  return {operation_id:key,revision:result.rows[0].revision};
 }

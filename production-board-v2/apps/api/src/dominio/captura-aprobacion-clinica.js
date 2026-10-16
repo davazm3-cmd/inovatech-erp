@@ -1,4 +1,5 @@
 import {avisarPendienteClinica,avisarRechazoClinica}from './captura-aprobacion-avisos.js';
+import {registrarRecepcionDigital} from './captura-recepcion-digital.js';
 import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -69,6 +70,7 @@ export async function resolverAprobacionClinica(c,config,{auth,key,orderId,body}
   await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
   updated=(await c.query('UPDATE orders SET revision=revision+1,submitted_by=$3,submitted_at=clock_timestamp(),submitted_context_id=$4 WHERE laboratory_id=$1 AND id=$2 RETURNING *',[config.labId,orderId,auth.user_id,context.id])).rows[0];
   await registrarHistoriaCiclo(c,config,{auth,key,item:updated,context,kind:'envio',from:'borrador',to:'en_revision'});
+  const digital=await registrarRecepcionDigital(c,config,{orderId,actor:auth.user_id});if(digital){if(digital.revision)updated.revision=digital.revision;updated.header_revision=digital.header_revision;}
  }else updated=(await c.query('UPDATE orders SET revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING *',[config.labId,orderId])).rows[0];
  const data={request_id:request.id,decision_id:decision,requested_by:request.requested_by,result:body.result,reason:body.reason};
  await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'orden',entityId:orderId,action:body.result==='aprobada'?'pedido_aprobado_clinica':'pedido_rechazado_clinica',data});

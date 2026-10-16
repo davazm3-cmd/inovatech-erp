@@ -3,7 +3,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
 // 'S' = «sí» (personal y administrador de la clínica); 'I' = «solo los roles con importes»; 'N' = «no».
@@ -39,7 +39,7 @@ const post=(path,body)=>http.post(admin,path,body,{extraHeaders:{'x-order-contex
 const read=async id=>{const r=await http.raw(admin,{url:`${base}/${id}`,headers:{'x-order-context':labContext}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);
  admin=await sesion('admin');portal=await sesion('logistica');coordinacion=await sesion('coordinador');
  const staffUser=randomUUID();

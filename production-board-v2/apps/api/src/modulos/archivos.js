@@ -10,6 +10,7 @@ import {readOnly} from '../comun.js';
 import {autorizarArchivosCaptura} from '../dominio/captura-archivos.js';
 import {leerEstadoAdjuntoCaptura,aplicarAccionAdjuntoCaptura,autorizarAccionAdjuntoCaptura} from '../dominio/captura-adjuntos.js';
 import {puedeLeerAdjuntoCaptura} from '../../../../shared/captura-adjuntos.mjs';
+import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../../shared/captura-textos-archivos.mjs';
 import {procesarFotoCaptura} from '../dominio/procesarFotoCaptura.js';
 import {entidadArchivo, permisosArchivo, TIPOS, extension} from '../dominio/archivos.js';
 
@@ -94,7 +95,7 @@ export async function registrar({app, pool, config}) {
         if (!tipo) fail(415, 'TIPO_NO_ADMITIDO', `extensión .${ext ?? '?'} no admitida`);
         if (!limite) fail(409, 'CONFIGURACION_PENDIENTE', `Falta configurar el límite para .${ext} en archivos.politica.`);
         if (content.length > limite * 1048576) fail(413, 'ARCHIVO_DEMASIADO_GRANDE', `máximo ${limite} MiB para .${ext}`);
-        if (!tipo.firma(content)) throw new ApiError(422,'CONTENIDO_NO_COINCIDE',`El contenido de ${m.nombre} no corresponde a un archivo ${ext.toUpperCase()}. Revise que sea el archivo correcto.`);
+        if (!tipo.firma(content)) throw new ApiError(422,'CONTENIDO_NO_COINCIDE',textoContenidoNoCoincide({archivo:m.nombre,tipo:ext}));
         const scan=['stl','ply','dcm'].includes(ext),category=m.entidad==='orden'&&scan?'escaneo':m.categoria??null;
         if(m.entidad==='orden'&&m.categoria==='escaneo'&&!scan)fail(422,'CONTENIDO_NO_COINCIDE','Sólo STL, PLY o DICOM pueden clasificarse como escaneo.');
         const stored=m.entidad==='orden'?await procesarFotoCaptura(content,tipo.mime):content;
@@ -103,7 +104,7 @@ export async function registrar({app, pool, config}) {
         const count = Number((await c.query(`SELECT count(*) FROM attachments a WHERE laboratory_id=$1 AND entity=$2 AND entity_id=$3 AND
           CASE WHEN $2='orden' THEN coalesce((SELECT kind='restauracion' FROM attachment_withdrawals w WHERE(w.laboratory_id,w.attachment_id)=(a.laboratory_id,a.id)ORDER BY seq DESC LIMIT 1),a.withdrawn_at IS NULL) ELSE a.withdrawn_at IS NULL END`,
           [config.labId, m.entidad, m.id])).rows[0].count);
-        if (count >= politica.maximo_por_entidad) throw new ApiError(409,'LIMITE_ARCHIVOS',`${m.entidad==='orden'?'La orden':'El registro'} ya tiene ${politica.maximo_por_entidad} archivos. Retire uno para subir otro.`);
+        if (count >= politica.maximo_por_entidad) throw new ApiError(409,'LIMITE_ARCHIVOS',m.entidad==='orden'?textoLimiteArchivos({maximo:politica.maximo_por_entidad}):`El registro ya tiene ${politica.maximo_por_entidad} archivos. Retire uno para subir otro.`);
         const id = randomUUID();
         await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id,context_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,

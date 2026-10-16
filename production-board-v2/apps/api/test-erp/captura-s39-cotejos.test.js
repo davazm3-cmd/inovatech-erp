@@ -1,11 +1,11 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
-import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
+import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';import{instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda}from'./captura-paridad-clinica-builder.mjs';
 import{ordenBoca}from'../../../shared/captura-odontograma.mjs';
 import{htmlHojaProduccion}from'../../web/src/components/captura/hojaProduccion.mjs';
 // S39-T4: cotejo por API de CA-041, CA-043 y CA-094 (variante de conectores). Datos SINTÉTICOS; no cambia configuración global.
 let app,http,admin,env;
-before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
+before(async()=>{await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
 after(async()=>{await app?.close();await owner.end();});
 const role=(name,normal=false,absent=false,implant=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:implant});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;

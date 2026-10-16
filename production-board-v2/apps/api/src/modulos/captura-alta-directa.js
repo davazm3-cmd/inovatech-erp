@@ -18,6 +18,7 @@ import {requireSettingsCaptura} from '../dominio/captura-configuracion.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,registrarRechazoDuplicadoCaptura,rechazarDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {TIPOS,extension} from '../dominio/archivos.js';
 import {procesarFotoCaptura} from '../dominio/procesarFotoCaptura.js';
+import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../../shared/captura-textos-archivos.mjs';
 import {validarEnlaceEscaneo} from '../dominio/captura-archivos.js';
 
 const MAX_BYTES=62914560;
@@ -151,13 +152,13 @@ export async function registrar({app,pool,config}){
     if(!type)throw new ApiError(415,'TIPO_NO_ADMITIDO');
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(content.length>limit*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');
-    if(!type.firma(content))throw new ApiError(422,'CONTENIDO_NO_COINCIDE');
+    if(!type.firma(content))throw new ApiError(422,'CONTENIDO_NO_COINCIDE',textoContenidoNoCoincide({archivo:meta.nombre,tipo:ext}));
     const scan=['stl','ply','dcm'].includes(ext),category=scan?'escaneo':meta.categoria??null;
     if(meta.categoria==='escaneo'&&!scan)throw new ApiError(422,'CONTENIDO_NO_COINCIDE');
     const stored=await procesarFotoCaptura(content,type.mime);
     if(stored.length>limit*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');
     const count=Number((await c.query('SELECT count(*) FROM capture_prepared_files WHERE laboratory_id=$1 AND preparation_id=$2',[config.labId,id])).rows[0].count);
-    if(count>=policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS');
+    if(count>=policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS',textoLimiteArchivos({maximo:policy.maximo_por_entidad}));
     const fileId=randomUUID(),storedHash=createHash('sha256').update(stored).digest('hex');
     await c.query(`INSERT INTO capture_prepared_files(laboratory_id,preparation_id,id,file_name,media_type,byte_size,sha256,visibility,category,upload_operation_id)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,[config.labId,id,fileId,meta.nombre,type.mime,stored.length,storedHash,meta.visibilidad,category,op]);
@@ -193,7 +194,7 @@ export async function registrar({app,pool,config}){
     JOIN capture_prepared_files f ON(f.laboratory_id,f.preparation_id,f.id)=(x.laboratory_id,x.preparation_id,x.attachment_id)
     WHERE x.laboratory_id=$1 AND x.preparation_id=$2 AND octet_length(x.content)=f.byte_size`,[config.labId,batch.id])).rows[0].count!==String(files.length))throw mediaError(['attachment_ids']);
    const policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload;
-   if(files.length>policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS');
+   if(files.length>policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS',textoLimiteArchivos({maximo:policy.maximo_por_entidad}));
    for(const f of files){const ext=extension(f.file_name),limit=policy.limites_mib?.[ext];
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(f.byte_size>Math.min(limit,60)*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');}

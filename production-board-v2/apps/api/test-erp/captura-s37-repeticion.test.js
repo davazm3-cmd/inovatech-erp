@@ -1,6 +1,6 @@
 // S37-T6 · CA-202..CA-206: repetición de orden por HTTP. Fixtures SINTÉTICOS; los tratos por motivo son dato del laboratorio
 // y aquí se configuran con valores sintéticos (ámbito `ordenes.repeticion` y catálogo `motivos_repeticion`), restaurados al final.
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from './helpers.js';
 let app,http,admin,context,customer,dentist,dentist2,dentistOther,otherCustomer,route,list;
 let configuracionPrevia;
@@ -17,7 +17,7 @@ async function setScope(scope,payload){
 const tratos=()=>setScope('ordenes.repeticion',{motivos:[
  {codigo:REASONS.sin_cargo,trato:'sin_cargo',pct:null},{codigo:REASONS.completo,trato:'cobro_completo',pct:null},{codigo:REASONS.descuento,trato:'descuento',pct:'50'}]});
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.repeticion','ordenes.duplicados']);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.repeticion','ordenes.duplicados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');
  const source=(await c.query("SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);customer=source.customer_id;dentist=source.dentist_id;
  otherCustomer=(await c.query('SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND customer_id<>$2 ORDER BY customer_id LIMIT 1',[config.labId,customer])).rows[0]?.customer_id;assert.ok(otherCustomer,'Se requiere otro cliente SINTÉTICO');

@@ -63,11 +63,13 @@ test('CA-126 la urgencia y una prueba no mueven la fecha propuesta',async()=>{
  assert.equal(pa.proposed_due_date,'2026-08-14');assert.equal(pb.proposed_due_date,'2026-08-14');
 });
 test('CA-126 sin recepción no hay fecha propuesta por trabajo (el aviso por API va aparte; ver el todo siguiente). Ya cubierto en captura-revision.test.js:91',async()=>{
- await base();const f=await e.crear({days:[5],receivedAt:null}),rev=await propuestas(f);
+ await base();const f=await e.crear({days:[5],receivedAt:null,send:false}),rev=await propuestas(f);
  assert.equal(rev.date_proposals.length,1);assert.equal(rev.date_proposals[0].proposed_due_date,null);
 });
-// Sonda real (arnés s30t4_a): GET /revision sin recepción devuelve date_proposals con proposed_due_date null y NINGÚN aviso; el texto vive solo en el dominio (captura-fechas.js:31).
-test.todo('CA-126 sin recepción la revisión por API informa «Falta registrar la recepción» (discrepancia: /revision no entrega el aviso; S30-T1 en curso)');
+test('CA-126 sin recepción la revisión por API informa «Falta registrar la recepción» en cada trabajo sin fecha propuesta',async()=>{
+ await base();const f=await e.crear({days:[5],receivedAt:null,send:false}),rev=await propuestas(f);
+ assert.equal(rev.date_proposals.length,1);assert.equal(rev.date_proposals[0].proposed_due_date,null);assert.equal(rev.date_proposals[0].aviso,'Falta registrar la recepción');
+});
 
 // ---------------------------------------------------------------- CA-127 (solo CASO-064 · A-14)
 test('CA-127 CASO-064: recepción 2026-09-29 y compromiso 2026-09-14 se rechaza con COMPROMISO_ANTES_DE_RECEPCION (V-055)',async()=>{

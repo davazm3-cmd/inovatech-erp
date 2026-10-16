@@ -2,10 +2,12 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
+import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda} from './captura-paridad-clinica-builder.mjs';
 
 let app,http,admin,env;
 before(async()=>{
+ await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  const c=await owner.connect();try{await c.query('BEGIN');
   const operation=randomUUID(),revision=(await c.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;

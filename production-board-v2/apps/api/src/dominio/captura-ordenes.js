@@ -178,7 +178,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  }
  await persistirOdontograma(c,config,{orderId:id,headerRevision:head,captura,skipWorkIds:edicionEnviada?new Set(mapping.filter(m=>existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision)).map(m=>m.work_id)):new Set()});
  const clinicalReport=await persistirReporteClinicoCaptura(c,config,{orderId:id,headerRevision:head,auth,key,contextId:body.context_id,captura,mapping,report:reporteClinicoCaptura(validation,deductions),motivos:reasons});
- if(body.sent_items!==undefined)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:body.sent_items,sourceOrderId:sourceElementOrderId});
+ if(body.sent_items!==undefined)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:body.sent_items,sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});
  else if(existing)await copiarElementosCaptura(c,config,{orderId:id,fromHeader:existing.header_revision,toHeader:head});
  if(edicionEnviada)await aplicarPlanEdicionCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,works:body.works,mapping});
  else{

@@ -2046,7 +2046,8 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 #### Fechas de la orden (R-121)
 - `received_at` (cabecera): llegada del trabajo físico. Es la base de la propuesta y puede ser distinta de la captura.
   Cambia con `registrarCambioCabecera`, con motivo. En un pedido solo digital, es el día en que el laboratorio recibe el
-  escaneo completo (DEC-CAP-53). Aceptar no la exige (DEC-CAP-78).
+  escaneo completo (DEC-CAP-53); si se crea y se envía en la misma operación, queda en la primera versión de la cabecera, sin
+  versión extra (DEC-CAP-53, 2026-10-16). Aceptar no la exige (DEC-CAP-78).
 - `requested_due_date` (cabecera): fecha deseada de la clínica. La respuesta del laboratorio queda en la aceptación
   (R-170).
 - `work_versions.requested_due_date` (nueva, `date`, opcional): fecha deseada de un trabajo, solo en órdenes con varios
@@ -5301,7 +5302,10 @@ recolección registra o propone la fecha de recepción. La entrega va a la sucur
 trabajo físico (solo trae escaneo: archivo o enlace), la fecha de recepción es el día en que el laboratorio recibe el
 escaneo completo (archivo subido o enlace registrado): el día del envío o del registro si llega con él; si no, el día en
 que se sube el archivo o se registra el enlace. La registra el servidor y es editable con motivo (Decisión de David,
-2026-10-05, DEC-CAP-53). Aceptar no exige la recepción registrada: sin ella no hay propuesta y el laboratorio escribe la
+2026-10-05, DEC-CAP-53). Si el pedido se crea y se envía en la misma operación (alta directa
+del laboratorio), la recepción queda en esa misma versión de la cabecera, sin versión extra; una recepción registrada en
+otra operación crea su versión: borrador enviado después, archivo o enlace posterior, y el pedido del portal, que crea, sube
+el escaneo y envía en operaciones distintas (Decisión de David, 2026-10-16, DEC-CAP-53). Aceptar no exige la recepción registrada: sin ella no hay propuesta y el laboratorio escribe la
 fecha compromiso a mano, con motivo (R-127; Decisión de David, 2026-10-05, DEC-CAP-78).
 
 - **Origen:** Decisión de David (2026-10-04, DP10: «Sí, puede ser distinta»; DP16: la propuesta cuenta desde la llegada
@@ -9941,7 +9945,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-121 | R-121 | CASO-020 (sin compromiso en Vértice) y un pedido sin fecha deseada | Se muestran detalle, hoja de producción, portal y exportación; se acepta CASO-020 | Las tres fechas se llaman «Fecha deseada», «Fecha de recepción» y «Fecha compromiso» en todos lados; la deseada vacía se dice «Sin fecha» y nunca «URGENTE»; CASO-020 no se acepta sin fecha compromiso | V-053 |
 | CA-122 | R-122 | Un pedido de la clínica con fecha deseada | Se captura una fecha deseada de ayer; una con hora; después una de dentro de 10 días; se acepta con otra fecha compromiso | La de ayer se rechaza; la que trae hora se rechaza con `FORMATO_INVALIDO` (solo fecha, DEC-CAP-87); la otra se guarda como solicitud; la aceptación registra «contrapropuesta» y la clínica ve la fecha deseada junto al compromiso de cada trabajo; la deseada nunca pasa sola al compromiso | V-050; V-058; V-328 |
 | CA-237 | R-237 | CASO-049 y CASO-050 capturados como una orden de dos trabajos; CASO-020 sola (fechas de ejemplo) | Quien pide escribe la fecha deseada de la orden de dos trabajos; en la ventana cambia la de CASO-049 y deja la de CASO-050; en CASO-020 escribe la fecha deseada; se envía al servidor una fecha deseada de trabajo en CASO-020; se quita CASO-050 de la primera orden | La ventana «Fecha deseada por trabajo» se abre con la fecha de la orden en los dos trabajos; CASO-049 guarda la suya y CASO-050 vale la de la orden; en CASO-020 la ventana no aparece y el envío con fecha de trabajo se rechaza (`CAMPO_NO_PERMITIDO`); al quitar CASO-050, la fecha de CASO-049 pasa a ser la de la orden en la versión nueva; al aceptar, cada trabajo compara su compromiso con su propia fecha deseada y, si la orden conserva los dos trabajos, la aceptación guarda una respuesta por trabajo (aceptada o contrapropuesta), mientras que CASO-020 guarda una sola | V-050; V-058; V-329 |
-| CA-123 | R-123 | CASO-020 capturada el 2026-08-10 con recepción el viernes 2026-08-07; un pedido del portal; un pedido solo digital, con su enlace de escaneo | Se registra; el pedido llega; se intenta una recepción de mañana; se corrige la recepción después de aceptar; se envía el pedido solo digital | La recepción queda distinta de la captura; el pedido nace sin recepción; la de mañana se rechaza; la corrección pide motivo, deja historia y no mueve el compromiso. El pedido solo digital queda con la recepción del día en que el laboratorio recibió el escaneo completo, editable con motivo (DEC-CAP-53) | V-051; V-062 |
+| CA-123 | R-123 | CASO-020 capturada el 2026-08-10 con recepción el viernes 2026-08-07; un pedido del portal; un pedido solo digital, con su enlace de escaneo | Se registra; el pedido llega; se intenta una recepción de mañana; se corrige la recepción después de aceptar; se envía el pedido solo digital | La recepción queda distinta de la captura; el pedido nace sin recepción; la de mañana se rechaza; la corrección pide motivo, deja historia y no mueve el compromiso. El pedido solo digital queda con la recepción del día en que el laboratorio recibió el escaneo completo, editable con motivo, y si se creó y envió en la misma operación, en una sola versión de la cabecera (DEC-CAP-53) | V-051; V-062 |
 | CA-124 | R-124 | Sin calendario; después lunes a viernes (ejemplo) con cierre el 2026-08-12 | Se pide la propuesta de CASO-020 (guarda de 5 días, recepción viernes 2026-08-07); se agrega un feriado con CASO-020 aceptada y otra orden por aceptar | Sin calendario: 409 `CONFIGURACION_PENDIENTE`. Con el cierre, la propuesta salta el 12 y es el lunes 2026-08-17; guarda la revisión del calendario que usó. Con el feriado nuevo, la fecha compromiso de CASO-020 no cambia y la propuesta de la orden por aceptar se recalcula; hay un solo calendario para todo el laboratorio (DEC-CAP-56) | T-CLI-21; V-060 |
 | CA-125 | R-125 | Un concepto sin días hábiles y otro con 0 | Se intenta activar el primero; se usa el segundo; se cambia `produccion.plazos` | El primero no se activa ni se ofrece; 0 es válido; `produccion.plazos` no cambia ninguna propuesta | V-059; §14.13 |
 | CA-126 | R-126 | Calendario lunes a viernes (ejemplo) | Se proponen CASO-020; CASO-049 y CASO-050 en una orden; un concepto de 0 días recibido el sábado 2026-09-19; CASO-007 urgente con una prueba; una orden sin recepción | CASO-020: 2026-08-14. CASO-049 (7 días) y CASO-050 (10 días) desde el sábado 2026-09-19: 2026-09-29 y 2026-10-02. 0 días el sábado: lunes 2026-09-21. La urgencia y la prueba no la mueven. Sin recepción: «Falta registrar la recepción». La propuesta muestra base, concepto, días y versiones | T-CLI-21 |
@@ -12150,6 +12154,10 @@ aprobar».
 - **Hoy:** la fecha de recepción es un dato declarado de la cabecera (`migrations/001_capture.sql:92`).
 - **Recomendación (aprobada por David el 2026-10-05):** desde que el laboratorio recibe el escaneo completo (archivo subido o
   enlace registrado), que se toma como la fecha de recepción del pedido, editable con motivo.
+- **Precisión (Decisión de David, 2026-10-16):** cuando el pedido se crea y se envía en la misma operación, la recepción se
+  guarda en la misma versión de la cabecera, sin crear una versión extra; la historia no muestra un cambio inmediato tras la
+  creación. Una recepción registrada en otra operación (borrador enviado después, archivo o enlace posterior, o el pedido
+  del portal, que crea, sube el escaneo y envía en operaciones distintas) sí crea su versión de cabecera.
 - **Cambio:** Código.
 - **Relación:** DEC-CAP-14, DEC-CAP-27; R-123.
 

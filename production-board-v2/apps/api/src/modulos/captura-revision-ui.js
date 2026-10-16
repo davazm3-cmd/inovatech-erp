@@ -8,7 +8,7 @@ export async function registrar({app,pool,config}){
   const quote=(await c.query(`SELECT a.current_quote_revision::text AS revision,coalesce(q.missing_count,0) AS missing_count,coalesce(q.total IS NOT NULL AND q.missing_count=0,false)AS complete,CASE WHEN q.quote_revision IS NULL THEN false ELSE public.captura_cotizacion_vigente(a.laboratory_id,a.order_id,q.quote_revision)END AS fresh FROM order_admin a LEFT JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.current_quote_revision)WHERE a.laboratory_id=$1 AND a.order_id=$2`,[config.labId,id])).rows[0];
   const dateReasons=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows,sites=(await c.query('SELECT id,display_name,active FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows;
   let proposals=[],constraints=[];
-  if(!order.header.received_at)proposals=order.works.map(w=>({work_id:w.work_id,proposed_due_date:null}));
+  if(!order.header.received_at)proposals=order.works.map(w=>({work_id:w.work_id,proposed_due_date:null,aviso:'Falta registrar la recepción'}));
   else try{
    const clinical={dentition:order.header.dentition,tooth_states:order.tooth_states,works:order.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
    const catalog=await cargarCatalogoOdontograma(c,config,clinical),trabajos=[];

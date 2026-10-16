@@ -35,6 +35,29 @@ export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,e
  if(dto.cycle.review_status!=='en_revision')fail('TRANSICION_INVALIDA');
  return {dto,resolved};
 }
+// V-252 · COTIZACION_DESACTUALIZADA (R-113, DEC-CAP-76): nombra lo que cambió con las palabras de R-113 (la versión de un
+// trabajo, el cliente, el dentista solicitante, el % de urgencia). Una causa que R-113 no nombra queda como «lo que cotiza».
+async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
+ const row=(await c.query(`SELECT q.priced_customer_id IS DISTINCT FROM o.customer_id AS cliente,q.priced_dentist_id IS DISTINCT FROM h.requesting_dentist_id AS dentista,
+  EXISTS(SELECT 1 FROM works w LEFT JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
+   WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL AND(qw.work_id IS NULL OR qw.work_revision IS DISTINCT FROM w.work_revision))
+  OR EXISTS(SELECT 1 FROM order_quote_works qw LEFT JOIN works w ON(w.laboratory_id,w.order_id,w.id)=(qw.laboratory_id,qw.order_id,qw.work_id)
+   WHERE qw.laboratory_id=q.laboratory_id AND qw.order_id=q.order_id AND qw.quote_revision=q.quote_revision AND(w.id IS NULL OR w.retired_at IS NOT NULL)) AS trabajo,
+  EXISTS(SELECT 1 FROM works w JOIN order_quote_works qw ON(qw.laboratory_id,qw.order_id,qw.work_id,qw.quote_revision)=(w.laboratory_id,w.order_id,w.id,q.quote_revision)
+   JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id) JOIN work_versions wv ON(wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+   WHERE w.laboratory_id=q.laboratory_id AND w.order_id=q.order_id AND w.retired_at IS NULL
+    AND((CASE WHEN q.kind='aceptada_portal' THEN qw.source_urgency_pct ELSE qw.urgency_pct END) IS DISTINCT FROM wa.urgency_pct OR qw.urgency_requested IS DISTINCT FROM wv.urgent)) AS urgencia
+  FROM order_quotes q JOIN orders o ON(o.laboratory_id,o.id)=(q.laboratory_id,q.order_id)
+  JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+  WHERE q.laboratory_id=$1 AND q.order_id=$2 AND q.quote_revision=$3`,[config.labId,orderId,quoteRevision])).rows[0];
+ const que=[];
+ if(row?.trabajo)que.push('la versión de un trabajo');
+ if(row?.cliente)que.push('el cliente');
+ if(row?.dentista)que.push('el dentista solicitante');
+ if(row?.urgencia)que.push('el % de urgencia');
+ return que.length?que.join(', '):'lo que cotiza';
+}
+export const textoCotizacionDesactualizada=({que,economia})=>`La cotización guardada ya no corresponde a la orden: cambió ${que}. ${economia?'Guarde la cotización otra vez.':'Pida a quien ve importes que la guarde otra vez.'}`;
 // V-080, V-081 y V-092: nombra los conceptos sin precio de la cotización (R-102, R-103, R-67, R-20). Devuelve los renglones
 // {code,message}: un V-092 por cada papel de puente sin precio, un V-081 por cada concepto con precio $0 sin declarar «sin
 // cargo» y un solo V-080 con los demás; con la economía a quien la ve, sin ella a quien no.
@@ -71,7 +94,8 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
    for(const f of filas)add(f.code,f.message);
    if(!filas.length&&!urgentes.length)add(e.code,e.message);return null;});}
   if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){add(e.code,'La orden todavía no tiene una cotización guardada.');return null;}
-  if(['COTIZACION_DESACTUALIZADA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
+  if(e.code==='COTIZACION_DESACTUALIZADA'){return queCambioDeLaCotizacion(c,config,{orderId:dto.order_id,quoteRevision}).then(que=>{add(e.code,textoCotizacionDesactualizada({que,economia:Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))}));return null;});}
+  if(e.code==='NO_ENCONTRADO'){add('PRECIOS_PENDIENTES',e.message);return null;}throw e;});
  for(const [i,w] of dto.works.entries())if(urgentes.includes(w.work_id))add('URGENCIA_SIN_PORCENTAJE',textoUrgenciaSinPorcentaje({n:i+1}));
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
  if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');

@@ -66,7 +66,7 @@ const FAMILIAS=['order_header_versions','work_versions','order_quotes','order_qu
 async function disparadores(){
  return (await owner.query(`SELECT c.relname AS tabla,bool_or(t.tgtype&8<>0) AS borra,bool_or(t.tgtype&16<>0) AS actualiza
   FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid
-  WHERE NOT t.tgisinternal AND n.nspname='public' AND p.proname='immutable_record' AND t.tgenabled<>'D' AND t.tgtype&2<>0 AND t.tgtype&1<>0
+  WHERE NOT t.tgisinternal AND n.nspname='public' AND p.proname IN('immutable_record','guard_header_version_received') AND t.tgenabled<>'D' AND t.tgtype&2<>0 AND t.tgtype&1<>0
   GROUP BY c.relname ORDER BY c.relname`)).rows;
 }
 test('CA-213 los eventos de negocio (business_events) usan publish_event_only(): DELETE y cambio de contenido rechazados (solo cambia el estado de publicación)',async()=>{

@@ -1,7 +1,7 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
 import{prepararContextoSondas,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,definicionSonda,conceptoSonda}from'./captura-paridad-clinica-builder.mjs';
-import{capturarConfiguracion,restaurarConfiguracion}from'./captura-configuracion-fixture.js';
+import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{cotizarCaptura}from'../src/dominio/captura-cotizacion.js';
 import{textoPrecioCeroSinDeclarar}from'../../../shared/captura-textos-cotizacion.mjs';
 import{mensajePrecioPapelPendiente}from'../../../shared/captura-cobro.mjs';
@@ -23,7 +23,7 @@ async function configurarAceptacion(){
 }
 const base='/api/v1/captura/ordenes';
 const role=(name,normal=false,absent=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:false});
-before(async()=>{previa=await capturarConfiguracion(owner,config.labId,ALCANCES);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
+before(async()=>{previa=await capturarConfiguracion(owner,config.labId,[...ALCANCES,'laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);await configurarAceptacion();});
 after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,previa??[]);}finally{await app?.close();await owner.end();}});
 async function enviar(id){
  const scan=await env.post(`${base}/${id}/escaneos`,{context_id:env.context,url:'https://example.com/s40t3-sintetica',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));

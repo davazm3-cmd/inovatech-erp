@@ -70,8 +70,8 @@ test('V-202 y V-037: «Otro» vacío y de 101 caracteres',async()=>{
  const largo=await elementos(o.id,{expected_revision:o.revision,reason:'Corrección SINTÉTICA',items:[{kind:'otro',other_text:'x'.repeat(101)}]});
  assert.equal(largo.status,400,JSON.stringify(largo.body));assert.ok(JSON.stringify(largo.body).includes(textoLimiteOtro(101)),JSON.stringify(largo.body));
  const alta=cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}))],{items:[{kind:'otro',other_text:''}]});
- // Discrepancia: el esquema del alta lo rechaza antes del dominio (400 DATOS_INVALIDOS, campo CAMPO_OBLIGATORIO sin el texto V-202).
- const r=await env.post('/api/v1/captura/ordenes',alta);assert.equal(r.status,400,JSON.stringify(r.body));assert.equal(r.body.field_errors[0].codigo,'CAMPO_OBLIGATORIO');
+ // S42-T4: el alta ya no lo rechaza por esquema: responde el dominio con V-202.
+ const r=await env.post('/api/v1/captura/ordenes',alta);assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'CAMPO_OBLIGATORIO');assert.equal(r.body.message,TEXTO_OTRO_VACIO);
 });
 test('V-203: tipo sin lista de elementos da CONFIGURACION_PENDIENTE ([L] y [C])',async()=>{
  const o=await orden(),o2=await ordenClinica();

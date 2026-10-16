@@ -1,7 +1,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
 let app,http,admin,portal,sender,dentistUser,outsider,context,clinicContext,senderContext,dentistContext,outsiderContext,customer,dentist,list,item,configuracionPrevia,portalPrevia;
@@ -11,7 +11,7 @@ const read=async id=>{const r=await http.raw(admin,{url:`${base}/${id}`,headers:
 const count=async(table,id,where='')=>(await owner.query(`SELECT count(*)::int AS n FROM ${table} WHERE laboratory_id=$1 AND order_id=$2 ${where}`,[config.labId,id])).rows[0].n;
 
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');portal=await sesion('logistica');
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query("SELECT cd.customer_id,cd.dentist_id,cp.status FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE cd.laboratory_id=$1 AND cp.code='CLN-001' AND cd.active ORDER BY cd.dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);({customer_id:customer,dentist_id:dentist}=source);

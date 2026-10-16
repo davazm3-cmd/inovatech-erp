@@ -22,3 +22,13 @@ export async function restaurarConfiguracion(c,laboratoryId,actorId,snapshot){
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}
 }
+// Test-only (S42, DEC-CAP-53): un pedido solo digital registra la recepción al enviarse y la aceptación exige calendario laboral.
+// Instala un calendario SINTÉTICO lunes a viernes solo si el laboratorio no tiene uno. Es global y append-only: no se borra;
+// el archivo que lo use no debe compartir base con pruebas que exijan «sin calendario» (captura-s30-cotejo.test.js).
+export async function instalarCalendarioSintetico(c,laboratoryId,actorId){
+ if((await c.query("SELECT 1 FROM settings_current WHERE laboratory_id=$1 AND scope='laboratorio.calendario'",[laboratoryId])).rowCount)return;
+ const operation=randomUUID();
+ await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','calendario-fixture-SINTETICO','confirmed',200,'{}')",[laboratoryId,actorId,operation]);
+ await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)SELECT $1,'laboratorio.calendario',coalesce(max(revision),0)+1,$2::jsonb,$3,$4,'Calendario de prueba SINTÉTICO S42' FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario'",[laboratoryId,JSON.stringify({dias_laborables:[1,2,3,4,5],dias_no_laborables:[],dias_abiertos_extraordinarios:[],vigente_desde:'2026-01-01'}),actorId,operation]);
+ await c.query("INSERT INTO settings_current(laboratory_id,scope,revision)SELECT $1,'laboratorio.calendario',max(revision) FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario' ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[laboratoryId]);
+}
