@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S35 cerrados (detalle abajo); S36 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S36 cerrados (detalle abajo); S37 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -790,3 +790,31 @@ sigue externa; los mapeos de cofia y materiales son configuración del laborator
   `captura-exocad`); API 76 grupos, 1 862 aprobadas, 0 fallidas, 5 omitidas, 6 todo.
 - Decisiones nuevas: sitio planeado como pieza para el cobro; formato de `{estado}` en V-356 y `{papel}` en V-106;
   temporales mezclados en exocad (rechazo total u omitirlos); cierre 1,910 de CASO-022 con la lista Convenio.
+
+## S36 · alta, revisión, aceptación y estado · CA-159–181 salvo 175, 178 · 2026-10-15
+Línea base: el circuito existe y la mayoría tiene pruebas; faltan cotejos de códigos (V-311, V-312, `DUPLICADO`,
+`REVISION_CAMBIO`, `CAMPO_OBLIGATORIO`, `MOTIVO_REQUERIDO`), rechazos de paso a producción, la bandeja «Por aceptar»,
+la demanda de material al aceptar (R-178), el barrido de estado derivado y la transición no declarada por la base.
+1. Presupuestos y conversión (CA-165, 166, 167).
+2. Edición antes y después de aceptar (CA-172, 173).
+3. Bandeja, revisión, aceptación y paso a producción (CA-164, 168–171, 176, 177).
+4. Alta del laboratorio, borradores e idempotencia (CA-159–163).
+5. Estado derivado, 70 casos y disparadores (CA-179, 180, 181).
+
+### Cierre de S36 · 2026-10-16 · 6/6 tareas
+- Verificados: CA-159, 161, 162, 163, 166, 168, 170, 172, 173, 179, 181. Parciales: CA-164 (columnas y filtros de
+  §10.21), 165 (V-312 como configuración), 169 (tope de 500 y reenvío), 171 (urgente sin % y removible sin celda), 176
+  (sin modo de incorporación), 177 (los cuatro tipos juntos), 180 (los 70 casos).
+- Producto: V-311 y V-312 en presupuestos; `RUTA_NO_PUBLICADA`/`RUTA_NO_ASIGNADA` nombran el concepto; edición nativa
+  responde 422 `CAMPO_OBLIGATORIO`/`MOTIVO_REQUERIDO` (V-259, V-260); lista de faltantes en la revisión (incluye
+  `SOLICITUD_ABIERTA`, `COTIZACION_REQUERIDA` y la configuración pendiente sin fallar la vista) y bandeja «Por aceptar».
+  Sin migración (siguiente libre: 176).
+- Grupos aislados nuevos: `api_s36_presupuestos`, `api_s36_disparadores`, `api_s36_bandeja`, `api_s36_alta`.
+- Regresión (`/private/tmp/captura-s36`): build y lint verdes; unitarias 671 aprobadas, 0 fallidas, 1 todo; e2e 9/9
+  (CA-174 en sus puertos 3028/3128); API 80 grupos, 1 897 aprobadas, 0 fallidas, 5 omitidas, 6 todo. La primera corrida
+  sacó dos fallas reales (revisión sin calendario rompía la vista; `captura-s36-alta` contaminaba precios y vencidos),
+  corregidas antes del cierre.
+- Decisiones nuevas para David: V-312 permiso o configuración; formato de `{fecha}` en V-311; consulta de operación
+  para el alta; `POST /orders` heredado emite `orden_enviada` al crear (R-178); tipo de aviso `orden_registrada`;
+  `SOLICITUD_ABIERTA` en lugar de 409 `SOLICITUD_CAMBIO_ABIERTA`; columnas y filtros de la bandeja; bandeja filtrada por
+  cliente del contexto; texto de `COTIZACION_REQUERIDA`; `DUPLICADO` y compromisos fuera de la lista de faltantes.

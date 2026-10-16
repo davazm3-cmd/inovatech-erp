@@ -258,7 +258,11 @@ export async function incorporarTrabajos(c, config, {orderId, auth, operation, w
   for (const w of works) {
     const route = (await c.query(`SELECT r.id,r.code,r.line_id,v.version FROM production_routes r JOIN route_versions v ON (v.laboratory_id,v.route_id)=(r.laboratory_id,r.id)
       WHERE r.laboratory_id=$1 AND r.id=$2 AND r.active AND v.status='publicada'`, [config.labId, w.route_id])).rows[0];
-    if (!route) fail(409, 'RUTA_NO_PUBLICADA', `el trabajo ${w.position} no tiene una ruta publicada activa`);
+    if (!route) {
+      // R-177: el rechazo nombra el concepto sin ruta publicada, no solo la posición del trabajo.
+      const concept = w.catalog_item_id ? (await c.query('SELECT display_name FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2 ORDER BY version DESC LIMIT 1', [config.labId, w.catalog_item_id])).rows[0]?.display_name : null;
+      fail(409, 'RUTA_NO_PUBLICADA', `el trabajo ${w.position}${concept ? ` («${concept}»)` : ''} no tiene una ruta publicada activa`);
+    }
     const nodes = await nodosRuta(c, config, route.id, route.version);
     if (!nodes.length) fail(409, 'RUTA_VACIA', `la ruta ${route.code} no tiene nodos`);
     const first = nodes[0];

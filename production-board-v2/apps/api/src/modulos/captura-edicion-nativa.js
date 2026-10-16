@@ -17,6 +17,10 @@ export async function registrar({app,pool,config,cotizarEdicion=cotizarEdicionLa
   const auth=await authFor(c,config,req.cookies.innovatech_session),id=req.headers['x-order-context']||req.body?.edit?.context_id;
   if(req.body?.edit?.context_id&&id!==req.body.edit.context_id)throw new ApiError(403,'NO_AUTORIZADO');
   const {context}=await customerContext(c,auth,id);if(!context.permissions.includes('orders.create'))throw new ApiError(403,'NO_AUTORIZADO');
+  // V-259 y V-260 (CA-172): vaciar un campo obligatorio o guardar sin motivo se rechaza con 422 y el texto de la SPEC.
+  const edit=req.body?.edit,vacio=v=>typeof v==='string'&&!v.trim();
+  if(vacio(edit?.header?.patient_reference))throw new ApiError(422,'CAMPO_OBLIGATORIO','El nombre del paciente es obligatorio: no se puede dejar vacío.');
+  if(vacio(edit?.reason)&&!(req.body?.reenviar===true&&context.kind!=='lab_staff'))throw new ApiError(422,'MOTIVO_REQUERIDO','Escriba el motivo del cambio.');
   if(req.body?.reenviar===true&&context.kind!=='lab_staff'&&
    (typeof req.body?.edit?.reason!=='string'||!req.body.edit.reason.trim()))
    throw new ApiError(422,'MOTIVO_REQUERIDO','Escriba qué corrigió (hasta 500 caracteres).');

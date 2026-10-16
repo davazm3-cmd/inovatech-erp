@@ -1345,3 +1345,7 @@ CA-250).
 ### Cierre S35 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S35». Regresión en `/private/tmp/captura-s35`. Siguiente: S36 (§11.9, CA-159–181 salvo 175
 y 178).
+
+### Cierre S36 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S36». Regresión en `/private/tmp/captura-s36`. Siguiente: S37 (§11.10, CA-185–211 salvo
+195).

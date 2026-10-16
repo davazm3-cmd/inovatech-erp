@@ -1,5 +1,4 @@
 import {exigirSolicitudesCompatiblesActualizacion} from './captura-aceptacion-gate.js';
-import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
 import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
@@ -42,16 +41,24 @@ async function preciosPendientesV080(c,config,auth,{orderId,quoteRevision}){
  if(!unique.length)return null;
  return textoPreciosFaltantes({conceptos:unique,n:unique.length,economia:labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')});
 }
-export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null}){
+// R-171 / V-252: la solicitud de cambio abierta figura entre los faltantes («SOLICITUD_ABIERTA»), con quién y cuándo.
+async function solicitudAbiertaFaltante(c,config,orderId){
+ const row=(await c.query(`SELECT u.display_name,((r.requested_at AT TIME ZONE $3)::date)::text AS fecha FROM order_change_requests r LEFT JOIN users u ON(u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
+  WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='abierta' ORDER BY r.requested_at,r.id LIMIT 1`,[config.labId,orderId,config.laboratoryTimezone])).rows[0];
+ return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${row.fecha}. Respóndala antes de aceptar.`:null;
+}
+// soloFaltantes: no lanza ACEPTACION_INCOMPLETA ni DUPLICADO; devuelve la lista completa (la misma que usa aceptar) para la vista de revisión (R-168, §10.21).
+export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null,soloFaltantes=false}){
  if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
- else await exigirSinSolicitudesCambioCaptura(c,config,dto.order_id);
  const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
+ if(reconciliationKey===null){const abierta=await solicitudAbiertaFaltante(c,config,dto.order_id);if(abierta)add('SOLICITUD_ABIERTA',abierta);}
  const conPct=new Set((await c.query('SELECT work_id FROM work_admin WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) AND urgency_pct IS NOT NULL',[config.labId,dto.works.map(w=>w.work_id)])).rows.map(r=>r.work_id));
  const urgentes=dto.works.filter(w=>w.urgent&&!conPct.has(w.work_id)).map(w=>w.work_id);
  const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
   if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(texto=>{
    // R-130 (V-087): los % de urgencia faltantes se nombran aparte; el texto genérico solo sale si hay otra causa.
    if(texto||!urgentes.length)add(e.code,texto??e.message);return null;});}
+  if(soloFaltantes&&e.code==='COTIZACION_REQUERIDA'){add(e.code,'La orden todavía no tiene una cotización guardada.');return null;}
   if(['COTIZACION_DESACTUALIZADA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
  for(const [i,w] of dto.works.entries())if(urgentes.includes(w.work_id))add('URGENCIA_SIN_PORCENTAJE',textoUrgenciaSinPorcentaje({n:i+1}));
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
@@ -103,10 +110,18 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  if(credit?.payload.bloquear_con_vencido&&(await c.query(`SELECT 1 FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2 AND ch.due_date<$3::date
   AND ch.amount>coalesce((SELECT sum(amount) FROM payment_applications WHERE laboratory_id=ch.laboratory_id AND charge_id=ch.id),0)+coalesce((SELECT sum(amount) FROM charge_credits WHERE laboratory_id=ch.laboratory_id AND charge_id=ch.id),0)
   AND NOT ${porDecidir('$1','ch.order_id','ch.id')} LIMIT 1`,[config.labId,dto.customer_id,today])).rowCount)add('CLIENTE_CON_VENCIDO','La política de crédito bloquea aceptar.');
+ if(soloFaltantes)return {missing};// los duplicados bloquean con su propia decisión (§10.9), no son un faltante; su comprobación toma cerrojos y la vista es de solo lectura.
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId:dto.order_id,contextId});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
  if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;if(missing.some(m=>m.code==='URGENCIA_SIN_PORCENTAJE'))error.subcode='URGENCIA_SIN_PORCENTAJE';throw error;}
  return {quote,dates};
+}
+// Lista de faltantes de la orden vigente para la revisión. Las fechas compromiso son entrada del revisor: aquí no se evalúan.
+export async function faltantesAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision}){
+ // CA-124: la configuración pendiente (p. ej. sin calendario) bloquea la aceptación; la vista la informa sin fallar.
+ const {missing}=await comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments:[],soloFaltantes:true})
+  .catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE')return {missing:[{code:e.code,message:e.message}]};throw e;});
+ return missing.filter(m=>m.code!=='COMPROMISOS_INCOMPLETOS');
 }
 export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});

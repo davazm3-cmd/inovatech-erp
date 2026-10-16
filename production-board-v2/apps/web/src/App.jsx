@@ -4,6 +4,7 @@ import ScrollToTop from './components/ScrollToTop';
 import DashboardPage from './pages/DashboardPage';
 import AltaLocalPage from './pages/AltaLocalPage';
 import CapturaOrdenPage from './pages/CapturaOrdenPage';
+import BandejaPorAceptarPage from './pages/BandejaPorAceptarPage';
 import RecepcionLocalPage from './pages/RecepcionLocalPage';
 import CuarentenaPage from './pages/CuarentenaPage';
 import { SessionProvider } from './lib/session';
@@ -18,12 +19,14 @@ const Tablero = () => (
     </SessionProvider>
 );
 
+const Bandeja = () => <SessionProvider><LoginGate><BandejaPorAceptarPage /></LoginGate></SessionProvider>;
 const Captura = () => <SessionProvider><LoginGate><CapturaOrdenPage /></LoginGate></SessionProvider>;
 
 // Data router: supports the capture page's SPA blocker without changing route authority.
 const Layout = () => <><ScrollToTop /><Outlet /><Toaster position="bottom-right" richColors closeButton /></>;
 const router = createBrowserRouter(createRoutesFromElements(
     <Route element={<Layout />}>
+                <Route path="/captura/por-aceptar" element={<Bandeja />} />
                 <Route path="/captura/ordenes" element={<Captura />} />
                 <Route path="/captura/ordenes/:id" element={<Captura />} />
                 <Route path="/ordenes" element={<AltaLocalPage />} />

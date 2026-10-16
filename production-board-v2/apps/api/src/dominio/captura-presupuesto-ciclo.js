@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
 import {requireAny,labScope,labToday,audit} from '../comun.js';
-import {leerCicloCaptura,aplicarAccionCiclo} from './captura-ciclo.js';
+import {leerCicloCaptura,aplicarAccionCiclo,textoPresupuestoVencido} from './captura-ciclo.js';
 import {autorizarArchivosCaptura} from './captura-archivos.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
@@ -30,7 +30,7 @@ export function validarConversionPresupuesto(item,{expectedRevision,today,confir
  if(String(item.revision)!==String(expectedRevision))fail('REVISION_CAMBIO');
  if(item.capture_schema!=='captura-v1'||item.review_status!=='borrador'||!item.published_at||item.discarded_at||item.cancelled_at||item.delivered_at)
   fail('TRANSICION_INVALIDA',409,'Este presupuesto ya no se puede convertir en pedido.');
- if(!item.quote_valid_until||item.quote_valid_until<today)fail('TRANSICION_INVALIDA',409,'Este presupuesto venció. Pida al laboratorio uno nuevo.');
+ if(!item.quote_valid_until||item.quote_valid_until<today)fail('TRANSICION_INVALIDA',409,textoPresupuestoVencido({side,folio:item.folio,fecha:item.quote_valid_until}));
  if(confirmed!==true)fail('CONFIRMACION_REQUERIDA',422);
  if(side==='laboratorio'){
   if(!['telefono','presencial'].includes(channel)||typeof confirmedBy!=='string'||!confirmedBy.trim())

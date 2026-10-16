@@ -12,7 +12,9 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
  const mode=(await c.query('SELECT v.mode FROM incorporation_config ic JOIN incorporation_config_versions v ON(v.laboratory_id,v.config_revision)=(ic.laboratory_id,ic.config_revision)WHERE ic.laboratory_id=$1',[config.labId])).rows[0]?.mode;
  const works=(await c.query(`SELECT w.id AS work_id,w.position,v.catalog_item_id,r.route_id,r.line_id,EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)AS incorporated FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)LEFT JOIN catalog_item_routing r ON(r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,orderId])).rows;
  const selection=seleccionarTrabajosIncorporacion({mode,works,selectedIds:workIds});if(selection.error)throw new ApiError(selection.error.status,selection.error.code);
- if(selection.items.some(w=>!w.route_id))throw new ApiError(409,'RUTA_NO_ASIGNADA');
+ {const sinRuta=selection.items.filter(w=>!w.route_id);if(sinRuta.length){// R-177: se nombra el concepto sin ruta.
+  const names=(await c.query('SELECT DISTINCT ON(item_id)display_name FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[]) ORDER BY item_id,version DESC',[config.labId,sinRuta.map(w=>w.catalog_item_id)])).rows.map(r=>r.display_name);
+  throw new ApiError(409,'RUTA_NO_ASIGNADA',`Falta ruta de producción para: ${names.join(', ')}.`);}}
  let charge=(await c.query("SELECT id,folio,amount::text FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'",[config.labId,orderId])).rows[0]??null;
  if(!admin.frozen_at){
   await congelarCotizacionCaptura(c,config,{orderId,auth,quoteRevision,key});

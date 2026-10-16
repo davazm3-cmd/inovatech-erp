@@ -2,13 +2,14 @@ import {registrarPendienteAprobacionClinica} from './captura-aprobacion-clinica.
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
-import {requireAny,labToday} from '../comun.js';
-import {requireSettingsCaptura} from './captura-configuracion.js';
+import {requireAny,labToday,currentSettings} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
 import {confirmarArchivosCaptura} from './captura-archivos-confirmacion.js';
 const ACCIONES=new Set(['publicar','enviar','descartar','restaurar']);
 const accionesHistoria={publicar:'publicacion',enviar:'envio',descartar:'descarte',restaurar:'restauracion'};
 export const ERRORES_CICLO_CAPTURA={capture_folio_configuration:[409,'CONFIGURACION_PENDIENTE','Falta configurar el folio del laboratorio.'],capture_state_command:[403,'NO_AUTORIZADO','La operación no corresponde a esta intención.']};
+// V-311 · 409 TRANSICION_INVALIDA. [C] clínica, [L] laboratorio.
+export const textoPresupuestoVencido=({side,folio,fecha})=>side==='laboratorio'?`El presupuesto ${folio} venció el ${fecha}: ya no se convierte.`:`Este presupuesto venció el ${fecha}. Pida al laboratorio uno nuevo.`;
 export function validarAccionCiclo(item,action,{userId,side,today}){
  if(!ACCIONES.has(action))throw new ApiError(400,'DATOS_INVALIDOS','Acción de captura desconocida.');
  if(item.capture_schema!=='captura-v1')throw new ApiError(409,'ORDEN_NO_COMPATIBLE','Esta acción corresponde a la captura nueva.');
@@ -20,7 +21,7 @@ export function validarAccionCiclo(item,action,{userId,side,today}){
  if(action==='publicar'&&(side!=='laboratorio'||item.captured_by!==userId))throw new ApiError(403,'NO_AUTORIZADO','Solo el autor del laboratorio publica su borrador.');
  if(action==='publicar'&&item.published_at)throw new ApiError(409,'ESTADO_NO_PERMITE','El presupuesto ya está publicado.');
  if(action==='enviar'&&!item.published_at&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','El borrador es privado de su autor.');
- if(action==='enviar'&&item.published_at&&item.quote_valid_until<today)throw new ApiError(409,'PRESUPUESTO_VENCIDO','El presupuesto ha vencido; el laboratorio debe actualizarlo.');
+ if(action==='enviar'&&item.published_at&&item.quote_valid_until<today)throw new ApiError(409,'TRANSICION_INVALIDA',textoPresupuestoVencido({side,folio:item.folio,fecha:item.quote_valid_until}));
 }
 export function validarVisibilidadPresupuesto(context,item,policy){
  if(!item.published_at||context.kind==='lab_staff'||context.kind==='independent_dentist'||context.kind==='clinic_admin')return;
@@ -29,7 +30,7 @@ export function validarVisibilidadPresupuesto(context,item,policy){
 }
 export async function leerCicloCaptura(c,config,orderId,{lock=false}={}){
  return (await c.query(`SELECT o.*,a.review_status,a.published_at,a.published_by,a.quote_valid_until::text AS quote_valid_until,
-  a.discarded_at,a.discarded_by,a.cancelled_at,a.delivered_at,a.revision::text AS admin_revision,h.requesting_dentist_id
+  a.folio,a.discarded_at,a.discarded_by,a.cancelled_at,a.delivered_at,a.revision::text AS admin_revision,h.requesting_dentist_id
   FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   WHERE o.laboratory_id=$1 AND o.id=$2 ${lock?'FOR UPDATE OF o,a':''}`,[config.labId,orderId])).rows[0];
@@ -61,8 +62,9 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
   if(typeof validarCotizacion!=='function')throw new ApiError(409,'CONFIGURACION_PENDIENTE','La publicación necesita el verificador de cotización.');
   const quote=await validarCotizacion(c,config,{orderId,item,auth,context});
   if(!quote?.quote_revision)throw new ApiError(409,'COTIZACION_PENDIENTE','Guarde primero la cotización del presupuesto.');
-  const days=(await requireSettingsCaptura(c,config,'ordenes.presupuestos',{laboratorio:['lab_staff','lab_admin','technician'].includes(context.kind)})).payload.vigencia_dias;
-  if(!Number.isSafeInteger(days)||days<=0)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la vigencia del presupuesto.');
+  // V-312 · publicar es del laboratorio: texto [L] literal de la SPEC, sin valor de fábrica.
+  const days=(await currentSettings(c,config,'ordenes.presupuestos'))?.payload.vigencia_dias;
+  if(!Number.isSafeInteger(days)||days<=0)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la vigencia de los presupuestos.');
   await c.query(`UPDATE order_admin SET published_at=clock_timestamp(),published_by=$3,quote_valid_until=$4::date+$5::integer,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId,auth.user_id,today,days]);
  }else if(action==='enviar'){
   await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
