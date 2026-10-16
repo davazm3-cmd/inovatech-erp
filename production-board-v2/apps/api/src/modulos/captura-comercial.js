@@ -4,7 +4,7 @@ import {parseCaptura} from '../captura-errors.js';
 import {uuid,textoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly} from '../comun.js';
 import {guardarComercial,guardarUrgencia,permisosComerciales} from '../dominio/captura-comercial.js';
-import {textoPorcentajeUrgenciaInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoPorcentajeUrgenciaInvalido,textoPorcentajeInvalido,textoMontoDescuentoInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
 const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=textoCaptura(500).min(1),motivo=textoCaptura(500).nullish();
 const amount=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
 const pct=decimals=>z.string().regex(new RegExp(`^(?:0|[1-9][0-9]?|100)(?:\\.[0-9]{1,${decimals}})?$`)).refine(v=>!/^100\.[0-9]*[1-9]/.test(v));
@@ -21,6 +21,11 @@ const conDetalle=(esquema,{urgencia=false}={})=>z.unknown().transform(valor=>{
   const campos=error.field_errors??[];
   if(campos.some(f=>f.codigo==='TEXTO_DEMASIADO_LARGO'))error.subcode='TEXTO_DEMASIADO_LARGO';
   if(urgencia)for(const f of campos)if(f.campo==='pct'&&f.codigo==='FORMATO_INVALIDO'){f.mensaje=textoPorcentajeUrgenciaInvalido();error.subcode='FORMATO_INVALIDO';}
+  // V-084 y V-085: el descuento por línea da el texto literal de la SPEC en el 400 DATOS_INVALIDOS.
+  if(valor?.action==='descuento')for(const f of campos){
+   if(f.campo==='pct'&&f.codigo==='FORMATO_INVALIDO'){f.mensaje=textoPorcentajeInvalido();error.subcode='FORMATO_INVALIDO';}
+   if(f.campo==='amount'&&f.codigo==='FORMATO_INVALIDO'){f.mensaje=textoMontoDescuentoInvalido();error.subcode='FORMATO_INVALIDO';}
+  }
   throw error;}
 });
 export async function registrar({app,pool,config}){

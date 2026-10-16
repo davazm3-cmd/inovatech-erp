@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S37 cerrados (detalle abajo); S38 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S38 cerrados (detalle abajo); S39 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -849,3 +849,28 @@ política de importes de la clínica (CA-190).
   `DENTISTA_NO_VINCULADO` (hoy 403); `CLIENTE_DISTINTO` en la repetición (inferido); orden de validaciones con portal
   sin confirmar (409 antes que 403); etiqueta de repetición y métrica de Calidad inexistentes; texto de confirmación de
   cancelar.
+
+## S38 · historia, transacción y validación · CA-213–215, 217, 220, 222 · 2026-10-16
+Línea base: §11.11 y §11.12 sin CA-212, 216, 218, 219, 221 (ya verificados). Triggers de inmutabilidad, historia
+contextual (163), `PUENTE_SIN_PILAR` y límites (147, 148) existen; faltan cotejos por familia, la prueba de fallo de
+auditoría, la matriz de campos de CA-220 y el monto de descuento V-085 (no existe). Divergencia: V-121 dice «no tiene
+pilar.» y el código «no tiene pilar de puente.». Solo T4 puede tomar la migración 176.
+1. Historia inmutable y revisión + 1; evento y auditoría en una transacción (CA-213, 214).
+2. Historia visible por audiencia contra §9.8 (CA-215).
+3. Puente sin pilar por API y números estrictos con V-085 (CA-217, 222).
+4. Límites de longitud por campo en pantalla, API y CHECK (CA-220).
+
+### Cierre de S38 · 2026-10-16 · 5/5 tareas
+- Verificados: CA-213, 214, 217. Parciales: CA-215, 220, 222 (lo que falta está en cada fila). Con esto §11.11 y §11.12
+  quedan sin pendientes.
+- Producto: migración 176 (CHECK de 500 en `order_reviews.reason_text`, `NOT VALID`); V-085 del monto de descuento en
+  cotización y comercial; tabla única `shared/captura-limites.mjs`; la solicitud de alta del portal cuenta y bloquea en
+  vez de recortar. V-121 conserva «pilar de puente» por CA-010.
+- T5: dos e2e de CA-220 que ya fallaban en `28508df` reparadas (sustituto sin `describeError`; selector «Cliente de la
+  orden» previo al de solicitantes). Solo pruebas.
+- Grupos aislados nuevos: `api_s38_transaccion`, `_historia_visible`, `_limites`.
+- Regresión (`/private/tmp/captura-s38`): build y lint verdes; unitarias 760 aprobadas, 0 fallidas, 1 todo; e2e 11/11
+  (dos tras T5), CA-174 1/1; instalación 2/2; API 89 grupos, 1 996 aprobadas, 0 fallidas, 5 omitidas, 12 todo.
+- Decisiones nuevas para David: V-121 frente a CA-010; V-085 «hasta 2 decimales» frente a exactamente 2; doble fila de
+  auditoría por edición; `cotizacion_guardada` como evento (rompería CA-216); `pedido_devuelto` frente a
+  `revision_con_observaciones`; visibilidad de `borrador_*`; texto de V-122 distinto de la SPEC.

@@ -1,4 +1,4 @@
-// Textos literales de la SPEC de Captura de orden para la cotización: V-080 a V-084 y V-319 (R-102 a R-105, R-222, R-235).
+// Textos literales de la SPEC de Captura de orden para la cotización: V-080 a V-085 y V-319 (R-102 a R-105, R-222, R-235).
 // Funciones puras, sin dependencias: las usan el motor de cotización, el servidor y la pantalla. Un texto que la SPEC no da
 // no se inventa aquí.
 
@@ -43,6 +43,9 @@ export function textoDescuentoHeredadoMayorQueLinea({ descuento, concepto }) {
 
 // V-084 · 400 FORMATO_INVALIDO.
 export const textoPorcentajeInvalido = () => 'El porcentaje va de 0 a 100, con hasta 4 decimales.';
+
+// V-085 · 400 FORMATO_INVALIDO: monto de descuento con signo o con más de 2 decimales.
+export const textoMontoDescuentoInvalido = () => 'Escriba el monto en pesos, con hasta 2 decimales y sin signo.';
 
 // V-324 · 422 MOTIVO_REQUERIDO: descuento por línea sin motivo de la lista.
 export const textoDescuentoSinMotivo = ({ concepto }) => `Elija el motivo del descuento de «${concepto}».`;

@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
-  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoMontoDescuentoInvalido, textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
@@ -16,6 +16,11 @@ const reject = (code, message = code, status = 422) => {throw new ApiError(statu
 const text = v => typeof v === 'string' && v.trim().length > 0;
 function money(v) {
   if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', 'El importe debe ser texto decimal con dos decimales.');
+  return v;
+}
+// V-085: el monto de un descuento mal escrito es 400 FORMATO_INVALIDO con su texto literal; no se redondea.
+function montoDescuento(v) {
+  if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', textoMontoDescuentoInvalido(), 400);
   return v;
 }
 function pct(v, urgency = false) {
@@ -37,7 +42,7 @@ function discount(d, concepto) {
   if ((d.pct != null) === (d.monto != null)) reject('DESCUENTO_DOBLE', textoDescuentoDoble());
   if (d.motivo_codigo && d.motivo_codigo !== 'otro' && !text(d.motivo)) {/* R-236: el texto es opcional con motivo de la lista */}
   else reason(d.motivo, textoDescuentoSinMotivo({concepto}));
-  return {pct: d.pct == null ? null : pct(d.pct), monto: d.monto == null ? null : money(d.monto)};
+  return {pct: d.pct == null ? null : pct(d.pct), monto: d.monto == null ? null : montoDescuento(d.monto)};
 }
 const identity = l => [l.id, l.concepto_id, l.material_id ?? null, l.celda_id ?? null];
 // V-319: qué cambió de la identidad del descuento (concepto, material o celda del removible).

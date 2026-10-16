@@ -19,6 +19,12 @@ test('Captura: contadores y bloqueo sin POST ni recorte por exceso',{timeout:120
   await page.waitForFunction(()=>document.querySelector('select[aria-label="Cliente y contexto autorizado"]')?.options.length>1);
   const value=await context.locator('option').evaluateAll(xs=>xs.find(x=>x.value&&/Clínica A/.test(x.textContent))?.value??xs.find(x=>x.value)?.value);
   assert.ok(value,'contexto propio sembrado');await context.selectOption(value);
+  // Recepción captura para todos los clientes: la pantalla exige elegir explícitamente el cliente de la orden.
+  const cliente=page.getByLabel('Cliente de la orden',{exact:true});
+  if(await cliente.count()){
+   await page.waitForFunction(()=>document.querySelector('select[aria-label="Cliente de la orden"]')?.options.length>1);
+   await cliente.selectOption(await cliente.locator('option').evaluateAll(xs=>xs.find(x=>x.value&&/Clínica A/.test(x.textContent))?.value??xs.find(x=>x.value)?.value));
+  }
   const solicitante=page.getByLabel('Dentista solicitante',{exact:true});
   await page.waitForFunction(()=>document.querySelector('select[aria-label="Dentista solicitante"]')?.options.length>1);
   await solicitante.selectOption(await solicitante.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
