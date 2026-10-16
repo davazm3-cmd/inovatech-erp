@@ -7,6 +7,7 @@ import {leerOrdenCaptura}from './captura-ordenes.js';
 import {autorizarVistaCaptura}from './captura-casos.js';
 import {eventoOrden}from './ordenes.js';
 import {leerCalendarioCaptura}from './captura-fechas.js';
+import {configuracionPendienteCaptura}from './captura-configuracion.js';
 import {proponerFechaCaptura}from '../../../../shared/captura-fechas.mjs';
 import {coincideTrabajoDuplicado}from '../../../../shared/captura-casos.mjs';
 const keySQL=`lower(trim(regexp_replace(regexp_replace(normalize($1::text,NFD),U&'[\\0300-\\036F\\1AB0-\\1AFF\\1DC0-\\1DFF\\20D0-\\20FF\\FE20-\\FE2F]','','g'),U&'[\\0009-\\000D\\0020\\0085\\00A0\\1680\\2000-\\200A\\2028\\2029\\202F\\205F\\3000\\FEFF]+',' ','g')))`;
@@ -34,8 +35,8 @@ export async function comprobarDuplicadosCaptura(c,config,auth,{orderId,contextI
  const current=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock:true}),input=propuesta??current;
  const key=await bloquearClaveDuplicadoCaptura(c,config,{dentistId:input.header.requesting_dentist_id,patientReference:input.header.patient_reference});
  const setting=(await c.query("SELECT v.revision::text,v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)WHERE s.laboratory_id=$1 AND s.scope='ordenes.duplicados'",[config.labId])).rows[0];
- const policy=setting?.payload;if(!policy||!Number.isInteger(policy.valor)||policy.valor<=0||!['horas','dias_calendario','dias_habiles'].includes(policy.unidad))throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la ventana de duplicados.');
- const calendar=policy.unidad==='dias_habiles'?await leerCalendarioCaptura(c,config):null;
+ const policy=setting?.payload;if(!policy||!Number.isInteger(policy.valor)||policy.valor<=0||!['horas','dias_calendario','dias_habiles'].includes(policy.unidad))throw configuracionPendienteCaptura('la ventana de duplicados',lab);
+ const calendar=policy.unidad==='dias_habiles'?await leerCalendarioCaptura(c,config,{laboratorio:lab}):null;
  const candidates=(await c.query(`SELECT o.id,a.folio,a.review_status,CASE WHEN a.review_status='borrador'AND a.published_at IS NOT NULL THEN 'presupuesto' ELSE ${ESTADO_GENERAL_SQL.replaceAll('oa.','a.')} END AS general_state,capturer.display_name AS captured_by_name,o.captured_by,coalesce(a.published_at,o.submitted_at) AS first_public_at,h.patient_reference,h.origin_channel FROM orders o LEFT JOIN users capturer ON(capturer.laboratory_id,capturer.id)=(o.laboratory_id,o.captured_by)JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) ${UNIDADES_LATERAL} WHERE o.laboratory_id=$1 AND o.id<>$2 AND ($3::uuid IS NULL OR o.id<>$3)AND h.requesting_dentist_id=$4 AND h.patient_comparison_key=$5 AND a.cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM order_clinic_approval_requests cr WHERE cr.laboratory_id=o.laboratory_id AND cr.order_id=o.id AND NOT EXISTS(SELECT 1 FROM order_clinic_approvals ca WHERE ca.laboratory_id=cr.laboratory_id AND ca.request_id=cr.id)) AND coalesce(a.published_at,o.submitted_at)IS NOT NULL ORDER BY o.id`,[config.labId,orderId,originalOrderId,input.header.requesting_dentist_id,key])).rows;
  const now=(await c.query('SELECT clock_timestamp() AS now')).rows[0].now,matches=[];
  for(const candidate of candidates){if(new Date(await deadline(c,config,candidate.first_public_at,policy,calendar))<new Date(now))continue;const candidateWorks=await worksFor(c,config,candidate.id);

@@ -2,7 +2,8 @@ import {registrarPendienteAprobacionClinica} from './captura-aprobacion-clinica.
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
-import {requireAny,requireSettings,labToday} from '../comun.js';
+import {requireAny,labToday} from '../comun.js';
+import {requireSettingsCaptura} from './captura-configuracion.js';
 import {eventoOrden} from './ordenes.js';
 import {confirmarArchivosCaptura} from './captura-archivos-confirmacion.js';
 const ACCIONES=new Set(['publicar','enviar','descartar','restaurar']);
@@ -60,7 +61,7 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
   if(typeof validarCotizacion!=='function')throw new ApiError(409,'CONFIGURACION_PENDIENTE','La publicación necesita el verificador de cotización.');
   const quote=await validarCotizacion(c,config,{orderId,item,auth,context});
   if(!quote?.quote_revision)throw new ApiError(409,'COTIZACION_PENDIENTE','Guarde primero la cotización del presupuesto.');
-  const days=(await requireSettings(c,config,'ordenes.presupuestos')).payload.vigencia_dias;
+  const days=(await requireSettingsCaptura(c,config,'ordenes.presupuestos',{laboratorio:['lab_staff','lab_admin','technician'].includes(context.kind)})).payload.vigencia_dias;
   if(!Number.isSafeInteger(days)||days<=0)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la vigencia del presupuesto.');
   await c.query(`UPDATE order_admin SET published_at=clock_timestamp(),published_by=$3,quote_valid_until=$4::date+$5::integer,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId,auth.user_id,today,days]);
  }else if(action==='enviar'){

@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S32 cerrados (detalle abajo); S33 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S33 cerrados (detalle abajo); S34 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -718,4 +718,27 @@ material faltante en el diente (CA-048), los nombres de botones de la SPEC (CA-0
   aprobadas, 0 fallidas, 5 omitidas, 4 todo.
 - Decisiones nuevas: formato de `{lista}` en V-101; qué concepto nombra V-111; V-141 en puente y línea sin dientes;
   «Todos» en dentición mixta sin dientes elegidos no selecciona nada; V-164 `AVISO_SIN_MOTIVO` como subcódigo.
+
+## S33 · actores y acceso (I) · CA-001–009, 014 · 2026-10-15
+Línea base: falta la prueba de principios de los comandos de Captura (CA-004), el texto V-007 [L] y el aviso por tipo
+de lo que falta configurar (CA-005), el catálogo de ejemplo en semillas (CA-006, R-06) y cotejos. Sin migración.
+CA-017 (segundo factor) y CA-229 («Quién aprueba cargos» en el CRM) quedan como decisión de David.
+1. Principios y alcance (CA-001, 003, 004, 007): solo pruebas.
+2. Configuración pendiente (CA-005): texto V-007 en Captura y aviso por tipo en la pantalla; grupo aislado.
+3. Catálogo de ejemplo en semillas (CA-006); grupo aislado.
+4. Cotejo (CA-002, 008, 009, 014): pruebas; textos solo en `shared/captura-textos-*.mjs`.
+
+### Cierre de S33 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-001, 002, 003, 005, 008, 014. Parcial: CA-004 (CSRF tardío en 6 rutas), 006 (catálogo de ejemplo
+  incompleto, plantilla del removible), 007 (`capture_system_reasons` global), 009 («Ajuste de prueba»).
+- Producto: V-007 [L]/[C] con helper propio de Captura (`dominio/captura-configuracion.js`) sin tocar `comun.js`;
+  aviso de configuración pendiente en la captura; semilla `097_captura_catalogo_ejemplo` (solo desarrollo).
+- Grupos aislados nuevos: `api_s33_config`, `api_s33_cotejo`, `api_s33_semilla`. `captura-s33-principios` va en el
+  grupo principal.
+- Regresión (`/private/tmp/captura-s33`): build y lint 0; unitarias 635 + 1 todo; navegador 3/3; instalación real 2/2;
+  API 70 grupos, 1 824 aprobadas, 1 fallida, 5 omitidas, 6 todo. La fallida es `lecturas` «registro de eventos»
+  (intermitente conocida; sola 9/9).
+- Decisiones nuevas: segundo factor y caducidad configurable (CA-017); «Quién aprueba cargos» en el CRM (CA-229);
+  «Ajuste de prueba»; `capture_system_reasons` sin `laboratory_id`; clasificación del resto del catálogo de ejemplo y
+  plantilla del removible; `double_arch` de las guardas; CSRF antes de autorizar en 6 rutas.
 

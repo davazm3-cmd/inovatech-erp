@@ -4,7 +4,8 @@ import {exigirElementoCaptura} from './captura-elementos.js';
 import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {requireAny,requireSettings,labToday,audit,labScope} from '../comun.js';
+import {requireAny,labToday,audit,labScope} from '../comun.js';
+import {requireSettingsCaptura} from './captura-configuracion.js';
 import {textoPreciosFaltantes,textoUrgenciaSinPorcentaje} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
@@ -93,7 +94,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
    dates.push({...proposal,...valid,work_id:work.work_id,work_revision:work.work_revision,requested_due_date:requested,requested_due_date_response:entry.requested_due_date_response,reason_label:motives.find(m=>m.code===valid.motivo?.code)?.label??null});
   }catch(e){add(e.code,e.message);}
  }
- const setting=scope=>requireSettings(c,config,scope).catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE'){add(e.code,e.message);return null;}throw e;});
+ const setting=scope=>requireSettingsCaptura(c,config,scope).catch(e=>{if(e.code==='CONFIGURACION_PENDIENTE'){add(e.code,e.message);return null;}throw e;});
  const states=await setting('clientes.estados'),credit=await setting('finanzas.credito');
  const customer=(await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,dto.customer_id])).rows[0];
  if(states&&(!customer||!states.payload[customer.status]))add('CONFIGURACION_PENDIENTE','Falta el estado comercial del cliente.');

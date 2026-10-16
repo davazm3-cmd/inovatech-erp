@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {requireAny,requireSettings,audit} from '../comun.js';
+import {requireAny,audit} from '../comun.js';
+import {requireSettingsCaptura,configuracionPendienteCaptura} from './captura-configuracion.js';
 import {autorizarActorCaptura} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
 import {autorizarArchivosCaptura,listarEnlacesEscaneo} from './captura-archivos.js';
@@ -62,8 +63,8 @@ export async function crearRepeticionCaptura(c,config,{auth,key,originalOrderId,
   if(!linked)fail('ORIGEN_CALIDAD_INVALIDO',422,'El retrabajo debe corresponder a un trabajo original elegido.');
  }
  const reasons=(await c.query("SELECT code,label,attributes,active FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='motivos_repeticion' AND active",[config.labId])).rows;
- if(!reasons.length)fail('CONFIGURACION_PENDIENTE',409,'Falta el catálogo de motivos de repetición.');
- const settings=await requireSettings(c,config,'ordenes.repeticion');
+ if(!reasons.length)throw configuracionPendienteCaptura('el catálogo de motivos de repetición');
+ const settings=await requireSettingsCaptura(c,config,'ordenes.repeticion');
  const treatment=resolverTratoRepeticion({reasonCode:body.reason_code,reasonCatalog:reasons,settings:settings.payload,settingsRevision:settings.revision});
  if(treatment.error)fail(treatment.error.code,treatment.error.status,treatment.error.message);
  const prepared={...capture,works:capture.works.map(w=>{const {planned_proofs,...clinical}=w;return clinical;})};

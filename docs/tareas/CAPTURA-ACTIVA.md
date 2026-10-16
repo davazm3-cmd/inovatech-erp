@@ -1334,3 +1334,7 @@ de la matriz, CA-149 en adelante sin las ya verificadas) con línea base nueva.
 Ver PLAN-CIERRE «Cierre de S32». Regresión en `/private/tmp/captura-s32`. Siguiente: S33 (§11.1 actores y acceso,
 CA-001–009 y 014) con la línea base ya hecha.
 
+### Cierre S33 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S33». Regresión en `/private/tmp/captura-s33`. Siguiente: S34 (§11.1 actores y acceso
+II, CA-017–027, 229, 230) con la línea base ya hecha.
+

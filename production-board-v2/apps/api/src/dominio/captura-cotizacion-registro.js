@@ -6,7 +6,8 @@ import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referen
 import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {ApiError} from '../security.js';
-import {requireSettings,labScope,requireAny,audit} from '../comun.js';
+import {labScope,requireAny,audit} from '../comun.js';
+import {requireSettingsCaptura} from './captura-configuracion.js';
 import {customerContext,requireCustomerRead} from '../customer-access.js';
 import {authorizeOrder} from '../order-access.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
@@ -50,7 +51,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
  if((await cargarEsperaClinica(c,config,{id:orderId})).clinic_approval_pending)fail('APROBACION_CLINICA_PENDIENTE',409);
- const pricing=await requireSettings(c,config,'comercial.precios'),dentistPolicy=await requireSettings(c,config,'comercial.descuento_dentista');
+ const pricing=await requireSettingsCaptura(c,config,'comercial.precios'),dentistPolicy=await requireSettingsCaptura(c,config,'comercial.descuento_dentista');
  const defaultList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[config.labId])).rows[0]?.id??null;
  const segment=order.segment_id?(await c.query(`SELECT id,name,revision::text,active,discount_pct::text AS pct,rounding_step AS paso,price_list_id
   FROM customer_segments WHERE laboratory_id=$1 AND id=$2`,[config.labId,order.segment_id])).rows[0]:null;

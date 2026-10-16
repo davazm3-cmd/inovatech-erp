@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse,textoCaptura} from '../contracts.js';
 import {commandRunner} from '../commands.js';
-import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,requireSettings,labScope,guarded} from '../comun.js';
+import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,labScope,guarded} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {cuerpoBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
@@ -14,6 +14,7 @@ import {publicarPresupuestoCaptura} from '../dominio/captura-presupuesto-ciclo.j
 import {aceptarPedidoCaptura} from '../dominio/captura-revision.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
+import {requireSettingsCaptura} from '../dominio/captura-configuracion.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,registrarRechazoDuplicadoCaptura,rechazarDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {TIPOS,extension} from '../dominio/archivos.js';
 import {procesarFotoCaptura} from '../dominio/procesarFotoCaptura.js';
@@ -104,7 +105,7 @@ export async function registrar({app,pool,config}){
   const row=await preparation(c,config,auth,id,contextId),files=(await c.query(`SELECT id,file_name,byte_size,sha256,visibility,category
    FROM capture_prepared_files WHERE laboratory_id=$1 AND preparation_id=$2 ORDER BY uploaded_at,id`,[config.labId,id])).rows,
    links=(await c.query(`SELECT id,url FROM capture_prepared_links WHERE laboratory_id=$1 AND preparation_id=$2 ORDER BY added_at,id`,[config.labId,id])).rows;
-  const file_policy=(await requireSettings(c,config,'archivos.politica')).payload;
+  const file_policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload;
   return {preparation_id:id,expires_at:row.expires_at.toISOString(),consumed_at:row.consumed_at?.toISOString()??null,
    discarded_at:row.discarded_at?.toISOString()??null,order_id:row.order_id,files,links,file_policy};
  });
@@ -146,7 +147,7 @@ export async function registrar({app,pool,config}){
     const economy=portal?['independent_dentist','clinic_admin'].includes(ctx.kind)&&ctx.permissions.includes('orders.economy.read'):
      Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
     if(meta.visibilidad==='comercial'&&!economy)throw new ApiError(403,'NO_AUTORIZADO');
-    const policy=(await requireSettings(c,config,'archivos.politica')).payload,ext=extension(meta.nombre),type=TIPOS[ext],configured=policy.limites_mib?.[ext],limit=configured?Math.min(configured,60):null;
+    const policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload,ext=extension(meta.nombre),type=TIPOS[ext],configured=policy.limites_mib?.[ext],limit=configured?Math.min(configured,60):null;
     if(!type)throw new ApiError(415,'TIPO_NO_ADMITIDO');
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(content.length>limit*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');
@@ -191,7 +192,7 @@ export async function registrar({app,pool,config}){
    if(files.length&&(await c.query(`SELECT count(*) FROM capture_prepared_file_contents x
     JOIN capture_prepared_files f ON(f.laboratory_id,f.preparation_id,f.id)=(x.laboratory_id,x.preparation_id,x.attachment_id)
     WHERE x.laboratory_id=$1 AND x.preparation_id=$2 AND octet_length(x.content)=f.byte_size`,[config.labId,batch.id])).rows[0].count!==String(files.length))throw mediaError(['attachment_ids']);
-   const policy=(await requireSettings(c,config,'archivos.politica')).payload;
+   const policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload;
    if(files.length>policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS');
    for(const f of files){const ext=extension(f.file_name),limit=policy.limites_mib?.[ext];
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
