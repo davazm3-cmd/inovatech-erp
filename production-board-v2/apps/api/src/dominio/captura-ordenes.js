@@ -21,9 +21,18 @@ import {validarCantidadTrabajo} from '../contracts.js';
 import {autorizarActorCaptura,customerContext,contextOrder} from '../customer-access.js';
 import {authorizeOrder} from '../order-access.js';
 import {persistirOdontograma,cargarCatalogoOdontograma} from './captura-odontograma.js';
+import {errorDientesFueraAlCambiarDenticion} from '../captura-errors.js';
+import {dientesDenticion,fdiValido} from '../../../../shared/captura-odontograma.mjs';
 import {validarCapturaOdontograma} from '../../../../shared/captura-odontograma.mjs';
 import {audit,labToday,isoText,labScope} from '../comun.js';
 
+// V-101 (CA-039) en el guardado de borrador: la misma comprobación y el mismo texto que la edición nativa, antes del disparador de la base.
+function exigirDientesDentroBorrador(actual,body){
+ const nueva=body.header?.dentition;if(!nueva||nueva===actual||!['adulta','infantil','mixta'].includes(nueva))return;
+ const validos=new Set(dientesDenticion(nueva)),usados=[...(body.tooth_states??[]).map(s=>s.tooth),...(body.works??[]).flatMap(w=>(w.lines??[]).flatMap(l=>[...(l.teeth??[]).map(t=>t.tooth),...(l.connectors??[]).flatMap(k=>[k.tooth_a,k.tooth_b])]))];
+ const fuera=usados.filter(n=>fdiValido(n)&&!validos.has(n));
+ if(fuera.length)throw errorDientesFueraAlCambiarDenticion(nueva,fuera);
+}
 const kindLab=ctx=>['lab_staff','lab_admin','technician'].includes(ctx.kind);
 export async function contextoLecturaCaptura(c,auth,id){
  const resolved=await customerContext(c,auth,id);
@@ -111,6 +120,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  if(existing&&!edicionEnviada&&(existing.cycle.review_status!=='borrador'||(existing.cycle.published_at&&!conversionPresupuesto)||existing.cycle.discarded_at))throw new ApiError(409,'ESTADO_NO_PERMITE','Esta orden no es un borrador privado editable.');
  if(existing&&existing.revision!==body.expected_revision)throw new ApiError(409,'REVISION_CAMBIO','El borrador cambió; vuelva a consultarlo.');
  // Derivar antes de comparar versiones: celdas y geometría no son autoridad del navegador.
+ if(existing&&!edicionEnviada)exigirDientesDentroBorrador(existing.header.dentition,body);
  const inputGraph={dentition:body.header.dentition,tooth_states:body.tooth_states,works:body.works};
  const catalogo=await cargarCatalogoOdontograma(c,config,inputGraph);
  exigirPrincipalDeclaradoCaptura(body.works,catalogo);

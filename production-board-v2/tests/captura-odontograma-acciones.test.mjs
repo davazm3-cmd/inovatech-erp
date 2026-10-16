@@ -36,7 +36,7 @@ test('CA-050/051: Copiar a 15, 16 y 13 conserva el ausente y copia color válido
 
 test('CA-049/050: pantalla ofrece aplicar, copiar, zonas, limpiar y deshacer',()=>{
  const html=renderToStaticMarkup(React.createElement(ui.default,{value:value(),catalog,onChange(){}}));
- for(const label of ['Aplicar a la selección','Copiar a la selección','Seleccionar rango','Seleccionar cuadrante','Seleccionar superior','Seleccionar inferior','Seleccionar todos','Limpiar esta línea','Deshacer acción del editor'])assert.ok(html.includes(label),label);
+ for(const label of ['Aplicar a la selección','Copiar a la selección','Seleccionar rango','Cuadrante 1','Arcada superior','Arcada inferior','Todos','Limpiar esta línea','Deshacer acción del editor'])assert.ok(html.includes(label),label);
  assert.match(html,/Shift \+ clic o arrastre/);
  const linked=value();linked.works[0].lines[0].teeth=[{tooth:14,role:'unidad'},{tooth:15,role:'unidad'}];linked.works[0].lines[0].connectors=[{tooth_a:15,tooth_b:14}];
  const bridgeCatalog=[{...catalog[0],definition:{...catalog[0].definition,charge_unit:'unidad_puente',odontogram_color:'#123456',odontogram_symbol:'■'}}];

@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S30 cerrados (detalle abajo); S31 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S32 cerrados (detalle abajo); S33 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -696,3 +696,26 @@ en el laboratorio (CA-139) y cotejo por API. Sin migración. CA-143 sigue extern
   aislada) y Destajo (retiro 400 → corregido; grupo `api` repetido: 1 458/0, `api2.log`).
 - Decisiones nuevas: V-230 formato, V-235 redacción, V-233 sin texto para `cancelada`, etiqueta de tiempos de prueba,
   V-292 frente a `ELEMENTO_REQUERIDO`, texto de restaurar sin motivo, `CANAL_INVALIDO` sin texto.
+
+## S32 · odontograma · CA-039–048, 050, 052, 053, 055, 057, 058 · 2026-10-15
+Línea base: la lógica está en `shared/captura-odontograma.mjs`; faltan textos literales (V-101, 104, 111, 112, 113,
+128, 130, 132, 141), V-101 en la aplicación al cambiar la dentición (hoy solo el trigger de 099), el marcador de
+material faltante en el diente (CA-048), los nombres de botones de la SPEC (CA-053) y pruebas por CA. Sin migración.
+1. Textos (CA-041, 043, 045, 046, 055, 057, 058): `shared/captura-odontograma.mjs`, `dominio/captura-colores.js`.
+2. Dentición y cabecera (CA-039, 040): `dominio/captura-edicion-nativa.js`, `captura-errors.js`; grupo aislado.
+3. Interfaz (CA-048, 050, 052, 053): `OdontogramaCaptura.jsx`, `odontograma-captura.css`, e2e de acciones.
+4. Cotejo por API (CA-042, 044, 045, 047), solo pruebas, grupo aislado.
+
+### Cierre de S32 · 2026-10-15 · 5/5 tareas
+- Verificado: CA-039, 040, 042, 044–048, 050, 052, 053, 055, 057, 058. Parcial: CA-041 (bloqueo al aceptar sin
+  probar), 043 (motivo en la hoja de producción).
+- Producto: textos literales V-104, 111, 112, 113, 128, 130, 132, 141; V-101 en la aplicación (edición nativa y
+  borrador); botones de zona con los nombres de la SPEC y marca de dato faltante en el diente.
+- Quinta tarea añadida en integración: `registrarCambioCabecera` no copiaba dentición, estados ni elementos y daba 503
+  en órdenes de Captura con líneas; ahora copia como el ajuste de fechas.
+- Grupos aislados nuevos: `api_s32_denticion`, `api_s32_cotejo`.
+- Regresión (`/private/tmp/captura-s32`): build y lint 0; unitarias 626/626; navegador 3/3; API 67 grupos, 1 794
+  aprobadas, 0 fallidas, 5 omitidas, 4 todo.
+- Decisiones nuevas: formato de `{lista}` en V-101; qué concepto nombra V-111; V-141 en puente y línea sin dientes;
+  «Todos» en dentición mixta sin dientes elegidos no selecciona nada; V-164 `AVISO_SIN_MOTIVO` como subcódigo.
+

@@ -1329,3 +1329,8 @@ CA-132 en adelante) con línea base nueva.
 ### Cierre S31 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S31». Regresión en `/private/tmp/captura-s31`. Siguiente: S32 (siguientes filas pendientes
 de la matriz, CA-149 en adelante sin las ya verificadas) con línea base nueva.
+
+### Cierre S32 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S32». Regresión en `/private/tmp/captura-s32`. Siguiente: S33 (§11.1 actores y acceso,
+CA-001–009 y 014) con la línea base ya hecha.
+

@@ -9,6 +9,8 @@ import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
 import {eventoOrden} from './ordenes.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
+import {errorDientesFueraAlCambiarDenticion} from '../captura-errors.js';
+import {dientesDenticion,fdiValido} from '../../../../shared/captura-odontograma.mjs';
 import {canonical,elementosComparables} from '../../../../shared/captura-edicion-comparacion.mjs';
 const fail=(code,status=409,message)=>{throw new ApiError(status,code,message);};
 const historiaClinica=dto=>({
@@ -16,6 +18,14 @@ const historiaClinica=dto=>({
  sent_items:dto.sent_items,tooth_states:dto.tooth_states,
  works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,urgent:w.urgent,urgent_marked_by:w.urgent_marked_by,requested_due_date:w.requested_due_date,lines:w.lines}))
 });
+// V-101 (CA-039): si la edición cambia la dentición y la solicitud aún trae dientes que la nueva no tiene, se rechaza con la
+// lista antes de validar el odontograma (que diría V-100 diente por diente) y antes del disparador diferido de la base.
+export function exigirDientesDentroAlCambiarDenticion(actual,body){
+ const nueva=body.header?.dentition;if(!nueva||nueva===actual||!['adulta','infantil','mixta'].includes(nueva))return;
+ const validos=new Set(dientesDenticion(nueva)),usados=[...(body.tooth_states??[]).map(s=>s.tooth),...(body.works??[]).flatMap(w=>(w.lines??[]).flatMap(l=>[...(l.teeth??[]).map(t=>t.tooth),...(l.connectors??[]).flatMap(k=>[k.tooth_a,k.tooth_b])]))];
+ const fuera=usados.filter(n=>fdiValido(n)&&!validos.has(n));
+ if(fuera.length)throw errorDientesFueraAlCambiarDenticion(nueva,fuera);
+}
 export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,body=null,lock=false}){
  const {context}=await customerContext(c,auth,contextId,{lock});
  if(!context.permissions.includes('orders.create'))fail('NO_AUTORIZADO',403);
@@ -46,6 +56,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  if(dto.cycle.approved_at&&typeof actualizarAceptacion!=='function')fail('CONFIGURACION_PENDIENTE');
  if(quoteNeeded&&dto.commercial_access&&typeof cotizarEdicion!=='function')fail('COTIZACION_REQUERIDA');
  if(typeof avisarContraparte!=='function')fail('CONFIGURACION_PENDIENTE');
+ exigirDientesDentroAlCambiarDenticion(dto.header.dentition,body);
  const result=await guardarOrdenCaptura(c,config,{auth,key,body,orderId,edicionEnviada:true});
  const currentDto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(edicionSinCambios(dto,currentDto,{body,reenviar}))throw new ApiError(422,'SIN_CAMBIOS','No hay cambios que guardar.');

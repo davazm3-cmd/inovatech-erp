@@ -2,7 +2,7 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {avisosEditorCaptura} from '../../../../../shared/captura-reporte-clinico.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
-import {arcadaFDI,dientesDenticion,ordenBoca,posicionFDI,seleccionarRango,seleccionarCuadrante,deducirRemovible,validarCapturaOdontograma,claveCantidadLineaCaptura} from '../../../../../shared/captura-odontograma.mjs';
+import {arcadaFDI,dientesDenticion,ordenBoca,posicionFDI,seleccionarRango,deducirRemovible,validarCapturaOdontograma,claveCantidadLineaCaptura} from '../../../../../shared/captura-odontograma.mjs';
 import {arcadasVisiblesGuarda,sugerenciaArcadaGuarda} from './guardaArcadaCaptura.mjs';
 import './odontograma-captura.css';
 
@@ -64,10 +64,22 @@ export function copiarDienteEditor(value,{workId,lineKey,source,destinations,met
  return {...result,value:next};
 }
 const samePosition=(a,b)=>posicionFDI(a)===posicionFDI(b);
+// R-53: botones de zona. En mixta se toma solo el diente elegido en cada posición (los ya usados en la boca o las líneas).
+export function zonaEditor(dentition,zona,elegidos=[]){
+ const base=dientesDenticion(dentition).filter(n=>zona.tipo==='cuadrante'?Math.floor(n/10)===zona.cuadrante:zona.tipo==='arcada'?arcadaFDI(n)===zona.arcada:true);
+ if(dentition!=='mixta')return ordenBoca(base);
+ const usados=new Set(elegidos);return ordenBoca(base.filter(n=>usados.has(n)));}
+export function cuadrantesDenticion(dentition){return [...new Set(dientesDenticion(dentition).map(n=>Math.floor(n/10)))];}
+// R-48: lo que falta en el diente de la línea (material del concepto o tipo de póntico).
+export function faltantesDienteEditor(meta,line,tooth){
+ const out=[];if(!line||!meta)return out;
+ if(meta.material_mode==='pide_material'&&!line.material_item_id)out.push('falta material');
+ const t=line.teeth.find(x=>x.tooth===tooth);if(t?.role==='pontico'&&!t.pontic_type)out.push('falta tipo de póntico');
+ return out;}
 
 // Componente controlado: el padre resuelve autoridad/catálogo y guarda. Ninguna petición ni autoenvío.
 export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[],onChange,disabled=false,clinicalReport=null,clinicalReportCurrent=false,contextId=null,customerId=null,maximoPorLinea=null,cantidadesSinCambio=new Set()}){
- const [selectedWork,setWork]=useState(''),[selectedLine,setLine]=useState(''),[mode,setMode]=useState('seleccion'),[role,setRole]=useState(''),[rangeA,setRangeA]=useState(''),[rangeB,setRangeB]=useState(''),[proposal,setProposal]=useState(null),[history,setHistory]=useState({past:[],future:[]}),[notice,setNotice]=useState(''),[quadrant,setQuadrant]=useState('');
+ const [selectedWork,setWork]=useState(''),[selectedLine,setLine]=useState(''),[mode,setMode]=useState('seleccion'),[role,setRole]=useState(''),[rangeA,setRangeA]=useState(''),[rangeB,setRangeB]=useState(''),[proposal,setProposal]=useState(null),[history,setHistory]=useState({past:[],future:[]}),[notice,setNotice]=useState('');
  const [selectedTeeth,setSelectedTeeth]=useState([]),[copySource,setCopySource]=useState(''),[pendingDestructive,setPendingDestructive]=useState(null);
  const selectionAnchor=useRef(null),dragging=useRef(false);
  const [targetKind,setTargetKind]=useState(''),[lookupId,setLookupId]=useState(''),[targetSource,setTargetSource]=useState(null),[targetError,setTargetError]=useState(''),[targetBusy,setTargetBusy]=useState(false);
@@ -79,6 +91,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
  useEffect(()=>{if(targetSelectionRef.current===targetSelectionKey)return;targetSelectionRef.current=targetSelectionKey;targetLookupSeq.current++;setTargetKind(line?.target_description!=null?'external':line?.target_order_id?'internal':'');setLookupId(line?.target_order_id??'');setTargetSource(null);setTargetError('');setTargetBusy(false);},[targetSelectionKey,line?.target_description,line?.target_order_id]);
  const esGuarda=meta?.category==='guardas',arcadasVista=esGuarda?arcadasVisiblesGuarda(line?.arch,line?.teeth):['superior','inferior'];
  const ns=dientesDenticion(value?.dentition).filter(n=>arcadasVista.includes(arcadaFDI(n))),states=value?.tooth_states??[],allTeeth=works.flatMap(w=>w.lines.flatMap(l=>l.teeth));
+ const elegidos=[...states.map(s=>s.tooth),...allTeeth.map(t=>t.tooth)];
  const state=n=>states.find(s=>s.tooth===n)?.state??'normal';
  const peer=n=>[...allTeeth,...states].some(t=>t.tooth!==n&&samePosition(t.tooth,n));
  const emit=next=>{setProposal(null);setNotice('');setHistory(h=>({past:[...h.past,{before:structuredClone(value),after:structuredClone(next)}],future:[]}));onChange?.(next);};
@@ -88,6 +101,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
  const toothChange=(n,fn)=>update(l=>{const t=l.teeth.find(t=>t.tooth===n);if(t)fn(t);});
  const select=n=>{if(peer(n))return;selectionAnchor.current=n;setSelectedTeeth(xs=>xs.includes(n)?xs.filter(x=>x!==n):ordenBoca([...xs,n]));};
  const selectRange=n=>{if(peer(n))return;const start=selectionAnchor.current;if(start==null){select(n);return;}setSelectedTeeth(xs=>ordenBoca([...new Set([...xs,...rangoEditor(value,start,n).filter(t=>!peer(t))]) ]));};
+ const pickZona=(zona,replace=false)=>{const ok=zonaEditor(value.dentition,zona,elegidos).filter(n=>ns.includes(n)&&!peer(n));setSelectedTeeth(xs=>ordenBoca(replace?ok:[...new Set([...xs,...ok])]));};
  const apply=(copy=false)=>{if(!line)return;const result=copy?copiarDienteEditor(value,{workId:work.id,lineKey:line.line_key,source:Number(copySource),destinations:selectedTeeth,meta}):aplicarSeleccionEditor(value,{workId:work.id,lineKey:line.line_key,teeth:selectedTeeth,role,meta});
   if(result.applied.length)emit(result.value);
   setNotice(avisoAplicacionEditor(meta?.display_name,result.applied.length,selectedTeeth.length,result.rejected));
@@ -120,16 +134,15 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
    {!works.length&&<p data-capture-id="captura.odontograma-captura.mensaje-03" data-capture-kind="mensaje">Agregue un trabajo y su concepto para capturar sus líneas.</p>}
    {value?.dentition==='mixta'&&<p data-capture-id="captura.odontograma-captura.mensaje-04" data-capture-kind="mensaje">En cada posición elija el número temporal o el permanente. Si una posición ya está usada, quite explícitamente sus referencias antes de elegir el otro número.</p>}
    {arcadasVista.map(arch=><div className="captura-arcada" key={arch}><h3>Arcada {arch}</h3><div className="captura-dientes" role="group" aria-label={`Dientes de arcada ${arch}`}>{ordenBoca(ns.filter(n=>arcadaFDI(n)===arch)).map(n=>{
-    const selected=line?.teeth.some(t=>t.tooth===n),inOther=allTeeth.some(t=>t.tooth===n)&&!selected;
-    return <button type="button" key={n} aria-label={`Diente ${n}, ${state(n)}${selected?', en línea activa':''}${inOther?', en otro trabajo o línea':''}`} aria-pressed={selectedTeeth.includes(n)} disabled={peer(n)} className={`captura-diente ${selected?'seleccionado':''} ${selectedTeeth.includes(n)?'pendiente':''} estado-${state(n)}`} style={selected?{borderColor:meta?.odontogram_color??'#1d4ed8'}:undefined} onClick={e=>click(n,e)} onPointerDown={e=>{dragging.current=true;if(!e.shiftKey)selectionAnchor.current=n;}} onPointerEnter={e=>{if(dragging.current&&e.buttons===1&&mode==='seleccion')selectRange(n);}}><span>{n}</span><small>{state(n)==='normal'?'Normal':state(n)==='ausente'?'Ausente':'Implante'}</small>{selected&&<span aria-hidden="true">{meta?.odontogram_symbol??'●'}</span>}</button>;
+    const selected=line?.teeth.some(t=>t.tooth===n),faltan=selected?faltantesDienteEditor(meta,line,n):[],inOther=allTeeth.some(t=>t.tooth===n)&&!selected;
+    return <button type="button" key={n} aria-label={`Diente ${n}, ${state(n)}${selected?', en línea activa':''}${faltan.map(f=>`, ${f}`).join('')}${inOther?', en otro trabajo o línea':''}`} aria-pressed={selectedTeeth.includes(n)} disabled={peer(n)} className={`captura-diente ${selected?'seleccionado':''} ${selectedTeeth.includes(n)?'pendiente':''} estado-${state(n)}`} style={selected?{borderColor:meta?.odontogram_color??'#1d4ed8'}:undefined} onClick={e=>click(n,e)} onPointerDown={e=>{dragging.current=true;if(!e.shiftKey)selectionAnchor.current=n;}} onPointerEnter={e=>{if(dragging.current&&e.buttons===1&&mode==='seleccion')selectRange(n);}}><span>{n}</span><small>{state(n)==='normal'?'Normal':state(n)==='ausente'?'Ausente':'Implante'}</small>{selected&&<span aria-hidden="true">{meta?.odontogram_symbol??'●'}</span>}{faltan.map(f=><small key={f} className="captura-diente-falta">{f[0].toUpperCase()+f.slice(1)}</small>)}</button>;
    })}</div></div>)}
    {line&&<>
     <div className="captura-odontograma-controles"><label>Desde<select data-capture-id="captura.odontograma-captura.campo-07" value={rangeA} onChange={e=>setRangeA(e.target.value)}><option value="">Seleccione diente</option>{ns.map(n=><option key={n} value={n}>{n}</option>)}</select></label><label>Hasta<select data-capture-id="captura.odontograma-captura.campo-08" value={rangeB} onChange={e=>setRangeB(e.target.value)}><option value="">Seleccione diente</option>{ns.map(n=><option key={n} value={n}>{n}</option>)}</select></label>
      <button type="button" disabled={!rangeA||!rangeB} onClick={()=>setSelectedTeeth(xs=>ordenBoca([...new Set([...xs,...rangoEditor(value,Number(rangeA),Number(rangeB)).filter(n=>!peer(n))])]))}>Seleccionar rango</button>
-     <label>Cuadrante<select data-capture-id="captura.odontograma-captura.campo-09" value={quadrant} onChange={e=>setQuadrant(e.target.value)}><option value="">Seleccione cuadrante</option>{[...new Set(ns.map(n=>Math.floor(n/10)))].map(q=><option key={q} value={q}>Cuadrante {q}</option>)}</select></label>
-     <button type="button" disabled={!quadrant} onClick={()=>setSelectedTeeth(xs=>ordenBoca([...new Set([...xs,...seleccionarCuadrante(Number(quadrant),value.dentition).filter(n=>!peer(n))])]))}>Seleccionar cuadrante</button>
-     {arcadasVista.map(arch=><button type="button" key={arch} onClick={()=>setSelectedTeeth(xs=>ordenBoca([...new Set([...xs,...ns.filter(n=>arcadaFDI(n)===arch&&!peer(n))])]))}>Seleccionar {arch}</button>)}
-     <button type="button" onClick={()=>setSelectedTeeth(ordenBoca(ns.filter(n=>!peer(n))))}>Seleccionar todos</button>
+     {cuadrantesDenticion(value.dentition).filter(q=>ns.some(n=>Math.floor(n/10)===q)).map(q=><button type="button" key={q} onClick={()=>pickZona({tipo:'cuadrante',cuadrante:q})}>Cuadrante {q}</button>)}
+     {arcadasVista.map(arch=><button type="button" key={arch} onClick={()=>pickZona({tipo:'arcada',arcada:arch})}>Arcada {arch}</button>)}
+     <button type="button" onClick={()=>pickZona({tipo:'todos'},true)}>Todos</button>
      <button type="button" onClick={()=>setSelectedTeeth([])}>Vaciar selección pendiente</button>
      <button type="button" disabled={!line.teeth.length&&!line.connectors.length} onClick={()=>setPendingDestructive({message:`Se quitarán ${line.teeth.length} dientes y ${line.connectors.length} conectores de esta línea.`,action:()=>update(l=>{l.teeth=[];l.connectors=[];})})}>Limpiar esta línea</button>
     </div>

@@ -55,8 +55,15 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:18});await page.mouse.up();
    for(const n of [21,22,23])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`arrastre incluye ${n}`);
    await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
-   await odont.getByRole('button',{name:'Seleccionar superior'}).click();assert.equal(await tooth(14).getAttribute('aria-pressed'),'true');
-   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();await odont.getByRole('button',{name:'Seleccionar todos'}).click();assert.equal(await tooth(41).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Arcada superior',exact:true}).click();assert.equal(await tooth(14).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();await odont.getByRole('button',{name:'Todos',exact:true}).click();assert.equal(await tooth(41).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
+
+   // CA-053: cuadrante 1 = 11 a 18; quitar uno con clic. CA-052: 13 a 33 no salta de arcada.
+   await odont.getByRole('button',{name:'Cuadrante 1',exact:true}).click();for(const n of [11,12,18])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(21).getAttribute('aria-pressed'),'false');
+   await tooth(18).click();assert.equal(await tooth(18).getAttribute('aria-pressed'),'false');
+   await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
+   await tooth(13).click();await tooth(33).click({modifiers:['Shift']});assert.equal(await tooth(33).getAttribute('aria-pressed'),'false');assert.equal(await tooth(13).getAttribute('aria-pressed'),'true');assert.equal(await tooth(22).getAttribute('aria-pressed'),'false','13 a 33 no cruza de arcada');
    await odont.getByRole('button',{name:'Vaciar selección pendiente'}).click();
 
    await tooth(14).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();

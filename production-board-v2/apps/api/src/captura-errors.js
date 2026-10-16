@@ -7,7 +7,14 @@ import {mensajeFechaConHora,traeHoraFechaCaptura} from '../../../shared/captura-
 // Nunca copiar cuerpo, issue.input ni mensajes de Zod que puedan incluir valores.
 const code=z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/);
 const problem=z.object({campo:z.string().max(300),codigo:code,mensaje:z.string().max(1200),
- maximo:z.number().int().nonnegative().optional(),actual:z.number().int().nonnegative().optional()});
+ maximo:z.number().int().nonnegative().optional(),actual:z.number().int().nonnegative().optional(),dientes:z.array(z.number().int().min(11).max(85)).max(64).optional()});
+// V-101 (R-39): cambiar la dentición deja dientes fuera. 422, con el texto literal de la SPEC y la lista de dientes.
+export function errorDientesFueraAlCambiarDenticion(nueva,dientes){
+ const lista=[...new Set(dientes)].sort((a,b)=>a-b),mensaje=`Con la dentición ${nueva} quedan fuera los dientes ${lista.join(', ')}. Quítelos de sus líneas antes de cambiarla.`;
+ const error=new ApiError(422,'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje);
+ Object.assign(error,{field_errors:[{campo:'header.dentition',codigo:'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje,dientes:lista}],work_errors:[]});
+ return error;
+}
 const duplicateWork=z.object({category:z.string(),teeth:z.array(z.number().int()),concepts:z.array(z.string().uuid()),arches:z.array(z.string()),concept_labels:z.array(z.string()).optional()});
 const duplicate=z.object({visible:z.array(z.object({order_id:z.string().uuid().optional(),can_repeat:z.boolean().optional(),works:z.array(duplicateWork),folio:z.string().nullable(),date:z.union([z.string(),z.date()]),date_label:z.string().optional(),state:z.string(),captured_by_name:z.string().nullable().optional(),channel:z.string().nullable().optional(),patient_reference:z.string().optional()})),outside_scope:z.boolean(),window:z.object({valor:z.number().int().positive(),unidad:z.enum(['horas','dias_calendario','dias_habiles'])})});
 const decimal=z.string().regex(/^-?[0-9]+\.[0-9]{2}$/).nullable();

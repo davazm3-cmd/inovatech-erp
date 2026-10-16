@@ -18,3 +18,4 @@
 .captura-diente small {font-size:.65rem;}
 .captura-linea-dientes {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.75rem;list-style:none;padding:0;}
 .captura-linea-dientes li,.captura-implante {border:1px solid #cbd5e1;border-radius:.25rem;padding:.75rem;}
+.captura-diente .captura-diente-falta {color:#b45309;font-weight:600;}
