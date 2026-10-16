@@ -1364,3 +1364,7 @@ Siguiente: S40 fundamentos (CSRF CA-004, textos CA-009/064).
 ### Cierre S40 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S40». Regresión en `/private/tmp/captura-s40`. Sin migración (siguiente libre: 177).
 Siguiente: S41 pantalla de cotización (CA-113, 114, 115, 062).
+
+### Cierre S41 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S41». Regresión en `/private/tmp/captura-s41`. Sin migración (siguiente libre: 177).
+Siguiente: S42 compromiso y urgencia (CA-113 V-252, 123, 126, 127, 234, 130).

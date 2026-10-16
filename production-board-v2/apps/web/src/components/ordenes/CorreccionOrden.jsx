@@ -170,7 +170,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
           {!solicitantes.some((s) => s.requesting_dentist_id === dentist) && <option value={dentist}>Solicitante actual</option>}
           {solicitantes.map((s) => <option key={s.requesting_dentist_id} value={s.requesting_dentist_id}>{s.display_name}</option>)}</select></label>
       </div>
-      <p className="text-sm text-muted-foreground">La fecha solicitada y las instrucciones comunes se cambian con el cambio controlado de la orden, no aquí.</p>
+      <p className="text-sm text-muted-foreground">La fecha deseada y las instrucciones comunes se cambian con el cambio controlado de la orden, no aquí.</p>
       {orden.works.map((work) => {
         const e = edits[work.work_id];
         const actual = itemDe(work.catalog_item_id);

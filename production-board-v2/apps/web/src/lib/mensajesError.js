@@ -9,7 +9,7 @@
 // se nombra «un dato del formulario»: nunca se muestra el nombre técnico.
 export const NOMBRES_CAMPO = Object.freeze({
   patient_reference: 'Referencia del paciente',
-  requested_due_date: 'Fecha solicitada',
+  requested_due_date: 'Fecha deseada',
   committed_due_date: 'Fecha compromiso',
   due_date: 'Fecha de vencimiento',
   received_at: 'Fecha de recepción',

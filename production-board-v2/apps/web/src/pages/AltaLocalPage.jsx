@@ -339,7 +339,7 @@ export default function AltaLocalPage() {
             <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
             <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
             <div><dt>Revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
-            <div><dt>Fecha solicitada</dt><dd>{shownDetail.header.requested_due_date || 'Sin indicar'}</dd></div>
+            <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date || 'Sin fecha'}</dd></div>
             <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
           </dl>
           <h3 className="font-semibold">Trabajos de la misma orden ({shownDetail.works.length})</h3>
@@ -366,7 +366,7 @@ export default function AltaLocalPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1 block">Paciente (referencia)<Input required aria-label="Paciente (referencia)" value={patient} aria-describedby="contador-paciente" aria-invalid={longitudTexto(patient)>300} onChange={(event) => setPatient(event.target.value)} /><span id="contador-paciente" className="block text-xs">{longitudTexto(patient)} / 300 caracteres</span></label>
                 <label className="space-y-1 block">Dentista solicitante<select aria-label="Dentista solicitante" required className={control} value={dentist} onChange={(event) => setDentist(event.target.value)}><option value="">Seleccione un solicitante autorizado</option>{solicitantes.map((item) => <option key={item.requesting_dentist_id} value={item.requesting_dentist_id}>{item.display_name} ({item.capture_contexts.join(', ')})</option>)}</select></label>
-                <label className="space-y-1 block">Fecha solicitada (opcional)<Input type="date" min={hoyLocal()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /><span className="block text-xs text-muted-foreground">Hoy o una fecha posterior.</span></label>
+                <label className="space-y-1 block">Fecha deseada (opcional)<Input type="date" min={hoyLocal()} value={dueDate} onChange={(event) => setDueDate(event.target.value)} /><span className="block text-xs text-muted-foreground">Hoy o una fecha posterior.</span></label>
               </div>
               <label className="space-y-1 block">Instrucciones comunes (opcional)<textarea className={control} aria-label="Instrucciones comunes (opcional)" value={instructions} aria-describedby="contador-instrucciones" aria-invalid={longitudTexto(instructions)>10000} onChange={(event) => setInstructions(event.target.value)} /><span id="contador-instrucciones" className="block text-xs">{longitudTexto(instructions)} / 10,000 caracteres</span></label>
               {works.map((work, index) => <fieldset key={work.key} className="rounded-md border p-4 space-y-3">

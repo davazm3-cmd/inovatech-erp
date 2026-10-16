@@ -168,7 +168,7 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await coord.context.close();
 });
 
-test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
+test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
   const [orden] = await q(`SELECT oa.order_id AS id,oa.folio FROM order_admin oa WHERE oa.review_status='en_revision' AND oa.delivered_at IS NULL
     ORDER BY (SELECT count(*) FROM works w WHERE w.order_id=oa.order_id) DESC,oa.folio_number LIMIT 1`);
   assert.ok(orden, 'una orden en revisión');
@@ -195,8 +195,8 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Cambiar fechas'}).click();
   const dlg = coord.page.getByRole('dialog').filter({hasText: `Cambiar fechas de ${orden.folio}`});
-  await dlg.getByLabel('Fecha solicitada por el cliente').fill('2099-04-15');
-  await dlg.getByLabel('Fecha de recepción declarada (hora local)').fill('2026-10-02T10:15');
+  await dlg.getByLabel('Fecha deseada', {exact: true}).fill('2099-04-15');
+  await dlg.getByLabel('Fecha de recepción (hora local)').fill('2026-10-02T10:15');
   const guardar = dlg.getByRole('button', {name: 'Guardar fechas'});
   await dlg.getByLabel('Motivo', {exact: true}).fill(`El cliente aclaró la fecha que pidió (e2e ${tag})`);
   await dlg.getByLabel('Justificación del impacto').fill('Las fechas no cambian el diseño, el material ni la ruta');
@@ -211,7 +211,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   const [cambio] = await q(`SELECT c.classification,c.reason,(SELECT count(*)::int FROM order_header_change_works x WHERE x.change_id=c.id AND NOT x.affected) AS cubiertos
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
-  // Visible: la hoja muestra la fecha solicitada nueva y la actividad registra el cambio.
+  // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
   await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));

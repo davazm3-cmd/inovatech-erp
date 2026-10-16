@@ -65,7 +65,7 @@ export function OrdenesSinAvance({ open, onOpenChange, onAbrir }) {
                     </div>
                     <p className="mt-1 text-[11px] text-muted-foreground">
                       Último avance: {fecha(o.ultimo_avance)}{o.ultimo_evento ? ` · ${o.ultimo_evento}` : ' · movimiento de material'}
-                      {o.committed_due_date ? ` · compromiso ${o.committed_due_date}` : ''}
+                      {o.committed_due_date ? ` · fecha compromiso ${o.committed_due_date}` : ''}
                     </p>
                     <p className="mt-0.5 text-[11px]">
                       {o.abiertas} reserva(s) abierta(s){o.faltantes ? `, ${o.faltantes} faltante(s)` : ''}: <span className="font-mono">{o.articulos}</span>

@@ -103,7 +103,7 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
                 <TableHead className="text-[11px]">Dentista</TableHead>
                 <TableHead className="text-[11px]">Estación actual</TableHead>
                 <TableHead className="text-[11px]">ETA</TableHead>
-                <TableHead className="text-[11px]">Fecha Compromiso</TableHead>
+                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
                 <TableHead className="text-right text-[11px]">Buffer Disponible</TableHead>
                 <TableHead className="text-[11px]">Estado de Compromiso</TableHead>
                 <TableHead className="w-[90px]" />
@@ -190,7 +190,7 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
 
       <FlowNote>
         ETA (estimación) = ahora + Σ (espera base configurada + minutos estándar) de los nodos que faltan, incluido el actual.
-        Buffer Disponible = Fecha Compromiso − ETA. En riesgo cuando el buffer es menor a {PLAZOS.umbralRiesgoH ?? '—'} h
+        Buffer Disponible = Fecha compromiso − ETA. En riesgo cuando el buffer es menor a {PLAZOS.umbralRiesgoH ?? '—'} h
         (configuración de plazos); incumplido cuando es negativo. UP y fechas registradas en la base.
       </FlowNote>
     </div>

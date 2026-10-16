@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+// CA-121 / R-121: las pantallas heredadas fuera de Captura nombran las tres fechas de la orden con el término literal
+// de la SPEC: «Fecha deseada», «Fecha de recepción» y «Fecha compromiso»; la deseada vacía se dice «Sin fecha».
+const W = 'apps/web/src/';
+const leer = (r) => readFileSync(W + r, 'utf8');
+
+const ARCHIVOS = [
+  'components/ordenes/OrdenesPage.jsx', 'components/ordenes/columnas.js', 'components/ordenes/impresion.js',
+  'components/ordenes/OrdenesSinAvance.jsx', 'components/ordenes/AccionesOrden.jsx', 'components/ordenes/CorreccionOrden.jsx',
+  'components/produccion/orden/Resumen.jsx', 'components/produccion/SlaEngine.jsx', 'components/flow/UnitTimelineSheet.jsx',
+  'components/flow/ContenidoProductivoUnidad.jsx', 'components/logistica/Centro.jsx', 'components/logistica/Custodia.jsx',
+  'components/logistica/FlujoLogistico.jsx', 'pages/AltaLocalPage.jsx', 'lib/mensajesError.js',
+];
+
+test('CA-121: ninguna pantalla heredada usa un nombre viejo de la fecha deseada, de recepción o compromiso', () => {
+  const prohibidos = [/Fecha solicitada/i, /Recepción declarada/, /recepción declarada/, /Fecha Compromiso/, /Fecha de entrega/i, /Fecha promesa/i];
+  for (const a of ARCHIVOS) {
+    const t = leer(a).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    for (const p of prohibidos) assert.doesNotMatch(t, p, `${a} usa ${p}`);
+  }
+});
+
+test('CA-121: Órdenes, detalle e impresión exigen los términos literales', () => {
+  const o = leer('components/ordenes/OrdenesPage.jsx');
+  assert.match(o, />Fecha compromiso<\/TableHead>/);
+  assert.match(o, /label="Fecha deseada" value=\{order\.requestedDueDate \|\| 'Sin fecha'\}/);
+  assert.match(o, /label="Fecha de recepción"/);
+  assert.match(o, /label="Fecha compromiso"/);
+  assert.match(leer('components/ordenes/columnas.js'), /id: 'compromiso', label: 'Fecha compromiso'/);
+  assert.match(leer('components/ordenes/impresion.js'), /'Ingreso', 'Fecha compromiso'/);
+  assert.match(leer('components/ordenes/impresion.js'), /\['Fecha compromiso', /);
+  const r = leer('components/produccion/orden/Resumen.jsx');
+  assert.match(r, /label="Fecha deseada" value=\{d\.requested_due_date \? .+ : 'Sin fecha'\}/);
+  assert.match(r, /label="Fecha compromiso"/);
+  const a = leer('pages/AltaLocalPage.jsx');
+  assert.match(a, /<dt>Fecha deseada<\/dt><dd>\{shownDetail\.header\.requested_due_date \|\| 'Sin fecha'\}/);
+  assert.match(a, /Fecha deseada \(opcional\)/);
+  assert.match(leer('lib/mensajesError.js'), /requested_due_date: 'Fecha deseada'/);
+});
+
+test('CA-121: tablero, logística y cambio de fechas usan «Fecha compromiso» y «Fecha de recepción»', () => {
+  assert.match(leer('components/produccion/SlaEngine.jsx'), />Fecha compromiso<\/TableHead>/);
+  assert.match(leer('components/flow/UnitTimelineSheet.jsx'), /Fecha compromiso:/);
+  assert.match(leer('components/logistica/Centro.jsx'), /label="Fecha compromiso"/);
+  assert.match(leer('components/logistica/FlujoLogistico.jsx'), />Fecha compromiso \{t\.due_date\}</);
+  const f = leer('components/flow/ContenidoProductivoUnidad.jsx');
+  assert.match(f, /Fecha de recepción: /);
+  assert.match(f, /Fecha deseada de la orden: /);
+  assert.match(f, /Fecha deseada del trabajo: /);
+  const c = leer('components/ordenes/AccionesOrden.jsx');
+  assert.match(c, />Fecha deseada<\/Label>/);
+  assert.match(c, />Fecha de recepción \(hora local\)<\/Label>/);
+});

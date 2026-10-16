@@ -83,3 +83,17 @@ export const pedidoSinCotizarCaptura=record=>record?.quote?.total==null;
 export const textoPrecioFaltanteAceptarCaptura=(conceptos,economia=true)=>textoPreciosFaltantes({conceptos,n:conceptos.length,economia});
 // V-319 (R-235, CA-235): avisos «El descuento de {línea} se quitará porque cambió {qué}» de la vista previa, antes de guardar.
 export const avisosDescuentoRetiradoCaptura=preview=>(preview?.avisos??[]).filter(a=>a?.codigo==='DESCUENTO_RETIRADO'&&typeof a.mensaje==='string').map(a=>({linea_id:a.linea_id??null,mensaje:a.mensaje}));
+// CA-113/CA-115: inicial y actual lado a lado. Une las líneas por clave estable (trabajo, tipo y precio); no calcula dinero:
+// muestra el neto que devolvió el servidor de cada cotización. Sin dos cotizaciones distintas no hay comparación.
+const claveLinea=l=>`${l.work_line_key??l.line_no}|${l.line_kind}|${l.price_key??''}`;
+export function comparacionCotizacionCaptura(initial,current){
+ if(!initial||!current||initial.quote?.quote_revision===current.quote?.quote_revision)return null;
+ const antes=new Map((initial.lines??[]).map(l=>[claveLinea(l),l])),vistas=new Set();
+ const filas=(current.lines??[]).map(l=>{const k=claveLinea(l),a=antes.get(k)??null;vistas.add(k);
+  return {clave:k,nombre:nombreLineaCaptura(l),version:l.catalog_item_version??null,inicial:a?netoLineaCaptura(a):null,actual:netoLineaCaptura(l),estado:a?(netoLineaCaptura(a)===netoLineaCaptura(l)?'igual':'cambio'):'nueva'};});
+ for(const[k,a]of antes)if(!vistas.has(k))filas.push({clave:k,nombre:nombreLineaCaptura(a),version:a.catalog_item_version??null,inicial:netoLineaCaptura(a),actual:null,estado:'quitada'});
+ return {filas,totalInicial:pedidoSinCotizarCaptura(initial)?'Sin cotizar':dineroCaptura(initial.quote?.total),totalActual:pedidoSinCotizarCaptura(current)?'Sin cotizar':dineroCaptura(current.quote?.total)};
+}
+export const textoVersionConceptoCaptura=l=>l?.catalog_item_version==null||l.catalog_item_version===''?'':`versión ${l.catalog_item_version}`;
+const ESTADOS_COMPARACION={nueva:'línea nueva',quitada:'línea quitada',cambio:'cambió',igual:''};
+export const textoEstadoComparacionCaptura=estado=>ESTADOS_COMPARACION[estado]??'';

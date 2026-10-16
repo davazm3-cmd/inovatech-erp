@@ -526,14 +526,14 @@ export function CambiarFechasDialog({ order, open, onOpenChange, onDone }) {
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5">
-            <Label htmlFor="fecha-solicitada" className="text-xs">Fecha solicitada por el cliente</Label>
+            <Label htmlFor="fecha-solicitada" className="text-xs">Fecha deseada</Label>
             <div className="flex items-center gap-2">
               <Input id="fecha-solicitada" type="date" value={solicitada} onChange={(e) => setSolicitada(e.target.value)} className="h-9" />
               <Button type="button" variant="ghost" size="sm" disabled={!solicitada} onClick={() => setSolicitada('')}>Sin fecha</Button>
             </div>
           </div>
           <div className="grid gap-1.5">
-            <Label htmlFor="fecha-recepcion" className="text-xs">Fecha de recepción declarada (hora local)</Label>
+            <Label htmlFor="fecha-recepcion" className="text-xs">Fecha de recepción (hora local)</Label>
             <div className="flex items-center gap-2">
               <Input id="fecha-recepcion" type="datetime-local" value={recepcion} onChange={(e) => setRecepcion(e.target.value)} className="h-9" />
               <Button type="button" variant="ghost" size="sm" disabled={!recepcion} onClick={() => setRecepcion('')}>Sin fecha</Button>

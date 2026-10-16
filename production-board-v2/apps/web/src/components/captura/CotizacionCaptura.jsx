@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoDescuentoCaptura,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoDescuentoDentistaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura} from './cotizacion-ui.mjs';
+import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoDescuentoCaptura,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoDescuentoDentistaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
 import PanelComoSeCalcula from './PanelComoSeCalcula.jsx';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
@@ -10,6 +10,14 @@ function ContadorMotivo({value,field}){const actual=longitudTexto(value);return 
 export function AvisosDescuentoRetirado({preview}){
  return <>{avisosDescuentoRetiradoCaptura(preview).map((a,i)=><p key={i} data-capture-id="captura.cotizacion-captura.estado-02" data-capture-kind="estado" data-capture-instance={a.linea_id??String(i)} data-help-id="captura.cotizacion" role="status">{a.mensaje}</p>)}</>;
 }
+function Comparacion({initial,current}){
+ const c=comparacionCotizacionCaptura(initial,current);if(!c)return null;
+ return <section data-capture-id="captura.cotizacion-captura.pantalla-06" data-capture-instance="Comparación" data-help-id="captura.cotizacion"><h3>Cotización inicial y actual</h3>
+  <table><caption>Comparación de la cotización inicial con la actual</caption><thead><tr><th>Concepto</th><th>Inicial</th><th>Actual</th><th>Cambio</th></tr></thead><tbody>
+   {c.filas.map(f=><tr key={f.clave}><td>{f.nombre}{f.version?` · versión ${f.version}`:''}</td><td>{f.inicial??'—'}</td><td>{f.actual??'—'}</td><td>{textoEstadoComparacionCaptura(f.estado)}</td></tr>)}
+  </tbody></table>
+  <p><strong>Total inicial: {c.totalInicial}</strong></p><p><strong>Total actual: {c.totalActual}</strong></p></section>;
+}
 function Desglose({title,record,verImportes=true}){
  if(!record)return <section data-capture-id="captura.cotizacion-captura.pantalla-01" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3><p>Aún no hay una cotización guardada.</p></section>;
  const faltan=textoFaltanPreciosCaptura(record),sinCotizar=pedidoSinCotizarCaptura(record),lines=record.lines??[];
@@ -17,7 +25,7 @@ function Desglose({title,record,verImportes=true}){
   {faltan&&<p data-capture-id="captura.cotizacion-captura.mensaje-08" data-capture-kind="mensaje">{faltan}</p>}</section>;
  return <section data-capture-id="captura.cotizacion-captura.pantalla-02" data-capture-instance={title} data-help-id="captura.cotizacion"><h3>{title}</h3>
   <table><caption>Desglose de {title.toLowerCase()}</caption><thead><tr><th>Concepto</th><th>Dientes</th><th>Unidad</th><th>Cantidad × precio</th><th>Origen</th><th>Importe</th><th>Descuento</th><th>Ajuste</th><th>Neto</th></tr></thead><tbody>
-   {lines.map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{nombreLineaCaptura(l)}{l.line_kind==='material'?' · Material':''}{l.concept_inactive?' · concepto desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{dientesLineaCaptura(l)}</td><td>{unidadCobroCaptura(l.charge_unit)}</td><td>{cantidadPrecioCaptura(l)}</td><td>{origenLineaCaptura(l)}</td><td>{importeLineaCaptura(l)}</td><td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small data-capture-id="captura.cotizacion-captura.mensaje-01" data-capture-kind="mensaje"> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{netoLineaCaptura(l)}</td></tr>)}
+   {lines.map((l,i)=><tr key={`${l.quote_revision??''}:${l.line_no??i}`}><td>{nombreLineaCaptura(l)}{l.line_kind==='material'?' · Material':''}{textoVersionConceptoCaptura(l)?` · ${textoVersionConceptoCaptura(l)}`:''}{l.concept_inactive?' · concepto desactivado':''}{l.carried_from_quote_revision?' · Precio conservado':''}</td><td>{dientesLineaCaptura(l)}</td><td>{unidadCobroCaptura(l.charge_unit)}</td><td>{cantidadPrecioCaptura(l)}</td><td>{origenLineaCaptura(l)}</td><td>{importeLineaCaptura(l)}</td><td>{l.line_discount_amount==null?'—':dineroCaptura(l.line_discount_amount)}{l.line_discount_reason&&<small data-capture-id="captura.cotizacion-captura.mensaje-01" data-capture-kind="mensaje"> · {l.line_discount_reason}</small>}</td><td>{l.adjustment_amount==null?'—':dineroCaptura(l.adjustment_amount)}</td><td>{netoLineaCaptura(l)}</td></tr>)}
   </tbody></table>
   {(record.works??[]).map(w=><div key={w.work_id}>
    {incluidosCaptura(w,lines).map((a,i)=><p key={i}>{a.nombre}: {a.incluidoEn?`incluido en ${a.incluidoEn}`:'incluido'}</p>)}
@@ -46,7 +54,7 @@ export default function CotizacionCaptura({verImportes=true,commercialAccess,cur
   {error&&<p data-capture-id="captura.cotizacion-captura.error-01" role="alert">{error}</p>}
   {commercialAccess.frozen&&<p data-capture-id="captura.cotizacion-captura.mensaje-02" data-capture-kind="mensaje">El precio está congelado. Puede consultar el desglose.</p>}
   {commercialAccess.closed&&<p data-capture-id="captura.cotizacion-captura.mensaje-03" data-capture-kind="mensaje">La orden está cerrada.</p>}
-  <Desglose title="Cotización inicial" record={initial} verImportes={verImportes}/><Desglose title="Cotización actual" record={current} verImportes={verImportes}/>
+  <Desglose title="Cotización inicial" record={initial} verImportes={verImportes}/><Desglose title="Cotización actual" record={current} verImportes={verImportes}/>{verImportes&&<Comparacion initial={initial} current={current}/>}
   {preview&&<section data-capture-id="captura.cotizacion-captura.pantalla-04" data-help-id="captura.cotizacion" aria-label="Vista previa"><h3>Vista previa</h3><p data-capture-id="captura.cotizacion-captura.mensaje-04" data-capture-kind="mensaje">Total: {preview.total==null?'Sin cotizar':dineroCaptura(preview.total)}</p>
    <AvisosDescuentoRetirado preview={preview}/>
    {(preview.avisos??[]).filter(a=>a?.codigo!=='DESCUENTO_RETIRADO').map((a,i)=><p data-capture-id="captura.cotizacion-captura.estado-01" data-capture-instance={a.codigo??a.mensaje??String(a)} key={i} role="status">{a.mensaje??a}</p>)}

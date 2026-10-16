@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S40 cerrados (detalle abajo); S41 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S41 cerrados (detalle abajo); S42 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -929,3 +929,24 @@ pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S4
   V-081 inalcanzable desde el catálogo; columnas `adjustment_*` sin llenar (una línea tiene varios ajustes);
   `DESCUENTO_DOBLE` frente al 400 de formato; descuentos y ajustes fuera de la historia; /alta-local sin mensaje cuando
   el contexto de recepción no puede crear órdenes.
+
+## S41 · pantalla de cotización y fechas · CA-062, 113, 114, 115, 121, 237 · 2026-10-16
+1. CA-113, 114, 115: la pantalla de cotización muestra la versión del concepto, la inicial junto a la nueva y la línea
+   nueva con precio vigente; revisor sin economía (DEC-CAP-76) por API.
+2. CA-062: aviso V-357 en la pantalla de alta de concepto, si la SPEC la define.
+3. CA-121: vocabulario de fechas en las pantallas heredadas (Órdenes, impresión).
+4. CA-237: prueba de navegador de «Fecha deseada por trabajo» y respuesta por trabajo al aceptar.
+
+### Cierre de S41 · 2026-10-16 · 4/4 tareas (T2 detenida por falta de SPEC)
+- Verificados: CA-115, 121, 237. Parciales: CA-062, 113, 114. Matriz: 175 verificados, 58 parciales, 9 pendientes.
+- Producto: pantalla de cotización con versión del concepto y comparación inicial/actual (`cotizacion-ui.mjs`,
+  `CotizacionCaptura.jsx`); vocabulario de fechas en 15 pantallas heredadas y en el cambio productivo de Captura.
+- T2 no construyó el alta de concepto: la SPEC no define la pantalla.
+- La e2e nueva de CA-237 filtra contextos activos (otras e2e desactivan los suyos al terminar).
+- Grupos aislados nuevos: `api_s41_cotizacion`, `api_s41_fecha_trabajo`; e2e `captura-s41-fecha-trabajo` en la lista.
+- Regresión (`/private/tmp/captura-s41`): build y lint verdes; unitarias 772/772; e2e 11/12 y lista completa 12/12 tras
+  el filtro; CA-174 1/1; instalación 2/2; API 97 grupos, 2 026 aprobadas, 0 fallidas, 5 omitidas, 9 todo.
+- Fuera de Captura y previas (fallan igual en `eb9d436`): `erp-bloques` G «Aceptar doctores sin clínica»
+  (`OPCION_NO_DISPONIBLE`) y `erp-uxresto-etapa6` H-113 (tablero de flujo vacío).
+- Decisiones nuevas para David: forma del alta de concepto; rótulos de la comparación de cotizaciones; columnas
+  «Trabajo»/«Repetición»; vacíos de la fecha compromiso; respuesta de un solo trabajo como fila de trabajo (§5.3).

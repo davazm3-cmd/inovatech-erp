@@ -93,7 +93,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         <Field label="Dentista" value={d.dentist_name} />
         <Field label="Cliente responsable" value={d.customer_name} />
         <Field label="Ingreso" value={fmtFechaHora(d.submitted_at)} />
-        <Field label="Fecha solicitada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : null} />
+        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : 'Sin fecha'} />
         <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(`${d.committed_due_date}T12:00:00`) : 'Se confirma al aprobar'} />
         <Field label="Sede" value={d.site_name} />
         <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar',

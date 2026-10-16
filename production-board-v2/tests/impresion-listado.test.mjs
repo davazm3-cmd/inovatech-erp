@@ -19,7 +19,7 @@ const ORDENES = [
   { code: 'ORD-9002', patient: 'Paciente <Dos> & Cía · SINTÉTICO', doctor: 'Dr. Ejemplo · SINTÉTICO', customerName: null, work: 'Guarda oclusal × 2',
     estadoGeneral: 'aprobada', fecha: '2026-10-02', committedDueDate: null, monto: null, saldo: null },
 ];
-const BASE = ['Folio', 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Compromiso'];
+const BASE = ['Folio', 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Fecha compromiso'];
 const columnas = (html) => [...html.matchAll(/<th>([^<]*)<\/th>/g)].map((m) => m[1]);
 const filas = (html) => [...html.matchAll(/<tr>((?:<td>[^]*?<\/td>)+)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td>([^]*?)<\/td>/g)].map((c) => c[1]));
 const sinPaciente = (html) => !/Paciente Uno|Paciente &lt;Dos&gt;|Paciente <Dos>/.test(html);
