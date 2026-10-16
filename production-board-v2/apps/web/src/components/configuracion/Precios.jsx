@@ -126,7 +126,8 @@ export function SegmentosView() {
             rows={data.items}
             rowClassName={(r) => (r.active ? undefined : 'opacity-60')}
             columns={[
-              { key: 'name', label: 'Segmento', render: (r) => (<div><p className="font-medium text-foreground">{r.name}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p></div>) },
+              { key: 'name', label: 'Segmento', render: (r) => (<div><p className="font-medium text-foreground">{r.name}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p>
+                {r.excepciones_por_revisar?.length > 0 && <p className="text-[10px] font-medium text-amber-700" data-excepciones-por-revisar="si">Excepciones por revisar: {r.excepciones_por_revisar.map((e) => `${e.concepto} (excepción ${limpio(e.excepcion)}, lista ${limpio(e.lista)})`).join('; ')}</p>}</div>) },
               { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
               { key: 'discount', label: 'Descuento', render: (r) => <span className="font-mono text-foreground/80">{limpio(r.discount_pct)}%</span> },
               { key: 'lista', label: 'Lista de precios', render: (r) => <span className="text-foreground/80">{r.price_list_name || 'Predeterminada'}</span> },
@@ -144,7 +145,7 @@ export function SegmentosView() {
           <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Dar de baja el segmento' : 'Reactivar el segmento'} accion={estado?.active ? 'Dar de baja' : 'Reactivar'}
             destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
             descripcion={estado?.active
-              ? <p>{estado?.clientes} cliente(s) tienen este segmento. Mientras esté de baja, sus órdenes se cotizan con su lista propia o la predeterminada, sin el descuento del segmento.</p>
+              ? <><p>{estado?.clientes} cliente(s) tienen este segmento{estado?.clientes_afectados?.length ? `: ${estado.clientes_afectados.join(', ')}` : ''}. Mientras esté de baja, sus órdenes se cotizan con su lista propia o la predeterminada, sin el descuento del segmento.</p></>
               : <p>{estado?.name} volverá a aplicarse a sus clientes.</p>} />
         </div>
       )}
@@ -373,7 +374,8 @@ function MatrizPrecios({ onListasChanged, version }) {
               rowClassName={(r) => (r.enabled ? undefined : 'opacity-60')}
               columns={[
                 { key: 'variante', label: 'Tipo de trabajo', render: (r) => (
-                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[10px] text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p></div>
+                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[10px] text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
+                    {r.por_revisar && <p className="text-[10px] font-medium text-amber-700" data-por-revisar="si">Por revisar: la unidad de cobro cambió de {r.por_revisar_de} a {r.por_revisar_a}</p>}</div>
                 ) },
                 ...listas.map((l) => ({
                   key: l.id, label: `${l.name}${l.is_default ? ' ★' : ''}`, render: (r) => {

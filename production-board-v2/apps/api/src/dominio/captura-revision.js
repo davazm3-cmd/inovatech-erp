@@ -3,7 +3,8 @@ import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js'
 import {exigirElementoCaptura} from './captura-elementos.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {requireAny,requireSettings,labToday,audit} from '../comun.js';
+import {requireAny,requireSettings,labToday,audit,labScope} from '../comun.js';
+import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
@@ -32,12 +33,20 @@ export async function contextoRevisionCaptura(c,config,auth,{orderId,contextId,e
  if(dto.cycle.review_status!=='en_revision')fail('TRANSICION_INVALIDA');
  return {dto,resolved};
 }
+// V-080: nombra los conceptos sin precio de la cotización; con la economía a quien la ve, sin ella a quien no (R-102, R-20).
+async function preciosPendientesV080(c,config,auth,{orderId,quoteRevision}){
+ const names=(await c.query("SELECT display_name FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 AND price_status='sin_precio' ORDER BY line_no",[config.labId,orderId,quoteRevision])).rows.map(r=>r.display_name).filter(Boolean);
+ const unique=[...new Set(names)];
+ if(!unique.length)return null;
+ return textoPreciosFaltantes({conceptos:unique,n:unique.length,economia:labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')});
+}
 export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null}){
  if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
  else await exigirSinSolicitudesCambioCaptura(c,config,dto.order_id);
  const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
  const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
-  if(['COTIZACION_DESACTUALIZADA','ACEPTACION_INCOMPLETA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
+  if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(texto=>{add(e.code,texto??e.message);return null;});}
+  if(['COTIZACION_DESACTUALIZADA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
  if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');
  if(!(await c.query('SELECT 1 FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.dentist_id=$3 AND cd.active AND d.active',[config.labId,dto.customer_id,dto.header.requesting_dentist_id])).rowCount)add('DENTISTA_NO_ACTIVO','El dentista debe seguir vinculado y activo.');

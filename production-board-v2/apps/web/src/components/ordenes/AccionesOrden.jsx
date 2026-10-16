@@ -30,6 +30,7 @@ import { evaluarTopeCredito } from '@/lib/credito';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import { RutasTrabajos, ajustesValidos, rutasParaEnviar, tieneAlternas } from './RutasTrabajos';
 import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
+import { textoPreciosFaltantes } from '../../../../../shared/captura-textos-cotizacion.mjs';
 
 // Ámbitos de configuración sin los que la orden no se aprueba (H-26): el servidor los informa en la cotización.
 const AJUSTES_PENDIENTES = { 'comercial.precios': 'Reglas de precio', 'clientes.estados': 'Estados de clínica', 'finanzas.credito': 'Política de crédito' };
@@ -40,8 +41,9 @@ const importeValido = (v) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(v);
 // el servidor en el rechazo PRECIOS_PENDIENTES y en la bitácora.
 const conceptoSinPrecio = (m) => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`;
 // AUD-55 (David, 2026-10-07): sin la economía de las órdenes no se fija el importe manual (AUD-28). Con un precio faltante,
-// «Aprobar orden» queda deshabilitado con esta explicación, la misma que da el rechazo PRECIOS_PENDIENTES del servidor.
-const textoFaltaPrecio = (faltan) => `Falta el precio de ${faltan.map(conceptoSinPrecio).join(', ')}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`;
+// «Aprobar orden» queda deshabilitado con esta explicación, la misma que da el rechazo PRECIOS_PENDIENTES del servidor
+// (V-080, variante sin economía).
+const textoFaltaPrecio = (faltan) => textoPreciosFaltantes({ conceptos: faltan.map(conceptoSinPrecio), economia: false });
 
 // `economia`: si la sesión ve la economía de las órdenes. Sin ella, el rechazo PRECIOS_PENDIENTES ya dice quién aprueba la orden
 // (AUD-55) y no se le sugiere el importe manual.

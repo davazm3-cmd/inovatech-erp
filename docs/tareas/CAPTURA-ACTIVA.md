@@ -1313,3 +1313,7 @@ sobredentadura en Removible y unidad del aditamento (R-78), formato de la fórmu
 ### Cierre S27 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S27». Regresión en `/private/tmp/captura-s27`. Siguiente: S28 (siguientes filas pendientes
 por dependencia) con línea base nueva.
+
+### Cierre S28 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S28». Regresión en `/private/tmp/captura-s28`. Siguiente: S29 (CA-106 en adelante) con línea
+base nueva.

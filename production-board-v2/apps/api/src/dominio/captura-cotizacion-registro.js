@@ -111,7 +111,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
      const [base,special,exception]=await Promise.all([price(defaultList,def.item,priceLookupKey),price(order.customer_list,def.item,priceLookupKey),price(segment?.price_list_id,def.item,priceLookupKey)]);
      if(exception)segment.excepciones.push({concepto_id:def.item,clave_precio:key,precio:exception.price,revision:exception.revision});
      const selected=special??(segment?.activo&&pricing.payload.precio_por_segmento&&exception?exception:null)??base;
-     const entry={id,concepto_id:def.item,concepto_revision:meta.version,material_id:def.replacement?def.item:line.material_item_id,celda_id:cell?.price_key??null,
+     const entry={id,nombre:meta.display_name,concepto_id:def.item,concepto_revision:meta.version,material_id:def.replacement?def.item:line.material_item_id,celda_id:cell?.price_key??null,
       clase:meta.concept_class,unidad:cell?.active?cell.charge_unit:meta.charge_unit,
       clave_precio:key,cantidad:quantity.quantity,pending:quantity.pending??null,
       precio_lista:quantity.pending?null:base?.price??null,precio_especial:quantity.pending?null:special?.price??null,
@@ -160,6 +160,17 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
   WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no`,[config.labId,orderId,q.quote_revision])).rows;
  // The lab urgency witness is internal freshness metadata, never a portal DTO.
  for(const work of works)delete work.source_urgency_pct;
+ // Datos de lectura para el desglose (R-99, §10.15): tipo de cada trabajo y, en las líneas por segmento, nombre, % y paso congelados.
+ const tipos=(await c.query(`SELECT w.id,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+  JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[config.labId,orderId])).rows;
+ for(const work of works)work.work_type=tipos.find(t=>t.id===work.work_id)?.tipo??null;
+ const segmentIds=[...new Set(lines.map(l=>l.source_metadata?.origen_referencias?.segmento_id).filter(Boolean))];
+ const segmentNames=segmentIds.length?new Map((await c.query('SELECT id,name FROM customer_segments WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,segmentIds])).rows.map(r=>[r.id,r.name])):new Map();
+ const modes=lines.length?(await c.query('SELECT item_id,version::text,material_mode FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[])',[config.labId,[...new Set(lines.map(l=>l.catalog_item_id).filter(Boolean))]])).rows:[];
+ for(const line of lines){line.material_mode=modes.find(m=>m.item_id===line.catalog_item_id&&m.version===String(line.catalog_item_version))?.material_mode??null;}
+ for(const line of lines){const ref=line.source_metadata?.origen_referencias;
+  line.origin_segment_name=ref?.segmento_id?segmentNames.get(ref.segmento_id)??null:null;
+  line.origin_segment_pct=ref?.pct??null;line.origin_segment_step=ref?.paso??null;line.origin_list_price=ref?.precio_lista??null;}
  return{quote:q,works,lines};
 }
 async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {

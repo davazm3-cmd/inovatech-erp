@@ -112,7 +112,7 @@ test('AUD-27 y AUD-28 · revisión con un concepto sin precio: el diálogo lo no
   const avisoCoord = coord.page.getByRole('dialog').getByTestId('aprobacion-sin-precio');
   await avisoCoord.waitFor();
   assert.equal((await avisoCoord.innerText()).trim(),
-    `Falta el precio de ${linea.display_name} (trabajo ${linea.position}): lo aprueba quien ve la economía (importe manual) o se agrega a la lista`);
+    `No se puede aceptar: falta el precio de ${linea.display_name} (trabajo ${linea.position}). Avise a quien administra los precios.`);
   assert.equal(await coord.page.getByRole('dialog').getByRole('button', {name: 'Aprobar orden'}).isDisabled(), true);
   assert.equal(await coord.page.getByTestId('aprobacion-importe-manual').count(), 0, 'sin economía no fija importes');
   assert.deepEqual(coord.errores, []);

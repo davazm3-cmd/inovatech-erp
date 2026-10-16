@@ -70,10 +70,12 @@ export async function registrar({app,pool,config}) {
   }));
   commandRoute(app,pool,config)('/api/v1/captura/catalogo',{
     name:'guardarConceptoCaptura',permissions:['catalogo.gestionar'],schema:bodySchema,
-    receipt:receiptFrom({operation_id:uuid,item_id:uuid,revision,warnings:z.array(z.strictObject({code:z.literal('NOMBRE_REPETIDO_O_PARECIDO'),message:z.string(),item_id:uuid,concept_name:z.string(),reason:z.enum(['igual','parecido'])}))}),
+    receipt:receiptFrom({operation_id:uuid,item_id:uuid,revision,precios_por_revisar:z.array(z.strictObject({price_list_id:uuid,list_name:z.string(),price_key:z.string(),price:z.string()})),warnings:z.array(z.strictObject({code:z.literal('NOMBRE_REPETIDO_O_PARECIDO'),message:z.string(),item_id:uuid,concept_name:z.string(),reason:z.enum(['igual','parecido'])}))}),
     execute:async({client:c,auth,body,key})=>{
       if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
       const id=body.item_id??randomUUID();
+      if(body.concept.enabled&&body.concept.charge_unit===null)
+        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pida a quien administra el catálogo que lo complete.`); // V-077
       if(body.concept.category==='guardas'&&body.concept.enabled&&body.concept.allowed_arches.length===0)
         throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene arcadas admitidas en el catálogo; no se puede capturar.`); // V-172
       // V-357 (R-62): aviso, no bloqueo. En edición solo si el nombre normalizado cambió.
@@ -86,12 +88,23 @@ export async function registrar({app,pool,config}) {
         warnings=avisosNombreConcepto(body.concept.display_name,body.concept.category,otros,{umbral,excluirId:id})
           .map(a=>({code:'NOMBRE_REPETIDO_O_PARECIDO',message:a.texto,item_id:a.id,concept_name:a.concepto,reason:a.motivo}));
       }
+      const unidadAnterior=body.item_id?(await c.query('SELECT v.charge_unit FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]?.charge_unit??null:null;
       const payload={...body.concept,search_key:claveBusquedaConcepto(body.concept.display_name)};
       const result=await guarded(dbErrors,()=>c.query('SELECT public.captura_guardar_concepto($1,$2,$3,$4,$5,$6)::text AS version',
         [config.labId,auth.user_id,key,id,body.expected_revision,JSON.stringify(payload)]));
       await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',action:'concepto_guardado',entity:'catalogo',entityId:id,
         operation:key,data:{reason:body.reason,version:result.rows[0].version}});
-      return {status:201,result:{operation_id:key,item_id:id,revision:String(result.rows[0].version),warnings}};
+      // R-91/R-100: cambiar la unidad de cobro crea la versión y deja los precios del concepto «por revisar»; la clave nueva no trae precio.
+      let precios_por_revisar=[];
+      if(unidadAnterior!==null&&unidadAnterior!==body.concept.charge_unit){
+        await c.query('UPDATE catalog_price_reviews SET resolved_at=clock_timestamp() WHERE laboratory_id=$1 AND item_id=$2 AND resolved_at IS NULL',[config.labId,id]);
+        await c.query('INSERT INTO catalog_price_reviews(laboratory_id,item_id,version,from_unit,to_unit) VALUES($1,$2,$3,$4,$5)',[config.labId,id,result.rows[0].version,unidadAnterior,body.concept.charge_unit]);
+        precios_por_revisar=(await c.query(`SELECT p.price_list_id,l.name AS list_name,p.price_key,p.price::text AS price FROM price_list_items p
+          JOIN price_lists l ON (l.laboratory_id,l.id)=(p.laboratory_id,p.price_list_id) WHERE p.laboratory_id=$1 AND p.catalog_item_id=$2 AND p.retired_at IS NULL
+          ORDER BY l.name,p.price_key`,[config.labId,id])).rows;
+        await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',action:'concepto_unidad_cambiada',entity:'catalogo',entityId:id,data:{de:unidadAnterior,a:body.concept.charge_unit,precios_por_revisar:precios_por_revisar.length}});
+      }
+      return {status:201,result:{operation_id:key,item_id:id,revision:String(result.rows[0].version),precios_por_revisar,warnings}};
     }
   });
 }

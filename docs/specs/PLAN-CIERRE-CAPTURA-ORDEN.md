@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S27 cerrados (detalle abajo); S28 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S28 cerrados (detalle abajo); S29 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -584,3 +584,28 @@ Línea base en CAPTURA-ACTIVA. CA-086 ya verificada. Cuatro ejecutores Sonnet, `
   odontograma, ortodoncia, servicio existente); `test:api` 55 grupos, 1 662 aprobadas, 0 fallidas, 5 omitidas, 2 `todo`.
 - Decisiones para David: concepto de guarda con una sola cobertura; texto V-174 para arcada distinta; literal de
   R-87/CA-087 frente a V-185; código del rechazo de Servicios sin líneas.
+
+## S28 · cotización, listas y descuentos · CA-090–105, 235 · 2026-10-15
+Línea base: el motor ya cubre aritmética y códigos; faltan textos V-077 y V-080–084, V-319, desglose en pantalla,
+señales de revisión en catálogo y segmentos, y pruebas por API. Cuatro tareas (`--caso s28t1_*` a `s28t4_*`):
+1. Textos de cotización (`shared/captura-textos-cotizacion.mjs`, motor y avisos de cambio).
+2. Pruebas de cotejo CA-092–095 y 098 (solo pruebas).
+3. Desglose y panel «¿Cómo se calcula?» (después de 1).
+4. Catálogo y segmentos: precio por revisar, señales y clientes afectados (grupo aislado; migración nueva si hace falta).
+
+### Cierre de S28 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-091, 092, 093, 095, 097, 098, 099, 100, 101, 102, 105, 235. Parcial: CA-090 (formato de importes y orden
+  de dientes por decidir), 094 (variante de conectores), 096 (listas explícitas 93/26 no están en el repositorio),
+  103 (el motor no emite V-081), 104 (bitácora quién/cuándo por API).
+- Producto: textos V-077, V-080–084 y V-319 (`shared/captura-textos-cotizacion.mjs`); desglose con orígenes literales,
+  «incluido en», «$0.00 · sin cargo», «faltan precios» y panel «¿Cómo se calcula?»; aceptación con V-080; migración 172
+  (precios «por revisar», con registro de Salud); excepciones de segmento por revisar y clientes afectados al desactivar.
+- Corregido en integración: la migración 172 nacía sin los disparadores de Salud (4 fallas de Salud); dos `todo` de
+  cotejo eran falsos (1.5 ya da `CANTIDAD_INVALIDA`; `PRUEBA_CON_PRECIO` no es error de orden según la SPEC).
+- Intermitente ajeno: `lecturas.test.js` «registro de eventos» (statement timeout en `/produccion/eventos`) falla
+  también en el commit de S27; área de rendimiento de Producción (P7). No se tocó.
+- Regresión (`/private/tmp/captura-s28`): build y lint 0; unitarias 595/595; navegador 7/7; `test:api` 57 grupos,
+  1 690 aprobadas, 0 fallidas, 5 omitidas, 3 `todo` (corrida completa sin cortar en la intermitente).
+- Decisiones para David: textos de las señales «por revisar» en Configuración; importes `$450.00` frente a `$450`;
+  «al peso»/«al centavo»; «pilar» frente a «pilar de puente» en §10.8 (glosario DP24); código
+  `ACEPTACION_INCOMPLETA › PRECIOS_PENDIENTES`; textos de «sin cargo», ajuste y repetición sin motivo (la SPEC no los da).

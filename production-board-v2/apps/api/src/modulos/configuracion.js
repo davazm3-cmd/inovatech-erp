@@ -696,6 +696,24 @@ export async function registrar({app, pool, config}) {
       FROM customer_segments s LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(s.laboratory_id,s.price_list_id)
       WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.name`, [lab])).rows;
     const listas = (await c.query('SELECT id,code,name,is_default,active FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,name', [lab])).rows;
+    // R-101: clientes que perderían el segmento al darlo de baja (el segmento aplicado es el del cliente responsable).
+    const afectados = (await c.query(`SELECT cp.segment_id,cu.display_name FROM customer_profiles cp JOIN customers cu ON (cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id)
+      WHERE cp.laboratory_id=$1 AND cp.segment_id IS NOT NULL ORDER BY cu.display_name`, [lab])).rows;
+    // R-97: excepción = precio propio en la lista del segmento; si la lista predeterminada baja por debajo, queda por revisar.
+    const excepciones = (await c.query(`SELECT s.id AS segment_id,v.display_name,e.price::text AS excepcion,d.price::text AS lista,(d.price<e.price) AS por_revisar
+      FROM customer_segments s
+      JOIN price_list_items e ON (e.laboratory_id,e.price_list_id)=(s.laboratory_id,s.price_list_id) AND e.retired_at IS NULL
+      JOIN catalog_items i ON (i.laboratory_id,i.id)=(e.laboratory_id,e.catalog_item_id)
+      JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+      LEFT JOIN price_lists dl ON dl.laboratory_id=s.laboratory_id AND dl.is_default AND dl.active
+      LEFT JOIN price_list_items d ON (d.laboratory_id,d.price_list_id,d.catalog_item_id,d.price_key)=(e.laboratory_id,dl.id,e.catalog_item_id,e.price_key) AND d.retired_at IS NULL
+      WHERE s.laboratory_id=$1 AND s.price_list_id IS NOT NULL AND (s.price_list_id<>dl.id OR dl.id IS NULL) ORDER BY v.display_name`, [lab])).rows;
+    for (const s of items) {
+      s.clientes_afectados = afectados.filter(a => a.segment_id === s.id).map(a => a.display_name);
+      const ex = excepciones.filter(e => e.segment_id === s.id);
+      s.excepciones = ex.length;
+      s.excepciones_por_revisar = ex.filter(e => e.por_revisar).map(e => ({concepto: e.display_name, excepcion: e.excepcion, lista: e.lista}));
+    }
     return {items, listas, puede_gestionar: puede(auth, GESTIONAR)};
   });
 
@@ -805,8 +823,10 @@ export async function registrar({app, pool, config}) {
   // Matriz de precios (variante de catálogo × lista). Importes: solo con economía.
   read('/api/v1/configuracion/precios', ECONOMIA, async (c, req, auth) => {
     const listas = (await c.query('SELECT id,code,name,is_default,active,revision::text AS revision FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,active DESC,name', [lab])).rows;
-    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled
+    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled,
+        r.id IS NOT NULL AS por_revisar,r.from_unit AS por_revisar_de,r.to_unit AS por_revisar_a
       FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+      LEFT JOIN catalog_price_reviews r ON (r.laboratory_id,r.item_id)=(i.laboratory_id,i.id) AND r.resolved_at IS NULL
       WHERE i.laboratory_id=$1 ORDER BY i.category,v.display_name`, [lab])).rows;
     const precios = (await c.query(`SELECT price_list_id,catalog_item_id,price::text AS price,revision::text AS revision,retire_reason,${isoText('retired_at')} AS retired_at
       FROM price_list_items WHERE laboratory_id=$1 AND price_key='unico'`, [lab])).rows;
@@ -853,6 +873,8 @@ export async function registrar({app, pool, config}) {
             revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' AND (price IS DISTINCT FROM $4::numeric OR retired_at IS NOT NULL)`,
           [lab, x.price_list_id, x.catalog_item_id, x.price])).rowCount === 1;
         }
+        // R-91: capturar o confirmar un precio del concepto resuelve su marca «por revisar».
+        await c.query('UPDATE catalog_price_reviews SET resolved_at=clock_timestamp() WHERE laboratory_id=$1 AND item_id=$2 AND resolved_at IS NULL', [lab, x.catalog_item_id]);
         if (!changed) continue;
         aplicados += 1;
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'lista_precios', entityId: x.price_list_id,

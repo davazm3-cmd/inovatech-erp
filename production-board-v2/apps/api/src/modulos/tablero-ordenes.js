@@ -10,6 +10,7 @@ import {parse, uuid, textoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
@@ -40,8 +41,8 @@ function validarImporteManual(v) {
 }
 // AUD-28: los conceptos sin precio, nombrados por su variante y su trabajo (o trabajo agregado al corregir), como texto para
 // el rechazo y para la bitácora, igual que en la revisión de la web (acotado: la entrada de auditoría tiene un tamaño máximo).
-const conceptosSinPrecio = faltan => faltan.map(m => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`).join(', ')
-  .slice(0, 2000);
+const nombresSinPrecio = faltan => faltan.map(m => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`);
+const conceptosSinPrecio = faltan => nombresSinPrecio(faltan).join(', ').slice(0, 2000);
 // REQ-12 (H-26): sin estos ámbitos la aprobación aplicaba valores implícitos (segmento y sin redondeo; ningún estado del
 // cliente bloquea). ERP-GUIA §1: sin configuración vigente, 409 CONFIGURACION_PENDIENTE.
 const AJUSTES_APROBACION = ['comercial.precios', 'clientes.estados'];
@@ -517,9 +518,9 @@ export async function registrar({app, pool, config}) {
       } else if (amount === null) {
         // AUD-55 (David, 2026-10-07): quien no ve la economía de las órdenes no puede fijar el importe manual (AUD-28): el rechazo
         // le dice quién la aprueba, con el mismo texto que la revisión en la web. Quien la ve conserva el texto de siempre.
-        const faltan = conceptosSinPrecio(quote.missing_prices);
-        fail(409, 'PRECIOS_PENDIENTES', verEconomia(auth) ? `sin precio de lista para: ${faltan}`
-          : `Falta el precio de ${faltan}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`);
+        // V-080: los dos textos de la SPEC (con y sin economía).
+        fail(409, 'PRECIOS_PENDIENTES', textoPreciosFaltantes({conceptos: nombresSinPrecio(quote.missing_prices).join(', ').slice(0, 2000),
+          n: quote.missing_prices.length, economia: verEconomia(auth)}));
       }
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
         VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);

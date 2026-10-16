@@ -65,7 +65,7 @@ test('Función no acepta operación no reservada ni laboratorio ajeno',async()=>
 test('Concepto incompleto puede estar inactivo, pero no activarse sin días y unidad',async()=>{
   const inactive=complete({enabled:false,business_days:null,charge_unit:null});const a=await create(inactive);
   const r=await http.post(admin,path,body({...inactive,enabled:true},a.item_id,'1'));
-  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'CONCEPTO_INCOMPLETO');
+  assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
   const d=await http.get(admin,`${path}/${a.item_id}`);assert.equal(d.body.revision,'1');
 });
 test('R63: ausente en unidad rechaza; sitio planeado solo Servicios; implante exige política',async()=>{

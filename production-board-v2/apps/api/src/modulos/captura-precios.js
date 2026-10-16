@@ -45,12 +45,18 @@ export async function registrar({app,pool,config}){
     WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 RETURNING revision::text`,[...params,b.price,b.zero_declared,b.zero_reason]):
     c.query(`INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)
      VALUES($1,$2,$3,$4,$5::numeric,$6,$7) RETURNING revision::text`,[...params,b.price,b.zero_declared,b.zero_reason]));
+   await c.query('UPDATE catalog_price_reviews SET resolved_at=clock_timestamp() WHERE laboratory_id=$1 AND item_id=$2 AND resolved_at IS NULL',[config.labId,b.catalog_item_id]);
    await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'lista_precios',entityId:b.price_list_id,action:'precio_guardado',
     data:{catalog_item_id:b.catalog_item_id,price_key:b.price_key,before:old??null,price:b.price,zero_declared:b.zero_declared,zero_reason:b.zero_reason,reason:b.reason}});
    return {status:200,result:{operation_id:key,revision:result.rows[0].revision}};
   }});
- command('/api/v1/captura/precios/retirar',{...common,name:'retirarPrecioCaptura',schema:z.strictObject({...identity,expected_revision:revision,reason}),
+ command('/api/v1/captura/precios/retirar',{...common,name:'retirarPrecioCaptura',schema:z.strictObject({...identity,expected_revision:revision,reason:textoCaptura(500)}),
   execute:async({client:c,auth,key,body:b})=>{
+   // R-97: quitar una excepción de segmento exige motivo (MOTIVO_REQUERIDO); en otras listas el motivo vacío sigue siendo dato inválido.
+   if(!b.reason){
+    const segmento=(await c.query('SELECT 1 FROM customer_segments WHERE laboratory_id=$1 AND price_list_id=$2 LIMIT 1',[config.labId,b.price_list_id])).rows.length>0;
+    fail(422,segmento?'MOTIVO_REQUERIDO':'DATOS_INVALIDOS');
+   }
    const p=[config.labId,b.price_list_id,b.catalog_item_id,b.price_key];
    const old=(await c.query(`SELECT price::text,revision::text,retired_at FROM price_list_items WHERE
     laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 FOR UPDATE`,p)).rows[0];

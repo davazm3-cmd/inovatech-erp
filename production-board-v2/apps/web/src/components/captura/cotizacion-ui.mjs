@@ -1,3 +1,5 @@
+import {ordenBoca} from '../../../../../shared/captura-odontograma.mjs';
+import {textoPreciosFaltantes} from '../../../../../shared/captura-textos-cotizacion.mjs';
 export function dineroCaptura(value){
  if(value==null)return 'Sin precio';
  if(typeof value!=='string'||! /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,2})?$/.test(value))return 'Importe no disponible';
@@ -19,3 +21,63 @@ export function cuerpoAjusteCaptura({contextId,revision,target,value,sign,reason
 }
 export const objetivosCotizacion=record=>record?.lines?.filter(l=>l.work_line_key&&l.line_kind&&l.price_key).map(l=>({
  work_line_key:l.work_line_key,line_kind:l.line_kind,price_key:l.price_key,label:`${l.display_name??'Concepto'} · ${l.line_kind==='material'?'Material':'Concepto'}${l.price_label?` · ${l.price_label}`:l.price_key==='pontico'?' · Póntico':l.price_key==='pilar_puente'?' · Pilar de puente':''}`}))??[];
+
+// ---- Desglose (R-90, R-99, R-102, R-103, SPEC §10.15). La pantalla no calcula dinero: da formato a lo que devolvió el servidor.
+const UNIDADES={pieza:'por pieza',unidad_puente:'por unidad de puente',papel_puente:'por papel',aparato:'por aparato',arcada:'por arcada',protesis:'por prótesis',gancho:'por gancho',cantidad:'por cantidad',incluido:'incluido'};
+const PASOS={decena:'a la decena',peso:'al peso',centavo:'al centavo'};
+export const unidadCobroCaptura=unidad=>UNIDADES[unidad]??'';
+// «150.0000» → «150»; «10.5000» → «10.5». Solo quita ceros decimales sobrantes del texto del servidor.
+export const numeroCaptura=v=>v==null?'':String(v).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+// Concepto con «(incluye material)» cuando el concepto lo declara y su nombre aún no lo dice.
+export function nombreLineaCaptura(l){
+ const nombre=l?.display_name??'Concepto';
+ return l?.material_mode==='incluye_material'&&!/\(incluye material\)\s*$/i.test(nombre)?`${nombre} (incluye material)`:nombre;
+}
+export const dientesLineaCaptura=l=>Array.isArray(l?.teeth)&&l.teeth.length?ordenBoca([...new Set(l.teeth)]).join(', '):'';
+export function origenLineaCaptura(l){
+ if(l?.price_status==='sin_precio')return 'sin precio';
+ switch(l?.price_origin){
+  case 'lista':return 'lista';
+  case 'especial':return 'especial';
+  case 'segmento_excepcion':return `segmento (excepción): ${l.origin_segment_name??'sin nombre'}`;
+  case 'segmento':{
+   const paso=PASOS[l.origin_segment_step]??'';
+   return `segmento (regla): ${l.origin_segment_name??'sin nombre'}, \u2212${numeroCaptura(l.origin_segment_pct)} %${paso?` ${paso}`:''}${l.origin_list_price!=null?` sobre lista ${dineroCaptura(l.origin_list_price)}`:''}`;}
+  default:return 'sin precio';
+ }
+}
+// Cantidad × precio; vacío con «incluido». Sin precio no hay «× $0.00»: solo la cantidad.
+export function cantidadPrecioCaptura(l){
+ if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';
+ const q=numeroCaptura(l?.quantity);
+ if(l?.price_status==='sin_precio'||l?.unit_price==null)return q;
+ return `${q} \u00d7 ${dineroCaptura(l.unit_price)}`;
+}
+// Importe de la línea: «Sin precio», «$0.00 · sin cargo», «Incluido en {concepto}» o el importe bruto del servidor.
+export function importeLineaCaptura(l,incluidoEn=null){
+ if(l?.price_status==='sin_precio')return 'Sin precio';
+ if(l?.price_status==='sin_cargo')return `${dineroCaptura('0.00')} · sin cargo`;
+ if(l?.price_status==='incluido')return incluidoEn?`Incluido en ${incluidoEn}`:'Incluido';
+ return dineroCaptura(l?.gross_amount??l?.line_amount);
+}
+export const netoLineaCaptura=l=>l?.price_status==='sin_precio'?'Sin precio':l?.price_status==='sin_cargo'?`${dineroCaptura('0.00')} · sin cargo`:l?.price_status==='incluido'?'':dineroCaptura(l?.line_amount);
+// Anotaciones de lo incluido: «{nombre}: incluido en {concepto}», con el concepto de la misma línea de trabajo.
+export function incluidosCaptura(work,lines){
+ return (work?.included_annotations??[]).map(a=>{
+  const padre=(lines??[]).find(l=>l.work_line_key&&l.work_line_key===a.work_line_key&&l.line_kind==='concepto');
+  return {nombre:a.nombre??'Concepto',incluidoEn:padre?nombreLineaCaptura(padre):null};
+ });
+}
+export const lineasDeTrabajoCaptura=(record,work)=>(record?.lines??[]).filter(l=>l.work_id===work?.work_id);
+// «Urgencia {p} % sobre ${base}».
+export const textoUrgenciaCaptura=w=>w?.urgency_pct==null?null:`Urgencia ${numeroCaptura(w.urgency_pct)} % sobre ${dineroCaptura(w.urgency_base)}`;
+export const textoDescuentoDentistaCaptura=w=>w?.dentist_discount_amount==null||/^-?0(\.0+)?$/.test(String(w.dentist_discount_amount))?null:`Descuento del dentista (${numeroCaptura(w.dentist_discount_pct)} %)`;
+// Conceptos sin precio, sin repetir y en el orden de la cotización.
+export const conceptosSinPrecioCaptura=record=>[...new Set((record?.lines??[]).filter(l=>l.price_status==='sin_precio').map(nombreLineaCaptura))];
+// Quien no ve importes: «faltan precios: A, B»; nunca $0.00. Sin faltantes no hay texto.
+export function textoFaltanPreciosCaptura(record){const c=conceptosSinPrecioCaptura(record);return c.length?`faltan precios: ${c.join(', ')}`:null;}
+export const pedidoSinCotizarCaptura=record=>record?.quote?.total==null;
+// Texto V-080 para quien ve la economía (lo da el servidor al aceptar; aquí para la vista previa).
+export const textoPrecioFaltanteAceptarCaptura=(conceptos,economia=true)=>textoPreciosFaltantes({conceptos,n:conceptos.length,economia});
+// V-319 (R-235, CA-235): avisos «El descuento de {línea} se quitará porque cambió {qué}» de la vista previa, antes de guardar.
+export const avisosDescuentoRetiradoCaptura=preview=>(preview?.avisos??[]).filter(a=>a?.codigo==='DESCUENTO_RETIRADO'&&typeof a.mensaje==='string').map(a=>({linea_id:a.linea_id??null,mensaje:a.mensaje}));
