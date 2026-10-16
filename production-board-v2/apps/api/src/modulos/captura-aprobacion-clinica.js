@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {ApiError,authFor} from '../security.js';
 import {commandRoute,readRoute,receiptFrom,readOnly} from '../comun.js';
 import {customerContext} from '../customer-access.js';
@@ -8,7 +8,7 @@ import {leerSolicitudAprobacionClinica,registrarPendienteAprobacionClinica,resol
 import {bloquearClaveDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18),params=z.strictObject({id:uuid});
 const requestBody=z.strictObject({context_id:uuid,expected_revision:version});
-const decisionBody=requestBody.extend({request_id:uuid,result:z.enum(['aprobada','rechazada']),reason:textoCaptura(500).nullable().default(null)});
+const decisionBody=requestBody.extend({request_id:uuid,result:z.enum(['aprobada','rechazada']),reason:motivoCaptura().nullable().default(null)});
 const receipt=receiptFrom({operation_id:z.string(),order_id:z.string(),revision:z.string(),request_id:z.string(),decision_id:z.string(),result:z.string(),awaiting_clinic_approval:z.boolean(),review_status:z.string(),folio:z.string().nullable()});
 export async function registrar({app,pool,config}){
  const routes=new Map([['/api/v1/captura/ordenes/:id/aprobacion-clinica/solicitar',false],['/api/v1/captura/ordenes/:id/aprobacion-clinica/resolver',true]]);

@@ -6,10 +6,11 @@ import {prepararCsv} from '../csv.js';
 import {guardarConsulta, paginaConsulta} from '../consultas-lectura.js';
 import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
-import {parse, uuid, textoCaptura} from '../contracts.js';
+import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, estadoCobro, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
@@ -441,7 +442,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/tablero/ordenes/:id/revision', {
     name: 'revisarOrden', params: idParam, permissions: ['ordenes.revisar'],
-    schema: z.strictObject({expected_revision: revision, observations: textoCaptura(4000).min(1)}),
+    schema: z.strictObject({expected_revision: revision, observations: textoCaptura(4000, mensajeObservacionesLargas).min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -464,8 +465,8 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/aprobacion', {
     name: 'aprobarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, priority: prioridad, committed_due_date: isoDate, site_id: uuid.nullable().optional().default(null),
-      manual_amount: importeManual.optional(), manual_reason: textoCaptura(500).min(1).optional(), incorporar: z.boolean().optional().default(false),
-      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: textoCaptura(500).min(1).optional()})).max(50).optional()})
+      manual_amount: importeManual.optional(), manual_reason: motivoCaptura().min(1).optional(), incorporar: z.boolean().optional().default(false),
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: motivoCaptura().min(1).optional()})).max(50).optional()})
       .refine(v => (v.manual_amount === undefined) === (v.manual_reason === undefined), 'importe manual exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), amount: z.string().nullable(), charge_folio: z.string().nullable(),
       due_date: z.string().nullable(), anticipos_aplicados: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()})),
@@ -565,7 +566,7 @@ export async function registrar({app, pool, config}) {
   // laboratorio: es un aviso del panel interno.
   command('/api/v1/tablero/ordenes/:id/regreso-revision', {
     name: 'regresarRevisionOrden', params: idParam, permissions: ['ordenes.administrar'],
-    schema: z.strictObject({expected_revision: revision, reason: textoCaptura(500).min(1)}),
+    schema: z.strictObject({expected_revision: revision, reason: motivoCaptura().min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -594,7 +595,7 @@ export async function registrar({app, pool, config}) {
   // entregada no se cancela, ni una «Terminada» (R-192, DEC-CAP-37: todas sus unidades listas o entregadas).
   command('/api/v1/tablero/ordenes/:id/cancelacion', {
     name: 'cancelarOrden', params: idParam, permissions: ['ordenes.cancelar'],
-    schema: z.strictObject({expected_revision: revision, reason: textoCaptura(MOTIVO_CANCELACION_MAX).min(1)}),
+    schema: z.strictObject({expected_revision: revision, reason: motivoCaptura().min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
       reservations_cancelled: z.array(z.object({sku_code: z.string(), quantity: z.string(), unit: z.string(), status: z.string(), position: z.number()})),
       material_to_resolve: z.array(z.object({position: z.number(), sku_code: z.string(), quantity: z.string(), unit: z.string()})),
@@ -827,7 +828,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/incorporacion', {
     name: 'incorporarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision,
-      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid.optional(), reason: textoCaptura(500).min(1).optional()})).max(50).optional()}),
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid.optional(), reason: motivoCaptura().min(1).optional()})).max(50).optional()}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -842,7 +843,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/datos', {
     name: 'actualizarOrden', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, priority: prioridad.optional(), committed_due_date: isoDate.optional(),
-      site_id: uuid.nullable().optional(), reason: textoCaptura(500).min(1)}).refine(v => v.priority || v.committed_due_date || v.site_id !== undefined, 'sin cambios'),
+      site_id: uuid.nullable().optional(), reason: motivoCaptura().min(1)}).refine(v => v.priority || v.committed_due_date || v.site_id !== undefined, 'sin cambios'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -871,7 +872,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/cabecera', {
     name: 'registrarCambioCabecera', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, received_at: z.iso.datetime({offset: true}).nullable().optional(),
-      requested_due_date: isoDate.nullable().optional(), reason: textoCaptura(500).min(1),
+      requested_due_date: isoDate.nullable().optional(), reason: motivoCaptura().min(1),
       coverage: z.array(z.strictObject({work_id: uuid, affected: z.boolean(), justification: textoCaptura(1000).min(1)})).min(1).max(50)})
       .refine(v => v.received_at !== undefined || v.requested_due_date !== undefined, 'sin cambios')
       .refine(v => new Set(v.coverage.map(x => x.work_id)).size === v.coverage.length, 'trabajo repetido'),
@@ -933,7 +934,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/tablero/ordenes/:id/entrega', {
     name: 'entregarOrden', params: idParam, permissions: ['ordenes.gestionar', 'logistica.operar'],
-    schema: z.strictObject({unit_ids: z.array(uuid).min(1).max(50).optional(), received_by: shortText(160), evidence: optionalText(500), motivo_pruebas: textoCaptura(500).optional()}),
+    schema: z.strictObject({unit_ids: z.array(uuid).min(1).max(50).optional(), received_by: shortText(160), evidence: optionalText(500), motivo_pruebas: motivoCaptura().optional()}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), delivery_id: z.string(), units: z.array(z.string()), order_delivered: z.boolean(),
       reservations_released: z.number()}),
     execute: async ({client: c, auth, key, params, body}) => {

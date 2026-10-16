@@ -1,7 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {mensajeNombreArchivoLargo} from '../../../../shared/captura-textos.mjs';
 import {commandRunner} from '../commands.js';
 import {commandRoute,readRoute,readOnly,preautorizar,receiptFrom,labScope,guarded} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
@@ -24,11 +25,11 @@ import {validarEnlaceEscaneo} from '../dominio/captura-archivos.js';
 const MAX_BYTES=62914560;
 const prepParams=z.strictObject({id:uuid});
 const prepBody=z.strictObject({context_id:uuid,customer_id:uuid,requesting_dentist_id:uuid});
-const fileMeta=z.strictObject({nombre:textoCaptura(200).min(1).refine(v=>!/[\\/]/.test(v)&&!v.startsWith('.')),visibilidad:z.enum(['compartida','comercial','interna']),categoria:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional()});
-const linkBody=z.strictObject({context_id:uuid,url:z.string().min(1).max(2048),additional:z.boolean().optional().default(false),replaces_link_id:uuid.nullable().optional().default(null)});
+const fileMeta=z.strictObject({nombre:textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v=>!/[\\/]/.test(v)&&!v.startsWith('.')),visibilidad:z.enum(['compartida','comercial','interna']),categoria:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional()});
+const linkBody=z.strictObject({context_id:uuid,url:z.string().min(1),additional:z.boolean().optional().default(false),replaces_link_id:uuid.nullable().optional().default(null)});
 const discardBody=z.strictObject({context_id:uuid});
 const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.date(),requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable(),
- reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:textoCaptura(500).min(1).nullable()});
+ reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
 const acceptance=z.strictObject({priority:z.enum(['normal','alta','urgente']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
  commitments:z.array(commitment).min(1).max(100)});
 const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,

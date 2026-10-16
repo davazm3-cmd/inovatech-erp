@@ -1,14 +1,15 @@
 import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {bloquearClaveDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
-import {z} from 'zod';import {uuid,textoCaptura} from '../contracts.js';
+import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
+import {z} from 'zod';import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,revision,isoDate,guarded} from '../comun.js';
 import {aceptarPedidoCaptura,devolverPedidoCaptura} from '../dominio/captura-revision.js';
 import {aceptarYProducirCaptura} from '../dominio/captura-incorporacion.js';
-const observaciones=textoCaptura(4000).min(1);
-const trabajoDevuelto=z.strictObject({work_id:uuid,return_note:textoCaptura(4000).min(1).nullable().optional().default(null)});
+const observaciones=textoCaptura(4000,mensajeObservacionesLargas).min(1);
+const trabajoDevuelto=z.strictObject({work_id:uuid,return_note:textoCaptura(4000,mensajeObservacionesLargas).min(1).nullable().optional().default(null)});
 const base={context_id:uuid,expected_revision:revision,expected_order_revision:revision};
 const commitment=z.strictObject({work_id:uuid,committed_due_date:isoDate,requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable(),
- reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:textoCaptura(500).min(1).nullable()});
+ reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
 export {commitment as compromisoAceptacionCaptura};
 export const compromisoActualizacionCaptura=z.union([commitment,commitment.omit({work_id:true}).extend({client_work_key:uuid})]);
 const errors=Object.fromEntries(['NO_AUTORIZADO','TRANSICION_INVALIDA','REVISION_CAMBIO','ACEPTACION_INCOMPLETA'].map(code=>[code,[code==='NO_AUTORIZADO'?403:409,code,code]]));
@@ -24,6 +25,6 @@ export async function registrar({app,pool,config}){
    work_ids:z.array(uuid).min(1).max(50).refine(ids=>new Set(ids).size===ids.length).nullable().optional().default(null)}),
   execute:async({client,auth,key,params,body})=>{const run=body.pasar_a_produccion?aceptarYProducirCaptura:aceptarPedidoCaptura;
    return{status:200,result:await guarded(errors,()=>run(client,config,{auth,key,orderId:params.id,body})),reference:params.id};}});
- command('/api/v1/captura/ordenes/:id/devolucion',{...common,name:'devolverPedidoCaptura',schema:z.strictObject({...base,observations:textoCaptura(4000,n=>`Las observaciones admiten hasta 4,000 caracteres; llevan ${n}.`),flagged_works:z.array(trabajoDevuelto).default([])}),
+ command('/api/v1/captura/ordenes/:id/devolucion',{...common,name:'devolverPedidoCaptura',schema:z.strictObject({...base,observations:textoCaptura(4000,mensajeObservacionesLargas),flagged_works:z.array(trabajoDevuelto).default([])}),
   execute:async({client,auth,key,params,body})=>({status:200,result:await guarded(errors,()=>devolverPedidoCaptura(client,config,{auth,key,orderId:params.id,body})),reference:params.id})});
 }

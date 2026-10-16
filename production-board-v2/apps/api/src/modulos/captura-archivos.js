@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,readOnly,preautorizar,labScope} from '../comun.js';
 import {authFor,ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -23,7 +23,7 @@ export async function registrar({app,pool,config}){
   execute:({client:c,auth,key,params,body})=>agregarEnlaceEscaneo(c,config,auth,{orderId:params.id,contextId:body.context_id,url:body.url,additional:body.additional,replacesId:body.replaces_link_id,key})
  });
  command('/api/v1/captura/ordenes/:id/escaneos/:link/retiro',{
-  name:'retirarEnlaceEscaneo',params:z.strictObject({id:uuid,link:uuid}),permissions:null,schema:z.strictObject({context_id:context,reason:textoCaptura(500).min(1)}),
+  name:'retirarEnlaceEscaneo',params:z.strictObject({id:uuid,link:uuid}),permissions:null,schema:z.strictObject({context_id:context,reason:motivoCaptura().min(1)}),
   receipt:receiptFrom({operation_id:z.string(),order_id:z.string(),link_id:z.string(),withdrawn:z.boolean()}),
   authorize:({client:c,auth,params,body,lock})=>autorizarArchivosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id,write:true,lock}),
   execute:({client:c,auth,key,params,body})=>retirarEnlaceEscaneo(c,config,auth,{orderId:params.id,contextId:body.context_id,linkId:params.link,reason:body.reason,key})

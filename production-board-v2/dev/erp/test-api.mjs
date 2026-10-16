@@ -114,6 +114,8 @@ const aislados = [
   ['api_s42_revision', 'captura-s42-revision.test.js'],
   ['api_s42_urgencia', 'captura-s42-urgencia.test.js'],
   ['api_fechas', 'captura-fechas.test.js'],
+  ['api_s43_limites', 'captura-s43-limites.test.js'],
+  ['api_s43_transiciones', 'captura-s43-transiciones.test.js'],
   ['api_lecturas', 'lecturas.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))

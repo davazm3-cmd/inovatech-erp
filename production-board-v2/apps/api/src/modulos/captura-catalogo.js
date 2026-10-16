@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {customerContext} from '../customer-access.js';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail,currentSettings} from '../comun.js';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
 import {avisosNombreConcepto} from '../../../../shared/captura-busqueda-nombre.mjs';
@@ -29,7 +29,7 @@ const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.st
   size_axis:z.enum(['piezas','sin_tamano']).nullable(),cut_points:z.array(z.number().int().min(1)),
   separates_extension:z.boolean().nullable(),clasp_includable:z.boolean().nullable(),suggested_proof_codes:z.array(z.string().trim().min(1).max(100)),
   roles:z.array(role),cells:z.array(cell)});
-const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:textoCaptura(500).min(1),concept});
+const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:motivoCaptura().min(1),concept});
 const detailSql=`SELECT i.id,i.category,i.current_version::text AS revision,to_jsonb(v)-'laboratory_id'-'item_id' AS definition,
   (SELECT t.label FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_label,
   (SELECT t.ordinal FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_ordinal,

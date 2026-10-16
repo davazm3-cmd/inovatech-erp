@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, textoCaptura} from '../contracts.js';
+import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe} from '../dominio/flujo.js';
@@ -451,7 +451,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/avance', {
     name: 'avanzarUnidad', params: idParam, permissions: OPERAR,
-    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000), motivo_pruebas: textoCaptura(500).optional()}),
+    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000), motivo_pruebas: motivoCaptura().optional()}),
     // Declarar una participación pagable es registrar destajo: exige `destajo.registrar` además de operar el flujo,
     // igual que el registro en Destajo (ACC-07: permiso explícito por acción). Se comprueba antes de reservar la
     // operación, así el rechazo no avanza la UP ni escribe participación, eventos ni registro de operación.
@@ -474,7 +474,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/adelanto', {
     name: 'moverUnidad', params: idParam, permissions: ['produccion.supervisar'],
-    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500), motivo_pruebas: textoCaptura(500).optional()}),
+    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500), motivo_pruebas: motivoCaptura().optional()}),
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);

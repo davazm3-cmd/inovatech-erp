@@ -1,18 +1,18 @@
 import {z} from 'zod';
 import {authFor} from '../security.js';
 import {parseCaptura} from '../captura-errors.js';
-import {uuid,textoCaptura} from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly} from '../comun.js';
 import {autorizarCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 import {guardarComercial,guardarUrgencia,permisosComerciales} from '../dominio/captura-comercial.js';
 import {textoPorcentajeUrgenciaInvalido,textoPorcentajeInvalido,textoMontoDescuentoInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
-const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=textoCaptura(500).min(1),motivo=textoCaptura(500).nullish();
+const rev=z.string().regex(/^(0|[1-9][0-9]*)$/),text=motivoCaptura().min(1),motivo=motivoCaptura().nullish();
 const amount=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
 const pct=decimals=>z.string().regex(new RegExp(`^(?:0|[1-9][0-9]?|100)(?:\\.[0-9]{1,${decimals}})?$`)).refine(v=>!/^100\.[0-9]*[1-9]/.test(v));
 const identity={context_id:uuid,expected_revision:rev,work_line_key:uuid,line_kind:z.enum(['concepto','material']),price_key:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/)};
 const schema=z.discriminatedUnion('action',[
  z.strictObject({...identity,action:z.literal('descuento'),pct:pct(4).nullable(),amount:amount.nullable(),reason_code:z.string().max(80).nullish(),reason:motivo}).refine(v=>(v.pct!==null)!==(v.amount!==null)),
- z.strictObject({...identity,action:z.literal('ajuste'),amount,sign:z.enum(['+','-']),reason:textoCaptura(500).optional()}),
+ z.strictObject({...identity,action:z.literal('ajuste'),amount,sign:z.enum(['+','-']),reason:motivoCaptura().optional()}),
  z.strictObject({...identity,action:z.literal('retirar_descuento')}),
  z.strictObject({...identity,action:z.literal('retirar_ajuste')})]);
 // V-086: un campo no declarado (p. ej. `total`) es 400 DATOS_INVALIDOS con field_errors[].codigo CAMPO_NO_PERMITIDO.

@@ -1,7 +1,7 @@
 import {avisarCambioCaptura}from '../dominio/captura-avisos-cambio.js';
 import {z} from 'zod';
 import {authFor} from '../security.js';
-import {parse,uuid,textoCaptura} from '../contracts.js';
+import {parse,uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,readOnly,receiptFrom,revision,requireAny} from '../comun.js';
 import {autorizarCotizacionCaptura,vistaPreviaCotizacionCaptura,guardarCotizacionCaptura,leerCotizacionCaptura,comprobarVigenciaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 export async function registrar({app,pool,config}) {
@@ -30,7 +30,7 @@ export async function registrar({app,pool,config}) {
  }));
  commandRoute(app,pool,config)('/api/v1/captura/ordenes/:id/cotizacion',{
   name:'guardarCotizacionCaptura',isolation:'repeatable-read',permissions:['ordenes.economia','finanzas.leer'],params:z.strictObject({id:uuid}),
-  schema:z.strictObject({context_id:uuid,expected_revision:revision,kind:z.enum(['guardada','recotizacion']),reason:textoCaptura(500).min(1).nullable()}),
+  schema:z.strictObject({context_id:uuid,expected_revision:revision,kind:z.enum(['guardada','recotizacion']),reason:motivoCaptura().min(1).nullable()}),
   receipt:receiptFrom({operation_id:uuid,quote_revision:revision,total:z.string().nullable(),estado:z.enum(['cotizada','sin_cotizar'])}),
   authorize:({auth,body})=>{
    requireAny(auth,'ordenes.economia','finanzas.leer');

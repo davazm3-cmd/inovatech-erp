@@ -1372,3 +1372,7 @@ Siguiente: S42 compromiso y urgencia (CA-113 V-252, 123, 126, 127, 234, 130).
 ### Cierre S42 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S42». Regresión en `/private/tmp/captura-s42b`. Migraciones 177 y 178 (siguiente libre: 179).
 Siguiente: S43 restante de fechas y compromiso.
+
+### Cierre S43 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S43». Regresión en `/private/tmp/captura-s43`. Sin migración (siguiente libre: 179).
+Siguiente: S44 repetición y cancelación en pantalla (CA-191, 203, 204, 205).

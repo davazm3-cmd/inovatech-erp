@@ -1,6 +1,6 @@
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {z} from 'zod';
-import {uuid,textoCaptura} from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {ApiError} from '../security.js';
 import {commandRoute,readRoute,receiptFrom} from '../comun.js';
 import {autorizarActorCaptura} from '../customer-access.js';
@@ -8,7 +8,7 @@ import {cuerpoBorradorCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {leerOriginalRepeticion,crearRepeticionCaptura,listarReferenciasRepeticion} from '../dominio/captura-repeticion.js';
 import {bloquearClaveDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 const schema=z.strictObject({capture:cuerpoBorradorCaptura,original_order_revision:z.string().regex(/^[1-9][0-9]*$/).max(18),
- reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]*$/).max(40),reason_text:textoCaptura(500).nullable().default(null),
+ reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]*$/).max(40),reason_text:motivoCaptura().nullable().default(null),
  nonconformity_id:uuid.nullable().default(null),rework_id:uuid.nullable().default(null),
  work_mappings:z.array(z.strictObject({original_work_id:uuid,client_work_key:uuid})).min(1)});
 const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),header_revision:z.string(),admin_revision:z.string(),

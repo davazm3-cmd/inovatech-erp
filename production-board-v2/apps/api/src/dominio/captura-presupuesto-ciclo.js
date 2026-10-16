@@ -63,7 +63,6 @@ export async function publicarPresupuestoCaptura(c,config,{auth,key,orderId,body
   attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids,
   validarCotizacion:async()=>comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision:body.quote_revision,complete:false})});
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'presupuesto_publicado',data:{quote_revision:body.quote_revision,quote_valid_until:result.quote_valid_until}});
- await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'presupuesto_publicado',title:'Presupuesto publicado',data:{quote_revision:body.quote_revision,quote_valid_until:result.quote_valid_until}});
  return result;
 }
 // Optional edit/portal-accept dependencies are injected by the server, never by HTTP.

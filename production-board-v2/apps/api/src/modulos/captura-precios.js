@@ -1,13 +1,13 @@
 import {z} from 'zod';
 import {authFor} from '../security.js';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly,requireAny,revision,audit,guarded,fail} from '../comun.js';
 
 const economy=['ordenes.economia','finanzas.leer'];
 const priceKey=z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/);
 const money=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
 const pct=z.string().regex(/^(?:0|[1-9][0-9]?|100)(?:\.[0-9]{1,4})?$/).refine(v=>BigInt(v.split('.')[0])<100n||BigInt(v.split('.')[0])===100n&&!/[1-9]/.test(v.split('.')[1]??''));
-const reason=textoCaptura(500).min(1);
+const reason=motivoCaptura().min(1);
 const identity={price_list_id:uuid,catalog_item_id:uuid,price_key:priceKey};
 const DB={'23514':[422,'DATOS_INVALIDOS'],'23503':[422,'REFERENCIA_INEXISTENTE'],'23505':[409,'REVISION_CAMBIO'],
  CLAVE_PRECIO_INVALIDA:[422,'CLAVE_PRECIO_INVALIDA'],PRECIO_NO_PERMITIDO:[422,'PRECIO_NO_PERMITIDO']};
@@ -50,7 +50,7 @@ export async function registrar({app,pool,config}){
     data:{catalog_item_id:b.catalog_item_id,price_key:b.price_key,before:old??null,price:b.price,zero_declared:b.zero_declared,zero_reason:b.zero_reason,reason:b.reason}});
    return {status:200,result:{operation_id:key,revision:result.rows[0].revision}};
   }});
- command('/api/v1/captura/precios/retirar',{...common,name:'retirarPrecioCaptura',schema:z.strictObject({...identity,expected_revision:revision,reason:textoCaptura(500)}),
+ command('/api/v1/captura/precios/retirar',{...common,name:'retirarPrecioCaptura',schema:z.strictObject({...identity,expected_revision:revision,reason:motivoCaptura()}),
   execute:async({client:c,auth,key,body:b})=>{
    // R-97: quitar una excepción de segmento exige motivo (MOTIVO_REQUERIDO); en otras listas el motivo vacío sigue siendo dato inválido.
    if(!b.reason){

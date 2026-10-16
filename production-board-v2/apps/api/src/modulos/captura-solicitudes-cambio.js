@@ -4,12 +4,12 @@ import {aplicarSolicitudCancelacionCaptura}from '../dominio/captura-cancelacion-
 import {aplicarSolicitudCambioCaptura}from '../dominio/captura-aplicar-solicitud.js';
 import {compromisoActualizacionCaptura}from './captura-revision.js';
 import {z}from 'zod';
-import {uuid,textoCaptura}from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura}from '../contracts.js';
 import {ApiError,authFor}from '../security.js';
 import {readRoute,commandRoute,receiptFrom,readOnly,preautorizar}from '../comun.js';
 import {cuerpoEditarBorradorCaptura}from '../dominio/captura-ordenes-contrato.js';
 import {autorizarSolicitudCambioCaptura,listarSolicitudesCambioCaptura,solicitarCambioCaptura,decidirSolicitudCambioCaptura}from '../dominio/captura-solicitudes-cambio.js';
-const revision=z.string().regex(/^[1-9][0-9]*$/).max(18),reason=textoCaptura(500).min(1),params=z.strictObject({id:uuid});
+const revision=z.string().regex(/^[1-9][0-9]*$/).max(18),reason=motivoCaptura().min(1),params=z.strictObject({id:uuid});
 export const solicitarCambioSchema=z.strictObject({context_id:uuid,expected_order_revision:revision,request_kind:z.enum(['cambio','cancelacion']),reason,attachment_ids:z.array(uuid).max(100).optional(),requested_changes:cuerpoEditarBorradorCaptura.omit({context_id:true,customer_id:true,expected_revision:true,reason:true}).optional()}).refine(v=>v.request_kind!=='cancelacion'||v.requested_changes===undefined);
 export const resolverCambioSchema=z.strictObject({context_id:uuid,expected_revision:revision,expected_order_revision:revision.optional(),status:z.enum(['aplicada','rechazada']),reason,cancellation:z.strictObject({reason_code:z.string().min(1).max(80),reason_text:reason,related_order_id:uuid.nullable().default(null)}).nullable().default(null),acceptance_commitments:z.array(compromisoActualizacionCaptura).default([])}).refine(v=>v.status!=='aplicada'||Boolean(v.expected_order_revision));
 export async function registrar({app,pool,config,applyChange=aplicarSolicitudCambioCaptura,applyCancellation=aplicarSolicitudCancelacionCaptura}){

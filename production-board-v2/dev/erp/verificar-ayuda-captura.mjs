@@ -19,7 +19,7 @@ export function verificarAyudaCapturaEnFuentes(root,{pageFile,guides=GUIAS_CAPTU
  const limitSources=serverLimitSources??Object.fromEntries(Object.entries({attachments:'apps/api/src/modulos/archivos.js',messages:'apps/api/src/dominio/captura-mensajes.js',odontogram:'shared/captura-odontograma.mjs'}).map(([key,file])=>[key,readFileSync(path.join(root,file),'utf8')]));
  const serverLimits={
   attachment_mib:Number(limitSources.attachments.match(/const MAX_BYTES\s*=\s*(\d+)/)?.[1])/1048576,
-  attachment_reason_chars:Number(limitSources.attachments.match(/reason:\s*textoCaptura\((\d+)\)/)?.[1]),
+  attachment_reason_chars:Number(limitSources.attachments.match(/reason:\s*textoCaptura\((\d+)\)/)?.[1]??(/reason:\s*motivoCaptura\(\)/.test(limitSources.attachments)?500:undefined)),
   message_chars:Number(limitSources.messages.match(/longitudTexto\(limpio\)\s*>\s*(\d+)/)?.[1]),
   clinical_mark_chars:Number(limitSources.odontogram.match(/longitudTexto\(t\.mark_text\)\s*>\s*(\d+)/)?.[1]),
  };
@@ -37,7 +37,7 @@ export function verificarAyudaCapturaEnFuentes(root,{pageFile,guides=GUIAS_CAPTU
  const proofsSource=readFileSync(path.join(root,'apps/api/src/modulos/captura-pruebas.js'),'utf8');
  const adjustmentsSource=readFileSync(path.join(root,'apps/api/src/modulos/captura-ajustes-administrativos.js'),'utf8');
  const proofGuide=guides.find(g=>g.id==='captura.pruebas');
- if(!proofsSource.includes('schema:pruebaCaptura')||!proofsSource.includes('note:textoCaptura(500).optional()')||!proofGuide?.text.includes('para cancelar una prueba indique un motivo')||/agregan o cancelan con motivo/i.test(proofGuide.text))errors.push('Motivo de pruebas distinto del contrato de alta/cancelación');
+ if(!proofsSource.includes('schema:pruebaCaptura')||!proofsSource.includes('note:motivoCaptura().optional()')||!proofGuide?.text.includes('para cancelar una prueba indique un motivo')||/agregan o cancelan con motivo/i.test(proofGuide.text))errors.push('Motivo de pruebas distinto del contrato de alta/cancelación');
  const adjustmentGuide=guides.find(g=>g.id==='captura.ajustes-administrativos');
  if(!adjustmentsSource.includes('await llegoATerminada(c,config,id)')||!adjustmentsSource.includes('can_change:Boolean')||!adjustmentGuide?.text.includes('aún no haya llegado a Terminada')||!adjustmentGuide.text.includes('gestionar o revisar órdenes'))errors.push('Ajustes administrativos distintos del servidor');
  // SPEC is local source evidence, never shipped or sent externally.

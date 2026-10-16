@@ -1,4 +1,4 @@
-import {z} from 'zod';import {uuid,textoCaptura} from '../contracts.js';import {commandRoute,receiptFrom,readOnly,preautorizar,labScope} from '../comun.js';
+import {z} from 'zod';import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';import {commandRoute,receiptFrom,readOnly,preautorizar,labScope} from '../comun.js';
 import {authFor,ApiError} from '../security.js';import {customerContext} from '../customer-access.js';
 import {autorizarAccionAdjuntoCaptura,aplicarAccionAdjuntoCaptura} from '../dominio/captura-adjuntos.js';
 export async function registrar({app,pool,config}){
@@ -13,7 +13,7 @@ export async function registrar({app,pool,config}){
  });
  const command=commandRoute(app,pool,config),params=z.strictObject({id:uuid,attachment:uuid});
  for(const [suffix,action,name]of [['clase','reclasificar','reclasificarArchivoCaptura'],['retiro','retirar','retirarArchivoCaptura'],['restauracion','restaurar','restaurarArchivoCaptura']])command(`/api/v1/captura/ordenes/:id/archivos/:attachment/${suffix}`,{
-  name,params,permissions:null,schema:z.strictObject({context_id:uuid.nullable().optional().default(null),reason:textoCaptura(500).optional().default(''),...(action==='reclasificar'?{visibility:z.enum(['compartida','comercial','interna'])}:{})}),
+  name,params,permissions:null,schema:z.strictObject({context_id:uuid.nullable().optional().default(null),reason:motivoCaptura().optional().default(''),...(action==='reclasificar'?{visibility:z.enum(['compartida','comercial','interna'])}:{})}),
   receipt:receiptFrom({operation_id:z.string(),order_id:z.string(),attachment_id:z.string(),history_id:z.string()}),
   authorize:({client:c,auth,params,body,lock})=>autorizarAccionAdjuntoCaptura(c,config,auth,{orderId:params.id,attachmentId:params.attachment,contextId:body.context_id,action,lock}),
   execute:({client:c,auth,params,body,key})=>aplicarAccionAdjuntoCaptura(c,config,auth,{orderId:params.id,attachmentId:params.attachment,contextId:body.context_id,action,reason:body.reason,visibility:body.visibility,key})

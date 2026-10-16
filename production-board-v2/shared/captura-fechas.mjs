@@ -1,6 +1,6 @@
 // SPEC R-121 a R-127: fechas civiles sin hora y calendario explícito. La zona del
 // laboratorio se aplica al convertir instantes en el backend, no con Date local.
-import {longitudTexto} from './captura-textos.mjs';
+import {longitudTexto,mensajeMotivoLargo} from './captura-textos.mjs';
 export const MENSAJE_SIN_CALENDARIO='El laboratorio no tiene calendario laboral configurado; no se puede proponer la fecha compromiso.';
 const error=(code,status=422,message=code)=>{const e=new Error(message);e.code=code;e.status=status;throw e;};
 export function fechaCivilCaptura(v) {
@@ -50,7 +50,7 @@ export const MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO='Escriba el motivo del cambio d
 export const mensajeCompromisoSinPropuesta=n=>`Aún no hay propuesta para el trabajo ${n}: falta registrar la recepción. Elija el motivo de la fecha compromiso que escribió.`;
 export const MENSAJE_MOTIVO_FUERA_DE_LISTA='Ese motivo no está en la lista. Elija uno de la lista o «Otro».';
 export const MENSAJE_OTRO_SIN_TEXTO='Eligió «Otro»: escriba el motivo (hasta 500 caracteres).';
-export const mensajeMotivoDemasiadoLargo=actual=>`El motivo admite hasta 500 caracteres; lleva ${actual}.`;
+export const mensajeMotivoDemasiadoLargo=mensajeMotivoLargo;
 // contexto (opcional): n = número del trabajo (V-327); dias y concepto = plazo y concepto más lento de la propuesta (V-056).
 export function validarCompromisoCaptura({hoy,received_date,propuesta,nueva,anterior=null,motivo=null,motivos,contexto={}}) {
   fechaCivilCaptura(hoy);fechaCivilCaptura(nueva);

@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../../security.js';
-import {uuid, textoCaptura} from '../../contracts.js';
+import {uuid, textoCaptura,motivoCaptura} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, isoDate, labScope} from '../../comun.js';
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
@@ -644,7 +644,7 @@ export function registrarComandosSalida({command, config}) {
   command('/api/v1/logistica/envios/:id/entrega', {
     name: 'entregarEnvio', params: idParam, permissions: OPERAR,
     schema: z.strictObject({expected_revision: revision, received_by: shortText(160), package_ids: z.array(uuid).min(1).max(100).refine(unicos, 'bultos repetidos').optional(),
-      nota: optionalText(300), motivo_pruebas: textoCaptura(500).optional(), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
+      nota: optionalText(300), motivo_pruebas: motivoCaptura().optional(), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
     authorize: async ({auth, body}) => {
       // Registrar efectivo recibido en la parada exige además el permiso de caja (custodia de efectivo).
       if (body.cobro && !CAJA.some(p => labScope(auth, p))) throw new ApiError(403, 'NO_AUTORIZADO');

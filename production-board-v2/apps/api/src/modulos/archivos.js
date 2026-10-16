@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError,csrf} from '../security.js';
-import {parse, uuid, textoCaptura} from '../contracts.js';
+import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, fail, audit, requireSettings, isoText, preautorizar} from '../comun.js';
 import {authFor} from '../security.js';
@@ -10,6 +10,7 @@ import {readOnly} from '../comun.js';
 import {autorizarArchivosCaptura} from '../dominio/captura-archivos.js';
 import {leerEstadoAdjuntoCaptura,aplicarAccionAdjuntoCaptura,autorizarAccionAdjuntoCaptura} from '../dominio/captura-adjuntos.js';
 import {puedeLeerAdjuntoCaptura} from '../../../../shared/captura-adjuntos.mjs';
+import {mensajeNombreArchivoLargo} from '../../../../shared/captura-textos.mjs';
 import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../../shared/captura-textos-archivos.mjs';
 import {procesarFotoCaptura} from '../dominio/procesarFotoCaptura.js';
 import {entidadArchivo, permisosArchivo, TIPOS, extension} from '../dominio/archivos.js';
@@ -21,7 +22,7 @@ const MAX_BYTES = 62914560;
 const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 const meta = z.strictObject({
   entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
-  nombre: textoCaptura(200,actual=>`El nombre del archivo admite hasta 200 caracteres; lleva ${actual}. Cámbielo antes de subirlo.`).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
+  nombre: textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
   categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
   visibilidad: z.enum(['operacional', 'comercial', 'interna', 'compartida']),
   solicitud_cambio: uuid.optional(),
@@ -205,7 +206,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/archivos/:id/retiro', {
     name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,
-    schema: z.strictObject({reason: textoCaptura(500).optional().default(''),context_id:uuid.nullable().optional().default(null)}),
+    schema: z.strictObject({reason: motivoCaptura().optional().default(''),context_id:uuid.nullable().optional().default(null)}),
     receipt: receiptFrom({operation_id: z.string(), attachment_id: z.string(), withdrawn: z.boolean()}),
     authorize: async ({client: c, auth, params,body,lock}) => {
       const row = (await c.query('SELECT entity,entity_id,visibility FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];

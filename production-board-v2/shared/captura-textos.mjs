@@ -21,3 +21,9 @@ export function erroresTextosCaptura({patient,instructions,works}) {
  return [mensajeLimiteCaptura(['header','patient_reference'],patient),mensajeLimiteCaptura(['header','instructions'],instructions),
   ...works.flatMap((w,i)=>[mensajeLimiteCaptura(['works',i,'description'],w.description),mensajeLimiteCaptura(['works',i,'instructions'],w.instructions)])].filter(Boolean);
 }
+
+// Textos literales de SPEC §8.3 (R-220) para los campos que comparten texto en varias rutas.
+// V-034 · cualquier motivo (500); V-035 · nombre de archivo (200); V-355 · observaciones al devolver (4,000).
+export const mensajeMotivoLargo=actual=>`El motivo admite hasta 500 caracteres; lleva ${actual}.`;
+export const mensajeNombreArchivoLargo=actual=>`El nombre del archivo admite hasta 200 caracteres; lleva ${actual}. Cámbielo antes de subirlo.`;
+export const mensajeObservacionesLargas=actual=>`Las observaciones admiten hasta 4,000 caracteres; llevan ${actual}.`;

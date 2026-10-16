@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom} from '../comun.js';
 import {autorizarVistaCaptura,leerArchivoVista,cambiarArchivoVista,historiaArchivoVista,autorizarGrupoCaptura,agruparOrdenesCaptura,quitarOrdenGrupo,leerCasoCaptura,leerMetadataCasoCaptura} from '../dominio/captura-casos.js';
 const params=z.strictObject({id:uuid}),context=uuid.nullable().optional().default(null);
@@ -23,7 +23,7 @@ export async function registrar({app,pool,config}){
   execute:({client:c,auth,key,body})=>agruparOrdenesCaptura(c,config,auth,{orderIds:body.order_ids,groupId:body.group_id,key})
  });
  command('/api/v1/captura/casos/:id/quitar',{
-  name:'quitarDeGrupo',params,permissions:['ordenes.gestionar','ordenes.leer'],schema:z.strictObject({order_id:uuid,reason:textoCaptura(500).min(1)}),
+  name:'quitarDeGrupo',params,permissions:['ordenes.gestionar','ordenes.leer'],schema:z.strictObject({order_id:uuid,reason:motivoCaptura().min(1)}),
   receipt:receiptFrom({operation_id:z.string(),group_id:z.string(),order_id:z.string()}),
   authorize:({client:c,auth,body,lock})=>autorizarGrupoCaptura(c,config,auth,[body.order_id],{lock}),
   execute:({client:c,auth,key,params,body})=>quitarOrdenGrupo(c,config,auth,{orderId:body.order_id,groupId:params.id,reason:body.reason,key})

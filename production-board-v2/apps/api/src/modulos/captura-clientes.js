@@ -1,13 +1,13 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,audit,fail,labToday} from '../comun.js';
 import {customerContext} from '../customer-access.js';
 import {CARGOS_SQL,dinero,estadoCobro} from '../dominio/crm.js';
 import {ApiError} from '../security.js';
 const ids=z.array(uuid).max(200).refine(a=>new Set(a).size===a.length);
 const expected=z.string().regex(/^(0|[1-9][0-9]{0,17})$/);
-const reason=textoCaptura(500).min(1);
+const reason=motivoCaptura().min(1);
 // Rechazos esperados de las funciones controladas. Nunca exponer mensaje SQL completo.
 // Textos literales de la SPEC (V-305, V-306): el mensaje no lleva prefijo de código.
 const textoSoloClinica=cliente=>`${cliente} es un dentista independiente: no lleva políticas del portal ni personal. Si trabaja con personal, dé de alta una clínica.`;

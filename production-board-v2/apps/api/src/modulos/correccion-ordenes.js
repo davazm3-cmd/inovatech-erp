@@ -2,7 +2,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo, textoCaptura} from '../contracts.js';
+import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo, textoCaptura, motivoCaptura} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
@@ -39,7 +39,7 @@ import {bloquearCustodias, anotar, moverCustodia, reponerNecesidad} from '../dom
 //   corrección registra qué diferencias quedan por reevaluar.
 const TEXTO = z.string().max(10000).nullable();
 const TEXTO_CAPTURA = textoCaptura(10000).nullable();
-export const motivoCorreccionOrden = textoCaptura(500).min(1);
+export const motivoCorreccionOrden = motivoCaptura().min(1);
 const trabajo = z.strictObject({
   work_id: uuid, category: z.enum(['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios']),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),

@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,textoCaptura,parse} from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura,parse} from '../contracts.js';
 import {commandRoute,readRoute,receiptFrom,revision,labScope,labToday,audit} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -16,8 +16,8 @@ const params=z.strictObject({id:uuid});
 const date=z.iso.date();
 // R-236: el texto del motivo de la fecha compromiso es opcional (obligatorio solo con «Otro», lo decide validarCompromisoCaptura);
 // en prioridad y sede el motivo sigue siendo obligatorio. En «fechas» se exige a mano para decir V-062.
-const reason=textoCaptura(500).min(1);
-const optionalReason=textoCaptura(500).nullable().optional();
+const reason=motivoCaptura().min(1);
+const optionalReason=motivoCaptura().nullable().optional();
 const common={context_id:uuid,expected_revision:revision,expected_admin_revision:revision};
 const schema=z.discriminatedUnion('kind',[
  z.strictObject({...common,reason:optionalReason,kind:z.literal('compromiso'),work_id:uuid,committed_due_date:date,reason_code:z.string().trim().max(40).nullable().optional()}),

@@ -1,5 +1,5 @@
 import{fdiValido}from'./captura-odontograma.mjs';
-import {longitudTexto} from './captura-textos.mjs';
+import {longitudTexto,mensajeMotivoLargo} from './captura-textos.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const key=(aviso,o)=>JSON.stringify([aviso,o.work_key,o.line_key,o.tooth]);
 const text=s=>typeof s==='string'?s.trim():'';
@@ -26,7 +26,7 @@ export function resolverMotivosCaptura(body){
  for(const a of anomalies){const k=key(a.aviso,a.objetivo),provided=supplied.get(k),legacy=text(a.mark_text),reason=provided?text(provided.motivo):legacy;
   const base={campo:`works[${a.trabajo-1}].lines[${a.line_index}].teeth`,trabajo:a.trabajo,linea:a.linea,diente:a.objetivo.tooth,aviso:a.aviso,work_key:a.objetivo.work_key,line_key:a.objetivo.line_key};
   if(!reason){work_errors.push({...base,codigo:'AVISO_SIN_MOTIVO',mensaje:a.mensaje});continue;}
-  if(longitudTexto(reason)>500){work_errors.push({...base,codigo:'TEXTO_DEMASIADO_LARGO',mensaje:'El motivo no puede superar 500 caracteres.',maximo:500,actual:longitudTexto(reason)});continue;}
+  if(longitudTexto(reason)>500){work_errors.push({...base,codigo:'TEXTO_DEMASIADO_LARGO',mensaje:mensajeMotivoLargo(longitudTexto(reason)),maximo:500,actual:longitudTexto(reason)});continue;}
   if(provided&&legacy&&legacy!==reason){work_errors.push({...base,codigo:'MOTIVO_CONFLICTO',mensaje:'El motivo del aviso y la marca del diente deben coincidir; revise ambos antes de guardar.'});continue;}
   const w=normalized.works.find(w=>w.client_work_key===a.objetivo.work_key),line=w.lines.find(l=>l.line_key===a.objetivo.line_key),tooth=line.teeth.find(t=>t.tooth===a.objetivo.tooth);tooth.mark_text=reason;
   motivos.push({aviso:a.aviso,objetivo:a.objetivo,motivo:reason,trabajo:a.trabajo,linea:a.linea,mensaje:a.mensaje});

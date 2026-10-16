@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S42 cerrados (detalle abajo); S43 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S43 cerrados (detalle abajo); S44 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -984,3 +984,29 @@ pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S4
   urgencia y si fijar el % recotiza; redacción de «{qué}» en V-252 y su código principal (`ACEPTACION_INCOMPLETA` con
   subcódigo); definición de «solo digital» y actor de la recepción automática; recepción por archivo o enlace posterior al
   envío (no implementada); órdenes congeladas sin recepción automática; V-330 solo en `ajustes-administrativos`.
+
+## S43 · límites restantes y matrices de estado · CA-186, 187, 188, 220 · 2026-10-16
+Reordenamiento: S41 y S42 adelantaron fechas, compromiso, urgencia, elementos y archivos. Quedan S43 (este), S44
+repetición y cancelación en pantalla (CA-191, 203, 204, 205), S45 navegador (CA-032, 035, 071, 075, 082 y V-320 de
+CA-130), S46 parciales accionables restantes y S47 cierre con decisiones consolidadas.
+1. CA-220: API con texto literal de V-034, 035, 037, 038, 342 y 355; CHECK de longitud del chat (V-342), migración 179.
+2. CA-186: transiciones T01–T21 de §9.5 completas, cada una con su efecto (estado, evento, auditoría) o su rechazo.
+3. CA-187 y CA-188: `todo` de `captura-s37-matrices` (editar, fecha compromiso, trabajos que faltan y subir archivos tras
+   aceptar; dentista independiente y R-233 «Enviado» con el precio aceptado).
+
+### Cierre de S43 · 2026-10-16 · 3/3 tareas
+- Verificados: CA-188, 220. Parciales: CA-186, 187. Matriz: 184 verificados, 49 parciales, 9 pendientes, 1 externo.
+- Producto: V-034 en todo motivo (`motivoCaptura()` en `contracts.js`, unos 30 módulos), V-035, V-038 sin recorte, V-355 en
+  observaciones y nota por trabajo; `presupuesto_publicado` ya no se registra dos veces (`captura-presupuesto-ciclo.js`).
+  La migración 179 no hizo falta: el CHECK del chat (V-342) existe desde la 149. Siguiente libre: 179.
+- Pruebas: `captura-s43-limites`, `captura-s43-transiciones` (T01–T21) y `captura-s37-matrices` ampliada (§9.6 editar,
+  fecha, archivos, trabajos que faltan; §9.7 dentista independiente; R-233 «Enviado»). Grupos aislados nuevos:
+  `api_s43_limites`, `api_s43_transiciones`.
+- Regresión (`/private/tmp/captura-s43`): build y lint verdes; unitarias 781/781; e2e 11/12 en la corrida y 12/12 al
+  repetir la lista completa (`captura-s2-permisos` esperó la nota interna más de 30 s; sola 1/1); CA-174 1/1; instalación
+  2/2; API 105 grupos, 2 078 aprobadas, 2 fallidas previas (`inteligencia` alertas por fecha; `lecturas` 503 por carga),
+  5 omitidas, 15 todo.
+- Decisiones nuevas para David: nombres de evento `borrador_guardado`, `revision_con_observaciones`, `orden_incorporada`
+  (el producto usa otros); AUD-13 `ORDEN_ENTREGADA` o `TRANSICION_INVALIDA`; editar el presupuesto publicado (§9.6 sí, hoy
+  409); «instrucción común» editable en producción y terminada y su ruta; fecha compromiso en terminada; lista de
+  acciones permitidas en cada orden; texto de la nota por trabajo (se usa V-355); V-034 también en motivos de configuración.

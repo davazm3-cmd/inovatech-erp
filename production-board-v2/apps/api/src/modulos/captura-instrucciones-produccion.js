@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {uuid,textoCaptura} from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,revision,labScope,audit,notify} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -14,7 +14,7 @@ import {mismoInstanteRecepcion} from '../../../../shared/captura-instantes.mjs';
 const fail=(code,status=409)=>{throw new ApiError(status,code);};
 const schema=z.strictObject({context_id:uuid,expected_order_revision:revision,expected_admin_revision:revision,
  instructions:textoCaptura(10000).nullable().optional(),received_at:z.iso.datetime({offset:true}).nullable().optional(),
- requested_due_date:z.iso.date().nullable().optional(),reason:textoCaptura(500).min(1)})
+ requested_due_date:z.iso.date().nullable().optional(),reason:motivoCaptura().min(1)})
  .refine(v=>v.instructions!==undefined||v.received_at!==undefined||v.requested_due_date!==undefined,'sin cambios');
 
 export async function cambiarCabeceraEnProduccion(c,config,{auth,key,orderId,body}){

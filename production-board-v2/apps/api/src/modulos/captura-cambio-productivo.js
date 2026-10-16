@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {uuid,textoCaptura} from '../contracts.js';
+import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,revision,labScope,audit,notify} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -18,7 +18,7 @@ const fail=(code,status=409)=>{throw new ApiError(status,code);};
 const workShape=cuerpoBorradorCaptura.shape.works.element.shape;
 const schema=z.strictObject({
  context_id:uuid,expected_order_revision:revision,expected_admin_revision:revision,
- expected_work_revision:revision,expected_unit_revision:revision,reason:textoCaptura(500).min(1),
+ expected_work_revision:revision,expected_unit_revision:revision,reason:motivoCaptura().min(1),
  description:workShape.description.optional(),instructions:workShape.instructions.optional(),
  details:workShape.details.optional(),lines:workShape.lines.optional(),
 }).refine(v=>v.description!==undefined||v.instructions!==undefined||v.details!==undefined||v.lines!==undefined,'sin cambios');

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {validateWorkDetails} from './dental-contract.js';
 import {ApiError} from './security.js';
-import {longitudTexto,mensajeLimiteCaptura} from '../../../shared/captura-textos.mjs';
+import {longitudTexto,mensajeLimiteCaptura,mensajeMotivoLargo} from '../../../shared/captura-textos.mjs';
 export const uuid=z.uuid();
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18);
 const text=z.string().trim().max(10000).nullable().optional().default(null);
@@ -10,6 +10,8 @@ const text=z.string().trim().max(10000).nullable().optional().default(null);
 export const textoCaptura=(max,mensaje=null)=>z.string().trim().superRefine((value,ctx)=>{
  if(longitudTexto(value)>max)ctx.addIssue({code:'too_big',origin:'string',maximum:max,inclusive:true,message:'texto demasiado largo',...(mensaje?{mensaje_limite:mensaje(longitudTexto(value))}:{})});
 });
+// V-034: cualquier motivo admite hasta 500 caracteres, con el texto literal de la SPEC.
+export const motivoCaptura=()=>textoCaptura(500,mensajeMotivoLargo);
 const textoLargoCaptura=textoCaptura(10000).nullable().optional().default(null);
 // ── Cantidad de un trabajo (AUD-01, David, 2026-10-06) ─────────────────────────────────────────────────────────────────
 // Como máximo dos decimales: es el tope técnico del formato y lo demás se rechaza con 422. Hasta 8 enteros: el tope de la

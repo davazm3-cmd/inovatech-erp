@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,parse,textoCaptura} from '../contracts.js';
+import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,shortText,readOnly,preautorizar,labScope} from '../comun.js';
 import {authFor,ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -18,7 +18,7 @@ export async function registrar({app,pool,config}){
  });
  read(path,null,async(c,req,auth)=>listarPruebasCaptura(c,config,auth,{orderId:parse(params,req.params).id,contextId:req.headers['x-order-context']??null}));
  command(path,{name:'agregarPruebaCaptura',params,permissions:null,schema:pruebaCaptura,receipt,authorize:({client:c,auth,params,body,lock})=>autorizarArchivosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id,write:true,lock}),execute:({client:c,auth,key,params,body})=>agregarPruebaCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id,key,body})});
- command(eventPath,{name:'registrarEventoPruebaCaptura',params:params.extend({proof:uuid}),permissions:null,schema:z.strictObject({context_id:context,expected_revision:revision,kind:z.enum(['enviada','de_regreso','aprobada','requiere_ajuste','cancelada']),note:textoCaptura(500).optional(),channel_code:z.string().min(1).max(40).optional(),on_behalf_dentist_id:uuid.optional()}),receipt,
+ command(eventPath,{name:'registrarEventoPruebaCaptura',params:params.extend({proof:uuid}),permissions:null,schema:z.strictObject({context_id:context,expected_revision:revision,kind:z.enum(['enviada','de_regreso','aprobada','requiere_ajuste','cancelada']),note:motivoCaptura().optional(),channel_code:z.string().min(1).max(40).optional(),on_behalf_dentist_id:uuid.optional()}),receipt,
  authorize:async({client:c,auth,params,body,lock})=>{const access=await autorizarArchivosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id,lock});if(!access.portal&&!labScope(auth,'ordenes.gestionar'))throw new ApiError(403,'NO_AUTORIZADO');},
  execute:({client:c,auth,key,params,body})=>registrarEventoPruebaCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id,key,proofId:params.proof,body})});
 }
