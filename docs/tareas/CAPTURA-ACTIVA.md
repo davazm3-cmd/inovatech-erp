@@ -1388,3 +1388,7 @@ Siguiente: S46 parciales accionables restantes.
 ### Cierre S46 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S46». Regresión en `/private/tmp/captura-s46`. Sin migración (siguiente libre: 179).
 Siguiente: S47 cierre con la lista consolidada de decisiones para David.
+
+### Cierre S47 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S47». Regresión en `/private/tmp/captura-s47b`. Sin migración (siguiente libre: 179).
+Fin de la autorización S24–S47. Siguiente: respuestas de David a `docs/tareas/CAPTURA-DECISIONES-S24-S46.md`.

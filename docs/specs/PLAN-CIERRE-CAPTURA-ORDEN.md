@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S46 cerrados (detalle abajo); S47 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S47 cerrados (detalle abajo); en espera de las decisiones de David; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -1069,3 +1069,19 @@ fija de forma literal y deja como externo lo que exige DentalDB, el puente poste
 - Decisiones nuevas para David: reemisión de la demanda al editar una aceptada (guarda 409, extraer el mecanismo legacy o
   dejarlo); `MesialConnector` antes de DEC-CAP-59; registro de la evidencia de las dos pruebas exocad (migración);
   `WorkParams` vacío u omitido; nombres del modelo de exportación (§5.11 frente a la migración 139).
+
+## S47 · cierre con la lista de decisiones · 2026-10-16
+1. Consolidar las decisiones de S24–S46 en `docs/tareas/CAPTURA-DECISIONES-S24-S46.md`.
+2. Resolver lo que al consolidar resultó literal en la SPEC y no decisión (V-043).
+
+### Cierre de S47 · 2026-10-16 · 2/2 tareas
+- Lista: 98 fichas D-CAP-01..98 (97 abiertas; D-CAP-66 resuelta por V-043) y 12 externos, con recomendaciones al inicio.
+- Producto: V-043 para el laboratorio, 422 `DENTISTA_NO_VINCULADO` con el texto [L]; la clínica sigue en 403
+  (`customer-access.js`). Pruebas ajustadas: `captura-s37-repeticion` (exige 422) y `captura-actores` (CA027).
+- `captura-s47-v043` en grupo aislado `api_s47_v043`: deja un dentista inactivo que las pruebas posteriores tomaban
+  (primera corrida: 15 fallidas de API y 3 e2e + CA-174 por tiempo con la máquina cargada; segunda corrida en verde).
+- Regresión (`/private/tmp/captura-s47b`): build y lint verdes; unitarias 793/793; e2e 22/22; CA-174 1/1; instalación 2/2;
+  API 107 grupos, 2 103 aprobadas, 1 fallida previa (`inteligencia` por fecha), 5 omitidas, 19 todo.
+- Matriz: 192 verificados, 49 parciales, 1 pendiente (CA-000), 1 externo. Sin migración (179 libre).
+- Commits: `3b204a8` (código y lista) y este cierre documental.
+- Siguiente: ninguna fase nueva sin las respuestas de David a la lista.
